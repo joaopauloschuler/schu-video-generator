@@ -196,6 +196,18 @@ def _translated(
     return _parsed(translated, f"{where} with the translations of {rel}", origins), source, report
 
 
+def _joined(root: Path, config_file: Path, config: VideoConfig) -> VideoConfig:
+    """``config`` with the trims of its ``continues: true`` joins set
+    (:func:`vidgen.clip_join.join_continuations`); a :class:`VidgenError` lists what disagrees."""
+    from vidgen.clip_join import join_continuations
+
+    joined, problems = join_continuations(root, config)
+    if problems:
+        lines = [f"{config_file.name}: invalid config", *(f"  {problem}" for problem in problems)]
+        raise VidgenError("\n".join(lines), problems=problems)
+    return joined
+
+
 class Project:
     """A loaded project folder. Create with :meth:`Project.load`."""
 
@@ -213,7 +225,7 @@ class Project:
     ) -> None:
         self.root = root
         self.config_file = config_file
-        self.config = config
+        self.config = config = _joined(root, config_file, config)
         self.variant = variant
         #: The config without the variant applied (equals ``config`` when there is no variant).
         self.base_config = base_config if base_config is not None else config

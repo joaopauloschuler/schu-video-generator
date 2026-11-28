@@ -3098,8 +3098,8 @@ scenes:
   cuts the last 9 frames of the take that shot shows (`build/videogen/<shot>/last_of.<source>.<take>.last9.mp4`,
   lossless), the job loads them (VideoHelperSuite's `VHS_LoadVideo`) in place of the first frame, and
   the clip is 8 frames longer (105 for 4 s; at most 121 in all, so 17 frames allow at most 4 s). Needs
-  `place: false`: cut the pair in a `video_clip` film (`vidgen guide outputs`). The frames are part of
-  the cache key.
+  `place: false`: cut the pair in a `video_clip` film with `continues: true` on the continuing clip
+  (`vidgen guide outputs`). The frames are part of the cache key.
   `first_frame: none` sends no first frame. On the comfyui provider, `vidgen generate run --pay` unloads
   the models (ComfyUI `POST /free`) once, before its first job, so no picture model stays in the GPU's memory.
 - **Subjects and a composed sheet** (`subjects:` at the top, `subjects: [glider, sea]` on a shot, model
@@ -6701,6 +6701,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `fade` | bool | `true` | `false`: a hard cut, for generated takes that join with a plain cut: the clip is on screen from the first frame (no fade in, title and caption still enter) and the scene has no 0.5 s fade-out; use with `transition: cut`, the default |
 | `fade_out` | seconds (up to 10) | none | with `fade: false`: the scene's last `fade_out` seconds fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music ends by its own `fade_out:`) |
 | `match_previous` | bool \| `{seconds, hold, dissolve, level, follow}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. `follow: true`: a gain per frame takes the clip's mean colour smoothly over `seconds` from that last frame's to the clip's own at `seconds`, so a clip that darkens by itself just after the cut (a 9-frame LTX continuation) changes gradually; not with `hold` or `level: false`. See below |
+| `continues` | bool | `false` | `true`: this clip is a take made with `continue_frames: N` that continues the clip of the scene before. vidgen reads N from the take's record (`takes/<shot>/<n>.json`, next to the clip) and sets both trims: the previous clip ends where the repeated frames begin (frame P − N of its P frames), this one plays from its frame 1 to its end; and `match_previous: {follow: true, seconds: 2}` unless this clip has its own `match_previous`. See below |
 | `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |
 | `units` | `fraction` \| `px` | `fraction` | how callout areas are written (of the whole picture) |
@@ -6727,6 +6728,25 @@ their files): use it for two or three takes, not for a long film. The correction
 with a warning that gives the numbers, when the two frames are not a continuation: a channel
 gain outside 0.8–1.25, pictures that still differ by more than 4 % of full scale after the
 gain, or a frame too dark to measure. A held chain's gain stops at 0.67–1.5.
+
+**`continues: true`** joins a take made with `continue_frames: 9` (or 17) to the take it continues
+without written trims:
+
+```yaml
+- {id: s7_c1, type: video_clip, duration: 3.708333,
+   params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false}}
+- {id: s7_c2, type: video_clip, duration: 4.333333,
+   params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, continues: true}}
+```
+
+vidgen sets `trim: [0, 3.708333]` and `trim: [0.041667, 4.375]` here (24 fps, 97 and 105 frames)
+when it loads the project. Loading (so `vidgen validate` and `render`) stops with an error when
+the scene before is not a `video_clip`, the take's record is missing or names no `continue_frames`,
+the scene before shows another clip than the take the record names, either clip has `speed:` or
+`fit_duration:`, the scene before has a `duration` other than the length its clip plays (the
+error gives it), or a written `trim:` disagrees at the join. A written `trim:` may cut the outer ends: a
+later start of the previous clip, an earlier end of this one; a shorter `duration` of this scene
+also ends it earlier.
 
 **`dissolve`** is for what the gain leaves: the video model also draws fine texture a little
 differently and shifts the picture by a pixel or two, which shows as a small jump. It is off

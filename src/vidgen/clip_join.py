@@ -14,12 +14,18 @@ is a gain per frame instead: over ``seconds`` the clip's mean colour goes smooth
 reference's to the clip's own at ``seconds``, whatever its own frames do in between (a clip that
 darkens by itself just after the cut, as a 9-frame LTX continuation does, then changes gradually).
 
+:func:`join_continuations` (``continues: true``, applied when a project loads) sets the trims of
+a join where the second clip is a take made with ``continue_frames: N``: its first N frames repeat
+the previous take's last N, so the previous clip ends where they begin and this one starts at its
+frame 1.
+
 Nothing here reads a rendered scene: the previous clip's last shown frame is decoded from its
 file at the time the planned timeline gives, so scenes still render in any order.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +35,7 @@ import numpy as np
 from pydantic import Field, StrictInt, ValidationError, model_validator
 
 from vidgen.clips import ClipReader, ClipTiming, FrameTreatment, clip_timing, cover_crop, probe_clip
-from vidgen.errors import Problem
+from vidgen.errors import Problem, VidgenError
 from vidgen.scene import SceneParams
 from vidgen.transitions import effective
 from vidgen.videoplan import VideoPlan
@@ -449,6 +455,113 @@ def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: f
         previous_treatment, _ = opening_treatment(project, plan, index - 1, frame_aspect)
     join = ClipJoin(previous, shown_clip(project, plan, index, frame_aspect), previous_treatment)
     return join.treatment(settings, plan.fps)
+
+
+# ----- the trims of a continuation (``continues: true``) -------------------------------------------
+
+#: The ``match_previous`` that ``continues: true`` sets when the clip has none.
+CONTINUES_MATCH = {"follow": True, "seconds": 2.0}
+#: Largest difference in seconds between a written trim end or duration and the join's own that
+#: still counts as the same (well under a frame).
+JOIN_TOLERANCE = 0.001
+
+
+def _continued_take(record: Path) -> tuple[str, int, int] | str:
+    """``(shot, take, frames)`` of the take the take with the record ``record`` continues, or why
+    it cannot be read."""
+    if not record.is_file():
+        return f"the take's record {record.name} is not next to the clip (continues: reads there how many frames the take continues)"
+    try:
+        info = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return f"cannot read the take's record {record.name}: {exc}"
+    continued = info.get("continues") if isinstance(info, dict) else None
+    frames = continued.get("frames") if isinstance(continued, dict) else None
+    if not isinstance(frames, int) or frames < 2 or not isinstance(continued.get("shot"), str) or not isinstance(continued.get("take"), int):
+        return f"the take's record {record.name} names no frames it continues: continues: is for a take made with continue_frames: (cut a one-picture continuation with trim: from frame 1)"
+    return continued["shot"], continued["take"], frames
+
+
+def _join_cut(root: Path, config: Any, index: int) -> tuple[float, float] | str:
+    """Where the join of scene ``index`` (``continues: true``) cuts: ``(start of this clip, end of
+    the previous clip)`` in seconds of their files, or why it cannot; ``(nan, nan)`` when a clip
+    file is missing or unreadable (the clip checks report it)."""
+    from vidgen.videogen.takes import TAKES_DIR
+
+    if index == 0:
+        return "the first scene has no scene before it to continue"
+    before = config.scenes[index - 1]
+    if before.type != CLIP_SCENE:
+        return f"the scene before ('{before.id}') is a {before.type}, not a video_clip"
+    params, before_params = _clip_params(config.scenes[index]), _clip_params(before)
+    unknown = (float("nan"), float("nan"))
+    if params is None or before_params is None:
+        return unknown
+    clip, before_clip = root / params.path, root / before_params.path
+    if not (clip.is_file() and before_clip.is_file()):
+        return unknown
+    continued = _continued_take(clip.with_suffix(".json"))
+    if isinstance(continued, str):
+        return continued
+    shot, take, frames = continued
+    expected = root / TAKES_DIR / shot / f"{take}.mp4"
+    if before_clip.resolve() != expected.resolve():
+        return f"the take continues {expected.relative_to(root).as_posix()} (its record says so), but the scene before ('{before.id}') shows {before_params.path}"
+    try:
+        info, before_info = probe_clip(clip), probe_clip(before_clip)
+    except VidgenError:
+        return unknown
+    before_frames = round(before_info.duration * before_info.fps)
+    # The take's frames 0..N-1 are the previous take's last N: cut at the start of that overlap,
+    # the previous clip ending on its frame P-N and this one starting on its frame 1.
+    return 1.0 / info.fps, (before_frames - frames + 1) / before_info.fps
+
+
+def join_continuations(root: Path, config: Any) -> tuple[Any, list[Problem]]:
+    """``config`` (of the project at ``root``) with the trims of each ``continues: true`` join
+    set on the two ``video_clip`` scenes, and ``match_previous`` set to :data:`CONTINUES_MATCH`
+    on the continuing one when it has none; and the problems found (a written trim or the
+    previous scene's duration that disagrees with the join, a clip that is not such a join).
+    ``config`` itself when no scene has ``continues: true``."""
+    indices = [i for i, spec in enumerate(config.scenes) if spec.type == CLIP_SCENE and spec.params.get("continues") is True]
+    if not indices:
+        return config, []
+    from vidgen.extensions import load_builtins
+
+    load_builtins()   # the video_clip params are read through the scene type
+    problems: list[Problem] = []
+    starts: dict[int, float] = {}
+    ends: dict[int, float] = {}
+    for index in indices:
+        cut = _join_cut(root, config, index)
+        if isinstance(cut, str):
+            problems.append(Problem(f"scenes[{index}].params.continues", cut))
+        elif cut[0] == cut[0]:   # not nan
+            starts[index], ends[index - 1] = cut
+    scenes = list(config.scenes)
+    for index in sorted(starts.keys() | ends.keys()):
+        spec = scenes[index]
+        params = _clip_params(spec)
+        written = params.trim
+        start, end = written if written is not None else (0.0, probe_clip(root / params.path).duration)
+        where = f"scenes[{index}].params"
+        if index in starts:
+            if written is not None and abs(written[0] - starts[index]) > JOIN_TOLERANCE:
+                problems.append(Problem(f"{where}.trim", f"starts at {written[0]:g} s, but this clip continues the clip before from its frame 1: {starts[index]:.6f} s (or leave trim: out)"))
+            start = starts[index]
+        if index in ends:
+            if written is not None and abs(written[1] - ends[index]) > JOIN_TOLERANCE:
+                problems.append(Problem(f"{where}.trim", f"ends at {written[1]:g} s, but the next clip takes over at {ends[index]:.6f} s, where its repeated frames begin (or leave trim: out)"))
+            end = ends[index]
+            if spec.duration is not None and abs(spec.duration - (end - start)) > JOIN_TOLERANCE:
+                problems.append(Problem(f"scenes[{index}].duration", f"{spec.duration:g} s, but the clip plays {end - start:.6f} s up to the join with the next clip: write duration: {end - start:.6f} (frames would hold or be lost at the cut)"))
+        if params.speed != 1.0 or params.fit_duration:
+            problems.append(Problem(f"{where}.speed", "a clip of a continues: join plays at speed 1 (no speed:, no fit_duration:), so its frames meet the other clip's"))
+        update: dict[str, Any] = {"trim": [start, end]}
+        if index in starts and "match_previous" not in spec.params:
+            update["match_previous"] = dict(CONTINUES_MATCH)
+        scenes[index] = spec.model_copy(update={"params": {**spec.params, **update}})
+    return config.model_copy(update={"scenes": scenes}), problems
 
 
 def _shows_at(settings: MatchPrevious, played: float, fps: float) -> bool:
