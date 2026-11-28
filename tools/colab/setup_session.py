@@ -574,7 +574,7 @@ def summary_lines(session: str, gpu: str, report: Report, parts: list[str], elap
     if parts and via == "ssh":
         lines.append(f"   LTX shots (provider: comfyui, colab: {name}): vidgen remote {name} generate run --pay")
     elif parts:
-        lines += [f"   or go on with {HOWTO} section 13, e.g.",
+        lines += [f"   or go on with {HOWTO}, e.g.",
                   f"   colab upload -s {name} ltx-inputs/render_121_960x512.mp4 /content/render_121_960x512.mp4"]
     lines.append(rate_line(report.hardware or gpu, comfy=bool(parts)))
     lines.append(f"stop it when you are done: colab stop -s {name}")

@@ -29,43 +29,18 @@ vidgen render film.yaml                          # after editing the take number
 ```
 
 Queue the takes of one prompt back to back (the second reuses the text encoding: about 154 GPU s
-instead of 224). A re-run gives different clips from the measured ones: every shot needs its takes
-looked at (cuts inside the clip, flashes, objects that appear, a camera move ignored). Reword a
-prompt where no take obeys the camera, as the measured run did for four clips (their reworded
-prompts are the ones in `video.yaml`).
+instead of 224). Every run gives different clips: look at every shot's takes (cuts inside the clip,
+flashes, objects that appear, a camera move ignored), and reword a prompt where no take obeys the
+camera. The starting pictures' seeds are set in `video.yaml` (`first_frame_seed:`).
 
 `film.yaml` plays `takes/<shot>/<N>.mp4` with `N` = 1 for every clip: edit each `N` to the take
-you picked (`vidgen generate takes . --shot ID` lists them). Each scene's second clip drops its
-frame 0 (`trim:` from 0.041667 s) and has `match_previous: true`; s3_c2 and s5_c1 are cut to
-3.5 s, s6_c2 to 3 s, where the measured clips went soft or dark.
+you picked (`vidgen generate takes . --shot ID` lists them). Each scene's second clip continues from
+one picture: it drops its frame 0 (`trim:` from 0.041667 s) and has `match_previous: true`; s3_c2
+and s5_c1 are cut to 3.5 s, s6_c2 to 3 s (cut a clip short where its picked take goes soft or dark). A one-picture join
+changes speed at the cut; for a second clip whose move goes on, `continue_frames: 9` with
+`continues: true` in `film.yaml` keeps the first clip's speed (cookbook, section 5.1).
 
-The second clips here continue from one picture, as measured; their speed changes at the join. For a
-second clip whose move goes on, `continue_frames: 9` keeps the first clip's speed (cookbook, section 5.1).
+## Cost
 
-## The measured run
-
-34 video jobs (2 seeds a clip, 4 for the four reworded clips), 6,689 GPU s, about 4.3 compute
-units on an L4, about 2 hours; 31 starting pictures, 518 GPU s. The measurements came from stills and
-frame numbers; the owner watched the finished film and judged it usable but not perfect; which
-flaws show in motion is not recorded.
-
-| scene | starting picture seed | clip 1 take seed | clip 2 take seed |
-|---|---|---|---|
-| s1 | 29 | 42 | 2024 |
-| s2 | 47 | 7 | |
-| s3 | not measured | not measured | not measured |
-| s4 | 89 | 7 | 11 |
-| s5 | 89 | 42 | |
-| s6 | 73 | 2024 | 7 |
-| s7 | 89 | 42 | 42 |
-| s8 | 73 | 7 | |
-| s9 | 29 | 7 | 7 |
-
-Not measured in this form:
-
-- **The sheet's top-left panel** (`woman`, the woman walking across a plaza). The measured sheet's
-  panel was a picture made outside vidgen; the other three panels (`woman_back`, `woman_face`,
-  `street`) are the measured ones' words and seeds, and the sheet prompt is the measured one.
-- **Scene s3.** The film reused two clips of an earlier 12 s chain (cookbook section 5); here
-  it is two shots like the others with those clips' prompts (seeds 42 and 7 there), and its
-  starting picture's words and seed 61 were written for this example.
+About 34 video jobs (2 seeds a clip, 2 more where a prompt is reworded): about 6 700 GPU s, about
+4 compute units on an L4, about 2 hours; 31 starting pictures, about 500 GPU s.
