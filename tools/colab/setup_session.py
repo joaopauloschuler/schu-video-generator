@@ -1,4 +1,4 @@
-"""Find or create a Google Colab GPU session and set it up for docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md.
+"""Find or create a Google Colab GPU session and set it up for docs/COOKBOOK-LTX-ON-COLAB.md.
 
     python tools/colab/setup_session.py NAME [--gpu L4|CPU] [--high-mem] [--no-image] [--latest] [--no-comfy-compiler]
                                        [--reserve-vram GB] [--no-vidgen | --vidgen-only]
@@ -63,7 +63,7 @@ PART_LOGS = {"ltx": ("setup.log", "download.log"), "image": ("setup_image.log",)
 PART_TITLES = {"ltx": "ComfyUI + LTX-2.3 weights", "image": "image models (Qwen-Image-Edit, Z-Image)"}
 VIDGEN_TITLE = "vidgen (this computer's code)"
 VIDGEN_SCRIPT = "setup_vidgen.sh"
-HOWTO = "docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md"
+HOWTO = "docs/COOKBOOK-LTX-ON-COLAB.md"
 #: What the SSH check runs on the VM, and what it must print.
 SSH_CHECK = "echo vidgen-ssh-ok"
 #: ComfyUI and its VRAM sampler, as start_comfy.py starts them on the exec route.
@@ -383,7 +383,7 @@ class SessionSetup:
             reason = "setup.sh ran while it was running (new nodes load at start)"
         if reason and self.colab.via != "ssh":
             self.colab.say(f"   note: ComfyUI is not restarted on the exec route, but {reason}; "
-                           "restart it by hand (the LTX cookbook) or use the SSH route")
+                           "run this command again without --via exec (the SSH route restarts it)")
             return ""
         return reason
 

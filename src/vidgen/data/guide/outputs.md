@@ -250,10 +250,10 @@ scenes:
   its regular patterns); `depth` invented surfaces where the render had texture; `canny` invented the
   most and held the camera still for up to 2 s at the start.
 - **An open model instead of Seedance**: LTX-2.3 in ComfyUI on a Colab L4,
-  docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md in the repository (scripts in `tools/colab/`;
+  docs/COOKBOOK-LTX-ON-COLAB.md in the repository (scripts in `tools/colab/`;
   `python tools/colab/setup_session.py <name>` creates or reuses the session and sets it up). Its rule,
-  measured on one scene (a 4 s comparison and a 12 s chain of three no-guide clips, each started from
-  the last frame of the one before; stills only): give LTX a starting picture and a stylesheet and **no
+  measured on one subject (a 4 s comparison, a 12 s chain of three no-guide clips and a 58 s film;
+  from stills and numbers): give LTX a starting picture and a stylesheet and **no
   guide**; a depth guide sets the place and overrides both (the picture is dropped after frame 0).
   Such a shot is "First frame + sheet, no guide" below; make 2-3 takes with different seeds and pick from stills. A blockout `type: 3d`
   scene as `guide: depth` stays the way to fix the layout and camera exactly. Ask the user before

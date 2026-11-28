@@ -166,7 +166,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | an audiobook or podcast, a dramatized audiobook | `audio`, `outputs` | `docs/COOKBOOK-AUDIO.md`, `docs/COOKBOOK-AUDIODRAMA.md` |
 | slides, chapters, thumbnail, GIFs, translations, rights | `outputs` | |
 | generated video shots (Seedance) | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md` |
-| real footage from a 3D scene with LTX on Colab | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md` |
+| films with LTX-2.3 on Colab (starting picture + stylesheet, no guide) | `outputs` | `docs/COOKBOOK-LTX-ON-COLAB.md` |
 | a film a person directs in short prompts | `workflow` | `docs/COOKBOOK-DIRECTING-YOUR-AI.md` |
 | a validate or lint message you do not understand | `troubleshooting` | |
 
