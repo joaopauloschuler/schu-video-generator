@@ -2827,7 +2827,7 @@ videogen:
   $0: `--pay` runs it without a budget, its own ledger is `videogen-ledger.comfyui.jsonl`, and the take
   records `usage: {gpu_seconds, compute_units, units_per_hour, server}` (ComfyUI's execution time x
   `units_per_hour` / 3600). Same request, same cached clip, as with OpenRouter. The recommended shot
-  for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (section 8).
+  for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-LTX-ON-COLAB.md](COOKBOOK-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (sections 1-2).
   `vidgen generate run --pay --shot ID --seed 7 --seed 42` makes one take per seed instead of the shot's `seed:`, one after the other in one run (the models are unloaded once); `generate takes` shows each take's seed.
 - **The key**: `OPENROUTER_API_KEY` in the environment, read only when a paid request is made,
   never stored, logged or shown. Or `key_via_proxy: true` (or `VIDGEN_OPENROUTER_KEY_VIA_PROXY=1`)
@@ -3140,7 +3140,7 @@ scenes:
   so earlier sheets stay current); changing it composes the sheet again, the panels and approvals stay. The prompt starts `Reference sheet: top left, <look>, <text>;
   top right, the same glider, <text>; ...`, then the shot's own prompt. `subjects:` and `sheet:` (or
   `sheet_prompt:`) on one shot is a config error, so is an unknown subject or a sheet of more than 4 panels.
-- **LTX on Colab, the cookbook**: [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md)
+- **LTX on Colab, the cookbook**: [COOKBOOK-LTX-ON-COLAB.md](COOKBOOK-LTX-ON-COLAB.md)
   (the session setup with `tools/colab/`, stylesheets from text, first frame + sheet shots with no guide,
   blockout + depth guide shots, chained clips
   and their join, costs, errors and what was measured).

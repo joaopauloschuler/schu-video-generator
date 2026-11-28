@@ -244,7 +244,7 @@ def check_workflow_request(request: VideoRequest, model: VideoModel) -> RequestC
 
 
 #: GPU seconds measured on a Colab L4 for a 97-frame 768x448 clip of ``ltx-2.3-union-control``
-#: (cookbook docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md, section 14), by kind of request.
+#: (cookbook docs/COOKBOOK-LTX-ON-COLAB.md, section 7), by kind of request.
 L4_SECONDS: dict[str, str] = {
     "no_guide": "224-252 s (about 390 s for a session's first job, about 154 s after a take with the same prompt)",
     "guide_sheet": "428-514 s",

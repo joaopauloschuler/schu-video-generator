@@ -4,7 +4,7 @@ A woman walks through a futuristic city at dusk and watches the lights come on a
 9 scenes, 15 clips of 4 s made by LTX-2.3 (`ltx-2.3-union-control`) from a starting picture and a
 stylesheet, with no guide; 768x448, 24 fps, plain cuts between scenes, a synthesized score. Text only:
 the pictures, panels and takes are made by the commands below. Why each step is done this way:
-[the LTX cookbook](../../docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md) (sections 6-8, 10, 11.5).
+[the LTX cookbook](../../docs/COOKBOOK-LTX-ON-COLAB.md) (sections 1-5).
 
 | file | what |
 |---|---|
@@ -12,7 +12,7 @@ the pictures, panels and takes are made by the commands below. Why each step is 
 | `film.yaml` | the cut: one `video_clip` per clip, trims, `match_previous`, the title, the fade in and out, the music |
 | `assets/music/dusk_city.yaml` | the score, played by vidgen's synthesizer |
 
-## Commands (from this folder; a Colab L4 session `ltx` set up as in the cookbook, section 3)
+## Commands (from this folder; a Colab L4 session `ltx` set up as in the cookbook, section 6)
 
 ```
 vidgen validate . && vidgen generate plan .      # every shot is blocked, each with the command that unblocks it
@@ -42,8 +42,9 @@ frame 0 (`trim:` from 0.041667 s) and has `match_previous: true`; s3_c2 and s5_c
 ## The measured run
 
 34 video jobs (2 seeds a clip, 4 for the four reworded clips), 6,689 GPU s, about 4.3 compute
-units on an L4, about 2 hours; 31 starting pictures, 518 GPU s. Nobody watched the motion or heard
-the music: every verdict came from stills and frame numbers.
+units on an L4, about 2 hours; 31 starting pictures, 518 GPU s. The measurements came from stills and
+frame numbers; the owner watched the finished film and judged it usable but not perfect; which
+flaws show in motion is not recorded.
 
 | scene | starting picture seed | clip 1 take seed | clip 2 take seed |
 |---|---|---|---|
@@ -62,6 +63,6 @@ Not measured in this form:
 - **The sheet's top-left panel** (`woman`, the woman walking across a plaza). The measured sheet's
   panel was a picture made outside vidgen; the other three panels (`woman_back`, `woman_face`,
   `street`) are the measured ones' words and seeds, and the sheet prompt is the measured one.
-- **Scene s3.** The film reused two clips of an earlier 12 s chain (cookbook section 11.4); here
+- **Scene s3.** The film reused two clips of an earlier 12 s chain (cookbook section 5); here
   it is two shots like the others with those clips' prompts (seeds 42 and 7 there), and its
   starting picture's words and seed 61 were written for this example.
