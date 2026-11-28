@@ -43,9 +43,8 @@ This differs from the Seedance cookbook's rule (a guide for every shot). There, 
 how much to follow a guide; here, LTX follows a depth guide frame by frame, so a guide is a strong
 input that wins against the picture.
 
-**Current limit.** vidgen cannot ask for this in `video.yaml` yet: `ltx-2.3-union-control` requires
-a `guide:` (`canny`, `final` or `depth`), and `sheet:` is accepted only on that workflow. The no-guide
-job is built with `tools/colab/build_noguide_workflow.py` and submitted by hand (section 8).
+**In `video.yaml`**: a `generated_shot` on `ltx-2.3-union-control` with no `guide:`, a `first_frame:`
+and a sheet (`sheet:` or `subjects:`); vidgen builds the graph without a control video (section 8).
 
 **When to use a guide instead** (section 9): when the layout or the camera path must be exact (an
 orbit, a crane, where things stand). A blockout `type: 3d` scene sent as `guide: depth` does that,
@@ -58,8 +57,8 @@ range reads as open sky, and any bump on a stand-in is painted as something.
 2. Write the panels as short prompts, make them with `vidgen remote ltx generate subjects`, approve the
    good ones, compose the sheet (section 6).
 3. Make the starting picture (section 7) and look at it.
-4. `/free` the GPU, then build and submit the no-guide job (section 8): **2 or 3 takes per shot**, each
-   with another seed. Fetch them, look at stills, pick the best.
+4. Make the no-guide shot with `vidgen remote ltx generate run --pay --shot ID --seed N` (section 8):
+   **2 or 3 takes per shot**, each with another seed. Look at stills, pick the best (`generate pick`).
 5. For a longer shot, start the next clip from the last frame of the picked take (check it is usable:
    the subject in frame and sharp), and join the clips with `match_previous: true` (section 10).
 6. Stop the session when the owner says you are done (section 15).
@@ -71,7 +70,7 @@ range reads as open sky, and any bump on a stand-in is painted as something.
 | the place | the starting picture's | the blockout's boxes, painted | the render's | the model's, from the guide and references |
 | the person | the sheet | the sheet | the sheet or the first frame | the reference sheets |
 | camera and motion | the prompt only | the guide, frame by frame | the guide | the guide, loosely |
-| inside vidgen | no: built by hand (`build_noguide_workflow.py`) | yes (`provider: comfyui`) | yes | yes |
+| inside vidgen | yes (`provider: comfyui`, no `guide:`) | yes (`provider: comfyui`) | yes | yes |
 | cost | Colab units (0.15-0.26 for a 4 s clip) | about 0.30 | about 0.30 | dollars per clip |
 
 ## 2. Prerequisites
@@ -305,8 +304,8 @@ At most **4 panels** per sheet, in the grid that shows them largest (2x2 at 768x
 The sheet must have the clip's aspect ratio. Two ways:
 
 - **From approved subjects** (`subjects: [back_d, face_e, street_b]` on a shot): `vidgen generate inputs`
-  composes `build/videogen/<shot>/sheet.png` and its sheet prompt. This works only on a guided shot.
-- **By hand**, when a ready-made picture must be a panel as it is, or for the no-guide job. A subject
+  composes `build/videogen/<shot>/sheet.png` and its sheet prompt.
+- **By hand**, when a ready-made picture must be a panel as it is. A subject
   view made from a picture file (`image:`) is always repainted by Qwen-Image-Edit, so a picture that must
   stay as it is cannot be a subject. Compose with vidgen's own layout (city-walk's
   `scripts/compose_sheet.py`, run with `PYTHONPATH=<repo>/src`):
@@ -325,7 +324,7 @@ print(sheet_prompt(panels, columns, rows))   # "top left, ...; top right, ...; b
 
 The sheet prompt city-walk used: "top left, WOMAN, walking across a stone plaza in a futuristic city;
 top right, the same woman seen from behind; bottom left, the same woman's face; bottom right, the
-futuristic city street" (WOMAN written out). On a guided shot, use the file as `sheet:
+futuristic city street" (WOMAN written out). Use the file as `sheet:
 sheet/citywalk_sheet.png` with that `sheet_prompt:`; a `sheet:` you supply needs no approval.
 
 **The background.** LTX carries the sheet's brightness into the clip. `sheet_background: location`
@@ -361,8 +360,8 @@ The first frame of the first clip. Unlike panels, it may be painted from a rende
   > camera, full body from her head to her heels, starting a step. The city: CITY. A cinematic 35 mm
   > film still with natural skin texture.
 
-  This needs a guided shot in `video.yaml` (any `guide:`), because the shot must be valid; the clip
-  itself can then be made without a guide (section 8). Check `overlay.png` (the picture over the
+  It works on a no-guide shot too (section 8): `generate inputs --guide` renders the scene for the
+  picture only. Check `overlay.png` (the picture over the
   guide's first frame): the figure sat exactly on the capsule. But Qwen also moved the buildings back,
   lowered the horizon and left out a bridge, and the overlay does not make background changes obvious.
   With no guide this does not matter. With a guide it is what made LTX drop the picture (section 11.1).
@@ -374,45 +373,38 @@ ffmpeg -v error -y -i start.png -vf "scale=768:448:force_original_aspect_ratio=i
   -frames:v 1 start_768x448.png
 ```
 
-## 8. First frame + sheet, no guide (`build_noguide_workflow.py`)
+## 8. First frame + sheet, no guide
 
 ### 8.1 The graph
 
-`tools/colab/build_noguide_workflow.py` writes the ComfyUI API graph of vidgen's
-`ltx-2.3-union-control` workflow with a sheet, with the control video taken out: node 2 loads the
+A shot on `ltx-2.3-union-control` with no `guide:` gets the ComfyUI API graph of the workflow with a
+sheet, with the control video taken out (`src/vidgen/videogen/ltx_graph.py`): node 2 loads the
 Ingredients IC-LoRA alone (`LTXICLoRALoaderModelOnly`, strength 1.0) instead of `LTXMultiICLoRA`; the
 control nodes 10, 11 and 14 are removed, and nodes 16, 20 and 23 read the sheet's guide node 42. The
 first frame (9 -> 13, strength 1.0) and the sheet (40 -> 41 -> 42, repeated to the frame count, at
 frame 0, strength 1.0) are as in vidgen's graph. Everything else is unchanged: the distilled-1.1 Q5_K_M GGUF (node 1), Gemma fp8 + connectors on the CPU
-(node 3), 8 steps (`ManualSigmas`), cfg 1, sampler `euler_ancestral_cfg_pp`, seed 42, the negative "pc game,
+(node 3), 8 steps (`ManualSigmas`), cfg 1, sampler `euler_ancestral_cfg_pp`, seed 42 or the shot's, the negative "pc game,
 console game, video game, cartoon, childish, ugly", tiled decode, `VHS_VideoCombine` h264 at crf 16, no
-audio. The prompt is `Reference sheet: <sheet prompt>. Generated video: <prompt>`.
+audio. The prompt is `Reference sheet: <sheet prompt>. Generated video: <kind's words>: <prompt>. No
+on-screen text, captions, subtitles or logos.`
 
 ### 8.2 Commands
 
-From the repository root, with the fitted starting picture and the sheet at the clip's size (both
-768x448 here) and `vm` from section 3.4:
+A film with no 3D scene hosts the shot on a `text_card` beat (`vidgen guide outputs`, "First frame +
+sheet, no guide", has the YAML): `first_frame:` a picture at the clip's aspect ratio, `sheet:` +
+`sheet_prompt:` (or `subjects:`), `size: 768x448`, `duration: 4`, `line: false`. From the project:
 
 ```bash
-python tools/colab/build_noguide_workflow.py --run walk1 \
-  --first-frame start_768x448.png --sheet citywalk_sheet.png \
-  --sheet-prompt "top left, ...; top right, ...; bottom left, ...; bottom right, the futuristic city street" \
-  --prompt-file prompt.txt --width 768 --height 448 --frames 97 --fps 24 --seed 42
-#   writes workflow_walk1.json; output prefix ltx_walk1. File names are names in ComfyUI/input/ on the VM.
-vm 'cat > /content/ComfyUI/input/start_768x448.png' < start_768x448.png
-vm 'cat > /content/ComfyUI/input/citywalk_sheet.png' < citywalk_sheet.png
-vm 'cat > /content/workflow_walk1.json' < workflow_walk1.json
-vm 'cat > /content/run_job.py' < tools/colab/run_job.py
-vm python3 - < tools/colab/free_vram.py                       # and 8189 too, if it runs (section 5)
-vm 'cd /content || exit 3; setsid nohup python3 run_job.py workflow_walk1.json walk1 > job_walk1.log 2>&1 < /dev/null & echo started $!'
-vm cat /content/job_walk1.json                                 # missing until the job ends (L4: about 7 min for a session's first job, 4 min after)
-vm cat /content/ComfyUI/output/ltx_walk1_00001.mp4 > walk1.mp4
-vm python3 - < tools/colab/free_vram.py                        # after the last job
+vidgen validate .
+vidgen generate plan . --shot walk1                         # its first frame, sheet and L4 GPU time; nothing blocked
+vidgen remote ltx generate run . --pay --shot walk1 --seed 42   # posts /free before the job; about 4-7 min
+vidgen remote ltx generate run . --pay --shot walk1 --seed 7    # a second take
+vidgen generate takes . --shot walk1
+vidgen generate pick . --shot walk1 --take 2
 ```
 
-`run_job.py` posts the graph to `/prompt`, polls `/history` every 3 s and writes
-`/content/job_<run>.json` (wall time, status, outputs, peak VRAM). Jobs queue in ComfyUI. A second run
-with the same prefix writes `_00002`: `vm ls /content/ComfyUI/output`.
+vidgen fits the picture and the sheet to the clip's size, sends the job, brings the clip back as a
+take with QA (its `opening match` against the starting picture) and records the GPU seconds.
 
 The prompt of the measured clip (71 words; the sheet prompt goes before it):
 
@@ -425,37 +417,29 @@ The prompt of the measured clip (71 words; the sheet prompt goes before it):
 Name the camera move in plain words (section 8.5). Lengths: 8k+1 frames (97 = 4 s
 at 24 fps, 121 = 5 s at most); width and height multiples of 64.
 
-### 8.3 What it gives, and what vidgen does not do for it
+### 8.3 What it gives
 
 Measured (section 11.1, variant A): 396 s of GPU (as a session's first job takes, with the model load;
 later jobs 224-252 s), 0.257 units, peak 13.3 GB. Frame 0 is the picture
 (mean absolute difference 4.0), no cut, no morph; the place and the woman are the picture's and the
 sheet's for the whole 4 s. The camera tracked backwards at her pace with a small sideways sway.
 
-A hand job has no take, QA, ledger line or cache. Check it yourself: stills every 0.5 s, and
-`ffmpeg -i walk1.mp4 -vf "select='gt(scene,0.08)',showinfo" -f null -` for cuts inside the clip
+Check each take: stills every 0.5 s, and
+`ffmpeg -i takes/walk1/1.mp4 -vf "select='gt(scene,0.08)',showinfo" -f null -` for cuts inside the clip
 (variant A had no scene change above 0.08). To use it in a film, play it as a `video_clip` (section 10.2).
 
 ### 8.4 Two or three takes per shot
 
 A video model does not do equally well on every run of the same prompt. Make **2 or 3 takes of each
 shot**, each with another seed, judge them from stills, keep the best, and start the next clip of a
-chain from the picked take's last frame. One bad take says nothing against the method. With the tool,
-give each take its own `--seed` and `--run` name (the run name is the output prefix):
+chain from the picked take's last frame. One bad take says nothing against the method. Give each
+take its own seed: `vidgen remote ltx generate run . --pay --shot walk1 --seed 42`, then `--seed 7`
+(another seed is another request, a new take in `takes/<shot>/`; the shot's `seed:` stays as it is).
 
-```bash
-for s in 42 43 44; do
-  python tools/colab/build_noguide_workflow.py --run walk1_s$s --seed $s \
-    --first-frame start_768x448.png --sheet citywalk_sheet.png --sheet-prompt "..." --prompt-file prompt.txt \
-    --width 768 --height 448 --frames 97 --fps 24
-done
-```
-
-Submit the graphs one after the other (they queue in ComfyUI; on an L4 about 4 min each after the
-session's first job). **Queue the takes of one prompt back to back**: a take that follows a take
-with the same prompt reuses ComfyUI's cached text encoding and ran in about 154 GPU s instead of
-about 224 (all 34 takes of section 11.5). On a shot inside vidgen, `seed:` on the `generated_shot` does the same: another
-seed is another request, a new take in `takes/<shot>/`, and `vidgen generate pick` chooses the one shown.
+On an L4 a take takes about 4 min after the session's first job. **Make the takes of one prompt
+back to back**: a take that follows a take with the same prompt reuses ComfyUI's cached text encoding
+and ran in about 154 GPU s instead of about 224 (all 34 takes of section 11.5). `vidgen generate pick`
+chooses the take shown, and a `first_frame: last_of:` shot starts from that one.
 
 **Measured.** In the 12 s chain (section 11.4), one seed of two from the **painted** starting
 picture cut away after frame 0 to another street and grew a second copy of the woman (the sheet's
@@ -618,14 +602,9 @@ vidgen remote ltx generate run . --pay --shot walk_p2
 sheet, parts 2 and 3 of the 12 s walk opened with a match of 0.992 each and no cut warning: a frame
 from LTX's own previous clip agrees with the guide. A repainted picture that did not agree was dropped
 (section 11.1). With no guide, LTX's own last frame held too: every take of clips 2 and 3 opened on it
-(frame 0 differs from it by 2.4-2.8 on a 0-255 scale), with no cut (section 11.4). Cut the last frame
-of the picked take by hand as a full-quality PNG (count the frames, decode exactly the last one, as
-city-walk's `noguide/last_frame.py` does) and give it to the tool as `--first-frame`:
-
-```bash
-n=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 walk1.mp4)
-ffmpeg -v error -y -i walk1.mp4 -vf "select=eq(n\,$((n-1)))" -vsync 0 -frames:v 1 -pix_fmt rgb24 walk1_last.png
-```
+(frame 0 differs from it by 2.4-2.8 on a 0-255 scale), with no cut (section 11.4). On a no-guide shot,
+`first_frame: last_of:walk1` and `vidgen generate inputs . --shot walk2` (no `--guide`: nothing is
+rendered) cut the picked take's last frame the same way.
 
 Each later clip's frame 0 is a copy of that picture: drop it when joining (below), so 3 clips of 97
 frames cover exactly 288 frames (12.00 s).
@@ -653,8 +632,7 @@ vidgen render film_match.yaml --preview                               # 62 s loc
 ffmpeg -i output/continuous_match_preview.mp4 -an -c:v copy continuous_12s.mp4   # the render adds a silent track
 ```
 
-A hand-made clip (section 8) joins the same way: give its path (city-walk's `noguide/make_join.py`
-writes such a film for a list of clips). `match_previous` gives the clip's first
+`match_previous` gives the clip's first
 frame the brightness and colour of the previous clip's last frame and eases the correction out over
 1 s. `match_previous: {dissolve: 3}` also mixes the first 3 frames with the previous last frame; use it
 only if a jump still shows. Rendering the beat in the main project instead would draw its placeholder
@@ -772,8 +750,7 @@ A clip is at most 121 frames (5 s at 24 fps). With `fps: 12` on a guided shot vi
 ComfyUI job (`FrameInterpolationModelLoader` + `FrameInterpolate`, nodes 50 / 51; n frames become
 2n - 1). An 8 s clip is 97 frames, the GPU time of a 4 s clip at 24 fps; on an L4 the interpolation took
 3-4 s and about 550 MiB. A sudden step is spread over 2 frames: keep `fps: 24` for fast motion with
-fine detail. The no-guide tool has no RIFE step: it writes the clip at
-`--fps`; use `fps: 12` on guided shots.
+fine detail. vidgen adds the same RIFE step to a no-guide shot with `fps: 12`.
 
 ## 13. Reference: restyling a render with a canny or final guide
 

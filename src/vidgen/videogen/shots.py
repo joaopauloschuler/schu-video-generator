@@ -970,14 +970,18 @@ def _beat_shots(
             model = catalog.find(spec.model)
         except VidgenError as exc:
             problems.append(f"{where}.model: {exc}")
+    from vidgen.videogen.comfyui import guide_problem
+
+    mismatch = None
     if model is not None:
-        from vidgen.videogen.comfyui import guide_problem
         from vidgen.videogen.run import provider_mismatch
 
         if (model.provider == COMFYUI_PROVIDER) != (config.videogen.provider == COMFYUI_PROVIDER):
-            problems.append(f"{where}.model: {provider_mismatch(model.id, model.provider, config.videogen.provider)}")
-        elif (guided := guide_problem(model.id, spec.guide_source)) is not None:
-            problems.append(f"{where}.guide: {guided}")
+            mismatch = provider_mismatch(model.id, model.provider, config.videogen.provider)
+            problems.append(f"{where}.model: {mismatch}")
+    has_sheet = spec.sheet is not None or spec.subjects is not None
+    if mismatch is None and (guided := guide_problem(spec.model, spec.guide_source, first_frame=spec.first_frame_source != "none", sheet=has_sheet)) is not None:
+        problems.append(f"{where}.guide: {guided}")   # a workflow's own rule: checked without the model list too (vidgen validate)
     if spec.first_frame == RESTYLED_FIRST_FRAME and (config.videogen.provider != COMFYUI_PROVIDER or (model is not None and model.provider != COMFYUI_PROVIDER)):
         problems.append(f"{where}.first_frame: restyled is made on the ComfyUI server: it needs videogen.provider: comfyui and a ComfyUI workflow model (ltx-2.3-union-control)")
     for key in ("sheet", "subjects"):
@@ -1098,7 +1102,8 @@ class ShotPlan:
             lines.append(f"  {role}: {_shown(item.path, root)} ({item.what}{'' if item.ready else '; not made yet'})")
         if shot.sheet is not None:
             made = f"composed from subjects {', '.join(shot.spec.subjects)}, " if shot.spec.subjects else ""
-            lines.append(f"  sheet: {_shown(shot.sheet, root)} ({made}stylesheet, given with the guide; its panels are described at the start of the prompt)")
+            given = "given with the guide" if spec.guide_source is not None else "no guide: the clip follows the first frame, the sheet and the prompt"
+            lines.append(f"  sheet: {_shown(shot.sheet, root)} ({made}stylesheet, {given}; its panels are described at the start of the prompt)")
         if shot.fake_addresses and not self.cached and not self.previous_job:
             lines.append("  mock provider: these inputs stay on this machine (fake addresses; nothing is shared)")
         if shot.share_minutes is not None and not self.cached and not self.previous_job:

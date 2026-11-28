@@ -17,7 +17,10 @@ order. Without ``pay`` it is a dry run (nothing sent, paid or written). With ``p
   during this run (it was planned against the old picture);
 - every clip returned (paid now, cached, or an earlier job downloaded) becomes a take
   (:func:`vidgen.videogen.takes.add_take`: QA and contact sheet);
-- the first failure stops the run (no automatic retry of a paid job; what was done is kept).
+- the first failure stops the run (no automatic retry of a paid job; what was done is kept);
+- ``seed`` (``generate run --seed N``, only with chosen shots) replaces the shots' ``seed:`` in
+  this run's requests: another seed is another request, so another take beside the earlier ones
+  (``generate pick`` chooses the one shown; a ``last_of:`` shot starts from that one).
 
 With ``videogen.host: quick_tunnel`` a shot with audio / video inputs gets its own quick tunnel
 (one per shot, never one for the whole run: each tunnel shares only that shot's files and closes
@@ -28,7 +31,7 @@ to ``out``.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -91,7 +94,7 @@ class RunReport:
 def run_shots(
     project: Project, *, pay: bool = False, budget_usd: float | None = None, shot_ids: Sequence[str] = (),
     out: Callable[[str], None] = print, provider: OpenRouterVideoProvider | None = None, catalog: Catalog | None = None,
-    share: ShareOptions | None = None,
+    share: ShareOptions | None = None, seed: int | None = None,
 ) -> RunReport:
     """Generate the project's shots (see the module docstring). ``share`` replaces how audio / video
     inputs are hosted (default: ``videogen.host``). Raises :class:`VidgenError` when a paid run is
@@ -102,6 +105,10 @@ def run_shots(
 
     root = project.root
     settings = project.config.videogen
+    if seed is not None and not shot_ids:
+        raise VidgenError("--seed is for chosen shots: add --shot ID (one seed for every shot of the film is rarely meant)")
+    if seed is not None and seed < 0:
+        raise VidgenError(f"--seed: a whole number 0 or more, not {seed}")
     catalog = catalog if catalog is not None else load_catalog()
     if share is None and settings.host == "quick_tunnel" and settings.provider != COMFYUI_PROVIDER:
         from vidgen.videogen.host import ShareOptions
@@ -135,7 +142,7 @@ def run_shots(
     fmt = project.config.format
     for item in plan.shots:
         shot = item.shot
-        request = item.request
+        request = item.request if seed is None or item.request is None else replace(item.request, seed=seed)
         model = shot.spec.model
         if shot.problems or item.check.problems or request is None:
             report.shots.append(ShotRun(shot.id, "problems", model, message="; ".join([*shot.problems, *item.check.problems])))
@@ -173,7 +180,7 @@ def run_shots(
                 root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.provider,
                 job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
                 warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
-                sheet=shot.sheet,
+                sheet=shot.sheet, seed=request.seed,
             )
             what = "new take" if run.new_take else "the same request as take"
             cost = f", {money(result.cost)}" if result.cost is not None else ""

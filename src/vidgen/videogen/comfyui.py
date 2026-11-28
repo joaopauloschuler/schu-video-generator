@@ -23,7 +23,9 @@ no picture model is left in the GPU's memory; the jobs after it keep the video m
 
 A request with a ``sheet`` (a shot's ``sheet:``) is the base video + stylesheet graph of
 :mod:`.ltx_graph`; it runs only on a ComfyUI started with ``--disable-comfy-compiler``
-(:meth:`ComfyUIVideoProvider.check_compiler`, never a restart from here).
+(:meth:`ComfyUIVideoProvider.check_compiler`, never a restart from here). A request with no
+control video (a shot with no ``guide:``) is allowed when it has a first frame and a sheet
+(:func:`guide_problem`): the graph without the control branch, the Ingredients IC-LoRA alone.
 
 :func:`restyle_picture` (``first_frame: restyled``) sends a picture job the
 same way: Qwen-Image-Edit-2511 (:mod:`.qwen_graph`) makes a photoreal version of the render's
@@ -172,11 +174,11 @@ class Workflow:
         multiplier = self.fps // (fps or self.fps)
         return (frames - 1) * multiplier + 1
 
-    def graph(self, *, control: str, first_frame: str | None, placeholder: str, prompt: str, width: int, height: int,
+    def graph(self, *, control: str | None, first_frame: str | None, placeholder: str, prompt: str, width: int, height: int,
               frames: int, seed: int | None, prefix: str, with_audio: bool, sheet: str | None = None,
               text_encoder: str = "cpu", fps: int | None = None) -> dict[str, Any]:
         """The API-format graph (``control`` / ``first_frame`` / ``sheet`` are names in ComfyUI's
-        input folder; ``placeholder`` is loaded and bypassed when there is no first frame;
+        input folder, ``control`` ``None`` for no control video; ``placeholder`` is loaded and bypassed when there is no first frame;
         ``text_encoder``: ``videogen.comfyui.text_encoder``, cpu or gpu; ``fps``: the rate it
         generates at, ``None`` for :attr:`fps`; below it the graph doubles the clip to :attr:`fps`)."""
         from vidgen.videogen import ltx_graph
@@ -211,15 +213,16 @@ def workflow_records() -> list[VideoModel]:
 
 
 def check_workflow_request(request: VideoRequest, model: VideoModel) -> RequestCheck:
-    """``request`` against workflow ``model``: one control video, no last frame, its one resolution."""
+    """``request`` against workflow ``model``: at most one control video, no last frame, its one resolution."""
     from vidgen.videogen.models import RequestCheck
 
     workflow = find_workflow(model.id)
     assert workflow is not None
     check = RequestCheck()
     videos = [r for r in request.references if r.kind == "video"]
-    if len(videos) != 1:
-        check.problems.append(f"{model.id} needs one control video: guide: {workflow.controls_text} (it has {len(videos)})")
+    # no control video: the shot checks for a first frame and a sheet (guide_problem; one not made yet blocks it), prepare_job refuses without them
+    if len(videos) > 1:
+        check.problems.append(f"{model.id} takes one control video: guide: {workflow.controls_text} (it has {len(videos)})")
     if any(f.frame_type != "first_frame" for f in request.frame_images):
         check.problems.append(f"{model.id} takes a first frame only, not a last frame")
     if request.resolution is not None and request.resolution.lower() != workflow.resolution:
@@ -240,19 +243,49 @@ def check_workflow_request(request: VideoRequest, model: VideoModel) -> RequestC
     return check
 
 
-def workflow_estimate() -> Estimate:
-    """A workflow's price: $0 (the GPU time is recorded in the take instead)."""
+#: GPU seconds measured on a Colab L4 for a 97-frame 768x448 clip of ``ltx-2.3-union-control``
+#: (cookbook docs/COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md, section 14), by kind of request.
+L4_SECONDS: dict[str, str] = {
+    "no_guide": "224-252 s (about 390 s for a session's first job, about 154 s after a take with the same prompt)",
+    "guide_sheet": "428-514 s",
+    "guide": "about 120-240 s",
+}
+
+
+def workflow_estimate(request: VideoRequest | None = None) -> Estimate:
+    """A workflow's price: $0 (the GPU time is recorded in the take instead); with ``request``, the
+    basis also names the L4 GPU time measured for its kind of job (:data:`L4_SECONDS`)."""
     from vidgen.videogen.models import Estimate
 
-    return Estimate(0.0, "no money: runs on your ComfyUI server; the take records the GPU time and compute units")
+    basis = "no money: runs on your ComfyUI server; the take records the GPU time and compute units"
+    if request is None:
+        return Estimate(0.0, basis)
+    guided = any(r.kind == "video" for r in request.references)
+    kind = ("guide_sheet" if request.sheet is not None else "guide") if guided else "no_guide"
+    what = {"no_guide": "no guide, first frame + sheet", "guide_sheet": "guide + sheet", "guide": "guide"}[kind]
+    return Estimate(0.0, f"{basis}; GPU time on an L4 for a 97-frame 768x448 clip ({what}): {L4_SECONDS[kind]}")
 
 
-def guide_problem(model: str, guide: str | None) -> str | None:
-    """Why a shot with ``guide`` cannot use workflow ``model`` (``None``: it can, or ``model`` is no workflow)."""
+def no_guide_missing(*, first_frame: bool, sheet: bool) -> str | None:
+    """What a request with no control video lacks (a first frame, a sheet), as messages say it; ``None``: nothing."""
+    missing = [what for what, has in (("a first frame (first_frame: a picture file or last_of:<shot>)", first_frame),
+                                      ("a sheet (sheet: or subjects:)", sheet)) if not has]
+    return " and ".join(missing) or None
+
+
+def guide_problem(model: str, guide: str | None, *, first_frame: bool = False, sheet: bool = False) -> str | None:
+    """Why a shot with ``guide`` cannot use workflow ``model`` (``None``: it can, or ``model`` is no
+    workflow). With no guide, the shot needs a starting picture (``first_frame``) and a sheet (``sheet``)."""
     workflow = find_workflow(model)
     if workflow is None or guide in workflow.controls:
         return None
-    return f"{model} takes guide: {workflow.controls_text} as its control video, not {guide or 'no guide'}"
+    if guide is None:
+        missing = no_guide_missing(first_frame=first_frame, sheet=sheet)
+        if missing is None:
+            return None
+        return (f"{model} with no guide needs a starting picture and a sheet; this shot lacks {missing}. "
+                f"Or give it guide: {workflow.controls_text} as its control video")
+    return f"{model} takes guide: {workflow.controls_text} as its control video, not {guide}"
 
 
 # ----- fitting the inputs ------------------------------------------------------------------------
@@ -301,25 +334,33 @@ def prepare_job(request: VideoRequest, folder: Path, key: str, *, text_encoder: 
     if workflow is None:
         raise VidgenError(f"{request.model} is no ComfyUI workflow kept with vidgen; workflows: {', '.join(WORKFLOWS)}")
     videos = [r for r in request.references if r.kind == "video" and r.path is not None]
-    if len(videos) != 1:
-        raise VidgenError(f"{request.model} needs one local control video (the shot's guide)")
+    first = next((f.path for f in request.frame_images if f.frame_type == "first_frame" and f.path is not None), None)
+    has_sheet = request.sheet is not None and request.sheet.path is not None
+    if len(videos) > 1:
+        raise VidgenError(f"{request.model} takes one local control video (the shot's guide), not {len(videos)}")
+    if not videos and (missing := no_guide_missing(first_frame=first is not None, sheet=has_sheet)) is not None:
+        raise VidgenError(f"{request.model} needs a local control video (the shot's guide) or, with no guide, {missing}")
     if (wrong_fps := workflow.fps_problem(request.fps)) is not None:
         raise VidgenError(wrong_fps)
     fps = request.fps or workflow.fps
     width, height = workflow.size(request.aspect_ratio, request.size)
     frames = workflow.frames(float(request.duration or workflow.max_seconds_at(fps)), fps)
-    assert videos[0].path is not None
-    control = fit_control(videos[0].path, folder / f"vidgen_{key}_control.mp4", width=width, height=height, frames=frames, fps=fps)
-    uploads = {control.name: control}
-    first = next((f.path for f in request.frame_images if f.frame_type == "first_frame" and f.path is not None), None)
-    picture = fit_picture(first or control, folder / f"vidgen_{key}_first.png", width=width, height=height)
+    uploads: dict[str, Path] = {}
+    control = None
+    if videos:
+        assert videos[0].path is not None
+        control = fit_control(videos[0].path, folder / f"vidgen_{key}_control.mp4", width=width, height=height, frames=frames, fps=fps)
+        uploads[control.name] = control
+    source = first or control
+    assert source is not None   # with no guide the starting picture is frame 0: fitted with Lanczos
+    picture = fit_picture(source, folder / f"vidgen_{key}_first.png", width=width, height=height, lanczos=control is None)
     uploads[picture.name] = picture
     sheet = None
     if request.sheet is not None and request.sheet.path is not None:   # the shot's plan checked its aspect ratio
         sheet = fit_picture(request.sheet.path, folder / f"vidgen_{key}_sheet.png", width=width, height=height, lanczos=True)
         uploads[sheet.name] = sheet
     graph = workflow.graph(
-        control=control.name, first_frame=picture.name if first is not None else None, placeholder=picture.name, prompt=request.prompt,
+        control=control.name if control is not None else None, first_frame=picture.name if first is not None else None, placeholder=picture.name, prompt=request.prompt,
         width=width, height=height, frames=frames, seed=request.seed, prefix=f"vidgen_{key}", with_audio=request.generate_audio,
         sheet=sheet.name if sheet is not None else None, text_encoder=text_encoder, fps=fps,
     )
@@ -640,6 +681,6 @@ def restyle_picture(settings: ComfyuiSettings, source: Path, dest: Path, *, widt
 __all__ = [
     "RESTYLE_MODEL", "restyle_picture",
     "ColabTransport", "ComfyUIVideoProvider", "HttpTransport", "PreparedJob", "VM_URL", "WORKFLOWS", "Workflow",
-    "check_workflow_request", "find_workflow", "fit_control", "fit_picture", "guide_problem", "make_transport", "missing_weights_hint", "on_colab_vm",
-    "prepare_job", "workflow_estimate", "workflow_records",
+    "check_workflow_request", "find_workflow", "fit_control", "fit_picture", "guide_problem", "make_transport", "missing_weights_hint", "no_guide_missing", "on_colab_vm",
+    "prepare_job", "L4_SECONDS", "workflow_estimate", "workflow_records",
 ]
