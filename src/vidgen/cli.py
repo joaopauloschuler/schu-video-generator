@@ -2437,8 +2437,8 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
 def _generate_workflow(args: argparse.Namespace) -> CommandResult:
     """``vidgen generate run | status | takes | pick``."""
-    from vidgen.videogen.takes import chosen_take, pick_take, takes_of
-    from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines
+    from vidgen.videogen.takes import chosen_take, pick_take, take_speed, takes_of
+    from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines, take_speed_lines
 
     project = Project.load(args.project, variant=args.variant)
     _use_route(project, args.via)
@@ -2485,7 +2485,8 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             shown = chosen_take(root, shot)
             doc.append({"shot": shot, "shown": shown.number if shown else None,
                         "takes": [{"take": t.number, "path": t.path.relative_to(root).as_posix(), "model": t.model, "cost_usd": t.info.get("cost_usd"),
-                                   "qa": t.qa, "contact_sheet": t.contact.relative_to(root).as_posix()} for t in takes_of(root, shot)]})
+                                   "qa": t.qa, "speed": take_speed(t), "continues": t.info.get("continues"),
+                                   "contact_sheet": t.contact.relative_to(root).as_posix()} for t in takes_of(root, shot)]})
         return jsonout.envelope("generate", True, action="takes", shots=doc)
     for shot in chosen:
         takes = takes_of(root, shot)
@@ -2495,6 +2496,8 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             print(f"  {take.line(root, picked=shown is not None and shown.number == take.number)}")
             for check in take.qa.get("checks", []):
                 print(f"    {check['severity']}: {check['message']}")
+            for line in take_speed_lines(project, take):
+                print(f"    {line}")
             print(f"    contact sheet: {take.contact.relative_to(root).as_posix()}")
     return 0
 

@@ -327,7 +327,8 @@ scenes:
           duration: 4
           line: false
           place: false                   # the takes are cut together in a video_clip film
-      # beat walk2: the same keys with first_frame: "last_of:walk1" and its own prompt
+      - id: walk2                        # the same keys, continuing walk1's picked take:
+        generated_shot: {..., first_frame: "last_of:walk1", continue_frames: 9, prompt: "..."}
 ```
 
 - **The prompt as written**: the video model gets `Reference sheet: <sheet_prompt>. Generated video:
@@ -349,6 +350,19 @@ walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; th
 `generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `vidgen remote ltx generate inputs --shot walk2`
 cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip.
 
+- **Continue from the last 9 frames** (`continue_frames: 9`, the recommended way to chain clips;
+  17 is also allowed): the clip starts from the picked take's last 9 frames instead of its last frame,
+  so it keeps that take's speed and camera move (measured speed ratio at the join 0.83-1.04, against
+  up to 8x from one picture); the owner, watching, judged every 9-frame join very good. It ignores a
+  prompt that asks for a new move: where the move must change, chain from one picture (no
+  `continue_frames:`) and pick the first clip by its last-second speed. A small pop on the first new
+  frame shows in some takes, 1 take of 8 cut away to another place: still make 2-3 seeds. The take is
+  N - 1 frames longer (105 for 4 s; at most 121), about +6 % GPU time (+15 % for 17); `place: false`.
+- **Speed numbers**: `vidgen generate takes` prints each take's first- and last-second speed (`diff`,
+  the mean frame-to-frame change, and `camera`, the background's motion in px/frame) and, for a
+  `last_of:` shot, how far its first second is from the last second of the take it continues. Pick the
+  first clip that does not end still, then the continuing take whose speeds meet it; vidgen picks nothing.
+
 Join the picked takes in a second project file of `video_clip` scenes (`vidgen render film.yaml`):
 `fade: false`, `region: bleed`, `trim:` dropping frame 0 of each continuing clip and `match_previous:
 true` (above); `title_over:` puts a title over the footage, `fade_out:` ends the film on black:
@@ -366,6 +380,11 @@ scenes:
      params: {path: takes/walk2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667],
               match_previous: true, fade_out: 1.75}}
 ```
+
+A 9-frame continuation is cut at the start of the overlap: the previous clip ends 8 frames early
+(89 of its 97 frames, `duration: 3.708333`, `trim: [0, 3.708333]`) and the continuing clip plays from
+its frame 1 (`duration: 4.333333`, `trim: [0.041667, 4.375]`, `match_previous: true`); with 17 frames:
+3.375 / `[0, 3.375]` and 4.666667 / `[0.041667, 4.708333]`.
 
 A whole film in this shape (58 s, 15 shots, the sheet drawn from text by four `subjects:`, its
 README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.

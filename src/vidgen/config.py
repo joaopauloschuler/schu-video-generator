@@ -3581,6 +3581,8 @@ class GeneratedShot(_Strict):
     """Seconds of the clip a ComfyUI workflow makes, instead of the beat part's length rounded up to a length it makes (at most 121 frames of 8k+1: 1-5 s at 24 fps, 1 s = 25 frames, 5 s = 121; 2, 4, 6, 8 or 10 s at fps: 12, 8 s = 97 frames); a shorter clip uses the start of the part's guide, a longer one holds the guide's last frame."""
     fps: int | None = None
     """Frames a second a ComfyUI workflow generates the clip at: 24 (the default) or 12 (half the frames for the same length, so up to 10 s in one clip at the cost of a 5 s one; the guide is fitted at 12 fps and the clip is doubled to 24 fps by RIFE in the same ComfyUI job, so each tick or sudden step is spread over 2 frames)."""
+    continue_frames: int | None = None
+    """With first_frame: last_of:<shot> on a no-guide ltx-2.3-union-control shot: start from the last 9 (recommended) or 17 frames of that shot's take instead of its last frame, so the clip keeps that take's speed and camera move; the take is that many frames longer (frames 0 to N-1 repeat them). place: false; cut the pair in a film.yaml (`vidgen guide outputs`)."""
 
     @field_validator("guide", mode="before")
     @classmethod
@@ -3657,6 +3659,28 @@ class GeneratedShot(_Strict):
             raise ValueError(f"fps: {wrong}")
         if workflow is not None and (wrong := workflow.duration_problem(self.duration, self.fps)) is not None:
             raise ValueError(f"duration: {wrong}")
+        if self.continue_frames is not None:
+            self._check_continue_frames(workflow)
+
+    def _check_continue_frames(self, workflow: Any) -> None:
+        """``continue_frames:``: 9 or 17, on a no-guide workflow shot with ``last_of:``, ``place: false``, 24 fps, within the frame limit."""
+        from vidgen.videogen.comfyui import CONTINUE_FRAMES
+
+        n = self.continue_frames
+        if n not in CONTINUE_FRAMES:
+            raise ValueError(f"continue_frames: {' or '.join(map(str, CONTINUE_FRAMES))} (frame counts 8k+1 that were measured; 9 is recommended), not {n}")
+        if self.last_of_shot is None:
+            raise ValueError(f"continue_frames: continues the take of the shot named by first_frame: {LAST_OF_PREFIX}<shot>; this shot has first_frame: {self.first_frame or 'its default'}")
+        if workflow is None or not workflow.takes_sheet:
+            raise ValueError(f"continue_frames: is for vidgen's ComfyUI workflow ltx-2.3-union-control with no guide, not {self.model}")
+        if self.guide_source is not None:
+            raise ValueError(f"continue_frames: is for a no-guide shot (the frames take the guide's place at the start); this shot has guide: {self.guide}")
+        if self.fps not in (None, workflow.fps):
+            raise ValueError(f"continue_frames: needs the clip made at {workflow.fps} fps (the frames are the take's own), not fps: {self.fps}")
+        if self.place:
+            raise ValueError(f"continue_frames: the take's first {n} frames repeat the previous take: set place: false and join the two in a film.yaml (`vidgen guide outputs`)")
+        if self.duration is not None and (wrong := workflow.continued_problem(workflow.frames(self.duration), n)) is not None:
+            raise ValueError(f"continue_frames: {wrong}")
 
     @property
     def wants_audio(self) -> bool:

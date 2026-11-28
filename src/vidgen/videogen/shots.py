@@ -180,6 +180,8 @@ SOUND_WHAT: dict[str, str] = {
     "mix": "the take plays under vidgen's own voice and music, if the film has any; the model is asked for no sound",
     "model": "the model makes the clip's own sound and vidgen keeps it",
 }
+#: The role of the clip a ``continue_frames:`` shot starts from (the last N frames of the take it continues).
+START_FRAMES_ROLE = "start_frames"
 #: Picture files a shot may name in ``refs`` / ``first_frame``.
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -260,7 +262,8 @@ class Shot:
     opening_what: str = ""
     opening_dissolve_seconds: float = 0.0
     #: ``first_frame: last_of:``: the shot it starts from, the take that shot shows (``None``: no
-    #: take yet) and the picture cut from that take (``None``: no take yet).
+    #: take yet) and the picture cut from that take (``None``: no take yet); with ``continue_frames:``
+    #: the clip of that take's last N frames instead of the picture.
     last_of: str | None = None
     last_of_take: Take | None = None
     last_of_picture: Path | None = None
@@ -301,13 +304,14 @@ class Shot:
         """The clip asked of the model (``None`` when the model is unknown)."""
         if self.model is None:
             return None
+        start = next((i.media() for i in self.inputs if i.role == START_FRAMES_ROLE), None)
         return VideoRequest(
             model=self.model.id, prompt=self.prompt, duration=self.duration if self.duration is not None else max(1, math.ceil(self.length - 1e-9)),
             resolution=self.resolution, size=self.spec.size, aspect_ratio=self.aspect_ratio,
             frame_images=tuple(i.media() for i in self.inputs if i.frame),
-            references=tuple(i.media() for i in self.inputs if not i.frame), seed=self.spec.seed,
+            references=tuple(i.media() for i in self.inputs if not i.frame and i.role != START_FRAMES_ROLE), seed=self.spec.seed,
             generate_audio=self.sound == "model", sheet=MediaInput("image", path=self.sheet) if self.sheet is not None else None,
-            fps=generation_fps(self.spec),
+            fps=generation_fps(self.spec), start_frames=start, continue_frames=self.spec.continue_frames if start is not None else None,
         )
 
     @property
@@ -346,9 +350,10 @@ def guide_name(source: str, *, opening: bool = False) -> str:
 RESTYLED_NAME = "first_frame.restyled.png"
 
 
-def last_of_name(source: str, take: int) -> str:
-    """The picture cut from take ``take`` of shot ``source`` (in the folder of the shot using it)."""
-    return f"last_of.{source}.{take}.png"
+def last_of_name(source: str, take: int, frames: int | None = None) -> str:
+    """The picture cut from take ``take`` of shot ``source`` (in the folder of the shot using it);
+    with ``frames`` (``continue_frames:``), the clip of that take's last ``frames`` frames."""
+    return f"last_of.{source}.{take}.png" if frames is None else f"last_of.{source}.{take}.last{frames}.mp4"
 
 
 def inputs_command(project: Project, guide: bool) -> str:
@@ -744,7 +749,10 @@ def _resolve_inputs(project: Project, shot: Shot, sheets: dict[str, Sheet | None
     first: Path | None = None
     what = ""
     if shot.last_of is not None or spec.last_of_shot is not None:   # last_of: or a chained part
-        if shot.last_of_picture is not None and shot.last_of_take is not None:
+        if shot.last_of_picture is not None and shot.last_of_take is not None and spec.continue_frames:
+            shot.inputs.append(ShotInput(START_FRAMES_ROLE, "video", shot.last_of_picture,
+                                         f"the last {spec.continue_frames} frames of shot {shot.last_of}, take {shot.last_of_take.number}"))
+        elif shot.last_of_picture is not None and shot.last_of_take is not None:
             first, what = shot.last_of_picture, f"last frame of shot {shot.last_of}, take {shot.last_of_take.number}"
     elif source == "sheet":
         owner = shot.speaker if spec.kind == "talking" and shot.speaker else (shot.characters[0] if shot.characters else None)
@@ -966,7 +974,7 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
                 "then plan this shot again: a run never pays for a shot and the clip it starts from in one pass"
             )
             continue
-        shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number)
+        shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number, shot.spec.continue_frames)
 
 
 def _fill_shot(project: Project, shot: Shot, sheets: dict[str, Sheet | None], panels: PanelSources | None) -> None:
@@ -1045,6 +1053,12 @@ def _beat_shots(
             shot.duration = spec.duration or (snap_duration(length + lead, durations) if durations else None)
             shot.resolution = None if spec.size else spec.resolution or lowest_resolution(model)
             shot.aspect_ratio = spec.aspect_ratio or pick_aspect(config, model)
+            if spec.continue_frames is not None and shot.duration is not None and spec.duration is None:
+                from vidgen.videogen.comfyui import find_workflow
+
+                workflow = find_workflow(spec.model)
+                if workflow is not None and (wrong := workflow.continued_problem(workflow.frames(shot.duration), spec.continue_frames)) is not None:
+                    shot.problems.append(f"{where}.continue_frames: {wrong}")
             if spec.duration is not None and spec.duration < length - 1e-6:
                 shot.notes.append(f"duration: {spec.duration} s is shorter than the part ({length:.2f} s): the clip follows the start of the part's guide")
             if parts > 1 and k == 0:
@@ -1176,6 +1190,9 @@ def _frames_line(shot: Shot) -> str | None:
     fps = shot.spec.fps or workflow.fps
     frames = workflow.frames(shot.duration, fps)
     limit = f"at most {workflow.max_frames}: {workflow.lengths_text(fps)} s at {fps} fps"
+    if (n := shot.spec.continue_frames) is not None:
+        return (f"  frames: {frames + n - 1} at {fps} fps: the last {n} frames of shot {shot.last_of or shot.spec.last_of_shot}'s take, then {frames - 1} new ones "
+                f"({(frames - 1) / fps:g} s; the take keeps all {frames + n - 1}; at most {workflow.max_frames})")
     if fps == workflow.fps:
         return f"  frames: {frames} at {fps} fps ({limit})"
     return (f"  frames: {frames} generated at {fps} fps ({limit}), doubled by RIFE in the same ComfyUI job "

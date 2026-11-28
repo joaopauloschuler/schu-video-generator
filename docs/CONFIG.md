@@ -2985,6 +2985,7 @@ scenes:
           size: null                        # ComfyUI workflows only: WIDTHxHEIGHT in multiples of 64 (e.g. 768x448); default 960x512 for 16:9
           duration: null                    # ComfyUI workflows only: seconds of the clip (at most 121 frames: 1-5 s at 24 fps, 1 s = 25 frames, 5 s = 121; 2, 4, 6, 8, 10 s at fps 12); default the part's length rounded up
           fps: null                         # ComfyUI workflows only: 24 (default) or 12: generated at 12 fps, doubled to 24 fps by RIFE in the same job (up to 10 s per clip)
+          continue_frames: null             # with first_frame: last_of:<shot>, no guide, place: false: 9 (recommended) or 17: start from that take's last N frames; the take is N - 1 frames longer
 ```
 
 - **Sheets**: `vidgen generate sheets [PROJECT] [--sheet NAME] [--pay]` lists the pictures and
@@ -3093,6 +3094,12 @@ scenes:
   split over 5 s at 24 fps and over 10 s at 12 fps. Each tick or sudden step is spread over 2 frames.
   `tools/colab/setup.sh` downloads the RIFE weights. `fps` is part of the clip's cache key (`fps: 24` and
   no `fps:` are the same request).
+  `continue_frames: 9` (or 17) on a no-guide `first_frame: last_of:<shot>` shot: `vidgen generate inputs`
+  cuts the last 9 frames of the take that shot shows (`build/videogen/<shot>/last_of.<source>.<take>.last9.mp4`,
+  lossless), the job loads them (VideoHelperSuite's `VHS_LoadVideo`) in place of the first frame, and
+  the clip is 8 frames longer (105 for 4 s; at most 121 in all, so 17 frames allow at most 4 s). Needs
+  `place: false`: cut the pair in a `video_clip` film (`vidgen guide outputs`). The frames are part of
+  the cache key.
   `first_frame: none` sends no first frame. On the comfyui provider, `vidgen generate run --pay` unloads
   the models (ComfyUI `POST /free`) once, before its first job, so no picture model stays in the GPU's memory.
 - **Subjects and a composed sheet** (`subjects:` at the top, `subjects: [glider, sea]` on a shot, model
