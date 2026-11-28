@@ -25,6 +25,7 @@ ComfyUI that runs with other flags than these, or that ran while setup.sh added 
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 import subprocess
 import sys
@@ -57,7 +58,7 @@ HARDWARE = ("CPU", *GPUS)
 UNITS_PER_HOUR = {"L4": 1.94, "G4": 11.2}
 #: Accelerators with one machine shape, where `colab new --high-mem` is ignored.
 SINGLE_SHAPE = ("L4",)
-UPLOADS = ("vm_state.py", "setup.sh", "setup_image.sh")
+UPLOADS = ("vm_state.py", "hf_download.sh", "setup.sh", "setup_image.sh")
 PART_SCRIPTS = {"ltx": "setup.sh", "image": "setup_image.sh"}
 PART_LOGS = {"ltx": ("setup.log", "download.log"), "image": ("setup_image.log",)}
 PART_TITLES = {"ltx": "ComfyUI + LTX-2.3 weights", "image": "image models (Qwen-Image-Edit, Z-Image)"}
@@ -254,6 +255,17 @@ class Report:
     reserve_vram: float | None = None
 
 
+def failed_downloads(state: dict, part: str) -> list[str]:
+    """``REPO/FILE`` of each ``### ... DL done REPO/FILE in Ns rc=N`` milestone of ``part``'s logs with N > 0."""
+    found = []
+    for log_name in PART_LOGS[part]:
+        for line in state["logs"].get(log_name, {}).get("milestones", []):
+            match = re.search(r"DL done (\S+) in \d+s rc=(\d+)$", line)
+            if match and match[2] != "0" and match[1] not in found:
+                found.append(match[1])
+    return found
+
+
 def _log_tail(state: dict, log_name: str) -> str:
     log = state["logs"].get(log_name, {})
     if not log.get("exists"):
@@ -354,7 +366,9 @@ class SessionSetup:
                         verb = "installed" if part in started else "finished (was running)"
                         report.outcomes[part] = f"{verb} in {format_seconds(self.clock() - begin)}"
                     elif status == "todo":
-                        raise SetupError(f"{PART_SCRIPTS[part]} stopped before it finished; "
+                        failed = failed_downloads(state, part)
+                        named = f"download failed: {', '.join(failed)}; " if failed else ""
+                        raise SetupError(f"{PART_SCRIPTS[part]} stopped before it finished; {named}"
                                          + _log_tail(state, PART_LOGS[part][0]))
                 if not pending:
                     return state

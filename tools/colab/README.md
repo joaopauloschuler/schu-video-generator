@@ -18,7 +18,7 @@ installed and logged in (`colab usage` prints the balance). It:
    shape, ignored on an L4), trying 4 times a minute apart when there is no capacity (HTTP 503);
 2. creates the key `~/.ssh/colab_ed25519` when missing and checks that SSH to the session works;
 3. runs `vm_state.py` on the VM to see what is done, and skips it;
-4. uploads `vm_state.py`, `setup.sh` and `setup_image.sh`, starts the missing setups detached
+4. uploads `vm_state.py`, `hf_download.sh`, `setup.sh` and `setup_image.sh`, starts the missing setups detached
    (`setsid nohup`), checks on the VM that each one runs, and polls their logs every 10 s,
    printing the `###` milestone lines;
 5. starts ComfyUI unless it answers on 127.0.0.1:8188 (VM), and waits for it, installing this
@@ -71,6 +71,13 @@ rendered with one backend is drawn again with the other. `vidgen remote` passes 
 (e.g. `swiftshader`) to the run, over the file's.
 
 The cookbook's section 6.4 lists the repos, files and commits.
+
+**Downloads.** `setup.sh` and `setup_image.sh` source `hf_download.sh`: `ensure_hf` installs the
+`hf` CLI and `hf_xet` only when one is missing, under `flock /content/.vidgen_hf_install.lock`, so
+the two scripts never run pip at once. `dl` tries each file up to 4 times (pauses of 10, 30 and 60 s;
+`hf download` resumes), prints the last lines of the last try when all fail, and ends with the
+milestone `DL done REPO/FILE in Ns rc=N`. When a script stops early, `setup_session.py` names the
+files whose download failed.
 
 **Done markers.** On success `setup.sh` writes `/content/.vidgen_setup_ltx_done`,
 `setup_vidgen.sh` writes the code hash into `/content/.vidgen_setup_vidgen_done` (the hash of
@@ -158,9 +165,10 @@ python tools/colab/keepalive.py NAME [--every 7m] [--hours 8] [--log PATH]
 
 Keeps a session from being ended between experiments (Colab ended two L4 sessions in use over
 SSH); the cookbook runs it beside every L4 session. Nothing starts it; run it by hand. Every `--every` it
-skips when another call holds the session's lock, or when any call reached the session within
-`--every` (vidgen's "last call" stamp next to the lock, or `~/.config/colab-cli/history/NAME.jsonl`,
-which also sees `colab` calls made by hand). Otherwise it runs one `colab exec` (`keepalive_vm.py`:
+skips when another call holds the session's lock, or when a call reached the session's kernel within
+`--every` (vidgen's "last call" stamp next to the lock, touched by colab CLI calls only, or
+`~/.config/colab-cli/history/NAME.jsonl`, which also sees `colab` calls made by hand). Calls over
+SSH never reach the kernel and do not count. Otherwise it runs one `colab exec` (`keepalive_vm.py`:
 a sum check). One line per round goes to stdout and the log (default
 `~/.config/colab-cli/keepalive-NAME.log`): `skip-locked`, `skip-recent (Ns ago)`, `ok rtt=Ns`,
 `wrong-sum`, `no-answer` or `gone`. It stops after `--hours`, when `colab sessions` no longer lists
