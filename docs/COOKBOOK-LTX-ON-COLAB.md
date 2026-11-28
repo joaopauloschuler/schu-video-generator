@@ -98,7 +98,8 @@ commands in order and the seeds the measured run picked.
    picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`, `trim:`; at a 9-frame
    join the clip before plays 89 frames (`trim: [0, 3.708333]`) and the continuing clip plays from its
    frame 1 (`trim: [0.041667, 4.375]`, section 5); after a one-picture continuation it drops only its
-   frame 0 (`trim: [0.041667, 4.041667]`); each continuing clip has `match_previous: true`; a title over
+   frame 0 (`trim: [0.041667, 4.041667]`); each continuing clip has `match_previous: true`, after
+   9 frames `match_previous: {follow: true, seconds: 2}` (section 5.2); a title over
    the first clip (`title:` + `title_over: {start, end, fade}`), a fade in (`transition: {type:
    fade_color, color: "#000000", duration: 1.0}` on the first scene), `fade_out: N` on the last, and
    `music:`. Cut a clip short with `trim:` where it goes soft or dark. Then `vidgen render film.yaml`.
@@ -263,13 +264,34 @@ picks nothing.
      params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 3.708333]}}
   - {id: s7_c2, type: video_clip, duration: 4.333333,
      params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.375],
-              match_previous: true}}
+              match_previous: {follow: true, seconds: 2}}}
 ```
 
 (17 frames: 3.375 s and `[0.041667, 4.708333]` for 4.666667 s.) Dropping the overlap instead (the
 previous clip whole, the continuing one from frame 9) joins two drawings of one moment: 6.4-8.1 at
 the join, 1.19-1.54x over 6 frames. `match_previous` measures the previous clip's frame 88 against
 the continuing clip's frame 1 (the copy of frame 89): one ordinary frame step apart.
+
+**Brightness at a 9-frame join.** The owner saw a brightness change at the joins, "not too bad". The
+frames at the cut match (s7: level 88.2 on both sides), but the continuing clip darkens **by
+itself** just after its 9 given frames: in both scenes and in all four 9-frame takes it drops about
+10 % in 6 frames, then comes a little back (s7: 88 -> 78.5 at 0.4 s -> 81 at 1 s; s4: 113 -> 103
+-> 106). `match_previous: true` corrects only the 1-level VAE step at the cut and cannot reach it;
+`seconds:`, `hold:` and `dissolve:` neither. `match_previous: {follow: true, seconds: 2}` takes the
+level smoothly from the previous clip's to the continuing clip's own at 2 s, whatever its frames do
+in between. On the speed test's joins (levels every 3 frames from the cut, largest change between
+two frames over the 2 s after it):
+
+| join | level after the cut | largest step |
+|---|---|---|
+| s7, `match_previous: true` | 87.9 88.1 86.5 80.3 78.5 78.6 80.5 80.6 81.0 ... 82.3 | 2.74 |
+| s7, `{follow: true}` (1 s) | 87.9 87.9 87.1 85.7 84.7 83.1 82.2 81.5 81.0 ... 82.2 | 0.74 |
+| s7, `{follow: true, seconds: 2}` | 87.9 88.1 87.9 87.3 87.2 86.9 86.5 85.6 85.4 ... 82.5 | 0.54 |
+| s4, `match_previous: true` | 112.2 112.8 111.8 105.6 103.4 103.2 105.4 105.7 ... 106.5 | 2.71 |
+| s4, `{follow: true, seconds: 2}` | 112.2 112.2 112.2 111.6 111.4 110.9 110.5 110.0 ... 106.5 | 0.43 |
+
+The one-picture joins darken too, at once (s7: 88 -> 82 in 3 frames). Nobody has watched the
+`follow` joins yet.
 
 ### 5.2 The join
 
