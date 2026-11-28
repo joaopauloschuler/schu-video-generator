@@ -301,8 +301,9 @@ At the cut between two placed parts the later one is colour-matched to the earli
 
 The way LTX holds a place and a person (the cookbook's rule): a `generated_shot` on
 `ltx-2.3-union-control` with no `guide:`, a starting picture and a sheet. It needs no 3D scene: any
-scene can host the beat, and a `text_card` is the simplest (nothing is rendered for the shot; the
-beat only gives its length). Silent beats: one word and `pause:` (`text: "Walk."`, `pause: 3.6` = 4.00 s).
+scene can host the beat, and a `text_card` is the simplest. This project is never rendered (the
+takes are joined in a second file, below), so a beat's `text:` is only a label for the shot and
+`duration:` sets the clip's length; `line: false` keeps the text out of the prompt.
 
 ```
 videogen: {provider: comfyui, comfyui: {colab: ltx, units_per_hour: 2.33}}
@@ -312,12 +313,13 @@ scenes:
     params: {text: "Walk"}
     beats:
       - id: walk1
-        text: "Walk."
-        pause: 3.6
+        text: "She walks the walkway."
         generated_shot:
           kind: establishing
           model: ltx-2.3-union-control
-          first_frame: starts/s1.png     # the clip's frame 0; or last_of:<shot>
+          first_frame: drawn             # or a picture file, or last_of:<shot>
+          first_frame_prompt: "Full-body film still of a slim young woman ..., seen from directly behind, walking away along an elevated walkway ... Photoreal, 35 mm."
+          first_frame_seed: 89           # the drawn picture to start from (default 42)
           sheet: sheet/sheet.png         # or subjects: [...]; the clip's aspect ratio
           sheet_prompt: "top left, the woman ...; bottom right, the street"
           prompt: "Tracking shot from behind, full body: ... The camera follows behind her at her pace."
@@ -328,14 +330,42 @@ scenes:
       # beat walk2: the same keys with first_frame: "last_of:walk1" and its own prompt
 ```
 
-A shot with no guide but no `first_frame:` or no sheet is a `vidgen validate` error naming what is
-missing. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
+- **The prompt as written**: the video model gets `Reference sheet: <sheet_prompt>. Generated video:
+  <prompt>` and nothing else (no "Establishing shot:", no "No on-screen text" sentence, no setting,
+  characters or line). Start the prompt with an ordinary film term ("Tracking shot from behind:",
+  "Crane shot, rising:", "Close-up, side profile:") and write only what is there (positive words).
+- **A drawn starting picture** (`first_frame: drawn`): Z-Image-Turbo draws `first_frame_prompt:`
+  from the words alone (positive words, the whole picture: who, where, framing, light, lens) at twice
+  the clip's size (1536x896), scaled to the clip's size: `starts/<shot>/<seed>.png`.
+  `vidgen remote ltx generate inputs --shot walk1 --seed 61 --seed 73 --seed 89` draws three to compare
+  (about 14-27 s a picture on an L4, plus about 100 s for the first; no money); look at them, set
+  `first_frame_seed:` to the one to use (already drawn: nothing is sent again). Until that picture
+  exists the plan blocks the shot with the command.
+
+A shot with no guide but no `first_frame:` or no sheet, or with an empty `prompt:`, is a `vidgen
+validate` error. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
 4 s clip; about 390 s for a session's first job). Takes: `vidgen remote ltx generate run --pay --shot
 walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; the shot's `seed:` stays as it is),
 `generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `vidgen remote ltx generate inputs --shot walk2`
-cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip. Join the
-picked takes in a film of `video_clip` scenes with `fade: false`, `region: bleed`, `trim:` dropping
-frame 0 of each continuing clip and `match_previous: true` (above).
+cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip.
+
+Join the picked takes in a second project file of `video_clip` scenes (`vidgen render film.yaml`):
+`fade: false`, `region: bleed`, `trim:` dropping frame 0 of each continuing clip and `match_previous:
+true` (above); `title_over:` puts a title over the footage, `fade_out:` ends the film on black:
+
+```
+title: Blue Hour
+format: {width: 768, height: 448, fps: 24}
+transition: cut
+music: {source: dusk_city, fade_out: 1.75}          # the music fades out with the picture
+scenes:
+  - {id: c1, type: video_clip, duration: 4.0, transition: {type: fade_color, color: "#000000", duration: 1.0},
+     params: {path: takes/walk1/2.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4],
+              title: "Blue Hour", title_over: {start: 0.6, end: 3.4, fade: 0.7}}}
+  - {id: c2, type: video_clip, duration: 4.0,
+     params: {path: takes/walk2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667],
+              match_previous: true, fade_out: 1.75}}
+```
 
 ### Use a Colab session: render on a GPU VM
 

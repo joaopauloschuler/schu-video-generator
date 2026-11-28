@@ -23,7 +23,9 @@ dry-run plan of ``vidgen generate plan``.
   stand-ins' colours), the style sheet's words and "no on-screen text". A shot with a guide video
   leaves the framing to the guide: a talking shot says
   :data:`GUIDED_TALKING_FRAMING`, and the framing instructions of the characters' sheet words are
-  left out (:func:`without_framing`; the plan notes what was left out).
+  left out (:func:`without_framing`; the plan notes what was left out). A no-guide shot of
+  vidgen's ComfyUI workflow (:func:`is_no_guide_workflow`) sends ``Reference sheet: <sheet
+  words>. Generated video: <its prompt as written>`` and nothing else.
 - **Blocked**: a shot whose sheets are not approved, whose inputs are not made yet or no longer
   match what they were cut from (:mod:`vidgen.videogen.freshness`; a shot already cached or with
   an earlier job is reused free and only gets a note), or whose audio / video needs a hosted URL
@@ -55,6 +57,10 @@ dry-run plan of ``vidgen generate plan``.
 - **A restyled first frame** (``first_frame: restyled``): the render's first
   frame made photoreal on the ComfyUI server (``first_frame.restyled.png``, made by
   ``vidgen generate inputs --guide``); it needs ``videogen.provider: comfyui``.
+- **A drawn starting picture** (``first_frame: drawn``): ``first_frame_prompt:`` drawn by the
+  image model on the ComfyUI server (:mod:`vidgen.videogen.drawn`, ``starts/<shot>/<seed>.png``,
+  made by ``vidgen generate inputs``); until the picture of its ``first_frame_seed:`` is drawn from
+  its current words the shot is blocked.
 - **A painted starting picture** (``first_frame: painted``): the picture
   ``vidgen generate frames`` made from ``paint_first_frame:``; until it exists the shot is blocked.
 - **Size**: the plan of a ready shot gives the request's size with its inline pictures (sent as
@@ -72,7 +78,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from vidgen.config import PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
+from vidgen.config import DRAWN_FIRST_FRAME, PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.videogen import COMFYUI_PROVIDER, MOCK_PROVIDER, MediaInput, VideoRequest, did_you_mean, request_hash
@@ -436,10 +442,22 @@ def shot_prompt(project: Project, shot: Shot, sheets: dict[str, Sheet | None]) -
     return _prompt_text(project, shot, sheets, guided=shot.spec.guide_source is not None)
 
 
+def is_no_guide_workflow(spec: GeneratedShot) -> bool:
+    """Whether ``spec`` is a shot of vidgen's ComfyUI workflow with no guide (a first frame and a sheet)."""
+    from vidgen.videogen.comfyui import find_workflow
+
+    return spec.guide_source is None and find_workflow(spec.model) is not None
+
+
 def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], *, guided: bool) -> str:
     """The prompt; ``guided`` leaves framing to the guide (with ``False``, also a guided shot's
-    prompt under the earlier wording: the guide sentence depends on the shot, not on this flag)."""
+    prompt under the earlier wording: the guide sentence depends on the shot, not on this flag).
+    A no-guide workflow shot's text is its ``prompt:`` as written, after the sheet's words."""
     spec = shot.spec
+    sheet_prompt = spec.sheet_prompt or shot.subject_prompt
+    if is_no_guide_workflow(spec):
+        text = spec.prompt.strip()
+        return f"{SHEET_HEAD}{_sentence(_clean(sheet_prompt))} {SHEET_TAIL}{text}" if sheet_prompt else text
     who = shot.speaker or (shot.characters[0] if shot.characters else None)
     framing = GUIDED_TALKING_FRAMING if guided and spec.kind == "talking" else FRAMING[spec.kind]
     head = framing.format(who=display_name(who) if who else "the speaker")
@@ -469,7 +487,6 @@ def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], 
     parts.append(NO_TEXT)
     opening = _guide_opening_sentences(shot)
     text = " ".join(_sentence(p) for p in [*opening, *parts])
-    sheet_prompt = spec.sheet_prompt or shot.subject_prompt
     return f"{SHEET_HEAD}{_sentence(_clean(sheet_prompt))} {SHEET_TAIL}{text}" if sheet_prompt else text
 
 
@@ -744,6 +761,18 @@ def _resolve_inputs(project: Project, shot: Shot, sheets: dict[str, Sheet | None
         first, what = folder / "first_frame.png", "first frame of the beat's render"
     elif source == RESTYLED_FIRST_FRAME:
         first, what = folder / RESTYLED_NAME, "first frame of the beat's render, restyled as a photograph"
+    elif source == DRAWN_FIRST_FRAME:
+        from vidgen.videogen.drawn import current_drawn, draw_command, drawn_path, drawn_seed
+
+        seed = drawn_seed(shot)
+        first = current_drawn(project, shot)
+        if first is not None:
+            what = f"the starting picture drawn from first_frame_prompt: (seed {seed})"
+        else:
+            shown = drawn_path(project, shot, seed).relative_to(project.root).as_posix()
+            made = "is not drawn yet" if not drawn_path(project, shot, seed).is_file() else "was drawn from other words or another size"
+            shot.blocked.append(f"first_frame: drawn: {shown} {made}: `{draw_command(shot)}` (the image model on the ComfyUI server, about 15-30 s a picture, "
+                                "no money), then look at it")
     elif source == PAINTED_FIRST_FRAME:
         from vidgen.videogen.frames import painted_picture
 
@@ -982,8 +1011,10 @@ def _beat_shots(
     has_sheet = spec.sheet is not None or spec.subjects is not None
     if mismatch is None and (guided := guide_problem(spec.model, spec.guide_source, first_frame=spec.first_frame_source != "none", sheet=has_sheet)) is not None:
         problems.append(f"{where}.guide: {guided}")   # a workflow's own rule: checked without the model list too (vidgen validate)
-    if spec.first_frame == RESTYLED_FIRST_FRAME and (config.videogen.provider != COMFYUI_PROVIDER or (model is not None and model.provider != COMFYUI_PROVIDER)):
-        problems.append(f"{where}.first_frame: restyled is made on the ComfyUI server: it needs videogen.provider: comfyui and a ComfyUI workflow model (ltx-2.3-union-control)")
+    elif mismatch is None and is_no_guide_workflow(spec) and not spec.prompt.strip():
+        problems.append(f'{where}.prompt: a no-guide shot sends its prompt: as written and nothing else: write it, starting with a film term ("Tracking shot from behind: ...")')
+    if spec.first_frame in (RESTYLED_FIRST_FRAME, DRAWN_FIRST_FRAME) and (config.videogen.provider != COMFYUI_PROVIDER or (model is not None and model.provider != COMFYUI_PROVIDER)):
+        problems.append(f"{where}.first_frame: {spec.first_frame} is made on the ComfyUI server: it needs videogen.provider: comfyui and a ComfyUI workflow model (ltx-2.3-union-control)")
     for key in ("sheet", "subjects"):
         if getattr(spec, key) is not None and config.videogen.provider != COMFYUI_PROVIDER:
             problems.append(f"{where}.{key}: the sheet goes to vidgen's ComfyUI workflow: it needs videogen.provider: comfyui")
@@ -1318,6 +1349,6 @@ def plan_shots(
 
 
 __all__ = [
-    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
+    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
     "shot_problems", "shot_prompt", "video_ratio", "without_framing",
 ]

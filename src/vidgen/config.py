@@ -3381,6 +3381,8 @@ LAST_OF_PREFIX = "last_of:"
 PAINTED_FIRST_FRAME = "painted"
 #: ``generated_shot.first_frame: restyled``: the render's first frame made photoreal on the ComfyUI server.
 RESTYLED_FIRST_FRAME = "restyled"
+#: ``generated_shot.first_frame: drawn``: the starting picture an image model draws from ``first_frame_prompt:`` alone.
+DRAWN_FIRST_FRAME = "drawn"
 #: The image model ``vidgen generate frames`` uses when a shot does not name one.
 DEFAULT_PAINT_MODEL = "bytedance-seed/seedream-4.5"
 
@@ -3540,9 +3542,11 @@ class GeneratedShot(_Strict):
     canny: CannyGuide | None = None
     """With guide: canny: the edge thresholds and the glint mask {low: 92, high: 200, glint: 150}; default those."""
     first_frame: str | None = Field(default=None, min_length=1)
-    """The first frame: sheet (the character's first reference-sheet view), render (the first frame of the beat's render), restyled (that first frame made photoreal by Qwen-Image-Edit-2511 on the ComfyUI server, videogen.provider: comfyui; made by `vidgen generate inputs --guide`), none, a picture file, painted (the picture `vidgen generate frames` painted from paint_first_frame:), or last_of:<shot id> (the last frame of the take that shot shows; made by `vidgen generate inputs`); default sheet for talking shots, none otherwise."""
+    """The first frame: sheet (the character's first reference-sheet view), render (the first frame of the beat's render), restyled (that first frame made photoreal by Qwen-Image-Edit-2511 on the ComfyUI server, videogen.provider: comfyui; made by `vidgen generate inputs --guide`), drawn (drawn by Z-Image-Turbo on the ComfyUI server from first_frame_prompt: alone, videogen.provider: comfyui; made by `vidgen generate inputs`, into starts/<shot>/<seed>.png), none, a picture file, painted (the picture `vidgen generate frames` painted from paint_first_frame:), or last_of:<shot id> (the last frame of the take that shot shows; made by `vidgen generate inputs`); default sheet for talking shots, none otherwise."""
     first_frame_prompt: str | None = Field(default=None, min_length=1)
-    """With first_frame: restyled: the edit instruction instead of vidgen's default (make the render a real photograph, keep everything in place, replace computer-generated patterns with real detail)."""
+    """With first_frame: restyled: the edit instruction instead of vidgen's default (make the render a real photograph, keep everything in place, replace computer-generated patterns with real detail). With first_frame: drawn: the words the starting picture is drawn from, as written (the whole picture: who, where, framing, light, lens; positive words only)."""
+    first_frame_seed: int | None = Field(default=None, ge=0)
+    """With first_frame: drawn: the image model's seed of the picture the clip starts from (default 42); `vidgen generate inputs --shot ID --seed N` draws other seeds to compare, then set this to the one to use."""
     seed: int | None = Field(default=None, ge=0)
     """Seed sent to models that take one (not guaranteed to repeat a clip)."""
     resolution: str | None = Field(default=None, min_length=1)
@@ -3608,8 +3612,12 @@ class GeneratedShot(_Strict):
             raise ValueError(f"first_frame: {LAST_OF_PREFIX} needs a shot id, e.g. {LAST_OF_PREFIX}intro_b1")
         if self.canny is not None and self.guide_source != "canny":
             raise ValueError("canny: sets how the guide: canny edge video is made; this shot has no guide: canny")
-        if self.first_frame_prompt is not None and self.first_frame not in (RESTYLED_FIRST_FRAME, "none"):
-            raise ValueError(f"first_frame_prompt: is the edit instruction of first_frame: {RESTYLED_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
+        if self.first_frame_prompt is not None and self.first_frame not in (RESTYLED_FIRST_FRAME, DRAWN_FIRST_FRAME, "none"):
+            raise ValueError(f"first_frame_prompt: is the edit instruction of first_frame: {RESTYLED_FIRST_FRAME} or the words of first_frame: {DRAWN_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
+        if self.first_frame == DRAWN_FIRST_FRAME and self.first_frame_prompt is None:
+            raise ValueError(f"first_frame: {DRAWN_FIRST_FRAME} needs first_frame_prompt: the words the image model draws the starting picture from")
+        if self.first_frame_seed is not None and self.first_frame != DRAWN_FIRST_FRAME:
+            raise ValueError(f"first_frame_seed: is the seed of first_frame: {DRAWN_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
         if self.first_frame == PAINTED_FIRST_FRAME and self.paint_first_frame is None:
             raise ValueError("first_frame: painted needs paint_first_frame: {prompt: ...} on the shot (what `vidgen generate frames` paints)")
         if self.paint_first_frame is not None and "/" not in self.paint_first_frame.model.strip("/"):
@@ -3668,7 +3676,7 @@ class GeneratedShot(_Strict):
 
     @property
     def first_frame_source(self) -> str:
-        """``sheet``, ``render``, ``restyled``, ``none``, ``painted`` or a picture file (``first_frame`` or the kind's default)."""
+        """``sheet``, ``render``, ``restyled``, ``drawn``, ``none``, ``painted`` or a picture file (``first_frame`` or the kind's default)."""
         return self.first_frame or ("sheet" if self.kind == "talking" else "none")
 
     @property

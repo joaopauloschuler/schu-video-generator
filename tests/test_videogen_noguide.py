@@ -92,7 +92,7 @@ def test_a_no_guide_shot_plans_with_its_inputs_and_gpu_time(make_project: Any) -
     assert not walk.problems and not walk.blocked and not on.problems
     request = walk.request()
     assert request.references == () and [f.path for f in request.frame_images] == [root / "starts" / "s.png"] and request.sheet.path == root / "sheet" / "s.png"
-    assert walk.prompt.startswith(f"Reference sheet: {PANELS}. Generated video: Establishing shot: {PROMPT}")
+    assert walk.prompt == f"Reference sheet: {PANELS}. Generated video: {PROMPT}"   # the prompt as written, nothing added
     assert any("has no take yet" in b for b in on.blocked)   # last_of: waits for walk's take
     plan = plan_shots(Project.load(root), catalog=Catalog((), 0.0, "cache"))
     item = next(s for s in plan.shots if s.shot.id == "walk")
@@ -156,3 +156,91 @@ def test_a_take_records_and_shows_its_seed(tmp_path: Path, monkeypatch: pytest.M
     take, _ = add_take(tmp_path, "walk", tmp_path / "clip.mp4", key="k", model=LTX, provider="comfyui", job_id="j", cost=0.0,
                        length=4.0, width=768, height=448, seed=7)
     assert take.info["seed"] == 7 and ", seed 7, QA ok" in take.line(tmp_path)
+
+
+def test_a_no_guide_shot_needs_a_prompt(make_project: Any) -> None:
+    root = _project(make_project, prompt="")
+    assert any("a no-guide shot sends its prompt: as written" in message for _, message in shot_problems(Project.load(root)))
+
+
+# ----- a starting picture drawn from words (first_frame: drawn) ------------------------------------------
+
+DRAWN = "Wide shot from behind of a woman at a glass railing over a city at blue hour. Photoreal."
+
+
+class DrawingServer:
+    """A ComfyUI that draws every picture at once; ``events`` records unloads and jobs in order."""
+
+    where = "fake ComfyUI"
+
+    def __init__(self) -> None:
+        self.events: list[str] = []
+        self.jobs: list[Any] = []
+
+    def check(self) -> None:
+        pass
+
+    def submit(self, job: Any) -> str:
+        self.jobs.append(job)
+        self.events += ["free"] * job.free_before + [f"job{len(self.jobs)}"] + ["free"] * job.free_after
+        return str(len(self.jobs))
+
+    def outcome(self, job_id: str) -> dict[str, Any]:
+        return {"status": "completed", "seconds": 14.0, "error": None, "output": {"filename": "x.png"}}
+
+    def download(self, job_id: str, dest: Path) -> int:
+        Image.new("RGB", (768, 448), (int(job_id) * 20, 40, 80)).save(dest)
+        return dest.stat().st_size
+
+
+@pytest.fixture
+def no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job's state is asked for once, without the 5 s poll interval."""
+    monkeypatch.setattr(comfyui.ComfyUIVideoProvider, "wait", lambda self, job, **kw: self.status(job.id))
+
+
+def _draw(root: Path, server: DrawingServer, seeds: tuple[int, ...] = ()) -> list[Path]:
+    from vidgen.videogen.inputs import make_inputs
+
+    return make_inputs(Project.load(root), [_shots(root)["walk"]], out=lambda line: None, draw_seeds=seeds, transport=server)
+
+
+def test_a_drawn_starting_picture_blocks_the_shot_until_drawn_then_starts_it(make_project: Any, no_ffmpeg: Any, no_wait: None) -> None:  # noqa: F811
+    root = _project(make_project, first_frame="drawn", first_frame_prompt=DRAWN, first_frame_seed=89)
+    walk = _shots(root)["walk"]
+    assert not walk.problems and any("first_frame: drawn: starts/walk/89.png is not drawn yet: `vidgen generate inputs --shot walk`" in b for b in walk.blocked)
+    server = DrawingServer()
+    assert _draw(root, server) == [root / "starts" / "walk" / "89.png"]
+    graph = server.jobs[0].graph
+    assert graph["8"]["inputs"]["text"] == DRAWN and graph["15"]["inputs"]["seed"] == 89
+    assert (graph["11"]["inputs"]["width"], graph["11"]["inputs"]["height"]) == (1536, 896)   # drawn at twice the clip's size
+    assert (graph["21"]["inputs"]["width"], graph["21"]["inputs"]["height"], graph["21"]["inputs"]["upscale_method"]) == (768, 448, "lanczos")
+    assert server.events == ["free", "job1", "free"]
+    walk = _shots(root)["walk"]
+    assert not walk.blocked and [f.path for f in walk.request().frame_images] == [root / "starts" / "walk" / "89.png"]
+    assert _draw(root, DrawingServer()) == []   # current: kept, nothing sent
+
+
+def test_drawn_candidates_with_other_seeds_and_new_words(make_project: Any, no_ffmpeg: Any, no_wait: None) -> None:  # noqa: F811
+    root = _project(make_project, first_frame="drawn", first_frame_prompt=DRAWN)
+    server = DrawingServer()
+    assert [p.name for p in _draw(root, server, (61, 73, 61))] == ["61.png", "73.png"]
+    assert server.events == ["free", "job1", "job2", "free"]   # one batch: unloaded before the first and after the last
+    assert any("starts/walk/42.png is not drawn yet" in b for b in _shots(root)["walk"].blocked)   # the shot's own seed is 42
+    _draw(root, DrawingServer())
+    assert not _shots(root)["walk"].blocked
+    data = Project.load(root).config.model_dump(by_alias=True, exclude_none=True)
+    data["scenes"][0]["beats"][0]["generated_shot"]["first_frame_prompt"] = DRAWN + " Mist."
+    (root / "video.yaml").write_text(json.dumps(data), encoding="utf-8")
+    assert any("starts/walk/42.png was drawn from other words or another size" in b for b in _shots(root)["walk"].blocked)
+
+
+@pytest.mark.parametrize("shot, message", [({"first_frame": "drawn"}, "needs first_frame_prompt"),
+                                           ({"first_frame_seed": 3}, "first_frame_seed: is the seed of first_frame: drawn")])
+def test_drawn_settings_are_checked(shot: dict[str, Any], message: str) -> None:
+    from pydantic import ValidationError
+
+    from vidgen.config import GeneratedShot
+
+    with pytest.raises(ValidationError, match=message):
+        GeneratedShot(kind="establishing", model=LTX, sheet="s.png", sheet_prompt=PANELS, **shot)
