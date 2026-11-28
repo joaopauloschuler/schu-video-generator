@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 453** (the last completed step is 452). Each step raises this number in its commit.
+**Next step number: 454** (the last completed step is 453). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -23,11 +23,6 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [~] (from Step 48) Clips and transitions — left: join re-encode, `reserve` per scene, a transitions view — see Backlog
 - [ ] (from Step 37) `equation_derivation` highlight in the dimmed copy, `code` steps vs `dim`, Ken Burns / walkthrough render cost — see Backlog
 
-## Phase H — Cartoons (characters, acting, stages)
-
-### Step 72 — Automatic life: blinking and idle motion
-- [~] Blinks and idle motion: `idle: false` works per character; per scene it was left to Step 73's `stage` scene
-
 ## Phase Q — Isometric story worlds
 
 ### Step 169 — Mood, small characters, sounds and lint
@@ -36,7 +31,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 ## Phase T — vidgen studio: a local music workstation for humans
 
 ### Step 196 — Fast re-render
-- [~] Section-only render: measured and not built (a section is cut from the remix; DESIGN §94.14 says why)
+- [~] Section-only render: measured and not built (a section is cut from the remix; `git show 4f54516^:DESIGN.md` §94.14 says why)
 
 ## Phase U — Cell biology at university and research level
 
@@ -74,13 +69,13 @@ or calls a paid or remote service stays optional and is mocked in tests.
 ## Phase V — Genetics at university level
 
 ### Step 213 — Genetics model and plan
-- [~] No scene type or renderer yet (the Punnett square is Step 214); ZW / X0 sex systems, heteroplasmy and age-dependent penetrance not modelled
+- [~] ZW / X0 sex systems, heteroplasmy and age-dependent penetrance not modelled
 
 ### Step 214 — Crosses and Punnett squares
 - [~] Phenotype names written in `loci` are not translatable (`vidgen translate-template`); percentages are left out of the phenotype table when the panel is too narrow; genotype tables stop at 12 classes (a trihybrid counts phenotypes)
 
 ### Step 215 — Pedigrees
-- [~] One locus, two alleles; no new mutations, phenocopies, manifesting heterozygotes or heteroplasmy; quadrants for several conditions not drawn; a partner from another generation (uncle–niece) not laid out; a person who married into the family twice not supported; the stated-mode warning is for Step 219's lint (`pedigree_plan.declared_mode_problem`)
+- [~] One locus, two alleles; no new mutations, phenocopies, manifesting heterozygotes or heteroplasmy; quadrants for several conditions not drawn; a partner from another generation (uncle–niece) not laid out; a person who married into the family twice not supported
 
 ### Step 216 — Chromosomes: linkage, maps and karyotypes
 - [~] Band positions are schematic (ISCN names placed by an even split of each arm, not measured ideogram positions); the inversion loop at pairing, mosaics, rings, isochromosomes and markers are not drawn; a karyogram does not animate structural edits (an ideogram does)
@@ -99,9 +94,6 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ## Phase W — Science foundation: scientific charts and worked calculations
 
-### Step 222 — Plan and chart core
-- [~] Not yet (planned): error bars, bands, fits, histograms, annotations (223); live series (224); units engine and `calculation` (225); lint (226); adoption by domain scenes, example, `science` guide topic, cookbook (227)
-
 ### Step 224 — Live and animated plots
 - [~] Not yet: a rescaling panel needs all its series on one progress; a filling histogram's bins are fixed by all its values
 
@@ -109,30 +101,27 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [~] Not yet: no ± uncertainty propagation (significant figures only); Phase U / V worked-number cards unchanged
 
 ### Step 226 — Lint
-- [~] Not yet: numbers of intermediate steps; a pure number whose value the sentence does not name; `bar_chart` / `line_chart` labels against their data
+- [~] Not yet: a pure number whose value the sentence does not name; `bar_chart` / `line_chart` labels against their data
 
 ### Step 227 — Adoption, example, docs, gallery
-- [~] Not yet: the population / GWAS / cyclin / action-potential plots keep their own drawing (reasons in §97.12); a single factor wider than the frame (G's unit in 9:16) still falls back to SI numbers
+- [~] Not yet: the population / GWAS / cyclin / action-potential plots keep their own drawing (reasons in `git show 4f54516^:DESIGN.md` §97.12); a single factor wider than the frame (G's unit in 9:16) still falls back to SI numbers
 
 ### Step 228 — Review of Phase W
-- [~] Kept as documented gaps (§97.13): SI fallback for a single factor wider than the frame, `label_size: caption` for crowded 16:9 fit figures, one progress per rescaling panel, no zoom on broken axes, the 9:16 fit box room, chart-scene value labels unchecked, the domain plots of §97.12
+- [~] Kept as documented gaps (`git show 4f54516^:DESIGN.md` §97.13): SI fallback for a single factor wider than the frame, `label_size: caption` for crowded 16:9 fit figures, one progress per rescaling panel, no zoom on broken axes, the 9:16 fit box room, chart-scene value labels unchecked, the domain plots of §97.12
 
 ## Phase X — Orbital mechanics
 
-### Step 229 — Plan and orbital model
-- [~] Not yet (planned): burns and transfers (231); rotating frame, Lagrange points (232); example, cookbook, guide topic (235)
-
 ### Step 230 — Kepler's laws and orbital speed
-- [~] Not done: pausing / slowing the clock on an action; sectors and vectors with n-body; the orbit gallery media still show 229's layout (Step 235)
+- [~] Not done: pausing / slowing the clock on an action; sectors and vectors with n-body
 
 ### Step 231 — Manoeuvres
-- [~] Not done: the gallery media (Step 235); n-body with burns; the flyby's probe drawn only in the planet's frame (no heliocentric before / after orbits); a plane change is seen from above only as its projection
+- [~] Not done: n-body with burns; the flyby's probe drawn only in the planet's frame (no heliocentric before / after orbits); a plane change is seen from above only as its projection
 
 ### Step 232 — Many bodies
-- [~] Not done: n-body with burns; zero-velocity regions only as their boundary; the tidal schematic's bulges do not lead (no spin, no friction); the gallery media (Step 235)
+- [~] Not done: n-body with burns; zero-velocity regions only as their boundary; the tidal schematic's bulges do not lead (no spin, no friction)
 
 ### Step 233 — The Solar System on a date
-- [~] Not done: the Moon's position on a date; Table 2a (3000 BC – 3000 AD); light-time / aberration / equinox of date; greatest elongations; the gallery media (Step 235)
+- [~] Not done: the Moon's position on a date; Table 2a (3000 BC – 3000 AD); light-time / aberration / equinox of date; greatest elongations
 
 ### Step 234 — Accuracy lint
 - [~] Not done: claims about bodies the scene does not show (no textbook table of the Solar System); eccentricities, inclinations and mass ratios said as pure numbers are not read; `orbit_scale` only flags enlarged bodies it is sure of (from the extent, before the layout)
@@ -166,11 +155,8 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ## Phase AK — A fast test suite, then `web` scenes: HTML, CSS and JavaScript written by the author (owner's request, 2026-11-11)
 
-### Step 328 — `web` scene, the core
-- [~] Left for later: the YAML `params` mapping (`ctx.params`, Step 330); files the page loads are not in the cache keys (Step 330)
-
 ### Step 332 — Lint reads the page
-- [~] Not done: lint or a storyboard still renders the whole scene in Manim (no still-only path); text inside pictures, WebGL or an unannounced canvas is not read; contrast over a picture or gradient is not checked; the guide topic is Step 333
+- [~] Not done: lint or a storyboard still renders the whole scene in Manim (no still-only path); text inside pictures, WebGL or an unannounced canvas is not read; contrast over a picture or gradient is not checked
 
 ### Step 336 — Animation and chart libraries for web scenes
 - [~] lottie-web ships as the package's ES build (589 kB, not minified, `lottie.version` reads `[[BM_VERSION]]`); the UMD `lottie.min.js` (306 kB) behind a wrapper would save 283 kB: the owner's choice
@@ -189,15 +175,13 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [ ] Not done: a draft is about 2.5 times faster than a preview, not more (a draft frame costs half a preview frame, and there are half as many); no progress line while a `web` scene's frames are drawn; no whole-length final render measured in this step
 
 ### Step 326 — A dissolve of a few frames where a clip continues the one before, on request
-- [~] Tests added to `tests/test_clip_join.py`, **not run with pytest** (owner's rule); each new test body was run once by a plain script
 - [ ] Not tried: a final-size (1080x1920, 30 fps) render, `{dissolve: N, level: false}` and `hold` with a dissolve in a real render; nobody watched the previews
 
 ### Step 325 — A clip that continues the one before matches its brightness and colour
-- [~] Tests `tests/test_clip_join.py` written, **not run with pytest** (owner's rule); each test body was run once by a plain script
 - [ ] Not tried: a final-size (1080x1920) render; nobody watched the previews
 
 ### Step 324 — Three snags found by following the short prompts
-- [ ] For the owner: a dry run of `vidgen generate frames` re-cuts `layout.png` and can block a shot using `first_frame: painted` (reported in HANDOFF; code unchanged)
+- [ ] For the owner: a dry run of `vidgen generate frames` re-cuts `layout.png` and can block a shot using `first_frame: painted` (reported in HANDOFF Step 324, `git show f5525a2^:HANDOFF.md`; code unchanged)
 - [ ] For the owner: `/home/bpsa/app/video-projects/how-to-direct-your-ai/script.md` was off limits; its Cards 6 and 12 now differ from the cookbook
 
 ### Step 323 — An AI given only short prompts finds and follows the long cards
@@ -211,7 +195,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [~] S5 empty `.srt`: left, pinned by `tests/test_render.py` (`result.srt.read_text(...) == ""`)
 
 ### Step 320 — The tutorial script and the cookbook of instructions for directing an AI
-- [ ] For the owner before publishing: the docs and commands are not on `origin/main` yet (see HANDOFF Step 320)
+- [ ] For the owner before publishing: the docs and commands are not on `origin/main` yet (see HANDOFF Step 320, `git show f5525a2^:HANDOFF.md`)
 
 ## Phase AL — What three music films asked of the generator (owner's request, 2026-11-14)
 
@@ -273,11 +257,8 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ## Phase AN — Space scenes (owner's request, 2026-11-17)
 
-### Step 371.1 — YouTube Shorts in the gallery (owner's request)
-- [ ] Open: the titles of Shorts 2–6 (alt text is "YouTube Short 2" … "YouTube Short 6" until the owner gives them)
-
 ### Step 377.1 — Three more YouTube Shorts in the gallery (owner's request)
-- [ ] Open: the titles of Shorts 7–9 (alt text is "YouTube Short 7" … "YouTube Short 9" until the owner gives them)
+- [~] Open: the titles of Shorts 7–9 (alt text is "YouTube Short 7" … "YouTube Short 9" until the owner gives them) — left: Shorts 7 and 8 (Short 9 is "Moon of Fire")
 
 ### Phase AN leftovers (after Step 378)
 - [ ] Rotation data and the light's constants were written from memory (Neptune's rotation: 16.11 h used, the 2015 report about 15.97 h): a person checks them against the IAU reports — no network in the steps
@@ -326,8 +307,8 @@ Never verified (drawn or run nowhere so far):
 
 - [~] **Step 402 — the finished render to a video model.** Built and tested (`guide: final`, `audio: mix`, prompt wording, freshness records); left: the one paid clip — 5 s of a web scene (a plane chase over the sea) with the film's sound, the prompt and a reference picture sent to Seedance 2.0 for real footage, then judged; OpenRouter refused it with HTTP 402 at $3.57 of credits
 - [~] **Step 413 — fewer and steadier colab calls** (`vidgen remote`: one tar up, one `begin` exec, a cached VM file list, retries, a per-session lock for every `colab` call). Left: a real run (session `ltx` had ended before the step began)
-- [ ] LTX-2.3 on a Colab G4 (RTX PRO 6000, 96 GB): `setup_session.py NAME --gpu G4` with the unquantized model (`Lightricks/LTX-2.3` `ltx-2.3-22b-distilled-1.1.safetensors`, 46.15 GB, or the dev checkpoint + `ltx-2.3-22b-distilled-lora-384-1.1.safetensors` at 0.5 as the official graph), the full Gemma (`Comfy-Org/ltx-2` `gemma_3_12B_it.safetensors`, 24.38 GB), `LTXAVTextEncoderLoader` / `CheckpointLoaderSimple`, and a second stage with `ltx-2.3-spatial-upscaler-x2-1.1.safetensors`; ~75 GB of downloads (from the Step 404 HOWTO).
-- [ ] The Colab LTX VM as a service for vidgen: a small HTTP wrapper (not ComfyUI itself) behind a Cloudflare quick tunnel, `POST /jobs` returning a job id at once and `GET /jobs/<id>` for state and result URL (a quick tunnel cuts requests at ~100 s and does not carry SSE reliably), a per-session bearer token, control videos uploaded as files, the tunnel stopped with the session; retry the new address's DNS before use (from the Step 404 HOWTO).
+- [ ] LTX-2.3 on a Colab G4 (RTX PRO 6000, 96 GB): `setup_session.py NAME --gpu G4` with the unquantized model (`Lightricks/LTX-2.3` `ltx-2.3-22b-distilled-1.1.safetensors`, 46.15 GB, or the dev checkpoint + `ltx-2.3-22b-distilled-lora-384-1.1.safetensors` at 0.5 as the official graph), the full Gemma (`Comfy-Org/ltx-2` `gemma_3_12B_it.safetensors`, 24.38 GB), `LTXAVTextEncoderLoader` / `CheckpointLoaderSimple`, and a second stage with `ltx-2.3-spatial-upscaler-x2-1.1.safetensors`; ~75 GB of downloads (from the Step 404 HOWTO, `git show 0e81864:docs/HOWTO-restyle-with-ltx-on-colab.md`).
+- [ ] The Colab LTX VM as a service for vidgen: a small HTTP wrapper (not ComfyUI itself) behind a Cloudflare quick tunnel, `POST /jobs` returning a job id at once and `GET /jobs/<id>` for state and result URL (a quick tunnel cuts requests at ~100 s and does not carry SSE reliably), a per-session bearer token, control videos uploaded as files, the tunnel stopped with the session; retry the new address's DNS before use (from the Step 404 HOWTO, `git show 0e81864:docs/HOWTO-restyle-with-ltx-on-colab.md`).
 - [ ] A no-guide film in one file (from Step 450, not built): the shots' project is never rendered, so its beats carry a label text and the picked takes are joined in a second file of `video_clip` scenes by `takes/<shot>/<n>.mp4` paths with hand-written `trim:`. Possible small steps: a `video_clip` that names a shot (`take: <shot id>`, the picked take, frame 0 dropped after a `last_of:`), touching every reader of `path:` (validate, render, `match_previous`, the mix, the credit line, the fingerprint).
 - [ ] A seed per subject view (from Step 451): `seed:` is the subject's, so panels that need different seeds (the Blue Hour sheet: back 61, face 73) are separate subjects whose `look:` is written as the sheet prompt's words ("the same woman seen from behind"); a view's own `seed:` would let one subject hold them.
 - [ ] LTX restyle ideas (Step 405): keep the subject's details in the photoreal first frame (edit only the background with a mask, or paste the CG subject back and blend); a photoreal last frame for long shots; a sparse canny of only the subject and horizon with the depth; a depth convention that keeps the horizon visible (a floor or gamma in `vidgen.web.depth`).
@@ -496,7 +477,7 @@ Quality (what an agent's video looks like)
 - [ ] `web` pages that are not repeatable (found in Step 349): a page with CSS transitions or animations that run on the compositor (`examples/web`'s `cycle`) gives 4 to 9 of 92 frames that differ between two screenshots of the same page state (by up to 25 alpha levels: the compositor moves them in real time between screenshots; `tests/test_scene_web.py::test_the_page_is_given_theme_data_beats_and_three` is flaky for this reason, 8 of 15 runs failed on Step 348's code and 4 of 15 after Step 349); a page drawn at a device scale other than 1 (`design_width`) differed in a few pixels (at most 6 levels) in 1 to 3 of 92–302 frames between two renders of the same code
 
 Nice-to-have / performance
-- [ ] Tests left out of the default run (`@pytest.mark.slow`, Step 327): make each faster and remove its mark, keeping the default run (`python -m pytest -q`) under 5 minutes (owner's request, 2026-11-08). 1926 of 8184 tests are left out, about 10719 s of test time measured file by file on the owner's 1-CPU machine (per-file table in HANDOFF Step 327; `python -m pytest -q -m slow --collect-only` lists them). Seconds saved (tests left out) by file: `test_schema.py` 634 s (74), `test_music.py` 615 s (65), `test_builtin_scenes.py` 531 s (132), `test_studio_stems.py` 477 s (26), `test_molecular.py` 359 s (3), `test_cycle_energy.py` 355 s (6), `test_music_templates.py` 336 s (23), `test_presets.py` 291 s (9), `test_phase_l_review.py` 231 s (4), `test_chapter_export.py` 175 s (5), `test_pedigree.py` 168 s (3), `test_actions_coverage.py` 165 s (99), `test_mcp.py` 159 s (13), `test_expression.py` 137 s (6), `test_icon_scenes.py` 136 s (20), `test_cartoon_outfits.py` 134 s (55), `test_frames.py` 133 s (4), `test_music_check.py` 124 s (12), `test_population.py` 113 s (3), `test_cell_scene.py` 107 s (9), `test_cartoon_robots.py` 107 s (36), `test_cartoon_wind.py` 105 s (9), `test_comparison_table.py` 104 s (24), `test_overlays.py` 100 s (13), `test_cross.py` 96 s (4), `test_chromosomes.py` 91 s (3), `test_transport.py` 89 s (6), `test_studio_ui.py` 86 s (18), `test_phase_i_review.py` 86 s (15), `test_cell_world.py` 86 s (29), `test_phase_t_review.py` 85 s (14), `test_orbit.py` 83 s (9), `test_render.py` 81 s (10), `test_push_wipe_carry.py` 74 s (17), `test_charts.py` 71 s (25), `test_storyboard.py` 69 s (5), `test_orbit_many.py` 67 s (6), `test_custom_scene_example.py` 67 s (3), `test_phase_h_review.py` 66 s (3), `test_spectrum.py` 65 s (10), `test_cartoon_directing.py` 60 s (5), `test_callout_action.py` 59 s (9), `test_tts_kokoro.py` 53 s (4), `test_studio.py` 50 s (12), `test_cartoon_moving.py` 50 s (3), `test_json_output.py` 49 s (4), `test_sfx.py` 48 s (11), `test_stat_chapter.py` 46 s (36), `test_review4.py` 45 s (3), `test_music_pieces.py` 45 s (5), `test_cuts_shorts.py` 45 s (5), `test_cartoon_more_animals.py` 45 s (13), `test_molecules.py` 44 s (17), `test_cartoon_snail.py` 44 s (10), `test_arms_front.py` 41 s (19), `test_emotions.py` 40 s (3), `test_standard_model.py` 39 s (3), `test_plot_live.py` 39 s (3), `test_timeline.py` 38 s (16), `test_thumbnail_export.py` 38 s (7), `test_process_network.py` 38 s (23), `test_phase_f_review.py` 38 s (4), `test_world_map.py` 35 s (7), `test_staging.py` 35 s (8), `test_kphi3_example.py` 33 s (3), `test_draft.py` 33 s (4), `test_cartoon_lighting.py` 33 s (2), `test_scales.py` 32 s (2), `test_phase_s_review.py` 32 s (9), `test_orbit_sky.py` 32 s (4), `test_cartoon_animals.py` 32 s (20), `test_regions.py` 31 s (19), `test_pie_heatmap.py` 30 s (16), `test_cartoon_holding.py` 30 s (6), `test_calculation.py` 30 s (3), `test_transitions.py` 29 s (5), `test_host.py` 29 s (5), `test_studio_check.py` 28 s (9), `test_phase_k_review.py` 28 s (2), `test_introspect.py` 28 s (4), `test_host_acting.py` 27 s (2), `test_chapters_progress.py` 27 s (6), `test_equation_derivation.py` 26 s (11), `test_cartoon_shots.py` 26 s (3), `test_sound_design.py` 25 s (7), `test_cartoon_lint.py` 25 s (3), `test_cartoon_foley.py` 25 s (2), `test_cartoon_acting.py` 25 s (4), `test_slides.py` 24 s (2), `test_scene_3d.py` 24 s (4), `test_gallery.py` 24 s (11), `test_delivery.py` 24 s (3), `test_videogen_input_freshness.py` 23 s (12), `test_scene_3d_passes.py` 23 s (3), `test_cartoon_sounds.py` 23 s (10), `test_cartoon_expressions.py` 23 s (8), `test_join_batches.py` 22 s (2), `test_detector.py` 22 s (6), `test_cartoon_cards.py` 22 s (3), `test_videogen_first_frame_in.py` 21 s (13), `test_video_clip.py` 21 s (12), `test_scene_3d_actions.py` 21 s (9), `test_plot.py` 21 s (5), `test_overlap.py` 21 s (3), `test_composer.py` 21 s (3), `test_icons.py` 20 s (9); and 174 more files under 20 s each (1501 s, 597 tests). Seen while timing (not profiled): most `test_schema.py` tests run `vidgen schema` and validate against the result, 15–25 s each; `test_music.py` timed out at 900 s as one file (timed in four parts).
+- [ ] Tests left out of the default run (`@pytest.mark.slow`, Step 327): make each faster and remove its mark, keeping the default run (`python -m pytest -q`) under 5 minutes (owner's request, 2026-11-08). 1926 of 8184 tests are left out, about 10719 s of test time measured file by file on the owner's 1-CPU machine (per-file table in HANDOFF Step 327, `git show f5525a2^:HANDOFF.md`; `python -m pytest -q -m slow --collect-only` lists them). Seconds saved (tests left out) by file: `test_schema.py` 634 s (74), `test_music.py` 615 s (65), `test_builtin_scenes.py` 531 s (132), `test_studio_stems.py` 477 s (26), `test_molecular.py` 359 s (3), `test_cycle_energy.py` 355 s (6), `test_music_templates.py` 336 s (23), `test_presets.py` 291 s (9), `test_phase_l_review.py` 231 s (4), `test_chapter_export.py` 175 s (5), `test_pedigree.py` 168 s (3), `test_actions_coverage.py` 165 s (99), `test_mcp.py` 159 s (13), `test_expression.py` 137 s (6), `test_icon_scenes.py` 136 s (20), `test_cartoon_outfits.py` 134 s (55), `test_frames.py` 133 s (4), `test_music_check.py` 124 s (12), `test_population.py` 113 s (3), `test_cell_scene.py` 107 s (9), `test_cartoon_robots.py` 107 s (36), `test_cartoon_wind.py` 105 s (9), `test_comparison_table.py` 104 s (24), `test_overlays.py` 100 s (13), `test_cross.py` 96 s (4), `test_chromosomes.py` 91 s (3), `test_transport.py` 89 s (6), `test_studio_ui.py` 86 s (18), `test_phase_i_review.py` 86 s (15), `test_cell_world.py` 86 s (29), `test_phase_t_review.py` 85 s (14), `test_orbit.py` 83 s (9), `test_render.py` 81 s (10), `test_push_wipe_carry.py` 74 s (17), `test_charts.py` 71 s (25), `test_storyboard.py` 69 s (5), `test_orbit_many.py` 67 s (6), `test_custom_scene_example.py` 67 s (3), `test_phase_h_review.py` 66 s (3), `test_spectrum.py` 65 s (10), `test_cartoon_directing.py` 60 s (5), `test_callout_action.py` 59 s (9), `test_tts_kokoro.py` 53 s (4), `test_studio.py` 50 s (12), `test_cartoon_moving.py` 50 s (3), `test_json_output.py` 49 s (4), `test_sfx.py` 48 s (11), `test_stat_chapter.py` 46 s (36), `test_review4.py` 45 s (3), `test_music_pieces.py` 45 s (5), `test_cuts_shorts.py` 45 s (5), `test_cartoon_more_animals.py` 45 s (13), `test_molecules.py` 44 s (17), `test_cartoon_snail.py` 44 s (10), `test_arms_front.py` 41 s (19), `test_emotions.py` 40 s (3), `test_standard_model.py` 39 s (3), `test_plot_live.py` 39 s (3), `test_timeline.py` 38 s (16), `test_thumbnail_export.py` 38 s (7), `test_process_network.py` 38 s (23), `test_phase_f_review.py` 38 s (4), `test_world_map.py` 35 s (7), `test_staging.py` 35 s (8), `test_kphi3_example.py` 33 s (3), `test_draft.py` 33 s (4), `test_cartoon_lighting.py` 33 s (2), `test_scales.py` 32 s (2), `test_phase_s_review.py` 32 s (9), `test_orbit_sky.py` 32 s (4), `test_cartoon_animals.py` 32 s (20), `test_regions.py` 31 s (19), `test_pie_heatmap.py` 30 s (16), `test_cartoon_holding.py` 30 s (6), `test_calculation.py` 30 s (3), `test_transitions.py` 29 s (5), `test_host.py` 29 s (5), `test_studio_check.py` 28 s (9), `test_phase_k_review.py` 28 s (2), `test_introspect.py` 28 s (4), `test_host_acting.py` 27 s (2), `test_chapters_progress.py` 27 s (6), `test_equation_derivation.py` 26 s (11), `test_cartoon_shots.py` 26 s (3), `test_sound_design.py` 25 s (7), `test_cartoon_lint.py` 25 s (3), `test_cartoon_foley.py` 25 s (2), `test_cartoon_acting.py` 25 s (4), `test_slides.py` 24 s (2), `test_scene_3d.py` 24 s (4), `test_gallery.py` 24 s (11), `test_delivery.py` 24 s (3), `test_videogen_input_freshness.py` 23 s (12), `test_scene_3d_passes.py` 23 s (3), `test_cartoon_sounds.py` 23 s (10), `test_cartoon_expressions.py` 23 s (8), `test_join_batches.py` 22 s (2), `test_detector.py` 22 s (6), `test_cartoon_cards.py` 22 s (3), `test_videogen_first_frame_in.py` 21 s (13), `test_video_clip.py` 21 s (12), `test_scene_3d_actions.py` 21 s (9), `test_plot.py` 21 s (5), `test_overlap.py` 21 s (3), `test_composer.py` 21 s (3), `test_icons.py` 20 s (9); and 174 more files under 20 s each (1501 s, 597 tests). Seen while timing (not profiled): most `test_schema.py` tests run `vidgen schema` and validate against the result, 15–25 s each; `test_music.py` timed out at 900 s as one file (timed in four parts).
 - [ ] Platform levels that the camera rises over render at about 2.4x real time at 854x480 (sky of the platform example: 47.9 s in 113 s): most of it is Manim's PIL transform of each tile chunk in view on every frame; draw the chunks in view into one picture per frame, or cut chunks by rows (Step 155)
 - [ ] Drafts: beat starts are rounded to whole frames per beat (a draft drifts up to ~0.2 s from the final over a scene); a light change still redraws the whole draft frame; animatics have no crossfade and no `--final` (Steps 137, 138)
 - [ ] `--jobs auto`: a cgroup CPU quota (`cpu.max`) is not read; one per-job figure (1.5 GB) whatever the format (a 4K render needs about 2.5 GB); the Windows and macOS memory readings are tested with mocks only (Step 117)
@@ -516,4 +497,3 @@ Nice-to-have / performance
 - [ ] Refresh `src/vidgen/data/openrouter/tts_models.json` (dated 2026-10-08) from the public lists when validate warns wrongly; a small `tools/` script could do it (Step 62)
 - [ ] Kokoro: refresh `src/vidgen/data/kokoro/voices.json` (dated 2026-10-09) when the model repo adds voices; drop the Python < 3.13 marker of the `kokoro` extra once kokoro / misaki declare 3.13; Kokoro v1.1-zh not supported; a custom `.pt` voice file is hashed by path, not content (Step 65)
 - [ ] `vidgen plan` could write an `output:` name from the title (a draft from `outline.md` renders `outline.mp4`); `storyboard --json` lists every still twice (video and scene sheets) — verbose for agents
-- [~] **Step 421 — `setup_session.py` works over SSH.** Left: the fixed SSH route has not finished a real run (the first run stopped at the `&&`-subshell hang, since fixed; the rerun was not allowed)
