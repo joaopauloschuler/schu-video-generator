@@ -41,6 +41,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.project import Project
 from vidgen.soundfont import file_sha256
+from vidgen.videogen.comfyui import DRAW_MODEL
 
 #: Where the panels are kept, relative to the project.
 SUBJECTS_DIR = Path("sheets")
@@ -52,8 +53,8 @@ RECORD_VERSION = 1
 DEFAULT_SEED = 42
 #: The image model of the panels made from a still, as records and the plan name it.
 PANEL_MODEL = "Qwen-Image-Edit-2511 (GGUF Q4_K_M, Lightning 4 steps)"
-#: The image model of the panels drawn from a ``prompt:`` alone.
-TEXT_PANEL_MODEL = "Z-Image-Turbo (bf16, 8 steps, text to image)"
+#: The image model of the panels drawn from a ``prompt:`` alone (also a shot's ``first_frame: drawn``).
+TEXT_PANEL_MODEL = DRAW_MODEL
 #: A subject's picture to look at before approving: its panels, the stills they were made from underneath.
 CONTACT_NAME = "contact.png"
 #: The view names' size on the contact picture, in pixels.

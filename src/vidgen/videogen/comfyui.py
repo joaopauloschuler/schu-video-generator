@@ -41,7 +41,7 @@ import secrets
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -658,28 +658,65 @@ def restyle_picture(settings: ComfyuiSettings, source: Path, dest: Path, *, widt
 
     from vidgen.videogen import qwen_graph
 
-    server = transport or make_transport(settings, poll_timeout=poll_timeout, say=say)
-    provider = ComfyUIVideoProvider(server, units_per_hour=settings.units_per_hour, poll_timeout=poll_timeout, poll_seconds=5.0, sleep=sleep)
-    provider.check_credentials()
+    server, provider = _picture_server(settings, poll_timeout, say, transport, sleep)
     key = hashlib.sha256(source.read_bytes() + f"|{prompt}|{seed}|{width}x{height}".encode("utf-8")).hexdigest()[:16]
     with tempfile.TemporaryDirectory() as tmp:
         up = fit_picture(source, Path(tmp) / f"vidgen_{key}_restyle_in.png", width=round(width * qwen_graph.UPSCALE),
                          height=round(height * qwen_graph.UPSCALE), lanczos=True)
         graph = qwen_graph.qwen_graph(f"vidgen_{key}_restyled", prompt, seed, width=width, height=height, image=up.name, full=False)
-        try:
-            job_id = server.submit(PreparedJob(graph, {up.name: up}, output="output.png", free_after=True))
-        except VidgenError as exc:
-            raise VidgenError(f"{server.where}: could not queue the restyle of {source.name}: {exc}") from None
+        return _picture_job(server, provider, PreparedJob(graph, {up.name: up}, output="output.png", free_after=True), dest, f"the restyle of {source.name}")
+
+
+#: The image model of a drawn starting picture (``first_frame: drawn``), as records and the plan name it.
+DRAW_MODEL = "Z-Image-Turbo (bf16, 8 steps, text to image)"
+
+
+def draw_pictures(settings: ComfyuiSettings, pictures: Sequence[tuple[Path, str, int]], *, width: int, height: int, drawn_at: tuple[int, int],
+                  poll_timeout: float = 900.0, say: Callable[[str], None] | None = None,
+                  transport: Transport | None = None, sleep: Callable[[float], None] = time.sleep) -> list[Mapping[str, Any]]:
+    """Write each ``(dest, prompt, seed)`` of ``pictures``: Z-Image-Turbo draws ``prompt`` alone at
+    ``drawn_at`` and the picture is scaled to ``width`` x ``height`` (Lanczos), one job after the
+    other on the ComfyUI server of ``settings``; the models are unloaded before the first and after
+    the last. Returns each job's usage (GPU seconds, compute units)."""
+    import hashlib
+
+    from vidgen.videogen import qwen_graph
+
+    server, provider = _picture_server(settings, poll_timeout, say, transport, sleep)
+    usages = []
+    for k, (dest, prompt, seed) in enumerate(pictures):
+        key = hashlib.sha256(f"{DRAW_MODEL}|{prompt}|{seed}|{drawn_at}|{width}x{height}".encode("utf-8")).hexdigest()[:16]
+        graph = qwen_graph.zimage_text_graph(f"vidgen_{key}_drawn", prompt, seed, width, height, drawn_at=drawn_at)
+        job = PreparedJob(graph, {}, output="output.png", free_before=k == 0, free_after=k == len(pictures) - 1)
+        usages.append(_picture_job(server, provider, job, dest, f"the starting picture {dest.name} (seed {seed})"))
+    return usages
+
+
+def _picture_server(settings: ComfyuiSettings, poll_timeout: float, say: Callable[[str], None] | None, transport: Transport | None,
+                    sleep: Callable[[float], None]) -> tuple[Transport, ComfyUIVideoProvider]:
+    """The ComfyUI server of ``settings`` (``transport`` replaces it in tests) and its provider, checked."""
+    server = transport or make_transport(settings, poll_timeout=poll_timeout, say=say)
+    provider = ComfyUIVideoProvider(server, units_per_hour=settings.units_per_hour, poll_timeout=poll_timeout, poll_seconds=5.0, sleep=sleep)
+    provider.check_credentials()
+    return server, provider
+
+
+def _picture_job(server: Transport, provider: ComfyUIVideoProvider, job: PreparedJob, dest: Path, what: str) -> Mapping[str, Any]:
+    """Run one image job, download its picture to ``dest`` and return its usage."""
+    try:
+        job_id = server.submit(job)
+    except VidgenError as exc:
+        raise VidgenError(f"{server.where}: could not queue {what}: {exc}") from None
     done = provider.wait(JobState(job_id, "pending", cost=0.0))
     if done.status != "completed":
-        raise VidgenError(f"{server.where}: the restyle of {source.name} failed: {done.error or done.status}")
+        raise VidgenError(f"{server.where}: {what} failed: {done.error or done.status}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     provider.download(job_id, dest)
     return dict(done.usage or provider.usage(None))
 
 
 __all__ = [
-    "RESTYLE_MODEL", "restyle_picture",
+    "DRAW_MODEL", "RESTYLE_MODEL", "draw_pictures", "restyle_picture",
     "ColabTransport", "ComfyUIVideoProvider", "HttpTransport", "PreparedJob", "VM_URL", "WORKFLOWS", "Workflow",
     "check_workflow_request", "find_workflow", "fit_control", "fit_picture", "guide_problem", "make_transport", "missing_weights_hint", "no_guide_missing", "on_colab_vm",
     "prepare_job", "L4_SECONDS", "workflow_estimate", "workflow_records",

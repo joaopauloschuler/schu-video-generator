@@ -567,14 +567,19 @@ def _say_no_guide(shot: Shot, out: Callable[[str], None]) -> None:
 
 def make_inputs(
     project: Project, shots: Sequence[Shot], *, guide: bool = False, out: Callable[[str], None] = print,
-    render: Callable[..., SceneRender] | None = None,
+    render: Callable[..., SceneRender] | None = None, draw_seeds: Sequence[int] = (), transport: Any = None,
 ) -> list[Path]:
     """Cut the inputs of ``shots``: the audio of each shot that takes it (the beat's voice needs
     its MP3: `vidgen tts`; ``audio: mix`` the rendered film), and with ``guide`` the renders of
     shots with a ``guide:`` or ``first_frame: render`` (a guide pass converted from the scene's
     lossless pass; ``guide: final`` from the finished render; ``render(project, scene, passes,
     kind)`` replaces the render in tests). Each cut file is noted in the shot's ``inputs.json``.
-    Returns the files written (the cut inputs, not ``inputs.json``)."""
+    Shots with ``first_frame: drawn`` get their starting picture drawn when it is not current
+    (:mod:`vidgen.videogen.drawn`; every seed of ``draw_seeds`` instead of the shot's own;
+    ``transport`` replaces the ComfyUI server in tests). Returns the files written (the cut
+    inputs and drawn pictures, not ``inputs.json``)."""
+    from vidgen.videogen.drawn import draw_starting_pictures
+
     from vidgen.render.ffmpeg import find_ffmpeg
     from vidgen.videogen.freshness import InputSources, record_input
     from vidgen.videogen.subjects import PanelSources
@@ -671,7 +676,7 @@ def make_inputs(
                 _write_restyled(project, shot, frame, sources.render(shot, made, scene.fingerprint), written, out)
         _write_opening_guide(ffmpeg, project, shot, clip, sources.render(shot, kind, scene.fingerprint), written, out)
         _write_overlay(ffmpeg, project, shot, clip, written, out)
-    return written
+    return written + draw_starting_pictures(project, shots, draw_seeds, out=out, transport=transport)
 
 
 __all__ = ["CANNY_SHORT_SIDE", "CHANGE_LEVELS", "guide_size", "restyle_prompt", "restyle_seed", "OVERLAY_LAST_NAME", "OVERLAY_LONG_SIDE", "OVERLAY_NAME", "SceneRender", "changed_mask", "layout_picture", "cut_audio", "cut_pass", "cut_video", "first_frame", "last_frame", "make_inputs", "film_sound", "make_opening_guide", "make_overlay", "render_kind", "render_project", "scene_render"]

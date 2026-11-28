@@ -343,9 +343,11 @@ neat hair); with no guide it stayed as in the sheet for 12 s, close-ups included
 The first frame of the first clip. Unlike panels, it may be painted from a render of your scene.
 
 - **A picture file** you made (an image model, a photo you may use): fit it to the clip's size.
-- **A picture from text** (the 58 s film, section 11.5): Z-Image-Turbo with vidgen's
-  `zimage_text_graph` at 1536x896 (twice the clip size) on the ComfyUI with default flags (section 5),
-  about 14 s a picture, 3 seeds per scene. Prompts 59-82 words, positive, the person in the panels'
+- **A picture from text** (the 58 s film, section 11.5): Z-Image-Turbo at 1536x896 (twice the clip
+  size), scaled to 768x448, about 14 s a picture on the ComfyUI with default flags (section 5), 3 seeds
+  per scene. In vidgen: `first_frame: drawn` with the words in `first_frame_prompt:` and
+  `first_frame_seed:`; `vidgen remote ltx generate inputs . --shot ID --seed 61 --seed 73 --seed 89`
+  draws `starts/<shot>/<seed>.png` on the ComfyUI vidgen talks to (8188, about 27 s a picture there). Prompts 59-82 words, positive, the person in the panels'
   words; her likeness was close in every candidate. Name the framing plainly: "high angle" came out
   eye level until "Aerial view looking down from high above"; a portrait cut off her head until "her
   whole head in the centre of the frame with space above her hair".
@@ -405,9 +407,11 @@ vidgen generate pick . --shot walk1 --take 2
 vidgen fits the picture and the sheet to the clip's size, sends the job, brings the clip back as a
 take with QA (its `opening match` against the starting picture) and records the GPU seconds.
 
-The prompt of the measured clip (71 words; the sheet prompt goes before it):
+The prompt of the measured clip (71 words; the sheet prompt goes before it; the measured job also had
+"Establishing shot: " in front, which vidgen does not send: a no-guide shot's prompt goes after
+"Generated video: " exactly as written):
 
-> Establishing shot: Tracking shot, full body: the young woman in the white sleeveless top and black
+> Tracking shot, full body: the young woman in the white sleeveless top and black
 > shorts walks towards the camera down a futuristic city street with a natural relaxed stride, her
 > handbag in one hand. The camera tracks steadily backwards in front of her at her pace, keeping her
 > centred and full body in frame. Glass skyscrapers with warm light strips, wet stone paving, soft hazy
@@ -736,9 +740,9 @@ Project `dusk-walk/` ("Blue Hour"): the city-walk woman and sheet, no guide, 58.
   blurred close-up), drops the duplicated frame 0 of each chained clip, `match_previous: true` on each second
   clip, the cuts, a 0.5 s fade in (`transition: {type: fade_color, color: '#000000', duration: 1.0}`
   on the first scene) and the music (a vidgen score file, `fade_in: 0.5, fade_out: 2.0`, mixed to
-  -16 LUFS). ffmpeg then does, in one re-encode (CRF 17, audio copied), the **fade out to black over
-  the last 1.75 s** (vidgen fades a film out only into a scene after it) and the **title** with
-  `drawtext` (a `video_clip`'s `title:` is a heading on a plate). Joins: section 10.2.
+  -16 LUFS). ffmpeg then did, in one re-encode (CRF 17, audio copied), the **fade out to black over
+  the last 1.75 s** and the **title** with `drawtext`; in vidgen these are the last `video_clip`'s
+  `fade_out: 1.75` and the first one's `title_over: {start: 0.6, end: 3.4, fade: 0.7}`. Joins: section 10.2.
 - **Weak spots, from stills:** the speed steps; a motion-blurred end of a reused clip; no closing
   pull-back (a nearly static last view, the woman 10-15 px wide).
 - **Not known:** nobody has watched the motion or heard the music; every verdict comes from stills

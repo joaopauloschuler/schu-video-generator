@@ -2813,7 +2813,10 @@ videogen:
   `guide: canny`, `guide: final` or `guide: depth` as its control video, its `first_frame:` (optional, strength 1.0) and the
   prompt. With no `guide:` it needs a `first_frame:` (a picture file, `last_of:<shot>` or any other starting picture) and a
   sheet (`sheet:` or `subjects:`): the graph then has no control video and loads the Ingredients IC-LoRA alone, and
-  `vidgen generate inputs` renders nothing for the shot (a shot missing either is a `vidgen validate` error); no references (they are left out, with a note) and no last frame. Its shape rules: 512p,
+  `vidgen generate inputs` renders nothing for the shot (a shot missing either is a `vidgen validate` error). Such a shot's
+  prompt is `Reference sheet: <sheet_prompt>. Generated video: <its prompt: as written>`: no kind's words, no
+  setting, characters, line, style or "no on-screen text" sentence are added (an empty `prompt:` is a `vidgen validate`
+  error); start it with a film term ("Crane shot, rising: ...") and use positive words. No references (they are left out, with a note) and no last frame. Its shape rules: 512p,
   the long side rounded up to a multiple of 64 (16:9: 960x512), 1-5 s (longer beats are split into
   parts), 8k+1 frames at 24 fps. vidgen scales the guide and the first frame to cover that size
   (centre crop) and cuts or holds frames to the length; placing trims the clip to the shot. With
@@ -2957,8 +2960,9 @@ scenes:
                                             # on a 3d scene also depth | outline | mask: that guide pass instead;
                                             # on a space or web scene also depth (from the finished render)
           canny: {low: 92, high: 200, glint: 150}  # guide: canny only; glint: false keeps the edges in bright areas
-          first_frame: none                 # sheet | render | restyled (comfyui only) | none | a picture file | painted (made by generate frames) | last_of:<shot id> (last frame of that shot's take); default sheet for talking
-          first_frame_prompt: null          # first_frame: restyled only: the edit instruction instead of vidgen's default
+          first_frame: none                 # sheet | render | restyled (comfyui only) | drawn (comfyui only: drawn from first_frame_prompt:) | none | a picture file | painted (made by generate frames) | last_of:<shot id> (last frame of that shot's take); default sheet for talking
+          first_frame_prompt: null          # first_frame: restyled: the edit instruction instead of vidgen's default; first_frame: drawn: the words the picture is drawn from
+          first_frame_seed: null            # first_frame: drawn only: the image model's seed of the picture the clip starts from (default 42)
           paint_first_frame: null           # null (default); {prompt, refs, seed, model, resolution}: how `vidgen generate frames` paints the starting picture
           # paint_first_frame:
           #   prompt: "who stands where..."   # what the picture shows (required)
@@ -3057,6 +3061,16 @@ scenes:
   `first_frame_prompt:` replaces it, e.g. to name the shot's own subject and pattern; it may stay on
   the shot with `first_frame: none` (not used; the plan notes it). It is made again only when its source changed (a new render, a new
   first frame, prompt, seed or size); the plan reports such a change. Look at it before paying for the clip.
+- **A drawn starting picture** (`first_frame: drawn` + `first_frame_prompt:`, `videogen.provider: comfyui` only):
+  Z-Image-Turbo (bf16, 8 steps, cfg 1, `res_multistep`, shift 3) on the same ComfyUI server draws `first_frame_prompt:`
+  as written, from the words alone (no picture goes in), at twice the clip's size (1536x896 for a 768x448 clip), and the
+  picture is scaled to the clip's size (Lanczos). Seed: `first_frame_seed:` (default 42). It is
+  `starts/<shot>/<seed>.png` in the project (synced by `vidgen remote`), with what it was drawn from and the job's GPU
+  usage in `starts/<shot>/inputs.json`; made by `vidgen generate inputs` (also `--shot ID --seed N`, repeatable: other
+  seeds to compare, all in one batch; the models are unloaded before the first and after the last). It is drawn again
+  only when its words, seed or size changed; the plan blocks the shot until the picture of its `first_frame_seed:` is
+  drawn from its current words. On an L4: about 14 s a picture on a ComfyUI with default flags, about 27 s on one with
+  the LTX flags, plus about 100 s for the first (loading the model).
 - **A stylesheet for a shot** (`sheet:` + `sheet_prompt:`, model `ltx-2.3-union-control`,
   `videogen.provider: comfyui`): a picture file you made with an image model (panels that show how the
   subject and the place look, e.g. a 2x2 sheet) that LTX-2.3 follows together with the guide in one run:
@@ -6664,7 +6678,8 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | param | type | default | |
 |---|---|---|---|
 | `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4` |
-| `title` | str | `""` | heading above the clip (on a plate with `region: bleed`) |
+| `title` | str | `""` | heading above the clip (on a plate with `region: bleed`; with `title_over`, over the footage without a plate) |
+| `title_over` | `{start, end, fade}` | none | with `region: bleed` and `title`: the title in white with a soft shadow in the middle of the frame, no plate, fading in from `start` and out by `end` (seconds from the scene's start; `start` default `0`, `end` required) over `fade` seconds (default `0.7`) |
 | `caption` | str | `""` | line under the clip (on a plate at the bottom with `region: bleed`); fades out while a `focus` step has the camera in |
 | `caption_size`, `caption_color` | size, color | `caption`, `text` | |
 | `region` | `body` \| `full` \| `hero` \| `left` \| `right` \| `top` \| `bottom` \| `center` \| `bleed` | `body` | where the clip goes (see above) |
@@ -6677,6 +6692,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `volume` | number (0–2) | 0.25 narrated, 1 silent | the clip's own sound, under the narration (linear; 1 = as recorded, a mono recording at that level on both channels) |
 | `mute` | bool | `false` | leave the clip's sound out |
 | `fade` | bool | `true` | `false`: a hard cut, for generated takes that join with a plain cut: the clip is on screen from the first frame (no fade in, title and caption still enter) and the scene has no 0.5 s fade-out; use with `transition: cut`, the default |
+| `fade_out` | seconds (up to 10) | none | with `fade: false`: the scene's last `fade_out` seconds fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music ends by its own `fade_out:`) |
 | `match_previous` | bool \| `{seconds, hold, dissolve, level}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. See below |
 | `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |

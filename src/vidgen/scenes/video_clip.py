@@ -37,6 +37,44 @@ UNDER_NARRATION = 0.25
 ClipRegion = Literal["body", "full", "hero", "left", "right", "top", "bottom", "center", "bleed"]
 
 
+#: A ``title_over`` title's size, the colour of its text and of its shadow.
+TITLE_OVER_SIZE = "title"
+TITLE_OVER_COLOR = "#FFFFFF"
+SHADOW_COLOR = "#000000"
+#: How far (pixels of a 1080-line frame) a ``title_over`` title's shadow lies below it.
+SHADOW_OFFSET = 4.0
+#: The shadow's layers, sharpest first: (stroke width around the letters, opacity); the wider
+#: and fainter layers make its edge soft.
+SHADOW_LAYERS = ((0.0, 0.32), (6.0, 0.12), (14.0, 0.06))
+#: The colour a ``fade_out`` ends on.
+FADE_OUT_COLOR = "#000000"
+
+
+class TitleOver(SceneParams):
+    """``title_over``: when the title shows over the footage, without a plate."""
+
+    start: float = Field(default=0.0, ge=0.0)
+    """Seconds from the scene's start when it begins to fade in."""
+    end: float = Field(gt=0.0)
+    """Seconds from the scene's start when it has faded out."""
+    fade: float = Field(default=0.7, ge=0.0)
+    """Seconds of its fade in and of its fade out."""
+
+    @model_validator(mode="after")
+    def _times(self) -> SceneParams:
+        if self.end - self.start < 2 * self.fade:
+            raise ValueError(f"title_over: from {self.start:g} s to {self.end:g} s leaves no room for a {self.fade:g} s fade in and out")
+        return self
+
+    def opacity(self, seconds: float) -> float:
+        """How much of the title shows ``seconds`` after the scene's start (0..1)."""
+        if seconds <= self.start or seconds >= self.end:
+            return 0.0
+        if self.fade <= 0:
+            return 1.0
+        return min(1.0, (seconds - self.start) / self.fade, (self.end - seconds) / self.fade)
+
+
 @scene("video_clip")
 class VideoClip(Screenshot):
     """Beat 1 fades the clip in (with its title and caption) and then step 1's callouts; step *i*
@@ -63,7 +101,9 @@ class VideoClip(Screenshot):
         path: str
         """Video file relative to the project folder, e.g. assets/demo.mp4 (mp4, mov, m4v, webm, mkv)."""
         title: TranslatableStr = ""
-        """Heading above the clip (on a plate over it with region: bleed)."""
+        """Heading above the clip (on a plate over it with region: bleed; with title_over: over the footage without a plate)."""
+        title_over: TitleOver | None = None
+        """With region: bleed and title: {start, end, fade}: the title is drawn over the footage without a plate, white with a soft shadow, in the middle of the frame, fading in from start and out by end (seconds from the scene's start) over fade seconds (default 0.7)."""
         caption: TranslatableStr = ""
         """Line under the clip (on a plate over its bottom with region: bleed)."""
         caption_size: ThemeSize = "caption"
@@ -90,6 +130,8 @@ class VideoClip(Screenshot):
         """Leave out the clip's sound."""
         fade: bool = Field(default=True, strict=True)
         """false: a hard cut. The clip is on screen from the scene's first frame (no fade in) and the scene ends with its last narrated frame (no 0.5 s fade-out), so generated takes join with a plain cut (with transition: cut, the default)."""
+        fade_out: float | None = Field(default=None, gt=0.0, le=10.0)
+        """With fade: false: seconds over which the scene's last frames fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music fades by music: fade_out:)."""
         match_previous: StrictBool | MatchPrevious = False
         """true or {seconds, hold, dissolve, level}: this clip continues the clip of the scene before (a take generated from its last frame). Its first frame is given that frame's brightness and colour (one gain per colour channel) and the correction eases away over seconds (default 1; hold: true keeps it for the whole clip). dissolve: N (0-12, default 0: none) also blends the clip's first N frames, counted in the render being made, with that last frame held still; level: false leaves brightness and colour alone (the dissolve only). Both scenes need fade: false and region: bleed, with a cut between them. Skipped with a warning when the two frames are not a continuation."""
         units: Literal["fraction", "px"] = "fraction"
@@ -107,6 +149,10 @@ class VideoClip(Screenshot):
                 raise ValueError("speed: fit_duration chooses the speed; give one or the other (fit_range limits it)")
             if self.region == "bleed" and self.frame != "none":
                 raise ValueError("frame: a frame needs a region; region: bleed fills the whole frame")
+            if self.fade_out is not None and self.fade:
+                raise ValueError("fade_out: is the fade to black of a scene with fade: false (fade: true has its own 0.5 s fade-out)")
+            if self.title_over is not None and (not self.title or self.region != "bleed"):
+                raise ValueError("title_over: draws the title: over the footage: it needs title: and region: bleed")
             if self.url and self.frame != "browser":
                 raise ValueError("url: only a browser frame has an address field")
             for k, step in enumerate(self.steps):
@@ -149,7 +195,7 @@ class VideoClip(Screenshot):
         self._cameras = [self._camera(k) for k in range(len(p.steps))]
         self._warn_cropped()
         self._callouts = self._build()
-        self._register(title)
+        self._register(title if p.title_over is None else None)
         if caption is not None:
             text = caption[-1] if p.region == "bleed" else caption
             self.target("caption", text, entrance=lambda: [FadeIn(caption, shift=UP * 0.1)])
@@ -158,12 +204,14 @@ class VideoClip(Screenshot):
         if p.match_previous:
             clip.playback.treatment = self._match_previous()
         clip.play(self)
+        if p.title_over is not None and title is not None:
+            self._show_over(title, p.title_over)
         self._sound(path, timing, window)
         if not p.fade:   # on screen from the first frame: its entrance has nothing left to do
             self.add(self._picture)
 
         def intro() -> list[Animation]:
-            anims = self.entrance("clip") + (self.entrance("title") if title is not None else [])
+            anims = self.entrance("clip") + (self.entrance("title") if title is not None and p.title_over is None else [])
             return anims + (self.entrance("caption") if caption is not None else [])
 
         steps = [(lambda k=k: self._step(k)) for k in range(len(p.steps))]
@@ -203,6 +251,26 @@ class VideoClip(Screenshot):
             log.info("scene '%s': %.1f s of the clip's %.1f s are shown (the scene ends first)", self.spec.id, window, timing.length)
         return timing
 
+    def end_fade(self) -> tuple[str, float] | None:
+        """``fade_out``: the last frames fade to black."""
+        seconds = self.params.fade_out
+        return None if seconds is None else (FADE_OUT_COLOR, float(seconds))
+
+    def _show_over(self, title: Mobject, when: TitleOver) -> None:
+        """Add ``title`` (with its shadow) and fade it in and out by the scene's clock."""
+        start = float(self.renderer.time)
+        parts = list(title.family_members_with_points())
+        full = [(m.get_fill_opacity(), m.get_stroke_opacity()) for m in parts]
+
+        def show(mob: Mobject, dt: float) -> None:
+            k = when.opacity(float(self.renderer.time) - start)
+            for m, (fill, stroke) in zip(parts, full):
+                m.set_fill(opacity=fill * k).set_stroke(opacity=stroke * k)
+
+        show(title, 0.0)
+        title.add_updater(show)
+        self.add(title)
+
     def _match_previous(self) -> FrameTreatment | None:
         """The colour match and the dissolve with the clip of the scene before
         (``match_previous``); ``None``, with a warning, when the two frames at the cut are not a
@@ -228,7 +296,7 @@ class VideoClip(Screenshot):
             return
         with tempfile.TemporaryDirectory(prefix="vidgen_clip_") as folder:
             wav = Path(folder) / "clip.wav"
-            clip_audio(path, wav, timing, length=window + self.outro, volume=volume, fade=self.outro)
+            clip_audio(path, wav, timing, length=window + self.outro, volume=volume, fade=p.fade_out or self.outro)
             self.add_sound(str(wav))
 
     def _magnification(self) -> float:
@@ -290,7 +358,9 @@ class VideoClip(Screenshot):
         self._keep_off = []
         body = self.safe_area
         title = caption = None
-        if p.title:
+        if p.title and p.title_over is not None:
+            title = self._title_over_text(p.title)
+        elif p.title:
             header = self.region("header")
             text = fit_text(p.title, header.width - 0.6, header.height - 0.2, size="heading", weight=BOLD, font=self.theme.font_for("heading"))
             title = self._plate(text)
@@ -304,6 +374,16 @@ class VideoClip(Screenshot):
             body = body.above(caption, gap=0.2)
         self._body = body
         return title, caption
+
+    def _title_over_text(self, words: str) -> Mobject:
+        """``words`` in white in the middle of the frame with a soft shadow under them (no plate)."""
+        safe = self.safe_area
+        text = fit_text(words, safe.width * 0.8, safe.height * 0.4, size=TITLE_OVER_SIZE, color=TITLE_OVER_COLOR, font=self.theme.font_for("heading"))
+        text.move_to(ORIGIN)
+        below = DOWN * SHADOW_OFFSET * self.frame_height / 1080
+        shadows = [text.copy().set_fill(SHADOW_COLOR, opacity=opacity).set_stroke(SHADOW_COLOR, width=width, opacity=opacity if width else 0.0).shift(below)
+                   for width, opacity in reversed(SHADOW_LAYERS)]
+        return Group(*shadows, text).set_z_index(3)
 
     def _plate(self, text: Mobject) -> Mobject:
         """``text`` on a rounded plate in the theme's surface colour (readable over any picture)."""
