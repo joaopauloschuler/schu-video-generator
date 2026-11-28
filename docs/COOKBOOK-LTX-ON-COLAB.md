@@ -41,8 +41,8 @@ layout or the camera path must be exact (section 8).
 ## 2. The recipe: from an empty project to a film
 
 The worked case is [examples/ltx-on-colab-blue-hour](../examples/ltx-on-colab-blue-hour/README.md)
-(58 s, 9 scenes, 15 shots): copy its shape instead of starting from nothing. Its README gives the
-commands in order.
+(60 s, 9 scenes, 15 shots, four 9-frame joins and two one-picture joins): copy its shape instead of
+starting from nothing. Its README gives the commands in order.
 
 1. **Ask the user** before creating a GPU session (it spends compute units). Then, from vidgen's
    source folder: `python tools/colab/setup_session.py ltx --gpu L4 --no-comfy-compiler --reserve-vram 10`
@@ -406,7 +406,7 @@ Compute units = GPU seconds x the rate / 3600 (an L4: 1.94 units an hour, vidgen
 | no-guide clip, 97 frames 768x448, a session's first job | about 390 s GPU, about 7 min 20 s door to door; peak 13.3 GB |
 | the same, later jobs | 224-252 s GPU, about 4 min; peak 13.6 GB |
 | the same, after a take with the same prompt | about 154 s GPU |
-| a film like the example (58 s, 15 clips): about 34 video jobs + 31 drawn pictures | about 6 700 + 500 GPU s; about 2 hours |
+| a film like the example (60 s, 15 clips): about 34 video jobs + 31 drawn pictures | about 6 700 + 500 GPU s; about 2 hours |
 | guide, no sheet, 97 frames | about 120-240 s GPU |
 | depth guide + sheet clip, 97 frames | 428-514 s GPU, 7.5-9 min door to door |
 | sheet clip, 97 frames, peak VRAM | 19.2 GB (about 26 s a sampling step, the text step on the CPU about 150 s) |

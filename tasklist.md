@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 462** (the last completed step is 461). Each step raises this number in its commit.
+**Next step number: 463** (the last completed step is 462). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -312,7 +312,7 @@ Never verified (drawn or run nowhere so far):
 - [ ] `setup_image.sh` must wait for the download tool (from Step 455): on a fresh session it calls `hf download` before `setup.sh`'s `pip install huggingface_hub[hf_xet]` has put `hf` there, so every image download ends at once with rc=127 and the script fails its `vm_state.py image` check after about 55 s.
 - [ ] A failed download should not stop the setup (from Step 455): `dl()` in `setup.sh` and `setup_image.sh` tries each file once, so one rc=1 fails the script's `vm_state.py` check; retry it a few times. And `setup_session.py`'s `wait_for_parts` raises as soon as one script stops, so the other script's progress is no longer reported; report both before failing.
 - [ ] An `upscale` option for LTX shots (not planned): the 2x spatial upscaler (`ltx-2.3-spatial-upscaler-x2-1.1.safetensors`, 1 GB; core nodes `LatentUpscaleModelLoader` + `LTXVLatentUpsampler`) as a stage 2 or a pass on a picked take. About 130 GPU s more per 4 s clip on an L4, same peak VRAM; it redraws small details and changes faces, so offer it only as an optional finishing pass for wide shots without faces.
-- [ ] `examples/ltx-on-colab-blue-hour/`: the six two-clip scenes use `continue_frames: 9` and `continues: true` joins instead of one-picture joins; then run the example end to end on a GPU session once.
+- [~] `examples/ltx-on-colab-blue-hour/`: left: run the example end to end on a GPU session once.
 - [ ] `continue_frames` on a `place: true` shot (refused today). Not planned: the no-guide method uses `place: false`.
 - [ ] A no-guide film in one file (from Step 450, not built): the shots' project is never rendered, so its beats carry a label text and the picked takes are joined in a second file of `video_clip` scenes by `takes/<shot>/<n>.mp4` paths with hand-written `trim:`. Possible small steps: a `video_clip` that names a shot (`take: <shot id>`, the picked take, frame 0 dropped after a `last_of:`), touching every reader of `path:` (validate, render, `match_previous`, the mix, the credit line, the fingerprint).
 - [ ] A seed per subject view (from Step 451): `seed:` is the subject's, so panels that need different seeds (the Blue Hour sheet: back 61, face 73) are separate subjects whose `look:` is written as the sheet prompt's words ("the same woman seen from behind"); a view's own `seed:` would let one subject hold them.

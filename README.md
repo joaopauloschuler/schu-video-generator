@@ -634,7 +634,7 @@ my_video/
   module (eight modes: drift, crystal, portal, tesseract, swarm, rings, tunnel, ribbon) that reads
   the score through `music_data`, cut straight on the bar lines (about 20 min a film on 2 cores).
 - [examples/ltx-on-colab-blue-hour](examples/ltx-on-colab-blue-hour/README.md) — "Blue Hour", a
-  58 s film of 15 LTX-2.3 shots made on a Colab GPU from a starting picture and a stylesheet with
+  60 s film of 15 LTX-2.3 shots made on a Colab GPU from a starting picture and a stylesheet with
   no guide, text only: the shots project (the sheet's four panels and the starting pictures drawn
   from words), the cut of `video_clip` scenes with its title, fades and an original score, and the
   commands with the measured cost (34 video jobs, about 4.3 compute units on an L4).
