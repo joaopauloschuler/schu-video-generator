@@ -1,9 +1,10 @@
-# Blue Hour, the final cut: the picked takes of video.yaml in film order, 59.67 s.
+# Blue Hour, the final cut: the picked takes of video.yaml in film order, 59.63 s.
 # Each path is takes/<shot>/<take>.mp4: edit the take number to the one you picked
 # (vidgen generate takes --shot ID). Render: vidgen render film.yaml
-# s3, s6, s7, s9: the second clip continues the first clip's last 9 frames; continues: true makes
-# vidgen set both clips' trims and match_previous at load. s1, s4: the second clip continues from
-# one picture (its camera move changes), drops its frame 0 and carries match_previous: true.
+# s3, s6, s7: the second clip continues the first clip's last 9 frames; continues: true makes
+# vidgen set both clips' trims and match_previous at load. s1, s4, s9: the second clip continues
+# from one picture (a new camera move, or a nearly still first clip), drops its frame 0 and
+# carries match_previous: true.
 # Scenes meet in plain cuts.
 title: Blue Hour
 output: blue_hour
@@ -39,7 +40,8 @@ scenes:
      params: {path: takes/s7_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}                                   # 43.29-47.63
   - {id: s8_c1, type: video_clip, duration: 4.0,
      params: {path: takes/s8_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 47.63-51.63
-  - {id: s9_c1, type: video_clip, duration: 3.708333,
-     params: {path: takes/s9_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}                                                    # 51.63-55.33
-  - {id: s9_c2, type: video_clip, duration: 4.333333,
-     params: {path: takes/s9_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true, fade_out: 1.75}}                   # 55.33-59.67
+  - {id: s9_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 51.63-55.63
+  - {id: s9_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true,
+              fade_out: 1.75}}                                                                                                                 # 55.63-59.63

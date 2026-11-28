@@ -254,20 +254,19 @@ scenes:
           first_frame_prompt: "Extreme wide high-angle film still of a futuristic city at blue hour from far above: glass skyscrapers with curved balconies and glowing warm light strips, a small rooftop terrace with a glass railing in the lower centre where a lone woman in a white top stands, tiny in the frame, wet stone reflecting the lights, deep blue sky with a pale glow on the horizon. Photoreal, anamorphic lens."
           first_frame_seed: 29
           subjects: [woman, woman_back, woman_face, street]
-          prompt: "Extreme wide high-angle shot of a futuristic city at blue hour: glass skyscrapers with curved balconies and glowing warm light strips. On a small rooftop terrace in the lower centre, the young woman in the white sleeveless top and black shorts stands at the glass railing, tiny in the frame. The camera pulls slowly backwards and upwards, away from her. Deep blue sky, cinematic anamorphic film."
+          prompt: "Extreme wide high-angle shot of a futuristic city at blue hour: glass skyscrapers with curved balconies and glowing warm light strips. On a small rooftop terrace in the lower centre, the young woman in the white sleeveless top and black shorts stands at the glass railing, tiny in the frame. The camera holds high above the city, drifting very slowly. Deep blue sky, cinematic anamorphic film."
           size: 768x448
           duration: 4
           line: false
           place: false
       - id: s9_c2
-        text: "The view widens."
+        text: "The lights glow on."
         generated_shot:
           kind: establishing
           model: ltx-2.3-union-control
           first_frame: "last_of:s9_c1"
-          continue_frames: 9
           subjects: [woman, woman_back, woman_face, street]
-          prompt: "Slow zoom out: an extreme wide high-angle view of the futuristic city at blue hour, glass skyscrapers with curved balconies and glowing warm light strips, a lit avenue below. The small rooftop terrace with the young woman in the white sleeveless top stands at the glass railing far below. The view widens slowly as the camera zooms out, the terrace and the woman growing smaller among the glowing towers. Deep blue sky with a pale glow on the horizon, cinematic anamorphic film."
+          prompt: "Extreme wide high-angle view of the futuristic city at blue hour, glass skyscrapers with curved balconies and glowing warm light strips, a lit avenue below. The small rooftop terrace with the young woman in the white sleeveless top at the glass railing far below. The camera holds steady high above while the window lights glow and the pale glow on the horizon fades. Deep blue sky, cinematic anamorphic film."
           size: 768x448
           duration: 4
           line: false
