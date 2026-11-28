@@ -86,7 +86,9 @@ class VideoRequest:
     """One clip asked of a video model. ``provider_options`` maps an upstream provider's slug
     to its passthrough parameters (``provider.options.<slug>.parameters``); ``sheet`` is a
     stylesheet picture a ComfyUI workflow follows together with the control video; ``fps`` the frame
-    rate a ComfyUI workflow generates at (``None``: its own, 24; 12: doubled to 24 in the same job)."""
+    rate a ComfyUI workflow generates at (``None``: its own, 24; 12: doubled to 24 in the same job);
+    ``start_frames`` a clip of the ``continue_frames`` frames a ComfyUI workflow starts from instead of a
+    first frame (a shot's ``continue_frames:``)."""
 
     model: str
     prompt: str = ""
@@ -102,6 +104,8 @@ class VideoRequest:
     generate_audio: bool = False
     sheet: MediaInput | None = None
     fps: int | None = None
+    start_frames: MediaInput | None = None
+    continue_frames: int | None = None
 
     def __post_init__(self) -> None:
         if "/" not in self.model.strip("/") and not is_workflow_model(self.model):
@@ -118,6 +122,10 @@ class VideoRequest:
             raise VidgenError("references take no frame_type (put frame images in frame_images)")
         if self.sheet is not None and (self.sheet.kind != "image" or self.sheet.frame_type is not None):
             raise VidgenError("a sheet is one picture (no frame_type)")
+        if (self.start_frames is None) != (self.continue_frames is None):
+            raise VidgenError("start_frames (a clip) and continue_frames (its frame count) go together")
+        if self.start_frames is not None and (self.start_frames.kind != "video" or self.frame_images):
+            raise VidgenError("start_frames is a video clip, sent instead of a first frame image")
 
     @property
     def images(self) -> int:
@@ -128,7 +136,7 @@ class VideoRequest:
 def canonical_request(request: VideoRequest) -> dict[str, Any]:
     """Everything that decides the clip, as plain JSON (input files by content hash; local
     pictures by their source, with the size limit of the copies sent, :mod:`.pictures`; a
-    ``sheet`` by its content hash and ``fps``, each only when there is one, so requests without keep their keys)."""
+    ``sheet`` by its content hash, ``fps`` and the start frames, each only when there is one, so requests without keep their keys)."""
     from vidgen.videogen.pictures import JPEG_QUALITY, PICTURE_MAX_SIDE
 
     out: dict[str, Any] = {
@@ -151,6 +159,9 @@ def canonical_request(request: VideoRequest) -> dict[str, Any]:
         out["sheet"] = request.sheet.canonical()
     if request.fps is not None:
         out["fps"] = request.fps
+    if request.start_frames is not None:
+        out["start_frames"] = request.start_frames.canonical()
+        out["continue_frames"] = request.continue_frames
     return out
 
 

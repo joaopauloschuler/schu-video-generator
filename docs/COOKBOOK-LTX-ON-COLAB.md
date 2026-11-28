@@ -87,15 +87,18 @@ commands in order and the seeds the measured run picked.
    vidgen generate takes . --shot s1_c1           # look at takes/s1_c1/<N>.contact.png and the QA lines
    vidgen generate pick . --shot s1_c1 --take N
    ```
-7. **A second clip of a scene** (`first_frame: last_of:s1_c1`, its own prompt): pick first, then
+7. **A second clip of a scene** (`first_frame: last_of:s1_c1`, `continue_frames: 9`, its own
+   prompt): pick first, by the speed numbers too (section 5), then
    ```bash
-   vidgen remote ltx generate inputs . --shot s1_c2   # cuts the picked take's last frame, on the VM
+   vidgen remote ltx generate inputs . --shot s1_c2   # cuts the picked take's last 9 frames, on the VM
    vidgen remote ltx generate run . --pay --shot s1_c2 --seed 42 --seed 7
    ```
    At most two or three clips per chain; start the next scene from a new starting picture (section 5).
 8. **The cut.** `film.yaml`: one `video_clip` per clip, `path: takes/<shot>/<N>.mp4` with `N` the
-   picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`, `trim:`; each continuing
-   clip drops its frame 0 (`trim: [0.041667, 4.041667]`) and has `match_previous: true`; a title over
+   picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`, `trim:`; at a 9-frame
+   join the clip before plays 89 frames (`trim: [0, 3.708333]`) and the continuing clip plays from its
+   frame 1 (`trim: [0.041667, 4.375]`, section 5); after a one-picture continuation it drops only its
+   frame 0 (`trim: [0.041667, 4.041667]`); each continuing clip has `match_previous: true`; a title over
    the first clip (`title:` + `title_over: {start, end, fade}`), a fade in (`transition: {type:
    fade_color, color: "#000000", duration: 1.0}` on the first scene), `fade_out: N` on the last, and
    `music:`. Cut a clip short with `trim:` where it goes soft or dark. Then `vidgen render film.yaml`.
@@ -209,17 +212,72 @@ sharp (the arc take ended with her leaving the frame and was not continued).
 
 ## 5. Chains and the join
 
-`first_frame: last_of:<shot>` starts a clip from the last frame of the take that shot shows; pick
-that take first. With no guide, LTX's own last frame holds: every take of the chained clips opened on
-it (difference 2.4-2.8), no cut. A beat longer than 5 s is split by vidgen into `<beat>_p1`, `_p2`
+`first_frame: last_of:<shot>` starts a clip from the take that shot shows; pick that take first.
+With `continue_frames: 9` the clip starts from that take's last 9 frames, otherwise from its last
+frame. With no guide, LTX's own last frame holds: every take of the chained clips opened on it
+(difference 2.4-2.8), no cut. A beat longer than 5 s is split by vidgen into `<beat>_p1`, `_p2`
 ... each starting from the part before; make them in order (a run never pays for a clip and the clip
 it starts from in one pass).
+
+### 5.1 Nine frames or one picture
+
+**Continue from the last 9 frames (`continue_frames: 9`) where the move goes on**: the owner watched
+both scenes of the speed test and judged the 9-frame continuation very good in every case. Continue
+from one picture only where the camera move must change. Measured (speed test, scenes s4 and s7 of
+the 58 s film, 2 seeds each, 768x448; `diff` = mean frame-to-frame change 0-255, camera =
+background motion in px/frame):
+
+| | one picture | 9 frames (`continue_frames: 9`) | 17 frames |
+|---|---|---|---|
+| camera speed, 6 frames after / before the join | 1.33-8.09x (8.09: the film's s7 join) | 0.83-0.91x | 0.90-1.01x |
+| speed later in the clip | speeds up on its own after 1-2 s (s7: 0.65 to 3.9 px/frame) | the previous clip's speed for all 4 s | same |
+| change at the join (neighbours 3.1-4.2) | 6.2-12.6 | 4.3-5.2 | 4.5-5.5 |
+| a new camera move in the prompt | obeyed when the prompt starts with it ("Crane shot, rising") | ignored: keeps the previous move (0 of 4 rose) | same |
+| first new frame | a burst (5-8.5 at steps 1-2) | a small pop in most takes (5.0-5.7) | 5.1-13.1 |
+| bad takes | | 1 of 4 cut to another place at the pop | 1 of 4 a grey smear |
+| GPU time, after the session's first job | 150 s | 159 s (+6 %) | 168-175 s (+12-17 %) |
+
+So: 2-3 seeds either way. **Where the move changes** (follow, then crane), continue from one picture
+and pick the first clip by its **last-second speed**: the film's worst join came after a take that
+ended nearly still (camera 0.34 against 0.71 for the other seed).
+
+**Speed numbers.** `vidgen generate takes` prints, under each take:
+
+```
+    speed: first second diff 4.07, camera 0.90 px/frame; last second diff 3.52, camera 0.87; step into frame 9: 5.3 (median 3.5)
+    join: against shot s7_c1 take 1 (last second diff 3.89, camera 0.83): diff 0.18 apart (1.05x), camera 0.08 apart (1.09x)
+```
+
+The first second starts at the step into the first new frame (frame 9 of a 9-frame continuation);
+`step into frame 9` is the pop to look for. Measured once per take and kept in its record. `camera`
+is vidgen's own estimate (a block motion of the left and right thirds), which reads about 1.1-1.3
+times the OpenCV numbers above. Pick the pair whose numbers meet and look at the stills; vidgen
+picks nothing.
+
+**The cut of a 9-frame join**: the continuing clip's frames 0-8 repeat the previous clip's last 9
+(re-encoded by the VAE). Cut at the **start** of that overlap: the previous clip plays its frames
+0-88, the continuing clip from its frame 1 (frame 0 is the copy of frame 88). In `film.yaml`:
+
+```
+  - {id: s7_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 3.708333]}}
+  - {id: s7_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.375],
+              match_previous: true}}
+```
+
+(17 frames: 3.375 s and `[0.041667, 4.708333]` for 4.666667 s.) Dropping the overlap instead (the
+previous clip whole, the continuing one from frame 9) joins two drawings of one moment: 6.4-8.1 at
+the join, 1.19-1.54x over 6 frames. `match_previous` measures the previous clip's frame 88 against
+the continuing clip's frame 1 (the copy of frame 89): one ordinary frame step apart.
+
+### 5.2 The join
 
 - **At most two or three clips per chain.** Sharpness drops a little from clip to clip (each starts
   from a re-encoded frame), and the close-up of clip 3 of the 12 s chain had strong motion blur. The
   film started every scene from its own drawn picture, so sharpness restarts at each scene.
-- **Frame 0 of a continuing clip is a copy** of the previous last frame: drop it with `trim:` from
-  0.041667 s, so 3 clips of 97 frames cover exactly 288 frames (12.00 s).
+- **Frame 0 of a one-picture continuation is a copy** of the previous last frame: drop it with `trim:`
+  from 0.041667 s, so 3 clips of 97 frames cover exactly 288 frames (12.00 s). A 9-frame join: 5.1.
 - **`match_previous: true`** gives the clip's first frame the brightness and colour of the previous
   clip's last frame and eases the correction out over 1 s. `match_previous: {dissolve: 3}` also mixes
   the first 3 frames with the previous last frame; no join measured here needed it.
@@ -237,7 +295,8 @@ No join shows in the stills: her position, pose, size, the bag and the street co
 joins of the 58 s film the brightness matched within 0.2 level and the change at the join was
 7.2-13.3, 1-2.5 above the second clip's own motion and far below a scene cut (58-82). What remains
 is a **speed step**: the first clip ends nearly still and the second moves at once (change per frame
-1.6 -> 9.6, 1.7 -> 11.9, 1.2 -> 10.9, 3.5 -> 10.6 at four of six joins). A dissolve does not fix it.
+1.6 -> 9.6, 1.7 -> 11.9, 1.2 -> 10.9, 3.5 -> 10.6 at four of six joins). A dissolve does not fix it;
+the film's joins are one-picture continuations, and the 9-frame continuation (section 5.1) removes the step.
 
 The 12 s no-guide chain (seeds picked 42, 42, 7): the same woman and street for 12 s, colour held;
 0-8 s is nearly one held composition, and the last 4 s change quickly (full body to a shoulder

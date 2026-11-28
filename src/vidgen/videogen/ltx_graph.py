@@ -26,6 +26,13 @@ out and what read node 14 (16, 20, 23) reads the sheet's guide (42); node 2 is
 LTXICLoRALoaderModelOnly with the Ingredients IC-LoRA alone (strength 1; its output 1, the latent
 downscale factor, goes to node 42). The first frame (9 -> 13) and the sheet (40 -> 41 -> 42) stay.
 
+With ``start_frames_file`` (a no-guide clip that continues a take from its last N frames, N = 8k+1;
+the speed test of 2026-11-28) the first frame's LoadImage (9) is replaced by VHS_LoadVideo (50), which
+loads the N frames of that file, and LTXVImgToVideoConditionOnly (13) takes them instead of one
+picture: the VAE encodes them as a video (k+1 latent frames, kept as they are at strength 1).
+``frames`` then counts them: N - 1 more than the clip's own length, in the empty latent (12), the
+audio latent (15) and the sheet repeat (41).
+
 With ``out_fps`` above ``fps`` (a clip generated at 12 fps, stored at 24) the decoded frames go
 through ComfyUI's core FrameInterpolationModelLoader + FrameInterpolate (RIFE 4.26, multiplier
 ``out_fps / fps``: ``n`` frames become ``2n - 1``) before VHS_VideoCombine, which then writes at
@@ -56,7 +63,8 @@ def graph(control_file: str | None, prefix: str, use_first_frame: bool,
           prompt: str = PROMPT, negative: str = NEGATIVE, width: int = W, height: int = H,
           frames: int = FRAMES, fps: int = FPS, seed: int = SEED,
           first_frame_file: str = FIRST_FRAME, with_audio: bool = True, sheet_file: str | None = None,
-          text_encoder: str = "cpu", out_fps: int | None = None) -> dict:
+          text_encoder: str = "cpu", out_fps: int | None = None, start_frames_file: str | None = None,
+          start_frame_count: int = 0) -> dict:
     """Return the API-format prompt graph for one run.
 
     second_control_file: chain a second LTXAddVideoICLoRAGuide (node 31) after the first,
@@ -70,6 +78,8 @@ def graph(control_file: str | None, prefix: str, use_first_frame: bool,
     "gpu" leaves it on ComfyUI's default device.
     out_fps: the frame rate written (default fps); above fps, a whole multiple of it, the clip is
     interpolated with RIFE (nodes 50, 51) to that rate.
+    start_frames_file: a clip of start_frame_count frames (8k+1) in ComfyUI's input folder the clip
+    starts from instead of a first frame; no control video, a sheet (see the module docstring).
     """
     if width % 64 or height % 64:
         raise ValueError(f"width and height must be multiples of 64, not {width}x{height}")
@@ -79,8 +89,11 @@ def graph(control_file: str | None, prefix: str, use_first_frame: bool,
         raise ValueError(f"text_encoder must be cpu or gpu, not {text_encoder!r}")
     if sheet_file and second_control_file:
         raise ValueError("a sheet goes with one control video, not two")
-    if control_file is None and (not sheet_file or not use_first_frame or second_control_file):
+    if control_file is None and (not sheet_file or not (use_first_frame or start_frames_file) or second_control_file):
         raise ValueError("a graph with no control video needs a first frame and a sheet (and no second control video)")
+    if start_frames_file is not None and (control_file is not None or not sheet_file or out_fps not in (None, fps)
+                                          or (start_frame_count - 1) % 8 or start_frame_count < 9):
+        raise ValueError("start frames (8k+1 of them, at least 9) go with no control video, a sheet and no frame interpolation")
     out_fps = out_fps or fps
     if out_fps < fps or out_fps % fps:
         raise ValueError(f"out_fps must be fps times a whole number, not {out_fps} for {fps} fps")
@@ -184,6 +197,12 @@ def graph(control_file: str | None, prefix: str, use_first_frame: bool,
         g["16"]["inputs"]["video_latent"] = ["42", 2]
         for nid in ("20", "23"):
             g[nid]["inputs"].update(positive=["42", 0], negative=["42", 1])
+    if start_frames_file is not None:
+        del g["9"]
+        g["50"] = {"class_type": "VHS_LoadVideo",
+                   "inputs": {"video": start_frames_file, "force_rate": 0, "custom_width": 0, "custom_height": 0,
+                              "frame_load_cap": start_frame_count, "skip_first_frames": 0, "select_every_nth": 1, "format": "None"}}
+        g["13"]["inputs"].update(image=["50", 0], bypass=False)
     if out_fps != fps:
         g["50"] = {"class_type": "FrameInterpolationModelLoader", "inputs": {"model_name": RIFE_MODEL}}
         g["51"] = {"class_type": "FrameInterpolate",

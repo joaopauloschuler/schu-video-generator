@@ -32,7 +32,8 @@
   same length, size and frame rate. This one is sent, not the plain guide;
 - ``last_of.<source>.<take>.png`` (``first_frame: last_of:``): the last decoded frame of the take
   the source shot shows; for a later part of a split beat, the previous part's frame the film shows
-  last (its take is trimmed to the part) (no ``--guide`` needed);
+  last (its take is trimmed to the part) (no ``--guide`` needed); with ``continue_frames: N``,
+  ``last_of.<source>.<take>.lastN.mp4`` instead: the take's last N frames, lossless H.264;
 - ``overlay.png``: the shot's starting picture blended over the first frame of its plain guide,
   to check the fit of the 3D figures before paying. Never sent;
 - ``overlay.last.png``: the same picture over the plain guide's last frame: an object that appears
@@ -156,6 +157,34 @@ def last_frame(ffmpeg: str, source: Path, dest: Path) -> None:
     run_ffmpeg(ffmpeg, ["-sseof", f"-{LAST_FRAME_SEEK:g}", "-i", str(source), "-update", "1", "-vsync", "0", str(dest)], f"taking the last frame of {source.name}")
     if not dest.is_file():
         raise VidgenError(f"could not take the last frame of {source}: ffmpeg wrote no picture")
+
+
+def frame_count(source: Path) -> int:
+    """The number of video frames of ``source`` (decoded and counted when the file does not say)."""
+    import av
+
+    try:
+        with av.open(str(source)) as container:
+            stream = container.streams.video[0]
+            return stream.frames or sum(1 for _ in container.decode(stream))
+    except (av.error.FFmpegError, IndexError, OSError) as exc:
+        raise VidgenError(f"cannot count the frames of {source}: {exc}") from None
+
+
+def last_frames(ffmpeg: str, source: Path, dest: Path, frames: int) -> None:
+    """``dest``: the last ``frames`` frames of the video ``source``, silent, lossless H.264 (``-qp 0``,
+    the same yuv420p pixels), so the server decodes the same frames as from the take itself."""
+    from vidgen.render.ffmpeg import run_ffmpeg
+
+    total = frame_count(source)
+    if total < frames:
+        raise VidgenError(f"{source.name} has {total} frames, fewer than the {frames} to continue from")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.unlink(missing_ok=True)
+    run_ffmpeg(ffmpeg, ["-i", str(source), "-vf", f"trim=start_frame={total - frames},setpts=PTS-STARTPTS", "-frames:v", str(frames), "-an",
+                        "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(dest)], f"taking the last {frames} frames of {source.name}")
+    if not dest.is_file() or frame_count(dest) != frames:
+        raise VidgenError(f"could not take the last {frames} frames of {source}: ffmpeg wrote no clip of {frames} frames")
 
 
 def frame_at(ffmpeg: str, source: Path, dest: Path, seconds: float) -> None:
@@ -470,6 +499,12 @@ def _write_last_of_picture(ffmpeg: str, project: Project, shot: Shot, written: l
         out(f"{shot.id}: no starting picture yet (the last frame of shot {shot.last_of or shot.spec.last_of_shot}; `vidgen generate plan` says why)")
         return
     at = chained_cut_at(shot)
+    if (n := shot.spec.continue_frames) is not None:
+        last_frames(ffmpeg, shot.last_of_take.path, shot.last_of_picture, n)
+        record_input(shot.last_of_picture, last_of_source(shot))
+        written.append(shot.last_of_picture)
+        out(f"{shot.id}: start frames {shot.last_of_picture.relative_to(project.root).as_posix()} (the last {n} frames of shot {shot.last_of}, take {shot.last_of_take.number})")
+        return
     if at is None:
         last_frame(ffmpeg, shot.last_of_take.path, shot.last_of_picture)
     else:   # the previous part's take is trimmed to its part: its last frame shown in the film
@@ -562,7 +597,8 @@ def _say_no_guide(shot: Shot, out: Callable[[str], None]) -> None:
     if find_workflow(shot.spec.model) is None:
         return
     width, height = guide_size(shot)
-    out(f"{shot.id}: no guide: nothing to render; its first frame and sheet are fitted to {width}x{height} when the job is sent")
+    start = "start frames" if shot.spec.continue_frames else "first frame"
+    out(f"{shot.id}: no guide: nothing to render; its {start} and sheet are fitted to {width}x{height} when the job is sent")
 
 
 def make_inputs(

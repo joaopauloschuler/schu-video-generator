@@ -39,6 +39,9 @@ you picked (`vidgen generate takes . --shot ID` lists them). Each scene's second
 frame 0 (`trim:` from 0.041667 s) and has `match_previous: true`; s3_c2 and s5_c1 are cut to
 3.5 s, s6_c2 to 3 s, where the measured clips went soft or dark.
 
+The second clips here continue from one picture, as measured; their speed changes at the join. For a
+second clip whose move goes on, `continue_frames: 9` keeps the first clip's speed (cookbook, section 5.1).
+
 ## The measured run
 
 34 video jobs (2 seeds a clip, 4 for the four reworded clips), 6,689 GPU s, about 4.3 compute

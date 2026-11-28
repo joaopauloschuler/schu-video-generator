@@ -46,6 +46,7 @@ from vidgen.videogen.takes import Take, add_take, chosen_take, load_picks, takes
 
 if TYPE_CHECKING:
     from vidgen.videogen.host import ShareOptions
+    from vidgen.videogen.shots import Shot
 
 #: The reminder printed wherever the film shows generated footage.
 DISCLOSURE = (
@@ -91,6 +92,48 @@ class RunReport:
     def cost_usd(self) -> float:
         """What this run's jobs reported (US dollars)."""
         return sum(s.cost_usd or 0.0 for s in self.shots if s.status == "paid")
+
+
+def continued_take(shot: Shot) -> dict[str, Any] | None:
+    """The take a ``last_of:`` shot continues, as its take records it: ``{shot, take, frames}``
+    (``frames``: 1, or its ``continue_frames:``); ``None`` for another shot."""
+    if shot.last_of is None or shot.last_of_take is None:
+        return None
+    return {"shot": shot.last_of, "take": shot.last_of_take.number, "frames": shot.spec.continue_frames or 1}
+
+
+def take_speed_lines(project: Project, take: Take) -> list[str]:
+    """``generate takes``' speed lines of ``take`` (:mod:`vidgen.videogen.speed`, measured once and kept
+    in its record): its own numbers and, for a ``last_of:`` shot, how far its first second is from the
+    last second of the take it continues (the one its record names, else the one that shot shows now)."""
+    from vidgen.videogen.speed import join_text, speed_text
+    from vidgen.videogen.takes import take_speed
+
+    speed = take_speed(take)
+    if "error" in speed:
+        return [f"speed: not measured ({speed['error']})"]
+    lines = [f"speed: {speed_text(speed)}"]
+    recorded = take.info.get("continues") or {}
+    source = recorded.get("shot") or _last_of_of(project, take.shot)
+    if source is None:
+        return lines
+    before = next((t for t in takes_of(project.root, source) if t.number == recorded.get("take")), None) if recorded else chosen_take(project.root, source)
+    if before is None:
+        return lines
+    shown = "" if recorded else " (shown now)"
+    before_speed = take_speed(before)
+    if "error" not in before_speed:
+        lines.append(f"join: {join_text(speed, before_speed, f'shot {source} take {before.number}{shown}')}")
+    return lines
+
+
+def _last_of_of(project: Project, shot_id: str) -> str | None:
+    """The shot the beat ``shot_id``'s ``first_frame: last_of:`` names (``None``: none, or no such beat)."""
+    for scene in project.config.scenes:
+        for beat in scene.beats:
+            if beat.id == shot_id and beat.generated_shot is not None:
+                return beat.generated_shot.last_of_shot
+    return None
 
 
 def run_shots(
@@ -183,7 +226,7 @@ def run_shots(
                     root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.provider,
                     job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
                     warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
-                    sheet=shot.sheet, seed=request.seed,
+                    sheet=shot.sheet, seed=request.seed, continues=continued_take(shot),
                 )
                 what = "new take" if run.new_take else "the same request as take"
                 cost = f", {money(result.cost)}" if result.cost is not None else ""
