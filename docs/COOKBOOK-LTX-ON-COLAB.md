@@ -378,9 +378,6 @@ here are all L4.
 - After a session vanished, an SSH retry can create a new CPU session of the same name: check
   `colab sessions` shows the GPU before you trust the name again. The VM's disk goes with the
   session; `vidgen remote` brings each run's takes back as it finishes.
-- **A session ends about 23 hours after it was created** (the L4 of the speed and upscale tests);
-  the keepalive prevents only the idle shutdown. Note each session's creation time, let `vidgen
-  remote` bring each job's results back as it ends, and set up a replacement before the limit.
 - Run one `vidgen remote` at a time per project.
 
 ### 6.3 One model at a time
@@ -550,7 +547,7 @@ sudden step is spread over 2 frames: keep `fps: 24` for fast motion with fine de
 | a second person, or a cut to another place, in one take | a bad seed | another take (section 4) |
 | the camera move is ignored | wording | start the prompt with the film term (section 3.3) |
 | `vidgen remote` refuses: the VM's vidgen differs | this checkout changed | `setup_session.py NAME --vidgen-only` |
-| a retry made a new session, or a running session is gone | `colab ssh --proxy-mode` creates a missing one; Colab ended it (also about 23 h after creation) | `colab sessions`; keepalive; `setup_session.py ltx` makes a new one |
+| a retry made a new session, or a running session is gone | `colab ssh --proxy-mode` creates a missing one; Colab ended it | `colab sessions`; keepalive; `setup_session.py ltx` makes a new one |
 | out of memory in the first sampling steps | dynamic VRAM, or another model still loaded | `--reserve-vram 10`; nothing loaded on a second ComfyUI |
 | a sheet shot is refused before sending | ComfyUI's model compiler is on | `setup_session.py NAME --no-comfy-compiler` |
 
