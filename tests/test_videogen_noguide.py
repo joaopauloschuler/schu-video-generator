@@ -105,6 +105,19 @@ def test_a_no_guide_shot_plans_with_its_inputs_and_gpu_time(make_project: Any) -
     assert shot_problems(Project.load(root)) == []
 
 
+def test_a_shot_kept_out_of_the_film_is_not_trimmed_to_its_beat_in_the_plan(make_project: Any) -> None:
+    """Step 451: a ``place: false`` beat with a short label (no pause) made the plan say "trimmed to 0.6 s later"."""
+    import yaml
+
+    root = _project(make_project)
+    path = root / "video.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del data["scenes"][0]["beats"][0]["pause"]
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    item = next(s for s in plan_shots(Project.load(root), catalog=Catalog((), 0.0, "cache")).shots if s.shot.id == "walk")
+    assert item.shot.length < 2 and "  length: 4 s (place: false: the take keeps its whole length)" in item.lines(root)
+
+
 @pytest.mark.parametrize("missing, lacks", [({"sheet": None, "sheet_prompt": None}, "a sheet"), ({"first_frame": "none"}, "a first frame")])
 def test_no_guide_without_a_first_frame_or_a_sheet_is_refused_by_validate_and_plan(make_project: Any, missing: dict[str, Any], lacks: str) -> None:
     root = _project(make_project, folder=lacks.replace(" ", "_"), **missing)

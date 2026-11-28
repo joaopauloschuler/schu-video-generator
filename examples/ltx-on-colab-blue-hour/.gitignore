@@ -1,0 +1,10 @@
+build/
+output/
+starts/
+sheets/
+takes/
+assets/generated_video/
+videogen-ledger*.jsonl
+*.mp4
+*.wav
+*.srt

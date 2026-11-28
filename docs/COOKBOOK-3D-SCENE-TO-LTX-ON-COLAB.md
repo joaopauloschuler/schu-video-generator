@@ -728,7 +728,8 @@ close-up in about 2.5 s). No extra people, limbs or text in the picked takes.
 ### 11.5 A one-minute film
 
 Project `dusk-walk/` ("Blue Hour"): the city-walk woman and sheet, no guide, 58.00 s, 768x448,
-24 fps, no dialogue.
+24 fps, no dialogue. The same film as a vidgen project, text only (shots, cut, score, commands):
+[examples/ltx-on-colab-blue-hour](../examples/ltx-on-colab-blue-hour/README.md).
 
 - **Shape:** 9 scenes, 15 clips (13 new, 2 reused from the 12 s chain); no scene longer than two
   chained clips; each scene starts from its own starting picture (section 7), so sharpness restarts

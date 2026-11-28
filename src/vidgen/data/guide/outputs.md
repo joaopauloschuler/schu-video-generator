@@ -367,6 +367,9 @@ scenes:
               match_previous: true, fade_out: 1.75}}
 ```
 
+A whole film in this shape (58 s, 15 shots, the sheet drawn from text by four `subjects:`, its
+README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.
+
 ### Use a Colab session: render on a GPU VM
 
 Heavy commands (`render`, `storyboard`, `tts`, `generate`) can run on a Google Colab VM while you

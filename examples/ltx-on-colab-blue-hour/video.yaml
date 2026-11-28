@@ -1,0 +1,267 @@
+# Blue Hour, the shots: 15 no-guide LTX-2.3 clips (starting picture + stylesheet, no guide).
+# Never rendered: the picked takes are joined by film.yaml. See README.md.
+title: Blue Hour, the shots
+format: {width: 768, height: 448, fps: 24}
+videogen: {provider: comfyui, comfyui: {colab: ltx, units_per_hour: 2.33}}
+
+# The stylesheet: four panels Z-Image-Turbo draws from text alone (vidgen generate subjects), composed
+# 2x2 on black at 768x448. Each look is the panel's words in the sheet prompt.
+subjects:
+  woman:
+    look: "a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag"
+    seed: 29
+    views:
+      - {name: front, text: "walking across a stone plaza in a futuristic city",
+         prompt: "Full-body photo of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, walking to the right across a wide stone plaza in a futuristic city, mid-stride, seen from the side: tall grey glass skyscrapers with curved balconies and warm white light strips, wet grey stone paving with soft reflections, a pale hazy dusk sky. Eye level, cinematic film still, photoreal, 35 mm."}
+  woman_back:
+    look: "the same woman seen from behind"
+    seed: 61
+    views:
+      - {name: back, prompt: "Full-body photo of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, walking away from the camera, seen from directly behind, mid-stride. Plain neutral grey studio background, soft even light, photoreal film still."}
+  woman_face:
+    look: "the same woman's face"
+    seed: 73
+    views:
+      - {name: face, prompt: "Head-and-shoulders portrait of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, calm gentle expression, natural skin, looking slightly to the side. Plain neutral grey studio background, soft even light, photoreal film still."}
+  street:
+    look: "the futuristic city street"
+    location: true
+    seed: 17
+    views:
+      - {name: street, prompt: "A wide futuristic city boulevard seen along its length at eye level: tall grey glass skyscrapers with curved balconies and warm white light strips, wet grey stone paving with soft reflections, a pale hazy dusk sky between the towers. Empty street, clean facades, cinematic film still, photoreal, anamorphic lens."}
+
+scenes:
+  - id: s1
+    type: text_card
+    params: {text: "The city"}
+    beats:
+      - id: s1_c1
+        text: "The city at dusk, from high above."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Aerial view looking down from high above a futuristic city at dusk: tall grey glass skyscrapers with curved balconies and warm white light strips, a wide empty plaza of wet grey stone paving far below between the towers with soft reflections, a pale hazy blue dusk sky at the top of the frame, light mist. Calm, photoreal, anamorphic lens, 35 mm film."
+          first_frame_seed: 29
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Establishing shot, high angle looking down: a futuristic city at dusk, tall grey glass skyscrapers with curved balconies and warm white light strips on every floor, a wide plaza of wet stone paving far below, light mist between the towers. The camera glides slowly forwards between the towers. Pale hazy blue dusk sky, calm and still, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s1_c2
+        text: "The camera comes down to the plaza."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s1_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Crane shot, descending: the futuristic city at dusk from high above, tall grey glass skyscrapers with curved balconies and warm white light strips. The camera tilts down and lowers steadily towards the wide plaza of stone paving between the towers, until the plaza with its trees and lamps fills the lower half of the frame. Pale hazy blue dusk sky, calm and still, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s2
+    type: text_card
+    params: {text: "Heels"}
+    beats:
+      - id: s2_c1
+        text: "Her heels on the wet paving."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Low ground-level film still from the side: the lower legs of a slim young woman in black high heels mid-step on wet grey stone paving with soft reflections, the warm white light strips of glass towers reflected in the wet stones, a futuristic street blurred far behind in pale hazy dusk light. Seen from the knees down, shallow depth of field, cinematic, photoreal, 35 mm."
+          first_frame_seed: 47
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Detail shot at ground level, from the knees down: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, steps to the right across wet stone paving with a natural relaxed stride. The camera tracks sideways at ground level alongside her heels at her pace. Warm light strips reflected in the wet stones, soft hazy dusk light, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s3
+    type: text_card
+    params: {text: "She comes"}
+    beats:
+      - id: s3_c1
+        text: "She walks towards the camera."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Full-body film still of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, walking towards the camera down the middle of a wide futuristic city boulevard, mid-stride: tall grey glass skyscrapers with curved balconies and warm white light strips on both sides, wet grey stone paving with soft reflections, a pale hazy dusk sky between the towers. Eye level, photoreal, 35 mm."
+          first_frame_seed: 61
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Continuous tracking shot, full body: the young woman in the white sleeveless top and black shorts keeps walking with a natural relaxed stride down the futuristic city street, her handbag in one hand. The camera keeps gliding backwards ahead of her and slowly drifts round to her left side, until she is seen in a three-quarter view. Glass towers with warm light strips, wet stone paving, soft hazy dusk light, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s3_c2
+        text: "She comes close and passes."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s3_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Tracking shot, full body: the young woman in the white sleeveless top and black shorts keeps walking towards the camera with a natural relaxed stride down the futuristic city street, her handbag in one hand. The camera stops and she walks up close, then the camera pans to the right to follow her as she passes. Glass towers with warm light strips, wet stone paving, soft hazy dusk light, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s4
+    type: text_card
+    params: {text: "Walkway"}
+    beats:
+      - id: s4_c1
+        text: "From behind on the walkway."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Full-body film still of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, seen from directly behind, walking away along an elevated walkway of wet grey stone paving with soft reflections between tall grey glass skyscrapers with curved balconies and warm white light strips, pale hazy dusk sky. Lower centre of the frame, mid-stride. Photoreal, 35 mm."
+          first_frame_seed: 89
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Tracking shot from behind, full body: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, walks away from the camera along an elevated walkway with a natural relaxed stride. The camera follows behind her at her pace, keeping her centred. Glass skyscrapers with curved balconies and warm light strips, wet stone paving, soft hazy dusk light, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s4_c2
+        text: "The camera rises."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s4_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Crane shot, rising: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, walks away along the glass-railed walkway. The camera rises slowly straight upwards behind her and tilts down, so she becomes smaller and the walkway and the city skyline beyond it open up below. Glass skyscrapers with warm light strips, wet stone paving, soft hazy dusk light, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s5
+    type: text_card
+    params: {text: "Profile"}
+    beats:
+      - id: s5_c1
+        text: "Beside her, in profile."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Close-up side profile of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, walking to the right, head and shoulders, calm expression, glass towers and warm light strips blurred into soft bokeh behind, hazy dusk light. Photoreal, 85 mm lens."
+          first_frame_seed: 89
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Close-up tracking shot in profile: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, walks to the right with a calm, gentle expression, her hair moving slightly with each step. The camera tracks sideways alongside her at her pace, keeping her face in profile. Glass towers and warm light strips blurred into soft bokeh behind her, hazy dusk light, cinematic 85 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s6
+    type: text_card
+    params: {text: "Terrace"}
+    beats:
+      - id: s6_c1
+        text: "She crosses the rooftop terrace."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Medium-full film still of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, three-quarter front view, walking across a wet stone rooftop terrace towards a glass railing, tall grey glass skyscrapers with curved balconies and warm white light strips behind, hazy dusk sky. Low angle, photoreal, 35 mm."
+          first_frame_seed: 73
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Tracking shot, low angle: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, walks straight towards the camera across a wet stone rooftop terrace, coming closer with each step. The camera moves backwards in front of her at her pace, keeping her centred and facing the camera. A glass railing behind her, glass skyscrapers with warm light strips, hazy dusk sky, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s6_c2
+        text: "She looks out over the city."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s6_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Medium shot: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, slows to a stop on the rooftop terrace and turns her head to look out over the city, her hair stirring in a light breeze. The camera slowly arcs to the right around her. Glass skyscrapers with curved balconies and warm light strips, hazy dusk sky, cinematic 35 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s7
+    type: text_card
+    params: {text: "Blue hour"}
+    beats:
+      - id: s7_c1
+        text: "At the railing, blue hour."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Wide shot from behind of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, standing at a glass railing on the left of a rooftop terrace, looking out over a vast futuristic city of glass skyscrapers at blue hour, a few warm windows lit, deep blue sky. Photoreal, anamorphic lens."
+          first_frame_seed: 89
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Wide shot from behind: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, stands still at the glass railing of a rooftop terrace, looking out over a futuristic city at blue hour. One after another, more windows and light strips switch on across the towers. The camera pushes slowly forwards towards her. Deep blue sky, cinematic anamorphic film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s7_c2
+        text: "The lights of the city."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s7_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Continuous wide shot from behind: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, stands at the glass railing, looking out over the futuristic city at blue hour as the warm city lights glow brighter. The camera keeps pushing slowly forwards past her shoulder towards the glowing towers. Deep blue sky, cinematic anamorphic film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s8
+    type: text_card
+    params: {text: "Smile"}
+    beats:
+      - id: s8_c1
+        text: "Her face, a soft smile."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Head-and-shoulders portrait of a slim young East Asian woman with straight shoulder-length dark brown hair, wearing a white sleeveless top, black high-waisted shorts and black high heels, carrying a black handbag, her whole head in the centre of the frame with space above her hair, a soft content smile, standing at a glass railing on a rooftop terrace, warm city lights at blue hour blurred into large bokeh behind her, cool blue light with a warm rim light. Photoreal, 85 mm lens."
+          first_frame_seed: 73
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Close-up portrait: the young woman with straight shoulder-length dark brown hair in the white sleeveless top, black shorts and black heels, carrying a black handbag, stands at the railing, breathes out and smiles softly, her hair stirring in a light breeze. The camera pushes in slowly on her face. Warm city lights at blue hour blurred into large soft bokeh behind her, cool blue light with a warm rim light, cinematic 85 mm film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+  - id: s9
+    type: text_card
+    params: {text: "Far away"}
+    beats:
+      - id: s9_c1
+        text: "One small figure among the towers."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn
+          first_frame_prompt: "Extreme wide high-angle film still of a futuristic city at blue hour from far above: glass skyscrapers with curved balconies and glowing warm light strips, a small rooftop terrace with a glass railing in the lower centre where a lone woman in a white top stands, tiny in the frame, wet stone reflecting the lights, deep blue sky with a pale glow on the horizon. Photoreal, anamorphic lens."
+          first_frame_seed: 29
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Extreme wide high-angle shot of a futuristic city at blue hour: glass skyscrapers with curved balconies and glowing warm light strips. On a small rooftop terrace in the lower centre, the young woman in the white sleeveless top and black shorts stands at the glass railing, tiny in the frame. The camera pulls slowly backwards and upwards, away from her. Deep blue sky, cinematic anamorphic film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false
+      - id: s9_c2
+        text: "The view widens."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: "last_of:s9_c1"
+          subjects: [woman, woman_back, woman_face, street]
+          prompt: "Slow zoom out: an extreme wide high-angle view of the futuristic city at blue hour, glass skyscrapers with curved balconies and glowing warm light strips, a lit avenue below. The small rooftop terrace with the young woman in the white sleeveless top stands at the glass railing far below. The view widens slowly as the camera zooms out, the terrace and the woman growing smaller among the glowing towers. Deep blue sky with a pale glow on the horizon, cinematic anamorphic film."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false

@@ -1,0 +1,44 @@
+# Blue Hour, the final cut: the picked takes of video.yaml in film order, 58.00 s.
+# Each path is takes/<shot>/<take>.mp4: edit the take number to the one you picked
+# (vidgen generate takes --shot ID). Render: vidgen render film.yaml
+# Second clips of a scene drop their frame 0 (a copy of the clip before's last frame) and
+# carry match_previous: true; scenes meet in plain cuts.
+title: Blue Hour
+output: blue_hour
+format: {width: 768, height: 448, fps: 24}
+preview: {width: 768, height: 448, fps: 24}
+transition: cut
+music: {source: dusk_city, volume: 0, fade_in: 0.5, fade_out: 2.0}
+scenes:
+  - {id: s1_c1, type: video_clip, duration: 4.0, transition: {type: fade_color, color: "#000000", duration: 1.0},
+     params: {path: takes/s1_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4],
+              title: "Blue Hour", title_over: {start: 0.6, end: 3.4, fade: 0.7}}}               # 0.0-4.0 s
+  - {id: s1_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s1_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true}}   # 4.0-8.0
+  - {id: s2_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s2_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 8.0-12.0
+  - {id: s3_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s3_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 12.0-16.0
+  - {id: s3_c2, type: video_clip, duration: 3.5,
+     params: {path: takes/s3_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 3.541667], match_previous: true}}   # 16.0-19.5
+  - {id: s4_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s4_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 19.5-23.5
+  - {id: s4_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s4_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true}}   # 23.5-27.5
+  - {id: s5_c1, type: video_clip, duration: 3.5,
+     params: {path: takes/s5_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 3.5]}}                                    # 27.5-31.0
+  - {id: s6_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s6_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 31.0-35.0
+  - {id: s6_c2, type: video_clip, duration: 3.0,
+     params: {path: takes/s6_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 3.041667], match_previous: true}}   # 35.0-38.0
+  - {id: s7_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 38.0-42.0
+  - {id: s7_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s7_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true}}   # 42.0-46.0
+  - {id: s8_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s8_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 46.0-50.0
+  - {id: s9_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 50.0-54.0
+  - {id: s9_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true,
+              fade_out: 1.75}}                                                                                                             # 54.0-58.0
