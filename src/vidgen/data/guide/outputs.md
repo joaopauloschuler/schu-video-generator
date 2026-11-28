@@ -207,7 +207,7 @@ scenes:
   blocks the shot and a run never pays for both in one pass: pay, look at the clip, then the next. QA gives each take with a starting
   picture an `opening match` (SSIM of its first frame against the picture, in its record and on its contact sheet, a warning under 0.7, a rough guide).
   `vidgen generate inputs --guide` writes `build/videogen/<shot>/overlay.png` (the picture blended over the plain guide's first frame): open it to check the
-  3D figures fit before paying. For takes that join with a plain cut, set `fade: false` on the `video_clip` scenes (no fade in, no 0.5 s fade-out). Where a take was made from the last frame of the take before (`first_frame: last_of:<shot>`), also set `match_previous: true` on its scene: the model draws that frame about 8 % darker, and this gives the clip's first frame the previous clip's brightness and colour, then eases back to the clip's own pixels within 1 s (`{seconds: 0.5}` changes the time; `{hold: true}` keeps the correction, which then adds up along a chain). Only when the user asks for it, or still sees a jump at the cut, add a dissolve: `match_previous: {dissolve: 3}` also blends the clip's first 3 frames (frames of the render being made, 12 at most) with the previous clip's last frame, 75 %, 50 % and 25 % of it, without adding frames or changing durations or sound; `{dissolve: 3, level: false}` blends without the brightness correction. `match_previous: true` never blends. Both scenes need `fade: false`, `region: bleed` and a cut between them; a pair that is not a continuation is left alone with a warning.
+  3D figures fit before paying. For takes that join with a plain cut, set `fade: false` on the `video_clip` scenes (no fade in, no 0.5 s fade-out). Where a take was made from the last frame of the take before (`first_frame: last_of:<shot>`), also set `match_previous: true` on its scene: the model draws that frame about 8 % darker, and this gives the clip's first frame the previous clip's brightness and colour, then eases back to the clip's own pixels within 1 s (`{seconds: 0.5}` changes the time; `{hold: true}` keeps the correction, which then adds up along a chain; `{follow: true, seconds: 2}` also spreads the clip's own change of brightness in those 2 s, see the 9-frame join below). Only when the user asks for it, or still sees a jump at the cut, add a dissolve: `match_previous: {dissolve: 3}` also blends the clip's first 3 frames (frames of the render being made, 12 at most) with the previous clip's last frame, 75 %, 50 % and 25 % of it, without adding frames or changing durations or sound; `{dissolve: 3, level: false}` blends without the brightness correction. `match_previous: true` never blends. Both scenes need `fade: false`, `region: bleed` and a cut between them; a pair that is not a continuation is left alone with a warning.
   After a hosted job vidgen compares what the provider `GET` from the tunnel with what it hosted and
   warns in the run output and the take's record; the warning is never an error.
 - **A submit with no known outcome** (`vidgen generate plan` / `run` / `status` / `ledger` say
@@ -383,8 +383,10 @@ scenes:
 
 A 9-frame continuation is cut at the start of the overlap: the previous clip ends 8 frames early
 (89 of its 97 frames, `duration: 3.708333`, `trim: [0, 3.708333]`) and the continuing clip plays from
-its frame 1 (`duration: 4.333333`, `trim: [0.041667, 4.375]`, `match_previous: true`); with 17 frames:
-3.375 / `[0, 3.375]` and 4.666667 / `[0.041667, 4.708333]`.
+its frame 1 (`duration: 4.333333`, `trim: [0.041667, 4.375]`) with `match_previous: {follow: true, seconds: 2}`:
+the continuing clip darkens by itself just after the 9 frames (about 10 % in 6 frames, then a little
+back), and `follow` turns that into one smooth 2 s change. With 17 frames: 3.375 / `[0, 3.375]` and
+4.666667 / `[0.041667, 4.708333]`.
 
 A whole film in this shape (58 s, 15 shots, the sheet drawn from text by four `subjects:`, its
 README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.

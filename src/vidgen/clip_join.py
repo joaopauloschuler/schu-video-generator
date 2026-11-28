@@ -9,7 +9,10 @@ the *treatment* of this clip's opening frames (a :class:`vidgen.clips.FrameTreat
 ``ClipMobject`` applies to each decoded frame. :class:`GainMatch` is a gain per colour channel
 that makes the first frame's mean colour the reference's, eased back to 1. :class:`JoinTreatment`
 adds the dissolve asked for with ``match_previous: {dissolve: N}``: the first N frames are
-blended with the reference, held still.
+blended with the reference, held still. :class:`FollowMatch` (``match_previous: {follow: true}``)
+is a gain per frame instead: over ``seconds`` the clip's mean colour goes smoothly from the
+reference's to the clip's own at ``seconds``, whatever its own frames do in between (a clip that
+darkens by itself just after the cut, as a 9-frame LTX continuation does, then changes gradually).
 
 Nothing here reads a rendered scene: the previous clip's last shown frame is decoded from its
 file at the time the planned timeline gives, so scenes still render in any order.
@@ -68,9 +71,13 @@ class MatchPrevious(SceneParams):
     """Frames of the render being made (preview or final) that are blended with the previous clip's last shown frame, held still (0: none)."""
     level: bool = True
     """false: no correction of brightness and colour, only the dissolve."""
+    follow: bool = False
+    """true: over seconds, a gain per frame takes the clip's mean colour smoothly from the previous clip's last frame to the clip's own at seconds, so a change of the clip's own brightness in that time (a continuing LTX clip darkening after its first frames) is spread over it."""
 
     @model_validator(mode="after")
     def _level_checks(self) -> MatchPrevious:
+        if self.follow and (self.hold or not self.level):
+            raise ValueError("follow: eases to the clip's own colour at seconds; it goes with neither hold: true nor level: false")
         if not self.level:
             if self.dissolve == 0:
                 raise ValueError("level: false leaves nothing to do without a dissolve (give dissolve: 1 or more, or leave match_previous out)")
@@ -91,6 +98,15 @@ class ShownClip:
     crop: tuple[float, float, float, float]
     last_played: float
 
+    def frames(self, played: list[float], size: Size) -> list[np.ndarray]:
+        """The pictures shown at each of ``played`` (increasing seconds after the clip started), as
+        :meth:`frame` gives them, decoded in one pass."""
+        reader = ClipReader(self.path, size, self.crop)
+        try:
+            return [reader.frame(self.timing.source_time(t)).copy() for t in played]
+        finally:
+            reader.close()
+
     def frame(self, played: float, size: Size) -> np.ndarray:
         """The picture shown ``played`` seconds after the clip started, as RGBA of ``size``
         pixels (the crop stretched to it)."""
@@ -99,6 +115,42 @@ class ShownClip:
             return reader.frame(self.timing.source_time(played)).copy()
         finally:
             reader.close()
+
+
+@dataclass(frozen=True)
+class FollowMatch:
+    """``match_previous: {follow: true}`` as a :class:`vidgen.clips.FrameTreatment`: frame ``k``
+    after the cut (of a render at ``fps``) gets ``gains[k]``; none from the last on."""
+
+    gains: tuple[Gains, ...]
+    fps: float
+
+    def state(self, played: float) -> Gains | None:
+        k = round(played * self.fps)
+        if k >= len(self.gains):
+            return None
+        r, g, b = (round(gain, 4) for gain in self.gains[max(k, 0)])
+        return None if r == g == b == 1.0 else (r, g, b)
+
+    def apply(self, frame: np.ndarray, state: Gains) -> np.ndarray:
+        return apply_gains(frame, state)
+
+
+def follow_gains(reference: np.ndarray, openings: list[np.ndarray]) -> tuple[Gains, ...]:
+    """The gains of :class:`FollowMatch` for the frames ``openings`` (this clip's frames from the
+    cut to ``seconds``, RGB(A) uint8) against the previous clip's last shown frame ``reference``:
+    the wanted mean colour eases (:func:`correction_left`) from the reference's to the last
+    opening's; each gain is kept within :data:`APPLIED_RANGE`."""
+    wanted_start = reference[..., :3].reshape(-1, 3).mean(axis=0)
+    own = [frame[..., :3].reshape(-1, 3).mean(axis=0) for frame in openings]
+    low, high = APPLIED_RANGE
+    out: list[Gains] = []
+    for k, found in enumerate(own):
+        left = correction_left(k, max(len(own) - 1, 1))
+        wanted = wanted_start * left + own[-1] * (1.0 - left)
+        r, g, b = (float(min(max(w / max(f, MIN_LEVEL), low), high)) for w, f in zip(wanted, found))
+        out.append((r, g, b))
+    return tuple(out)
 
 
 def channel_gains(reference: np.ndarray, opening: np.ndarray) -> Gains | None:
@@ -187,7 +239,7 @@ class JoinTreatment:
     last shown frame at the frame's size (width, height), by :func:`dissolve_weight`. Later
     frames get the gain alone."""
 
-    def __init__(self, gain: GainMatch | None, dissolve: int, fps: float, reference: Callable[[Size], np.ndarray]) -> None:
+    def __init__(self, gain: GainMatch | FollowMatch | None, dissolve: int, fps: float, reference: Callable[[Size], np.ndarray]) -> None:
         self.gain = gain
         self.dissolve = dissolve
         self.fps = fps
@@ -289,7 +341,14 @@ class ClipJoin:
         problem = self.shape_problem() if settings.dissolve else None
         if problem is not None:
             return None, problem
-        gain, text = self.gain_match(settings)
+        measured, text = self.gain_match(settings)
+        gain: GainMatch | FollowMatch | None = measured
+        if measured is not None and settings.follow:
+            count = max(2, round(settings.seconds * fps) + 1)
+            gains = follow_gains(self.reference(MEASURE_PIXELS), self.current.frames([k / fps for k in range(count)], MEASURE_PIXELS))
+            levels = [float(np.mean(g)) for g in gains]
+            text += f"; following the clip's own colour over {settings.seconds:g} s (mean gain {min(levels):.3f}-{max(levels):.3f})"
+            gain = FollowMatch(gains, fps)
         if gain is None or not settings.dissolve:
             return gain, text
         weights = ", ".join(f"{dissolve_weight(k, settings.dissolve):.2f}" for k in range(settings.dissolve))
