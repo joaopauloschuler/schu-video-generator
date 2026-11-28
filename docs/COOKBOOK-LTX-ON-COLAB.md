@@ -41,7 +41,7 @@ layout or the camera path must be exact (section 8).
 ## 2. The recipe: from an empty project to a film
 
 The worked case is [examples/ltx-on-colab-blue-hour](../examples/ltx-on-colab-blue-hour/README.md)
-(60 s, 9 scenes, 15 shots, four 9-frame joins and two one-picture joins): copy its shape instead of
+(60 s, 9 scenes, 15 shots, three 9-frame joins and three one-picture joins): copy its shape instead of
 starting from nothing. Its README gives the commands in order.
 
 1. **Ask the user** before creating a GPU session (it spends compute units). Then, from vidgen's
@@ -65,11 +65,11 @@ starting from nothing. Its README gives the commands in order.
 4. **The starting pictures.** `first_frame: drawn` with `first_frame_prompt:` (section 3.2) on the
    first shot of each scene:
    ```bash
-   vidgen remote ltx generate inputs . --shot s1_c1 --seed 29 --seed 11 --seed 47
+   vidgen remote ltx generate inputs . --shot s1_c1 --shot s2_c1 --seed 29 --seed 11 --seed 47
    ```
-   Look at `starts/s1_c1/*.png`, set `first_frame_seed:` to the best (already drawn: nothing is sent
-   again). Or `first_frame:` a picture file of yours (vidgen fits it to the clip), or
-   `first_frame: restyled` (section 8).
+   Every `--seed` is drawn for every `--shot`, in one model load. Look at `starts/<shot>/*.png`, set
+   each `first_frame_seed:` to the best (already drawn: nothing is sent again). Or `first_frame:` a
+   picture file of yours (vidgen fits it to the clip), or `first_frame: restyled` (section 8).
 5. **Check the plan.** `vidgen validate . && vidgen generate plan .` lists each shot's first frame,
    sheet and L4 GPU time, and every blocked shot with the command that unblocks it.
 6. **The takes.** Two or three seeds per shot in one run (section 4):
@@ -79,13 +79,14 @@ starting from nothing. Its README gives the commands in order.
    vidgen generate pick . --shot s1_c1 --take N
    ```
 7. **A second clip of a scene**: `first_frame: last_of:s1_c1`, `continue_frames: 9` where the move
-   goes on (no `continue_frames:` where it must change, section 5.1), its own prompt. Pick the first
-   clip's take first, by the speed numbers too, then
+   goes on (no `continue_frames:` where it must change or the first clip ends nearly still, section
+   5.1), its own prompt. Pick the first clip's take first, by the speed numbers too (a `last_of:`
+   shot whose source has several takes and no pick is blocked), then
    ```bash
    vidgen remote ltx generate inputs . --shot s1_c2   # cuts the picked take's last 9 frames, on the VM
    vidgen remote ltx generate run . --pay --shot s1_c2 --seed 42 --seed 7
    ```
-   At most two or three clips per chain; start the next scene from a new starting picture (section 5.2).
+   Start the next scene from a new starting picture (section 5.2).
 8. **The cut.** `film.yaml`: one `video_clip` per clip, `path: takes/<shot>/<N>.mp4` with `N` the
    picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`. At a 9-frame join write
    `continues: true` on the continuing clip and no `trim:`: vidgen sets both trims and
@@ -166,15 +167,16 @@ already moved another way):
 | "**Tracking shot, low angle:** ... walks straight towards the camera ... The camera moves backwards in front of her" | obeys on some seeds; on others still sideways |
 | "(Arc shot ...) The camera slowly arcs to the right around her" | overdoes it: swings round past her or behind her |
 | "The camera pulls slowly backwards and upwards, away from her" / "Aerial drone shot pulling away: ... The drone flies slowly backwards and rises higher" (extreme wide, high angle) | ignores it: moves forwards or stays nearly still |
-| "**Slow zoom out:** ... The view widens slowly as the camera zooms out" | roughly obeys: a modest widening |
+| "**Slow zoom out:** ... The view widens slowly as the camera zooms out" | roughly obeys from a closer view (a modest widening); from an extreme wide high view it tends to stay nearly still |
 
 So: a named film term first turns a move that a plain description leaves undone into one LTX
 obeys. A gentle "drifts" is ignored, and so is a still camera with the motion given to the person.
 A clip keeps the move of the clip it continues unless the prompt starts with another named move.
-Pulling back from a high, wide view is the hardest; only "Slow zoom out" widens it. A named arc is
-overdone. Where no take obeys, reword and make 2 more takes. Do not add fixed pace wording ("The
-camera moves at her pace, ..."): it does not even out speeds between clips and can stop a named
-move (a crane) from happening; the seed and the clip before set the speed more.
+A pull-back from an extreme wide high view may not happen with any wording: plan that scene as a
+still wide shot, or start the picture closer. A named arc is overdone. Where no take obeys, reword
+and make 2 more takes. Do not add fixed pace wording ("The camera moves at her pace, ..."): it does
+not even out speeds between clips and can stop a named move (a crane) from happening; the seed and
+the clip before set the speed more.
 
 ## 4. Takes
 
@@ -182,7 +184,9 @@ LTX does not do equally well on every seed of the same prompt. Make **2 or 3 tak
 all seeds in one `generate run`: each run unloads the models before its first job, so a run of one
 take costs about 363-380 GPU s. Takes of one prompt back to back reuse ComfyUI's cached text
 encoding: about 154 GPU s instead of 224. Another seed is another take in `takes/<shot>/`; the shot's
-`seed:` stays as it is. One bad take says nothing against the method.
+`seed:` stays as it is. One bad take says nothing against the method. With several `--shot`, every
+`--seed` applies to every shot; a seed whose request already has a take is skipped at no cost (the
+run prints `cached`), so adding a third seed to a run makes only the new takes.
 
 What to expect with no guide:
 
@@ -191,15 +195,17 @@ What to expect with no guide:
 - About 1 shot in 3 needs a reworded prompt because neither of 2 takes obeys the camera, and in
   about 1 shot in 3 only one of 2 takes is usable.
 - About 1 take in 7 has a defect: a hard cut to another place and face, a one-frame white flash, an
-  object flying through, a misty smear, a grey patch. Second people, extra limbs, warped hands or
-  feet and text are rare.
+  object flying through, a misty smear, a grey patch, the sheet drawn as the picture (its panels side
+  by side in the frame). Second people, extra limbs, warped hands or feet and text are rare.
 - From a repainted starting picture, a take can cut to another place after frame 0 and turn the
   sheet's back-view panel into a second person.
 
 **Judge a take** from its contact sheet (`takes/<shot>/<N>.contact.png`, a row of stills with the
 QA lines) and vidgen's QA: `opening match` (SSIM of frame 0 against the starting picture; a warning
-under 0.7), `abrupt change at ...` (a cut inside the clip), and the flicker, frozen and black
-checks. Reference numbers (mean absolute RGB difference, 0-255): frame 0 against a held starting
+under 0.7), `abrupt change at ...` (a cut inside the clip; on a continuation take it names the
+frame and whether it is at the join, the first new frame, or after it), and the flicker, frozen and
+black checks. QA can miss a short cut-away that returns to the same view: look at the contact
+sheet. Reference numbers (mean absolute RGB difference, 0-255): frame 0 against a held starting
 picture 2-7; a cut about 73 against about 4 between neighbouring frames; a flash, a level jump such
 as 79 -> 208 -> 83. Also look at the **last** frame before you continue from a take: the subject
 must be in frame and sharp; do not continue from a take that ends with the subject leaving the frame.
@@ -212,21 +218,28 @@ frame. With no guide, LTX's own last frame holds: a chained clip opens on it wit
 `continue_frames: N` the take is N - 1 frames longer (105 for 4 s; at most 121 frames, so 17
 frames allow at most 4 s) and needs `place: false`. A beat longer than 5 s is split by vidgen into
 `<beat>_p1`, `_p2` ... each starting from the part before; make them in order (a run never pays for
-a clip and the clip it starts from in one pass).
+a clip and the clip it starts from in one pass). So each link of a chain is its own run and pays the
+model loading again: about 350-390 GPU s for its first take instead of 154-252 s.
 
 ### 5.1 Nine frames or one picture
 
 **Continue from the last 9 frames (`continue_frames: 9`) where the move goes on**; continue from one
-picture only where the camera move must change.
+picture where the camera move must change, and where the first clip ends nearly still (last-second
+camera under about 0.3 px/frame in `generate takes`) or with the subject very close to the lens: a
+9-frame continuation of such a clip tends to cut away to another place at the join.
 
 | | one picture | 9 frames (`continue_frames: 9`) |
 |---|---|---|
-| camera speed over the first 6 frames after the join | 1.3-8x the speed before it | 0.83-0.91x |
-| speed later in the clip | speeds up on its own after 1-2 s | keeps the previous clip's speed for all 4 s |
+| camera speed over the first 6 frames after the join | 1.3-8x the speed before it | usually 0.83-0.91x |
+| speed later in the clip | speeds up on its own after 1-2 s | usually keeps the previous clip's speed for all 4 s |
 | a new camera move in the prompt | obeyed when the prompt starts with it ("Crane shot, rising") | ignored: keeps the previous move |
 | the first new frame | a burst of motion | a small pop in most takes |
-| bad takes | | about 1 take in 8 cuts to another place at the pop |
+| bad takes | | about 1 take in 8 cuts to another place at the pop; most do after a nearly still clip |
 | GPU time, after the session's first job | about 150 s | about 159 s (+6 %) |
+
+A 9-frame continuation can also reinterpret the move at a link: a track backwards in front of her
+becomes a sideways track in profile, 2-4x faster. The links after it keep the new move and speed
+(their joins meet at 0.9-1.1x). Write the next link's prompt for the move the clip now has.
 
 17 frames (`continue_frames: 17`) keep the speed about as well as 9 (0.90-1.01x) and cost +12-17 %
 GPU time.
@@ -278,15 +291,19 @@ one-picture join darkens too, at once (about 7 % in 3 frames).
 
 ### 5.2 The join
 
-- **At most two or three clips per chain.** Sharpness drops a little from clip to clip (each starts
-  from a re-encoded frame), and motion blur grows. Start every scene from its own drawn picture, so
-  sharpness restarts at each scene.
+- **A chain of 5 clips of 9-frame joins holds**: the same person and place, joins with no visible
+  step, no loss of sharpness from link to link (each link re-encodes the given frames, which costs
+  little). The risk is a link that reinterprets the move (5.1), not the length. Details such as the
+  hair colour or the bag can change once at a link and then stay. Start every scene from its own
+  drawn picture.
 - **Frame 0 of a one-picture continuation is a copy** of the previous last frame: drop it with `trim:`
   from 0.041667 s, so 3 clips of 97 frames cover exactly 288 frames (12.00 s).
 - **A 9-frame join** (5.1): `continues: true` on the continuing clip. `vidgen validate` refuses a written `trim:` or a
   `duration` of the scene before that disagrees with the join, and a take whose record names no
   `continue_frames`. A written `trim:` may cut the outer ends (the previous clip's start, the
-  continuing clip's end). Films with written trims and no `continues:` play as written.
+  continuing clip's end). Films with written trims and no `continues:` play as written. At a
+  `continues: true` join `match_previous` always applies: a fast camera move alone makes the two
+  frames differ more than the "is it a continuation" test of a plain `match_previous` allows.
 - **`match_previous: true`** gives the clip's first frame the brightness and colour of the previous
   clip's last frame and eases the correction out over 1 s. `match_previous: {dissolve: 3}` also mixes
   the first 3 frames with the previous last frame; joins rarely need it.
@@ -294,6 +311,22 @@ one-picture join darkens too, at once (about 7 % in 3 frames).
   `match_previous: true` the brightness matches within a fraction of a level. What remains is a
   **speed step** when the first clip ends nearly still and the second moves at once. A dissolve does
   not fix it; the 9-frame continuation (5.1) does.
+
+**When a join fails** (every take cuts away, or the move is wrong), in this order:
+
+1. **More seeds**: `generate run --pay --shot ID --seed 11` (the seeds already made are skipped).
+   Rewording does not help a 9-frame continuation: it keeps the previous move.
+2. **Continue from one picture**: remove `continue_frames:` from the shot, `generate inputs --shot
+   ID`, new takes. In `film.yaml` the first clip plays whole (`duration: 4.0`, `trim: [0, 4]`) and
+   the continuing clip has `duration: 4.0`, `trim: [0.041667, 4.041667]`, `match_previous: true`
+   instead of `continues: true`.
+3. **Another take of the first clip**: one that ends moving, with the subject in frame at mid
+   distance; pick it (`generate pick`), cut the inputs again and make the continuation again.
+4. **A plain cut**: the first clip plays whole (`trim: [0, 4]`) and the continuing take plays from
+   after its cut-away (`trim: [START, END]`, its `duration:` = END - START, no `continues:`, no
+   `match_previous:`).
+
+`continues: true` sets only the trims of a 9-frame join; for 2-4 write the trims and durations by hand.
 
 ## 6. The session
 
@@ -401,12 +434,12 @@ Compute units = GPU seconds x the rate / 3600 (an L4: 1.94 units an hour, vidgen
 | session start | 8 s-3 min, plus about 3 min per HTTP 503 try |
 | `setup_session.py`, new / ready session / `--vidgen-only` | about 6 min / 10-20 s / 36-45 s |
 | panel (Z-Image-Turbo, 1440x768, 8 steps) on 8188 | about 106 s for the first (load), 27 s each after |
-| drawn starting picture (1536x896 -> 768x448) | about 27 s on 8188; about 14 s on a default-flag ComfyUI (the first about 100 s) |
+| drawn starting picture (1536x896 -> 768x448) on 8188, one `generate inputs` run | about 88 s for the first (load), then about 27 s for each shot's first seed and 18 s for each further seed; about 14 s on a default-flag ComfyUI |
 | restyled first frame (Qwen-Image-Edit, with the load) | 112 s |
 | no-guide clip, 97 frames 768x448, a session's first job | about 390 s GPU, about 7 min 20 s door to door; peak 13.3 GB |
 | the same, later jobs | 224-252 s GPU, about 4 min; peak 13.6 GB |
 | the same, after a take with the same prompt | about 154 s GPU |
-| a film like the example (60 s, 15 clips): about 34 video jobs + 31 drawn pictures | about 6 700 + 500 GPU s; about 2 hours |
+| a film like the example (60 s, 15 clips): about 34 video jobs + 27 drawn pictures (9 shots, 3 seeds) | about 6 700 + 570 GPU s; about 2 hours |
 | guide, no sheet, 97 frames | about 120-240 s GPU |
 | depth guide + sheet clip, 97 frames | 428-514 s GPU, 7.5-9 min door to door |
 | sheet clip, 97 frames, peak VRAM | 19.2 GB (about 26 s a sampling step, the text step on the CPU about 150 s) |
@@ -414,6 +447,15 @@ Compute units = GPU seconds x the rate / 3600 (an L4: 1.94 units an hour, vidgen
 
 `vidgen generate plan` shows the GPU time per shot; each take records its GPU seconds and units
 (`videogen.comfyui.units_per_hour`).
+
+**Disk.** Every clip is kept twice: as made, in `assets/generated_video/<hash>.mp4`, and as a take,
+in `takes/<shot>/<N>.mp4` (with its `.json` record and contact sheet). Deleting a rejected take
+frees only its copy. After `generate pick` you can delete rejected takes (with their `.json` and
+`.contact.png`) and the `assets/generated_video/` files; keep the picked takes and their records
+(`continues: true` reads them) and `takes/picks.json`. A seed whose clip file is gone is no longer
+`cached`: a run of it asks the video server for that job again. `build/` holds the cut inputs
+(`generate inputs` makes them again) and the render cache; `starts/` the drawn pictures (keep the
+picked seed's) and `sheets/` the panels.
 
 ## 8. The guided method (exact layout or camera path)
 
@@ -496,6 +538,8 @@ sudden step is spread over 2 frames: keep `fps: 24` for fast motion with fine de
 | a second person, or a cut to another place, in one take | a bad seed | another take (section 4) |
 | the camera move is ignored | wording | start the prompt with the film term (section 3.3) |
 | a continuing clip ignores its new camera move | `continue_frames: 9` keeps the previous move | continue from one picture (section 5.1) |
+| every take of a 9-frame continuation cuts away at the join | the first clip ends nearly still, or with the subject very close to the lens | "When a join fails" (section 5.2) |
+| a chain's link changes the move and the speed | the link reinterpreted the move (section 5.1) | keep it and write the next links for the new move, or more seeds of that link |
 | `vidgen remote` refuses: the VM's vidgen differs | this checkout changed | `setup_session.py NAME --vidgen-only` |
 | a retry made a new session, or a running session is gone | `colab ssh --proxy-mode` creates a missing one; Colab ended it | `colab sessions`; keepalive; `setup_session.py ltx` makes a new one |
 | out of memory in the first sampling steps | dynamic VRAM, or another model still loaded | `--reserve-vram 10`; nothing loaded on a second ComfyUI |

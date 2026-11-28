@@ -339,24 +339,31 @@ scenes:
   from the words alone (positive words, the whole picture: who, where, framing, light, lens) at twice
   the clip's size (1536x896), scaled to the clip's size: `starts/<shot>/<seed>.png`.
   `vidgen remote ltx generate inputs --shot walk1 --seed 61 --seed 73 --seed 89` draws three to compare
-  (about 14-27 s a picture on an L4, plus about 100 s for the first; no money); look at them, set
+  (with several `--shot`, every seed for every shot in one model load; on an L4 about 88 s for the
+  first picture, then about 27 s for each shot's first seed and 18 s for each further one; no money); look at them, set
   `first_frame_seed:` to the one to use (already drawn: nothing is sent again). Until that picture
   exists the plan blocks the shot with the command.
 
 A shot with no guide but no `first_frame:` or no sheet, or with an empty `prompt:`, is a `vidgen
 validate` error. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
 4 s clip; about 390 s for a session's first job). Takes: `vidgen remote ltx generate run --pay --shot
-walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; the shot's `seed:` stays as it is),
-`generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `vidgen remote ltx generate inputs --shot walk2`
+walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; the shot's `seed:` stays as it is;
+every `--seed` applies to every `--shot`, and a seed whose request already has a take is skipped at no cost),
+`generate takes --shot walk1`, `generate pick --shot walk1 --take N` (a `last_of:` shot whose source has
+several takes and no pick is blocked), then `vidgen remote ltx generate inputs --shot walk2`
 cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip.
 
 - **Continue from the last 9 frames** (`continue_frames: 9`, the recommended way to chain clips;
   17 is also allowed): the clip starts from the picked take's last 9 frames instead of its last frame,
-  so it keeps that take's speed and camera move (measured speed ratio at the join 0.83-1.04, against
-  up to 8x from one picture); the owner, watching, judged every 9-frame join very good. It ignores a
-  prompt that asks for a new move: where the move must change, chain from one picture (no
-  `continue_frames:`) and pick the first clip by its last-second speed. A small pop on the first new
-  frame shows in some takes, 1 take of 8 cut away to another place: still make 2-3 seeds. The take is
+  so it usually keeps that take's speed and camera move (measured speed ratio at the join 0.83-1.04,
+  against up to 8x from one picture). It ignores a prompt that asks for a new move: where the move
+  must change, chain from one picture (no `continue_frames:`) and pick the first clip by its
+  last-second speed. At some link it can reinterpret the move (a track back becomes a faster sideways
+  track); the links after it keep the new move. Chains of 5 links hold. A small pop on the first new
+  frame shows in some takes, and some takes cut away to another place there: still make 2-3 seeds.
+  After a clip that ends nearly still (last-second camera under about 0.3 px/frame) or with the subject
+  very close to the lens, a 9-frame continuation tends to cut away: chain such a clip from one picture.
+  Each link is its own run and pays the model loading again. The take is
   N - 1 frames longer (105 for 4 s; at most 121), about +6 % GPU time (+15 % for 17); `place: false`.
 - **Speed numbers**: `vidgen generate takes` prints each take's first- and last-second speed (`diff`,
   the mean frame-to-frame change, and `camera`, the background's motion in px/frame) and, for a

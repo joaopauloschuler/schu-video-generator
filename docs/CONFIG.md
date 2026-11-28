@@ -2828,7 +2828,7 @@ videogen:
   records `usage: {gpu_seconds, compute_units, units_per_hour, server}` (ComfyUI's execution time x
   `units_per_hour` / 3600). Same request, same cached clip, as with OpenRouter. The recommended shot
   for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-LTX-ON-COLAB.md](COOKBOOK-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (sections 1-2).
-  `vidgen generate run --pay --shot ID --seed 7 --seed 42` makes one take per seed instead of the shot's `seed:`, one after the other in one run (the models are unloaded once); `generate takes` shows each take's seed.
+  `vidgen generate run --pay --shot ID --seed 7 --seed 42` makes one take per seed instead of the shot's `seed:`, one after the other in one run (the models are unloaded once); every `--seed` applies to every `--shot`, and a seed whose request already has a take is skipped at no cost; `generate takes` shows each take's seed.
 - **The key**: `OPENROUTER_API_KEY` in the environment, read only when a paid request is made,
   never stored, logged or shown. Or `key_via_proxy: true` (or `VIDGEN_OPENROUTER_KEY_VIA_PROXY=1`)
   when the network's proxy adds `Authorization: Bearer ...` for openrouter.ai itself.
@@ -3122,7 +3122,7 @@ scenes:
   when only the scene changed and its still is the same picture, the record is updated and nothing is sent.
   The still each panel is made from is kept beside it (`<view>.still.png`), and each run writes the
   subject's `sheets/<subject>/contact.png`: its panels side by side with their view names, the stills
-  underneath (a `prompt:` panel has none). **Approval**: look at the contact picture, then `vidgen generate subjects --approve NAME`
+  underneath (a `prompt:` panel has none; a subject whose panels are all `prompt:` panels has no row of stills). **Approval**: look at the contact picture, then `vidgen generate subjects --approve NAME`
   (repeatable; `--approve-all`; `--view VIEW` for one panel of that subject); `--reject NAME [--view VIEW]`
   takes it back. Approving sets `"approved": true` in the panel's record; a panel made again has a new
   record and is not approved; a missing or out-of-date panel cannot be approved (an error, nothing
@@ -3232,8 +3232,8 @@ scenes:
   dissolve marks the guide as changed, so it cannot be paid for by mistake (`vidgen generate inputs --guide`
   makes it again).
 - **The last frame of another shot** (`first_frame: last_of:<shot id>`, in either `first_frame_in` mode): `vidgen generate inputs`
-  (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else the newest
-  without QA errors) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
+  (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else its only
+  take without QA errors; a source with several such takes and no pick blocks the shot with the `generate pick` command) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
   means its last part. Problems in the plan: an unknown shot, the shot itself, or shots that wait for each other. A source
   with no take to show blocks the shot, and a run never pays for a shot and the clip it starts from in one pass (the owner looks at each
   clip first; a run also skips a shot whose source's shown take changed while it ran). Picking another take of the source makes the
@@ -6727,7 +6727,8 @@ frame, so the gains add up along a chain (three takes each 8 % darker end 26 % b
 their files): use it for two or three takes, not for a long film. The correction is skipped,
 with a warning that gives the numbers, when the two frames are not a continuation: a channel
 gain outside 0.8–1.25, pictures that still differ by more than 4 % of full scale after the
-gain, or a frame too dark to measure. A held chain's gain stops at 0.67–1.5.
+gain (not asked at a `continues: true` join, where a fast camera move alone makes two neighbouring
+frames differ by more), or a frame too dark to measure. A held chain's gain stops at 0.67–1.5.
 
 **`continues: true`** joins a take made with `continue_frames: 9` (or 17) to the take it continues
 without written trims:
