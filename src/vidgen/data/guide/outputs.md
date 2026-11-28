@@ -398,7 +398,7 @@ the join (a written `trim:` may cut the outer ends: the previous clip's start, t
      params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}
 ```
 
-A whole film in this shape (58 s, 15 shots, the sheet drawn from text by four `subjects:`, its
+A whole film in this shape (60 s, 15 shots, the sheet drawn from text by four `subjects:`, its
 README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.
 
 ### Use a Colab session: render on a GPU VM
