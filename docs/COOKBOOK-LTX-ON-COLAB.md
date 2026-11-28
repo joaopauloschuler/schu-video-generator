@@ -294,8 +294,8 @@ two frames over the 2 s after it):
 | s4, `match_previous: true` | 112.2 112.8 111.8 105.6 103.4 103.2 105.4 105.7 ... 106.5 | 2.71 |
 | s4, `{follow: true, seconds: 2}` | 112.2 112.2 112.2 111.6 111.4 110.9 110.5 110.0 ... 106.5 | 0.43 |
 
-The one-picture joins darken too, at once (s7: 88 -> 82 in 3 frames). Nobody has watched the
-`follow` joins yet.
+The one-picture joins darken too, at once (s7: 88 -> 82 in 3 frames). The owner watched
+the `follow` joins against the plain ones: the brightness change is gone.
 
 **Made with vidgen** (s7 again, `continue_frames: 9`, the film's prompts, 2 seeds per shot, picked by
 the speed numbers): the continuing take's first second against the first take's last second 0.98x
