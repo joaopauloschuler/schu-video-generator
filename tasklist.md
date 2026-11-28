@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 458** (the last completed step is 455). Each step raises this number in its commit.
+**Next step number: 459** (the last completed step is 458). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -312,6 +312,10 @@ Never verified (drawn or run nowhere so far):
 - [ ] `setup_image.sh` must wait for the download tool (from Step 455): on a fresh session it calls `hf download` before `setup.sh`'s `pip install huggingface_hub[hf_xet]` has put `hf` there, so every image download ends at once with rc=127 and the script fails its `vm_state.py image` check after about 55 s.
 - [ ] A failed download should not stop the setup (from Step 455): `dl()` in `setup.sh` and `setup_image.sh` tries each file once, so one rc=1 fails the script's `vm_state.py` check; retry it a few times. And `setup_session.py`'s `wait_for_parts` raises as soon as one script stops, so the other script's progress is no longer reported; report both before failing.
 - [ ] An `upscale` option for LTX shots (not planned): the 2x spatial upscaler as a stage 2 or a pass on a picked take; findings in `docs/COOKBOOK-LTX-ON-COLAB.md`, section 9.
+- [ ] Join trims worked out by vidgen (from Step 454; do this first): the author writes `trim: [0, 3.708333]` on the previous clip and `trim: [0.041667, 4.375]` on the continuing one, and wrong numbers repeat or drop a frame. A `video_clip` that continues a shot made with `continue_frames: N` gets both trims from N (9 or 17) and the frame rate; `validate` refuses hand-written trims that disagree.
+- [ ] `match_previous: {follow: true, seconds: 2}` as the default on such a join (from Step 454; the owner confirmed by eye that it removes the brightness change, 2026-11-28).
+- [ ] `examples/ltx-on-colab-blue-hour/`: the six two-clip scenes use `continue_frames: 9` and the join above instead of one-picture joins; then run the example end to end on a GPU session once.
+- [ ] `continue_frames` on a `place: true` shot (refused today). Not planned: the no-guide method uses `place: false`.
 - [ ] A no-guide film in one file (from Step 450, not built): the shots' project is never rendered, so its beats carry a label text and the picked takes are joined in a second file of `video_clip` scenes by `takes/<shot>/<n>.mp4` paths with hand-written `trim:`. Possible small steps: a `video_clip` that names a shot (`take: <shot id>`, the picked take, frame 0 dropped after a `last_of:`), touching every reader of `path:` (validate, render, `match_previous`, the mix, the credit line, the fingerprint).
 - [ ] A seed per subject view (from Step 451): `seed:` is the subject's, so panels that need different seeds (the Blue Hour sheet: back 61, face 73) are separate subjects whose `look:` is written as the sheet prompt's words ("the same woman seen from behind"); a view's own `seed:` would let one subject hold them.
 - [ ] LTX restyle ideas (Step 405): keep the subject's details in the photoreal first frame (edit only the background with a mask, or paste the CG subject back and blend); a photoreal last frame for long shots; a sparse canny of only the subject and horizon with the depth; a depth convention that keeps the horizon visible (a floor or gamma in `vidgen.web.depth`).
