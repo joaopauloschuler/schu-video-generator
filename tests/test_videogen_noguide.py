@@ -116,6 +116,8 @@ def test_a_shot_kept_out_of_the_film_is_not_trimmed_to_its_beat_in_the_plan(make
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
     item = next(s for s in plan_shots(Project.load(root), catalog=Catalog((), 0.0, "cache")).shots if s.shot.id == "walk")
     assert item.shot.length < 2 and "  length: 4 s (place: false: the take keeps its whole length)" in item.lines(root)
+    header = item.lines(root)[0]   # the beat's span from its label's words is not the clip's
+    assert ", a clip of 4 s, not placed on the beat's time): " in header and f"{item.shot.length:.2f} s" not in header
 
 
 @pytest.mark.parametrize("missing, lacks", [({"sheet": None, "sheet_prompt": None}, "a sheet"), ({"first_frame": "none"}, "a first frame")])

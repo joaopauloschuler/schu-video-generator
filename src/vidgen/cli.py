@@ -2911,8 +2911,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--view", metavar="VIEW", help="subjects --approve NAME / --reject NAME: only this view of the subject")
     p.add_argument("--pay", action="store_true", help="run, sheets, frames: pay for the clips / pictures (needs a budget); without it a dry run")
     p.add_argument("--budget", type=float, metavar="USD", help="plan, run: a lower cap than videogen.budget_usd for this run")
-    p.add_argument("--seed", type=int, action="append", metavar="N", help="run (with --shot): this seed instead of the shots' seed: (repeatable: one take per seed, made one after the other in this run); "
-                   "inputs (with --shot): draw a first_frame: drawn shot's starting picture with this seed (repeatable: pictures to compare)")
+    p.add_argument("--seed", type=int, action="append", metavar="N", help="run (with --shot): this seed instead of the shots' seed: (repeatable: one take per seed, made one after the other in this run; "
+                   "every seed applies to every --shot, and a seed whose request already has a take is skipped, free); "
+                   "inputs (with --shot): draw a first_frame: drawn shot's starting picture with this seed (repeatable: pictures to compare; "
+                   "every seed is drawn for every --shot, in one model load)")
     p.add_argument("--take", metavar="N", help="pick: the take number to show, none (vidgen's own picture) or auto (the newest take without QA errors)")
     p.add_argument("--intent", metavar="ID", help="resolve: the unresolved submit (`vidgen generate ledger` lists them)")
     p.add_argument("--not-charged", action="store_true", help="resolve: the provider did not charge it; the next run may pay for the request")

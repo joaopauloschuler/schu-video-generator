@@ -70,6 +70,10 @@ def test_the_picture_is_derived_from_the_shown_take(make_project) -> None:
     root = chain_project(make_project)
     keep_take(root, "a", "k1")
     keep_take(root, "a", "k2")
+    unpicked = shots_of(root)["b"]
+    assert unpicked.last_of_picture is None and any(
+        "has 2 takes and none is picked" in b and "`vidgen generate pick --shot a --take N`" in b for b in unpicked.blocked)
+    pick_take(root, "a", "2", ["a"])
     shot = shots_of(root)["b"]
     assert shot.last_of_picture == root / "build" / "videogen" / "b" / "last_of.a.2.png"
     first = next(i for i in shot.inputs if i.frame)

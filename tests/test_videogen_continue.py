@@ -140,7 +140,7 @@ def test_a_continued_shot_cuts_plans_and_sends_its_last_frames(make_project: Any
     shown = item.shot.last_of_take.path   # a new take of the first shot makes the cut frames stale
     add_take(root, "walk", _clip(tmp_path / "walk2.mp4", size="128x72"), key="k2", model=LTX, provider="comfyui", job_id="j2", cost=0.0, length=4.0, width=768, height=448)
     again = next(s for s in plan_shots(Project.load(root), catalog=catalog).shots if s.shot.id == "on")
-    assert shown.name == "1.mp4" and any("inputs not made yet" in b or "no longer the one shown" in b for b in again.shot.blocked)
+    assert shown.name == "1.mp4" and any("has 2 takes and none is picked" in b for b in again.shot.blocked)   # which one to continue?
 
 
 def test_a_clip_exactly_the_size_is_sent_as_cut(tmp_path: Path) -> None:
@@ -187,3 +187,12 @@ def test_generate_takes_shows_the_speeds_and_the_join(make_project: Any, tmp_pat
     out = capsys.readouterr().out
     assert "    speed: first second diff " in out and "step into frame 9:" in out
     assert "    join: against shot walk take 1 (last second diff " in out
+
+
+def test_qa_places_an_abrupt_change_against_the_join() -> None:
+    from vidgen.videogen.qa import cuts_text
+
+    assert cuts_text([0.375, 1.0], 24.0) == "abrupt change at 0.38 s, 1.00 s (a cut inside the clip?)"
+    text = cuts_text([0.375, 0.5], 24.0, given_frames=9)
+    assert text.startswith("abrupt change at frame 9 (0.38 s): at the join, the first new frame after the 9 given frames")
+    assert "; frame 12 (0.50 s): after the join, 3 frame(s) into the new ones" in text

@@ -17,7 +17,8 @@ changed (the prompt, the scene, its time or crop, the picture file, the look, th
 :class:`PanelSources`, free and offline) or with ``force``. When only the scene's fingerprint changed and its still is the same picture,
 the record is updated and nothing is sent.
 
-Each subject's ``contact.png`` shows its panels with the stills they were made from underneath.
+Each subject's ``contact.png`` shows its panels with the stills they were made from underneath
+(the panels alone when every one is drawn from its prompt).
 The author looks at it and approves the panels (:func:`set_approval`: ``"approved": true`` in the
 record, beside ``source``); a panel made again gets a new record, so it is not approved any more.
 
@@ -488,15 +489,18 @@ def make_panels(
     for name in dict.fromkeys(p.subject for p in panels):
         contact = write_contact(project, name)
         result.contacts.append(contact)
-        state = "approved" if all(is_approved(p) for p in subject_panels(project, name)) else f"then `{approve_command([name])}`"
-        out(f"{name}: look at {contact.relative_to(project.root).as_posix()} (its panels, the stills they were made from underneath); {state}")
+        shown = subject_panels(project, name)
+        state = "approved" if all(is_approved(p) for p in shown) else f"then `{approve_command([name])}`"
+        what = "its panels" if all(p.from_prompt for p in shown) else "its panels, the stills they were made from underneath"
+        out(f"{name}: look at {contact.relative_to(project.root).as_posix()} ({what}); {state}")
     return result
 
 
 def write_contact(project: Project, name: str) -> Path:
     """Write and return subject ``name``'s contact picture: its panels side by side with their
     view names, the stills they were made from underneath (half size; a missing file and a panel
-    drawn from its prompt, which has no still, are a black tile)."""
+    drawn from its prompt, which has no still, are a black tile). No row of stills when every panel
+    is drawn from its prompt."""
     from PIL import Image, ImageDraw, ImageFont
 
     from vidgen.fonts import SANS_FAMILY, bundled_font_file
@@ -506,9 +510,12 @@ def write_contact(project: Project, name: str) -> Path:
     panels = subject_panels(project, name)
     tile_w, tile_h = PANEL_SIZE[0] // 2, PANEL_SIZE[1] // 2
     band = CONTACT_FONT + 12
-    sheet = Image.new("RGB", (len(panels) * tile_w, 2 * (tile_h + band)), (24, 24, 24))
+    rows: list[tuple[str, Callable[[Panel], Path]]] = [("{}", lambda p: p.path)]
+    if not all(p.from_prompt for p in panels):
+        rows.append(("{}: the still it is made from", lambda p: p.still_path))
+    sheet = Image.new("RGB", (len(panels) * tile_w, len(rows) * (tile_h + band)), (24, 24, 24))
     draw = ImageDraw.Draw(sheet)
-    for row, (label, path_of) in enumerate((("{}", lambda p: p.path), ("{}: the still it is made from", lambda p: p.still_path))):
+    for row, (label, path_of) in enumerate(rows):
         for k, panel in enumerate(panels):
             path = path_of(panel)
             x, y = k * tile_w, row * (tile_h + band)
