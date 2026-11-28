@@ -13,8 +13,9 @@ Session scripts: [tools/colab/README.md](../tools/colab/README.md). **local** = 
 **How much is known.** Every result here comes from 768x448 clips of 4 s at 24 fps on an L4, with
 the subject "a woman walking in a futuristic city" (the owner's `video-projects/city-walk/`,
 `dusk-walk/` and `starfall/`). The measurements come from stills and numbers (contact sheets, crops,
-frame differences). The owner watched the finished 58 s film and judged it usable but not perfect;
-which flaws show in motion is not recorded.
+frame differences). The owner watched the finished 58 s film and judged it usable but not perfect:
+"From clip to clip, what changes the most: the walking speed and the speed of the camera." Check
+those two first with any new model. The owner also watched the joins of section 5.1.
 
 ## 1. The rule: starting picture + stylesheet, no guide
 
@@ -184,6 +185,9 @@ gentle "drifts" is ignored, and so is a still camera with the motion given to he
 move of the clip it continues unless the prompt starts with another named move. Pulling back from a
 high, wide view is the hardest (ignored in 4 takes with 2 wordings; only "Slow zoom out" widened
 it). A named arc is overdone (3 takes of 3). Where no take obeys, reword and make 2 more takes.
+Fixed pace wording ("The camera moves at her pace, ...") changed no speed across clips measurably
+(s7, seed 42: camera 0.63 against 0.67 px/frame with the film's wording) and lost the crane in s4
+(0 of 3 takes rose; "Crane shot, rising" rose in 1 of 1): seed and the clip before matter more.
 
 ## 4. Takes
 
@@ -222,11 +226,11 @@ it starts from in one pass).
 
 ### 5.1 Nine frames or one picture
 
-**Continue from the last 9 frames (`continue_frames: 9`) where the move goes on**: the owner watched
-both scenes of the speed test and judged the 9-frame continuation very good in every case. Continue
-from one picture only where the camera move must change. Measured (speed test, scenes s4 and s7 of
-the 58 s film, 2 seeds each, 768x448; `diff` = mean frame-to-frame change 0-255, camera =
-background motion in px/frame):
+**Continue from the last 9 frames (`continue_frames: 9`) where the move goes on**: the owner, watching
+both scenes of the speed test: "The 9 frames continuation looks very good in all cases."; in the
+walkway scene (s4) all four joins looked good. Continue from one picture only where the camera move
+must change. Measured (speed test, scenes s4 and s7 of the 58 s film, 2 seeds each, 768x448;
+`diff` = mean frame-to-frame change 0-255, camera = background motion in px/frame):
 
 | | one picture | 9 frames (`continue_frames: 9`) | 17 frames |
 |---|---|---|---|
@@ -351,9 +355,10 @@ python tools/colab/setup_session.py ltx --vidgen-only     # after vidgen's code 
 It reuses or creates the session (retrying HTTP 503), creates `~/.ssh/colab_ed25519` when missing,
 skips what is done, installs ComfyUI + LTX-2.3 and the image models, starts ComfyUI on port 8188 and
 installs this checkout's vidgen. A new session takes about 6 min once up (35-85 GB of downloads); a
-ready one 10-20 s. After an error, run it again: it goes on where it stopped. It never stops a
-session. `vidgen remote` refuses to run when the VM's vidgen differs from this checkout (also after
-uncommitted edits) and prints the `--vidgen-only` command.
+ready one 10-20 s. After an error, run it again: it goes on where it stopped (a new L4 needed three
+runs: the image downloads started before the `hf` tool was installed, then one download failed). It
+never stops a session. `vidgen remote` refuses to run when the VM's vidgen differs from this checkout
+(also after uncommitted edits) and prints the `--vidgen-only` command.
 
 Why the flags on an L4 (22.5 GB usable): a sheet clip ran out of memory with ComfyUI's dynamic VRAM
 and with `--reserve-vram 8`; with 10 it peaked at 19.2 GB. The routing node of a
@@ -373,6 +378,9 @@ here are all L4.
 - After a session vanished, an SSH retry can create a new CPU session of the same name: check
   `colab sessions` shows the GPU before you trust the name again. The VM's disk goes with the
   session; `vidgen remote` brings each run's takes back as it finishes.
+- **A session ends about 23 hours after it was created** (the L4 of the speed and upscale tests);
+  the keepalive prevents only the idle shutdown. Note each session's creation time, let `vidgen
+  remote` bring each job's results back as it ends, and set up a replacement before the limit.
 - Run one `vidgen remote` at a time per project.
 
 ### 6.3 One model at a time
@@ -519,6 +527,15 @@ sudden step is spread over 2 frames: keep `fps: 24` for fast motion with fine de
 - A subject's `seed:` covers all its views: panels that need different seeds are separate subjects.
 - A picture of yours cannot be one panel among subjects unchanged (a view from `image:` is repainted
   by Qwen-Image-Edit); supply the whole sheet as `sheet:` + `sheet_prompt:` instead.
+- No 2x upscale (`ltx-2.3-spatial-upscaler-x2-1.1.safetensors`, ungated, 1 GB; core nodes
+  `LatentUpscaleModelLoader` + `LTXVLatentUpsampler`, no restart). Tried by hand on the L4's installed
+  setup, two shots, one seed each, from stills and numbers: peak VRAM the same (14 GB); about 130
+  GPU s more per 4 s clip in the same job, or 134-150 s to upscale a finished clip; layout and motion
+  kept. The gain is modest and uneven: cleaner edges on a wide shot but details redrawn (car lights become blur dots);
+  almost none on a soft close-up, and the face changes (expression and shading smoothed) at every
+  setting tried; frame 0 is sharper than the frames after it. Not adopted: at most an optional
+  finishing pass for wide shots without faces. Workflows: the owner's `video-projects/upscale-test/`
+  (`jobs/*.json` as sent, built by `make_twostage.py` and `make_v2v.py`; `NOTES.md`).
 - The other route, `colab exec` (`--via exec`), never restarts ComfyUI and refuses
   `--no-comfy-compiler` and `--reserve-vram`, so it cannot set up the L4 recipe.
 
@@ -533,7 +550,7 @@ sudden step is spread over 2 frames: keep `fps: 24` for fast motion with fine de
 | a second person, or a cut to another place, in one take | a bad seed | another take (section 4) |
 | the camera move is ignored | wording | start the prompt with the film term (section 3.3) |
 | `vidgen remote` refuses: the VM's vidgen differs | this checkout changed | `setup_session.py NAME --vidgen-only` |
-| a retry made a new session, or a running session is gone | `colab ssh --proxy-mode` creates a missing one; Colab ended it | `colab sessions`; keepalive; `setup_session.py ltx` makes a new one |
+| a retry made a new session, or a running session is gone | `colab ssh --proxy-mode` creates a missing one; Colab ended it (also about 23 h after creation) | `colab sessions`; keepalive; `setup_session.py ltx` makes a new one |
 | out of memory in the first sampling steps | dynamic VRAM, or another model still loaded | `--reserve-vram 10`; nothing loaded on a second ComfyUI |
 | a sheet shot is refused before sending | ComfyUI's model compiler is on | `setup_session.py NAME --no-comfy-compiler` |
 
