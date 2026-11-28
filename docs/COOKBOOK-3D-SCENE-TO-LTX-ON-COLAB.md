@@ -57,7 +57,7 @@ range reads as open sky, and any bump on a stand-in is painted as something.
 2. Write the panels as short prompts, make them with `vidgen remote ltx generate subjects`, approve the
    good ones, compose the sheet (section 6).
 3. Make the starting picture (section 7) and look at it.
-4. Make the no-guide shot with `vidgen remote ltx generate run --pay --shot ID --seed N` (section 8):
+4. Make the no-guide shot with `vidgen remote ltx generate run --pay --shot ID --seed 7 --seed 42` (section 8):
    **2 or 3 takes per shot**, each with another seed. Look at stills, pick the best (`generate pick`).
 5. For a longer shot, start the next clip from the last frame of the picked take (check it is usable:
    the subject in frame and sharp), and join the clips with `match_previous: true` (section 10).
@@ -397,8 +397,7 @@ sheet, no guide", has the YAML): `first_frame:` a picture at the clip's aspect r
 ```bash
 vidgen validate .
 vidgen generate plan . --shot walk1                         # its first frame, sheet and L4 GPU time; nothing blocked
-vidgen remote ltx generate run . --pay --shot walk1 --seed 42   # posts /free before the job; about 4-7 min
-vidgen remote ltx generate run . --pay --shot walk1 --seed 7    # a second take
+vidgen remote ltx generate run . --pay --shot walk1 --seed 7 --seed 42   # two takes, one after the other; /free once before the first
 vidgen generate takes . --shot walk1
 vidgen generate pick . --shot walk1 --take 2
 ```
@@ -433,8 +432,10 @@ Check each take: stills every 0.5 s, and
 A video model does not do equally well on every run of the same prompt. Make **2 or 3 takes of each
 shot**, each with another seed, judge them from stills, keep the best, and start the next clip of a
 chain from the picked take's last frame. One bad take says nothing against the method. Give each
-take its own seed: `vidgen remote ltx generate run . --pay --shot walk1 --seed 42`, then `--seed 7`
+take its own seed, all in one run: `vidgen remote ltx generate run . --pay --shot walk1 --seed 7 --seed 42`
 (another seed is another request, a new take in `takes/<shot>/`; the shot's `seed:` stays as it is).
+Each `generate run` unloads the models before its first job: three takes made in three runs took
+363-380 GPU s each (Step 449), so give one run all the seeds of a shot.
 
 On an L4 a take takes about 4 min after the session's first job. **Make the takes of one prompt
 back to back**: a take that follows a take with the same prompt reuses ComfyUI's cached text encoding
@@ -603,8 +604,8 @@ sheet, parts 2 and 3 of the 12 s walk opened with a match of 0.992 each and no c
 from LTX's own previous clip agrees with the guide. A repainted picture that did not agree was dropped
 (section 11.1). With no guide, LTX's own last frame held too: every take of clips 2 and 3 opened on it
 (frame 0 differs from it by 2.4-2.8 on a 0-255 scale), with no cut (section 11.4). On a no-guide shot,
-`first_frame: last_of:walk1` and `vidgen generate inputs . --shot walk2` (no `--guide`: nothing is
-rendered) cut the picked take's last frame the same way.
+`first_frame: last_of:walk1` and `vidgen remote ltx generate inputs . --shot walk2` (no `--guide`: nothing
+is rendered; on the VM, where the clip is made) cut the picked take's last frame the same way.
 
 Each later clip's frame 0 is a copy of that picture: drop it when joining (below), so 3 clips of 97
 frames cover exactly 288 frames (12.00 s).

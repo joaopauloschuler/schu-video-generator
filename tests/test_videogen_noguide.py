@@ -140,10 +140,10 @@ def test_run_seed_replaces_the_shots_seed_for_chosen_shots(make_project: Any, mo
     monkeypatch.setattr(run, "get_provider", lambda settings: object())
     monkeypatch.setattr(run, "generate_clip", fake_clip)
     project = Project.load(root)
-    run_shots(project, pay=True, shot_ids=["walk"], seed=11, catalog=Catalog((), 0.0, "cache"), out=lambda line: None)
-    assert [r.seed for r in sent] == [11]
+    run_shots(project, pay=True, shot_ids=["walk"], seeds=[11, 7, 11], catalog=Catalog((), 0.0, "cache"), out=lambda line: None)
+    assert [r.seed for r in sent] == [11, 7]   # one request per seed, a repeated one once
     with pytest.raises(VidgenError, match="--seed is for chosen shots"):
-        run_shots(project, pay=True, seed=11, catalog=Catalog((), 0.0, "cache"), out=lambda line: None)
+        run_shots(project, pay=True, seeds=[11], catalog=Catalog((), 0.0, "cache"), out=lambda line: None)
 
 
 def test_a_take_records_and_shows_its_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

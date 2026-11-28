@@ -18,9 +18,11 @@ order. Without ``pay`` it is a dry run (nothing sent, paid or written). With ``p
 - every clip returned (paid now, cached, or an earlier job downloaded) becomes a take
   (:func:`vidgen.videogen.takes.add_take`: QA and contact sheet);
 - the first failure stops the run (no automatic retry of a paid job; what was done is kept);
-- ``seed`` (``generate run --seed N``, only with chosen shots) replaces the shots' ``seed:`` in
-  this run's requests: another seed is another request, so another take beside the earlier ones
-  (``generate pick`` chooses the one shown; a ``last_of:`` shot starts from that one).
+- ``seeds`` (``generate run --seed N [--seed M ...]``, only with chosen shots) replace the shots'
+  ``seed:``: one request per seed, each another take beside the earlier ones, made one after the
+  other in this run (on comfyui one provider: the models are unloaded once, and a take after a take
+  of the same prompt reuses its text encoding); ``generate pick`` chooses the one shown, and a
+  ``last_of:`` shot starts from that one.
 
 With ``videogen.host: quick_tunnel`` a shot with audio / video inputs gets its own quick tunnel
 (one per shot, never one for the whole run: each tunnel shares only that shot's files and closes
@@ -94,7 +96,7 @@ class RunReport:
 def run_shots(
     project: Project, *, pay: bool = False, budget_usd: float | None = None, shot_ids: Sequence[str] = (),
     out: Callable[[str], None] = print, provider: OpenRouterVideoProvider | None = None, catalog: Catalog | None = None,
-    share: ShareOptions | None = None, seed: int | None = None,
+    share: ShareOptions | None = None, seeds: Sequence[int] = (),
 ) -> RunReport:
     """Generate the project's shots (see the module docstring). ``share`` replaces how audio / video
     inputs are hosted (default: ``videogen.host``). Raises :class:`VidgenError` when a paid run is
@@ -105,10 +107,11 @@ def run_shots(
 
     root = project.root
     settings = project.config.videogen
-    if seed is not None and not shot_ids:
+    if seeds and not shot_ids:
         raise VidgenError("--seed is for chosen shots: add --shot ID (one seed for every shot of the film is rarely meant)")
-    if seed is not None and seed < 0:
-        raise VidgenError(f"--seed: a whole number 0 or more, not {seed}")
+    if any(seed < 0 for seed in seeds):
+        raise VidgenError(f"--seed: whole numbers 0 or more, not {', '.join(str(n) for n in seeds if n < 0)}")
+    seeds = list(dict.fromkeys(seeds))
     catalog = catalog if catalog is not None else load_catalog()
     if share is None and settings.host == "quick_tunnel" and settings.provider != COMFYUI_PROVIDER:
         from vidgen.videogen.host import ShareOptions
@@ -133,7 +136,7 @@ def run_shots(
             text = "\n  ".join(f"{s.shot.id}: {intent_refusal(s.unresolved_intent)}" for s in unresolved if s.unresolved_intent is not None)
             raise VidgenError(f"not paying: an earlier submit has no known outcome (nothing was sent or paid in this run):\n  {text}")
         ready = [s for s in plan.shots if not s.shot.blocked]
-        due = sum(s.cost for s in ready)
+        due = sum(s.cost for s in ready) * max(1, len(seeds))
         left = plan.budget.remaining_usd
         if left is not None and due > left + 1e-9:
             raise VidgenError(f"not paying: the ready shots are estimated at {money(due)}, more than the budget has left ({plan.budget.text()}); nothing was paid")
@@ -142,9 +145,8 @@ def run_shots(
     fmt = project.config.format
     for item in plan.shots:
         shot = item.shot
-        request = item.request if seed is None or item.request is None else replace(item.request, seed=seed)
         model = shot.spec.model
-        if shot.problems or item.check.problems or request is None:
+        if shot.problems or item.check.problems or item.request is None:
             report.shots.append(ShotRun(shot.id, "problems", model, message="; ".join([*shot.problems, *item.check.problems])))
             out(f"shot {shot.id}: has problems (see `vidgen generate plan`): skipped")
             continue
@@ -159,42 +161,43 @@ def run_shots(
                 report.shots.append(ShotRun(shot.id, "blocked", model, item.cost, message=message))
                 out(f"shot {shot.id}: blocked ({message}): skipped")
                 continue
-        try:
-            result = generate_clip(
-                root, settings, request, pay=pay, provider=provider, catalog=catalog, budget_usd=budget_usd, duration=shot.priced_seconds,
-                share=share,
-            )
-        except VidgenError as exc:
-            report.shots.append(ShotRun(shot.id, "failed", model, item.cost, message=str(exc)))
-            report.stopped = shot.id
-            done = [s.to_json(root) for s in report.shots]
-            raise VidgenError(f"shot {shot.id} failed, the run stopped (not retried; what was made is kept): {exc}", details={"shots": done}) from None
-        if result.path is None:  # a dry run
-            report.shots.append(ShotRun(shot.id, "would_generate", model, item.cost))
-            out(f"shot {shot.id}: would generate ({model}, estimate {money(item.cost)})")
-            continue
-        status = "cached" if result.plan.cached else "paid" if result.job is not None and result.plan.previous_job is None else "downloaded"
-        run = ShotRun(shot.id, status, model, item.estimate.cost if item.estimate else None, result.cost)
-        if pay:
-            run.take, run.new_take = add_take(
-                root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.provider,
-                job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
-                warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
-                sheet=shot.sheet, seed=request.seed,
-            )
-            what = "new take" if run.new_take else "the same request as take"
-            cost = f", {money(result.cost)}" if result.cost is not None else ""
-            if result.job is not None and result.job.usage and result.job.usage.get("gpu_seconds") is not None:
-                cost += f", {result.job.usage['gpu_seconds']:.0f} s GPU, {result.job.usage['compute_units']:.3f} compute units"
-            out(f"shot {shot.id}: {status}{cost}: {what} {run.take.number} ({run.take.path.relative_to(root).as_posix()}, {run.take.qa.get('summary')})")
-            if not run.new_take:
-                out(f"shot {shot.id}: no new take: the request is unchanged; for another take, set or change the shot's seed:")
-            for warning in result.warnings:
-                out(f"shot {shot.id}: warning: {warning}")
-            run.message = "; ".join(result.warnings)
-        else:
-            out(f"shot {shot.id}: cached clip ({result.path.relative_to(root).as_posix()}); --pay keeps it as a take (free)")
-        report.shots.append(run)
+        for request in [replace(item.request, seed=n) for n in seeds] or [item.request]:
+            try:
+                result = generate_clip(
+                    root, settings, request, pay=pay, provider=provider, catalog=catalog, budget_usd=budget_usd, duration=shot.priced_seconds,
+                    share=share,
+                )
+            except VidgenError as exc:
+                report.shots.append(ShotRun(shot.id, "failed", model, item.cost, message=str(exc)))
+                report.stopped = shot.id
+                done = [s.to_json(root) for s in report.shots]
+                raise VidgenError(f"shot {shot.id} failed, the run stopped (not retried; what was made is kept): {exc}", details={"shots": done}) from None
+            if result.path is None:  # a dry run
+                report.shots.append(ShotRun(shot.id, "would_generate", model, item.cost))
+                out(f"shot {shot.id}: would generate ({model}, estimate {money(item.cost)})")
+                continue
+            status = "cached" if result.plan.cached else "paid" if result.job is not None and result.plan.previous_job is None else "downloaded"
+            run = ShotRun(shot.id, status, model, item.estimate.cost if item.estimate else None, result.cost)
+            if pay:
+                run.take, run.new_take = add_take(
+                    root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.provider,
+                    job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
+                    warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
+                    sheet=shot.sheet, seed=request.seed,
+                )
+                what = "new take" if run.new_take else "the same request as take"
+                cost = f", {money(result.cost)}" if result.cost is not None else ""
+                if result.job is not None and result.job.usage and result.job.usage.get("gpu_seconds") is not None:
+                    cost += f", {result.job.usage['gpu_seconds']:.0f} s GPU, {result.job.usage['compute_units']:.3f} compute units"
+                out(f"shot {shot.id}: {status}{cost}: {what} {run.take.number} ({run.take.path.relative_to(root).as_posix()}, {run.take.qa.get('summary')})")
+                if not run.new_take:
+                    out(f"shot {shot.id}: no new take: the request is unchanged; for another take, set or change the shot's seed: (or --seed N)")
+                for warning in result.warnings:
+                    out(f"shot {shot.id}: warning: {warning}")
+                run.message = "; ".join(result.warnings)
+            else:
+                out(f"shot {shot.id}: cached clip ({result.path.relative_to(root).as_posix()}); --pay keeps it as a take (free)")
+            report.shots.append(run)
     if not pay:
         due = sum(s.estimate_usd or 0.0 for s in report.shots if s.status == "would_generate")
         out(f"dry run: nothing was sent or paid; `vidgen generate run --pay` would pay about {money(due)} ({plan.budget.text()})")
