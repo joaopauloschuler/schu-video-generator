@@ -1121,7 +1121,10 @@ class ShotPlan:
                 lines.append(f"  length: follows the audio ({shot.length:.2f} s; {shot.model.id} takes no duration), priced as {shot.priced_seconds:g} s")
             else:
                 trim = shot.duration - shot.length
-                lines.append(f"  length: asks for {shot.duration} s, trimmed to {shot.length:.2f} s later" if trim > 1e-6 else f"  length: {shot.duration} s")
+                if not spec.place:
+                    lines.append(f"  length: {shot.duration} s (place: false: the take keeps its whole length)")
+                else:
+                    lines.append(f"  length: asks for {shot.duration} s, trimmed to {shot.length:.2f} s later" if trim > 1e-6 else f"  length: {shot.duration} s")
                 if (frames := _frames_line(shot)) is not None:
                     lines.append(frames)
         lines.append(f"  sound: {shot.sound} ({SOUND_WHAT[shot.sound]})")
