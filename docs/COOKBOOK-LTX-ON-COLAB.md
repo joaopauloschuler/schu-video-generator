@@ -96,11 +96,10 @@ commands in order and the seeds the measured run picked.
    ```
    At most two or three clips per chain; start the next scene from a new starting picture (section 5).
 8. **The cut.** `film.yaml`: one `video_clip` per clip, `path: takes/<shot>/<N>.mp4` with `N` the
-   picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`, `trim:`; at a 9-frame
-   join the clip before plays 89 frames (`trim: [0, 3.708333]`) and the continuing clip plays from its
-   frame 1 (`trim: [0.041667, 4.375]`, section 5); after a one-picture continuation it drops only its
-   frame 0 (`trim: [0.041667, 4.041667]`); each continuing clip has `match_previous: true`, after
-   9 frames `match_previous: {follow: true, seconds: 2}` (section 5.2); a title over
+   picked take, `region: bleed`, `fit: cover`, `fade: false`, `mute: true`; at a 9-frame join the
+   continuing clip has `continues: true` and vidgen sets both trims and `match_previous: {follow:
+   true, seconds: 2}` (section 5.1); after a one-picture continuation it drops only its frame 0
+   (`trim: [0.041667, 4.041667]`) and has `match_previous: true` (section 5.2); a title over
    the first clip (`title:` + `title_over: {start, end, fade}`), a fade in (`transition: {type:
    fade_color, color: "#000000", duration: 1.0}` on the first scene), `fade_out: N` on the last, and
    `music:`. Cut a clip short with `trim:` where it goes soft or dark. Then `vidgen render film.yaml`.
@@ -261,17 +260,18 @@ picks nothing.
 
 **The cut of a 9-frame join**: the continuing clip's frames 0-8 repeat the previous clip's last 9
 (re-encoded by the VAE). Cut at the **start** of that overlap: the previous clip plays its frames
-0-88, the continuing clip from its frame 1 (frame 0 is the copy of frame 88). In `film.yaml`:
+0-88, the continuing clip from its frame 1 (frame 0 is the copy of frame 88). In `film.yaml`,
+`continues: true` makes vidgen set both trims from the take's record (`[0, 3.708333]` and
+`[0.041667, 4.375]`) and `match_previous: {follow: true, seconds: 2}`:
 
 ```
   - {id: s7_c1, type: video_clip, duration: 3.708333,
-     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 3.708333]}}
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}
   - {id: s7_c2, type: video_clip, duration: 4.333333,
-     params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.375],
-              match_previous: {follow: true, seconds: 2}}}
+     params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}
 ```
 
-(17 frames: 3.375 s and `[0.041667, 4.708333]` for 4.666667 s.) Dropping the overlap instead (the
+(17 frames: durations 3.375 and 4.666667.) Dropping the overlap instead (the
 previous clip whole, the continuing one from frame 9) joins two drawings of one moment: 6.4-8.1 at
 the join, 1.19-1.54x over 6 frames. `match_previous` measures the previous clip's frame 88 against
 the continuing clip's frame 1 (the copy of frame 89): one ordinary frame step apart.
@@ -311,7 +311,11 @@ prompt (154 s for the first clip's).
   from a re-encoded frame), and the close-up of clip 3 of the 12 s chain had strong motion blur. The
   film started every scene from its own drawn picture, so sharpness restarts at each scene.
 - **Frame 0 of a one-picture continuation is a copy** of the previous last frame: drop it with `trim:`
-  from 0.041667 s, so 3 clips of 97 frames cover exactly 288 frames (12.00 s). A 9-frame join: 5.1.
+  from 0.041667 s, so 3 clips of 97 frames cover exactly 288 frames (12.00 s).
+- **A 9-frame join** (5.1): `continues: true` on the continuing clip; vidgen sets both trims and
+  `match_previous: {follow: true, seconds: 2}`. `vidgen validate` refuses a written `trim:` or a
+  `duration` of the scene before that disagrees with the join, and a take whose record names no
+  `continue_frames`. Films with written trims and no `continues:` play as written.
 - **`match_previous: true`** gives the clip's first frame the brightness and colour of the previous
   clip's last frame and eases the correction out over 1 s. `match_previous: {dissolve: 3}` also mixes
   the first 3 frames with the previous last frame; no join measured here needed it.

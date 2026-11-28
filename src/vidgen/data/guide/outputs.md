@@ -382,11 +382,21 @@ scenes:
 ```
 
 A 9-frame continuation is cut at the start of the overlap: the previous clip ends 8 frames early
-(89 of its 97 frames, `duration: 3.708333`, `trim: [0, 3.708333]`) and the continuing clip plays from
-its frame 1 (`duration: 4.333333`, `trim: [0.041667, 4.375]`) with `match_previous: {follow: true, seconds: 2}`:
-the continuing clip darkens by itself just after the 9 frames (about 10 % in 6 frames, then a little
-back), and `follow` turns that into one smooth 2 s change. With 17 frames: 3.375 / `[0, 3.375]` and
-4.666667 / `[0.041667, 4.708333]`.
+(89 of its 97 frames) and the continuing clip plays from its frame 1. Write `continues: true` on the
+continuing clip and no `trim:`: vidgen reads the frames from the take's record and sets both trims
+(`[0, 3.708333]` and `[0.041667, 4.375]`; 17 frames: `[0, 3.375]` and `[0.041667, 4.708333]`), and
+`match_previous: {follow: true, seconds: 2}` unless the clip has its own: the continuing clip darkens
+by itself just after the 9 frames (about 10 % in 6 frames), and `follow` turns that into one smooth
+2 s change. The scenes' `duration:` stay written (3.708333 and 4.333333 for 9 frames); `vidgen
+validate` refuses a duration of the scene before the join, or a written `trim:`, that disagrees with
+the join (a written `trim:` may cut the outer ends: the previous clip's start, the continuing clip's end).
+
+```
+  - {id: s7_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}
+  - {id: s7_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}
+```
 
 A whole film in this shape (58 s, 15 shots, the sheet drawn from text by four `subjects:`, its
 README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.

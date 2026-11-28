@@ -4,8 +4,8 @@ browser / window / phone frame, with a title and a caption), trimmed, sped up or
 looped or held on its last frame, its sound mixed under the narration, and callouts drawn on top
 step by step like the ``screenshot`` scene's. With ``match_previous`` a clip that continues the
 clip of the scene before (a generated take made from that take's last frame) starts in its
-brightness and colour and, on request, dissolves out of its last frame over a few frames
-(``vidgen.clip_join``).
+brightness and colour and, on request, dissolves out of its last frame over a few frames;
+``continues: true`` also sets the trims of such a join (``vidgen.clip_join``).
 
 The clip is a ``ClipMobject`` (``vidgen.api``): its frames are decoded as the render reaches
 them, so stills, the layout dump, ``vidgen lint`` and beat actions see it like any picture.
@@ -134,6 +134,8 @@ class VideoClip(Screenshot):
         """With fade: false: seconds over which the scene's last frames fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music fades by music: fade_out:)."""
         match_previous: StrictBool | MatchPrevious = False
         """true or {seconds, hold, dissolve, level}: this clip continues the clip of the scene before (a take generated from its last frame). Its first frame is given that frame's brightness and colour (one gain per colour channel) and the correction eases away over seconds (default 1; hold: true keeps it for the whole clip). dissolve: N (0-12, default 0: none) also blends the clip's first N frames, counted in the render being made, with that last frame held still; level: false leaves brightness and colour alone (the dissolve only). Both scenes need fade: false and region: bleed, with a cut between them. Skipped with a warning when the two frames are not a continuation."""
+        continues: StrictBool = False
+        """true: this clip is a take made with continue_frames: that continues the clip of the scene before (the take its record names). vidgen sets both trims from the record's frame count and the frame rate (the previous clip ends where the repeated frames begin, this one starts at its frame 1) and match_previous: {follow: true, seconds: 2} unless this clip has its own; a written trim: must agree at the join, and the scene before must last as long as its clip plays."""
         units: Literal["fraction", "px"] = "fraction"
         """Callout areas in fractions of the clip's picture (0-1, from its top-left corner, before any cover crop) or in its pixels."""
         picture_word: ClassVar[str] = "clip"
