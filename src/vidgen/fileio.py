@@ -19,6 +19,17 @@ from vidgen.errors import VidgenError
 RETRY_DELAYS: tuple[float, ...] = (0.1, 0.2, 0.4, 0.8)
 
 
+def _umask() -> int:
+    """The process's umask (read once, at import, when no other thread creates files yet)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+#: The mode of a file written here, as ``open()`` would create it (``mkstemp`` alone gives 0o600).
+FILE_MODE = 0o666 & ~_umask()
+
+
 def locked_message(path: Path, exc: OSError) -> str:
     """The error shown when ``path`` cannot be written because another program holds it."""
     reason = exc.strerror or str(exc)
@@ -51,6 +62,8 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+        if os.name != "nt":
+            tmp.chmod(FILE_MODE)
         replace_file(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)

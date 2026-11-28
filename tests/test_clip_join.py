@@ -109,6 +109,14 @@ def test_measure_match_skips_what_is_not_a_continuation() -> None:
     assert match is None and "too dark" in text
 
 
+def test_a_declared_continuation_is_matched_however_much_the_pictures_differ() -> None:
+    """``continues: true`` declares the join: a fast camera move makes the frames differ, the gain still applies."""
+    match, text = measure_match(picture(), picture()[::-1, ::-1], MatchPrevious(), declared=True)
+    assert match is not None and "pictures differ by" in text and "does not continue" not in text
+    match, text = measure_match(picture(), picture(0.7), MatchPrevious(), declared=True)
+    assert match is None and "outside" in text   # the gain range still limits the correction
+
+
 def test_measure_match_follows_a_held_correction_within_the_applied_range() -> None:
     decoded, opening = picture(), picture(0.92)
     match, _ = measure_match(decoded, opening, MatchPrevious(), shown_reference=apply_gains(decoded, (1.1, 1.1, 1.1)))

@@ -185,7 +185,9 @@ def add_take(
     path = takes_dir(root, shot_id) / f"{number}.mp4"
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(clip, path)
-    report = check_clip(path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
+    given = continues.get("frames") if continues else None
+    report = check_clip(path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture,
+                        given_frames=given if isinstance(given, int) else None)
     info = {
         "shot": shot_id, "take": number, "key": key, "model": model, "provider": provider, "job_id": job_id, "cost_usd": cost,
         "source": clip.relative_to(root).as_posix() if clip.is_relative_to(root) else str(clip), "length": round(length, 3),

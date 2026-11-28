@@ -89,7 +89,7 @@ from vidgen.videogen.models import (
 )
 from vidgen.videogen.sheets import STYLE, Sheet, character_sheet, plan_sheets, style_sheet
 from vidgen.videogen.subjects import PanelSources
-from vidgen.videogen.takes import Take, chosen_take, takes_of
+from vidgen.videogen.takes import Take, chosen_take, load_picks, takes_of
 
 #: Where the cut inputs of each shot are written, relative to the project (rebuilt any time).
 INPUTS_DIR = Path("build") / "videogen"
@@ -974,7 +974,24 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
                 "then plan this shot again: a run never pays for a shot and the clip it starts from in one pass"
             )
             continue
+        unpicked = _unpicked_takes(project.root, source) if shot.spec.last_of_shot is not None else 0
+        if unpicked:
+            shot.blocked.append(
+                f"first_frame: last_of:{source}: shot {source} has {unpicked} takes and none is picked, so this shot would start "
+                f"from the newest. Look at them (`vidgen generate takes --shot {source}`), pick one "
+                f"(`vidgen generate pick --shot {source} --take N`), then plan this shot again"
+            )
+            continue
         shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number, shot.spec.continue_frames)
+
+
+def _unpicked_takes(root: Path, shot_id: str) -> int:
+    """How many takes without QA errors shot ``shot_id`` has when there are several and none is
+    picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
+    if shot_id in load_picks(root):
+        return 0
+    good = sum(1 for t in takes_of(root, shot_id) if not t.qa_errors)
+    return good if good > 1 else 0
 
 
 def _fill_shot(project: Project, shot: Shot, sheets: dict[str, Sheet | None], panels: PanelSources | None) -> None:
@@ -1129,7 +1146,11 @@ class ShotPlan:
         part = f", part {shot.part} of {shot.parts}" if shot.parts > 1 else ""
         r = self.request
         what = [spec.model, r.size or r.resolution if r else None, r.aspect_ratio if r else None]
-        lines = [f"shot {shot.id} ({spec.kind}, scene {shot.scene_id}, beat {shot.beat.id}{part}, {_clock(shot.start)}-{_clock(end)}, {shot.length:.2f} s): {', '.join(w for w in what if w)}"]
+        if not spec.place and shot.duration is not None:   # the beat's own span does not time the clip
+            span = f"a clip of {shot.duration:g} s, not placed on the beat's time"
+        else:
+            span = f"{_clock(shot.start)}-{_clock(end)}, {shot.length:.2f} s"
+        lines = [f"shot {shot.id} ({spec.kind}, scene {shot.scene_id}, beat {shot.beat.id}{part}, {span}): {', '.join(w for w in what if w)}"]
         if shot.model is not None:
             if shot.duration is None:
                 lines.append(f"  length: follows the audio ({shot.length:.2f} s; {shot.model.id} takes no duration), priced as {shot.priced_seconds:g} s")

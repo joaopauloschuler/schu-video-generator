@@ -50,7 +50,8 @@ GAIN_RANGE = (0.8, 1.25)
 #: adds its own to the one before); the cut then keeps the step that is left.
 APPLIED_RANGE = (0.67, 1.5)
 #: Largest :func:`picture_difference` of the two frames (after the gain) that is still a
-#: continuation.
+#: continuation; not asked of a join declared with ``continues: true`` (a fast camera move alone
+#: makes two consecutive frames differ by more).
 MAX_DIFFERENCE = 0.04
 #: A channel whose mean is below this (of 255) in either frame is too dark to measure a gain.
 MIN_LEVEL = 4.0
@@ -272,7 +273,8 @@ class JoinTreatment:
 
 
 def measure_match(
-    reference: np.ndarray, opening: np.ndarray, settings: MatchPrevious, shown_reference: np.ndarray | None = None
+    reference: np.ndarray, opening: np.ndarray, settings: MatchPrevious, shown_reference: np.ndarray | None = None,
+    declared: bool = False,
 ) -> tuple[GainMatch | None, str]:
     """The :class:`GainMatch` that makes ``opening`` (this clip's first frame) match the previous
     clip's last frame, and a line saying what was measured. ``reference`` is that frame as
@@ -280,7 +282,8 @@ def measure_match(
     :data:`GAIN_RANGE`, pictures differing by more than :data:`MAX_DIFFERENCE` after the gain, a
     frame too dark to measure). ``shown_reference`` is that frame as the film shows it when the
     previous scene corrects its own clip there (default: as decoded); the gains applied lead to
-    it, kept within :data:`APPLIED_RANGE`."""
+    it, kept within :data:`APPLIED_RANGE`. ``declared``: the join is declared a continuation
+    (``continues: true``), so the picture difference is reported but does not refuse it."""
     gains = channel_gains(reference, opening)
     if gains is None:
         return None, "a frame at the cut is too dark to measure its colour"
@@ -290,7 +293,7 @@ def measure_match(
         return None, f"{text}: outside {low}-{high}, so this clip does not continue the one before"
     difference = picture_difference(reference, apply_gains(opening, gains))
     text += f", pictures differ by {difference:.3f}"
-    if difference > MAX_DIFFERENCE:
+    if difference > MAX_DIFFERENCE and not declared:
         return None, f"{text}: more than {MAX_DIFFERENCE}, so this clip does not continue the one before"
     if shown_reference is not None:
         gains = channel_gains(shown_reference, opening) or gains
@@ -307,12 +310,16 @@ def measure_match(
 class ClipJoin:
     """Where the clip ``current`` continues the clip ``previous`` at a cut. ``previous_treatment``
     is what the previous scene does to its own clip (``None``: nothing), so that
-    :meth:`reference` is the frame the film shows before the cut."""
+    :meth:`reference` is the frame the film shows before the cut. ``declared``: the join is
+    declared with ``continues: true`` (:func:`measure_match`)."""
 
-    def __init__(self, previous: ShownClip, current: ShownClip, previous_treatment: FrameTreatment | None = None) -> None:
+    def __init__(
+        self, previous: ShownClip, current: ShownClip, previous_treatment: FrameTreatment | None = None, declared: bool = False
+    ) -> None:
         self.previous = previous
         self.current = current
         self.previous_treatment = previous_treatment
+        self.declared = declared
 
     def reference(self, size: Size, treated: bool = True) -> np.ndarray:
         """The previous clip's last shown frame (RGBA, ``size`` pixels) as the film shows it:
@@ -330,7 +337,7 @@ class ClipJoin:
         """:func:`measure_match` of the two frames at the cut."""
         decoded = self.reference(MEASURE_PIXELS, treated=False)
         shown = self.reference(MEASURE_PIXELS) if self.previous_treatment is not None else None
-        return measure_match(decoded, self.opening(MEASURE_PIXELS), settings, shown)
+        return measure_match(decoded, self.opening(MEASURE_PIXELS), settings, shown, self.declared)
 
     def shape_problem(self) -> str | None:
         """Why the two pictures cannot be blended pixel on pixel (``None``: they can): the parts
@@ -445,7 +452,8 @@ def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: f
     The scene before is asked the same first when its own treatment still shows at its last
     frame (``hold``, or a scene shorter than the easing or the dissolve), so held corrections do
     not drift. A dissolve counts frames at ``plan.fps``."""
-    settings = _match_settings(_clip_params(project.config.scenes[index]))
+    params = _clip_params(project.config.scenes[index])
+    settings = _match_settings(params)
     if settings is None or match_previous_problem(project.config, index) is not None:
         return None, "match_previous is off or cannot apply here"
     previous = shown_clip(project, plan, index - 1, frame_aspect)
@@ -453,7 +461,8 @@ def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: f
     previous_treatment = None
     if before is not None and _shows_at(before, previous.last_played, plan.fps):
         previous_treatment, _ = opening_treatment(project, plan, index - 1, frame_aspect)
-    join = ClipJoin(previous, shown_clip(project, plan, index, frame_aspect), previous_treatment)
+    declared = bool(getattr(params, "continues", False))
+    join = ClipJoin(previous, shown_clip(project, plan, index, frame_aspect), previous_treatment, declared)
     return join.treatment(settings, plan.fps)
 
 
