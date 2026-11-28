@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 464** (the last completed step is 463). Each step raises this number in its commit.
+**Next step number: 465** (the last completed step is 464). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -309,8 +309,7 @@ Never verified (drawn or run nowhere so far):
 - [~] **Step 413 — fewer and steadier colab calls** (`vidgen remote`: one tar up, one `begin` exec, a cached VM file list, retries, a per-session lock for every `colab` call). Left: a real run (session `ltx` had ended before the step began)
 - [ ] LTX-2.3 on a Colab G4 (RTX PRO 6000, 96 GB): `setup_session.py NAME --gpu G4` with the unquantized model (`Lightricks/LTX-2.3` `ltx-2.3-22b-distilled-1.1.safetensors`, 46.15 GB, or the dev checkpoint + `ltx-2.3-22b-distilled-lora-384-1.1.safetensors` at 0.5 as the official graph), the full Gemma (`Comfy-Org/ltx-2` `gemma_3_12B_it.safetensors`, 24.38 GB), `LTXAVTextEncoderLoader` / `CheckpointLoaderSimple`, and a second stage with `ltx-2.3-spatial-upscaler-x2-1.1.safetensors`; ~75 GB of downloads (from the Step 404 HOWTO, `git show 0e81864:docs/HOWTO-restyle-with-ltx-on-colab.md`).
 - [ ] The Colab LTX VM as a service for vidgen: a small HTTP wrapper (not ComfyUI itself) behind a Cloudflare quick tunnel, `POST /jobs` returning a job id at once and `GET /jobs/<id>` for state and result URL (a quick tunnel cuts requests at ~100 s and does not carry SSE reliably), a per-session bearer token, control videos uploaded as files, the tunnel stopped with the session; retry the new address's DNS before use (from the Step 404 HOWTO, `git show 0e81864:docs/HOWTO-restyle-with-ltx-on-colab.md`).
-- [ ] `setup_image.sh` must wait for the download tool (from Step 455): on a fresh session it calls `hf download` before `setup.sh`'s `pip install huggingface_hub[hf_xet]` has put `hf` there, so every image download ends at once with rc=127 and the script fails its `vm_state.py image` check after about 55 s.
-- [ ] A failed download should not stop the setup (from Step 455): `dl()` in `setup.sh` and `setup_image.sh` tries each file once, so one rc=1 fails the script's `vm_state.py` check; retry it a few times. And `setup_session.py`'s `wait_for_parts` raises as soon as one script stops, so the other script's progress is no longer reported; report both before failing.
+- [~] A failed download should not stop the setup (from Step 455): `dl()` now retries and `wait_for_parts` names the failed downloads. Left: `setup_session.py`'s `wait_for_parts` raises as soon as one script stops, so the other script's progress is no longer reported; report both before failing.
 - [ ] An `upscale` option for LTX shots (not planned): the 2x spatial upscaler (`ltx-2.3-spatial-upscaler-x2-1.1.safetensors`, 1 GB; core nodes `LatentUpscaleModelLoader` + `LTXVLatentUpsampler`) as a stage 2 or a pass on a picked take. About 130 GPU s more per 4 s clip on an L4, same peak VRAM; it redraws small details and changes faces, so offer it only as an optional finishing pass for wide shots without faces.
 - [ ] QA: catch a short cut-away that returns to the same view (a few frames far from both neighbours; `abrupt change` sees only single steps over the clip's median).
 - [ ] Per-shot seeds in one run (`generate run --seed s8_c1=11`): today every `--seed` applies to every `--shot`.

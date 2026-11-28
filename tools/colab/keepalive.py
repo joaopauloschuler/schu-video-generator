@@ -1,14 +1,15 @@
-"""For testing only: does Colab end an idle session? Sends one tiny ``colab exec`` per round.
+"""Keeps a Colab session from being ended while idle: one tiny ``colab exec`` per idle round.
 
     python tools/colab/keepalive.py SESSION [--every 7m] [--hours 8] [--log PATH]
 
 Started only by hand (nothing in vidgen starts it). Each round (every ``--every``) it skips when
-the session's lock is held (tried, never waited for) or when any call to the session happened
-within the last ``--every`` (vidgen's "last call" stamp, or the colab CLI's history file, which
-also sees direct ``colab`` calls); otherwise it holds the lock and runs one ``colab exec`` that
-sends a random ``a`` and checks the VM's ``b`` and ``a+b``. One line per round goes to stdout and
-the log. It stops after ``--hours``, when ``colab sessions`` no longer lists the session (``gone``)
-or on Ctrl-C. It never creates or stops a session. See README.md here.
+the session's lock is held (tried, never waited for) or when a call reached the session's kernel
+within the last ``--every`` (vidgen's "last call" stamp, which only colab CLI calls touch, or the
+colab CLI's history file, which also sees direct ``colab`` calls); calls over SSH never reach the
+kernel and do not count. Otherwise it holds the lock and runs one ``colab exec`` that sends a
+random ``a`` and checks the VM's ``b`` and ``a+b``. One line per round goes to stdout and the log.
+It stops after ``--hours``, when ``colab sessions`` no longer lists the session (``gone``) or on
+Ctrl-C. It never creates or stops a session. See README.md here.
 """
 from __future__ import annotations
 
@@ -70,7 +71,7 @@ class Keepalive:
             handle.write(line + "\n")
 
     def last_call(self) -> float | None:
-        """The newest call to the session by someone else (stamp or CLI history), as a wall time."""
+        """The newest kernel call to the session by someone else (stamp or CLI history), as a wall time."""
         times = [t for t in (mtime(self.colab.stamp_path), mtime(self.history_dir / f"{self.colab.session}.jsonl"))
                  if t is not None and t > self.own_until]
         return max(times, default=None)
@@ -131,7 +132,7 @@ class Keepalive:
 
 
 def main(argv: list[str] | None = None, colab: Colab | None = None) -> int:
-    parser = argparse.ArgumentParser(description="For testing only: one tiny colab exec per idle round.")
+    parser = argparse.ArgumentParser(description="One tiny colab exec per idle round, so Colab does not end the session.")
     parser.add_argument("session")
     parser.add_argument("--every", type=parse_duration, default=7 * 60.0, help="round length (default 7m)")
     parser.add_argument("--hours", type=float, default=8.0, help="stop after this many hours (default 8)")

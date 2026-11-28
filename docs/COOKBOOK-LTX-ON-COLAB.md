@@ -363,8 +363,9 @@ before sending it. A G4 (`--gpu G4`, about 11.2 units an hour: set `units_per_ho
   restarts a running ComfyUI, and its job is lost. Never create, stop or restart a session the user
   did not ask for.
 - **Keep the L4 alive** between experiments: Colab can end an L4 session that is used only over SSH.
-  `python tools/colab/keepalive.py ltx --hours 8` (one tiny call every 7 min, skipped when another
-  call was recent; never creates or stops a session; stops by itself when the session is gone).
+  `python tools/colab/keepalive.py ltx --hours 8` (one tiny `colab exec` every 7 min, skipped when
+  another `colab` call was recent; SSH calls, such as a `vidgen remote` run, do not count; never
+  creates or stops a session; stops by itself when the session is gone).
 - After a session vanished, an SSH retry can create a new CPU session of the same name: check
   `colab sessions` shows the GPU before you trust the name again. The VM's disk goes with the
   session; `vidgen remote` brings each run's takes back as it finishes.

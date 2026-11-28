@@ -8,12 +8,9 @@ set -x
 cd /content
 T0=$(date +%s)
 stamp() { echo "### $(date -u +%H:%M:%S) +$(( $(date +%s) - T0 ))s $*"; }
+source "$(dirname "${BASH_SOURCE[0]}")/hf_download.sh"   # ensure_hf, dl
+ensure_hf
 export HF_XET_HIGH_PERFORMANCE=1
-dl() {
-  local s=$(date +%s) rc
-  hf download "$1" "$2" --local-dir "/content/hf/$1" >/dev/null 2>&1; rc=$?
-  stamp "DL done $1/$2 in $(( $(date +%s) - s ))s rc=$rc"
-}
 # Qwen-Image-Edit-2511 (Q4_K_M GGUF) + 4-step Lightning LoRA + its text encoder and VAE
 dl unsloth/Qwen-Image-Edit-2511-GGUF qwen-image-edit-2511-Q4_K_M.gguf
 dl lightx2v/Qwen-Image-Edit-2511-Lightning Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors
