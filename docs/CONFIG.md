@@ -2825,7 +2825,7 @@ videogen:
   records `usage: {gpu_seconds, compute_units, units_per_hour, server}` (ComfyUI's execution time x
   `units_per_hour` / 3600). Same request, same cached clip, as with OpenRouter. The recommended shot
   for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (section 8).
-  `vidgen generate run --pay --shot ID --seed N` makes a take with seed `N` instead of the shot's `seed:` (another seed is another take; `generate takes` shows each take's seed).
+  `vidgen generate run --pay --shot ID --seed 7 --seed 42` makes one take per seed instead of the shot's `seed:`, one after the other in one run (the models are unloaded once); `generate takes` shows each take's seed.
 - **The key**: `OPENROUTER_API_KEY` in the environment, read only when a paid request is made,
   never stored, logged or shown. Or `key_via_proxy: true` (or `VIDGEN_OPENROUTER_KEY_VIA_PROXY=1`)
   when the network's proxy adds `Authorization: Bearer ...` for openrouter.ai itself.

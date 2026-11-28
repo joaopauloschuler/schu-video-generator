@@ -331,9 +331,9 @@ scenes:
 A shot with no guide but no `first_frame:` or no sheet is a `vidgen validate` error naming what is
 missing. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
 4 s clip; about 390 s for a session's first job). Takes: `vidgen remote ltx generate run --pay --shot
-walk1 --seed 7`, again with `--seed 42` (each seed is a new take; the shot's `seed:` stays as it is),
-`generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `generate inputs --shot walk2`
-cuts the picked take's last frame and `generate run --pay --shot walk2` makes the next clip. Join the
+walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; the shot's `seed:` stays as it is),
+`generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `vidgen remote ltx generate inputs --shot walk2`
+cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip. Join the
 picked takes in a film of `video_clip` scenes with `fade: false`, `region: bleed`, `trim:` dropping
 frame 0 of each continuing clip and `match_previous: true` (above).
 
