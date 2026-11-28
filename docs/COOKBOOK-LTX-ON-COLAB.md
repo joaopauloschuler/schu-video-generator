@@ -293,6 +293,14 @@ two frames over the 2 s after it):
 The one-picture joins darken too, at once (s7: 88 -> 82 in 3 frames). Nobody has watched the
 `follow` joins yet.
 
+**Made with vidgen** (s7 again, `continue_frames: 9`, the film's prompts, 2 seeds per shot, picked by
+the speed numbers): the continuing take's first second against the first take's last second 0.98x
+(diff) and 0.87x (camera); in the joined film 0.93x and 0.85x over 6 frames, 5.1 at the join against
+3.2-3.4 next to it, the pop 5.4 at the first new frame, no repeated frame. Level after the cut with
+`match_previous: true` 87.9 -> 78.5 (largest step 2.16), with `{follow: true, seconds: 2}` a smooth
+87.9 -> 82.8 (largest step 0.55). GPU time 164 s for the continuing take after one with the same
+prompt (154 s for the first clip's).
+
 ### 5.2 The join
 
 - **At most two or three clips per chain.** Sharpness drops a little from clip to clip (each starts
