@@ -2810,8 +2810,10 @@ videogen:
 - **ComfyUI** (`provider: comfyui`): shots use workflows kept with vidgen as their
   `model:`, listed by `vidgen generate models`. `ltx-2.3-union-control` (LTX-2.3 distilled-1.1 GGUF
   Q5_K_M + IC-LoRA union control ref0.5, 8 steps, cfg 1, seed 42 or the shot's `seed:`) takes the shot's
-  `guide: canny`, `guide: final` or `guide: depth` as its control video (required), its `first_frame:` (optional, strength 1.0) and the
-  prompt; no references (they are left out, with a note) and no last frame. Its shape rules: 512p,
+  `guide: canny`, `guide: final` or `guide: depth` as its control video, its `first_frame:` (optional, strength 1.0) and the
+  prompt. With no `guide:` it needs a `first_frame:` (a picture file, `last_of:<shot>` or any other starting picture) and a
+  sheet (`sheet:` or `subjects:`): the graph then has no control video and loads the Ingredients IC-LoRA alone, and
+  `vidgen generate inputs` renders nothing for the shot (a shot missing either is a `vidgen validate` error); no references (they are left out, with a note) and no last frame. Its shape rules: 512p,
   the long side rounded up to a multiple of 64 (16:9: 960x512), 1-5 s (longer beats are split into
   parts), 8k+1 frames at 24 fps. vidgen scales the guide and the first frame to cover that size
   (centre crop) and cuts or holds frames to the length; placing trims the clip to the shot. With
@@ -2822,7 +2824,8 @@ videogen:
   $0: `--pay` runs it without a budget, its own ledger is `videogen-ledger.comfyui.jsonl`, and the take
   records `usage: {gpu_seconds, compute_units, units_per_hour, server}` (ComfyUI's execution time x
   `units_per_hour` / 3600). Same request, same cached clip, as with OpenRouter. The recommended shot
-  is `guide: canny` (with its glint mask) and `first_frame: restyled` (for a guided shot; the LTX cookbook, [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md), recommends first frame + sheet with no guide, built by hand, section 8).
+  for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (section 8).
+  `vidgen generate run --pay --shot ID --seed N` makes a take with seed `N` instead of the shot's `seed:` (another seed is another take; `generate takes` shows each take's seed).
 - **The key**: `OPENROUTER_API_KEY` in the environment, read only when a paid request is made,
   never stored, logged or shown. Or `key_via_proxy: true` (or `VIDGEN_OPENROUTER_KEY_VIA_PROXY=1`)
   when the network's proxy adds `Authorization: Bearer ...` for openrouter.ai itself.
@@ -3124,8 +3127,8 @@ scenes:
   top right, the same glider, <text>; ...`, then the shot's own prompt. `subjects:` and `sheet:` (or
   `sheet_prompt:`) on one shot is a config error, so is an unknown subject or a sheet of more than 4 panels.
 - **LTX on Colab, the cookbook**: [COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md](COOKBOOK-3D-SCENE-TO-LTX-ON-COLAB.md)
-  (the session setup with `tools/colab/`, stylesheets from text, a first frame + sheet clip with no guide
-  built by hand with `tools/colab/build_noguide_workflow.py`, blockout + depth guide shots, chained clips
+  (the session setup with `tools/colab/`, stylesheets from text, first frame + sheet shots with no guide,
+  blockout + depth guide shots, chained clips
   and their join, costs, errors and what was measured).
 - **Inputs after an edit**: `inputs.json` in `build/videogen/<shot>/` records what each file was
   cut from. A shot whose inputs no longer match (scene, beat text or timing, narration MP3, draft

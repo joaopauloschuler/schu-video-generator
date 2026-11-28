@@ -19,6 +19,13 @@ routes each to its own LTXAddVideoICLoRAGuide: first the sheet repeated to the c
 (RepeatImageBatch; strength 1, frame 0), then the control video. ComfyUI must run with
 ``--disable-comfy-compiler`` (with the compiler on, the routing node's first step never ends).
 
+With no control video (``control_file=None``; a first frame and a sheet are then required) the
+graph is the sheet graph without its control branch, as in the city-walk test A (2026-11-28):
+LoadVideo (10), GetVideoComponents (11) and the control's LTXAddVideoICLoRAGuide (14) are left
+out and what read node 14 (16, 20, 23) reads the sheet's guide (42); node 2 is
+LTXICLoRALoaderModelOnly with the Ingredients IC-LoRA alone (strength 1; its output 1, the latent
+downscale factor, goes to node 42). The first frame (9 -> 13) and the sheet (40 -> 41 -> 42) stay.
+
 With ``out_fps`` above ``fps`` (a clip generated at 12 fps, stored at 24) the decoded frames go
 through ComfyUI's core FrameInterpolationModelLoader + FrameInterpolate (RIFE 4.26, multiplier
 ``out_fps / fps``: ``n`` frames become ``2n - 1``) before VHS_VideoCombine, which then writes at
@@ -43,7 +50,7 @@ INGREDIENTS_LORA = "ltx-2.3-22b-ic-lora-ingredients-0.9.safetensors"
 RIFE_MODEL = "rife_v4.26.safetensors"
 
 
-def graph(control_file: str, prefix: str, use_first_frame: bool,
+def graph(control_file: str | None, prefix: str, use_first_frame: bool,
           guide_strength: float = 1.0, lora_strength: float = 1.0,
           second_control_file: str | None = None, first_frame_strength: float = 1.0,
           prompt: str = PROMPT, negative: str = NEGATIVE, width: int = W, height: int = H,
@@ -58,6 +65,7 @@ def graph(control_file: str, prefix: str, use_first_frame: bool,
     with_audio false: the model's own sound is not decoded and the clip is silent.
     sheet_file: a stylesheet picture at width x height, given with the control video (see the
     module docstring); not with second_control_file.
+    control_file None: no control video; needs sheet_file and use_first_frame (see the module docstring).
     text_encoder: "cpu" runs the text encoder (node 3) on the CPU and in RAM, so it takes no VRAM;
     "gpu" leaves it on ComfyUI's default device.
     out_fps: the frame rate written (default fps); above fps, a whole multiple of it, the clip is
@@ -71,6 +79,8 @@ def graph(control_file: str, prefix: str, use_first_frame: bool,
         raise ValueError(f"text_encoder must be cpu or gpu, not {text_encoder!r}")
     if sheet_file and second_control_file:
         raise ValueError("a sheet goes with one control video, not two")
+    if control_file is None and (not sheet_file or not use_first_frame or second_control_file):
+        raise ValueError("a graph with no control video needs a first frame and a sheet (and no second control video)")
     out_fps = out_fps or fps
     if out_fps < fps or out_fps % fps:
         raise ValueError(f"out_fps must be fps times a whole number, not {out_fps} for {fps} fps")
@@ -165,6 +175,15 @@ def graph(control_file: str, prefix: str, use_first_frame: bool,
                               "latent_downscale_factor": ["2", 1]}}
         g["14"]["inputs"].update(positive=["42", 0], negative=["42", 1], latent=["42", 2],
                                  latent_downscale_factor=["2", 2])
+    if control_file is None:
+        for nid in ("10", "11", "14"):
+            del g[nid]
+        g["2"] = {"class_type": "LTXICLoRALoaderModelOnly",
+                  "inputs": {"model": ["1", 0], "lora_name": INGREDIENTS_LORA, "strength_model": 1.0}}
+        g["42"]["inputs"]["latent_downscale_factor"] = ["2", 1]
+        g["16"]["inputs"]["video_latent"] = ["42", 2]
+        for nid in ("20", "23"):
+            g[nid]["inputs"].update(positive=["42", 0], negative=["42", 1])
     if out_fps != fps:
         g["50"] = {"class_type": "FrameInterpolationModelLoader", "inputs": {"model_name": RIFE_MODEL}}
         g["51"] = {"class_type": "FrameInterpolate",

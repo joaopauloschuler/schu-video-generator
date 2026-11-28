@@ -403,7 +403,7 @@ def estimate(request: VideoRequest, model: VideoModel, *, duration: float | None
     if model.provider == "comfyui":
         from vidgen.videogen.comfyui import workflow_estimate
 
-        return workflow_estimate()
+        return workflow_estimate(request)
     seconds = float(duration if duration is not None else request.duration or 0) or (max(model.durations) if model.durations else 0.0)
     if not model.pricing:
         return Estimate(None, f"price unknown: {model.id} lists no prices")

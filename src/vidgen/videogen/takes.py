@@ -60,11 +60,12 @@ class Take:
         return str(self.info.get("model") or "?")
 
     def line(self, root: Path, picked: bool = False) -> str:
-        """``take 2: takes/x/2.mp4 (model, $0.12, QA ok) [picked]``."""
+        """``take 2: takes/x/2.mp4 (model, provider, $0.12[, seed 7], QA ok) [shown]``."""
         cost = self.info.get("cost_usd")
         money = f"${cost:.3f}" if isinstance(cost, (int, float)) else "cost not reported"
         mark = " [shown]" if picked else ""
-        return f"take {self.number}: {self.path.relative_to(root).as_posix()} ({self.model}, {self.info.get('provider', '?')}, {money}, {self.qa.get('summary', 'not checked')}){mark}"
+        seed = f", seed {self.info['seed']}" if isinstance(self.info.get("seed"), int) else ""
+        return f"take {self.number}: {self.path.relative_to(root).as_posix()} ({self.model}, {self.info.get('provider', '?')}, {money}{seed}, {self.qa.get('summary', 'not checked')}){mark}"
 
 
 def takes_dir(root: Path, shot_id: str) -> Path:
@@ -146,14 +147,14 @@ def pick_take(root: Path, shot_id: str, take: str, known: list[str]) -> Take | N
 def add_take(
     root: Path, shot_id: str, clip: Path, *, key: str, model: str, provider: str, job_id: str | None, cost: float | None,
     length: float, width: int, height: int, sound: str = "mix", warnings: Sequence[str] = (), opening_picture: Path | None = None,
-    usage: Mapping[str, Any] | None = None, sheet: Path | None = None,
+    usage: Mapping[str, Any] | None = None, sheet: Path | None = None, seed: int | None = None,
 ) -> tuple[Take, bool]:
     """Keep ``clip`` (the cached clip of request ``key``) as the shot's next take, with its QA
     report (for a ``length`` s shot in a ``width`` x ``height`` video, ``sound`` its setting),
     the job's ``warnings`` (kept in its record) and contact sheet; ``opening_picture`` is the shot's
     starting picture, for the opening-frame score; ``usage`` what a free job used (comfyui: GPU
     seconds, compute units), kept in its record, and ``sheet`` the stylesheet picture it was made
-    with (``sheet:``, named in its record). The take that already holds ``key`` when there is
+    with (``sheet:``, named in its record), ``seed`` the request's seed (``None``: the model's own). The take that already holds ``key`` when there is
     one. Returns it and whether it is new."""
     from vidgen.videogen.qa import check_clip, contact_sheet
 
@@ -175,6 +176,8 @@ def add_take(
         info["warnings"] = list(warnings)
     if usage:
         info["usage"] = dict(usage)
+    if seed is not None:
+        info["seed"] = seed
     if sheet is not None:
         info["sheet"] = sheet.relative_to(root).as_posix() if sheet.is_relative_to(root) else str(sheet)
     if opening_picture is not None:

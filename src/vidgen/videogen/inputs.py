@@ -38,6 +38,9 @@
 - ``overlay.last.png``: the same picture over the plain guide's last frame: an object that appears
   only later in the shot is where the guide puts it, and everything that moved or appeared between
   the guide's first and last frames is drawn at full strength with a magenta outline. Never sent;
+- no render for a ComfyUI workflow shot with no guide (a first frame and a sheet): a picture file
+  and a ``sheet:`` of yours are fitted to the clip's size when the job is sent; its ``last_of:``
+  picture and ``subjects:`` sheet are made as for any shot;
 - ``layout.png`` (``vidgen generate frames``, not this module's run): the first frame of the beat's
   draft render, the picture a painted starting picture keeps the composition of (:func:`layout_picture`).
 
@@ -552,6 +555,16 @@ def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path],
     out(f"{shot.id}: voice {dest.relative_to(project.root).as_posix()} ({shot.length:.2f} s)")
 
 
+def _say_no_guide(shot: Shot, out: Callable[[str], None]) -> None:
+    """Say that a ComfyUI workflow shot with no guide needs no render (nothing for other shots)."""
+    from vidgen.videogen.comfyui import find_workflow
+
+    if find_workflow(shot.spec.model) is None:
+        return
+    width, height = guide_size(shot)
+    out(f"{shot.id}: no guide: nothing to render; its first frame and sheet are fitted to {width}x{height} when the job is sent")
+
+
 def make_inputs(
     project: Project, shots: Sequence[Shot], *, guide: bool = False, out: Callable[[str], None] = print,
     render: Callable[..., SceneRender] | None = None,
@@ -586,6 +599,7 @@ def make_inputs(
         restyled = shot.spec.first_frame_source == RESTYLED_FIRST_FRAME and not chained
         wants_frame = shot.spec.first_frame_source in ("render", RESTYLED_FIRST_FRAME) and not chained
         if kind is None and not wants_frame:
+            _say_no_guide(shot, out)
             continue
         if not guide:
             finished = "in its finished form" if kind == "final" else "as a draft"

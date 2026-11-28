@@ -181,7 +181,7 @@ scenes:
   (a Colab session set up with `tools/colab/setup_session.py <session>`; always name it) or
   `{url: http://host:8188}` (any ComfyUI server), and `generated_shot.model: ltx-2.3-union-control`
   (LTX-2.3 + IC-LoRA union control: restyles the shot's `guide: canny`, `final` or `depth` video, optionally
-  from its `first_frame:`; no references, 512p, 1-5 s parts, seed 42 unless `seed:`). vidgen fits the inputs (960x512 for
+  from its `first_frame:`, or with no guide makes the clip from its `first_frame:` and a sheet (below); no references, 512p, 1-5 s parts, seed 42 unless `seed:`). vidgen fits the inputs (960x512 for
   16:9, 8k+1 frames at 24 fps), runs the job and keeps the clip as a normal take, with its GPU seconds and
   compute units (`videogen.comfyui.units_per_hour`, 1.94 for an L4, 11.2 for a G4) in the take's record. `generate run --pay` runs it
   ($0: no budget needed); an L4 job takes about 2-4 minutes of GPU. With `colab:` the job runs on that VM from this computer;
@@ -254,9 +254,8 @@ scenes:
   `python tools/colab/setup_session.py <name>` creates or reuses the session and sets it up). Its rule,
   measured on one scene (a 4 s comparison and a 12 s chain of three no-guide clips, each started from
   the last frame of the one before; stills only): give LTX a starting picture and a stylesheet and **no
-  guide**; a depth guide sets the place and overrides both (the picture is dropped after frame 0). That
-  job is built by hand with `tools/colab/build_noguide_workflow.py` (vidgen's `ltx-2.3-union-control`
-  requires a guide); make 2-3 takes with different seeds and pick from stills. A blockout `type: 3d`
+  guide**; a depth guide sets the place and overrides both (the picture is dropped after frame 0).
+  Such a shot is "First frame + sheet, no guide" below; make 2-3 takes with different seeds and pick from stills. A blockout `type: 3d`
   scene as `guide: depth` stays the way to fix the layout and camera exactly. Ask the user before
   starting a Colab GPU; reuse a running session between experiments; stop it when the user says so.
 
@@ -297,6 +296,46 @@ vidgen remote ltx render                                      # the film with th
 A beat longer than 5 s is split into parts (`<beat>_p1`, `_p2`...): part 1 starts from
 `first_frame:`, every later part from the last frame of the part before it, so make them in order.
 At the cut between two placed parts the later one is colour-matched to the earlier one's last frame.
+
+### First frame + sheet, no guide
+
+The way LTX holds a place and a person (the cookbook's rule): a `generated_shot` on
+`ltx-2.3-union-control` with no `guide:`, a starting picture and a sheet. It needs no 3D scene: any
+scene can host the beat, and a `text_card` is the simplest (nothing is rendered for the shot; the
+beat only gives its length). Silent beats: one word and `pause:` (`text: "Walk."`, `pause: 3.6` = 4.00 s).
+
+```
+videogen: {provider: comfyui, comfyui: {colab: ltx, units_per_hour: 2.33}}
+scenes:
+  - id: walk
+    type: text_card
+    params: {text: "Walk"}
+    beats:
+      - id: walk1
+        text: "Walk."
+        pause: 3.6
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: starts/s1.png     # the clip's frame 0; or last_of:<shot>
+          sheet: sheet/sheet.png         # or subjects: [...]; the clip's aspect ratio
+          sheet_prompt: "top left, the woman ...; bottom right, the street"
+          prompt: "Tracking shot from behind, full body: ... The camera follows behind her at her pace."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false                   # the takes are cut together in a video_clip film
+      # beat walk2: the same keys with first_frame: "last_of:walk1" and its own prompt
+```
+
+A shot with no guide but no `first_frame:` or no sheet is a `vidgen validate` error naming what is
+missing. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
+4 s clip; about 390 s for a session's first job). Takes: `vidgen remote ltx generate run --pay --shot
+walk1 --seed 7`, again with `--seed 42` (each seed is a new take; the shot's `seed:` stays as it is),
+`generate takes --shot walk1`, `generate pick --shot walk1 --take N`, then `generate inputs --shot walk2`
+cuts the picked take's last frame and `generate run --pay --shot walk2` makes the next clip. Join the
+picked takes in a film of `video_clip` scenes with `fade: false`, `region: bleed`, `trim:` dropping
+frame 0 of each continuing clip and `match_previous: true` (above).
 
 ### Use a Colab session: render on a GPU VM
 

@@ -2444,7 +2444,7 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
     if args.pay and args.action != "run":
         raise VidgenError(f"--pay is for `vidgen generate run` and `generate sheets`; `generate {args.action}` never pays")
     if args.action == "run":
-        report = run_shots(project, pay=args.pay, budget_usd=args.budget, shot_ids=args.shot or (), out=print)
+        report = run_shots(project, pay=args.pay, budget_usd=args.budget, shot_ids=args.shot or (), out=print, seed=args.seed)
         if args.json:
             return jsonout.envelope("generate", True, action="run", paid=args.pay, cost_usd=report.cost_usd, shots=[s.to_json(root) for s in report.shots])
         made = [s.shot for s in report.shots if s.take is not None]
@@ -2906,6 +2906,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--view", metavar="VIEW", help="subjects --approve NAME / --reject NAME: only this view of the subject")
     p.add_argument("--pay", action="store_true", help="run, sheets, frames: pay for the clips / pictures (needs a budget); without it a dry run")
     p.add_argument("--budget", type=float, metavar="USD", help="plan, run: a lower cap than videogen.budget_usd for this run")
+    p.add_argument("--seed", type=int, metavar="N", help="run (with --shot): this seed instead of the shots' seed: for this run; another seed is another take")
     p.add_argument("--take", metavar="N", help="pick: the take number to show, none (vidgen's own picture) or auto (the newest take without QA errors)")
     p.add_argument("--intent", metavar="ID", help="resolve: the unresolved submit (`vidgen generate ledger` lists them)")
     p.add_argument("--not-charged", action="store_true", help="resolve: the provider did not charge it; the next run may pay for the request")
