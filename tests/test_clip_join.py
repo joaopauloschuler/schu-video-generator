@@ -109,6 +109,14 @@ def test_measure_match_skips_what_is_not_a_continuation() -> None:
     assert match is None and "too dark" in text
 
 
+def test_a_declared_continuation_is_matched_however_much_the_pictures_differ() -> None:
+    """``continues: true`` declares the join: a fast camera move makes the frames differ, the gain still applies."""
+    match, text = measure_match(picture(), picture()[::-1, ::-1], MatchPrevious(), declared=True)
+    assert match is not None and "pictures differ by" in text and "does not continue" not in text
+    match, text = measure_match(picture(), picture(0.7), MatchPrevious(), declared=True)
+    assert match is None and "outside" in text   # the gain range still limits the correction
+
+
 def test_measure_match_follows_a_held_correction_within_the_applied_range() -> None:
     decoded, opening = picture(), picture(0.92)
     match, _ = measure_match(decoded, opening, MatchPrevious(), shown_reference=apply_gains(decoded, (1.1, 1.1, 1.1)))
@@ -335,3 +343,30 @@ def test_fingerprint_follows_the_scene_before(make_project, clip: Path) -> None:
     dissolving = prints([take("a"), take("b", match_previous={"dissolve": 3}), take("c")])
     longer = prints([take("a"), take("b", match_previous={"dissolve": 4}), take("c")])
     assert len({matched[1], dissolving[1], longer[1]}) == 3 and dissolving[0] == matched[0]
+
+
+# ----- follow: the clip's own colour reached gradually (Step 454) -----------------------------------
+
+
+def test_follow_gains_ease_from_the_reference_to_the_clips_own_colour() -> None:
+    from vidgen.clip_join import follow_gains
+
+    reference = np.full((4, 4, 3), 100, dtype=np.uint8)
+    own = [np.full((4, 4, 3), level, dtype=np.uint8) for level in (100, 80, 80, 90)]   # darkens at once, then settles at 90
+    gains = follow_gains(reference, own)
+    wanted = [level * gain[0] for level, gain in zip((100, 80, 80, 90), gains)]
+    assert wanted[0] == pytest.approx(100) and wanted[-1] == pytest.approx(90) and gains[-1] == pytest.approx((1.0,) * 3)
+    assert wanted == sorted(wanted, reverse=True)   # one way down, no dip
+    clamped = follow_gains(reference, [np.full((4, 4, 3), 20, dtype=np.uint8)] * 2)
+    assert clamped[0][0] == APPLIED_RANGE[1]
+
+
+def test_opening_treatment_follows_the_clip(make_project, clip: Path) -> None:
+    from vidgen.clip_join import FollowMatch
+
+    treatment, text = dissolved(make_project, clip, {"follow": True, "seconds": 0.6})
+    assert isinstance(treatment, FollowMatch) and len(treatment.gains) == 4 and "following the clip's own colour over 0.6 s" in text
+    assert treatment.state(0.0) == pytest.approx((186 / 175,) * 3, abs=0.02) and treatment.state(0.8) is None
+    for bad in ({"follow": True, "hold": True}, {"follow": True, "level": False, "dissolve": 2}):
+        with pytest.raises(ValidationError, match="follow"):
+            MatchPrevious.model_validate(bad)

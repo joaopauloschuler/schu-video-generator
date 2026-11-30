@@ -459,3 +459,39 @@ def test_a_hard_cut_shows_the_clip_from_the_first_frame_and_adds_nothing(make_pr
     assert grey(movie[0]) == 0 and abs(float(first.mean()) - 11.64) <= 2.5 and float(first.max() - first.min()) <= 2
     assert grey(movie[1]) == 1   # and the clip is playing
     assert movie[-1].mean() > 15   # no fade to black at the end
+
+
+# ----- the end of a film (fade_out) and a title over the footage (title_over) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"fade_out": 1.0}, "fade: false"),
+        ({"title_over": {"end": 3}}, "needs title: and region: bleed"),
+        ({"title": "T", "title_over": {"end": 3}}, "needs title: and region: bleed"),
+        ({"title": "T", "region": "bleed", "title_over": {"start": 1, "end": 2, "fade": 0.7}}, "no room"),
+    ],
+)
+def test_fade_out_and_title_over_params_errors(changes: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        params(**changes)
+
+
+def test_title_over_fades_in_and_out_at_its_times() -> None:
+    when = params(title="T", region="bleed", title_over={"start": 0.6, "end": 3.4}).title_over
+    assert [round(when.opacity(t), 3) for t in (0.0, 0.6, 0.95, 1.3, 2.0, 3.05, 3.4, 4.0)] == [0.0, 0.0, 0.5, 1.0, 1.0, 0.5, 0.0, 0.0]
+
+
+@pytest.mark.render
+def test_fade_out_ends_on_black_and_title_over_shows_between_its_times(make_project, clip: Path, media: Path) -> None:
+    scene = {"id": "v", "type": "video_clip", "duration": 3.0,
+             "params": {"path": "assets/clip.mp4", "region": "bleed", "fit": "cover", "mute": True, "fade": False, "fade_out": 1.0,
+                        "title": "Blue Hour", "title_over": {"start": 0.4, "end": 1.6, "fade": 0.2}}}
+    project = load(make_project, clip, [scene])
+    movie = movie_frames(render(project, "v", media))
+    assert len(movie) == 15   # 3 s at 5 fps: the fade is inside the scene's length
+    assert movie[0].max() < 60 and movie[5].max() > 200   # no title at 0 s; white letters at 1 s
+    assert movie[9].max() < 1.6 * float(movie[9].mean()) + 10   # gone by 1.8 s: only the clip's grey
+    levels = [float(f.mean()) for f in movie]
+    assert levels[-1] < 1.0 and levels[9] > levels[11] > levels[13] > levels[-1]   # the last 5 frames fade to black

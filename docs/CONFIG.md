@@ -2810,8 +2810,13 @@ videogen:
 - **ComfyUI** (`provider: comfyui`): shots use workflows kept with vidgen as their
   `model:`, listed by `vidgen generate models`. `ltx-2.3-union-control` (LTX-2.3 distilled-1.1 GGUF
   Q5_K_M + IC-LoRA union control ref0.5, 8 steps, cfg 1, seed 42 or the shot's `seed:`) takes the shot's
-  `guide: canny`, `guide: final` or `guide: depth` as its control video (required), its `first_frame:` (optional, strength 1.0) and the
-  prompt; no references (they are left out, with a note) and no last frame. Its shape rules: 512p,
+  `guide: canny`, `guide: final` or `guide: depth` as its control video, its `first_frame:` (optional, strength 1.0) and the
+  prompt. With no `guide:` it needs a `first_frame:` (a picture file, `last_of:<shot>` or any other starting picture) and a
+  sheet (`sheet:` or `subjects:`): the graph then has no control video and loads the Ingredients IC-LoRA alone, and
+  `vidgen generate inputs` renders nothing for the shot (a shot missing either is a `vidgen validate` error). Such a shot's
+  prompt is `Reference sheet: <sheet_prompt>. Generated video: <its prompt: as written>`: no kind's words, no
+  setting, characters, line, style or "no on-screen text" sentence are added (an empty `prompt:` is a `vidgen validate`
+  error); start it with a film term ("Crane shot, rising: ...") and use positive words. No references (they are left out, with a note) and no last frame. Its shape rules: 512p,
   the long side rounded up to a multiple of 64 (16:9: 960x512), 1-5 s (longer beats are split into
   parts), 8k+1 frames at 24 fps. vidgen scales the guide and the first frame to cover that size
   (centre crop) and cuts or holds frames to the length; placing trims the clip to the shot. With
@@ -2822,7 +2827,8 @@ videogen:
   $0: `--pay` runs it without a budget, its own ledger is `videogen-ledger.comfyui.jsonl`, and the take
   records `usage: {gpu_seconds, compute_units, units_per_hour, server}` (ComfyUI's execution time x
   `units_per_hour` / 3600). Same request, same cached clip, as with OpenRouter. The recommended shot
-  is `guide: canny` (with its glint mask) and `first_frame: restyled` (why: the HOWTO's "Recommended setup and why").
+  for restyling a render is `guide: canny` (with its glint mask) and `first_frame: restyled`; the LTX cookbook, [COOKBOOK-LTX-ON-COLAB.md](COOKBOOK-LTX-ON-COLAB.md), recommends first frame + sheet with no guide (sections 1-2).
+  `vidgen generate run --pay --shot ID --seed 7 --seed 42` makes one take per seed instead of the shot's `seed:`, one after the other in one run (the models are unloaded once); every `--seed` applies to every `--shot`, and a seed whose request already has a take is skipped at no cost; `generate takes` shows each take's seed.
 - **The key**: `OPENROUTER_API_KEY` in the environment, read only when a paid request is made,
   never stored, logged or shown. Or `key_via_proxy: true` (or `VIDGEN_OPENROUTER_KEY_VIA_PROXY=1`)
   when the network's proxy adds `Authorization: Bearer ...` for openrouter.ai itself.
@@ -2954,8 +2960,9 @@ scenes:
                                             # on a 3d scene also depth | outline | mask: that guide pass instead;
                                             # on a space or web scene also depth (from the finished render)
           canny: {low: 92, high: 200, glint: 150}  # guide: canny only; glint: false keeps the edges in bright areas
-          first_frame: none                 # sheet | render | restyled (comfyui only) | none | a picture file | painted (made by generate frames) | last_of:<shot id> (last frame of that shot's take); default sheet for talking
-          first_frame_prompt: null          # first_frame: restyled only: the edit instruction instead of vidgen's default
+          first_frame: none                 # sheet | render | restyled (comfyui only) | drawn (comfyui only: drawn from first_frame_prompt:) | none | a picture file | painted (made by generate frames) | last_of:<shot id> (last frame of that shot's take); default sheet for talking
+          first_frame_prompt: null          # first_frame: restyled: the edit instruction instead of vidgen's default; first_frame: drawn: the words the picture is drawn from
+          first_frame_seed: null            # first_frame: drawn only: the image model's seed of the picture the clip starts from (default 42)
           paint_first_frame: null           # null (default); {prompt, refs, seed, model, resolution}: how `vidgen generate frames` paints the starting picture
           # paint_first_frame:
           #   prompt: "who stands where..."   # what the picture shows (required)
@@ -2978,6 +2985,7 @@ scenes:
           size: null                        # ComfyUI workflows only: WIDTHxHEIGHT in multiples of 64 (e.g. 768x448); default 960x512 for 16:9
           duration: null                    # ComfyUI workflows only: seconds of the clip (at most 121 frames: 1-5 s at 24 fps, 1 s = 25 frames, 5 s = 121; 2, 4, 6, 8, 10 s at fps 12); default the part's length rounded up
           fps: null                         # ComfyUI workflows only: 24 (default) or 12: generated at 12 fps, doubled to 24 fps by RIFE in the same job (up to 10 s per clip)
+          continue_frames: null             # with first_frame: last_of:<shot>, no guide, place: false: 9 (recommended) or 17: start from that take's last N frames; the take is N - 1 frames longer
 ```
 
 - **Sheets**: `vidgen generate sheets [PROJECT] [--sheet NAME] [--pay]` lists the pictures and
@@ -3054,6 +3062,16 @@ scenes:
   `first_frame_prompt:` replaces it, e.g. to name the shot's own subject and pattern; it may stay on
   the shot with `first_frame: none` (not used; the plan notes it). It is made again only when its source changed (a new render, a new
   first frame, prompt, seed or size); the plan reports such a change. Look at it before paying for the clip.
+- **A drawn starting picture** (`first_frame: drawn` + `first_frame_prompt:`, `videogen.provider: comfyui` only):
+  Z-Image-Turbo (bf16, 8 steps, cfg 1, `res_multistep`, shift 3) on the same ComfyUI server draws `first_frame_prompt:`
+  as written, from the words alone (no picture goes in), at twice the clip's size (1536x896 for a 768x448 clip), and the
+  picture is scaled to the clip's size (Lanczos). Seed: `first_frame_seed:` (default 42). It is
+  `starts/<shot>/<seed>.png` in the project (synced by `vidgen remote`), with what it was drawn from and the job's GPU
+  usage in `starts/<shot>/inputs.json`; made by `vidgen generate inputs` (also `--shot ID --seed N`, repeatable: other
+  seeds to compare, all in one batch; the models are unloaded before the first and after the last). It is drawn again
+  only when its words, seed or size changed; the plan blocks the shot until the picture of its `first_frame_seed:` is
+  drawn from its current words. On an L4: about 14 s a picture on a ComfyUI with default flags, about 27 s on one with
+  the LTX flags, plus about 100 s for the first (loading the model).
 - **A stylesheet for a shot** (`sheet:` + `sheet_prompt:`, model `ltx-2.3-union-control`,
   `videogen.provider: comfyui`): a picture file you made with an image model (panels that show how the
   subject and the place look, e.g. a 2x2 sheet) that LTX-2.3 follows together with the guide in one run:
@@ -3076,6 +3094,12 @@ scenes:
   split over 5 s at 24 fps and over 10 s at 12 fps. Each tick or sudden step is spread over 2 frames.
   `tools/colab/setup.sh` downloads the RIFE weights. `fps` is part of the clip's cache key (`fps: 24` and
   no `fps:` are the same request).
+  `continue_frames: 9` (or 17) on a no-guide `first_frame: last_of:<shot>` shot: `vidgen generate inputs`
+  cuts the last 9 frames of the take that shot shows (`build/videogen/<shot>/last_of.<source>.<take>.last9.mp4`,
+  lossless), the job loads them (VideoHelperSuite's `VHS_LoadVideo`) in place of the first frame, and
+  the clip is 8 frames longer (105 for 4 s; at most 121 in all, so 17 frames allow at most 4 s). Needs
+  `place: false`: cut the pair in a `video_clip` film with `continues: true` on the continuing clip
+  (`vidgen guide outputs`). The frames are part of the cache key.
   `first_frame: none` sends no first frame. On the comfyui provider, `vidgen generate run --pay` unloads
   the models (ComfyUI `POST /free`) once, before its first job, so no picture model stays in the GPU's memory.
 - **Subjects and a composed sheet** (`subjects:` at the top, `subjects: [glider, sea]` on a shot, model
@@ -3098,7 +3122,7 @@ scenes:
   when only the scene changed and its still is the same picture, the record is updated and nothing is sent.
   The still each panel is made from is kept beside it (`<view>.still.png`), and each run writes the
   subject's `sheets/<subject>/contact.png`: its panels side by side with their view names, the stills
-  underneath (a `prompt:` panel has none). **Approval**: look at the contact picture, then `vidgen generate subjects --approve NAME`
+  underneath (a `prompt:` panel has none; a subject whose panels are all `prompt:` panels has no row of stills). **Approval**: look at the contact picture, then `vidgen generate subjects --approve NAME`
   (repeatable; `--approve-all`; `--view VIEW` for one panel of that subject); `--reject NAME [--view VIEW]`
   takes it back. Approving sets `"approved": true` in the panel's record; a panel made again has a new
   record and is not approved; a missing or out-of-date panel cannot be approved (an error, nothing
@@ -3123,11 +3147,10 @@ scenes:
   so earlier sheets stay current); changing it composes the sheet again, the panels and approvals stay. The prompt starts `Reference sheet: top left, <look>, <text>;
   top right, the same glider, <text>; ...`, then the shot's own prompt. `subjects:` and `sheet:` (or
   `sheet_prompt:`) on one shot is a config error, so is an unknown subject or a sheet of more than 4 panels.
-- **Restyling a render with an open model, by hand**: `guide.final.mp4` and `guide.depth.mp4` can also
-  go to LTX-2.3 with its union-control IC-LoRA (depth / canny) in ComfyUI on a Colab GPU, outside
-  `vidgen generate`: [COOKBOOK-RESTYLE-WITH-LTX-ON-COLAB.md](COOKBOOK-RESTYLE-WITH-LTX-ON-COLAB.md) (the
-  steps, scripts in `tools/colab/` with a one-command session setup, costs, errors and the results of the 2026-11-24 tests,
-  among them a photoreal first frame made with an image-editing model).
+- **LTX on Colab, the cookbook**: [COOKBOOK-LTX-ON-COLAB.md](COOKBOOK-LTX-ON-COLAB.md)
+  (the session setup with `tools/colab/`, stylesheets from text, first frame + sheet shots with no guide,
+  blockout + depth guide shots, chained clips
+  and their join, costs, errors and what was measured).
 - **Inputs after an edit**: `inputs.json` in `build/videogen/<shot>/` records what each file was
   cut from. A shot whose inputs no longer match (scene, beat text or timing, narration MP3, draft
   size, or no record yet) is blocked in `vidgen generate plan` with the free command to cut them
@@ -3209,8 +3232,8 @@ scenes:
   dissolve marks the guide as changed, so it cannot be paid for by mistake (`vidgen generate inputs --guide`
   makes it again).
 - **The last frame of another shot** (`first_frame: last_of:<shot id>`, in either `first_frame_in` mode): `vidgen generate inputs`
-  (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else the newest
-  without QA errors) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
+  (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else its only
+  take without QA errors; a source with several such takes and no pick blocks the shot with the `generate pick` command) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
   means its last part. Problems in the plan: an unknown shot, the shot itself, or shots that wait for each other. A source
   with no take to show blocks the shot, and a run never pays for a shot and the clip it starts from in one pass (the owner looks at each
   clip first; a run also skips a shot whose source's shown take changed while it ran). Picking another take of the source makes the
@@ -6662,7 +6685,8 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | param | type | default | |
 |---|---|---|---|
 | `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4` |
-| `title` | str | `""` | heading above the clip (on a plate with `region: bleed`) |
+| `title` | str | `""` | heading above the clip (on a plate with `region: bleed`; with `title_over`, over the footage without a plate) |
+| `title_over` | `{start, end, fade}` | none | with `region: bleed` and `title`: the title in white with a soft shadow in the middle of the frame, no plate, fading in from `start` and out by `end` (seconds from the scene's start; `start` default `0`, `end` required) over `fade` seconds (default `0.7`) |
 | `caption` | str | `""` | line under the clip (on a plate at the bottom with `region: bleed`); fades out while a `focus` step has the camera in |
 | `caption_size`, `caption_color` | size, color | `caption`, `text` | |
 | `region` | `body` \| `full` \| `hero` \| `left` \| `right` \| `top` \| `bottom` \| `center` \| `bleed` | `body` | where the clip goes (see above) |
@@ -6675,7 +6699,9 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `volume` | number (0–2) | 0.25 narrated, 1 silent | the clip's own sound, under the narration (linear; 1 = as recorded, a mono recording at that level on both channels) |
 | `mute` | bool | `false` | leave the clip's sound out |
 | `fade` | bool | `true` | `false`: a hard cut, for generated takes that join with a plain cut: the clip is on screen from the first frame (no fade in, title and caption still enter) and the scene has no 0.5 s fade-out; use with `transition: cut`, the default |
-| `match_previous` | bool \| `{seconds, hold, dissolve, level}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. See below |
+| `fade_out` | seconds (up to 10) | none | with `fade: false`: the scene's last `fade_out` seconds fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music ends by its own `fade_out:`) |
+| `match_previous` | bool \| `{seconds, hold, dissolve, level, follow}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. `follow: true`: a gain per frame takes the clip's mean colour smoothly over `seconds` from that last frame's to the clip's own at `seconds`, so a clip that darkens by itself just after the cut (a 9-frame LTX continuation) changes gradually; not with `hold` or `level: false`. See below |
+| `continues` | bool | `false` | `true`: this clip is a take made with `continue_frames: N` that continues the clip of the scene before. vidgen reads N from the take's record (`takes/<shot>/<n>.json`, next to the clip) and sets both trims: the previous clip ends where the repeated frames begin (frame P − N of its P frames), this one plays from its frame 1 to its end; and `match_previous: {follow: true, seconds: 2}` unless this clip has its own `match_previous`. See below |
 | `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |
 | `units` | `fraction` \| `px` | `fraction` | how callout areas are written (of the whole picture) |
@@ -6701,7 +6727,27 @@ frame, so the gains add up along a chain (three takes each 8 % darker end 26 % b
 their files): use it for two or three takes, not for a long film. The correction is skipped,
 with a warning that gives the numbers, when the two frames are not a continuation: a channel
 gain outside 0.8–1.25, pictures that still differ by more than 4 % of full scale after the
-gain, or a frame too dark to measure. A held chain's gain stops at 0.67–1.5.
+gain (not asked at a `continues: true` join, where a fast camera move alone makes two neighbouring
+frames differ by more), or a frame too dark to measure. A held chain's gain stops at 0.67–1.5.
+
+**`continues: true`** joins a take made with `continue_frames: 9` (or 17) to the take it continues
+without written trims:
+
+```yaml
+- {id: s7_c1, type: video_clip, duration: 3.708333,
+   params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false}}
+- {id: s7_c2, type: video_clip, duration: 4.333333,
+   params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, continues: true}}
+```
+
+vidgen sets `trim: [0, 3.708333]` and `trim: [0.041667, 4.375]` here (24 fps, 97 and 105 frames)
+when it loads the project. Loading (so `vidgen validate` and `render`) stops with an error when
+the scene before is not a `video_clip`, the take's record is missing or names no `continue_frames`,
+the scene before shows another clip than the take the record names, either clip has `speed:` or
+`fit_duration:`, the scene before has a `duration` other than the length its clip plays (the
+error gives it), or a written `trim:` disagrees at the join. A written `trim:` may cut the outer ends: a
+later start of the previous clip, an earlier end of this one; a shorter `duration` of this scene
+also ends it earlier.
 
 **`dissolve`** is for what the gain leaves: the video model also draws fine texture a little
 differently and shifts the picture by a pixel or two, which shows as a small jump. It is off

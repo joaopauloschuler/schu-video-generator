@@ -60,11 +60,29 @@ class Take:
         return str(self.info.get("model") or "?")
 
     def line(self, root: Path, picked: bool = False) -> str:
-        """``take 2: takes/x/2.mp4 (model, $0.12, QA ok) [picked]``."""
+        """``take 2: takes/x/2.mp4 (model, provider, $0.12[, seed 7], QA ok) [shown]``."""
         cost = self.info.get("cost_usd")
         money = f"${cost:.3f}" if isinstance(cost, (int, float)) else "cost not reported"
         mark = " [shown]" if picked else ""
-        return f"take {self.number}: {self.path.relative_to(root).as_posix()} ({self.model}, {self.info.get('provider', '?')}, {money}, {self.qa.get('summary', 'not checked')}){mark}"
+        seed = f", seed {self.info['seed']}" if isinstance(self.info.get("seed"), int) else ""
+        return f"take {self.number}: {self.path.relative_to(root).as_posix()} ({self.model}, {self.info.get('provider', '?')}, {money}{seed}, {self.qa.get('summary', 'not checked')}){mark}"
+
+
+def take_speed(take: Take) -> dict[str, Any]:
+    """The take's speed numbers (:func:`vidgen.videogen.speed.measure_speed`), measured once and kept in
+    its record (``speed``; ``{"error": ...}`` when the clip cannot be measured); the record is written."""
+    from vidgen.videogen.speed import SPEED_VERSION, measure_speed
+
+    speed = take.info.get("speed")
+    if not isinstance(speed, dict) or (speed.get("version") != SPEED_VERSION and "error" not in speed):
+        overlap = int((take.info.get("continues") or {}).get("frames") or 1)
+        try:
+            speed = measure_speed(take.path, overlap)
+        except VidgenError as exc:
+            speed = {"error": str(exc)}
+        take.info["speed"] = speed
+        write_text_atomic(take.path.with_suffix(".json"), json.dumps(take.info, indent=1, ensure_ascii=True) + "\n")
+    return speed
 
 
 def takes_dir(root: Path, shot_id: str) -> Path:
@@ -146,14 +164,16 @@ def pick_take(root: Path, shot_id: str, take: str, known: list[str]) -> Take | N
 def add_take(
     root: Path, shot_id: str, clip: Path, *, key: str, model: str, provider: str, job_id: str | None, cost: float | None,
     length: float, width: int, height: int, sound: str = "mix", warnings: Sequence[str] = (), opening_picture: Path | None = None,
-    usage: Mapping[str, Any] | None = None, sheet: Path | None = None,
+    usage: Mapping[str, Any] | None = None, sheet: Path | None = None, seed: int | None = None, continues: Mapping[str, Any] | None = None,
 ) -> tuple[Take, bool]:
     """Keep ``clip`` (the cached clip of request ``key``) as the shot's next take, with its QA
     report (for a ``length`` s shot in a ``width`` x ``height`` video, ``sound`` its setting),
     the job's ``warnings`` (kept in its record) and contact sheet; ``opening_picture`` is the shot's
     starting picture, for the opening-frame score; ``usage`` what a free job used (comfyui: GPU
     seconds, compute units), kept in its record, and ``sheet`` the stylesheet picture it was made
-    with (``sheet:``, named in its record). The take that already holds ``key`` when there is
+    with (``sheet:``, named in its record), ``seed`` the request's seed (``None``: the model's own),
+    ``continues`` the take it continues (``{shot, take, frames}``, a ``last_of:`` shot; its speed is
+    measured from the first new frame, :mod:`vidgen.videogen.speed`). The take that already holds ``key`` when there is
     one. Returns it and whether it is new."""
     from vidgen.videogen.qa import check_clip, contact_sheet
 
@@ -165,7 +185,9 @@ def add_take(
     path = takes_dir(root, shot_id) / f"{number}.mp4"
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(clip, path)
-    report = check_clip(path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
+    given = continues.get("frames") if continues else None
+    report = check_clip(path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture,
+                        given_frames=given if isinstance(given, int) else None)
     info = {
         "shot": shot_id, "take": number, "key": key, "model": model, "provider": provider, "job_id": job_id, "cost_usd": cost,
         "source": clip.relative_to(root).as_posix() if clip.is_relative_to(root) else str(clip), "length": round(length, 3),
@@ -175,14 +197,18 @@ def add_take(
         info["warnings"] = list(warnings)
     if usage:
         info["usage"] = dict(usage)
+    if seed is not None:
+        info["seed"] = seed
     if sheet is not None:
         info["sheet"] = sheet.relative_to(root).as_posix() if sheet.is_relative_to(root) else str(sheet)
     if opening_picture is not None:
         info["opening_picture"] = opening_picture.relative_to(root).as_posix() if opening_picture.is_relative_to(root) else str(opening_picture)
-    write_text_atomic(path.with_suffix(".json"), json.dumps(info, indent=1, ensure_ascii=True) + "\n")
+    if continues:
+        info["continues"] = dict(continues)
     take = Take(shot_id, number, path, info)
+    take_speed(take)   # writes the sidecar
     contact_sheet(path, take.contact, title=f"shot {shot_id}, take {number}: {model} ({provider})", report=report)
     return take, True
 
 
-__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "load_picks", "pick_take", "takes_of"]
+__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "load_picks", "pick_take", "take_speed", "takes_of"]

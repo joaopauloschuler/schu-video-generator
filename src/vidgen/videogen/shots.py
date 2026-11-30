@@ -23,7 +23,9 @@ dry-run plan of ``vidgen generate plan``.
   stand-ins' colours), the style sheet's words and "no on-screen text". A shot with a guide video
   leaves the framing to the guide: a talking shot says
   :data:`GUIDED_TALKING_FRAMING`, and the framing instructions of the characters' sheet words are
-  left out (:func:`without_framing`; the plan notes what was left out).
+  left out (:func:`without_framing`; the plan notes what was left out). A no-guide shot of
+  vidgen's ComfyUI workflow (:func:`is_no_guide_workflow`) sends ``Reference sheet: <sheet
+  words>. Generated video: <its prompt as written>`` and nothing else.
 - **Blocked**: a shot whose sheets are not approved, whose inputs are not made yet or no longer
   match what they were cut from (:mod:`vidgen.videogen.freshness`; a shot already cached or with
   an earlier job is reused free and only gets a note), or whose audio / video needs a hosted URL
@@ -55,6 +57,10 @@ dry-run plan of ``vidgen generate plan``.
 - **A restyled first frame** (``first_frame: restyled``): the render's first
   frame made photoreal on the ComfyUI server (``first_frame.restyled.png``, made by
   ``vidgen generate inputs --guide``); it needs ``videogen.provider: comfyui``.
+- **A drawn starting picture** (``first_frame: drawn``): ``first_frame_prompt:`` drawn by the
+  image model on the ComfyUI server (:mod:`vidgen.videogen.drawn`, ``starts/<shot>/<seed>.png``,
+  made by ``vidgen generate inputs``); until the picture of its ``first_frame_seed:`` is drawn from
+  its current words the shot is blocked.
 - **A painted starting picture** (``first_frame: painted``): the picture
   ``vidgen generate frames`` made from ``paint_first_frame:``; until it exists the shot is blocked.
 - **Size**: the plan of a ready shot gives the request's size with its inline pictures (sent as
@@ -72,7 +78,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from vidgen.config import PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
+from vidgen.config import DRAWN_FIRST_FRAME, PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.videogen import COMFYUI_PROVIDER, MOCK_PROVIDER, MediaInput, VideoRequest, did_you_mean, request_hash
@@ -83,7 +89,7 @@ from vidgen.videogen.models import (
 )
 from vidgen.videogen.sheets import STYLE, Sheet, character_sheet, plan_sheets, style_sheet
 from vidgen.videogen.subjects import PanelSources
-from vidgen.videogen.takes import Take, chosen_take, takes_of
+from vidgen.videogen.takes import Take, chosen_take, load_picks, takes_of
 
 #: Where the cut inputs of each shot are written, relative to the project (rebuilt any time).
 INPUTS_DIR = Path("build") / "videogen"
@@ -174,6 +180,8 @@ SOUND_WHAT: dict[str, str] = {
     "mix": "the take plays under vidgen's own voice and music, if the film has any; the model is asked for no sound",
     "model": "the model makes the clip's own sound and vidgen keeps it",
 }
+#: The role of the clip a ``continue_frames:`` shot starts from (the last N frames of the take it continues).
+START_FRAMES_ROLE = "start_frames"
 #: Picture files a shot may name in ``refs`` / ``first_frame``.
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -254,7 +262,8 @@ class Shot:
     opening_what: str = ""
     opening_dissolve_seconds: float = 0.0
     #: ``first_frame: last_of:``: the shot it starts from, the take that shot shows (``None``: no
-    #: take yet) and the picture cut from that take (``None``: no take yet).
+    #: take yet) and the picture cut from that take (``None``: no take yet); with ``continue_frames:``
+    #: the clip of that take's last N frames instead of the picture.
     last_of: str | None = None
     last_of_take: Take | None = None
     last_of_picture: Path | None = None
@@ -295,13 +304,14 @@ class Shot:
         """The clip asked of the model (``None`` when the model is unknown)."""
         if self.model is None:
             return None
+        start = next((i.media() for i in self.inputs if i.role == START_FRAMES_ROLE), None)
         return VideoRequest(
             model=self.model.id, prompt=self.prompt, duration=self.duration if self.duration is not None else max(1, math.ceil(self.length - 1e-9)),
             resolution=self.resolution, size=self.spec.size, aspect_ratio=self.aspect_ratio,
             frame_images=tuple(i.media() for i in self.inputs if i.frame),
-            references=tuple(i.media() for i in self.inputs if not i.frame), seed=self.spec.seed,
+            references=tuple(i.media() for i in self.inputs if not i.frame and i.role != START_FRAMES_ROLE), seed=self.spec.seed,
             generate_audio=self.sound == "model", sheet=MediaInput("image", path=self.sheet) if self.sheet is not None else None,
-            fps=generation_fps(self.spec),
+            fps=generation_fps(self.spec), start_frames=start, continue_frames=self.spec.continue_frames if start is not None else None,
         )
 
     @property
@@ -340,9 +350,10 @@ def guide_name(source: str, *, opening: bool = False) -> str:
 RESTYLED_NAME = "first_frame.restyled.png"
 
 
-def last_of_name(source: str, take: int) -> str:
-    """The picture cut from take ``take`` of shot ``source`` (in the folder of the shot using it)."""
-    return f"last_of.{source}.{take}.png"
+def last_of_name(source: str, take: int, frames: int | None = None) -> str:
+    """The picture cut from take ``take`` of shot ``source`` (in the folder of the shot using it);
+    with ``frames`` (``continue_frames:``), the clip of that take's last ``frames`` frames."""
+    return f"last_of.{source}.{take}.png" if frames is None else f"last_of.{source}.{take}.last{frames}.mp4"
 
 
 def inputs_command(project: Project, guide: bool) -> str:
@@ -436,10 +447,22 @@ def shot_prompt(project: Project, shot: Shot, sheets: dict[str, Sheet | None]) -
     return _prompt_text(project, shot, sheets, guided=shot.spec.guide_source is not None)
 
 
+def is_no_guide_workflow(spec: GeneratedShot) -> bool:
+    """Whether ``spec`` is a shot of vidgen's ComfyUI workflow with no guide (a first frame and a sheet)."""
+    from vidgen.videogen.comfyui import find_workflow
+
+    return spec.guide_source is None and find_workflow(spec.model) is not None
+
+
 def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], *, guided: bool) -> str:
     """The prompt; ``guided`` leaves framing to the guide (with ``False``, also a guided shot's
-    prompt under the earlier wording: the guide sentence depends on the shot, not on this flag)."""
+    prompt under the earlier wording: the guide sentence depends on the shot, not on this flag).
+    A no-guide workflow shot's text is its ``prompt:`` as written, after the sheet's words."""
     spec = shot.spec
+    sheet_prompt = spec.sheet_prompt or shot.subject_prompt
+    if is_no_guide_workflow(spec):
+        text = spec.prompt.strip()
+        return f"{SHEET_HEAD}{_sentence(_clean(sheet_prompt))} {SHEET_TAIL}{text}" if sheet_prompt else text
     who = shot.speaker or (shot.characters[0] if shot.characters else None)
     framing = GUIDED_TALKING_FRAMING if guided and spec.kind == "talking" else FRAMING[spec.kind]
     head = framing.format(who=display_name(who) if who else "the speaker")
@@ -469,7 +492,6 @@ def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], 
     parts.append(NO_TEXT)
     opening = _guide_opening_sentences(shot)
     text = " ".join(_sentence(p) for p in [*opening, *parts])
-    sheet_prompt = spec.sheet_prompt or shot.subject_prompt
     return f"{SHEET_HEAD}{_sentence(_clean(sheet_prompt))} {SHEET_TAIL}{text}" if sheet_prompt else text
 
 
@@ -727,7 +749,10 @@ def _resolve_inputs(project: Project, shot: Shot, sheets: dict[str, Sheet | None
     first: Path | None = None
     what = ""
     if shot.last_of is not None or spec.last_of_shot is not None:   # last_of: or a chained part
-        if shot.last_of_picture is not None and shot.last_of_take is not None:
+        if shot.last_of_picture is not None and shot.last_of_take is not None and spec.continue_frames:
+            shot.inputs.append(ShotInput(START_FRAMES_ROLE, "video", shot.last_of_picture,
+                                         f"the last {spec.continue_frames} frames of shot {shot.last_of}, take {shot.last_of_take.number}"))
+        elif shot.last_of_picture is not None and shot.last_of_take is not None:
             first, what = shot.last_of_picture, f"last frame of shot {shot.last_of}, take {shot.last_of_take.number}"
     elif source == "sheet":
         owner = shot.speaker if spec.kind == "talking" and shot.speaker else (shot.characters[0] if shot.characters else None)
@@ -744,6 +769,18 @@ def _resolve_inputs(project: Project, shot: Shot, sheets: dict[str, Sheet | None
         first, what = folder / "first_frame.png", "first frame of the beat's render"
     elif source == RESTYLED_FIRST_FRAME:
         first, what = folder / RESTYLED_NAME, "first frame of the beat's render, restyled as a photograph"
+    elif source == DRAWN_FIRST_FRAME:
+        from vidgen.videogen.drawn import current_drawn, draw_command, drawn_path, drawn_seed
+
+        seed = drawn_seed(shot)
+        first = current_drawn(project, shot)
+        if first is not None:
+            what = f"the starting picture drawn from first_frame_prompt: (seed {seed})"
+        else:
+            shown = drawn_path(project, shot, seed).relative_to(project.root).as_posix()
+            made = "is not drawn yet" if not drawn_path(project, shot, seed).is_file() else "was drawn from other words or another size"
+            shot.blocked.append(f"first_frame: drawn: {shown} {made}: `{draw_command(shot)}` (the image model on the ComfyUI server, about 15-30 s a picture, "
+                                "no money), then look at it")
     elif source == PAINTED_FIRST_FRAME:
         from vidgen.videogen.frames import painted_picture
 
@@ -937,7 +974,24 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
                 "then plan this shot again: a run never pays for a shot and the clip it starts from in one pass"
             )
             continue
-        shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number)
+        unpicked = _unpicked_takes(project.root, source) if shot.spec.last_of_shot is not None else 0
+        if unpicked:
+            shot.blocked.append(
+                f"first_frame: last_of:{source}: shot {source} has {unpicked} takes and none is picked, so this shot would start "
+                f"from the newest. Look at them (`vidgen generate takes --shot {source}`), pick one "
+                f"(`vidgen generate pick --shot {source} --take N`), then plan this shot again"
+            )
+            continue
+        shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number, shot.spec.continue_frames)
+
+
+def _unpicked_takes(root: Path, shot_id: str) -> int:
+    """How many takes without QA errors shot ``shot_id`` has when there are several and none is
+    picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
+    if shot_id in load_picks(root):
+        return 0
+    good = sum(1 for t in takes_of(root, shot_id) if not t.qa_errors)
+    return good if good > 1 else 0
 
 
 def _fill_shot(project: Project, shot: Shot, sheets: dict[str, Sheet | None], panels: PanelSources | None) -> None:
@@ -970,16 +1024,22 @@ def _beat_shots(
             model = catalog.find(spec.model)
         except VidgenError as exc:
             problems.append(f"{where}.model: {exc}")
+    from vidgen.videogen.comfyui import guide_problem
+
+    mismatch = None
     if model is not None:
-        from vidgen.videogen.comfyui import guide_problem
         from vidgen.videogen.run import provider_mismatch
 
         if (model.provider == COMFYUI_PROVIDER) != (config.videogen.provider == COMFYUI_PROVIDER):
-            problems.append(f"{where}.model: {provider_mismatch(model.id, model.provider, config.videogen.provider)}")
-        elif (guided := guide_problem(model.id, spec.guide_source)) is not None:
-            problems.append(f"{where}.guide: {guided}")
-    if spec.first_frame == RESTYLED_FIRST_FRAME and (config.videogen.provider != COMFYUI_PROVIDER or (model is not None and model.provider != COMFYUI_PROVIDER)):
-        problems.append(f"{where}.first_frame: restyled is made on the ComfyUI server: it needs videogen.provider: comfyui and a ComfyUI workflow model (ltx-2.3-union-control)")
+            mismatch = provider_mismatch(model.id, model.provider, config.videogen.provider)
+            problems.append(f"{where}.model: {mismatch}")
+    has_sheet = spec.sheet is not None or spec.subjects is not None
+    if mismatch is None and (guided := guide_problem(spec.model, spec.guide_source, first_frame=spec.first_frame_source != "none", sheet=has_sheet)) is not None:
+        problems.append(f"{where}.guide: {guided}")   # a workflow's own rule: checked without the model list too (vidgen validate)
+    elif mismatch is None and is_no_guide_workflow(spec) and not spec.prompt.strip():
+        problems.append(f'{where}.prompt: a no-guide shot sends its prompt: as written and nothing else: write it, starting with a film term ("Tracking shot from behind: ...")')
+    if spec.first_frame in (RESTYLED_FIRST_FRAME, DRAWN_FIRST_FRAME) and (config.videogen.provider != COMFYUI_PROVIDER or (model is not None and model.provider != COMFYUI_PROVIDER)):
+        problems.append(f"{where}.first_frame: {spec.first_frame} is made on the ComfyUI server: it needs videogen.provider: comfyui and a ComfyUI workflow model (ltx-2.3-union-control)")
     for key in ("sheet", "subjects"):
         if getattr(spec, key) is not None and config.videogen.provider != COMFYUI_PROVIDER:
             problems.append(f"{where}.{key}: the sheet goes to vidgen's ComfyUI workflow: it needs videogen.provider: comfyui")
@@ -1010,6 +1070,12 @@ def _beat_shots(
             shot.duration = spec.duration or (snap_duration(length + lead, durations) if durations else None)
             shot.resolution = None if spec.size else spec.resolution or lowest_resolution(model)
             shot.aspect_ratio = spec.aspect_ratio or pick_aspect(config, model)
+            if spec.continue_frames is not None and shot.duration is not None and spec.duration is None:
+                from vidgen.videogen.comfyui import find_workflow
+
+                workflow = find_workflow(spec.model)
+                if workflow is not None and (wrong := workflow.continued_problem(workflow.frames(shot.duration), spec.continue_frames)) is not None:
+                    shot.problems.append(f"{where}.continue_frames: {wrong}")
             if spec.duration is not None and spec.duration < length - 1e-6:
                 shot.notes.append(f"duration: {spec.duration} s is shorter than the part ({length:.2f} s): the clip follows the start of the part's guide")
             if parts > 1 and k == 0:
@@ -1080,13 +1146,20 @@ class ShotPlan:
         part = f", part {shot.part} of {shot.parts}" if shot.parts > 1 else ""
         r = self.request
         what = [spec.model, r.size or r.resolution if r else None, r.aspect_ratio if r else None]
-        lines = [f"shot {shot.id} ({spec.kind}, scene {shot.scene_id}, beat {shot.beat.id}{part}, {_clock(shot.start)}-{_clock(end)}, {shot.length:.2f} s): {', '.join(w for w in what if w)}"]
+        if not spec.place and shot.duration is not None:   # the beat's own span does not time the clip
+            span = f"a clip of {shot.duration:g} s, not placed on the beat's time"
+        else:
+            span = f"{_clock(shot.start)}-{_clock(end)}, {shot.length:.2f} s"
+        lines = [f"shot {shot.id} ({spec.kind}, scene {shot.scene_id}, beat {shot.beat.id}{part}, {span}): {', '.join(w for w in what if w)}"]
         if shot.model is not None:
             if shot.duration is None:
                 lines.append(f"  length: follows the audio ({shot.length:.2f} s; {shot.model.id} takes no duration), priced as {shot.priced_seconds:g} s")
             else:
                 trim = shot.duration - shot.length
-                lines.append(f"  length: asks for {shot.duration} s, trimmed to {shot.length:.2f} s later" if trim > 1e-6 else f"  length: {shot.duration} s")
+                if not spec.place:
+                    lines.append(f"  length: {shot.duration} s (place: false: the take keeps its whole length)")
+                else:
+                    lines.append(f"  length: asks for {shot.duration} s, trimmed to {shot.length:.2f} s later" if trim > 1e-6 else f"  length: {shot.duration} s")
                 if (frames := _frames_line(shot)) is not None:
                     lines.append(frames)
         lines.append(f"  sound: {shot.sound} ({SOUND_WHAT[shot.sound]})")
@@ -1098,7 +1171,8 @@ class ShotPlan:
             lines.append(f"  {role}: {_shown(item.path, root)} ({item.what}{'' if item.ready else '; not made yet'})")
         if shot.sheet is not None:
             made = f"composed from subjects {', '.join(shot.spec.subjects)}, " if shot.spec.subjects else ""
-            lines.append(f"  sheet: {_shown(shot.sheet, root)} ({made}stylesheet, given with the guide; its panels are described at the start of the prompt)")
+            given = "given with the guide" if spec.guide_source is not None else "no guide: the clip follows the first frame, the sheet and the prompt"
+            lines.append(f"  sheet: {_shown(shot.sheet, root)} ({made}stylesheet, {given}; its panels are described at the start of the prompt)")
         if shot.fake_addresses and not self.cached and not self.previous_job:
             lines.append("  mock provider: these inputs stay on this machine (fake addresses; nothing is shared)")
         if shot.share_minutes is not None and not self.cached and not self.previous_job:
@@ -1137,6 +1211,9 @@ def _frames_line(shot: Shot) -> str | None:
     fps = shot.spec.fps or workflow.fps
     frames = workflow.frames(shot.duration, fps)
     limit = f"at most {workflow.max_frames}: {workflow.lengths_text(fps)} s at {fps} fps"
+    if (n := shot.spec.continue_frames) is not None:
+        return (f"  frames: {frames + n - 1} at {fps} fps: the last {n} frames of shot {shot.last_of or shot.spec.last_of_shot}'s take, then {frames - 1} new ones "
+                f"({(frames - 1) / fps:g} s; the take keeps all {frames + n - 1}; at most {workflow.max_frames})")
     if fps == workflow.fps:
         return f"  frames: {frames} at {fps} fps ({limit})"
     return (f"  frames: {frames} generated at {fps} fps ({limit}), doubled by RIFE in the same ComfyUI job "
@@ -1313,6 +1390,6 @@ def plan_shots(
 
 
 __all__ = [
-    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
+    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
     "shot_problems", "shot_prompt", "video_ratio", "without_framing",
 ]

@@ -527,23 +527,33 @@ class NarratedScene(MovingCameraScene):
         t = self.transition_in
         return t is not None and t.type in DIRECTED_TRANSITIONS and t.overlap > 0
 
+    def end_fade(self) -> tuple[str, float] | None:
+        """The colour and seconds this scene's own last frames fade to, when no transition out of
+        it passes through a colour (``None``: none; a scene type with such a param overrides it)."""
+        return None
+
     def _attach_color_fade(self) -> None:
         """Fade the first / last frames from / to a colour for ``fade_color`` transitions,
-        or open / close them with an iris."""
+        or open / close them with an iris; else the scene's own :meth:`end_fade`."""
         t_in, t_out = self.transition_in, self.transition_out
         frames_in = t_in.fade_in if t_in is not None else 0
         frames_out = t_out.fade_out if t_out is not None else 0
-        if not (frames_in or frames_out) or self._video_plan is None:
+        color_out = resolve_color(t_out.color, self.theme, t_out.type) if frames_out and t_out is not None else None
+        own = self.end_fade() if not frames_out else None
+        if not (frames_in or frames_out or own):
             return
-        i = self._video_plan.index(self.spec.id)
+        plan = self._video_plan or VideoPlan(self.project, int(config.frame_rate))
+        if own is not None:
+            color_out, frames_out = own[0], max(1, round(own[1] * config.frame_rate))
+        i = plan.index(self.spec.id)
         fade = ColorFade(
             resolve_color(t_in.color, self.theme, t_in.type) if frames_in and t_in is not None else None,
             frames_in,
-            resolve_color(t_out.color, self.theme, t_out.type) if frames_out and t_out is not None else None,
+            color_out,
             frames_out,
-            round(self._video_plan.scene_duration(i) * config.frame_rate),
+            round(plan.scene_duration(i) * config.frame_rate),
             iris_in=self._iris_point(effective(self.project.config, i), own=True) if frames_in else None,
-            iris_out=self._iris_point(effective(self.project.config, i + 1), own=False) if frames_out else None,
+            iris_out=self._iris_point(effective(self.project.config, i + 1), own=False) if frames_out and own is None else None,
         )
         fade.attach(self.renderer)  # outermost: overlays are drawn over the faded picture
 

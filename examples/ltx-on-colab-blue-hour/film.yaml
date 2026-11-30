@@ -1,0 +1,47 @@
+# Blue Hour, the final cut: the picked takes of video.yaml in film order, 59.63 s.
+# Each path is takes/<shot>/<take>.mp4: edit the take number to the one you picked
+# (vidgen generate takes --shot ID). Render: vidgen render film.yaml
+# s3, s6, s7: the second clip continues the first clip's last 9 frames; continues: true makes
+# vidgen set both clips' trims and match_previous at load. s1, s4, s9: the second clip continues
+# from one picture (a new camera move, or a nearly still first clip), drops its frame 0 and
+# carries match_previous: true.
+# Scenes meet in plain cuts.
+title: Blue Hour
+output: blue_hour
+format: {width: 768, height: 448, fps: 24}
+preview: {width: 768, height: 448, fps: 24}
+transition: cut
+music: {source: dusk_city, volume: 0, fade_in: 0.5, fade_out: 2.0}
+scenes:
+  - {id: s1_c1, type: video_clip, duration: 4.0, transition: {type: fade_color, color: "#000000", duration: 1.0},
+     params: {path: takes/s1_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4],
+              title: "Blue Hour", title_over: {start: 0.6, end: 3.4, fade: 0.7}}}               # 0.0-4.0 s
+  - {id: s1_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s1_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true}}   # 4.0-8.0
+  - {id: s2_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s2_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 8.0-12.0
+  - {id: s3_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s3_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}                                                    # 12.0-15.71
+  - {id: s3_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s3_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}                                   # 15.71-20.04
+  - {id: s4_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s4_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 20.04-24.04
+  - {id: s4_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s4_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true}}   # 24.04-28.04
+  - {id: s5_c1, type: video_clip, duration: 3.5,
+     params: {path: takes/s5_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 3.5]}}                                    # 28.04-31.54
+  - {id: s6_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s6_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}                                                    # 31.54-35.25
+  - {id: s6_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s6_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}                                   # 35.25-39.58
+  - {id: s7_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}                                                    # 39.58-43.29
+  - {id: s7_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s7_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}                                   # 43.29-47.63
+  - {id: s8_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s8_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 47.63-51.63
+  - {id: s9_c1, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4]}}                                      # 51.63-55.63
+  - {id: s9_c2, type: video_clip, duration: 4.0,
+     params: {path: takes/s9_c2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667], match_previous: true,
+              fade_out: 1.75}}                                                                                                                 # 55.63-59.63

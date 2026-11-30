@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -27,6 +29,7 @@ vm_state = _load("vm_state")
 
 LOCAL_HASH = "c0de"
 SESSION_LINE = "[{name}] gpu-l4-s-abc | Hardware: L4 | Shape: Standard | Variant: GPU"
+FAILED_DL = "### 00:01:40 +100s DL done Comfy-Org/ltx-2/split_files/x.safetensors in 95s rc=1"
 
 
 def _part(marker: bool = False, missing: bool = True, running: bool = False) -> dict:
@@ -88,6 +91,8 @@ class FakeVM:
                                                "loras": ["l.safetensors", setup_session.INGREDIENTS_LORA]})
         logs = {name: {"exists": True, "milestones": [f"### {name} step"], "tail": [f"{name} last line"]}
                 for name in vm_state.LOGS}
+        if self.fail:
+            logs[setup_session.PART_LOGS[self.fail][-1]]["milestones"].append(FAILED_DL)
         return setup_session.STATE_PREFIX + json.dumps({"parts": self.parts, "comfy": self.comfy, "logs": logs})
 
 
@@ -282,6 +287,7 @@ def test_failed_setup_shows_the_log_tail_and_never_stops_the_session() -> None:
     text = "\n".join(lines)
     assert code == 1
     assert "setup.sh stopped before it finished" in text and "setup.log last line" in text
+    assert "download failed: Comfy-Org/ltx-2/split_files/x.safetensors;" in text
     assert "colab stop -s s" in text and "stop" not in cli.commands()
 
 
@@ -628,3 +634,72 @@ def test_the_summary_names_the_sessions_rate_and_the_units_per_hour_to_set() -> 
     h100 = setup_session.rate_line("H100")
     assert "`colab usage` shows how many: set videogen.comfyui.units_per_hour to it" in h100
     assert "units_per_hour" not in setup_session.rate_line("CPU", comfy=False)
+
+
+def test_failed_downloads_are_named_from_the_milestones() -> None:
+    ok = "### 00:00:10 +10s DL done a/b.gguf in 9s rc=0"
+    state = {"logs": {"download.log": {"milestones": [ok, FAILED_DL, FAILED_DL]}, "setup.log": {}}}
+    assert setup_session.failed_downloads(state, "ltx") == ["Comfy-Org/ltx-2/split_files/x.safetensors"]
+    assert setup_session.failed_downloads(state, "image") == []
+
+
+def test_both_setup_scripts_install_hf_once_before_their_first_download() -> None:
+    assert "hf_download.sh" in setup_session.UPLOADS
+    assert setup_session.UPLOADS.index("hf_download.sh") < setup_session.UPLOADS.index("setup.sh")
+    for name in ("setup.sh", "setup_image.sh"):
+        text = (COLAB_DIR / name).read_text(encoding="utf-8")
+        assert text.index('source "$(dirname "${BASH_SOURCE[0]}")/hf_download.sh"') < text.index("\nensure_hf\n")
+        first_dl = re.search(r"^\s*dl \S", text, re.MULTILINE)
+        assert first_dl and text.index("\nensure_hf\n") < first_dl.start()
+        assert "pip install -q -U" not in text and "dl() {" not in text
+    helper = (COLAB_DIR / "hf_download.sh").read_text(encoding="utf-8")
+    assert 'pip install -q "huggingface_hub[hf_xet]"' in helper and "flock 9" in helper
+
+
+def _fake_tools(tmp_path: Path, hf_fails: int, hf_present: bool = True) -> dict[str, str]:
+    """A PATH whose ``hf`` fails ``hf_fails`` times, whose ``python`` finds hf_xet and whose ``pip`` logs its call."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scripts = {
+        "hf": f'n=$(cat "{tmp_path}/n" 2>/dev/null || echo 0); echo $((n + 1)) > "{tmp_path}/n"\n'
+              f'echo "hf $* try $((n + 1))"; printf "progress 10%%\\rprogress 50%%\\n"\n'
+              f'[ "$n" -ge {hf_fails} ] || {{ echo "Error: connection reset"; exit 2; }}',
+        "python": "exit 0",
+        "pip": f'echo "pip $*" >> "{tmp_path}/pip.log"',
+    }
+    for name, body in scripts.items():
+        if name == "hf" and not hf_present:
+            continue
+        (bin_dir / name).write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    return {"PATH": f"{bin_dir}:/usr/bin:/bin", "DL_PAUSES": "0 0 0", "HF_LOCK": str(tmp_path / "hf.lock")}
+
+
+def _run_helper(tmp_path: Path, env: dict[str, str], command: str) -> str:
+    script = f'stamp() {{ echo "### $*"; }}; source "{COLAB_DIR / "hf_download.sh"}"; {command}'
+    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, check=True)
+    return done.stdout
+
+
+def test_dl_retries_and_shows_the_last_lines_when_every_try_fails(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    out = _run_helper(tmp_path, _fake_tools(tmp_path / "a", hf_fails=2), "dl org/repo dir/f.bin")
+    assert out.count("### DL retry org/repo/dir/f.bin") == 2 and "FAILED" not in out
+    assert out.splitlines()[-1].startswith("### DL done org/repo/dir/f.bin in ") and out.endswith("rc=0\n")
+    (tmp_path / "b").mkdir()
+    out = _run_helper(tmp_path, _fake_tools(tmp_path / "b", hf_fails=9), "dl org/repo f.bin")
+    assert "### DL FAILED org/repo/f.bin after 4 tries" in out
+    assert "    hf download org/repo f.bin --local-dir /content/hf/org/repo try 4" in out
+    assert "    progress 50%" in out and "    Error: connection reset" in out
+    assert out.endswith("rc=2\n")
+
+
+def test_ensure_hf_installs_only_when_hf_is_missing(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    out = _run_helper(tmp_path, _fake_tools(tmp_path / "a", hf_fails=0), "ensure_hf")
+    assert out == "### hf CLI present\n" and not (tmp_path / "a" / "pip.log").exists()
+    (tmp_path / "b").mkdir()
+    out = _run_helper(tmp_path, _fake_tools(tmp_path / "b", hf_fails=0, hf_present=False), "ensure_hf")
+    assert "pip: huggingface_hub" in out
+    assert (tmp_path / "b" / "pip.log").read_text(encoding="utf-8") == "pip install -q huggingface_hub[hf_xet] hf_transfer\n"

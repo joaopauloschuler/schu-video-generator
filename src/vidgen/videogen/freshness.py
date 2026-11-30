@@ -56,6 +56,7 @@ _CHANGE_REASONS: tuple[tuple[str, str], ...] = (
     ("last_of_take", "the take of the shot it starts from changed"),
     ("last_of_take_sha256", "the take it was cut from changed"),
     ("last_of_at", "the time it is cut at changed"),
+    ("last_of_frames", "it now continues from another number of frames"),
     ("narration_sha256", "the beat's narration MP3 changed"),
     ("film", "the rendered film changed (rendered again, or removed)"),
     ("film_start", "the shot's part of the film moved"),
@@ -110,9 +111,11 @@ def chained_cut_at(shot: Shot) -> float | None:
 
 
 def last_of_source(shot: Shot) -> dict[str, Any]:
-    """What ``shot``'s ``last_of`` picture is cut from (the shot has a take to cut from)."""
+    """What ``shot``'s ``last_of`` picture (or, ``continue_frames:``, its last frames) is cut from (the shot has a take to cut from)."""
     assert shot.last_of_take is not None
     found = {"last_of_shot": shot.last_of, "last_of_take": shot.last_of_take.number, "last_of_take_sha256": file_sha256(shot.last_of_take.path)}
+    if shot.spec.continue_frames is not None:
+        found["last_of_frames"] = shot.spec.continue_frames
     at = chained_cut_at(shot)
     return found if at is None else {**found, "last_of_at": at}
 

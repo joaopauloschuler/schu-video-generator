@@ -1,4 +1,4 @@
-"""Find or create a Google Colab GPU session and set it up for docs/COOKBOOK-RESTYLE-WITH-LTX-ON-COLAB.md.
+"""Find or create a Google Colab GPU session and set it up for docs/COOKBOOK-LTX-ON-COLAB.md.
 
     python tools/colab/setup_session.py NAME [--gpu L4|CPU] [--high-mem] [--no-image] [--latest] [--no-comfy-compiler]
                                        [--reserve-vram GB] [--no-vidgen | --vidgen-only]
@@ -25,6 +25,7 @@ ComfyUI that runs with other flags than these, or that ran while setup.sh added 
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 import subprocess
 import sys
@@ -57,13 +58,13 @@ HARDWARE = ("CPU", *GPUS)
 UNITS_PER_HOUR = {"L4": 1.94, "G4": 11.2}
 #: Accelerators with one machine shape, where `colab new --high-mem` is ignored.
 SINGLE_SHAPE = ("L4",)
-UPLOADS = ("vm_state.py", "setup.sh", "setup_image.sh")
+UPLOADS = ("vm_state.py", "hf_download.sh", "setup.sh", "setup_image.sh")
 PART_SCRIPTS = {"ltx": "setup.sh", "image": "setup_image.sh"}
 PART_LOGS = {"ltx": ("setup.log", "download.log"), "image": ("setup_image.log",)}
 PART_TITLES = {"ltx": "ComfyUI + LTX-2.3 weights", "image": "image models (Qwen-Image-Edit, Z-Image)"}
 VIDGEN_TITLE = "vidgen (this computer's code)"
 VIDGEN_SCRIPT = "setup_vidgen.sh"
-HOWTO = "docs/COOKBOOK-RESTYLE-WITH-LTX-ON-COLAB.md"
+HOWTO = "docs/COOKBOOK-LTX-ON-COLAB.md"
 #: What the SSH check runs on the VM, and what it must print.
 SSH_CHECK = "echo vidgen-ssh-ok"
 #: ComfyUI and its VRAM sampler, as start_comfy.py starts them on the exec route.
@@ -254,6 +255,17 @@ class Report:
     reserve_vram: float | None = None
 
 
+def failed_downloads(state: dict, part: str) -> list[str]:
+    """``REPO/FILE`` of each ``### ... DL done REPO/FILE in Ns rc=N`` milestone of ``part``'s logs with N > 0."""
+    found = []
+    for log_name in PART_LOGS[part]:
+        for line in state["logs"].get(log_name, {}).get("milestones", []):
+            match = re.search(r"DL done (\S+) in \d+s rc=(\d+)$", line)
+            if match and match[2] != "0" and match[1] not in found:
+                found.append(match[1])
+    return found
+
+
 def _log_tail(state: dict, log_name: str) -> str:
     log = state["logs"].get(log_name, {})
     if not log.get("exists"):
@@ -354,7 +366,9 @@ class SessionSetup:
                         verb = "installed" if part in started else "finished (was running)"
                         report.outcomes[part] = f"{verb} in {format_seconds(self.clock() - begin)}"
                     elif status == "todo":
-                        raise SetupError(f"{PART_SCRIPTS[part]} stopped before it finished; "
+                        failed = failed_downloads(state, part)
+                        named = f"download failed: {', '.join(failed)}; " if failed else ""
+                        raise SetupError(f"{PART_SCRIPTS[part]} stopped before it finished; {named}"
                                          + _log_tail(state, PART_LOGS[part][0]))
                 if not pending:
                     return state
@@ -383,7 +397,7 @@ class SessionSetup:
             reason = "setup.sh ran while it was running (new nodes load at start)"
         if reason and self.colab.via != "ssh":
             self.colab.say(f"   note: ComfyUI is not restarted on the exec route, but {reason}; "
-                           "restart it by hand (HOWTO) or use the SSH route")
+                           "run this command again without --via exec (the SSH route restarts it)")
             return ""
         return reason
 
@@ -574,7 +588,7 @@ def summary_lines(session: str, gpu: str, report: Report, parts: list[str], elap
     if parts and via == "ssh":
         lines.append(f"   LTX shots (provider: comfyui, colab: {name}): vidgen remote {name} generate run --pay")
     elif parts:
-        lines += [f"   or go on with {HOWTO} section 6.3, e.g.",
+        lines += [f"   or go on with {HOWTO}, e.g.",
                   f"   colab upload -s {name} ltx-inputs/render_121_960x512.mp4 /content/render_121_960x512.mp4"]
     lines.append(rate_line(report.hardware or gpu, comfy=bool(parts)))
     lines.append(f"stop it when you are done: colab stop -s {name}")
@@ -599,7 +613,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="setup_session.py",
         description="Find or create a Colab GPU session and set it up: ComfyUI, LTX-2.3 and image models "
-                    "(the LTX-2.3 HOWTO), and this checkout's vidgen (vidgen remote). Never stops the session.")
+                    "(the LTX cookbook), and this checkout's vidgen (vidgen remote). Never stops the session.")
     parser.add_argument("session", help="Colab session name (reused when `colab sessions` lists it)")
     parser.add_argument("--gpu", default="L4", choices=HARDWARE,
                         help="GPU for a new session (default L4); CPU: no GPU, only with --vidgen-only")
