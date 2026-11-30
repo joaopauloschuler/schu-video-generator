@@ -107,13 +107,42 @@ def test_a_recent_stamp_or_history_file_skips(tmp_path: Path) -> None:
     assert execs(cli) == 1
 
 
-def test_every_call_through_the_helpers_touches_the_stamp(tmp_path: Path) -> None:
+def test_every_exec_route_call_touches_the_stamp(tmp_path: Path) -> None:
     cli = FakeCli()
     colab = Colab("ltx", runner=cli, lock_dir=tmp_path, via="exec")
     colab.run(["sessions"], 90)
     assert not colab.stamp_path.exists()
     colab.exec_file(COLAB_DIR / "keepalive_vm.py", {"KEEPALIVE_A": "1"})
     assert colab.stamp_path.exists()
+
+
+class FakeLink:
+    """The SSH route's link: answers scripts and transfers without reaching the kernel."""
+
+    def script(self, script: Path, env: dict[str, str]) -> CommandResult:
+        return CommandResult(0, "ok")
+
+    def upload(self, pairs: list[tuple[Path, str]]) -> None:
+        pass
+
+    def download(self, remote: str, local: Path) -> None:
+        pass
+
+
+def test_ssh_route_calls_do_not_touch_the_stamp_or_skip_a_round(tmp_path: Path) -> None:
+    cli = FakeCli()
+    ka, _ = make(tmp_path, cli)
+    ssh = Colab("ltx", runner=cli, lock_dir=tmp_path / "locks", via="ssh", ssh_factory=lambda colab: FakeLink())
+    ssh.exec_file(COLAB_DIR / "keepalive_vm.py", {})
+    ssh.upload_many([(tmp_path / "a", "/content/a")])
+    ssh.download("/content/b", tmp_path / "b")
+    assert not ssh.stamp_path.exists() and cli.calls == []
+    assert ka.round().startswith("ok ") and execs(cli) == 1
+    exec_route = Colab("ltx", runner=cli, lock_dir=tmp_path / "locks", via="exec", wall=lambda: cli.now)
+    exec_route.exec_file(COLAB_DIR / "keepalive_vm.py", {"KEEPALIVE_A": "1"})
+    os.utime(exec_route.stamp_path, (cli.now, cli.now))
+    cli.now += 60
+    assert ka.round() == "skip-recent (60s ago)" and execs(cli) == 2
 
 
 def test_its_own_call_does_not_skip_the_next_round_and_it_stops_after_hours(tmp_path: Path) -> None:

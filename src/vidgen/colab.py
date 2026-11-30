@@ -13,8 +13,10 @@ the VM, chosen with ``Colab(via=...)``:
   ``download``.
 
 Every VM-side action is safe to repeat, since the VM's work goes on when a connection drops. A
-"last call" stamp next to the lock file is touched after each call (either route). ``colab
-sessions`` / ``new`` always go through the colab CLI. Nothing here stops a session.
+"last call" stamp next to the lock file is touched after each call to the colab CLI (``colab
+exec``, ``new``; not ``sessions``): it means "the Colab kernel had a call", so the SSH route,
+which never reaches the kernel, leaves it alone. ``colab sessions`` / ``new`` always go through
+the colab CLI. Nothing here stops a session.
 """
 
 from __future__ import annotations
@@ -205,7 +207,7 @@ class Colab:
 
     @property
     def stamp_path(self) -> Path:
-        """The session's "last call" stamp next to its lock (touched after every call but ``sessions``)."""
+        """The session's "last call" stamp next to its lock (touched after every colab CLI call but ``sessions``)."""
         return self.lock_path.with_suffix(".last")
 
     def touch_stamp(self) -> None:
@@ -287,10 +289,7 @@ class Colab:
     def exec_file(self, script: Path, env: dict[str, str] | None = None) -> CommandResult:
         """Run the local Python file ``script`` on the VM with ``env`` set (over ssh, or ``colab exec``)."""
         if self.via == "ssh":
-            try:
-                return self.link.script(script, env or {})
-            finally:
-                self.touch_stamp()
+            return self.link.script(script, env or {})
         # These scripts answer in 5-15 s; a call that hangs (often) is cut and retried.
         return self.run(self.exec_args(script, env or {}), EXEC_SECONDS)
 
@@ -332,23 +331,17 @@ class Colab:
 
     def upload_many(self, pairs: list[tuple[Path, str]]) -> None:
         """Send several files (on the exec route in one transfer job)."""
-        try:
-            if self.via == "ssh":
-                self.link.upload(pairs)
-            else:
-                self.transfers.upload(pairs)
-        finally:
-            self.touch_stamp()
+        if self.via == "ssh":
+            self.link.upload(pairs)
+        else:
+            self.transfers.upload(pairs)
 
     def download(self, remote: str, local: Path) -> None:
         """Bring the VM file ``remote`` to ``local`` (over ssh or a quick tunnel, SHA-256 checked)."""
-        try:
-            if self.via == "ssh":
-                self.link.download(remote, local)
-            else:
-                self.transfers.download(remote, local)
-        finally:
-            self.touch_stamp()
+        if self.via == "ssh":
+            self.link.download(remote, local)
+        else:
+            self.transfers.download(remote, local)
 
     def close(self) -> None:
         """Close this command's ssh master or tunnels (safe to repeat; tunnels also close at exit)."""

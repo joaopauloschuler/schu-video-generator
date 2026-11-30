@@ -120,15 +120,17 @@ def zimage_graph(run: str, prompt: str, seed: int, denoise: float, width: int, h
     return _tail(g, "15", "3", run, width, height)
 
 
-def zimage_text_graph(run: str, prompt: str, seed: int, width: int, height: int, steps: int = ZIMAGE_TEXT_STEPS) -> dict:
+def zimage_text_graph(run: str, prompt: str, seed: int, width: int, height: int, steps: int = ZIMAGE_TEXT_STEPS,
+                      drawn_at: tuple[int, int] | None = None) -> dict:
     """Z-Image-Turbo text to image (ComfyUI's own Z-Image-Turbo template): ``prompt`` alone, an empty
-    ``width`` x ``height`` latent, no input picture; output ``<run>_00001_.png``."""
+    latent, no input picture; output ``<run>_00001_.png`` at ``width`` x ``height``. ``drawn_at``:
+    the latent's size when the picture is drawn larger and scaled down (Lanczos), else the output's."""
     g: dict = {
         **_zimage_loaders(),
         "7": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["1", 0], "shift": 3.0}},
         "8": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}},
         "9": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["8", 0]}},
-        "11": {"class_type": "EmptySD3LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "11": {"class_type": "EmptySD3LatentImage", "inputs": {"width": (drawn_at or (width, height))[0], "height": (drawn_at or (width, height))[1], "batch_size": 1}},
         "15": {"class_type": "KSampler", "inputs": {
             "model": ["7", 0], "seed": seed, "steps": steps, "cfg": 1.0,
             "sampler_name": "res_multistep", "scheduler": "simple", "positive": ["8", 0],

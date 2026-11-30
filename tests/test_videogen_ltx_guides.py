@@ -93,10 +93,11 @@ def test_each_guide_builds_its_control_input_prompt_and_graph(make_project: Any,
 
 
 def test_other_guides_are_refused_by_name(make_project: Any) -> None:
-    for guide, shown in ((True, "render"), (False, "no guide")):
-        root = _project(make_project, f"refused-{shown}", guide=guide)
-        problems = _shots(root)["tick"].problems
-        assert f"scenes[0].beats[0].generated_shot.guide: {LTX} takes guide: canny, final or depth as its control video, not {shown}" in " ".join(problems)
+    root = _project(make_project, "refused-render", guide=True)
+    problems = _shots(root)["tick"].problems
+    assert f"scenes[0].beats[0].generated_shot.guide: {LTX} takes guide: canny, final or depth as its control video, not render" in " ".join(problems)
+    root = _project(make_project, "refused-none", guide=False)   # no guide, no first frame, no sheet: see test_videogen_noguide.py
+    assert f"{LTX} with no guide needs a starting picture and a sheet" in " ".join(_shots(root)["tick"].problems)
     assert comfyui.WORKFLOWS[LTX].controls == ("canny", "final", "depth")
 
 

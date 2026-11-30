@@ -3381,6 +3381,8 @@ LAST_OF_PREFIX = "last_of:"
 PAINTED_FIRST_FRAME = "painted"
 #: ``generated_shot.first_frame: restyled``: the render's first frame made photoreal on the ComfyUI server.
 RESTYLED_FIRST_FRAME = "restyled"
+#: ``generated_shot.first_frame: drawn``: the starting picture an image model draws from ``first_frame_prompt:`` alone.
+DRAWN_FIRST_FRAME = "drawn"
 #: The image model ``vidgen generate frames`` uses when a shot does not name one.
 DEFAULT_PAINT_MODEL = "bytedance-seed/seedream-4.5"
 
@@ -3540,9 +3542,11 @@ class GeneratedShot(_Strict):
     canny: CannyGuide | None = None
     """With guide: canny: the edge thresholds and the glint mask {low: 92, high: 200, glint: 150}; default those."""
     first_frame: str | None = Field(default=None, min_length=1)
-    """The first frame: sheet (the character's first reference-sheet view), render (the first frame of the beat's render), restyled (that first frame made photoreal by Qwen-Image-Edit-2511 on the ComfyUI server, videogen.provider: comfyui; made by `vidgen generate inputs --guide`), none, a picture file, painted (the picture `vidgen generate frames` painted from paint_first_frame:), or last_of:<shot id> (the last frame of the take that shot shows; made by `vidgen generate inputs`); default sheet for talking shots, none otherwise."""
+    """The first frame: sheet (the character's first reference-sheet view), render (the first frame of the beat's render), restyled (that first frame made photoreal by Qwen-Image-Edit-2511 on the ComfyUI server, videogen.provider: comfyui; made by `vidgen generate inputs --guide`), drawn (drawn by Z-Image-Turbo on the ComfyUI server from first_frame_prompt: alone, videogen.provider: comfyui; made by `vidgen generate inputs`, into starts/<shot>/<seed>.png), none, a picture file, painted (the picture `vidgen generate frames` painted from paint_first_frame:), or last_of:<shot id> (the last frame of the take that shot shows; made by `vidgen generate inputs`); default sheet for talking shots, none otherwise."""
     first_frame_prompt: str | None = Field(default=None, min_length=1)
-    """With first_frame: restyled: the edit instruction instead of vidgen's default (make the render a real photograph, keep everything in place, replace computer-generated patterns with real detail)."""
+    """With first_frame: restyled: the edit instruction instead of vidgen's default (make the render a real photograph, keep everything in place, replace computer-generated patterns with real detail). With first_frame: drawn: the words the starting picture is drawn from, as written (the whole picture: who, where, framing, light, lens; positive words only)."""
+    first_frame_seed: int | None = Field(default=None, ge=0)
+    """With first_frame: drawn: the image model's seed of the picture the clip starts from (default 42); `vidgen generate inputs --shot ID --seed N` draws other seeds to compare, then set this to the one to use."""
     seed: int | None = Field(default=None, ge=0)
     """Seed sent to models that take one (not guaranteed to repeat a clip)."""
     resolution: str | None = Field(default=None, min_length=1)
@@ -3564,7 +3568,7 @@ class GeneratedShot(_Strict):
     first_frame_in: FirstFrameIn | None = None
     """frame: the first_frame: picture goes in as a first frame image; guide: it is spliced into the start of the guide video and no frame image is sent (for models that take a first frame or references, never both; needs guide: and first_frame:). Default: videogen.models.<model>.first_frame_in, then videogen.first_frame_in, then frame."""
     sheet: str | None = Field(default=None, min_length=1)
-    """A stylesheet picture file (relative to the project) the video model follows together with the guide, e.g. sheets/glider.png: its panels show how things look (made by an image model); the clip follows the guide's shapes and motion and the sheet's look. vidgen's ComfyUI workflow ltx-2.3-union-control only (videogen.provider: comfyui; ComfyUI started with --disable-comfy-compiler); the picture must have the clip's aspect ratio (it is scaled to the clip's size, never cropped). Needs sheet_prompt:."""
+    """A stylesheet picture file (relative to the project) the video model follows together with the guide, e.g. sheets/glider.png: its panels show how things look (made by an image model); the clip follows the guide's shapes and motion and the sheet's look. With no guide (guide: false, the default) the clip follows the first_frame: picture, the sheet and the prompt; such a shot needs both first_frame: and a sheet. vidgen's ComfyUI workflow ltx-2.3-union-control only (videogen.provider: comfyui; ComfyUI started with --disable-comfy-compiler); the picture must have the clip's aspect ratio (it is scaled to the clip's size, never cropped). Needs sheet_prompt:."""
     sheet_prompt: str | None = Field(default=None, min_length=1)
     """With sheet: what each panel of the sheet shows, e.g. "top left, a grey jet glider seen from behind...; bottom right, a rough open sea"; the prompt starts with "Reference sheet: <this>. Generated video: " before the shot's own text."""
     subjects: list[Identifier] | None = Field(default=None, min_length=1)
@@ -3577,6 +3581,8 @@ class GeneratedShot(_Strict):
     """Seconds of the clip a ComfyUI workflow makes, instead of the beat part's length rounded up to a length it makes (at most 121 frames of 8k+1: 1-5 s at 24 fps, 1 s = 25 frames, 5 s = 121; 2, 4, 6, 8 or 10 s at fps: 12, 8 s = 97 frames); a shorter clip uses the start of the part's guide, a longer one holds the guide's last frame."""
     fps: int | None = None
     """Frames a second a ComfyUI workflow generates the clip at: 24 (the default) or 12 (half the frames for the same length, so up to 10 s in one clip at the cost of a 5 s one; the guide is fitted at 12 fps and the clip is doubled to 24 fps by RIFE in the same ComfyUI job, so each tick or sudden step is spread over 2 frames)."""
+    continue_frames: int | None = None
+    """With first_frame: last_of:<shot> on a no-guide ltx-2.3-union-control shot: start from the last 9 (recommended) or 17 frames of that shot's take instead of its last frame, so the clip keeps that take's speed and camera move; the take is that many frames longer (frames 0 to N-1 repeat them). place: false; cut the pair in a film.yaml (`vidgen guide outputs`)."""
 
     @field_validator("guide", mode="before")
     @classmethod
@@ -3608,8 +3614,12 @@ class GeneratedShot(_Strict):
             raise ValueError(f"first_frame: {LAST_OF_PREFIX} needs a shot id, e.g. {LAST_OF_PREFIX}intro_b1")
         if self.canny is not None and self.guide_source != "canny":
             raise ValueError("canny: sets how the guide: canny edge video is made; this shot has no guide: canny")
-        if self.first_frame_prompt is not None and self.first_frame not in (RESTYLED_FIRST_FRAME, "none"):
-            raise ValueError(f"first_frame_prompt: is the edit instruction of first_frame: {RESTYLED_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
+        if self.first_frame_prompt is not None and self.first_frame not in (RESTYLED_FIRST_FRAME, DRAWN_FIRST_FRAME, "none"):
+            raise ValueError(f"first_frame_prompt: is the edit instruction of first_frame: {RESTYLED_FIRST_FRAME} or the words of first_frame: {DRAWN_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
+        if self.first_frame == DRAWN_FIRST_FRAME and self.first_frame_prompt is None:
+            raise ValueError(f"first_frame: {DRAWN_FIRST_FRAME} needs first_frame_prompt: the words the image model draws the starting picture from")
+        if self.first_frame_seed is not None and self.first_frame != DRAWN_FIRST_FRAME:
+            raise ValueError(f"first_frame_seed: is the seed of first_frame: {DRAWN_FIRST_FRAME}; this shot has first_frame: {self.first_frame or 'its default'}")
         if self.first_frame == PAINTED_FIRST_FRAME and self.paint_first_frame is None:
             raise ValueError("first_frame: painted needs paint_first_frame: {prompt: ...} on the shot (what `vidgen generate frames` paints)")
         if self.paint_first_frame is not None and "/" not in self.paint_first_frame.model.strip("/"):
@@ -3649,6 +3659,28 @@ class GeneratedShot(_Strict):
             raise ValueError(f"fps: {wrong}")
         if workflow is not None and (wrong := workflow.duration_problem(self.duration, self.fps)) is not None:
             raise ValueError(f"duration: {wrong}")
+        if self.continue_frames is not None:
+            self._check_continue_frames(workflow)
+
+    def _check_continue_frames(self, workflow: Any) -> None:
+        """``continue_frames:``: 9 or 17, on a no-guide workflow shot with ``last_of:``, ``place: false``, 24 fps, within the frame limit."""
+        from vidgen.videogen.comfyui import CONTINUE_FRAMES
+
+        n = self.continue_frames
+        if n not in CONTINUE_FRAMES:
+            raise ValueError(f"continue_frames: {' or '.join(map(str, CONTINUE_FRAMES))} (frame counts 8k+1 that were measured; 9 is recommended), not {n}")
+        if self.last_of_shot is None:
+            raise ValueError(f"continue_frames: continues the take of the shot named by first_frame: {LAST_OF_PREFIX}<shot>; this shot has first_frame: {self.first_frame or 'its default'}")
+        if workflow is None or not workflow.takes_sheet:
+            raise ValueError(f"continue_frames: is for vidgen's ComfyUI workflow ltx-2.3-union-control with no guide, not {self.model}")
+        if self.guide_source is not None:
+            raise ValueError(f"continue_frames: is for a no-guide shot (the frames take the guide's place at the start); this shot has guide: {self.guide}")
+        if self.fps not in (None, workflow.fps):
+            raise ValueError(f"continue_frames: needs the clip made at {workflow.fps} fps (the frames are the take's own), not fps: {self.fps}")
+        if self.place:
+            raise ValueError(f"continue_frames: the take's first {n} frames repeat the previous take: set place: false and join the two in a film.yaml (`vidgen guide outputs`)")
+        if self.duration is not None and (wrong := workflow.continued_problem(workflow.frames(self.duration), n)) is not None:
+            raise ValueError(f"continue_frames: {wrong}")
 
     @property
     def wants_audio(self) -> bool:
@@ -3668,7 +3700,7 @@ class GeneratedShot(_Strict):
 
     @property
     def first_frame_source(self) -> str:
-        """``sheet``, ``render``, ``restyled``, ``none``, ``painted`` or a picture file (``first_frame`` or the kind's default)."""
+        """``sheet``, ``render``, ``restyled``, ``drawn``, ``none``, ``painted`` or a picture file (``first_frame`` or the kind's default)."""
         return self.first_frame or ("sheet" if self.kind == "talking" else "none")
 
     @property

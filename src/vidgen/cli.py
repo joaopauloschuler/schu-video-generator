@@ -2333,7 +2333,9 @@ def _generate_shots(args: argparse.Namespace) -> CommandResult:
     if args.action == "inputs":
         catalog = load_catalog()
         shots = [s for s in project_shots(project, catalog) if not args.shot or s.id in args.shot or s.beat.id in args.shot]
-        written = make_inputs(project, shots, guide=args.guide, out=print)
+        if args.seed and not args.shot:
+            raise VidgenError("--seed is for chosen shots: `vidgen generate inputs --shot ID --seed N` draws the starting picture of a first_frame: drawn shot with each seed")
+        written = make_inputs(project, shots, guide=args.guide, out=print, draw_seeds=args.seed or ())
         if args.json:
             return jsonout.envelope("generate", True, action="inputs", written=[p.relative_to(project.root).as_posix() for p in written])
         print(f"{len(written)} input file(s) written in build/videogen/")
@@ -2435,8 +2437,8 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
 def _generate_workflow(args: argparse.Namespace) -> CommandResult:
     """``vidgen generate run | status | takes | pick``."""
-    from vidgen.videogen.takes import chosen_take, pick_take, takes_of
-    from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines
+    from vidgen.videogen.takes import chosen_take, pick_take, take_speed, takes_of
+    from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines, take_speed_lines
 
     project = Project.load(args.project, variant=args.variant)
     _use_route(project, args.via)
@@ -2444,7 +2446,7 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
     if args.pay and args.action != "run":
         raise VidgenError(f"--pay is for `vidgen generate run` and `generate sheets`; `generate {args.action}` never pays")
     if args.action == "run":
-        report = run_shots(project, pay=args.pay, budget_usd=args.budget, shot_ids=args.shot or (), out=print)
+        report = run_shots(project, pay=args.pay, budget_usd=args.budget, shot_ids=args.shot or (), out=print, seeds=args.seed or ())
         if args.json:
             return jsonout.envelope("generate", True, action="run", paid=args.pay, cost_usd=report.cost_usd, shots=[s.to_json(root) for s in report.shots])
         made = [s.shot for s in report.shots if s.take is not None]
@@ -2483,7 +2485,8 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             shown = chosen_take(root, shot)
             doc.append({"shot": shot, "shown": shown.number if shown else None,
                         "takes": [{"take": t.number, "path": t.path.relative_to(root).as_posix(), "model": t.model, "cost_usd": t.info.get("cost_usd"),
-                                   "qa": t.qa, "contact_sheet": t.contact.relative_to(root).as_posix()} for t in takes_of(root, shot)]})
+                                   "qa": t.qa, "speed": take_speed(t), "continues": t.info.get("continues"),
+                                   "contact_sheet": t.contact.relative_to(root).as_posix()} for t in takes_of(root, shot)]})
         return jsonout.envelope("generate", True, action="takes", shots=doc)
     for shot in chosen:
         takes = takes_of(root, shot)
@@ -2493,6 +2496,8 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             print(f"  {take.line(root, picked=shown is not None and shown.number == take.number)}")
             for check in take.qa.get("checks", []):
                 print(f"    {check['severity']}: {check['message']}")
+            for line in take_speed_lines(project, take):
+                print(f"    {line}")
             print(f"    contact sheet: {take.contact.relative_to(root).as_posix()}")
     return 0
 
@@ -2884,7 +2889,7 @@ def build_parser() -> argparse.ArgumentParser:
         "subjects' sheet panels (sheets/<subject>/<view>.png) that are missing or out of date, all in one batch with the image model on "
         "the ComfyUI server, which is unloaded once after the last (free), and write each subject's contact.png to look at; "
         "--approve NAME / --approve-all / --reject NAME [--view VIEW] approve its panels or take that back (no GPU); inputs: cut each "
-        "shot's voice (and with --guide its draft render) into build/videogen/; frames: paint each shot's starting picture from its paint_first_frame: (a dry run; --pay paints, within the budget, into assets/frames/; a shot uses it with first_frame: painted); run: generate the ready shots (a dry run; --pay pays, within "
+        "shot's voice (and with --guide its draft render) into build/videogen/ and draw first_frame: drawn starting pictures (starts/<shot>/<seed>.png, the image model on the ComfyUI server); frames: paint each shot's starting picture from its paint_first_frame: (a dry run; --pay paints, within the budget, into assets/frames/; a shot uses it with first_frame: painted); run: generate the ready shots (a dry run; --pay pays, within "
         "the budget, stopping at the first failure, never retrying; with videogen.host: quick_tunnel each shot's voice / guide is shared "
         "through its own quick tunnel while its job runs) and keep each clip as a take with QA and a contact sheet; status: each "
         "shot's takes and the one shown, the credit line; takes: every take with its QA findings and contact sheet; pick: choose a shot's "
@@ -2906,6 +2911,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--view", metavar="VIEW", help="subjects --approve NAME / --reject NAME: only this view of the subject")
     p.add_argument("--pay", action="store_true", help="run, sheets, frames: pay for the clips / pictures (needs a budget); without it a dry run")
     p.add_argument("--budget", type=float, metavar="USD", help="plan, run: a lower cap than videogen.budget_usd for this run")
+    p.add_argument("--seed", type=int, action="append", metavar="N", help="run (with --shot): this seed instead of the shots' seed: (repeatable: one take per seed, made one after the other in this run; "
+                   "every seed applies to every --shot, and a seed whose request already has a take is skipped, free); "
+                   "inputs (with --shot): draw a first_frame: drawn shot's starting picture with this seed (repeatable: pictures to compare; "
+                   "every seed is drawn for every --shot, in one model load)")
     p.add_argument("--take", metavar="N", help="pick: the take number to show, none (vidgen's own picture) or auto (the newest take without QA errors)")
     p.add_argument("--intent", metavar="ID", help="resolve: the unresolved submit (`vidgen generate ledger` lists them)")
     p.add_argument("--not-charged", action="store_true", help="resolve: the provider did not charge it; the next run may pay for the request")

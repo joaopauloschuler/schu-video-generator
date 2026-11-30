@@ -4,7 +4,8 @@
 # RIFE 4.26 frame interpolation weights (core node FrameInterpolate) that double a 12 fps clip to 24 fps.
 # setup_session.py uploads it with vm_state.py and starts it detached through start_setup.py;
 # progress goes to /content/setup.log (lines starting with ### are the milestones) and
-# /content/download.log. On success it writes /content/.vidgen_setup_ltx_done.
+# /content/download.log. hf_download.sh (sourced) installs the hf CLI and retries failed downloads.
+# On success it writes /content/.vidgen_setup_ltx_done.
 # Tested 2026-11-24 on a Colab L4 (Python 3.13, torch 2.14.1+cu130 preinstalled and kept).
 # PIN=1 (default) checks out the commits that were tested; PIN=0 keeps the latest of each repo.
 # No Hugging Face login: every repo below is ungated (check with check_hf.sh first).
@@ -13,6 +14,8 @@ set -x
 cd /content
 T0=$(date +%s)
 stamp() { echo "### $(date -u +%H:%M:%S) +$(( $(date +%s) - T0 ))s $*"; }
+source "$(dirname "${BASH_SOURCE[0]}")/hf_download.sh"   # ensure_hf, dl
+ensure_hf
 
 stamp "python/torch before install"
 python -V
@@ -21,19 +24,11 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 df -h /content | tail -1
 free -g | head -2
 
-stamp "pip: huggingface_hub (hf CLI + xet)"
-pip install -q -U "huggingface_hub[hf_xet]" hf_transfer
-
 # ---- downloads run in the background while ComfyUI installs ----
 mkdir -p /content/hf
 (
   export HF_XET_HIGH_PERFORMANCE=1
   D0=$(date +%s)
-  dl() {
-    local s=$(date +%s) rc
-    hf download "$1" "$2" --local-dir "/content/hf/$1" >/dev/null 2>&1; rc=$?
-    echo "### DL done $1/$2 in $(( $(date +%s) - s ))s rc=$rc"
-  }
   dl Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors
   dl unsloth/LTX-2.3-GGUF vae/ltx-2.3-22b-distilled_video_vae.safetensors
   dl unsloth/LTX-2.3-GGUF vae/ltx-2.3-22b-distilled_audio_vae.safetensors

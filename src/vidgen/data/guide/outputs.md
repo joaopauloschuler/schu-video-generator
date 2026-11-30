@@ -181,7 +181,7 @@ scenes:
   (a Colab session set up with `tools/colab/setup_session.py <session>`; always name it) or
   `{url: http://host:8188}` (any ComfyUI server), and `generated_shot.model: ltx-2.3-union-control`
   (LTX-2.3 + IC-LoRA union control: restyles the shot's `guide: canny`, `final` or `depth` video, optionally
-  from its `first_frame:`; no references, 512p, 1-5 s parts, seed 42 unless `seed:`). vidgen fits the inputs (960x512 for
+  from its `first_frame:`, or with no guide makes the clip from its `first_frame:` and a sheet (below); no references, 512p, 1-5 s parts, seed 42 unless `seed:`). vidgen fits the inputs (960x512 for
   16:9, 8k+1 frames at 24 fps), runs the job and keeps the clip as a normal take, with its GPU seconds and
   compute units (`videogen.comfyui.units_per_hour`, 1.94 for an L4, 11.2 for a G4) in the take's record. `generate run --pay` runs it
   ($0: no budget needed); an L4 job takes about 2-4 minutes of GPU. With `colab:` the job runs on that VM from this computer;
@@ -207,7 +207,7 @@ scenes:
   blocks the shot and a run never pays for both in one pass: pay, look at the clip, then the next. QA gives each take with a starting
   picture an `opening match` (SSIM of its first frame against the picture, in its record and on its contact sheet, a warning under 0.7, a rough guide).
   `vidgen generate inputs --guide` writes `build/videogen/<shot>/overlay.png` (the picture blended over the plain guide's first frame): open it to check the
-  3D figures fit before paying. For takes that join with a plain cut, set `fade: false` on the `video_clip` scenes (no fade in, no 0.5 s fade-out). Where a take was made from the last frame of the take before (`first_frame: last_of:<shot>`), also set `match_previous: true` on its scene: the model draws that frame about 8 % darker, and this gives the clip's first frame the previous clip's brightness and colour, then eases back to the clip's own pixels within 1 s (`{seconds: 0.5}` changes the time; `{hold: true}` keeps the correction, which then adds up along a chain). Only when the user asks for it, or still sees a jump at the cut, add a dissolve: `match_previous: {dissolve: 3}` also blends the clip's first 3 frames (frames of the render being made, 12 at most) with the previous clip's last frame, 75 %, 50 % and 25 % of it, without adding frames or changing durations or sound; `{dissolve: 3, level: false}` blends without the brightness correction. `match_previous: true` never blends. Both scenes need `fade: false`, `region: bleed` and a cut between them; a pair that is not a continuation is left alone with a warning.
+  3D figures fit before paying. For takes that join with a plain cut, set `fade: false` on the `video_clip` scenes (no fade in, no 0.5 s fade-out). Where a take was made from the last frame of the take before (`first_frame: last_of:<shot>`), also set `match_previous: true` on its scene: the model draws that frame about 8 % darker, and this gives the clip's first frame the previous clip's brightness and colour, then eases back to the clip's own pixels within 1 s (`{seconds: 0.5}` changes the time; `{hold: true}` keeps the correction, which then adds up along a chain; `{follow: true, seconds: 2}` also spreads the clip's own change of brightness in those 2 s, see the 9-frame join below). Only when the user asks for it, or still sees a jump at the cut, add a dissolve: `match_previous: {dissolve: 3}` also blends the clip's first 3 frames (frames of the render being made, 12 at most) with the previous clip's last frame, 75 %, 50 % and 25 % of it, without adding frames or changing durations or sound; `{dissolve: 3, level: false}` blends without the brightness correction. `match_previous: true` never blends. Both scenes need `fade: false`, `region: bleed` and a cut between them; a pair that is not a continuation is left alone with a warning.
   After a hosted job vidgen compares what the provider `GET` from the tunnel with what it hosted and
   warns in the run output and the take's record; the warning is never an error.
 - **A submit with no known outcome** (`vidgen generate plan` / `run` / `status` / `ledger` say
@@ -249,14 +249,15 @@ scenes:
   lighting best and moved with the camera from frame 0, but kept some of the render's look (its flash,
   its regular patterns); `depth` invented surfaces where the render had texture; `canny` invented the
   most and held the camera still for up to 2 s at the start.
-- **An open model instead of Seedance** (by hand, outside `vidgen generate`): the shot's
-  `guide.final.mp4` and `guide.depth.mp4` restyled by LTX-2.3 with its union-control IC-LoRA in
-  ComfyUI on a Colab L4: docs/COOKBOOK-RESTYLE-WITH-LTX-ON-COLAB.md in the repository (scripts in
-  `tools/colab/`; `python tools/colab/setup_session.py <name>` creates or reuses the session and sets it up). Tested twice: with the render's first frame the clip stays CG, without it
-  it looks real but invents content; with a **photoreal first frame** (frame 0 restyled on the same GPU
-  by Qwen-Image-Edit-2511) and a canny with the sun glint masked it looks real and keeps the layout
-  (about 1.7 Colab units for 6 stills and 4 clips). Ask the user before starting a Colab GPU; reuse a
-  running session between experiments (`setup_session.py` with its name); stop it when the user says so.
+- **An open model instead of Seedance**: LTX-2.3 in ComfyUI on a Colab L4,
+  docs/COOKBOOK-LTX-ON-COLAB.md in the repository (scripts in `tools/colab/`;
+  `python tools/colab/setup_session.py <name>` creates or reuses the session and sets it up). Its rule,
+  measured on one subject (a 4 s comparison, a 12 s chain of three no-guide clips and a 58 s film;
+  from stills and numbers): give LTX a starting picture and a stylesheet and **no
+  guide**; a depth guide sets the place and overrides both (the picture is dropped after frame 0).
+  Such a shot is "First frame + sheet, no guide" below; make 2-3 takes with different seeds and pick from stills. A blockout `type: 3d`
+  scene as `guide: depth` stays the way to fix the layout and camera exactly. Ask the user before
+  starting a Colab GPU; reuse a running session between experiments; stop it when the user says so.
 
 ### Real footage from a web scene
 
@@ -295,6 +296,117 @@ vidgen remote ltx render                                      # the film with th
 A beat longer than 5 s is split into parts (`<beat>_p1`, `_p2`...): part 1 starts from
 `first_frame:`, every later part from the last frame of the part before it, so make them in order.
 At the cut between two placed parts the later one is colour-matched to the earlier one's last frame.
+
+### First frame + sheet, no guide
+
+The way LTX holds a place and a person (the cookbook's rule): a `generated_shot` on
+`ltx-2.3-union-control` with no `guide:`, a starting picture and a sheet. It needs no 3D scene: any
+scene can host the beat, and a `text_card` is the simplest. This project is never rendered (the
+takes are joined in a second file, below), so a beat's `text:` is only a label for the shot and
+`duration:` sets the clip's length; `line: false` keeps the text out of the prompt.
+
+```
+videogen: {provider: comfyui, comfyui: {colab: ltx, units_per_hour: 2.33}}
+scenes:
+  - id: walk
+    type: text_card
+    params: {text: "Walk"}
+    beats:
+      - id: walk1
+        text: "She walks the walkway."
+        generated_shot:
+          kind: establishing
+          model: ltx-2.3-union-control
+          first_frame: drawn             # or a picture file, or last_of:<shot>
+          first_frame_prompt: "Full-body film still of a slim young woman ..., seen from directly behind, walking away along an elevated walkway ... Photoreal, 35 mm."
+          first_frame_seed: 89           # the drawn picture to start from (default 42)
+          sheet: sheet/sheet.png         # or subjects: [...]; the clip's aspect ratio
+          sheet_prompt: "top left, the woman ...; bottom right, the street"
+          prompt: "Tracking shot from behind, full body: ... The camera follows behind her at her pace."
+          size: 768x448
+          duration: 4
+          line: false
+          place: false                   # the takes are cut together in a video_clip film
+      - id: walk2                        # the same keys, continuing walk1's picked take:
+        generated_shot: {..., first_frame: "last_of:walk1", continue_frames: 9, prompt: "..."}
+```
+
+- **The prompt as written**: the video model gets `Reference sheet: <sheet_prompt>. Generated video:
+  <prompt>` and nothing else (no "Establishing shot:", no "No on-screen text" sentence, no setting,
+  characters or line). Start the prompt with an ordinary film term ("Tracking shot from behind:",
+  "Crane shot, rising:", "Close-up, side profile:") and write only what is there (positive words).
+- **A drawn starting picture** (`first_frame: drawn`): Z-Image-Turbo draws `first_frame_prompt:`
+  from the words alone (positive words, the whole picture: who, where, framing, light, lens) at twice
+  the clip's size (1536x896), scaled to the clip's size: `starts/<shot>/<seed>.png`.
+  `vidgen remote ltx generate inputs --shot walk1 --seed 61 --seed 73 --seed 89` draws three to compare
+  (with several `--shot`, every seed for every shot in one model load; on an L4 about 88 s for the
+  first picture, then about 27 s for each shot's first seed and 18 s for each further one; no money); look at them, set
+  `first_frame_seed:` to the one to use (already drawn: nothing is sent again). Until that picture
+  exists the plan blocks the shot with the command.
+
+A shot with no guide but no `first_frame:` or no sheet, or with an empty `prompt:`, is a `vidgen
+validate` error. `generate plan` lists the first frame, the sheet and the measured L4 GPU time (224-252 s a
+4 s clip; about 390 s for a session's first job). Takes: `vidgen remote ltx generate run --pay --shot
+walk1 --seed 7 --seed 42` (one take per seed, one after the other in one run; the shot's `seed:` stays as it is;
+every `--seed` applies to every `--shot`, and a seed whose request already has a take is skipped at no cost),
+`generate takes --shot walk1`, `generate pick --shot walk1 --take N` (a `last_of:` shot whose source has
+several takes and no pick is blocked), then `vidgen remote ltx generate inputs --shot walk2`
+cuts the picked take's last frame (on the VM, where the clip is made: `build/` is not synced up) and `generate run --pay --shot walk2` makes the next clip.
+
+- **Continue from the last 9 frames** (`continue_frames: 9`, the recommended way to chain clips;
+  17 is also allowed): the clip starts from the picked take's last 9 frames instead of its last frame,
+  so it usually keeps that take's speed and camera move (measured speed ratio at the join 0.83-1.04,
+  against up to 8x from one picture). It ignores a prompt that asks for a new move: where the move
+  must change, chain from one picture (no `continue_frames:`) and pick the first clip by its
+  last-second speed. At some link it can reinterpret the move (a track back becomes a faster sideways
+  track); the links after it keep the new move. Chains of 5 links hold. A small pop on the first new
+  frame shows in some takes, and some takes cut away to another place there: still make 2-3 seeds.
+  After a clip that ends nearly still (last-second camera under about 0.3 px/frame) or with the subject
+  very close to the lens, a 9-frame continuation tends to cut away: chain such a clip from one picture.
+  Each link is its own run and pays the model loading again. The take is
+  N - 1 frames longer (105 for 4 s; at most 121), about +6 % GPU time (+15 % for 17); `place: false`.
+- **Speed numbers**: `vidgen generate takes` prints each take's first- and last-second speed (`diff`,
+  the mean frame-to-frame change, and `camera`, the background's motion in px/frame) and, for a
+  `last_of:` shot, how far its first second is from the last second of the take it continues. Pick the
+  first clip that does not end still, then the continuing take whose speeds meet it; vidgen picks nothing.
+
+Join the picked takes in a second project file of `video_clip` scenes (`vidgen render film.yaml`):
+`fade: false`, `region: bleed`, `trim:` dropping frame 0 of each continuing clip and `match_previous:
+true` (above); `title_over:` puts a title over the footage, `fade_out:` ends the film on black:
+
+```
+title: Blue Hour
+format: {width: 768, height: 448, fps: 24}
+transition: cut
+music: {source: dusk_city, fade_out: 1.75}          # the music fades out with the picture
+scenes:
+  - {id: c1, type: video_clip, duration: 4.0, transition: {type: fade_color, color: "#000000", duration: 1.0},
+     params: {path: takes/walk1/2.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0, 4],
+              title: "Blue Hour", title_over: {start: 0.6, end: 3.4, fade: 0.7}}}
+  - {id: c2, type: video_clip, duration: 4.0,
+     params: {path: takes/walk2/1.mp4, region: bleed, fit: cover, fade: false, mute: true, trim: [0.041667, 4.041667],
+              match_previous: true, fade_out: 1.75}}
+```
+
+A 9-frame continuation is cut at the start of the overlap: the previous clip ends 8 frames early
+(89 of its 97 frames) and the continuing clip plays from its frame 1. Write `continues: true` on the
+continuing clip and no `trim:`: vidgen reads the frames from the take's record and sets both trims
+(`[0, 3.708333]` and `[0.041667, 4.375]`; 17 frames: `[0, 3.375]` and `[0.041667, 4.708333]`), and
+`match_previous: {follow: true, seconds: 2}` unless the clip has its own: the continuing clip darkens
+by itself just after the 9 frames (about 10 % in 6 frames), and `follow` turns that into one smooth
+2 s change. The scenes' `duration:` stay written (3.708333 and 4.333333 for 9 frames); `vidgen
+validate` refuses a duration of the scene before the join, or a written `trim:`, that disagrees with
+the join (a written `trim:` may cut the outer ends: the previous clip's start, the continuing clip's end).
+
+```
+  - {id: s7_c1, type: video_clip, duration: 3.708333,
+     params: {path: takes/s7_c1/1.mp4, region: bleed, fit: cover, fade: false, mute: true}}
+  - {id: s7_c2, type: video_clip, duration: 4.333333,
+     params: {path: takes/s7_c2/2.mp4, region: bleed, fit: cover, fade: false, mute: true, continues: true}}
+```
+
+A whole film in this shape (60 s, 15 shots, the sheet drawn from text by four `subjects:`, its
+README gives the commands in order): `examples/ltx-on-colab-blue-hour` in vidgen's source.
 
 ### Use a Colab session: render on a GPU VM
 

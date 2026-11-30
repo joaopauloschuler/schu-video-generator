@@ -32,12 +32,16 @@
   same length, size and frame rate. This one is sent, not the plain guide;
 - ``last_of.<source>.<take>.png`` (``first_frame: last_of:``): the last decoded frame of the take
   the source shot shows; for a later part of a split beat, the previous part's frame the film shows
-  last (its take is trimmed to the part) (no ``--guide`` needed);
+  last (its take is trimmed to the part) (no ``--guide`` needed); with ``continue_frames: N``,
+  ``last_of.<source>.<take>.lastN.mp4`` instead: the take's last N frames, lossless H.264;
 - ``overlay.png``: the shot's starting picture blended over the first frame of its plain guide,
   to check the fit of the 3D figures before paying. Never sent;
 - ``overlay.last.png``: the same picture over the plain guide's last frame: an object that appears
   only later in the shot is where the guide puts it, and everything that moved or appeared between
   the guide's first and last frames is drawn at full strength with a magenta outline. Never sent;
+- no render for a ComfyUI workflow shot with no guide (a first frame and a sheet): a picture file
+  and a ``sheet:`` of yours are fitted to the clip's size when the job is sent; its ``last_of:``
+  picture and ``subjects:`` sheet are made as for any shot;
 - ``layout.png`` (``vidgen generate frames``, not this module's run): the first frame of the beat's
   draft render, the picture a painted starting picture keeps the composition of (:func:`layout_picture`).
 
@@ -153,6 +157,34 @@ def last_frame(ffmpeg: str, source: Path, dest: Path) -> None:
     run_ffmpeg(ffmpeg, ["-sseof", f"-{LAST_FRAME_SEEK:g}", "-i", str(source), "-update", "1", "-vsync", "0", str(dest)], f"taking the last frame of {source.name}")
     if not dest.is_file():
         raise VidgenError(f"could not take the last frame of {source}: ffmpeg wrote no picture")
+
+
+def frame_count(source: Path) -> int:
+    """The number of video frames of ``source`` (decoded and counted when the file does not say)."""
+    import av
+
+    try:
+        with av.open(str(source)) as container:
+            stream = container.streams.video[0]
+            return stream.frames or sum(1 for _ in container.decode(stream))
+    except (av.error.FFmpegError, IndexError, OSError) as exc:
+        raise VidgenError(f"cannot count the frames of {source}: {exc}") from None
+
+
+def last_frames(ffmpeg: str, source: Path, dest: Path, frames: int) -> None:
+    """``dest``: the last ``frames`` frames of the video ``source``, silent, lossless H.264 (``-qp 0``,
+    the same yuv420p pixels), so the server decodes the same frames as from the take itself."""
+    from vidgen.render.ffmpeg import run_ffmpeg
+
+    total = frame_count(source)
+    if total < frames:
+        raise VidgenError(f"{source.name} has {total} frames, fewer than the {frames} to continue from")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.unlink(missing_ok=True)
+    run_ffmpeg(ffmpeg, ["-i", str(source), "-vf", f"trim=start_frame={total - frames},setpts=PTS-STARTPTS", "-frames:v", str(frames), "-an",
+                        "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(dest)], f"taking the last {frames} frames of {source.name}")
+    if not dest.is_file() or frame_count(dest) != frames:
+        raise VidgenError(f"could not take the last {frames} frames of {source}: ffmpeg wrote no clip of {frames} frames")
 
 
 def frame_at(ffmpeg: str, source: Path, dest: Path, seconds: float) -> None:
@@ -467,6 +499,12 @@ def _write_last_of_picture(ffmpeg: str, project: Project, shot: Shot, written: l
         out(f"{shot.id}: no starting picture yet (the last frame of shot {shot.last_of or shot.spec.last_of_shot}; `vidgen generate plan` says why)")
         return
     at = chained_cut_at(shot)
+    if (n := shot.spec.continue_frames) is not None:
+        last_frames(ffmpeg, shot.last_of_take.path, shot.last_of_picture, n)
+        record_input(shot.last_of_picture, last_of_source(shot))
+        written.append(shot.last_of_picture)
+        out(f"{shot.id}: start frames {shot.last_of_picture.relative_to(project.root).as_posix()} (the last {n} frames of shot {shot.last_of}, take {shot.last_of_take.number})")
+        return
     if at is None:
         last_frame(ffmpeg, shot.last_of_take.path, shot.last_of_picture)
     else:   # the previous part's take is trimmed to its part: its last frame shown in the film
@@ -552,16 +590,32 @@ def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path],
     out(f"{shot.id}: voice {dest.relative_to(project.root).as_posix()} ({shot.length:.2f} s)")
 
 
+def _say_no_guide(shot: Shot, out: Callable[[str], None]) -> None:
+    """Say that a ComfyUI workflow shot with no guide needs no render (nothing for other shots)."""
+    from vidgen.videogen.comfyui import find_workflow
+
+    if find_workflow(shot.spec.model) is None:
+        return
+    width, height = guide_size(shot)
+    start = "start frames" if shot.spec.continue_frames else "first frame"
+    out(f"{shot.id}: no guide: nothing to render; its {start} and sheet are fitted to {width}x{height} when the job is sent")
+
+
 def make_inputs(
     project: Project, shots: Sequence[Shot], *, guide: bool = False, out: Callable[[str], None] = print,
-    render: Callable[..., SceneRender] | None = None,
+    render: Callable[..., SceneRender] | None = None, draw_seeds: Sequence[int] = (), transport: Any = None,
 ) -> list[Path]:
     """Cut the inputs of ``shots``: the audio of each shot that takes it (the beat's voice needs
     its MP3: `vidgen tts`; ``audio: mix`` the rendered film), and with ``guide`` the renders of
     shots with a ``guide:`` or ``first_frame: render`` (a guide pass converted from the scene's
     lossless pass; ``guide: final`` from the finished render; ``render(project, scene, passes,
     kind)`` replaces the render in tests). Each cut file is noted in the shot's ``inputs.json``.
-    Returns the files written (the cut inputs, not ``inputs.json``)."""
+    Shots with ``first_frame: drawn`` get their starting picture drawn when it is not current
+    (:mod:`vidgen.videogen.drawn`; every seed of ``draw_seeds`` instead of the shot's own;
+    ``transport`` replaces the ComfyUI server in tests). Returns the files written (the cut
+    inputs and drawn pictures, not ``inputs.json``)."""
+    from vidgen.videogen.drawn import draw_starting_pictures
+
     from vidgen.render.ffmpeg import find_ffmpeg
     from vidgen.videogen.freshness import InputSources, record_input
     from vidgen.videogen.subjects import PanelSources
@@ -586,6 +640,7 @@ def make_inputs(
         restyled = shot.spec.first_frame_source == RESTYLED_FIRST_FRAME and not chained
         wants_frame = shot.spec.first_frame_source in ("render", RESTYLED_FIRST_FRAME) and not chained
         if kind is None and not wants_frame:
+            _say_no_guide(shot, out)
             continue
         if not guide:
             finished = "in its finished form" if kind == "final" else "as a draft"
@@ -657,7 +712,7 @@ def make_inputs(
                 _write_restyled(project, shot, frame, sources.render(shot, made, scene.fingerprint), written, out)
         _write_opening_guide(ffmpeg, project, shot, clip, sources.render(shot, kind, scene.fingerprint), written, out)
         _write_overlay(ffmpeg, project, shot, clip, written, out)
-    return written
+    return written + draw_starting_pictures(project, shots, draw_seeds, out=out, transport=transport)
 
 
 __all__ = ["CANNY_SHORT_SIDE", "CHANGE_LEVELS", "guide_size", "restyle_prompt", "restyle_seed", "OVERLAY_LAST_NAME", "OVERLAY_LONG_SIDE", "OVERLAY_NAME", "SceneRender", "changed_mask", "layout_picture", "cut_audio", "cut_pass", "cut_video", "first_frame", "last_frame", "make_inputs", "film_sound", "make_opening_guide", "make_overlay", "render_kind", "render_project", "scene_render"]

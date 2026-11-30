@@ -179,10 +179,29 @@ def opening_similarity(path: Path, picture: Path, rate: float) -> float:
     return max(picture_similarity(frame, np.asarray(fitted)) for fitted in (ImageOps.fit(grey, size, Image.LANCZOS), grey.resize(size, Image.LANCZOS)))
 
 
-def check_clip(path: Path, *, length: float, width: int, height: int, sound: str = "mix", opening_picture: Path | None = None) -> QAReport:
+def cuts_text(times: list[float], fps: float, given_frames: int | None = None) -> str:
+    """The QA line for abrupt changes at ``times`` (seconds into a clip of ``fps``). For a take
+    whose first ``given_frames`` frames repeat the take it continues, each change names its frame
+    and whether it is at the join (the first new frame, number ``given_frames``) or after it."""
+    if not given_frames:
+        return f"abrupt change at {', '.join(f'{t:.2f} s' for t in times[:5])} (a cut inside the clip?)"
+    parts = []
+    for t in times[:5]:
+        frame = round(t * fps)
+        where = (f"at the join, the first new frame after the {given_frames} given frames (the join's pop, or a cut away?)" if frame == given_frames
+                 else f"before the join, inside the {given_frames} given frames" if frame < given_frames
+                 else f"after the join, {frame - given_frames} frame(s) into the new ones (a cut inside the clip?)")
+        parts.append(f"frame {frame} ({t:.2f} s): {where}")
+    return "abrupt change at " + "; ".join(parts)
+
+
+def check_clip(
+    path: Path, *, length: float, width: int, height: int, sound: str = "mix", opening_picture: Path | None = None, given_frames: int | None = None,
+) -> QAReport:
     """Check the clip ``path`` meant for a shot of ``length`` seconds in a ``width`` x ``height``
     video, its ``sound`` setting being ``mix`` or ``model``, against the shot's starting picture
-    ``opening_picture`` when it has one (see the module docstring)."""
+    ``opening_picture`` when it has one (see the module docstring). ``given_frames``: the take
+    continues another by that many frames (:func:`cuts_text` places an abrupt change against the join)."""
     from vidgen.render.ffmpeg import decode_gray_frames
 
     w, h, fps, duration, audio = probe(path)
@@ -237,8 +256,7 @@ def check_clip(path: Path, *, length: float, width: int, height: int, sound: str
         cuts = [(k + 1) / rate for k, c in enumerate(changes) if c > limit and not (black[k] or black[k + 1])]
         report.metrics["cuts"] = float(len(cuts))
         if cuts and flicker <= FLICKER_LIMIT:
-            times = ", ".join(f"{t:.2f} s" for t in cuts[:5])
-            checks.append(QACheck("cuts", "warning", f"abrupt change at {times} (a cut inside the clip?)"))
+            checks.append(QACheck("cuts", "warning", cuts_text(cuts, fps, given_frames)))
     if opening_picture is not None:
         try:
             match = opening_similarity(path, opening_picture, rate)
@@ -298,4 +316,4 @@ def contact_sheet(path: Path, out: Path, *, title: str = "", report: QAReport | 
     return out
 
 
-__all__ = ["OPENING_WARNING", "QACheck", "QAReport", "check_clip", "contact_sheet", "opening_similarity", "picture_similarity"]
+__all__ = ["OPENING_WARNING", "QACheck", "QAReport", "check_clip", "contact_sheet", "cuts_text", "opening_similarity", "picture_similarity"]

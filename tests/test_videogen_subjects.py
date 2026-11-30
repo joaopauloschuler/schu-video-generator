@@ -18,7 +18,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.videogen import sheet_layout
 from vidgen.videogen.sheet_layout import SheetPanel, choose_grid, compose_sheet, place_words, sheet_prompt
-from vidgen.videogen.subjects import PANEL_SIZE, PanelSources, make_panels, read_record, set_approval, subject_panels
+from vidgen.videogen.subjects import CONTACT_FONT, PANEL_SIZE, PanelSources, make_panels, read_record, set_approval, subject_panels
 
 LTX = "ltx-2.3-union-control"
 URL = "http://127.0.0.1:8188"
@@ -82,7 +82,8 @@ def _project(make_project: Any, subject_map: dict[str, Any] | None = None, **sho
 
 
 def _make(root: Path, transport: FakeTransport | None = None, **kw: Any) -> Any:
-    return make_panels(Project.load(root), transport=transport or FakeTransport(), out=lambda line: None, sleep=lambda s: None, **kw)
+    kw.setdefault("out", lambda line: None)
+    return make_panels(Project.load(root), transport=transport or FakeTransport(), sleep=lambda s: None, **kw)
 
 
 def _plan(root: Path) -> Any:
@@ -290,7 +291,12 @@ def test_prompt_panels_are_drawn_without_a_picture_in_their_own_model_batch(make
     assert record["model"] == TEXT_PANEL_MODEL and record["still_sha256"] is None and record["source"]["still"] is None
     assert not panel.still_path.exists() and (root / "sheets" / "ship" / "contact.png").is_file()
     assert panel.words(True) == "a slender ivory starship"
-    assert [o.action for o in _make(root).outcomes] == ["kept"] * 2
+    lines: list[str] = []
+    assert [o.action for o in _make(root, out=lines.append).outcomes] == ["kept"] * 2
+    assert "ship: look at sheets/ship/contact.png (its panels); then `vidgen generate subjects --approve ship`" in lines
+    assert any(line.startswith("sea: ") and "the stills they were made from underneath" in line for line in lines)
+    with Image.open(root / "sheets" / "ship" / "contact.png") as contact:   # one row: no empty row of stills
+        assert contact.height == PANEL_SIZE[1] // 2 + CONTACT_FONT + 12
 
 
 def test_a_changed_prompt_or_seed_draws_the_panel_again_under_a_new_key(make_project: Any) -> None:

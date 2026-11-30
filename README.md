@@ -633,6 +633,11 @@ my_video/
   an original score for vidgen's orchestra and choir; all seven draw with one shared three.js
   module (eight modes: drift, crystal, portal, tesseract, swarm, rings, tunnel, ribbon) that reads
   the score through `music_data`, cut straight on the bar lines (about 20 min a film on 2 cores).
+- [examples/ltx-on-colab-blue-hour](examples/ltx-on-colab-blue-hour/README.md) — "Blue Hour", a
+  60 s film of 15 LTX-2.3 shots made on a Colab GPU from a starting picture and a stylesheet with
+  no guide, text only: the shots project (the sheet's four panels and the starting pictures drawn
+  from words), the cut of `video_clip` scenes with its title, fades and an original score, and the
+  commands with the measured cost (34 video jobs, about 4.3 compute units on an L4).
 - [docs/gallery](docs/gallery/README.md) — every built-in scene type rendered (16:9 and 9:16
   stills, a GIF each) with its YAML, params and targets, the types drawn in a web page (`3d`,
   `web`, `space`) in the [web scene gallery](docs/gallery/web/README.md); regenerate with `vidgen gallery`.
@@ -678,8 +683,6 @@ my_video/
   in 16:9 and 9:16, stand-ins that walk and face each other, guide passes, checks, common mistakes, finishing three.js `web` scenes with `vidgen/three-finish`, building blocks for music videos (`vidgen/three-kit`, `vidgen/music-time`), from a score to a music video (`vidgen music plan`), checking a music video's motion (`vidgen motion check`), opening titles and end cards for films (`vidgen/title-cards`).
 - [docs/EXTENDING.md](docs/EXTENDING.md) — writing scene types, actions, overlays, helpers, theme tokens and hooks;
   layout regions (`region("header")`, `grid`, `place`, `readable_text`) that adapt to 16:9 and 9:16.
-- [CHANGELOG.md](CHANGELOG.md) — what changed in each release (0.3.0: cartoons, Kokoro and
-  OpenRouter narration, `output/`, `--jobs auto`), behaviour changes first.
 - [docs/WINDOWS-CHECK.md](docs/WINDOWS-CHECK.md) — a short checklist to try a release on Windows
   (install with the extras, a cartoon preview, fonts, MiKTeX, Kokoro) and what to report back.
 
