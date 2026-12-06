@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.actions import labelled
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -68,7 +69,7 @@ class Comparison(NarratedScene):
         per point, then ``verdict`` (if any)."""
         names = ["heading"] if params.heading else []
         for i, column in enumerate(params.columns, start=1):
-            names += [f"col{i}", f"col:{column.heading}"] + [f"col{i}.item{m}" for m in range(1, len(column.points) + 1)]
+            names += [f"col{i}"] + labelled("col", column.heading) + [f"col{i}.item{m}" for m in range(1, len(column.points) + 1)]
         return names + (["verdict"] if params.verdict else [])
 
     class Params(SceneParams):
@@ -306,7 +307,7 @@ class Comparison(NarratedScene):
             ]
             items.append(col_items)
             mob = VGroup(c["head"], c["rule"], *c["points"])
-            self.target([f"col{i}", f"col:{column.heading}"], mob, outline=outline, entrance=lambda frame=frame, col_items=col_items: self._column_entrance(frame, col_items))
+            self.target([f"col{i}"] + labelled("col", column.heading), mob, outline=outline, entrance=lambda frame=frame, col_items=col_items: self._column_entrance(frame, col_items))
         last = self.target("verdict", verdict, entrance=lambda: [FadeIn(verdict, shift=UP * 0.15)]) if verdict is not None else None
 
         def first(anims: list[Animation]) -> list[Animation]:
