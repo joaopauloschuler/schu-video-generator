@@ -1,0 +1,71 @@
+# Wormhole Drive: an original music film in the spirit of Parallel Space (same method, new track and
+# pictures). Source only: vidgen plays the score and Chromium draws the pictures.
+# Music: an original techno score at assets/music/summer_drive.yaml (138.46 BPM, B minor; vidgen's own
+# synthesizer). One bar is exactly 52 frames at 30 fps, so every scene starts on a bar.
+# Pictures: one three.js module, extensions/drive.js (data.mode picks the scene), built on vidgen's
+# three-kit, three-finish, space-sky, space-phenomena (the wormhole) and title-cards. Thirteen web_cut
+# scenes of 8 bars each; ctx.music.t0 gives each page its place in the song.
+# Look: hot magenta, orange and turquoise on a photographic sky; a light-line hero, a wormhole,
+# galaxies, nebulae and a ring nebula. Flying through space; no ground, land or horizon.
+title: "Wormhole Drive"
+output: wormhole_drive
+format: {width: 3840, height: 2160, fps: 30}
+preview: {width: 640, height: 360, fps: 30}
+theme: {preset: bold_neon}
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+music: {source: summer_drive, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 0.3, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 192k}
+scenes:
+  - id: 01_intro
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "intro"}}
+  - id: 02_tunnel
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "tunnel"}}
+  - id: 03_lattice
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "lattice"}}
+  - id: 04_tesseract
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "calm3d"}}
+  - id: 05_build
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "build"}}
+  - id: 06_drop1
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "drop1"}}
+  - id: 07_nebula
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "nebula"}}
+  - id: 08_pulsar
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "pulsar1"}}
+  - id: 09_pulsar_sweep
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "pulsar2"}}
+  - id: 10_aurora
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "aurora1"}}
+  - id: 11_aurora_rise
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "ring3d"}}
+  - id: 12_galaxy
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "galaxy"}}
+  - id: 13_outro
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/drive.js, music_data: {tracks: [kick, clap, snare, crash, boom, acid, stabs, lead, riff, pad]}, data: {mode: "outro"}}

@@ -619,6 +619,14 @@ my_video/
   `vidgen/title-cards`; the pictures follow the music through `music_data`
   (the final render takes
   about 1 h on 2 cores, `vidgen still` and `--draft` for quick looks).
+- [examples/wormhole-drive](examples/wormhole-drive/README.md) — "Wormhole Drive", a 3:00
+  4K music film, source only, made in the spirit of Parallel Space: an original driving techno
+  score at 138.46 BPM in B minor for vidgen's own synthesizer (synth drums, sub and acid bass,
+  supersaw stabs, a low lead) and thirteen three.js `web` scenes of a flight through space in one
+  module — a hero of light lines, a ring tunnel, a close spiral galaxy, a ray-traced wormhole, a
+  pulsar, a ring nebula and a galaxy reveal — built on `vidgen/three-kit`, `vidgen/three-finish`,
+  `vidgen/space-sky`, `vidgen/space-phenomena` and `vidgen/title-cards`; the pictures follow the
+  music through `music_data`, every scene cut on a bar line.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit

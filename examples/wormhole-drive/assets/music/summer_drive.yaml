@@ -1,0 +1,237 @@
+# Wormhole Drive (v10, extended from Summer Drive v2; bars 1-56 as before, the old outro moved to the end): original driving peak-time melodic techno, written as a vidgen score file and
+# played by vidgen's own synthesizer (synth drums, sub + analog bass, supersaw stabs; no samples).
+# 138.46 BPM so one bar is exactly 52 frames at 30 fps (the visuals lock to the bar grid).
+# Form: intro 8 | groove 16 | breakdown 8 | build 8 | drop 16 | drive 16 | breakdown2 8 | build2 8 | drop2 8 | outro 8 = 104 bars, 180.3 s.
+# v10: the drive (a second groove with the acid opened), a second breakdown in a new progression with the lead, a second
+# build (roll and riser) and a second drop with the riff before the same outro.
+# Register: bass in octaves 1-2, riffs and lead in octaves 2-4 (nothing above B4); warm filters.
+version: 1
+title: Summer Drive
+description: Driving, danceable peak-time techno in B minor - a heavy four-on-the-floor kick, rolling sub and acid-style bass, gated low supersaw stabs and a low hypnotic lead riff.
+key: B minor
+tempo: 138.4615385
+seed: 31
+loop: false
+progression: "i i VI VII"         # Bm Bm G A, two bars each
+chord_bars: 2
+master: {lowpass: 9000, highpass: 30}
+sections:
+  - {name: intro, bars: 8}
+  - {name: groove, bars: 16}
+  - {name: breakdown, bars: 8, progression: "VI VII i i"}
+  - {name: build, bars: 8}
+  - {name: drop, bars: 16}
+  - {name: drive, bars: 16}
+  - {name: breakdown2, bars: 8, progression: "iv VI VII i"}
+  - {name: build2, bars: 8}
+  - {name: drop2, bars: 8}
+  - {name: outro, bars: 8}
+tracks:
+  # ---------------- drums ----------------
+  kick:
+    instrument: kick
+    settings: {high: 128, low: 44, decay: 0.29, click: 0.2}
+    steps: "x... x... x... x..."
+    volume: 7
+    rest: [breakdown, breakdown2]
+    sections:
+      intro: {lowpass: [[0, 900], [4, 2500], [8, 16000]]}
+      build: {steps: ["x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "x... x... x... x...",
+                      "x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "...."]}
+      build2: {steps: ["x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "x... x... x... x...",
+                       "x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "...."]}
+      outro: {steps: ["x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "x... x... x... x...",
+                      "x... x... x... x...", "x... x... x... x...", "....", "...."]}
+  tom:
+    instrument: kick
+    settings: {high: 160, low: 70, decay: 0.12, click: 0.05}
+    steps: "........ ...x..x. | ........ ......x. | ........ ...x..x. | ........ ..x.x.x."
+    volume: -6
+    pan: 0.2
+    only: [groove, breakdown, drop, drive, breakdown2, drop2]
+    sections:
+      breakdown: {steps: "...x..x. ...x.... | ...x..x. ..x.x...", volume: -4, reverb: {size: 1.6, mix: 0.25}}
+      breakdown2: {steps: "...x..x. ...x.... | ...x..x. ..x.x...", volume: -4, reverb: {size: 1.6, mix: 0.25}}
+  rumble:
+    instrument: boom
+    settings: {low: 40, decay: 1.2}
+    steps: "x | . | x | . | x | . | x | x"
+    lowpass: 140
+    volume: -2
+    only: [breakdown, breakdown2]
+  hat:
+    instrument: hat
+    settings: {decay: 0.02, tone: 6200}
+    steps: "oxox oxox oxox oxoX"
+    spread: 0.2
+    volume: 13
+    only: [intro, groove, breakdown, build, drop, drive, breakdown2, build2, drop2, outro]
+    sections:
+      intro: {steps: [". | . | . | . | oxox oxox oxox oxoX"], volume: {from: 6, to: 13}}
+      breakdown: {steps: ". | . | . | . | o.o. o.o. o.o. o.oo", volume: 8}
+      breakdown2: {steps: ". | . | . | . | o.o. o.o. o.o. o.oo", volume: 8}
+  ohat:
+    instrument: open_hat
+    settings: {decay: 0.09, tone: 6000}
+    steps: "..x. ..x. ..x. ..x."
+    volume: 15
+    rest: [breakdown, breakdown2]
+    sections:
+      intro: {steps: [". | . | . | . | ..x. ..x. ..x. ..x."]}
+  crash:
+    instrument: open_hat
+    settings: {decay: 0.2, tone: 6200}
+    steps: "x | . | . | . | . | . | . | ."
+    volume: 10
+    only: [groove, drop, drive, drop2]
+  clap:
+    instrument: clap
+    settings: {tone: 1400}
+    steps: "....x.......x..."
+    reverb: {size: 0.9, mix: 0.18}
+    volume: 14
+    only: [groove, build, drop, drive, build2, drop2]
+    sections:
+      build: {steps: ["....x.......x...", "....x.......x...", "....x.......x...", "....x.......x...", ".", ".", ".", "."]}
+      build2: {steps: ["....x.......x...", "....x.......x...", "....x.......x...", "....x.......x...", ".", ".", ".", "."]}
+  snare:
+    instrument: gated_snare
+    settings: {gate: 0.14, body: 200}
+    steps: "....x.......x..."
+    volume: 6
+    only: [groove, drop, drive, drop2]
+  ghost:
+    instrument: snap
+    settings: {tone: 1600, decay: 0.015}
+    steps: "...x....x..x...x"
+    volume: 2
+    pan: -0.2
+    only: [groove, breakdown, drop, drive, breakdown2, drop2]
+    sections:
+      breakdown: {volume: -2}
+      breakdown2: {volume: -2}
+  roll:
+    instrument: gated_snare
+    settings: {gate: 0.1, body: 210}
+    only: [build, build2]
+    steps: ["x... x... x... x...", "x... x... x... x...", "x... x... x... x...", "x... x... x... x...",
+            "x.x. x.x. x.x. x.x.", "x.x. x.x. x.x. x.x.", "xxxx xxxx xxxx xxxx", "xxxx xxxx xxxx xxxx"]
+    volume: [[0, -2], [7, 8], [8, 11]]
+  boom:
+    instrument: boom
+    only: [groove, drop, drive, drop2]
+    steps: "x | . | . | . | . | . | . | ."
+    volume: 2
+  riser:
+    instrument: riser
+    settings: {low: 200, high: 4500}
+    only: [groove, build, drive, build2]
+    volume: 4
+    sections:
+      groove: {steps: ". | . | . | . | . | . | . | . | . | . | . | . | . | . | x | -"}
+      build: {steps: ". | . | . | . | x | - | - | -", volume: 16}
+      drive: {steps: ". | . | . | . | . | . | . | . | . | . | . | . | . | . | x | -"}
+      build2: {steps: ". | . | . | . | x | - | - | -", volume: 16}
+  # ---------------- bass ----------------
+  sub:
+    instrument: sub
+    settings: {decay: 0.22, tone: 400, second: 0.25}
+    steps: "..1. ..1. ..1. ..1."
+    duck: {to: kick, depth: 0.85, release: 0.12}
+    volume: -3
+    sections:
+      intro: {steps: [". | . | . | . | ..1. ..1. ..1. ..1."]}
+      breakdown: {steps: "1 - - - - - - - | - - - - - - - -", volume: -1}
+      build: {steps: ["..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.",
+                      "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "...."]}
+      breakdown2: {steps: "1 - - - - - - - | - - - - - - - -", volume: -1}
+      build2: {steps: ["..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.",
+                       "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "..1. ..1. ..1. ..1.", "...."]}
+      outro: {volume: {from: 0, to: -16}}
+  bass:
+    instrument: analog_bass
+    settings: {tone: 1100, closed: 220, snap: 0.06, detune: 9, decay: 0.12}
+    steps: ".111 .111 .111 .111"
+    duck: {to: kick, depth: 0.8, release: 0.11}
+    volume: 2
+    rest: [breakdown, breakdown2]
+    sections:
+      intro: {steps: [". | . | . | . | .111 .111 .111 .111"], lowpass: [[4, 300], [8, 1400]]}
+      build: {steps: [".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111",
+                      ".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111", "...."]}
+      drop: {settings: {tone: 1500, closed: 260, snap: 0.06, detune: 11, decay: 0.12}, volume: 3}
+      build2: {steps: [".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111",
+                       ".111 .111 .111 .111", ".111 .111 .111 .111", ".111 .111 .111 .111", "...."]}
+      drop2: {settings: {tone: 1500, closed: 260, snap: 0.06, detune: 11, decay: 0.12}, volume: 3}
+      outro: {volume: {from: 0, to: -16}}
+  acid:
+    instrument: analog_bass
+    octave: 2
+    settings: {tone: 2600, closed: 380, snap: 0.09, detune: 4, decay: 0.16}
+    steps: "1 . 8 1 . 5 . 1! . 3 8 . 5 . 7, 1!"
+    duck: {to: kick, depth: 0.4, release: 0.12}
+    pan: -0.1
+    volume: 5
+    only: [groove, build, drop, drive, build2, drop2]
+    sections:
+      groove: {lowpass: [[0, 500], [8, 900], [16, 1800]]}
+      build: {lowpass: [[0, 900], [8, 2600]]}
+      drop: {lowpass: 2600, volume: 6}
+      drive: {steps: "1 . 8 1 . 5 . 1! . 3 8 . 5 . 7, 1! | 1 . 8 1 . 5 . 1! . 3 . 5 8 . 7, 5", lowpass: [[0, 1400], [12, 3000], [16, 2200]], volume: 6}
+      build2: {lowpass: [[0, 900], [8, 2600]]}
+      drop2: {lowpass: 2600, volume: 6}
+  # ---------------- synths (warm, mid register) ----------------
+  stabs:
+    instrument: supersaw
+    play: chords
+    settings: {tone: 2600, fade: 0.1, detune: 20}
+    gate: {steps: "..x. ..x. ..x. ..xx", duty: 0.45, floor: 0.0}
+    duck: {to: kick, depth: 0.5, release: 0.12}
+    width: 1.0
+    rest: [intro, breakdown, breakdown2]
+    sections:
+      groove: {lowpass: [[0, 1000], [16, 2800]], volume: 9}
+      build: {lowpass: [[0, 900], [8, 3400]], gate: {steps: "x.xx x.xx x.xx x.xx", duty: 0.45, floor: 0.0}, volume: {from: 3, to: 12}}
+      drop: {lowpass: 3400, volume: 9}
+      drive: {lowpass: [[0, 2000], [16, 3000]], gate: {steps: "..x. ..x. .x.. x.x.", duty: 0.45, floor: 0.0}, volume: 8}
+      build2: {lowpass: [[0, 900], [8, 3400]], gate: {steps: "x.xx x.xx x.xx x.xx", duty: 0.45, floor: 0.0}, volume: {from: 3, to: 12}}
+      drop2: {lowpass: 3400, volume: 9}
+      outro: {lowpass: {from: 2200, to: 400}, volume: {from: 0, to: -14}}
+  pad:
+    instrument: pad
+    play: chords
+    settings: {tone: 1500, air: 0.0, sub: 0.0}
+    volume: -3
+    width: 1.0
+    only: [intro, breakdown, build, drop, drive, breakdown2, build2, drop2]
+    sections:
+      intro: {volume: -4, lowpass: {from: 500, to: 1600}}
+      breakdown: {volume: {from: 0, to: 4}}
+      build: {volume: -9}
+      drop: {volume: -9}
+      drive: {volume: -12}
+      breakdown2: {volume: {from: 1, to: 5}}
+      build2: {volume: -8}
+      drop2: {volume: -8}
+  lead:
+    instrument: soft_lead
+    octave: 3
+    settings: {attack: 0.01, vibrato: 4, tone: 2800, ring: 0.12}
+    steps: "5 . 5 . 3 . 5 . 8 . 5 . 4 . 3 . | 1 . 1 . 3 . 5 . 7 . 5 . 3 . 1 ."
+    duck: {to: kick, depth: 0.3, release: 0.12}
+    reverb: {size: 1.2, mix: 0.18}
+    echo: {delay: 0.75, feedback: 0.25, repeats: 2, pingpong: false}
+    volume: 13
+    only: [breakdown, drop, breakdown2, drop2]
+    sections:
+      breakdown: {steps: "5 - - - 3 - - - 8 - - - 5 - - - | 3 - - - - - - - 1 - - - - - - -", volume: 7, lowpass: {from: 1200, to: 2600}}
+      breakdown2: {steps: "4 - - - 3 - - - 1 - - - 3 - - - | 5 - - - - - - - 3 - - - 1 - - -", volume: 7, lowpass: {from: 1000, to: 2400}}
+  riff:
+    instrument: supersaw
+    octave: 3
+    settings: {tone: 2800, attack: 0.005, release: 0.12, detune: 16}
+    steps: "5 . 5 . 3 . 5 . 8 . 5 . 4 . 3 . | 1 . 1 . 3 . 5 . 7 . 5 . 3 . 1 ."
+    duck: {to: kick, depth: 0.35, release: 0.12}
+    width: 1.0
+    volume: 9
+    only: [drop, drop2]
