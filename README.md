@@ -634,6 +634,11 @@ my_video/
   Python composing scripts, and three.js flights through star-forming clouds toward a G-major
   daybreak, every scene cut on a bar line; The Long Dawn's pictures follow per-frame music
   features measured from its score by a script included.
+- [examples/deep-space-flight](examples/deep-space-flight/README.md) — "Deep Space Flight", a 3:00
+  1080p music film, source only: a drumless G-minor trance score at 138.46 BPM for vidgen's own
+  synthesizer, written by a small Python composing script, and thirteen three.js scenes of a slow
+  flight past a ring nebula, a supernova remnant, gas pillars, galaxies and a dark cloud, the camera
+  flown with roll and pitch only; every scene cut on a bar line.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit

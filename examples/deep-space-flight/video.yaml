@@ -1,0 +1,66 @@
+# Deep Space Flight (1080p30): 13 web_cut scenes of 8 bars (13.87 s) on a drumless G-minor trance score
+# (138.46 BPM, 104 bars, about 180.3 s). Score: assets/music/deep_space_flight_score.yaml (written by
+# music/compose.py). Scene script: extensions/flight.js; data.mode picks the scene, data.t0 is its start in the song.
+title: "Deep Space Flight"
+output: deep_space_flight
+output_dir: output
+format: {width: 1920, height: 1080, fps: 30}
+preview: {width: 640, height: 360, fps: 30}
+theme: {preset: bold_neon}
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+music: {source: deep_space_flight_score, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 1.5, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 192k}
+scenes:
+  - id: 01_ring
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "ring", t0: 0.0000000}}
+  - id: 02_nova
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "nova", t0: 13.8666667}}
+  - id: 03_corridor
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "corridor", t0: 27.7333334}}
+  - id: 04_above
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "above", t0: 41.6000001}}
+  - id: 05_globular
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "globular", t0: 55.4666668}}
+  - id: 06_pillars
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "pillars", t0: 69.3333335}}
+  - id: 07_pair
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "pair", t0: 83.2000002}}
+  - id: 08_pleiad
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "pleiad", t0: 97.0666669}}
+  - id: 09_globules
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "globules", t0: 110.9333336}}
+  - id: 10_arm
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "arm", t0: 124.8000003}}
+  - id: 11_cluster
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "cluster", t0: 138.6666670}}
+  - id: 12_dark
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "dark", t0: 152.5333337}}
+  - id: 13_edge
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/flight.js, music_data: {tracks: []}, data: {mode: "edge", t0: 166.4000004}}

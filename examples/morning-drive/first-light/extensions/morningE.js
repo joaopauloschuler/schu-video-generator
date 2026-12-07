@@ -1,6 +1,6 @@
 // Morning Drive v2, draft E: "First Light" (choir). Scene code for web_cut.
 // 13 scenes x 4 bars at 69.2307692 BPM. Deterministic per frame; all objects exist from frame 0.
-// Flight model, gas sprites and cards are adapted from deep-space-flight/extensions/flight2.js.
+// Flight model, gas sprites and cards are adapted from examples/deep-space-flight/extensions/flight.js.
 import * as THREE from "three";
 import {clamp, smoothstep, smootherstep, hash, barClock, trackArrays, hitEnvelope, signalLevel} from "vidgen/music-time";
 import {setStage, color, mixColor, Glow, makeStarShell, makeFlare, setFlare, aimCamera, SkyDome} from "vidgen/three-kit";
@@ -85,7 +85,7 @@ function cloudAt(sim, c) {
 }
 // FLIGHT-END
 
-// ===== helpers copied from flight2.js (sprites, stars, haze, path frame, gas) =====
+// ===== helpers copied from deep-space-flight flight.js (sprites, stars, haze, path frame, gas) =====
 
 const TAU = Math.PI * 2, L8 = DUR;
 let R, S, C, fin, M, AU, mode, t0, card = null, W, H;
@@ -756,7 +756,7 @@ function frame3(T, t) {
   FX.bloom = 0.55; FX.flash = 0; FX.fade = 1; FX.exposure = Md.exp ?? 1;
 }
 
-// ===== load (from flight2.js) and cards
+// ===== load (from deep-space-flight flight.js) and cards
 // ---------- load / frame (silent: no ctx.music; t0 from data) ----------
 export async function load(ctx) {
   mode = ctx.data.mode; t0 = ctx.data.t0 ?? 0; W = ctx.width; H = ctx.height;
