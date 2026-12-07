@@ -627,6 +627,13 @@ my_video/
   pulsar, a ring nebula and a galaxy reveal — built on `vidgen/three-kit`, `vidgen/three-finish`,
   `vidgen/space-sky`, `vidgen/space-phenomena` and `vidgen/title-cards`; the pictures follow the
   music through `music_data`, every scene cut on a bar line.
+- [examples/morning-drive](examples/morning-drive/README.md) — "Morning Drive", three 3:00
+  1080p music films, source only, each a project of its own: "First Light", "The Long Dawn" and
+  "Twin Dawn", on three slow G-minor scores at 69.23 BPM for vidgen's own choir and synthesizer
+  (no beat; a mixed choir, women's and men's voices, a drone, pads, cellos) written by small
+  Python composing scripts, and three.js flights through star-forming clouds toward a G-major
+  daybreak, every scene cut on a bar line; The Long Dawn's pictures follow per-frame music
+  features measured from its score by a script included.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit
