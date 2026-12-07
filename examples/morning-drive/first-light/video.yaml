@@ -1,0 +1,166 @@
+# Morning Drive: First Light (music draft E, 1080p30): 13 web_cut scenes of 4 bars, 52 bars = 180.2666667 s.
+# Score: assets/music/morning_E.yaml (written by ../music/compose_EF.py). Scene script: extensions/morningE.js.
+# The web_cut scene type is ../shared/web_cut.py.
+title: 'Morning Drive: First Light'
+output: morning_E_1080
+output_dir: output
+format:
+  width: 1920
+  height: 1080
+  fps: 30
+preview:
+  width: 640
+  height: 360
+  fps: 30
+theme:
+  preset: bold_neon
+transition: cut
+render:
+  intermediate: compact
+  keep_intermediates: false
+extensions:
+- ../shared
+music:
+  source: morning_E
+  volume: 0
+  start: 0
+  loop: false
+  fade_in: 0
+  fade_out: 1.5
+  duck: false
+audio:
+  normalize: true
+  target_lufs: -14
+  true_peak: -1.5
+  bitrate: 192k
+scenes:
+- id: 01_hush
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: hush
+      t0: 0.0
+- id: 02_cocoon
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: cocoon
+      t0: 13.8667
+- id: 03_sixteen
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: sixteen
+      t0: 27.7333
+- id: 04_breath
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: breath
+      t0: 41.6
+- id: 05_veil
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: veil
+      t0: 55.4667
+- id: 06_shells
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: shells
+      t0: 69.3333
+- id: 07_lanterns
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: lanterns
+      t0: 83.2
+- id: 08_harp
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: harp
+      t0: 97.0667
+- id: 09_bloom
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: bloom
+      t0: 110.9333
+- id: 10_cradle
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: cradle
+      t0: 124.8
+- id: 11_dawn
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: dawn
+      t0: 138.6667
+- id: 12_newborn
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: newborn
+      t0: 152.5333
+- id: 13_morning
+  type: web_cut
+  duration: 13.8666667
+  params:
+    script: extensions/morningE.js
+    music_data:
+      tracks: []
+    data:
+      mode: morning
+      t0: 166.4

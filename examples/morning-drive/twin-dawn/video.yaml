@@ -1,0 +1,66 @@
+# TWIN DAWN: Morning Drive draft G (1080p30). 13 web_cut scenes of 4 bars on the choir-only G-minor score (69.23 BPM).
+# Score: assets/music/morning_G.yaml (written by ../music/compose_G.py). Scene script: extensions/morningG.js. Sections: hum 01-03, call 04-07, canon 08-10, light 11-13.
+title: "TWIN DAWN"
+output: morning_G_1080
+output_dir: output
+format: {width: 1920, height: 1080, fps: 30}
+preview: {width: 640, height: 360, fps: 30}
+# camera_look: none is implicit: it is a key of `space` scenes only; web_cut scenes render through morningG.js's own Finish (no camera look).
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+extensions: [../shared]   # the web_cut scene type
+music: {source: morning_G, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 1.5, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 192k}
+scenes:
+  - id: 01_ink
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "ink", t0: 0.0000000}}
+  - id: 02_embers
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "embers", t0: 13.8666667}}
+  - id: 03_firstecho
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "firstecho", t0: 27.7333333}}
+  - id: 04_twinjets
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "twinjets", t0: 41.6000000}}
+  - id: 05_mirror
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "mirror", t0: 55.4666667}}
+  - id: 06_proplyds
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "proplyds", t0: 69.3333334}}
+  - id: 07_front
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "front", t0: 83.2000000}}
+  - id: 08_shells
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "shells", t0: 97.0666667}}
+  - id: 09_braid
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "braid", t0: 110.9333334}}
+  - id: 10_cocoon
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "cocoon", t0: 124.8000001}}
+  - id: 11_breakout
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "breakout", t0: 138.6666667}}
+  - id: 12_disk
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "disk", t0: 152.5333334}}
+  - id: 13_daybreak
+    type: web_cut
+    duration: 13.8666667
+    params: {script: extensions/morningG.js, music_data: {tracks: []}, data: {mode: "daybreak", t0: 166.4000001}}
