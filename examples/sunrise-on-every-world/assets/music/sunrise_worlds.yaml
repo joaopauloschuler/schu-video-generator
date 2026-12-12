@@ -1,0 +1,198 @@
+# Sunrise on Every World: an original 40-second loop for a men's choir, low strings, horns, a synth pad and a soft
+# pulse, played by vidgen's own synthesizer (no samples, no SoundFont).
+# 90 BPM: a beat is 20 frames and a bar 80 frames (2.667 s) at 30 fps; 15 bars = 40.0 s = 1200 frames.
+# loop: true renders the piece circularly: every tail (reverb, tam-tam, choir release) that runs past bar 15 sounds
+# again at the start of bar 1, so the loop has no seam to hide. Nothing fades in or out.
+# One section per world (bars 1-based):
+#   mars 1-2 | titan 3-4 | saturn 5-6 | uranus 7-8 | dawn 9 | earth 10-11 | moon 12-13 | venus 14-15 -> (bar 1)
+# (the loop was written from the Earth on and then turned six bars, so that the film opens on Mars: the same bars in the same order round the circle)
+# Harmony (one chord a bar), D major with a flattened seventh for the dark worlds (Venus's C leads round into Mars's D):
+#   D A | Bm F#m | G D | C Em | A | D G | Bm G | Em C -> D
+# The motif (men's choir in its low-middle range, doubled an octave down by legato cellos): on Mars, the opening,
+# A3 . . . . . B3 . | C#4 . . . A3 . . . ; on Saturn it reaches D4 (its highest note); the dawn bar (9) rises to the
+# leading tone C#4, which resolves to the D4 that opens the Earth (bar 10).
+# v2 (the owner: "the initial choir feels too acute"): every choir part at or under D4 except the pads' top voice
+# (E4 once, on Venus, hummed), dark vowels (oh, ooh, mm) and low brightness; the motif carried by the low voices and
+# cellos; a dark tam-tam and taiko on bar 1 (the hook), whose tails run round the loop into it.
+# Register: choir C3-D4 (men), horns B2-D4, nothing melodic above D4: no high, childlike lead.
+# The Moon has no air, so its two bars have no drums: a hummed choir over the pad and the basses.
+version: 1
+title: Sunrise on Every World
+description: A sunrise on seven worlds - a slow, bright loop in D major for a men's choir over low strings, horns, a synth pad and a soft pulse.
+key: D major
+tempo: 90
+seed: 11
+loop: true
+master: {lowpass: 9000, highpass: 32}
+sections:
+  - {name: mars, bars: 2, progression: "D A"}
+  - {name: titan, bars: 2, progression: "Bm F#m"}
+  - {name: saturn, bars: 2, progression: "G D"}
+  - {name: uranus, bars: 2, progression: "C Em"}
+  - {name: dawn, bars: 1, progression: "A"}
+  - {name: earth, bars: 2, progression: "D G"}
+  - {name: moon, bars: 2, progression: "Bm G"}
+  - {name: venus, bars: 2, progression: "Em C"}
+progression: "D G"
+chord_bars: 1
+tracks:
+  # ---------------- the pulse (half time: the kick on beats 1 and 3) ----------------
+  kick:
+    instrument: kick
+    settings: {high: 95, low: 46, decay: 0.24, click: 0.1}
+    steps: "x... .... x... ...."
+    volume: -8
+    only: [earth, mars, saturn, uranus, dawn]
+    sections:
+      uranus: {steps: "x... .... x... ....", volume: {from: -12, to: -6}}
+      dawn: {steps: "x... .... x... x..."}
+  hat:
+    instrument: hat
+    settings: {decay: 0.03, tone: 7000}
+    steps: "..x. ..x. ..x. ..x."
+    volume: -9
+    pan: 0.15
+    only: [mars, titan, saturn, uranus]
+  snare:
+    instrument: snare_drum
+    settings: {mallet: 0.35, players: 2}
+    lowpass: 6000
+    reverb: {size: 2.6, mix: 0.25}
+    only: [mars, saturn, dawn]
+    steps: ".... .... x... ...."
+    volume: -9
+    sections:
+      dawn: {steps: "x.x. x.x. xxxx xxxx", volume: [[0, -16], [1, -6]]}
+  taiko:
+    instrument: taiko
+    settings: {pitch: 62, players: 4, mallet: 0.6}
+    reverb: {size: 3.0, mix: 0.25}
+    only: [mars, earth, venus, saturn]
+    volume: -8
+    sections:
+      mars: {steps: "X... .... .... .... | ."}
+      earth: {steps: "X... .... .... .... | ."}
+      venus: {steps: "X... .... ..x. .... | X... ..x. x... ..x.", volume: -7}
+      saturn: {steps: "X... .... .... .... | X... .... ..x. ...."}
+  # ---------------- impacts and swells ----------------
+  gong:
+    instrument: tam_tam
+    settings: {pitch: 0.8, bloom: 0.8, mallet: 0.35}
+    steps: "x | ."
+    volume: -7
+    only: [mars, earth]
+    sections:
+      earth: {volume: -10}
+  crash:
+    instrument: cymbal
+    settings: {pitch: 0.9, mallet: 0.4}
+    steps: "x | ."
+    volume: -13
+    only: [mars, saturn]
+  swell:
+    instrument: cymbal
+    settings: {stroke: swell, pitch: 0.9}
+    steps: "x"
+    volume: -9
+    only: [dawn]
+  riser:
+    instrument: riser
+    settings: {low: 150, high: 2600}
+    steps: "x | -"
+    volume: -15
+    lowpass: 3500
+    only: [uranus]
+  # ---------------- bass and low strings ----------------
+  sub:
+    instrument: sub
+    settings: {decay: 0.3, tone: 300, second: 0.6}
+    steps: "1... .... 1... ...."
+    duck: {to: kick, depth: 0.5, release: 0.14}
+    volume: -18
+    rest: [moon]
+    sections:
+      venus: {steps: "1 - - - - - - -", volume: -13}
+      titan: {steps: "1 - - - - - - -", volume: -14}
+  basses:
+    instrument: double_basses
+    octave: 2
+    settings: {attack: 0.2, brightness: 0.35}
+    steps: "x - - - - - - -"
+    volume: -16
+    sections:
+      moon: {volume: -16}
+  cellos:
+    instrument: cellos
+    octave: 2
+    settings: {stroke: spiccato, length: 0.09, brightness: 0.6}
+    steps: "1 1 5 1 8 1 5 1"
+    accent: "3+3+2"
+    volume: -4
+    rest: [moon, venus]
+    sections:
+      titan: {volume: -6, lowpass: 1800}
+      uranus: {volume: {from: -8, to: -3}}
+  # ---------------- harmony ----------------
+  pad:
+    instrument: pad
+    play: chords
+    settings: {tone: 2000, air: 0.0, sub: 0.0}
+    highpass: 240
+    volume: -6
+    width: 1.0
+    sections:
+      moon: {volume: -6, lowpass: 1500}
+      venus: {volume: -7, lowpass: 1300}
+      uranus: {volume: {from: -8, to: -5}, lowpass: {from: 1500, to: 3200}}
+  choir_pad:
+    instrument: choir
+    octave: 3
+    settings: {voices: men, vowel: oh, singers: 12, attack: 0.35, brightness: 0.3, vibrato: 10, ring: 0.7}
+    steps: "* - - - - - - -"
+    highpass: 160
+    lowpass: 3500
+    reverb: {size: 4.0, mix: 0.32}
+    volume: -4
+    sections:
+      moon: {settings: {voices: men, vowel: mm, singers: 12, attack: 0.9, brightness: 0.3, ring: 0.9}, volume: -1}
+      venus: {settings: {voices: men, vowel: ooh, singers: 12, attack: 0.6, brightness: 0.35, ring: 0.8}, volume: -3}
+      titan: {settings: {voices: men, vowel: ooh, singers: 12, attack: 0.5, brightness: 0.4, ring: 0.8}, volume: -3}
+  # ---------------- the motif ----------------
+  choir:
+    instrument: choir
+    settings: {voices: men, vowel: oh, singers: 14, attack: 0.16, brightness: 0.4, vibrato: 10, ring: 0.6}
+    highpass: 140
+    lowpass: 4000
+    reverb: {size: 4.0, mix: 0.3}
+    volume: 2.5
+    only: [earth, mars, saturn, dawn]
+    sections:
+      earth:  {steps: "D4 - - - - - A3 - | B3 - - - G3 - - -"}
+      mars:   {steps: "A3 - - - - - B3 - | C#4 - - - A3 - - -", settings: {voices: men, vowel: oh, singers: 14, attack: 0.3, brightness: 0.35, vibrato: 8, ring: 0.6}}
+      saturn: {steps: "B3 - - - D4 - - - | A3 - - - F#3 - E3 -", volume: 2, settings: {voices: men, vowel: aah, singers: 16, attack: 0.16, brightness: 0.45, vibrato: 10, ring: 0.6}}
+      dawn:   {steps: "E3 - - - A3 - C#4 -"}
+  # the motif an octave down on legato cellos: the low strings carry it with the low voices
+  cello_line:
+    instrument: cellos
+    settings: {brightness: 0.55, attack: 0.1}
+    reverb: {size: 3.0, mix: 0.25}
+    highpass: 90
+    volume: -7
+    only: [earth, mars, saturn, dawn]
+    sections:
+      earth:  {steps: "D3 - - - - - A2 - | B2 - - - G2 - - -"}
+      mars:   {steps: "A2 - - - - - B2 - | C#3 - - - A2 - - -"}
+      saturn: {steps: "B2 - - - D3 - - - | A2 - - - F#2 - E2 -"}
+      dawn:   {steps: "E2 - - - A2 - C#3 -"}
+  horns:
+    instrument: horn
+    settings: {players: 4, attack: 0.2, brightness: 0.4}
+    reverb: {size: 3.5, mix: 0.3}
+    volume: -5
+    only: [earth, venus, titan, saturn, uranus]
+    sections:
+      earth:  {steps: "D3 - - - - - E3 - | D3 - - - B2 - - -", volume: -9}
+      venus:  {steps: "E3 - - - - - - - | E3 - - - G3 - - -", volume: -6, settings: {players: 4, attack: 0.3, brightness: 0.3}}
+      titan:  {steps: "D4 - - - - - C#4 - | C#4 - - - A3 - - -", volume: -4}
+      saturn: {steps: "D3 - - - G3 - - - | F#3 - - - E3 - D3 -", volume: -6}
+      uranus: {steps: "E3 - - - G3 - - - | G3 - - - B3 - - -", volume: {from: -9, to: -4}}
