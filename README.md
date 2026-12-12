@@ -641,6 +641,14 @@ my_video/
   synthesizer, written by a small Python composing script, and thirteen three.js scenes of a slow
   flight past a ring nebula, a supernova remnant, gas pillars, galaxies and a dark cloud, the camera
   flown with roll and pitch only; every scene cut on a bar line.
+- [examples/sunrise-on-every-world](examples/sunrise-on-every-world/README.md) — "Sunrise on Every
+  World", a 40 s portrait (9:16) music film that loops perfectly, source only: the Sun rising on
+  Mars, Titan, Saturn, Uranus, Earth, the Moon and Venus, every sky computed from that world's own
+  air by `vidgen/space-air` over `vidgen/space-sea`, `space-land` and `space-clouds` (a table of
+  what is real and what is approximated in its README), Saturn's rings traced from their measured
+  radii and depths; a looping D-major score at 90 BPM for vidgen's men's choir, low strings and
+  horns, seven `web_cut` scenes of one page cut on the bar lines, and a script that measures the
+  loop's seam in picture and sound (the final render takes about 1 h on 2 cores).
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit
