@@ -649,6 +649,13 @@ my_video/
   radii and depths; a looping D-major score at 90 BPM for vidgen's men's choir, low strings and
   horns, seven `web_cut` scenes of one page cut on the bar lines, and a script that measures the
   loop's seam in picture and sound (the final render takes about 1 h on 2 cores).
+- [examples/sunrise-on-every-world-long](examples/sunrise-on-every-world-long/README.md) — "Sunrise
+  on Every World", the 3-minute landscape (16:9) film grown from that loop, source only: a whole
+  sunrise in one continuous shot on each of Mars, Saturn, Titan, Venus, Jupiter, Uranus and the
+  Earth, each sky from that world's own air (the science tables in its README, Jupiter's cloud
+  tops added), match cuts that keep the Sun in the same place on screen across worlds, a 68-bar
+  D-major score at 90 BPM for vidgen's men's choir, low strings, horns and percussion, seven
+  `web_cut` scenes of one page, and a Node script that measures the Sun's place at every cut.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit

@@ -1,0 +1,75 @@
+# Sunrise on Every World (the long film): a 3-minute landscape music video, a journey through sunrises: Mars (the
+# title), Saturn, Titan, Venus, Jupiter, Uranus, and the Earth last (the end card). Skies from the generator's
+# scattering model with each world's own air.
+# Music: assets/music/sunrise_long.yaml (90 BPM, D major, 68 bars = 181.33 s; vidgen's own synthesizer).
+# Pictures: one three.js page, extensions/sunrise.js, drawn from song time alone; one web_cut scene per world (one
+# continuous shot each), cut on the bar lines (a bar is exactly 80 frames at 30 fps). A scene's `data.bar` is the bar
+# it starts on (from 0) and must match the page's SHOTS table (the page checks it). Where the Sun shows on both sides
+# of a cut it stands in the same place on screen: `node tools/sun_cuts.mjs` measures it.
+title: "Sunrise on Every World"
+output: sunrise_on_every_world
+format: {width: 1920, height: 1080, fps: 30}
+preview: {width: 640, height: 360, fps: 30}
+draft: {width: 480, height: 270, fps: 15}
+theme: {preset: bold_neon}
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+# the cue plays the piece once, exactly as long as the film: no fade in, no fade out (the ending is written in the score)
+music: {source: sunrise_long, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 0, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
+pacing: {timing: video}
+scenes:
+  - id: mars
+    type: web_cut
+    duration: 26.6666667
+    params:
+      script: extensions/sunrise.js
+      data: {shot: mars, bar: 0}
+  - id: saturn
+    type: web_cut
+    duration: 32
+    params:
+      script: extensions/sunrise.js
+      data: {shot: saturn, bar: 10}
+  - id: titan
+    type: web_cut
+    duration: 21.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {shot: titan, bar: 22}
+  - id: venus
+    type: web_cut
+    duration: 16
+    params:
+      script: extensions/sunrise.js
+      data: {shot: venus, bar: 30}
+  - id: jupiter
+    type: web_cut
+    duration: 26.6666667
+    params:
+      script: extensions/sunrise.js
+      data: {shot: jupiter, bar: 36}
+  - id: uranus
+    type: web_cut
+    duration: 21.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {shot: uranus, bar: 46}
+  - id: earth
+    type: web_cut
+    duration: 37.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {shot: earth, bar: 54}
+variants:
+  # the pictures without the words (thumbnail candidates, motion strips): vidgen render --variant clean .
+  clean:
+    cut:
+      scenes:
+        - {scene: mars, params: {data: {shot: mars, bar: 0, words: false}}}
+        - {scene: saturn, params: {data: {shot: saturn, bar: 10, words: false}}}
+        - {scene: titan, params: {data: {shot: titan, bar: 22, words: false}}}
+        - {scene: venus, params: {data: {shot: venus, bar: 30, words: false}}}
+        - {scene: jupiter, params: {data: {shot: jupiter, bar: 36, words: false}}}
+        - {scene: uranus, params: {data: {shot: uranus, bar: 46, words: false}}}
+        - {scene: earth, params: {data: {shot: earth, bar: 54, words: false}}}
