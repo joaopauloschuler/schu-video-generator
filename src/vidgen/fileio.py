@@ -75,6 +75,15 @@ def write_text_atomic(path: Path, text: str) -> None:
     write_bytes_atomic(path, text.encode("utf-8"))
 
 
+def file_stamp(path: Path) -> tuple[int, int, int]:
+    """``(size, mtime_ns, inode)`` of ``path``, a cheap cache key for its content. A rewrite
+    within one tick of a coarse file-system clock (Windows) keeps the mtime; a changed size, or
+    the new inode every :func:`write_bytes_atomic` gives, still tells it apart (an in-place
+    rewrite to the same size does not). Raises ``OSError`` when ``path`` cannot be read."""
+    st = path.stat()
+    return st.st_size, st.st_mtime_ns, st.st_ino
+
+
 def remove_file(path: Path) -> None:
     """Delete ``path`` if it exists; a locked file becomes a :class:`VidgenError`."""
     for delay in (*RETRY_DELAYS, None):

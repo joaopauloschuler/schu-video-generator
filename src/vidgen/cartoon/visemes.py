@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import file_stamp, write_text_atomic
 from vidgen.languages import language_rules, primary_language
 from vidgen.speech import audio_digest, audio_duration, beat_word_times, read_alignment
 
@@ -418,7 +418,7 @@ def _track_of(doc: Any) -> VisemeTrack | None:
 
 
 @lru_cache(maxsize=512)
-def _read_visemes(path: Path, mtime_ns: int, mp3: Path, mp3_mtime_ns: int) -> tuple[str, VisemeTrack] | None:
+def _read_visemes(path: Path, stamp: tuple[int, int, int], mp3: Path, mp3_stamp: tuple[int, int, int]) -> tuple[str, VisemeTrack] | None:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
         digest = audio_digest(mp3.read_bytes())
@@ -434,7 +434,7 @@ def read_visemes(audio_dir: Path, beat_id: str, text: str) -> VisemeTrack | None
     """The stored track of a beat when it belongs to its current MP3 and spoken ``text``, else ``None``."""
     path, mp3 = visemes_path(audio_dir, beat_id), audio_dir / f"{beat_id}.mp3"
     try:
-        stamp, mp3_stamp = path.stat().st_mtime_ns, mp3.stat().st_mtime_ns
+        stamp, mp3_stamp = file_stamp(path), file_stamp(mp3)
     except OSError:
         return None
     found = _read_visemes(path, stamp, mp3, mp3_stamp)
