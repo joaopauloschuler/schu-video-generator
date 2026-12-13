@@ -18,7 +18,8 @@
 // time wrapped to 40 s, so the frame after the last is the first, and the seam is a cut like the six others. The Earth's
 // three bars (the dawn bar and its two) are one shot. The grain's seed is the
 // song time round the loop. The camera trucks right and yaws right a little in every shot: the ground, the sea, the
-// clouds and the stars all move left on screen (near things faster): one parallax, one direction.
+// clouds and the stars all move left on screen (near things faster): one parallax, one direction. The music never moves
+// the camera nor the picture's brightness (a sunrise holds still; no pulse on the beat).
 import * as THREE from "three";
 import {air, sunDirection, AIR_GLSL} from "vidgen/space-air";
 import {sea} from "vidgen/space-sea";
@@ -27,7 +28,7 @@ import {clouds, giantSky, giantAir} from "vidgen/space-clouds";
 import {planet} from "vidgen/space-bodies";
 import {spaceSky} from "vidgen/space-sky";
 import {Finish} from "vidgen/three-finish";
-import {smoothstep, trackArrays, hitEnvelope} from "vidgen/music-time";
+import {smoothstep} from "vidgen/music-time";
 
 // ---------- the grid: 90 BPM, a bar of 80 frames (8/3 s), 15 bars = 40 s ----------
 const LOOP = 40, BAR = 8 / 3, RAD = Math.PI / 180;
@@ -83,15 +84,7 @@ export const SHOTS = {
     name: "Uranus", fact: "Methane takes the red: a <b>blue-green</b> sky", accent: "#8ff2de"},
 };
 
-let S = {}, OFFSET = 0, HITS = null;
-
-// ---------- the score: the kick lifts the picture's brightness a little (never the camera) ----------
-function ringOf(track) {                               // the loop's hits at t - 40, t, t + 40
-  const n = track.t.length, t = new Float32Array(3 * n), g = new Float32Array(3 * n);
-  for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) { t[r * n + i] = track.t[i] + (r - 1) * LOOP; g[r * n + i] = track.g[i]; }
-  return {t, g};
-}
-const kick = (T) => (HITS && HITS.kick ? Math.min(1, hitEnvelope(HITS.kick, T, 0.16)) : 0);
+let S = {}, OFFSET = 0;
 
 // ---------- Saturn's rings, seen from inside its air ----------
 // Radii in Saturn radii (60,268 km) and normal optical depths, published values rounded (Voyager and Cassini
@@ -358,7 +351,6 @@ export async function load(ctx) {
   S = {name: d.world, dbg: d.debug ?? {}, H};               // debug: {elev, pitch, shot: {...}}: probes only, never in video.yaml
   S.sh = {...SHOTS[S.name], ...(S.dbg.shot ?? {})};
   OFFSET = (Number(d.bar ?? 0) + Number(d.bars_offset ?? 0)) * BAR;          // bars from the song's start: exact multiples of 8/3 s
-  if (ctx.music) { const raw = trackArrays(ctx.music, {hits: {kick: ["kick"]}}); HITS = {}; for (const [k, v] of Object.entries(raw.hits)) HITS[k] = ringOf(v); }
   document.documentElement.style.background = "#000"; document.body.style.background = "#000"; document.body.style.margin = "0"; document.body.style.overflow = "hidden";
   S.R = new THREE.WebGLRenderer({canvas: ctx.canvas, antialias: false});
   S.R.setPixelRatio(1); S.R.setSize(W, H, false);
@@ -375,7 +367,7 @@ export async function load(ctx) {
 // the scene's clock t plus where the scene starts in the song (and the seam check's offset); the grain follows song time round the loop
 export function frame(t) {
   const T = wrap(t + OFFSET);
-  S.exposure = (1 + 0.035 * kick(T)) * gainAt(T) * (S.dbg.gain ?? 1);
+  S.exposure = gainAt(T) * (S.dbg.gain ?? 1);
   textAt(T);
   S.fin.render(T);
 }

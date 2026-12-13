@@ -23,49 +23,42 @@ scenes:
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: mars, bar: 0}
   - id: titan
     type: web_cut
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: titan, bar: 2}
   - id: saturn
     type: web_cut
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: saturn, bar: 4}
   - id: uranus
     type: web_cut
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: uranus, bar: 6}
   - id: earth
     type: web_cut
     duration: 8
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: earth, bar: 8}
   - id: moon
     type: web_cut
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: moon, bar: 11}
   - id: venus
     type: web_cut
     duration: 5.3333333
     params:
       script: extensions/sunrise.js
-      music_data: {tracks: [kick]}
       data: {world: venus, bar: 13}
 variants:
   # the seam check: the first scene's page with its clock fifteen bars on, so a still at 0 s draws song time 40 s (the
