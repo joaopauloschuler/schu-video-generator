@@ -1,0 +1,253 @@
+# Climbing from Saturn: an original 3-minute score for a low men's choir, low strings, horns, a pad and orchestral
+# percussion, played by vidgen's own synthesizer (no samples, no SoundFont).
+# 72 BPM in 4/4: a bar is 10/3 s (100 frames at 30 fps); 54 bars = 180 s = 5400 frames. The picture is one climb from
+# inside Saturn's clouds into space, and the music climbs with it: a motif that rises a fourth or a fifth and falls back
+# (D3 . . . A3 . . . | A3 . . . . . E3 .), each phrase starting a step higher than the last.
+# The arc (bars 1-based) and the picture:
+#   deep    1- 8  Dm Dm Bb Bb Gm Gm A A     under the ammonia deck, dark: a hummed choir, cellos and basses, nothing else
+#   cloud   9-14  Dm Bb F C Gm A            up into the ammonia deck: the motif on a dark "oh", in minor; rolls and a riser
+#   haze   15-22  D A Bm G D A G A          out of the deck's top on bar 15 (the hit): D major, the pulse, horns
+#   under  23-29  G D Em A Bm G A           the tropopause, level at 150 km, north under the rings' arch: the first peak
+#   rise   30-37  D A Bm G D A Em A         up out of the gas to the rings: open, the horns take the motif under an "ooh"
+#   over   38-44  Bm G D A Bm G A           down on the A ring, skimming its ice; the turn back: hushed wonder, then a swell
+#   back   45-50  D A Bm G A D              Saturn over its rings: the grandest moment ("aah", everything)
+#   coda   51-54  G D A D                   still skimming; the end card; the last chord dies away before the end
+# Register (the owner: a low men's choir, nothing high or childlike, no solo voice as the lead): every choir note at or
+# under D4 (chords voiced out below, the top at D4); horns B2-D4; cellos and basses; no bells, plucks or hats. The kick
+# (half time, in haze, under and back only) is heard only: the picture's brightness and the camera never follow the music.
+version: 1
+title: Climbing from Saturn
+description: One flight from inside Saturn's clouds to its rings - a 3-minute piece in D for a low men's choir, cellos, basses, horns, a pad and orchestral percussion.
+key: D major
+tempo: 72
+seed: 29
+loop: false
+master: {lowpass: 9000, highpass: 32}
+sections:
+  - {name: deep, bars: 8, progression: "Dm Dm Bb Bb Gm Gm A A"}
+  - {name: cloud, bars: 6, progression: "Dm Bb F C Gm A"}
+  - {name: haze, bars: 8, progression: "D A Bm G D A G A"}
+  - {name: under, bars: 7, progression: "G D Em A Bm G A"}
+  - {name: rise, bars: 8, progression: "D A Bm G D A Em A"}
+  - {name: over, bars: 7, progression: "Bm G D A Bm G A"}
+  - {name: back, bars: 6, progression: "D A Bm G A D"}
+  - {name: coda, bars: 4, progression: "G D A D"}
+chord_bars: 1
+tracks:
+  # ---------------- the pulse (half time): heard only; the picture never follows it ----------------
+  kick:
+    instrument: kick
+    settings: {high: 92, low: 45, decay: 0.26, click: 0.08}
+    steps: "x... .... x... ...."
+    volume: -9
+    only: [haze, under, back]
+    sections:
+      haze: {steps: ". | . | x... .... x... .... | x... .... x... .... | x... .... x... .... | x... .... x... .... | x... .... x... .... | x... .... x... x...", volume: -12}
+      under: {volume: -10}
+      back: {volume: -8}
+  snare:
+    instrument: snare_drum
+    settings: {mallet: 0.35, players: 2}
+    lowpass: 6000
+    reverb: {size: 2.8, mix: 0.28}
+    only: [cloud, under, rise, over, back]
+    steps: ".... .... x... ...."
+    volume: -12
+    sections:
+      cloud: {steps: ". | . | . | . | . | [pp <] x.x. x.x. xxxx xxxx [f]", volume: -12}
+      under: {steps: ". | . | .... .... x... .... | . | .... .... x... .... | . | [p <] x.x. x.x. xxxx xxxx [f]"}
+      rise: {steps: ". | . | . | . | . | . | [pp <] x... x... x.x. x.x. | x.x. x.x. xxxx xxxx [f]", volume: -12}
+      over: {steps: ". | . | . | . | . | . | [pp <] x... x.x. x.x. xxxx [ff]", volume: -12}
+      back: {steps: ".... .... x... .... | . | .... .... x... .... | . | .... .... x... .... | .", volume: -11}
+  taiko:
+    instrument: taiko
+    settings: {pitch: 62, players: 4, mallet: 0.6}
+    reverb: {size: 3.2, mix: 0.28}
+    only: [haze, under, over, back]
+    volume: -11
+    sections:
+      haze: {steps: "X... .... .... .... | . | . | . | X... .... .... .... | . | . | X... .... ..x. ...."}
+      under: {steps: "X... .... .... .... | . | X... .... ..x. .... | . | X... .... .... .... | X... .... ..x. .... | X... ..x. x... x.x."}
+      over: {steps: ". | . | . | . | X... .... .... .... | . | X... .... ..x. ....", volume: -15}
+      back: {steps: "X... .... ..x. .... | X... ..x. x... ..x. | X... .... ..x. .... | X... ..x. x... x.x. | X... .... x... .... | X... .... .... ....", volume: -9}
+  timpani:
+    instrument: timpani
+    settings: {mallet: 0.25, ring: 0.3}
+    reverb: {size: 3.2, mix: 0.28}
+    volume: -8
+    sections:
+      deep: {steps: "[p] D2 . . . . . . . | . | . | . | . | . | . | [roll pp <] A2 - - - - - - - [mp]", volume: -10}
+      cloud: {steps: "[mp] D2 . . . . . . . | . | . | . | . | [roll pp <] A2 - - - - - - - [ff]"}
+      haze: {steps: "[hit ff] D2 . . . . . . . | A2 . . . . . . . | . | . | [hit f] D2 . . . . . . . | A2 . . . . . . . | . | ."}
+      under: {steps: "[hit mf] G2 . . . . . . . | D2 . . . . . . . | . | A2 . . . . . . . | [f] B2 . . . . . . . | G2 . . . . . . . | [roll p <] A2 - - - - - - - [f]"}
+      rise: {steps: "[hit f] D2 . . . . . . . | . | . | . | . | . | [roll pp <] A2 - - - - - - - | A2 - - - - - - - [f]"}
+      over: {steps: "[mp] B2 . . . . . . . | . | . | . | [p] B2 . . . . . . . | . | [roll pp <] A2 - - - - - - - [ff]", volume: -10}
+      back: {steps: "[hit ff] D2 . . . . . . . | A2 . . . . . . . | B2 . . . . . . . | G2 . . . . . . . | [f] A2 . . . . . . . | D2 . . . . . . ."}
+      coda: {steps: "[p] G2 . . . . . . . | . | . | .", volume: -12}
+  # ---------------- impacts and swells ----------------
+  gong:
+    instrument: tam_tam
+    settings: {pitch: 0.8, bloom: 0.8, mallet: 0.35}
+    volume: -8
+    only: [deep, haze, under, rise, over, back, coda]
+    sections:
+      deep: {steps: "[p] x | . | . | . | . | . | . | .", volume: -10}
+      haze: {steps: "x | . | . | . | . | . | . | .", volume: -8}
+      under: {steps: ". | . | . | . | x | . | .", volume: -11}
+      rise: {steps: "x | . | . | . | . | . | . | .", volume: -10}
+      over: {steps: "[p] x | . | . | . | . | . | .", volume: -12}
+      back: {steps: "x | . | . | . | x | .", volume: -6}
+      coda: {steps: ". | . | . | [p] x", volume: -13}
+  crash:
+    instrument: cymbal
+    settings: {pitch: 0.9, mallet: 0.4}
+    volume: -14
+    only: [haze, rise, back]
+    sections:
+      haze: {steps: "x | . | . | . | . | . | . | ."}
+      rise: {steps: "x | . | . | . | . | . | . | ."}
+      back: {steps: "x | . | . | . | x | .", volume: -12}
+  swell:
+    instrument: cymbal
+    settings: {stroke: swell, pitch: 0.9}
+    volume: -11
+    only: [cloud, under, rise, over]
+    sections:
+      cloud: {steps: ". | . | . | . | . | x"}
+      under: {steps: ". | . | . | . | . | . | x", volume: -12}
+      rise: {steps: ". | . | . | . | . | . | . | x", volume: -12}
+      over: {steps: ". | . | . | . | . | . | x", volume: -9}
+  riser:
+    instrument: riser
+    settings: {low: 140, high: 1800}
+    volume: -17
+    lowpass: 2600
+    only: [cloud, rise, over]
+    sections:
+      cloud: {steps: ". | . | . | . | x | -"}
+      rise: {steps: ". | . | . | . | . | . | x | -", volume: -17}
+      over: {steps: ". | . | . | . | . | x | -", volume: -16}
+  # ---------------- bass and low strings ----------------
+  sub:
+    instrument: sub
+    settings: {decay: 0.4, tone: 280, second: 0.5}
+    steps: "1 - - - - - - -"
+    duck: {to: kick, depth: 0.5, release: 0.14}
+    volume: -16
+    sections:
+      deep: {steps: "[pp <] 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - [mp]", volume: -14}
+      haze: {steps: "1... .... 1... ....", volume: -18}
+      under: {steps: "1... .... 1... ....", volume: -18}
+      back: {steps: "1... .... 1... ....", volume: -17}
+      coda: {steps: "1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - . . .", volume: -17}
+  basses:
+    instrument: double_basses
+    octave: 1
+    settings: {attack: 0.35, brightness: 0.28}
+    steps: "x - - - - - - -"
+    volume: -12
+    sections:
+      deep: {steps: "[pp <] x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - [mp]", volume: -8}
+      coda: {steps: "x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - . . ."}
+  # the low cello line: long notes in the deep, the motif an octave under the choir from the cloud on
+  cello_line:
+    instrument: cellos
+    settings: {brightness: 0.5, attack: 0.12}
+    reverb: {size: 3.2, mix: 0.28}
+    highpass: 60
+    volume: -7
+    sections:
+      deep: {steps: "[pp] D2 - - - - - - - | D2 - - - A2 - - - | [p] Bb2 - - - - - - - | Bb2 - - - F2 - - - | G2 - - - - - - - | G2 - - - D3 - - - | [mp] C#3 - - - - - - - | A2 - - - - - - -", volume: -1}
+      cloud: {steps: "D2 - - - A2 - - - | Bb2 - - - - - F2 - | F2 - - - C3 - - - | C3 - - - - - G2 - | G2 - - - D3 - - - | C#3 - - - - - - -", volume: -5}
+      haze: {steps: "D2 - - - A2 - - - | A2 - - - - - E2 - | F#2 - - - B2 - - - | B2 - - - - - G2 - | A2 - - - D3 - - - | C#3 - - - - - A2 - | B2 - - - G2 - - - | A2 - - - - - - -"}
+      under: {steps: "G2 - - - D3 - - - | D3 - - - - - A2 - | G2 - - - B2 - - - | C#3 - - - - - - - | B2 - - - D3 - - - | D3 - - - B2 - G2 - | C#3 - - - - - - -"}
+      rise: {steps: "D2 - - - - - - - | C#2 - - - - - - - | B2 - - - - - - - | G2 - - - - - - - | A2 - - - - - - - | A2 - - - - - - - | [p <] E2 - - - - - - - | A2 - - - - - - - [mf]", volume: -9}
+      over: {steps: "[p] B2 - - - F#2 - - - | G2 - - - - - D2 - | F#2 - - - A2 - - - | A2 - - - - - E2 - | [mp] B2 - - - D3 - - - | D3 - - - B2 - G2 - | [<] A2 - - - - - - - [f]", volume: -6}
+      back: {steps: "A2 - - - D3 - - - | C#3 - - - - - A2 - | B2 - - - D3 - - - | D3 - - - B2 - G2 - | E2 - - - A2 - C#3 - | D3 - - - - - - -", volume: -5}
+      coda: {steps: "[mf >] B2 - - - A2 - - - | F#2 - - - - - - - | E2 - - - - - - - | D2 - - - - - - - [pp]", volume: -8}
+  cellos:
+    instrument: cellos
+    octave: 2
+    settings: {stroke: spiccato, length: 0.09, brightness: 0.5}
+    steps: "1 1 5 1 8 1 5 1"
+    accent: "3+3+2"
+    volume: -8
+    only: [haze, under, over, back]
+    sections:
+      haze: {steps: ". . . . . . . . | . . . . . . . . | 1 1 5 1 8 1 5 1", volume: {from: -14, to: -8}}
+      over: {volume: {from: -18, to: -11}}
+      back: {volume: -5}
+  # ---------------- harmony ----------------
+  pad:
+    instrument: pad
+    play: chords
+    settings: {tone: 1600, air: 0.0, sub: 0.0}
+    highpass: 220
+    volume: -9
+    width: 1.0
+    sections:
+      deep: {volume: {from: -13, to: -9}, lowpass: {from: 700, to: 1100}}
+      cloud: {volume: {from: -12, to: -8}, lowpass: {from: 1000, to: 1800}}
+      haze: {volume: -7, lowpass: 2400}
+      under: {volume: -6, lowpass: 2800}
+      rise: {volume: -6, lowpass: 3000}
+      over: {volume: -7, lowpass: 2600}
+      back: {volume: -4, lowpass: 3200}
+      coda: {volume: {from: -7, to: -14}, lowpass: {from: 2400, to: 1000}}
+  # the men's choir pad: a hum in the deep, a dark "oh" from the cloud on, "ooh" rising to the rings, a low "oh" over the
+  # ice, "aah" for Saturn over its rings
+  choir_pad:
+    instrument: choir
+    settings: {voices: men, vowel: oh, singers: 12, attack: 0.4, brightness: 0.3, vibrato: 10, ring: 0.7}
+    highpass: 110
+    lowpass: 3400
+    reverb: {size: 4.2, mix: 0.34}
+    volume: -4
+    sections:
+      deep: {steps: "[pp] D3+F3+A3 - - - - - - - | D3+F3+A3 - - - - - - - | D3+F3+Bb3 - - - - - - - | D3+F3+Bb3 - - - - - - - | D3+G3+Bb3 - - - - - - - | D3+G3+Bb3 - - - - - - - | [p <] C#3+E3+A3 - - - - - - - | C#3+E3+A3 - - - - - - - [mp]", settings: {voices: men, vowel: mm, singers: 12, attack: 1.0, brightness: 0.28, ring: 0.9}, volume: 6}
+      cloud: {steps: "D3+F3+A3 - - - - - - - | D3+F3+Bb3 - - - - - - - | C3+F3+A3 - - - - - - - | C3+E3+G3 - - - - - - - | D3+G3+Bb3 - - - - - - - | C#3+E3+A3 - - - - - - -", volume: -2}
+      haze: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - -"}
+      under: {steps: "G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | E3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - -", volume: -2}
+      rise: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | [p <] E3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - [mf]", settings: {voices: men, vowel: ooh, singers: 12, attack: 0.6, brightness: 0.33, ring: 0.8}, volume: 0}
+      over: {steps: "[p] B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | [mp] B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | [<] A2+E3+A3+C#4 - - - - - - - [f]", settings: {voices: men, vowel: oh, singers: 12, attack: 0.7, brightness: 0.28, vibrato: 8, ring: 0.8}, volume: 0}
+      back: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | D3+F#3+A3+D4 - - - - - - -", settings: {voices: men, vowel: aah, singers: 16, attack: 0.25, brightness: 0.42, vibrato: 10, ring: 0.6}, volume: -1}
+      coda: {steps: "G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | D3+F#3+A3 - - - - . . .", settings: {voices: men, vowel: mm, singers: 12, attack: 1.0, brightness: 0.28, ring: 0.9}, volume: 0}
+  # the motif: a low men's choir on a dark "oh" (at or under D4), doubled an octave down by the cello line
+  choir:
+    instrument: choir
+    settings: {voices: men, vowel: oh, singers: 14, attack: 0.25, brightness: 0.38, vibrato: 9, ring: 0.6}
+    highpass: 110
+    lowpass: 3800
+    reverb: {size: 4.2, mix: 0.32}
+    volume: 2
+    only: [cloud, haze, under, over, back, coda]
+    sections:
+      cloud: {steps: "[p] D3 - - - A3 - - - | Bb3 - - - - - F3 - | [mp] F3 - - - C4 - - - | C4 - - - - - G3 - | [mf] G3 - - - D4 - - - | C#4 - - - - - - -", settings: {voices: men, vowel: oh, singers: 14, attack: 0.35, brightness: 0.32, vibrato: 8, ring: 0.6}, volume: 1}
+      haze: {steps: "D3 - - - A3 - - - | A3 - - - - - E3 - | F#3 - - - B3 - - - | B3 - - - - - G3 - | A3 - - - D4 - - - | C#4 - - - - - A3 - | B3 - - - G3 - - - | A3 - - - - - - -"}
+      under: {steps: "G3 - - - D4 - - - | D4 - - - - - A3 - | G3 - - - B3 - - - | C#4 - - - - - - - | B3 - - - D4 - - - | D4 - - - B3 - G3 - | C#4 - - - - - - -", volume: 3}
+      over: {steps: ". | . | [p] F#3 - - - A3 - - - | A3 - - - - - E3 - | [mp] B3 - - - D4 - - - | D4 - - - B3 - G3 - | [<] A3 - - - - - - - [f]", settings: {voices: men, vowel: oh, singers: 14, attack: 0.4, brightness: 0.3, vibrato: 8, ring: 0.6}, volume: 0}
+      back: {steps: "A3 - - - D4 - - - | C#4 - - - - - A3 - | B3 - - - D4 - - - | D4 - - - B3 - G3 - | E3 - - - A3 - C#4 - | D4 - - - - - - -", volume: 1.5, settings: {voices: men, vowel: aah, singers: 16, attack: 0.18, brightness: 0.45, vibrato: 10, ring: 0.6}}
+      coda: {steps: "[mf >] B3 - - - A3 - - - | F#3 - - - - - - - | E3 - - - - - - - [p] | ."}
+  horns:
+    instrument: horn
+    settings: {players: 4, attack: 0.25, brightness: 0.38}
+    reverb: {size: 3.6, mix: 0.3}
+    volume: -6
+    only: [haze, under, rise, over, back]
+    sections:
+      haze:  {steps: ". | . | [p] F#3 - - - - - - - | D3 - - - - - - - | [mp] F#3 - - - - - - - | E3 - - - - - - - | D3 - - - - - - - | E3 - - - - - - -", volume: -9}
+      under: {steps: "[mf] D3 - - - - - - - | F#3 - - - - - - - | E3 - - - G3 - - - | E3 - - - - - - - | [f] F#3 - - - - - - - | D3 - - - - - - - | E3 - - - - - - -", volume: -6}
+      # rise: the horns take the motif, slow and open, under the "ooh"
+      rise: {steps: "[mf] D3 - - - A3 - - - | A3 - - - - - E3 - | F#3 - - - B3 - - - | B3 - - - - - G3 - | A3 - - - D4 - - - | C#4 - - - - - A3 - | [p <] G3 - - - - - - - | E3 - - - - - - - [mf]", volume: -3}
+      over: {steps: "[pp] D3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - - | E3 - - - - - - - | [p] D3 - - - - - - - | D3 - - - - - - - | [<] E3 - - - - - - - [f]", volume: -10}
+      back: {steps: "[ff] F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - -", volume: -4}
+  # Saturn over its rings: a second men's choir doubles the horns' line on "aah"
+  choir_line:
+    instrument: choir
+    settings: {voices: men, vowel: aah, singers: 14, attack: 0.3, brightness: 0.38, vibrato: 8, ring: 0.6}
+    highpass: 110
+    lowpass: 3400
+    reverb: {size: 4.2, mix: 0.32}
+    volume: -4
+    only: [back]
+    steps: "F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - -"
