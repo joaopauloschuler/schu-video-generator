@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.web.depth import WEB_GUIDE_PASSES
 
 from .flight_data import FlightData
 from .orbit_data import OrbitData

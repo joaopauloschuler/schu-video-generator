@@ -1092,6 +1092,9 @@ as the built-ins (every built-in scene type, e.g. `bullets`/`bar_chart`, and
   highlight lies between them and the text and a `color` highlight does not paint them. When
   your scene dims a target on its own (as `bullets`' `dim_previous`), set `target.scene_dim =
   factor` (its share of full opacity), so undoing a `dim` action (`until`) keeps that dimming.
+- `labelled(kind, label) -> list[str]` builds the `kind:label` name for a label, or `[]` when
+  the label is empty (an empty header cell names nothing): `self.target([f"row{r}"] +
+  labelled("row", text), mob)`, as `table` and `comparison` do.
 - Build your own reveal steps with `self.entrance(target)`: it returns `[]` when the target is
   already on screen, so an item a `reveal` action showed early is not revealed twice. Also:
   `self.is_shown(t)`, `self.find_targets("bar:*")`, `self.on_screen_parts(t)` (the target's
@@ -1455,7 +1458,9 @@ drawn on a canvas, `layout(t, ctx)`; a page puts them on `window.vidgen`, a scri
 **Promoting.** A page that proved useful in many videos is a candidate for a real scene type
 (section 7): a Python built-in can call `make_web_clip` (in `vidgen.api`, the code the `web` type
 uses) with its own params as `data`, as the `web` type does; `web_scene_music(project, scene_id,
-fps, WebMusicData(...))` gives its `music=` (Step 347).
+fps, WebMusicData(...))` gives its `music=` (Step 347). `WEB_GUIDE_PASSES` names the guide passes
+a page can draw (`("depth",)`): call `make_web_clip` again with `draw_mode=` each of them that is
+in `self.guide_passes`, and set `self.guide_passes_made` to those drawn, as the `web` type does.
 
 **A variant of the `web` type.** A scene type of your own may subclass the built-in class, for
 example to cut instead of fading out:

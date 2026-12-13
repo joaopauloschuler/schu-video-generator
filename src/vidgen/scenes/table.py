@@ -7,7 +7,6 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
-from vidgen.actions import labelled
 
 log = logging.getLogger("vidgen.scenes")
 
