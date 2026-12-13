@@ -656,6 +656,14 @@ my_video/
   tops added), match cuts that keep the Sun in the same place on screen across worlds, a 68-bar
   D-major score at 90 BPM for vidgen's men's choir, low strings, horns and percussion, seven
   `web_cut` scenes of one page, and a Node script that measures the Sun's place at every cut.
+- [examples/climbing-from-saturn](examples/climbing-from-saturn/README.md) — "Climbing from
+  Saturn", a 3:00 landscape (16:9) music film, source only: one continuous flight from between
+  Saturn's cloud decks, with lightning below, up through the ammonia cloud into a blue hydrogen
+  sky, north under the rings' arch, out of the gas to their sunlit face and down to skim the A
+  ring's ice, where Saturn rises over its rings; heights and pressures from a derived profile,
+  the rings traced from their measured radii and depths (a table of claims, values and sources
+  in its README); a 54-bar score at 72 BPM for vidgen's men's choir, low strings, horns and
+  percussion, eight `web_cut` scenes of one page, and a Node script that prints the route.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit
