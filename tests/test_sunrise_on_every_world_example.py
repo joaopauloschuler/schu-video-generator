@@ -62,10 +62,10 @@ def test_the_score_is_the_films_and_parses() -> None:
 
 def test_the_page_draws_every_world_where_the_scene_puts_it() -> None:
     page = PAGE.read_text(encoding="utf-8")
-    assert "ctx.music" in page and "fetch(" not in page
+    # no music data: the picture does not follow the score (no brightness pulse on the kick: a sunrise holds still)
+    assert "ctx.music" not in page and "fetch(" not in page
     shots = {name: (int(a or 0), int(b)) for name, a, b in
              re.findall(r"^  (\w+): \{start: (?:(\d+) \* BAR|0), dur: (\d+) \* BAR", page, flags=re.MULTILINE)}
-    names = {t.name for t in load_music_score(SCORE).tracks}
     project = Project.load(EXAMPLE)
     with extensions.project_session(project):
         worlds = [scene.params["data"]["world"] for scene in project.config.scenes]
@@ -74,7 +74,4 @@ def test_the_page_draws_every_world_where_the_scene_puts_it() -> None:
             start, bars = shots[scene.params["data"]["world"]]
             assert start == scene.params["data"]["bar"], scene.id                       # the page's shot starts with the scene
             assert Fraction(scene.duration).limit_denominator(1000) == bars * BAR, scene.id
-            tracks = scene.params["music_data"]["tracks"]
-            assert set(tracks) <= names
-            for track in tracks:
-                assert f'"{track}"' in page, track       # every track sent is one the page reads
+            assert "music_data" not in scene.params, scene.id
