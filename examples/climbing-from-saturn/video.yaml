@@ -1,0 +1,82 @@
+# Climbing from Saturn: a 3-minute 16:9 music video, one continuous flight from inside Saturn's clouds to its rings:
+# under the ammonia deck, up through it, through the haze to 150 km; north under the rings' arch; up out of the gas to the
+# rings' sunlit face; skimming the A ring's ice; the turn back to Saturn rising over its rings. No narration.
+# Music: assets/music/climb.yaml (72 BPM, 54 bars = 180 s; vidgen's own synthesizer).
+# Pictures: one three.js page, extensions/climb.js, drawn from song time alone. The eight scenes only split the render
+# (one per section of the score, cut on its bar lines); the camera never cuts: each scene's `data.bar` is the bar it
+# starts on (from 0) and must match the page's SHOTS table (the page checks it). `node tools/profile.mjs` prints the
+# route: heights, pressures, latitudes, distances from the planet and from the ring plane.
+title: "Climbing from Saturn"
+output: climbing_from_saturn
+format: {width: 1920, height: 1080, fps: 30}
+preview: {width: 640, height: 360, fps: 30}
+draft: {width: 480, height: 270, fps: 15}
+theme: {preset: bold_neon}
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+# the cue plays the piece once, exactly as long as the film: no fade in, no fade out (the ending is written in the score)
+music: {source: climb, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 0, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
+pacing: {timing: video}
+scenes:
+  - id: deep
+    type: web_cut
+    duration: 26.6666667
+    params:
+      script: extensions/climb.js
+      data: {shot: deep, bar: 0}
+  - id: cloud
+    type: web_cut
+    duration: 20.0000000
+    params:
+      script: extensions/climb.js
+      data: {shot: cloud, bar: 8}
+  - id: haze
+    type: web_cut
+    duration: 26.6666667
+    params:
+      script: extensions/climb.js
+      data: {shot: haze, bar: 14}
+  - id: under
+    type: web_cut
+    duration: 23.3333333
+    params:
+      script: extensions/climb.js
+      data: {shot: under, bar: 22}
+  - id: rise
+    type: web_cut
+    duration: 26.6666667
+    params:
+      script: extensions/climb.js
+      data: {shot: rise, bar: 29}
+  - id: over
+    type: web_cut
+    duration: 23.3333333
+    params:
+      script: extensions/climb.js
+      data: {shot: over, bar: 37}
+  - id: back
+    type: web_cut
+    duration: 20.0000000
+    params:
+      script: extensions/climb.js
+      data: {shot: back, bar: 44}
+  - id: coda
+    type: web_cut
+    duration: 13.3333333
+    params:
+      script: extensions/climb.js
+      data: {shot: coda, bar: 50}
+variants:
+  # the pictures without the words (thumbnail candidates, motion strips): vidgen render --variant clean .
+  clean:
+    cut:
+      scenes:
+        - {scene: deep, params: {data: {shot: deep, bar: 0, words: false}}}
+        - {scene: cloud, params: {data: {shot: cloud, bar: 8, words: false}}}
+        - {scene: haze, params: {data: {shot: haze, bar: 14, words: false}}}
+        - {scene: under, params: {data: {shot: under, bar: 22, words: false}}}
+        - {scene: rise, params: {data: {shot: rise, bar: 29, words: false}}}
+        - {scene: over, params: {data: {shot: over, bar: 37, words: false}}}
+        - {scene: back, params: {data: {shot: back, bar: 44, words: false}}}
+        - {scene: coda, params: {data: {shot: coda, bar: 50, words: false}}}

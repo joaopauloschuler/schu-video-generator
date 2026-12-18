@@ -26,7 +26,7 @@ import av
 import numpy as np
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import remove_file, write_text_atomic
+from vidgen.fileio import file_stamp, remove_file, write_text_atomic
 from vidgen.languages import language_rules
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ SILENCE_DB = -40.0
 
 
 @lru_cache(maxsize=256)
-def _speech_bounds(path: Path, mtime_ns: int) -> tuple[float, float]:
+def _speech_bounds(path: Path, stamp: tuple[int, int, int]) -> tuple[float, float]:
     try:
         with av.open(str(path)) as container:
             stream = container.streams.audio[0]
@@ -113,7 +113,7 @@ def _speech_bounds(path: Path, mtime_ns: int) -> tuple[float, float]:
 def speech_bounds(path: Path) -> tuple[float, float]:
     """Start and end (seconds) of the speech in an audio file: the leading and trailing
     silence (below :data:`SILENCE_DB` relative to its loudest 10 ms) cut off."""
-    return _speech_bounds(path, path.stat().st_mtime_ns)
+    return _speech_bounds(path, file_stamp(path))
 
 
 def audio_duration(path: Path) -> float:
@@ -245,7 +245,7 @@ def write_alignment(audio_dir: Path, beat_id: str, text: str, audio: bytes, alig
 
 
 @lru_cache(maxsize=512)
-def _read_alignment(path: Path, mtime_ns: int, mp3: Path, mp3_mtime_ns: int) -> dict[str, Any] | None:
+def _read_alignment(path: Path, stamp: tuple[int, int, int], mp3: Path, mp3_stamp: tuple[int, int, int]) -> dict[str, Any] | None:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
         digest = audio_digest(mp3.read_bytes())
@@ -264,7 +264,7 @@ def read_alignment(audio_dir: Path, beat_id: str, text: str) -> dict[str, Any] |
     ``None``: ``{text, audio_sha1, characters, starts, ends}``."""
     path, mp3 = alignment_path(audio_dir, beat_id), audio_dir / f"{beat_id}.mp3"
     try:
-        stamp, mp3_stamp = path.stat().st_mtime_ns, mp3.stat().st_mtime_ns
+        stamp, mp3_stamp = file_stamp(path), file_stamp(mp3)
     except OSError:
         return None
     doc = _read_alignment(path, stamp, mp3, mp3_stamp)
