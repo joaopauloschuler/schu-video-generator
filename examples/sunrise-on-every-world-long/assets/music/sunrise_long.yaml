@@ -1,0 +1,293 @@
+# Sunrise on Every World (the long film): an original 3-minute score for a men's choir, low strings, horns, a synth
+# pad and orchestral percussion, played by vidgen's own synthesizer (no samples, no SoundFont). Grown from the 40-second
+# Short's: the same motif (a long note, a step up, a fall: on Mars A3 . . . . . B3 . | C#4 . . . A3 . . .), the same
+# sound (a low men's choir on a dark "oh", doubled an octave down by legato cellos), developed over 68 bars.
+# 90 BPM: a beat is 20 frames and a bar 80 frames (8/3 s) at 30 fps; 68 bars = 181.33 s = 5440 frames.
+# The arc: a striking opening on Mars (two bars of hum and a swell, then the hit as the Sun's limb clears the plain), a
+# first peak at Saturn, a breath on Titan, Venus dark and gathering, the grandest moment at Jupiter, near silence at
+# Uranus, the resolution on the Earth's sunrise. Sections (bars 1-based) and the pictures they go with:
+#   open     1- 2  G A                    Mars before sunrise: the title; hum, cellos, a swell
+#   mars     3-10  D A Bm G D A G A       Mars: the limb clears on bar 3 (the hit); the theme, the pulse comes in
+#   build   11-14  G D Em A               Saturn at dawn: the rings come up beside the Sun
+#   lift    15-18  D A Bm G               Saturn: the turn to the arch, the first peak
+#   rings   19-22  D A G D                Saturn: the whole arch; the drums thin
+#   titan   23-30  Bm F#m G D Em Bm C A   Titan: warm and flowing, the horns take the line, no kick
+#   venus   31-36  Bm G Em C Bm A         Venus: dark, low horns and taiko
+#   rise    37-38  Em A                   Jupiter before sunrise: rolls, a riser, a swell
+#   peak    39-46  D A Bm G D A G D       Jupiter: the grandest moment, the theme on "aah" with everything
+#   uranus  47-54  C Em C Em Am Em G A    Uranus: far and quiet; a bar of near silence first
+#   wait    55-58  A A G A                Earth: the last minutes before sunrise (the dominant)
+#   home    59-62  D A Bm G               Earth: the Sun's limb clears the sea on the first beat
+#   coda    63-68  D A G D G D            Earth: morning, the end card; the last chord dies away
+# Register (the owner: no high, childlike sounds; no solo voice as the lead; a men's choir): every choir note at or
+# under D4 (the chords are voiced out below, the top at D4); horns B2-D4; nothing melodic above D4 but the synth pad.
+# The kick pulses the picture's brightness (never the camera). Silences: the film opens on a hum, Uranus on a bar of
+# almost nothing after Jupiter's peak, and the last chord dies away before the end.
+version: 1
+title: Sunrise on Every World
+description: A journey through sunrises on seven worlds - a 3-minute piece in D major for a low men's choir, cellos, horns, a pad and orchestral percussion.
+key: D major
+tempo: 90
+seed: 11
+loop: false
+master: {lowpass: 9000, highpass: 32}
+sections:
+  - {name: open, bars: 2, progression: "G A"}
+  - {name: mars, bars: 8, progression: "D A Bm G D A G A"}
+  - {name: build, bars: 4, progression: "G D Em A"}
+  - {name: lift, bars: 4, progression: "D A Bm G"}
+  - {name: rings, bars: 4, progression: "D A G D"}
+  - {name: titan, bars: 8, progression: "Bm F#m G D Em Bm C A"}
+  - {name: venus, bars: 6, progression: "Bm G Em C Bm A"}
+  - {name: rise, bars: 2, progression: "Em A"}
+  - {name: peak, bars: 8, progression: "D A Bm G D A G D"}
+  - {name: uranus, bars: 8, progression: "C Em C Em Am Em G A"}
+  - {name: wait, bars: 4, progression: "A A G A"}
+  - {name: home, bars: 4, progression: "D A Bm G"}
+  - {name: coda, bars: 6, progression: "D A G D G D"}
+chord_bars: 1
+tracks:
+  # ---------------- the pulse (half time: the kick on beats 1 and 3): it lifts the picture's brightness ----------------
+  kick:
+    instrument: kick
+    settings: {high: 95, low: 46, decay: 0.24, click: 0.1}
+    steps: "x... .... x... ...."
+    volume: -8
+    only: [mars, build, lift, rings, peak, wait, home, coda]
+    sections:
+      build: {steps: ". | x... .... x... .... | x... .... x... .... | x... .... x... x..."}
+      wait: {steps: ". | . | x... .... x... .... | x... .... x... x...", volume: -11}
+      coda: {steps: "x... .... x... .... | x... .... x... .... | x... .... .... .... | . | . | .", volume: -10}
+  hat:
+    instrument: hat
+    settings: {decay: 0.03, tone: 6500}
+    steps: "..x. ..x. ..x. ..x."
+    volume: -12
+    pan: 0.15
+    only: [mars, titan, lift, rings, peak, home]
+    sections:
+      titan: {volume: -15}
+  snare:
+    instrument: snare_drum
+    settings: {mallet: 0.35, players: 2}
+    lowpass: 6000
+    reverb: {size: 2.6, mix: 0.25}
+    only: [mars, build, lift, rings, rise, peak, wait, home]
+    steps: ".... .... x... ...."
+    volume: -10
+    sections:
+      rise: {steps: "[pp <] x... x... x.x. x.x. | x.x. x.x. xxxx xxxx [ff]", volume: -11}
+      build: {steps: ".... .... x... .... | .... .... x... .... | .... .... x... .... | [p <] x.x. x.x. xxxx xxxx [ff]"}
+      wait: {steps: ". | . | .... .... x... .... | [pp <] x.x. x.x. xxxx xxxx [ff]"}
+  taiko:
+    instrument: taiko
+    settings: {pitch: 62, players: 4, mallet: 0.6}
+    reverb: {size: 3.0, mix: 0.25}
+    only: [venus, mars, build, lift, rings, peak, home]
+    volume: -11
+    sections:
+      venus: {steps: "[p] X... .... .... .... | . | [mp] X... .... ..x. .... | . | [mf] X... .... ..x. .... | X... ..x. x... ..x.", volume: -7}
+      mars: {steps: "X... .... .... .... | . | . | . | X... .... .... .... | . | . | ."}
+      build: {steps: "X... .... .... .... | . | X... .... ..x. .... | X... ..x. x... x.x."}
+      lift: {steps: "X... .... .... .... | X... .... ..x. .... | X... .... .... .... | X... ..x. x... ..x."}
+      peak: {steps: "X... .... ..x. .... | X... ..x. x... ..x. | X... .... ..x. .... | X... ..x. x... x.x. | X... .... ..x. .... | X... ..x. x... ..x. | X... .... x... .... | X... .... .... ....", volume: -9}
+      rings: {steps: "X... .... .... .... | . | X... .... ..x. .... | X... .... .... ...."}
+      home: {steps: "X... .... .... .... | . | X... .... .... .... | ."}
+  timpani:
+    instrument: timpani
+    settings: {mallet: 0.25, ring: 0.3}
+    reverb: {size: 3.0, mix: 0.25}
+    volume: -8
+    only: [open, build, lift, rings, rise, peak, wait, home]
+    sections:
+      open: {steps: ". | [roll pp <] A2 - - - - - - - [f]"}
+      rise: {steps: "[roll pp <] A2 - - - - - - - | A2 - - - - - - - [ff]"}
+      peak: {steps: "[hit ff] D2 . . . . . . . | A2 . . . . . . . | B2 . . . . . . . | G2 . . . . . . . | [hit f] D2 . . . . . . . | A2 . . . . . . . | G2 . . . . . . . | [ff] D2 . . . . . . ."}
+      build: {steps: "G2 . . . . . . . | . | . | [roll pp <] A2 - - - - - - - [f]"}
+      lift: {steps: "[hit mf] D2 . . . . . . . | A2 . . . . . . . | B2 . . . . . . . | G2 . . . . . . ."}
+      rings: {steps: "[hit mf] D2 . . . . . . . | A2 . . . . . . . | G2 . . . . . . . | [f] D2 . . . . . . ."}
+      wait: {steps: ". | . | . | [roll pp <] A2 - - - - - - - [f]"}
+      home: {steps: "[hit f] D2 . . . . . . . | . | . | ."}
+  # ---------------- impacts and swells ----------------
+  gong:
+    instrument: tam_tam
+    settings: {pitch: 0.8, bloom: 0.8, mallet: 0.35}
+    steps: "x | ."
+    volume: -7
+    only: [mars, lift, peak, home]
+    sections:
+      mars: {volume: -9}
+      lift: {volume: -10}
+      peak: {steps: "x | . | . | . | x | . | . | .", volume: -6}
+  crash:
+    instrument: cymbal
+    settings: {pitch: 0.9, mallet: 0.4}
+    steps: "x | ."
+    volume: -13
+    only: [mars, lift, peak, home]
+    sections:
+      peak: {steps: "x | . | . | . | x | . | . | .", volume: -12}
+  swell:
+    instrument: cymbal
+    settings: {stroke: swell, pitch: 0.9}
+    volume: -10
+    only: [open, build, rise, wait]
+    sections:
+      open: {steps: ". | x", volume: -12}
+      rise: {steps: ". | x", volume: -9}
+      build: {steps: ". | . | . | x"}
+      wait: {steps: ". | . | . | x"}
+  riser:
+    instrument: riser
+    settings: {low: 150, high: 2200}
+    volume: -16
+    lowpass: 3000
+    only: [build, rise, wait]
+    steps: ". | . | x | -"
+    sections:
+      rise: {steps: "x | -", volume: -15}
+  # ---------------- bass and low strings ----------------
+  sub:
+    instrument: sub
+    settings: {decay: 0.3, tone: 300, second: 0.6}
+    steps: "1... .... 1... ...."
+    duck: {to: kick, depth: 0.5, release: 0.14}
+    volume: -18
+    rest: [open, uranus]
+    sections:
+      rise: {steps: "1 - - - - - - - | 1 - - - - - - -", volume: -14}
+      venus: {steps: "1 - - - - - - -", volume: -13}
+      titan: {steps: "1 - - - - - - -", volume: -15}
+      wait: {steps: "1 - - - - - - -", volume: -15}
+      coda: {steps: "1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - - - - | 1 - - - - . . ."}
+  basses:
+    instrument: double_basses
+    octave: 1
+    settings: {attack: 0.3, brightness: 0.3}
+    steps: "x - - - - - - -"
+    volume: -12
+    sections:
+      open: {steps: "[pp <] x - - - - - - - | x - - - - - - - [mf]"}
+      uranus: {steps: ". | [pp] x - - - - - - -", volume: -11}
+      coda: {steps: "x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - - - - | x - - - - . . ."}
+  cellos:
+    instrument: cellos
+    octave: 2
+    settings: {stroke: spiccato, length: 0.09, brightness: 0.55}
+    steps: "1 1 5 1 8 1 5 1"
+    accent: "3+3+2"
+    volume: -5
+    only: [mars, titan, build, lift, rings, peak, wait, home, coda]
+    sections:
+      peak: {volume: -3}
+      titan: {steps: "1 5 8 5 1 5 8 5", volume: -7, lowpass: 1800}
+      build: {volume: {from: -8, to: -3}}
+      wait: {steps: ". . . . . . . . | 1 1 5 1 8 1 5 1", volume: {from: -12, to: -4}}
+      coda: {steps: "1 1 5 1 8 1 5 1 | 1 1 5 1 8 1 5 1 | 1 . 5 . 8 . 5 . | . . . . . . . . | . . . . . . . . | . . . . . . . .", volume: -8}
+  # ---------------- harmony ----------------
+  pad:
+    instrument: pad
+    play: chords
+    settings: {tone: 2000, air: 0.0, sub: 0.0}
+    highpass: 240
+    volume: -7
+    width: 1.0
+    rest: [uranus]
+    sections:
+      open: {volume: {from: -13, to: -7}, lowpass: {from: 900, to: 2000}}
+      rise: {volume: {from: -9, to: -5}, lowpass: {from: 1400, to: 3000}}
+      peak: {volume: -4}
+      venus: {volume: -8, lowpass: 1300}
+      lift: {volume: -6}
+      wait: {volume: {from: -10, to: -5}, lowpass: {from: 1500, to: 3200}}
+      coda: {volume: {from: -7, to: -12}, lowpass: {from: 2400, to: 1200}}
+  # the far pad: Uranus after a bar of near silence
+  far_pad:
+    instrument: pad
+    settings: {tone: 1300, air: 0.0, attack: 1.6, release: 1.5}
+    highpass: 200
+    volume: -5
+    only: [uranus]
+    steps: ". | * - - - - - - - | * - - - - - - - | * - - - - - - - | * - - - - - - - | * - - - - - - - | * - - - - - - - | * - - - - - - -"
+  choir_pad:
+    instrument: choir
+    settings: {voices: men, vowel: oh, singers: 12, attack: 0.35, brightness: 0.3, vibrato: 10, ring: 0.7}
+    highpass: 120
+    lowpass: 3500
+    reverb: {size: 4.0, mix: 0.32}
+    volume: -4
+    sections:
+      open: {steps: "[pp <] G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - [mf]", settings: {voices: men, vowel: mm, singers: 12, attack: 1.0, brightness: 0.28, ring: 0.9}, volume: 3}
+      venus: {steps: "B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | E3+G3+B3 - - - - - - - | C3+E3+G3+C4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - -", settings: {voices: men, vowel: ooh, singers: 12, attack: 0.6, brightness: 0.33, ring: 0.8}, volume: -3}
+      mars: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - -"}
+      titan: {steps: "B2+F#3+B3+D4 - - - - - - - | F#2+C#3+F#3+A3 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | E3+G3+B3 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | C3+E3+G3+C4 - - - - - - - | A2+E3+A3+C#4 - - - - - - -", settings: {voices: men, vowel: ooh, singers: 12, attack: 0.5, brightness: 0.38, ring: 0.8}, volume: -3}
+      build: {steps: "G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | E3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - -"}
+      lift: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - -", volume: -1}
+      rise: {steps: "[p <] E3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - [f]", volume: -3}
+      peak: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - -", settings: {voices: men, vowel: aah, singers: 16, attack: 0.25, brightness: 0.42, vibrato: 10, ring: 0.6}, volume: -1}
+      rings: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - -"}
+      uranus: {steps: ". | [pp] E3+G3+B3 - - - - - - - | C3+E3+G3+C4 - - - - - - - | E3+G3+B3 - - - - - - - | A2+E3+A3+C4 - - - - - - - | E3+G3+B3 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - -", settings: {voices: men, vowel: mm, singers: 12, attack: 1.0, brightness: 0.28, ring: 0.9}, volume: 3}
+      wait: {steps: "[p <] A2+E3+A3+C#4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | A2+E3+A3+C#4 - - - - - - - [f]"}
+      home: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | B2+F#3+B3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - -"}
+      coda: {steps: "D3+F#3+A3+D4 - - - - - - - | A2+E3+A3+C#4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - - - - | G2+D3+G3+B3 - - - - - - - | D3+F#3+A3+D4 - - - - . . ."}
+  # the motif: a low men's choir on a dark "oh" (at or under D4), doubled an octave down by legato cellos
+  choir:
+    instrument: choir
+    settings: {voices: men, vowel: oh, singers: 14, attack: 0.2, brightness: 0.4, vibrato: 10, ring: 0.6}
+    highpass: 120
+    lowpass: 4000
+    reverb: {size: 4.0, mix: 0.3}
+    volume: 2.5
+    only: [mars, build, lift, rings, peak, home, coda]
+    sections:
+      mars: {steps: "A3 - - - - - B3 - | C#4 - - - A3 - - - | B3 - - - D4 - - - | B3 - - - G3 - - - | D4 - - - - - A3 - | C#4 - - - A3 - - - | B3 - - - D4 - - - | C#4 - - - - - - -", settings: {voices: men, vowel: oh, singers: 14, attack: 0.3, brightness: 0.35, vibrato: 8, ring: 0.6}}
+      build: {steps: "B3 - - - D4 - - - | A3 - - - F#3 - E3 - | G3 - - - B3 - - - | C#4 - - - - - - -"}
+      lift: {steps: "D4 - - - - - A3 - | C#4 - - - A3 - - - | D4 - - - B3 - - - | D4 - - - B3 - G3 -", volume: 3}
+      peak: {steps: "D4 - - - - - A3 - | C#4 - - - A3 - - - | D4 - - - B3 - - - | D4 - - - B3 - G3 - | D4 - - - - - A3 - | C#4 - - - A3 - - - | B3 - - - D4 - - - | D4 - - - - - - -", volume: 1.5, settings: {voices: men, vowel: aah, singers: 16, attack: 0.16, brightness: 0.45, vibrato: 10, ring: 0.6}}
+      rings: {steps: "A3 - - - D4 - - - | C#4 - - - A3 - - - | B3 - - - G3 - - - | A3 - - - - - - -"}
+      home: {steps: "D4 - - - - - A3 - | C#4 - - - A3 - - - | B3 - - - D4 - - - | B3 - - - G3 - - -"}
+      coda: {steps: "[mf >] A3 - - - - - B3 - | C#4 - - - A3 - - - | B3 - - - - - G3 - | A3 - - - - - - - [p] | . | ."}
+  cello_line:
+    instrument: cellos
+    settings: {brightness: 0.55, attack: 0.1}
+    reverb: {size: 3.0, mix: 0.25}
+    highpass: 70
+    volume: -7
+    only: [open, mars, build, lift, rings, peak, home, coda]
+    sections:
+      mars: {steps: "A2 - - - - - B2 - | C#3 - - - A2 - - - | B2 - - - D3 - - - | B2 - - - G2 - - - | D3 - - - - - A2 - | C#3 - - - A2 - - - | B2 - - - D3 - - - | C#3 - - - - - - -"}
+      build: {steps: "B2 - - - D3 - - - | A2 - - - F#2 - E2 - | G2 - - - B2 - - - | C#3 - - - - - - -"}
+      lift: {steps: "D3 - - - - - A2 - | C#3 - - - A2 - - - | D3 - - - B2 - - - | D3 - - - B2 - G2 -"}
+      peak: {steps: "D3 - - - - - A2 - | C#3 - - - A2 - - - | D3 - - - B2 - - - | D3 - - - B2 - G2 - | D3 - - - - - A2 - | C#3 - - - A2 - - - | B2 - - - D3 - - - | D3 - - - - - - -", volume: -5}
+      rings: {steps: "A2 - - - D3 - - - | C#3 - - - A2 - - - | B2 - - - G2 - - - | A2 - - - - - - -"}
+      home: {steps: "D3 - - - - - A2 - | C#3 - - - A2 - - - | B2 - - - D3 - - - | B2 - - - G2 - - -"}
+      coda: {steps: "[mf >] A2 - - - - - B2 - | C#3 - - - A2 - - - | B2 - - - - - G2 - | A2 - - - - - - - [p] | . | ."}
+      open: {steps: "[pp <] B2 - - - - - A2 - | B2 - - - C#3 - - - [mf]", volume: -2}
+  horns:
+    instrument: horn
+    settings: {players: 4, attack: 0.2, brightness: 0.4}
+    reverb: {size: 3.5, mix: 0.3}
+    volume: -5
+    only: [venus, mars, titan, build, lift, rings, peak, uranus, home]
+    sections:
+      venus:  {steps: "[p] F#3 - - - - - - - | D3 - - - - - - - | [mp] E3 - - - - - - - | E3 - - - G3 - - - | [mf] F#3 - - - D3 - - - | C#3 - - - E3 - - -", volume: -6, settings: {players: 4, attack: 0.3, brightness: 0.3}}
+      mars:   {steps: "F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - - | E3 - - - - - - - | D3 - - - - - - - | E3 - - - - - - -", volume: -10}
+      titan:  {steps: "F#3 - - - - - E3 - | C#3 - - - - - - - | D3 - - - B2 - D3 - | F#3 - - - - - - - | G3 - - - - - F#3 - | F#3 - - - D3 - - - | E3 - - - G3 - - - | E3 - - - C#3 - - -", volume: -3}
+      build:  {steps: "D3 - - - G3 - - - | F#3 - - - - - D3 - | E3 - - - G3 - - - | [mp <] E3 - - - - - - - [f]", volume: -6}
+      lift:   {steps: "[f] F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - -", volume: -5}
+      peak:   {steps: "[ff] F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - - | E3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - -", volume: -3}
+      rings:  {steps: "F#3 - - - - - - - | E3 - - - - - - - | D3 - - - - - - - | [mf >] F#3 - - - - - - - [p]", volume: -6}
+      uranus: {steps: ". | . | [pp] E3 - - - G3 - - - | G3 - - - B3 - - - | [p] C3 - - - E3 - - - | E3 - - - - - - - | D3 - - - - - - - | C#3 - - - E3 - - -", volume: -5}
+      home:   {steps: "[f] F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - -", volume: -7}
+  # Titan: a low men's choir doubles the horns' line in unison on "ooh" (the warm middle)
+  choir_line:
+    instrument: choir
+    settings: {voices: men, vowel: ooh, singers: 14, attack: 0.25, brightness: 0.35, vibrato: 8, ring: 0.6}
+    highpass: 120
+    lowpass: 3500
+    reverb: {size: 4.0, mix: 0.32}
+    volume: -2
+    only: [titan, peak]
+    sections:
+      peak: {steps: "F#3 - - - - - - - | E3 - - - - - - - | F#3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - - | E3 - - - - - - - | D3 - - - - - - - | F#3 - - - - - - -", volume: -4, settings: {voices: men, vowel: aah, singers: 14, attack: 0.3, brightness: 0.38, vibrato: 8, ring: 0.6}}
+    steps: "F#3 - - - - - E3 - | C#3 - - - - - - - | D3 - - - B2 - D3 - | F#3 - - - - - - - | G3 - - - - - F#3 - | F#3 - - - D3 - - - | E3 - - - G3 - - - | E3 - - - C#3 - - -"

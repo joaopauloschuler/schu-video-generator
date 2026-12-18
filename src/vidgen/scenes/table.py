@@ -52,9 +52,9 @@ class Table(NarratedScene):
         names += ["header"] if params.header else []
         texts = params.texts()
         for r, row in enumerate(texts, start=1):
-            names += [f"row{r}", f"row:{row[0]}"]
+            names += [f"row{r}"] + labelled("row", row[0])
         for c in range(1, params.column_count() + 1):
-            names += [f"col{c}"] + ([f"col:{params.header[c - 1]}"] if params.header else [])
+            names += [f"col{c}"] + (labelled("col", params.header[c - 1]) if params.header else [])
         names += [f"cell{r}.{c}" for r in range(1, len(texts) + 1) for c in range(1, params.column_count() + 1)]
         return names + (["caption"] if params.caption else [])
 
@@ -411,11 +411,11 @@ class Table(NarratedScene):
         if caption is not None:
             tops.append(self.target("caption", caption, entrance=lambda: [FadeIn(caption)]))
         for r, cells in enumerate(rows):
-            names = [f"row{r + 1}", f"row:{texts[r][0]}"]
+            names = [f"row{r + 1}"] + labelled("row", texts[r][0])
             self.target(names, group(cells), outline=inset(table["row_boxes"][r]), entrance=lambda r=r: row_in(r))
         for c in range(n):
             column = ([table["header"][c]] if p.header else []) + [cells[c] for cells in rows]
-            names = [f"col{c + 1}"] + ([f"col:{p.header[c]}"] if p.header else [])
+            names = [f"col{c + 1}"] + (labelled("col", p.header[c]) if p.header else [])
 
             def column_in(c: int = c) -> list[Animation]:
                 return [a for r, cells in enumerate(rows) for a in cells_in([cells[c]], r)] + (cells_in([table["header"][c]]) if p.header else [])

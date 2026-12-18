@@ -5,6 +5,7 @@ espeak-ng are mocked (the tests pass without them: the letter-based fallback).""
 
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -237,6 +238,20 @@ def test_stored_track_is_tied_to_the_mp3_and_the_text(make_project) -> None:
     assert vz.read_visemes(audio_dir, "b", "Hi mom.") is None
     assert vz.beat_visemes(project, "b").source == "letters"
     path.write_text("{not json", encoding="utf-8")
+    assert vz.read_visemes(audio_dir, "b", "Hi mom.") is None
+
+
+def test_stored_track_cache_sees_a_new_mp3_with_the_same_mtime(tmp_path: Path) -> None:
+    audio_dir = tmp_path / "audio"
+    audio_dir.mkdir()
+    mp3 = audio_dir / "b.mp3"
+    mp3.write_bytes(b"first audio")
+    track = VisemeTrack((cue(0, 0.5, "A"), cue(0.5, 1.0, "rest")), "kokoro", "kokoro")
+    vz.write_visemes(audio_dir, "b", "Hi mom.", mp3.read_bytes(), track)
+    assert vz.read_visemes(audio_dir, "b", "Hi mom.") == track
+    before = mp3.stat()
+    mp3.write_bytes(b"other audio, longer")
+    os.utime(mp3, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert vz.read_visemes(audio_dir, "b", "Hi mom.") is None
 
 

@@ -619,6 +619,51 @@ my_video/
   `vidgen/title-cards`; the pictures follow the music through `music_data`
   (the final render takes
   about 1 h on 2 cores, `vidgen still` and `--draft` for quick looks).
+- [examples/wormhole-drive](examples/wormhole-drive/README.md) — "Wormhole Drive", a 3:00
+  4K music film, source only, made in the spirit of Parallel Space: an original driving techno
+  score at 138.46 BPM in B minor for vidgen's own synthesizer (synth drums, sub and acid bass,
+  supersaw stabs, a low lead) and thirteen three.js `web` scenes of a flight through space in one
+  module — a hero of light lines, a ring tunnel, a close spiral galaxy, a ray-traced wormhole, a
+  pulsar, a ring nebula and a galaxy reveal — built on `vidgen/three-kit`, `vidgen/three-finish`,
+  `vidgen/space-sky`, `vidgen/space-phenomena` and `vidgen/title-cards`; the pictures follow the
+  music through `music_data`, every scene cut on a bar line.
+- [examples/morning-drive-first-light](examples/morning-drive-first-light/README.md),
+  [examples/morning-drive-the-long-dawn](examples/morning-drive-the-long-dawn/README.md) and
+  [examples/morning-drive-twin-dawn](examples/morning-drive-twin-dawn/README.md) — the three
+  "Morning Drive" films, "First Light", "The Long Dawn" and "Twin Dawn": 3:00 1080p music films,
+  source only, one example each, on three slow G-minor scores at 69.23 BPM for vidgen's own choir
+  and synthesizer (no beat; a mixed choir, women's and men's voices, a drone, pads, cellos)
+  written by small Python composing scripts, and three.js flights through star-forming clouds
+  toward a G-major daybreak, every scene cut on a bar line; The Long Dawn's pictures follow
+  per-frame music features measured from its score by a script included.
+- [examples/deep-space-flight](examples/deep-space-flight/README.md) — "Deep Space Flight", a 3:00
+  1080p music film, source only: a drumless G-minor trance score at 138.46 BPM for vidgen's own
+  synthesizer, written by a small Python composing script, and thirteen three.js scenes of a slow
+  flight past a ring nebula, a supernova remnant, gas pillars, galaxies and a dark cloud, the camera
+  flown with roll and pitch only; every scene cut on a bar line.
+- [examples/sunrise-on-every-world](examples/sunrise-on-every-world/README.md) — "Sunrise on Every
+  World", a 40 s portrait (9:16) music film that loops perfectly, source only: the Sun rising on
+  Mars, Titan, Saturn, Uranus, Earth, the Moon and Venus, every sky computed from that world's own
+  air by `vidgen/space-air` over `vidgen/space-sea`, `space-land` and `space-clouds` (a table of
+  what is real and what is approximated in its README), Saturn's rings traced from their measured
+  radii and depths; a looping D-major score at 90 BPM for vidgen's men's choir, low strings and
+  horns, seven `web_cut` scenes of one page cut on the bar lines, and a script that measures the
+  loop's seam in picture and sound (the final render takes about 1 h on 2 cores).
+- [examples/sunrise-on-every-world-long](examples/sunrise-on-every-world-long/README.md) — "Sunrise
+  on Every World", the 3-minute landscape (16:9) film grown from that loop, source only: a whole
+  sunrise in one continuous shot on each of Mars, Saturn, Titan, Venus, Jupiter, Uranus and the
+  Earth, each sky from that world's own air (the science tables in its README, Jupiter's cloud
+  tops added), match cuts that keep the Sun in the same place on screen across worlds, a 68-bar
+  D-major score at 90 BPM for vidgen's men's choir, low strings, horns and percussion, seven
+  `web_cut` scenes of one page, and a Node script that measures the Sun's place at every cut.
+- [examples/climbing-from-saturn](examples/climbing-from-saturn/README.md) — "Climbing from
+  Saturn", a 3:00 landscape (16:9) music film, source only: one continuous flight from between
+  Saturn's cloud decks, with lightning below, up through the ammonia cloud into a blue hydrogen
+  sky, north under the rings' arch, out of the gas to their sunlit face and down to skim the A
+  ring's ice, where Saturn rises over its rings; heights and pressures from a derived profile,
+  the rings traced from their measured radii and depths (a table of claims, values and sources
+  in its README); a 54-bar score at 72 BPM for vidgen's men's choir, low strings, horns and
+  percussion, eight `web_cut` scenes of one page, and a Node script that prints the route.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit

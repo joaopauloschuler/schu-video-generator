@@ -1,0 +1,76 @@
+# Sunrise on Every World: a 40-second vertical music film that loops perfectly: a sunrise on seven worlds, skies from the
+# generator's scattering model with each world's own air.
+# Music: assets/music/sunrise_worlds.yaml (90 BPM, D major, 15 bars = 40.0 s; vidgen's own synthesizer, loop: true).
+# Pictures: one three.js module, extensions/sunrise.js, drawn from song time alone; one web_cut scene per world, cut on
+# the bar lines (a bar is exactly 80 frames at 30 fps; a world 2 bars = 160 frames, the Earth 3 = 240). The film opens on
+# Mars (its blue sunrise is the hook); the seam is the cut from Venus back to Mars.
+title: "Sunrise on Every World"
+output: sunrise_on_every_world
+format: {width: 1080, height: 1920, fps: 30}
+preview: {width: 360, height: 640, fps: 30}
+draft: {width: 270, height: 480, fps: 15}
+shorts: true
+theme: {preset: bold_neon}
+transition: cut
+render: {intermediate: compact, keep_intermediates: false}
+# the cue plays the piece once, exactly as long as the film: no fade in, no fade out (the seam is in the score)
+music: {source: sunrise_worlds, volume: 0, start: 0, loop: true, fade_in: 0, fade_out: 0, duck: false}
+audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
+pacing: {timing: video}          # vidgen render --audio-only: the film's own 40 s timeline
+scenes:
+  - id: mars
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: mars, bar: 0}
+  - id: titan
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: titan, bar: 2}
+  - id: saturn
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: saturn, bar: 4}
+  - id: uranus
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: uranus, bar: 6}
+  - id: earth
+    type: web_cut
+    duration: 8
+    params:
+      script: extensions/sunrise.js
+      data: {world: earth, bar: 8}
+  - id: moon
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: moon, bar: 11}
+  - id: venus
+    type: web_cut
+    duration: 5.3333333
+    params:
+      script: extensions/sunrise.js
+      data: {world: venus, bar: 13}
+variants:
+  # the seam check: the first scene's page with its clock fifteen bars on, so a still at 0 s draws song time 40 s (the
+  # frame after the last); compare it with frame 0 of the film (tools/loopcheck.py)
+  seam:
+    cut:
+      scenes:
+        - {scene: mars, params: {data: {world: mars, bar: 0, bars_offset: 15}}}
+  # the pictures without the words (thumbnail candidates)
+  clean:
+    cut:
+      scenes:
+        - {scene: moon, params: {data: {world: moon, bar: 11, words: false}}}
+        - {scene: mars, params: {data: {world: mars, bar: 0, words: false}}}
+        - {scene: saturn, params: {data: {world: saturn, bar: 4, words: false}}}

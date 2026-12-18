@@ -103,6 +103,23 @@ def test_comparison_target_names_with_three_columns() -> None:
     ]
 
 
+def test_an_empty_header_or_first_cell_names_no_label_target() -> None:
+    cls = cls_of("table")
+    params = cls.validate_params({"header": ["", "Saturn", "Earth"], "rows": [["", "a", "b"], ["Energy", "c", "d"]]}, Theme())
+    names = cls.target_names(params)
+    assert "col:" not in names and "row:" not in names
+    assert {"col1", "col:Saturn", "col:Earth", "row1", "row2", "row:Energy"} <= set(names)
+    assert actions.labelled("col", " ") == [] and actions.labelled("col", "Saturn") == ["col:Saturn"]
+
+
+@pytest.mark.render
+def test_a_table_with_an_empty_header_cell_renders(make_project, media: Path) -> None:
+    table = {"header": ["", "Saturn", "Earth"], "rows": [["Energy", "1", "2"], ["Depth", "3", "4"]]}
+    project = load(make_project, [{"id": "s", "type": "table", "params": table, "beats": three_beats()}])
+    scene = render(project, "s", media)
+    assert scene.find_targets("col:Saturn") and scene.find_targets("col1")
+
+
 # ----- table params -------------------------------------------------------------------------------
 
 

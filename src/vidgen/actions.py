@@ -40,6 +40,15 @@ log = logging.getLogger("vidgen.actions")
 #: A target name: an identifier (``heading``, ``item3``), optionally with dotted parts
 #: (``col2.item3``, ``cell2.4``) and ``kind:label`` (``bar:4K``).
 TARGET_NAME = re.compile(TARGET_NAME_PATTERN, re.S)
+
+
+def labelled(kind: str, label: object) -> list[str]:
+    """The ``kind:label`` target name for a label, or none when the label is empty (an empty
+    header cell or first cell names nothing, and ``kind:`` alone is not a valid name)."""
+    text = str(label)
+    return [f"{kind}:{text}"] if text.strip() else []
+
+
 #: How many target names an "unknown target" message lists.
 _SHOWN_NAMES = 14
 

@@ -16,7 +16,7 @@ del _before
 
 from pydantic import Field, field_validator, model_validator  # noqa: E402
 
-from vidgen.actions import Action, ActionOptions, Target  # noqa: E402
+from vidgen.actions import Action, ActionOptions, Target, labelled  # noqa: E402
 from vidgen.callouts import (  # noqa: E402
     CALLOUT_KINDS,
     Callout,
@@ -672,6 +672,7 @@ from vidgen.three_d.passes import GUIDE_PASSES, guide_pass, make_guide_passes, m
 from vidgen.three_d.spec import Camera3D, Floor3D, Light3D, Object3D, Scene3DParams  # noqa: E402
 from vidgen.browser.timing import clip_plan, planned_still_frames  # noqa: E402
 from vidgen.web.clip import make_web_clip, web_page_layouts  # noqa: E402
+from vidgen.web.depth import WEB_GUIDE_PASSES  # noqa: E402
 from vidgen.web.entry import web_entry_problems  # noqa: E402
 from vidgen.web.entry import served_entry_problems as web_served_entry_problems, served_params as web_served_params  # noqa: E402
 from vidgen.web.entry import served_root as web_served_root  # noqa: E402
@@ -813,6 +814,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "Action",
     "ActionOptions",
     "Target",
+    "labelled",
     "overlay",
     "Overlay",
     "OverlayOptions",
@@ -1001,6 +1003,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "ClipMobject",
     "make_3d_clip",
     "make_web_clip",
+    "WEB_GUIDE_PASSES",
     "web_page_layouts",
     "planned_still_frames",
     "web_entry_problems",

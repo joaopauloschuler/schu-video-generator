@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import urllib.request
 import wave
 from pathlib import Path
@@ -108,6 +109,30 @@ def test_alignment_files_are_tied_to_text_and_audio(tmp_path: Path) -> None:
     assert read_alignment(audio, "b1", text) is None
     write_alignment(audio, "b1", text, b"", None)
     assert not alignment_path(audio, "b1").exists()
+
+
+def rewrite_keeping_mtime(path: Path, write: Any) -> None:
+    """Call ``write()`` to rewrite ``path``, then give it back its old mtime (what a rewrite
+    within one tick of a coarse file-system clock, as on Windows, leaves)."""
+    before = path.stat()
+    write()
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert path.stat().st_mtime_ns == before.st_mtime_ns
+
+
+def test_alignment_and_speech_caches_see_a_rewrite_with_the_same_mtime(tmp_path: Path) -> None:
+    audio = tmp_path / "audio"
+    mp3 = tone(audio / "b1.mp3", 0.2, 1.0, 0.2)
+    text = "Hello big world."
+    write_alignment(audio, "b1", text, mp3.read_bytes(), alignment_of(text))
+    assert read_alignment(audio, "b1", text) is not None
+    assert speech_bounds(mp3)[0] == pytest.approx(0.2, abs=0.02)
+    rewrite_keeping_mtime(mp3, lambda: tone(mp3, 0.3, 1.0, 0.2))
+    assert read_alignment(audio, "b1", text) is None
+    assert speech_bounds(mp3)[0] == pytest.approx(0.3, abs=0.02)
+    # an alignment rewritten for the new MP3, same mtime as the old alignment file
+    rewrite_keeping_mtime(alignment_path(audio, "b1"), lambda: write_alignment(audio, "b1", text, mp3.read_bytes(), alignment_of(text)))
+    assert read_alignment(audio, "b1", text) is not None
 
 
 def test_beat_word_times_prefer_alignment_then_speech_then_estimate(tmp_path: Path) -> None:
