@@ -1,6 +1,7 @@
 """Saved sessions stay aligned through wraps, scrolling and unequal step counts."""
 
 import json
+import os
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -10,11 +11,12 @@ import pytest
 from manim import Text
 from manim.renderer.cairo_renderer import CairoRenderer
 
-from conftest import minimal_config
+from conftest import minimal_config, write_files
 from test_actions import FPS, beat_total, render
 from vidgen.cli import check_project
 from vidgen.errors import VidgenError
 from vidgen.project import Project
+from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.scenes.terminal_compare import TerminalCompare, _row_frames, _status, _wrapped
 
 
@@ -93,6 +95,53 @@ def test_one_frame_can_show_a_command_and_its_output_together() -> None:
     assert _row_frames(rows, frames=1, capacity=3) == ([0, 0, 0], 1)
     with pytest.raises(VidgenError, match="at least 2 frames"):
         _row_frames(rows, frames=1, capacity=2)
+
+
+@pytest.mark.parametrize("changed", ["sessions/old.txt", "assets/new.json"])
+def test_transcript_bytes_change_only_the_comparison_fingerprint(make_project: Callable[..., Path], changed: str) -> None:
+    params = {"left": {"label": "Old", "path": "sessions/old.txt"}, "right": {"label": "New", "path": "assets/new.json"},
+              "expected_exit_codes": {1: 0}}
+    config = minimal_config()
+    config["scenes"].append({"id": "compare", "type": "terminal_compare", "duration": 3, "params": params})
+    root = make_project(config)
+    write_files(root, {"sessions/old.txt": "$ count\n3\n", "assets/new.json": '[{"command":"count","stdout":"3","exit_code":0}]'})
+    project = Project.load(root)
+    original, other = scene_fingerprint(project, "compare"), scene_fingerprint(project, "intro")
+    assert scene_fingerprint(project, "compare") == original
+    path = root / changed
+    stat = path.stat()
+    path.write_bytes(path.read_bytes().replace(b"3", b"4"))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert scene_fingerprint(project, "compare") != original
+    assert scene_fingerprint(project, "intro") == other
+
+
+def test_transcript_fingerprint_tracks_missing_files_and_expected_exits(make_project: Callable[..., Path]) -> None:
+    params = {"left": {"label": "Old", "path": "old.json"}, "right": {"label": "New", "steps": [{"command": "count"}]},
+              "expected_exit_codes": {1: 0}}
+    scene = {"id": "compare", "type": "terminal_compare", "duration": 3, "params": params}
+    project = Project.load(make_project(minimal_config(scenes=[scene])))
+    missing = scene_fingerprint(project, "compare")
+    path = project.root / "old.json"
+    path.write_bytes(b"\xff")
+    invalid = scene_fingerprint(project, "compare")
+    path.write_text('[{"command":"count"}]', encoding="utf-8")
+    present = scene_fingerprint(project, "compare")
+    assert len({missing, invalid, present}) == 3
+    project.scene("compare").params["expected_exit_codes"][1] = 2
+    assert scene_fingerprint(project, "compare") != present
+
+
+def test_saved_inventory_example() -> None:
+    project = Project.load(Path(__file__).resolve().parents[1] / "examples" / "terminal-compare")
+    assert check_project(project) == []
+    scene = project.scene("inventory")
+    assert scene.type == "terminal_compare"
+    params = TerminalCompare.validate_params(scene.params)
+    assert params.left.path and params.right.path and params.left.path != params.right.path
+    steps = params.compare(project)
+    assert [(s.differences, s.exit_status) for s in steps] == [((), "zero"), ((), "expected"), (("stdout",), "zero")]
+    assert steps[1].left.stderr and steps[1].expected_exit_code == 2
 
 
 @pytest.mark.slow
