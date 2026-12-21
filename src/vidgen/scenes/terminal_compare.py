@@ -57,7 +57,8 @@ def _status(step: StepComparison) -> tuple[str, str]:
         text = "Different " + ", ".join(fields) if fields else "Text matches"
         detail = f"Exit {code(step.left.exit_code)}"
         if state == "different":
-            detail = f"Exits differ · A {code(step.left.exit_code)} · B {code(step.right.exit_code)}"
+            label = "Exit codes" if None in (step.left.exit_code, step.right.exit_code) else "Exits differ"
+            detail = f"{label} · A {code(step.left.exit_code)} · B {code(step.right.exit_code)}"
         elif state in ("nonzero", "expected", "unexpected"):
             detail += f" ({state})"
     if expected is not None and state != "expected":
