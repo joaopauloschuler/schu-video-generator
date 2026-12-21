@@ -125,6 +125,7 @@ from vidgen.scenes import (  # noqa: F401
     switch_action,
     table,
     terminal,
+    terminal_compare,
     text_card,
     timeline,
     title,

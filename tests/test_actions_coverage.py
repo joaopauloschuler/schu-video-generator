@@ -52,6 +52,8 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "code_morph": {"versions": ["a = 1", {"code": "a = 1\nb = 2", "highlight": "changed"}], "title": "T"},
     "code_walkthrough": {"code": "a = 1\nb = 2\nc = 3", "title": "T", "steps": [{"lines": 1}, {"lines": "2-3", "note": "n"}]},
     "terminal": {"steps": ["ls", {"command": "cat a", "output": "x\ny"}], "title": "T", "code": {"code": "a = 1"}},
+    "terminal_compare": {"title": "T", "left": {"label": "One", "steps": [{"command": "x"}]},
+                         "right": {"label": "Two", "steps": [{"command": "x"}]}},
     "function_plot": {"title": "T", "functions": ["x^2", "2x"], "x_range": [-1, 2], "dots": [{"x": 1, "tangent": True}], "areas": [{"between": [0, 1], "label": "A"}],
                       "points": [{"at": [0, 1], "name": "P"}], "vectors": [[1, 1]], "marks": [{"brace": [[0, 0], [1, 0]], "label": "1"}]},
     "number_line": {"title": "T", "range": [0, 5], "points": [1, 2], "intervals": ["[1, 3]"], "jumps": [[1, 4]]},
@@ -188,6 +190,8 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("equation") == ["step1", "step2", "caption", "term:2ab"]
     assert names("equation_derivation") == ["title", "step1", "step2", "note2", "result", "term:c", "term:a"]
     assert names("code") == ["title", "listing", "line1", "line2", "line3", "lines:1-2", "lines:1-3", "lines:2-3"]
+    assert names("terminal_compare") == ["title", "left", "right"]
+    assert names("terminal_compare", title="") == ["left", "right"]
     assert names("end_card", logo=None) == ["icon", "title", "line1", "line2"]
     assert names("chapter") == ["icon", "number", "title", "subtitle"]
     assert names("chapter", number=None, icon=None, subtitle="") == ["title"]

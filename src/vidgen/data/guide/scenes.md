@@ -72,6 +72,7 @@ project's own scene types, in its theme).
 | code that changes: before / after, a refactor, a fix | `code_morph` | `title`, `versions` (each the code, or code / path / highlight) |
 | a long file, explained part by part | `code_walkthrough` | `title`, `path`, `code`, `steps`, `excerpt` |
 | running a command: install, tests, a REPL (output written by you) | `terminal` | `title`, `steps` (each a command, or command / output / clear), `prompt`, `language`, `code` |
+| comparing saved commands, outputs and exit codes | `terminal_compare` | `title`, `left`, `right` (each with label and steps or path), `expected_exit_codes`, `size` |
 | characters on a set (a cartoon) | `stage` | `characters`, `props`, `background`, `image`, `generate`, `marks`, `ground`, `layers`, `width`, `particles`, `light`, `wind` |
 | a cartoon's title card, "Later that day…", "The End" | `card` | `text`, `subtitle`, `style`, `color`, `sting` |
 | thanks, links, call to action | `end_card` | `title`, `lines`, `icon`, `logo` |
@@ -1451,6 +1452,14 @@ write a good one, with working examples and the usual mistakes: `vidgen guide we
     - text: "We run the tests, and one of them fails."
       actions: [{reveal: output1, at: "@fails"}]   # the output on the word
     - text: "An empty list divides by zero."
+- id: versions
+  type: terminal_compare    # Replay one pair per beat. Commands are never run.
+  params:
+    title: "Compare saved runs"
+    left: {label: "Old", steps: [{command: "count items", stdout: "3", exit_code: 0}]}
+    right: {label: "New", steps: [{command: "count items", stdout: "4", exit_code: 0}]}
+  beats:
+    - text: "Both runs exited with zero, but they counted different numbers of items."
 - id: walk
   type: code_walkthrough
   params:
