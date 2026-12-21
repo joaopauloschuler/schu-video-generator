@@ -118,7 +118,7 @@ class TranscriptSource(SceneParams):
             path = (project if project is not None else current_project()).asset(self.path)
             if not path.is_file():
                 raise VidgenError(f"{self.path}: expected a transcript file")
-            with path.open(encoding="utf-8", newline="") as stream:
+            with path.open(encoding="utf-8-sig", newline="") as stream:
                 text = stream.read()
             if path.suffix.lower() == ".json":
                 return Transcript.model_validate_json(text)
