@@ -1,0 +1,14 @@
+# Run `vidgen validate examples/terminal-compare` from the repository root.
+title: Two inventory reports
+scenes:
+  - id: inventory
+    type: terminal_compare
+    params:
+      title: Stock by item
+      left: {label: Previous, path: previous.json}
+      right: {label: Current, path: current.json}
+      expected_exit_codes: {"2": 2}
+    beats:
+      - text: "Both reports show twelve bags of coffee."
+      - text: "Both reject the unknown item with the expected exit code of two."
+      - text: "Both commands exit with zero, but the tea count changes from three to four."

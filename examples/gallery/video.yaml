@@ -820,3 +820,22 @@ scenes:
           - {reveal: output1, at: "@pass"}   # the output appears on the spoken word
       - text: "And a quick check by hand gives one, four and nine."
 
+
+  - id: compare_runs
+    type: terminal_compare
+    params:
+      title: "Compare saved runs"
+      left:
+        label: "Old"
+        steps:
+          - {command: "count items", stderr: "File missing", exit_code: 1}
+          - {command: "count items", stdout: "3", exit_code: 0}
+      right:
+        label: "New"
+        steps:
+          - {command: "count items", stderr: "File missing", exit_code: 1}
+          - {command: "count items", stdout: "4", exit_code: 0}
+      expected_exit_codes: {1: 1}
+    beats:
+      - text: "Both versions report the missing file and exit with the expected code."
+      - text: "After we supply the file, the two versions disagree on the count."

@@ -66,9 +66,8 @@ def folder_of(web: bool) -> Path:
     return WEB_DOCS if web else DOCS
 
 
-#: Built-in types whose gallery entry is still to be rendered, with the step that renders it
-#: (tasklist.md); none now (``space`` got its entry in Step 378).
-GALLERY_PENDING: dict[str, str] = {}
+#: Built-in types whose gallery entry is still to be rendered (see tasklist.md).
+GALLERY_PENDING: dict[str, str] = {"terminal_compare": "Step 479 follow-up"}
 
 
 def committed_gallery() -> list[gallery.GalleryType]:
