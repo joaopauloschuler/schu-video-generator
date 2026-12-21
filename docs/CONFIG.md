@@ -11262,10 +11262,94 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
 
 ### `terminal_compare`
 
-Supply `left` and `right`, each with a `label` and either inline `steps` or a project-relative
-`path` to a saved transcript. The scene compares one pair per beat without running commands.
-Set an optional `title`, text `size` (default `caption`) and `expected_exit_codes` by 1-based step.
-Matching text alone says nothing about whether either command behaved correctly.
+Replay two saved sessions in sync. The scene types each command and highlights differing
+lines. It never runs a command. Give `left` (A) and `right` (B) a nonblank `label` each and
+supply each session independently with either `steps` or `path`. You can mix the two forms.
+
+```yaml
+- id: inventory
+  type: terminal_compare
+  params:
+    title: Stock by item
+    left: {label: Previous, path: previous.json}
+    right: {label: Current, path: current.json}
+    expected_exit_codes: {"2": 2}
+  beats:
+    - text: "The two counts agree."
+    - text: "Both runs reject the unknown item as expected."
+    - text: "The tea counts differ even though both commands exit with zero."
+```
+
+Try `vidgen validate examples/terminal-compare` from the repository root.
+The [example project](../examples/terminal-compare) includes both JSON files.
+Validation checks the files and step numbers. A difference between sessions is valid input.
+
+**Saving a session**
+
+- Inline `steps` is a nonempty list. Each step needs a `command` string without its prompt.
+  Use `""` for a submitted blank line. The optional strings `stdout` and `stderr` default to
+  empty. Record an integer `exit_code` when you know it. Put any text before the first
+  command in the session's `preamble`. A session of entirely blank steps needs at least
+  one recorded exit code.
+- A `path` names a UTF-8 file relative to the project root. Vidgen accepts a byte order mark.
+  For `.json`, save an array of steps or an object with `steps` and an optional `preamble`.
+  Put the preamble in the file whenever you use `path`.
+- For other files, vidgen reads a prompt log. Quote the literal `prompt` (default `"$ "`)
+  to preserve trailing spaces. Each line starting with it begins a command. A final bare
+  prompt waits for input. A bare prompt followed by another prompt submits a blank line.
+  An optional `continuation` prefix extends the command until output starts. Use distinct
+  prefixes so neither starts with the other.
+
+For example, save these lines in `sum.txt` with a newline after the 6.
+
+```text
+calc> sum 4
+... 2
+6
+```
+
+```yaml
+- id: total
+  type: terminal_compare
+  duration: 4
+  params:
+    left: {label: Log, path: sum.txt, prompt: "calc> ", continuation: "... "}
+    right:
+      label: Recorded
+      steps:
+        - {command: "sum 4\n2", stdout: "6\n", exit_code: 0}
+```
+
+Here the text matches and only B has a known exit code. The log reader treats text before
+the first prompt as the preamble and all output as `stdout`. It converts CRLF to LF and
+leaves exit codes unknown. Use structured steps when output can look like a prompt or when
+you need separate streams. The scene displays `stdout` before `stderr` and cannot reconstruct
+their original interleaving.
+
+**Reading the comparison**
+
+The scene pairs step 1 with step 1, then step 2 with step 2, and so on. Inserting a command
+on one side shifts later pairs. The scene marks a missing step when one session ends early.
+It compares lines by position within each field, including the preamble on step 1. Spaces
+and final output newlines count even when the lines look identical. Prompt prefixes and
+labels do not count.
+
+`Text matches` says only that the recorded text agrees. Both runs could have made the same
+mistake. The footer shows exits separately. Use `expected_exit_codes` to give both sides the
+same expected integer code for a step, numbered from 1 through the longer session's last step.
+For example, `{"2": 2}` marks two recorded exits of 2 on step 2 as expected. The scene flags
+a shared code that misses the expectation as unexpected. It shows unequal codes separately
+and leaves missing evidence unknown. Without an expectation it reports a shared nonzero code
+as nonzero.
+
+**Timing and layout**
+
+Allow one beat per pair. Extra pairs share beats evenly, and extra beats hold the last result.
+A silent scene splits the available time across all pairs before its half-second fade.
+The panels scroll together, side by side in landscape and A above B in portrait. Long lines
+wrap at the chosen `size` (default `caption`, at least the readable minimum). If the pairs or
+wrapped rows need more frames, lengthen the beat or scene, add beats or split the transcript.
+[Action targets](#beat-actions) are the optional `title` and the labelled frames `left` and `right`.
 
 ### `stat`
 
@@ -16965,7 +17049,8 @@ a title card, a `transform` of a bar).
 | `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |
 | `3d` | `view`, `title` | dim, highlight, zoom, camera_orbit, camera_fly_to, object_walk, object_highlight | `view` is the whole 3D picture (as a `video_clip`'s `clip`); the objects are not Manim targets: the [camera actions](#3d-camera-actions) and [object actions](#3d-object-actions) name them by id |
-| `web` | `view` | dim, highlight, zoom | `view` is the whole page (as a `video_clip`'s `clip`) |
+| `web` | `view`, `title` | dim, highlight, zoom | `view` is the whole page. The optional heading has its own target. |
+| `space` | `view` | dim, highlight, zoom | `view` covers the whole space scene. |
 | `quote` | `mark`, `quote`, `author`, `source` | reveal, dim, highlight, zoom | |
 | `equation` | `step<N>`, `caption`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each of the `terms` param, in the step on screen; `transform: step1` + `into: step3` jumps ahead |
 | `equation_derivation` | `title`, `step<N>`, `note<N>`, `result`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each part in `terms`, `colors`, `match` or marked `{{ }}`, in the current step only; `step2` is also its dimmed line; `note2` (revealing it plays step 2); `result` is the last step with its box |
@@ -18331,10 +18416,12 @@ every scene's beats, MP3s and type, which place the scene in the video; the tran
 next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
 scene whose fingerprint changed is rendered again. So `vidgen storyboard` right after `vidgen render --preview
---frames` renders nothing, and after an edit it renders only the edited scenes. Files a scene
-reads from outside `assets/` are not tracked: use `--force`. The storyboard does not join the
-video; `vidgen render` does. It dispatches `post_scene` for the scenes it renders, not
-`pre_render`/`post_render`.
+--frames` renders nothing, and after an edit it renders only the edited scenes.
+For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
+anywhere in the project, even when the file size and modification time stay the same.
+Use `--force` for changes to untracked files outside `assets/`. The storyboard dispatches
+`post_scene` for each scene it renders. It skips `pre_render`, `post_render` and the final
+video join.
 
 **`vidgen render` uses the same fingerprints** (since schu-video-generator 0.2): it renders only the scenes
 whose render is missing, was made at another format or without the narration it now needs, or

@@ -11,6 +11,7 @@ icons) and of
 the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time).
 The ``include:`` files are part of the config (merged into it), and so are the sets a scene uses
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
+With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
 With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``).
 With transitions, the one into the next scene (it changes how the scene ends).
 With ``carry``: what the next scene carries out of the scene (kept on screen at
@@ -207,6 +208,22 @@ def fingerprint_digest(inputs: dict[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _transcript_inputs(project: Project, spec: SceneConfig) -> dict[str, str | None]:
+    """Hash each file a terminal comparison reads. Validation reports unreadable or invalid inputs."""
+    from vidgen.scenes.terminal_transcript import TranscriptSource
+
+    digests: dict[str, str | None] = {}
+    for side in ("left", "right"):
+        try:
+            rel = TranscriptSource.model_validate(spec.params.get(side)).path
+            if rel is not None:
+                path = project.root / rel
+                digests[side] = _contents_digest([path], project.root) if path.is_file() else None
+        except (OSError, ValueError):
+            digests[side] = None
+    return digests
+
+
 def _web_records(project: Project, scene_id: str) -> list[Path]:
     """The records of a ``web`` scene's clips (final and preview renders of this project)."""
     from vidgen.web.loaded import record_path
@@ -381,6 +398,10 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
         previous = project.config.scenes[index - 1]
         clip = previous.params.get("path")
         data["match_previous"] = [scene_fingerprint(project, previous.id), _stat(project.root / clip) if isinstance(clip, str) else None]
+    if spec.type == "terminal_compare":
+        transcripts = _transcript_inputs(project, spec)
+        if transcripts:
+            data["transcripts"] = transcripts
     from vidgen.web.entry import is_web_type
 
     if is_web_type(spec.type):

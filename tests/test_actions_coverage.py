@@ -34,6 +34,7 @@ NARRATION = {"pad": 0.2, "words_per_second": 4.0}
 SAMPLES: dict[str, dict[str, Any]] = {
     "3d": {"title": "T", "objects": [{"id": "crate"}]},
     "web": {"page": "extensions/page.html"},
+    "space": {"bodies": [{"name": "Saturn"}], "camera": {"move": "arc", "subject": "Saturn"}},
     "title": {"kicker": "K", "title": "A title", "subtitle": "Sub", "authors": ["Me"], "icon": "rocket"},
     "text_card": {"text": "Hello"},
     "bullets": BULLETS,
@@ -190,6 +191,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("equation") == ["step1", "step2", "caption", "term:2ab"]
     assert names("equation_derivation") == ["title", "step1", "step2", "note2", "result", "term:c", "term:a"]
     assert names("code") == ["title", "listing", "line1", "line2", "line3", "lines:1-2", "lines:1-3", "lines:2-3"]
+    assert names("space") == ["view"]
     assert names("terminal_compare") == ["title", "left", "right"]
     assert names("terminal_compare", title="") == ["left", "right"]
     assert names("end_card", logo=None) == ["icon", "title", "line1", "line2"]
@@ -301,7 +303,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
     on screen (the scene reveals all of them in its steps)."""
     if kind == "3d":
         pytest.importorskip("playwright.sync_api")   # drawn in Playwright's Chromium (tests/test_scene_3d.py)
-    if kind == "web":
+    if kind in ("web", "space"):
         pytest.importorskip("playwright.sync_api")   # drawn in Playwright's Chromium (tests/test_scene_web.py)
     project = load(make_project, [{"id": "s", "type": kind, "params": SAMPLES[kind], "beats": beats(None, None)}])
     if kind == "web":   # the page the sample names
