@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"command": "stock café", "stdout": "12\n", "exit_code": 0},
+    {"command": "stock unknown", "stderr": "Item not found\n", "exit_code": 2},
+    {"command": "stock tea", "stdout": "4\n", "exit_code": 0}
+  ]
+}

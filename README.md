@@ -807,7 +807,10 @@ remaining rendering tests. No test needs network or keys.
     and a live value, the area under a curve growing; points, vectors added tip to tail and scaled,
     braces, angle arcs and dimension lines), `number_line` (points, intervals, jumps such as +3), `code`, `code_morph` (one version of the code morphing into the next: schu-video-generator diffs
     them), `code_walkthrough` (a long file scrolling to the lines each beat explains),
-    `terminal` (commands typed at a prompt and the output you write appearing, beside the code);
+    `terminal` (commands and output beside the code), and
+    [`terminal_compare`](docs/CONFIG.md#terminal_compare) (two saved sessions, with differing
+    lines highlighted and recorded exit codes shown separately). Neither scene runs commands.
+    Try `vidgen validate examples/terminal-compare` with the [saved inventory reports](examples/terminal-compare).
   - cartoons: `stage` (the video's `characters:` on a set: a picture, a generated picture or a
     gradient, a ground line, marks and depth, or a room with furniture, windows and doors;
     characters (people or animals) walk, run, walk towards the camera and face it, sit, lean,
