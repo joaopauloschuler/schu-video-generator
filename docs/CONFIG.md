@@ -11260,6 +11260,13 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
     - text: "By hand, the mean of two and four is three."
 ```
 
+### `terminal_compare`
+
+Supply `left` and `right`, each with a `label` and either inline `steps` or a project-relative
+`path` to a saved transcript. The scene compares one pair per beat without running commands.
+Set an optional `title`, text `size` (default `caption`) and `expected_exit_codes` by 1-based step.
+Matching text alone says nothing about whether either command behaved correctly.
+
 ### `stat`
 
 One big number that counts up, with what it means, an optional comparison and a context line.
@@ -16967,6 +16974,7 @@ a title card, a `transform` of a bar).
 | `code` | `title`, `listing`, `line<N>`, `lines:<a-b>` | dim, highlight, zoom | a line with its number; `lines:3-5`; a wide line leaves little to zoom |
 | `code_morph` | `title`, `listing`, `version<N>`, `version<N>.line<K>` | reveal, highlight, dim | `{reveal: version2, at: "@word"}` morphs to version 2 on that word (the scene then leaves that morph to the action); `listing` is whichever version shows; `version2.line3` is line 3 of version 2 (with its number) |
 | `terminal` | `title`, `terminal`, `code`, `code.line<K>`, `command<N>`, `output<N>`, `output<N>.line<K>` | reveal, dim, highlight | `{reveal: output2, at: "@word"}` shows step 2's output on that word, `command2` types the command then (the scene leaves them to the action); `terminal` is the window; `code` the listing beside it |
+| `terminal_compare` | `title`, `left`, `right` | highlight, zoom | The two labelled terminal frames stack in portrait. The left frame (A) goes above the right (B). |
 | `code_walkthrough` | `title`, `listing`, `line<N>`, `lines:<a-b>`, `note<N>` | reveal, dim, highlight | `reveal: line40` scrolls it into view; `lines:<a-b>`: every range up to 40 lines, else the steps' ranges; `note2` is step 2's note (revealing it plays the step); the next step resets line opacities |
 | `end_card` | `logo`, `icon`, `title`, `line<N>` | reveal, dim, highlight | those present |
 | `chapter` | `icon`, `number`, `title`, `subtitle` | reveal, dim, highlight | those present |

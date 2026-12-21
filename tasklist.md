@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 479** (the last completed step is 478). Each step raises this number in its commit.
+**Next step number: 480** (the last completed step is 479). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -497,6 +497,7 @@ Nice-to-have / performance
 - [ ] Joins with a crossfade / push / wipe re-encode the whole video (Step 48); `image` Ken Burns ~1.6x real time in preview, `code_walkthrough` ~0.1 s per line (Step 37)
 - [ ] MP4 cover art from the thumbnail (Steps 49–50); `generate:` for `screenshot` and behind a designed thumbnail (Step 55)
 - [ ] `vidgen gallery`: mid-beat stills, a project-type render test (Step 57)
+- [ ] Step 479 follow-up — render the `terminal_compare` entry for `docs/gallery` and remove it from `GALLERY_PENDING` in `tests/test_gallery.py`.
 - [ ] A real image-generation (OpenAI) and speech-to-text (faster-whisper) run (Steps 54–55: no network for them here)
 - [ ] OpenRouter TTS cost: confirm live that `GET /generation` reports `total_cost` for `/audio/speech` requests and how late (`tools/live_check_openrouter.py --tts --zdr --yes`, or `--generation ID`); if it never does, read the cost another way (e.g. the key's usage before / after) (Step 63)
 - [ ] OpenRouter SVG generation never run live (no SVG model has a ZDR endpoint; the owner's account requires ZDR): `--svg --yes` with an account allowing non-ZDR providers (Step 61b / 63)
