@@ -55,11 +55,21 @@ def test_differences_include_missing_steps_and_unknown_exit_codes() -> None:
     params = _params({"command": "x", "stderr": "empty"}, {"command": "y", "stdout": "empty", "exit_code": 2})
     params.left.steps *= 2
     first, more = params.compare()
-    assert _status(first) == ("Different command, stdout, stderr", "Exits differ · A unknown · B 2")
+    assert _status(first) == ("Different command, stdout, stderr", "Exit codes · A unknown · B 2")
     assert _status(more) == ("Missing step in B", "Exit unknown · stderr present")
     assert all(r.right is None and r.differs for r in _wrapped(more, params, 10))
     params.left, params.right = params.right, params.left
     assert _status(params.compare()[1])[0] == "Missing step in A"
+
+
+@pytest.mark.parametrize(("right_code", "detail"), [
+    (None, "Exit codes · A 0 · B unknown · expected 0"),
+    (2, "Exits differ · A 0 · B 2 · expected 0"),
+])
+def test_only_two_known_codes_can_show_that_exits_differ(right_code: int | None, detail: str) -> None:
+    params = _params({"command": "read", "exit_code": 0}, {"command": "read", "exit_code": right_code},
+                     expected_exit_codes={1: 0})
+    assert _status(params.compare()[0]) == ("Text matches", detail)
 
 
 def test_batches_fit_the_visible_rows_even_during_long_output() -> None:
@@ -74,6 +84,15 @@ def test_batches_fit_the_visible_rows_even_during_long_output() -> None:
         assert max(Counter(starts).values()) <= 4
     with pytest.raises(VidgenError, match="at least 7 frames"):
         _row_frames(rows, 6, 4)
+
+
+def test_one_frame_can_show_a_command_and_its_output_together() -> None:
+    step = {"command": "read", "stdout": "a\nb"}
+    params = _params(step, step)
+    rows = _wrapped(params.compare()[0], params, 8)
+    assert _row_frames(rows, frames=1, capacity=3) == ([0, 0, 0], 1)
+    with pytest.raises(VidgenError, match="at least 2 frames"):
+        _row_frames(rows, frames=1, capacity=2)
 
 
 @pytest.mark.slow
