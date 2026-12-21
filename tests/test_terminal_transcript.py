@@ -89,6 +89,16 @@ def test_prompt_log_never_infers_status_or_strips_timestamps(project: Project) -
     assert session.steps == [TranscriptStep(command="run", stdout="12:05 error\nexit 2  ")]
 
 
+@pytest.mark.parametrize("name", ["session.log", "session.json"])
+def test_utf8_bom_is_removed_only_at_the_start_of_a_file(project: Project, name: str) -> None:
+    steps = [{"command": "first", "stdout": "  \ufeffcafé \n"}, {"command": "second"}]
+    log = "$ first\r\n  \ufeffcafé \r\n$ second\r\n"
+    text = json.dumps(steps, ensure_ascii=False) if name.endswith(".json") else log
+    (project.root / name).write_bytes(text.encode("utf-8-sig"))
+    params = ComparisonParams(left={"label": "Log", "path": name}, right=inline(*steps))
+    assert [step.differences for step in params.compare(project)] == [(), ()]
+
+
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_json_and_inline_steps_are_identical_including_crlf(project: Project, wrapped: bool) -> None:
     steps = [{"command": "  cat\n", "stdout": "\tø \r\n\n", "stderr": "warning\r", "exit_code": 2}, {"command": "end"}]
