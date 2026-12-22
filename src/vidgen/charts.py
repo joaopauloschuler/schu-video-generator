@@ -31,6 +31,7 @@ from vidgen.helpers import resolve_color, styled
 from vidgen.layout import auto_format, fit_text, format_value, nice_ticks
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.plotcore.figure import label_stride
+from vidgen.plotcore.numbers import exponent_of, sci_number
 from vidgen.regions import Region, orientation, place, readable_size, region
 from vidgen.runtime import current_theme
 from vidgen.theme import Theme
@@ -83,15 +84,19 @@ def _clean(value: float) -> float:
 def short_number(value: float, decimals: int | None = None) -> str:
     """A compact number: ``1500`` -> ``1.5k``, ``2_000_000`` -> ``2M``, ``0.05`` -> ``0.05``
     (suffixes k, M, B, T). ``decimals`` fixes the decimals shown after scaling; by default as
-    many as needed, up to 1 (suffixed) or 3."""
+    many as needed, up to 1 (suffixed) or 3, and below 0.001 three significant digits
+    (``0.0005``; a power of ten below 1e-6: ``2 × 10⁻⁸``)."""
     v = float(value)
-    for div, suffix in _SUFFIXES:
-        if abs(v) >= div * (1 - 5e-13):
-            text = f"{v / div:.{1 if decimals is None else decimals}f}"
-            return (_strip(text) if decimals is None else text) + suffix
-    if decimals is not None:
-        return f"{v:.{decimals}f}"
-    return _strip(f"{v:.3f}") if v != int(v) else str(int(v))
+    if decimals is None and 0 < abs(v) < 1e-6:
+        return sci_number(float(f"{v:.3g}"))
+    if decimals is None and 0 < abs(v) < 0.001:
+        return _strip(f"{v:.{2 - exponent_of(v)}f}")
+    divisor, suffix, places = 1.0, "", 3 if decimals is None else decimals
+    for next_divisor, next_suffix in reversed(_SUFFIXES):
+        if round(abs(v) / divisor, places) >= 1000:  # as shown: 999 950 is 1M, not 1000k
+            divisor, suffix, places = next_divisor, next_suffix, 1 if decimals is None else decimals
+    text = format_value(v / divisor, f"{{:.{places}f}}")
+    return (_strip(text) if decimals is None else text) + suffix
 
 
 def _strip(text: str) -> str:
@@ -102,19 +107,38 @@ def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *
     """Labels for ``ticks``: ``fmt`` (a ``str.format`` pattern) if given; else on a log axis
     :func:`short_number`; else with one shared number of decimals
     (:func:`~vidgen.layout.auto_format`), switching to ``k``/``M``/``B`` suffixes from 10 000
-    on. ``unit`` is appended to each."""
+    on. Close ticks that would share a label are written in full (``20,001``). ``unit`` is
+    appended to each."""
     if fmt:
         return [format_value(t, fmt, unit) for t in ticks]
     if log:
         return [short_number(t) + unit for t in ticks]
+    texts = _shared_format_texts(ticks)
+    if len(set(texts)) < len(set(ticks)):
+        texts = _full_texts(ticks) or texts
+    return [text + unit for text in texts]
+
+
+def _shared_format_texts(ticks: Sequence[float]) -> list[str]:
     top = max((abs(t) for t in ticks), default=0.0)
     for div, suffix in _SUFFIXES:
         if top >= 10_000 and top >= div:
             scaled = [t / div for t in ticks]
             pattern = auto_format(scaled).replace(",", "")
-            return [(pattern.format(s) + suffix if s else "0") + unit for s in scaled]
+            return [format_value(s, pattern, suffix) if s else "0" for s in scaled]
     pattern = auto_format(ticks)
-    return [format_value(t, pattern, unit) for t in ticks]
+    return [format_value(t, pattern) for t in ticks]
+
+
+def _full_texts(ticks: Sequence[float]) -> list[str] | None:
+    """Plain numbers with the fewest decimals (up to 10) that put every label within 5% of the
+    smallest gap from its tick; ``None`` if 10 are not enough."""
+    ordered = sorted(set(ticks))
+    tolerance = 0.05 * min(b - a for a, b in zip(ordered, ordered[1:]))
+    for decimals in range(11):
+        if all(abs(round(t, decimals) - t) <= tolerance for t in ticks):
+            return [format_value(t, f"{{:,.{decimals}f}}") for t in ticks]
+    return None
 
 
 class LinearFit(NamedTuple):

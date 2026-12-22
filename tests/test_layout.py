@@ -241,6 +241,36 @@ def test_format_value(value: float, fmt: str | None, unit: str, text: str) -> No
     assert format_value(value, fmt, unit) == text
 
 
+@pytest.mark.parametrize(
+    ("values", "texts"),
+    [
+        ([0.0004, 0.0012], ["0.0004", "0.0012"]),
+        ([0.004, 0.012], ["0.004", "0.012"]),
+        ([0.00012, 0.0345], ["0.0001", "0.0345"]),
+        ([1 / 3000], ["0.000333"]),
+        ([0.00012, 3], ["0", "3"]),
+        ([0.003, 0.2], ["0.0", "0.2"]),
+        ([0.0345], ["0.03"]),
+        ([5.5e-17], ["0"]),
+        ([-0.001, 3], ["0", "3"]),
+        ([0, 0.0], ["0", "0"]),
+        ([], []),
+    ],
+)
+def test_auto_format_small_values(values: list[float], texts: list[str]) -> None:
+    assert [format_value(v, auto_format(values)) for v in values] == texts
+
+
+def test_auto_format_explicit_limit_is_hard() -> None:
+    assert auto_format([0.0004], 2) == "{:,.0f}"
+
+
+def test_format_value_never_writes_negative_zero() -> None:
+    assert format_value(-0.001, "{:.1%}") == "-0.1%"
+    assert format_value(-0.0001, "{:.1%}", " x") == "0.0% x"
+    assert format_value(float("-inf")) == "-inf"
+
+
 def test_format_value_bad_pattern() -> None:
     with pytest.raises(VidgenError, match="invalid number format"):
         format_value(1, "{:q}")

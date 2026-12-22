@@ -519,7 +519,7 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   measure a little narrower (x0.97) and check the built result.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
-- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values)`, `format_value(v, fmt, unit)`,
+- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`, `format_value(v, fmt, unit)`,
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on
   them).
 

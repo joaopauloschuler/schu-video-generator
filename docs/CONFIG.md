@@ -5757,8 +5757,9 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   9:16) instead of staying small.
 - **Ticks** are round numbers (steps of 1, 2, 2.5 or 5 x 10^k; powers of ten on a log axis),
   written with the decimals they need and `k`/`M`/`B` from 10 000 on (`20k`), unless a format
-  is given. Labels that would collide are thinned. Gridlines are faint dashes at the labelled
-  ticks.
+  is given. Close ticks are written in full so that their labels differ (`20,001`); log ticks
+  below 0.000001 are powers of ten (`10⁻⁸`). Labels that would collide are thinned. Gridlines
+  are faint dashes at the labelled ticks.
 - **Legends** (several series) stand in a corner of the plot that covers no data, on a faint
   framed panel, as one row or stacked; when every corner has data, above the plot.
 - **Colours** are theme tokens: series and slices take the palette, colour scales
@@ -11524,7 +11525,8 @@ in the tone colour), `tone` (`positive`, `negative` or `neutral`, the default) a
 
 A header and rows of cells (text or numbers), fitted to the frame, revealed row by row.
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
-column needs, with thousands separators); text columns are left-aligned. Every other row is
+column needs, up to 2, or more when every number is below 0.1, with thousands separators; set
+a format for a column that mixes tiny and large numbers); text columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
 header and a thin one under the last row.
 Steps with `reveal: per_beat` (default): (1) title, header, caption and row 1, (2) row 2, ...;
