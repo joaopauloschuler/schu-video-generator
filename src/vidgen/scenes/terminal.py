@@ -1,8 +1,10 @@
 """``terminal``: a terminal window in which commands are typed and their output appears, step by
 step with the beats. The commands and their output are the author's: schu-video-generator never runs anything."""
 
+import re
+import unicodedata
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -37,12 +39,69 @@ FRACTION = 0.9
 CURSOR_OPACITY = 0.7
 #: Space between the code and the terminal (units).
 PANE_GAP = 0.4
+#: The last column a cursor move reaches past the end of a line, as at a terminal's right edge.
+LAST_COLUMN = 120
+
+
+#: A terminal escape sequence: CSI (its parameters and final letter captured), OSC (a window title,
+#: a link), another string sequence, or any other escape; also cut off. None runs past its line.
+_ESCAPE = re.compile(
+    r"\x1b\[([0-?]*)[ -/]*([@-~]?)|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]?"
+)
+
+
+def _is_control(character: str) -> bool:
+    """Whether ``character`` is a control character or a Unicode line / paragraph separator."""
+    return unicodedata.category(character) in ("Cc", "Zl", "Zp")
+
+
+def _screen_line(line: str) -> str:
+    """The text a terminal ends up showing for ``line``: moves and erasures within the line are
+    applied, other escape sequences and control characters dropped, tabs expanded to 4."""
+    cells: list[str] = []
+    column = 0
+
+    def write(text: str) -> None:
+        nonlocal column
+        for character in text:
+            if character == "\r":
+                column = 0
+            elif character == "\b":
+                column = max(column - 1, 0)
+            elif character == "\t":
+                column += 4 - column % 4
+                cells.extend(" " * (column - len(cells)))
+            elif not _is_control(character):
+                cells.extend(" " * (column - len(cells)))
+                cells[column:column + 1] = [character]
+                column += 1
+
+    position = 0
+    for escape in _ESCAPE.finditer(line):
+        write(line[position:escape.start()])
+        position = escape.end()
+        parameter, final = escape[1], escape[2]
+        if final == "G" and (parameter or "1").isdecimal():   # to a column (1-based)
+            column = min(max(int(parameter[:9] or 1), 1), max(len(cells), LAST_COLUMN)) - 1
+        elif final in ("J", "K"):   # erase in the screen / the line: the same within one line
+            if parameter in ("", "0"):
+                del cells[column:]
+            elif parameter == "1":
+                cells[:column + 1] = " " * min(column + 1, len(cells))
+            elif parameter == "2":
+                cells.clear()
+    write(line[position:])
+    return "".join(cells).rstrip()
 
 
 def _text_lines(text: str) -> list[str]:
-    """The lines of a command or an output as drawn (trailing newlines and spaces dropped, tabs
-    expanded to 4)."""
-    return [line.rstrip() for line in text.rstrip("\n").expandtabs(4).split("\n")]
+    """The lines of a command or an output as drawn: each as a terminal shows it in the end
+    (:func:`_screen_line`), trailing spaces and blank lines dropped (a blank last row breaks
+    Manim's ``Code``); none when nothing shows."""
+    lines = [_screen_line(line) for line in re.sub(r"\r+\n", "\n", text).split("\n")]
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
 
 
 class TerminalStep(SceneParams):
@@ -54,7 +113,7 @@ class TerminalStep(SceneParams):
     command: str | None = None
     """What is typed at the prompt (several lines are typed one after the other)."""
     output: str | None = None
-    """What the command prints, written by you (schu-video-generator runs nothing); shown after the command."""
+    """What the command prints, written or captured by you (schu-video-generator runs nothing); shown after the command."""
     clear: bool = False
     """Clear the screen before this step: it starts a new page at the top of the window."""
     output_color: ThemeColor | None = None
@@ -71,7 +130,7 @@ class TerminalStep(SceneParams):
             raise ValueError("give a command, an output (what a running program prints next) or both")
         for name in ("command", "output"):
             text = getattr(self, name)
-            if text is not None and not text.strip():
+            if text is not None and not _text_lines(text):
                 raise ValueError(f"{name} is empty (leave it out instead)")
         return self
 
@@ -165,6 +224,9 @@ def session_pages(steps: Sequence[TerminalStep], prompt: str, language: str) -> 
     if steps[-1].command is not None:
         # a blank last line would be dropped by Manim's Code: the cursor's line keeps a space
         pages[-1].append(SessionRow(prompt or " ", [(prompt or " ", Generic.Prompt)], "end", len(steps) - 1, 0))
+    for page in pages:
+        if not page[0].text:   # Manim's Code would drop a blank first line too
+            page[0] = replace(page[0], text=" ", runs=[(" ", Text)])
     return pages
 
 
@@ -278,8 +340,8 @@ class Terminal(CodeListing):
             if self.style is not None and self.style not in style_names():
                 raise ValueError(f"unknown style {self.style!r}; available: {', '.join(style_names())}")
             _check_lexer(self.language)
-            if "\n" in self.prompt:
-                raise ValueError("prompt: one line only")
+            if any(_is_control(character) and character != "\t" for character in self.prompt):
+                raise ValueError("prompt: one line only, without control characters")
             if self.steps[0].clear:
                 raise ValueError("steps[0].clear: the first step starts on an empty screen already (drop clear)")
             return self
@@ -610,7 +672,8 @@ class Terminal(CodeListing):
         seconds = INTRO + PROMPT_PAUSE if k == 0 else CLEAR + PROMPT_PAUSE if step.clear else 0.0
         typed = step.command is not None and ("cmd", k) not in self._waiting
         if typed:
-            seconds += max(MIN_TYPING, len(step.command.strip()) / self.params.typing_speed) + ENTER_PAUSE
+            typed_text = "\n".join(_text_lines(step.command)).strip()
+            seconds += max(MIN_TYPING, len(typed_text) / self.params.typing_speed) + ENTER_PAUSE
         if step.output is not None and ("out", k) not in self._waiting and (typed or step.command is None):
             seconds += min(max(len(_text_lines(step.output)) * ROW_TIME, OUTPUT_MIN), OUTPUT_MAX)
         return seconds

@@ -4,6 +4,7 @@ params and targets, and tiny renders in 16:9 and 9:16, with a ``clear`` and the 
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.project import Project
-from vidgen.scenes.terminal import CURSOR_OPACITY, session_pages
+from vidgen.scenes.terminal import CURSOR_OPACITY, _text_lines, session_pages
 from vidgen.theme import Theme
 
 FPS = 5
@@ -61,6 +62,51 @@ def test_a_running_program_has_no_prompt_after_it_and_a_command_may_take_lines()
     assert rows_of(params(["ls"]), prompt="")[0][-1] == ("end", 0, 0, " ")   # the cursor's line keeps a space
 
 
+@pytest.mark.parametrize(
+    ("text", "lines"),
+    [("progress 1\rprogress 2", ["progress 2"]),
+     ("a\r\nb\r\n", ["a", "b"]),
+     ("a\r\r\nb", ["a", "b"]),
+     ("100%\rok", ["ok0%"]),
+     ("100%\r\x1b[Kok", ["ok"]),
+     ("100%\x1b[2K\rok", ["ok"]),
+     ("100%\x1b[2K\x1b[1Gok", ["ok"]),   # Node.js progress lines
+     ("100%\r\x1b[Jok", ["ok"]),
+     ("abcd\x1b[2G\x1b[1KX", [" Xcd"]),
+     ("50%\r", ["50%"]),
+     ("\x1b[31mred\x1b[0m x", ["red x"]),
+     ("\x1b[01;31m\x1b[Kred\x1b[m\x1b[K x", ["red x"]),   # grep --color
+     ("\x1b]0;t\x07hi", ["hi"]),
+     ("\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\", ["link"]),
+     ("\x1b]0;unterminated\nb", ["", "b"]),
+     ("\x1bPq\x1b\\\x1b(Bhi\x1b", ["hi"]),
+     ("hi\x1b[31", ["hi"]),   # cut off
+     ("a\x1b[999999999Gb", ["a" + " " * 118 + "b"]),   # stops at the right edge
+     ("ok\n\x1b[0m\n", ["ok"]),   # a colour reset on its own last line
+     ("abc\b\bX", ["aXc"]),
+     ("abcdef\r\tX", ["abcdXf"]),   # a tab moves over what is there
+     ("a\x00\x07b\u2028c", ["abc"]),
+     ("a  b \n\n\tc\n ab\td\n\n", ["a  b", "", "    c", " ab d"])],   # plain text: tabs, blank lines
+)
+def test_lines_are_the_terminals_final_text(text: str, lines: list[str]) -> None:
+    assert _text_lines(text) == lines
+
+
+def test_captured_output_gives_clean_rows_targets_and_reveal_steps() -> None:
+    cls = cls_of("terminal")
+    p = params([{"command": "make\r\n", "output": "10%\r\x1b[K\r\n\x1b[31mError\x1b[0m: bad\r\n"}, {"output": "error\r\x1b[Kok"}])
+    assert rows_of(p) == [[("command", 0, 0, "$ make"), ("output", 0, 0, ""), ("output", 0, 1, "Error: bad"), ("output", 1, 0, "ok")]]
+    assert not any(unicodedata.category(c) == "Cc" for page in session_pages(p.steps, "$", "bash") for row in page for text, _ in row.runs for c in text)
+    assert cls.target_names(p) == ["terminal", "command1", "output1", "output1.line2", "output2", "output2.line1"]
+    assert [(s.focus, s.result) for s in cls.reveal_steps(p)] == [("command1", "error"), ("output2", None)]
+
+
+@pytest.mark.parametrize("step", [{"output": "\n\nb"}, {"command": "\nls"}])
+def test_a_page_keeps_its_blank_first_line(step: dict[str, Any]) -> None:
+    pages = session_pages(params([step, {"output": "\nc", "clear": True}]).steps, "", "bash")
+    assert [page[0].text for page in pages] == [" ", " "]   # an empty first line would stop the render
+
+
 # ----- params, targets, validation -----------------------------------------------------------------
 
 
@@ -71,7 +117,10 @@ def test_a_running_program_has_no_prompt_after_it_and_a_command_may_take_lines()
      ([{"command": "  "}], {}, "command is empty"),
      ([{"command": "a", "clear": True}], {}, "steps[0].clear: the first step starts on an empty screen"),
      (["a"], {"language": "nosuch"}, "unknown language 'nosuch'"),
+     ([{"output": "\x1b[0m\r\n"}], {}, "output is empty"),
+     ([{"command": "100%\r\x1b[K"}], {}, "command is empty"),
      (["a"], {"prompt": "a\nb"}, "prompt: one line only"),
+     (["a"], {"prompt": "\x1b[32m$"}, "prompt: one line only, without control characters"),
      (["a"], {"typing_speed": 0}, "greater than 0"),
      (["a"], {"code": {"code": "x", "path": "a.py"}}, "exactly one of 'code'"),
      (["a"], {"code": {"code": "x", "highlight": 3}}, "highlight 3: the code has only 1 lines")],

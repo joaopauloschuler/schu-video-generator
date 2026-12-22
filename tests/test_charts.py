@@ -126,6 +126,37 @@ def test_tick_texts() -> None:
     assert tick_texts([0.01, 1, 100, 10000], log=True) == ["0.01", "1", "100", "10k"]
 
 
+@pytest.mark.parametrize(
+    ("value", "decimals", "text"),
+    [(999_950, None, "1M"), (-999_950, None, "-1M"), (999_996, 2, "1.00M"), (999.9996, None, "1k"), (999_949, None, "999.9k"), (1e15, None, "1000T"),
+     (-1e-4, None, "-0.0001"), (-0.001, 2, "0.00"), (0.0005, None, "0.0005"), (0.0015, None, "0.002"), (0.00012345, None, "0.000123"), (0, None, "0"), (-0.0, None, "0")],
+)
+def test_short_number_rounding_and_small_values(value: float, decimals: int | None, text: str) -> None:
+    assert short_number(value, decimals) == text
+
+
+@pytest.mark.parametrize(
+    ("ticks", "texts"),
+    [
+        ([0.0001, 0.0002, 0.0003, 0.0004, 0.0005], ["0.0001", "0.0002", "0.0003", "0.0004", "0.0005"]),
+        ([0, 0.005, 0.01, 0.015, 0.02], ["0.000", "0.005", "0.010", "0.015", "0.020"]),
+        ([1, 1.0025, 1.005], ["1.0000", "1.0025", "1.0050"]),
+        ([1e6, 1_000_050, 1_000_100, 1_000_150, 1_000_200], ["1,000,000", "1,000,050", "1,000,100", "1,000,150", "1,000,200"]),
+        ([20_000, 20_001, 20_002], ["20,000", "20,001", "20,002"]),
+        ([5.0, 5.0], ["5", "5"]),
+        ([0, 1e-13, 2e-13], ["0", "0", "0"]),                   # closer than 10 decimals can tell
+    ],
+)
+def test_tick_texts_close_ticks_differ(ticks: list[float], texts: list[str]) -> None:
+    assert tick_texts(ticks) == texts
+    assert tick_texts(ticks, unit=" m") == [t + " m" for t in texts]
+
+
+def test_tick_texts_small_log_ticks() -> None:
+    assert tick_texts([1e-5, 1e-4, 1e-3, 1e-2], log=True) == ["0.00001", "0.0001", "0.001", "0.01"]
+    assert tick_texts([1e-10, 1e-8, 1e-6], log=True) == ["10⁻¹⁰", "10⁻⁸", "0.000001"]
+
+
 def test_linear_fit() -> None:
     fit = linear_fit([1, 2, 3, 4], [3, 5, 7, 9])
     assert fit.slope == pytest.approx(2) and fit.intercept == pytest.approx(1) and fit.r2 == pytest.approx(1)
@@ -292,6 +323,12 @@ def test_nice_widths_and_aligned_edges() -> None:
     assert aligned_edges(12, 120, 10) == [10.0 + 10 * k for k in range(12)]
     assert aligned_edges(0.03, 0.31, 0.1) == [0.0, 0.1, 0.2, 0.3, 0.4]
     assert aligned_edges(5, 20, 10, start=5) == [5.0, 15.0, 25.0]
+
+
+def test_histogram_small_edges_have_distinct_labels() -> None:
+    p = histogram(values=None, counts=[1, 3, 2, 1], edges=[0.0001, 0.0002, 0.0003, 0.0004, 0.0005])
+    assert p.bin_labels() == ["0.0001-0.0002", "0.0002-0.0003", "0.0003-0.0004", "0.0004-0.0005"]
+    assert p.bin_index("0.0001-0.0002") == 0
 
 
 def test_histogram_bins() -> None:

@@ -519,7 +519,7 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   measure a little narrower (x0.97) and check the built result.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
-- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values)`, `format_value(v, fmt, unit)`,
+- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`, `format_value(v, fmt, unit)`,
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on
   them).
 
@@ -868,7 +868,8 @@ def reveal_steps(cls, params):
   capture object, or `None` (internal: schu-video-generator's own tools attach to it). Check your scene
   with `vidgen storyboard --scene ID` (add `--variant vertical` for 9:16): it shows those
   stills with their narration. Its reuse of stills tracks the `.py` files of your extension
-  folders and `assets/`; if your scene reads other files, use `--force` after changing them.
+  folders, `assets/` and every file the scene's params name (a path relative to the project
+  folder); after changing a file whose path is only in your scene's code, use `--force`.
 - The same frames are described in `build/.../layout/<scene>.json` (docs/CONFIG.md "Layout
   dump"), the input of `vidgen lint --scene ID` (docs/CONFIG.md "Lint"): run it on new scene
   types at 16:9 and `--variant vertical`. It checks the end of each beat, so a beat should end

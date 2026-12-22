@@ -96,7 +96,7 @@ def test_samples_prefer_a_real_picture_and_name_shipped_files() -> None:
     samples = gallery.guide_samples()
     assert "path" in samples["image"].config["params"]   # not the generate: placeholder snippet
     for sample in samples.values():
-        for value in gallery._strings(sample.config.get("params", {})):
+        for value in gallery.strings_in(sample.config.get("params", {})):
             if value.startswith("assets/"):
                 assert gallery.sample_asset(sample.type, value).is_file(), value
     with pytest.raises(VidgenError, match="no sample file"):

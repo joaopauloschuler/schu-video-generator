@@ -394,10 +394,17 @@ def nice_ticks(lo: float, hi: float, max_ticks: int = 6) -> list[float]:
     return [round(t, digits) + 0.0 for t in ticks]
 
 
-def auto_format(values: Sequence[float], max_decimals: int = 2) -> str:
+def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str:
     """A ``str.format`` pattern showing as many decimals as the values need (up to
     ``max_decimals``), with thousands separators: ``[1, 2]`` -> ``"{:,.0f}"``,
-    ``[1.5, 2.25]`` -> ``"{:,.2f}"``."""
+    ``[1.5, 2.25]`` -> ``"{:,.2f}"``. The default limit is 2; when every value is below 0.1
+    and 2 decimals would write one as zero, it is three significant digits of the largest
+    (at most 10 decimals): ``[0.0004, 0.0012]`` -> ``"{:,.4f}"``."""
+    if max_decimals is None:
+        max_decimals = 2
+        top = max((abs(float(v)) for v in values), default=0.0)
+        if top < 0.1 and any(v and round(float(v), 2) == 0 for v in values):
+            max_decimals = min(2 - math.floor(math.log10(top)), 10)
     decimals = 0
     for v in values:
         text = f"{abs(float(v)):.{max_decimals}f}".rstrip("0")
@@ -408,12 +415,16 @@ def auto_format(values: Sequence[float], max_decimals: int = 2) -> str:
 def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     """Format a number for a label: ``fmt`` (``str.format`` pattern, default ``"{:,.0f}"``)
     then ``unit`` appended verbatim (``format_value(0.5, "{:.0%}")`` -> ``"50%"``,
-    ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``)."""
+    ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``).
+    A negative value that rounds to zero is written without its minus sign."""
     pattern = fmt or "{:,.0f}"
     try:
         text = pattern.format(value)
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
+    rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all
+    if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
+        text = text[1:]
     return text + unit
 
 
