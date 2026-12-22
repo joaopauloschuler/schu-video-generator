@@ -26,7 +26,10 @@ fingerprint of the scene before and its clip file.
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
 the video is joined; nor ``chapters``, ``metadata`` and ``thumbnail`` (outputs made after it).
-Files a scene reads from elsewhere are not tracked (``--force`` renders again).
+Any other file the scene or those config sections name, in or outside the project (size and
+modification time), except in ``build/`` and the output folder, which rendering writes.
+Not tracked (``--force`` renders again): files a scene's code opens without the config naming
+them, and files that a named file refers to.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from vidgen import __version__, carry
 from vidgen.config import SceneConfig
 from vidgen.fonts import project_font_files
 from vidgen.includes import project_relative
-from vidgen.project import Project
+from vidgen.project import DEFAULT_OUTPUT_DIR, Project
 from vidgen.references import has_citations
 
 #: Bumped when the fingerprint's inputs change (old renders then count as stale).
@@ -111,6 +114,46 @@ def _stat(path: Path) -> list[int] | None:
     except OSError:
         return None
     return [st.st_size, st.st_mtime_ns]
+
+
+def strings_in(value: Any) -> Iterator[str]:
+    """Every string among the values of nested mappings and lists."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings_in(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings_in(v)
+
+
+def _named_files(project: Project, nodes: Iterable[Any], tracked: set[str]) -> dict[str, list[int] | None]:
+    """The existing files that strings in ``nodes`` name (as :meth:`Project.asset` finds them), by
+    project-relative path; not those ``tracked`` elsewhere, the config file or what rendering writes."""
+    root = project.root.resolve()
+    # not --output-dir: a command-line option must not make renders stale
+    output = (root / (project.config.output_dir or DEFAULT_OUTPUT_DIR)).resolve()
+    written = [project.build_dir.resolve()]
+    if not root.is_relative_to(output):
+        written.append(output)
+    config_file = project.config_file.resolve()
+    files: dict[str, list[int] | None] = {}
+    for text in {text for node in nodes for text in strings_in(node)}:
+        # two leading slashes would look up a network share on Windows
+        if not text or "\n" in text or text.replace("\\", "/").startswith("//"):
+            continue
+        path = project.root / text
+        try:
+            if not path.is_file():
+                continue
+            resolved = path.resolve()
+        except (OSError, ValueError):  # cannot be a file name: too long, or has a NUL character
+            continue
+        key = project_relative(path, project.root)
+        if key not in tracked and resolved != config_file and not any(resolved.is_relative_to(folder) for folder in written):
+            files[key] = _stat(path)
+    return files
 
 
 #: Beat keys left out of a scene's config in the fingerprint while unset (``_joins``), so that
@@ -408,6 +451,14 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
         # the page or script file a web scene names and the files its page loaded;
         # also for an extension's scene type that subclasses Web (Step 341)
         data["web"] = _web_inputs(project, spec)
+    # "transcripts" and "web" track the files in these scene types' params by content
+    params_tracked = spec.type == "terminal_compare" or "web" in data
+    scene = {key: value for key, value in data["scene"].items() if key != "params" or not params_tracked}
+    tracked = {f"assets/{rel}" for rel in data["assets"]} | set(data.get("included_files", ())) | set(fonts)
+    tracked |= {project_relative(path, project.root) for folder in project.extension_dirs for path in _files(folder, ".py")}
+    named_files = _named_files(project, [data["config"], scene], tracked)
+    if named_files:
+        data["named_files"] = named_files
     from vidgen.videogen.compose import scene_placements
 
     placed = scene_placements(project, scene_id)

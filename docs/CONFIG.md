@@ -18411,7 +18411,8 @@ above). A scene is rendered again (with stills, in worker processes like `vidgen
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
 config sections except `scenes`/`variants`/`lint`, its beats' MP3s, the project's extension code,
-the files under `assets/`, and schu-video-generator's own rendering code; with [overlays](#overlays), also
+the files under `assets/`, files the scene or the video's settings name outside `assets/`
+(size and modification time; not those in `build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
 every scene's beats, MP3s and type, which place the scene in the video; the transition into the
 next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
@@ -18419,7 +18420,8 @@ scene whose fingerprint changed is rendered again. So `vidgen storyboard` right 
 --frames` renders nothing, and after an edit it renders only the edited scenes.
 For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
 anywhere in the project, even when the file size and modification time stay the same.
-Use `--force` for changes to untracked files outside `assets/`. The storyboard dispatches
+Use `--force` after changing a file that a scene reads without the config naming it, or a file
+that a named file refers to. The storyboard dispatches
 `post_scene` for each scene it renders. It skips `pre_render`, `post_render` and the final
 video join.
 

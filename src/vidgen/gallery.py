@@ -44,6 +44,7 @@ import yaml
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project
+from vidgen.render.fingerprint import strings_in
 
 #: Pictures and the clip the guide's snippets use (package data).
 SAMPLE_ASSETS_DIR = Path(__file__).resolve().parent / "data" / "gallery"
@@ -504,17 +505,6 @@ def sample_asset(scene_type: str, rel: str) -> Path:
     raise VidgenError(f"the gallery has no sample file for {rel} (a {scene_type} snippet)")
 
 
-def _strings(value: Any) -> Iterator[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for v in value.values():
-            yield from _strings(v)
-    elif isinstance(value, list):
-        for v in value:
-            yield from _strings(v)
-
-
 def project_samples(project: Project) -> dict[str, Sample]:
     """Type name -> the first scene of that type in ``project``'s config."""
     samples: dict[str, Sample] = {}
@@ -666,7 +656,7 @@ def _copy_files(types: list[GalleryType], project: Project | None, work: Path) -
     for t in types:
         if t.sample is None or t.alias_of is not None:
             continue
-        for value in _strings(t.sample.config.get("params", {})):
+        for value in strings_in(t.sample.config.get("params", {})):
             source: Path | None = None
             if t.sample.origin == "guide" and (value.startswith("assets/") or _is_web_entry(t.sample, value)):
                 source = sample_asset(t.sample.type, value)

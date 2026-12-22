@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from conftest import minimal_config, write_files
 from test_json_output import documented, run_json
 from test_render import make_tone, write_project
 from vidgen import sheets
@@ -20,7 +21,7 @@ from vidgen.cli import main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import fingerprint
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.sheets import SheetScene, SheetStill, compose_pages, fit_line, format_time, load_font, wrap_text
 from vidgen.storyboard import make_storyboard, stills_current
 
@@ -199,6 +200,72 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     a = fps()[0]
     (root / "assets" / "pic.txt").write_text("22", encoding="utf-8")
     assert fps()[0] != a
+
+
+def naming_project(make_project: Any, scene: dict[str, Any], files: dict[str, str], **config: Any) -> Project:
+    """A project with ``files`` whose scene ``named`` is ``scene``, beside two text cards."""
+    data = minimal_config(**config)
+    data["scenes"].append({"id": "named", "type": "text_card", "duration": 2, "params": {"text": "x"}, **scene})
+    root = make_project(data)
+    write_files(root, files)
+    return Project.load(root)
+
+
+@pytest.mark.parametrize(("rel", "scene"), [
+    ("src/a.py", {"type": "code", "params": {"path": "src/a.py"}}),
+    ("takes/1.mp4", {"type": "video_clip", "params": {"path": "takes/1.mp4"}}),
+    ("data/x.csv", {"type": "plot", "params": {"series": [{"data": "data/x.csv", "x": "a", "y": "b"}]}}),
+    ("logos/mark.png", {"overlays": {"watermark": {"image": "logos/mark.png"}}}),
+])
+def test_a_named_file_outside_assets_makes_only_its_scene_stale(make_project: Any, rel: str, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {rel: "1"}, overlays=[{"type": "watermark", "text": "W"}])
+    named, other = scene_fingerprint(project, "named"), scene_fingerprint(project, "intro")
+    write_files(project.root, {rel: "22"})
+    assert scene_fingerprint(project, "named") != named
+    assert scene_fingerprint(project, "intro") == other
+    (project.root / rel).unlink()
+    assert scene_fingerprint(project, "named") != named
+
+
+def test_a_file_the_video_settings_name_makes_every_scene_stale(make_project: Any) -> None:
+    project = naming_project(make_project, {}, {}, overlays=[{"type": "watermark", "image": "logos/mark.png"}])
+    before = scene_fingerprint(project, "intro")
+    write_files(project.root, {"logos/mark.png": "1"})   # a file that appears later
+    assert scene_fingerprint(project, "intro") != before
+
+
+@pytest.mark.parametrize("text", [
+    "no such file", "src", "", "assets/a.txt", "./assets/a.txt", "video.yaml", "build/a.txt", "output/a.txt",
+    "extensions/a.py", "//src/a.txt", "x" * 5000, "a\0b",
+])
+def test_text_that_names_no_untracked_file_adds_no_input(make_project: Any, text: str) -> None:
+    files = {f"{folder}/a.txt": "1" for folder in ("src", "assets", "build", "output")}
+    project = naming_project(make_project, {}, {**files, "extensions/a.py": ""}, extensions=["extensions"])
+    project.scene("named").params["text"] = text
+    assert "named_files" not in fingerprint_inputs(project, "named")
+
+
+@pytest.mark.parametrize("rel", ["assets/generated_video/x.mp4", "exports/x.mp4", "../shared/x.py", "output/x.mp4"])
+def test_named_files_other_folders_hold_are_inputs(make_project: Any, rel: str) -> None:
+    # with the deliverables in the project folder itself, output/ is a folder like any other
+    project = naming_project(make_project, {"params": {"text": rel}}, {rel: "1"}, output_dir=".")
+    assert list(fingerprint_inputs(project, "named")["named_files"]) == [rel]
+
+
+def test_the_output_folder_is_the_configured_one(make_project: Any, tmp_path: Path) -> None:
+    project = naming_project(make_project, {"params": {"text": "films/x.mp4"}}, {"films/x.mp4": "1"}, output_dir="films")
+    assert "named_files" not in fingerprint_inputs(project, "named")
+    project.output_dir_override = tmp_path
+    assert "named_files" not in fingerprint_inputs(project, "named")
+
+
+@pytest.mark.parametrize("scene", [
+    {"type": "terminal_compare", "params": {"left": {"label": "A", "path": "x.txt"}, "right": {"label": "B", "path": "x.txt"}}},
+    {"type": "web", "params": {"script": "x.txt"}},
+])
+def test_scene_types_that_track_their_files_by_content_name_none(make_project: Any, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {"x.txt": "1"})
+    assert "named_files" not in fingerprint_inputs(project, "named")
 
 
 def test_vidgen_source_digest_skips_non_render_modules() -> None:

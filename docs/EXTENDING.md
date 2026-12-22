@@ -868,7 +868,8 @@ def reveal_steps(cls, params):
   capture object, or `None` (internal: schu-video-generator's own tools attach to it). Check your scene
   with `vidgen storyboard --scene ID` (add `--variant vertical` for 9:16): it shows those
   stills with their narration. Its reuse of stills tracks the `.py` files of your extension
-  folders and `assets/`; if your scene reads other files, use `--force` after changing them.
+  folders, `assets/` and every file the scene's params name (a path relative to the project
+  folder); after changing a file whose path is only in your scene's code, use `--force`.
 - The same frames are described in `build/.../layout/<scene>.json` (docs/CONFIG.md "Layout
   dump"), the input of `vidgen lint --scene ID` (docs/CONFIG.md "Lint"): run it on new scene
   types at 16:9 and `--variant vertical`. It checks the end of each beat, so a beat should end

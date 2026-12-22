@@ -74,7 +74,7 @@ free), `vidgen imagegen` (OpenAI Images or OpenRouter, per picture) and `vidgen 
 layout on the word-count-timed preview, and commit `audio/` and `assets/generated/` (they cannot
 be made again identically). Renders are slow but free: `storyboard`, `lint` and `render` re-render
 only the scenes that changed (`render` reuses the storyboard's renders of the same format;
-`--force` renders everything, e.g. after editing a file outside `assets/`); `--jobs N` renders
+`--force` renders everything, e.g. after editing a file that only a scene's code names); `--jobs N` renders
 several at once, and `--jobs auto` picks N from the available memory (1.5 GB per job) and the CPU
 cores and prints why; never run two vidgen commands at once, and run Kokoro `tts` alone; preview
 while iterating. Under a time limit per command, `render --max-scenes N` renders N scenes and
