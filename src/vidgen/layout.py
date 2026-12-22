@@ -423,7 +423,7 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
     rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all
-    if value < 0 and text.startswith("-") and rounds_to_zero:
+    if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
     return text + unit
 

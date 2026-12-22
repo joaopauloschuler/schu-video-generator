@@ -129,7 +129,7 @@ def test_tick_texts() -> None:
 @pytest.mark.parametrize(
     ("value", "decimals", "text"),
     [(999_950, None, "1M"), (-999_950, None, "-1M"), (999_996, 2, "1.00M"), (999.9996, None, "1k"), (999_949, None, "999.9k"), (1e15, None, "1000T"),
-     (-1e-4, None, "-0.0001"), (-0.001, 2, "0.00"), (0.0005, None, "0.0005"), (0.0015, None, "0.002"), (0.00012345, None, "0.000123"), (0, None, "0")],
+     (-1e-4, None, "-0.0001"), (-0.001, 2, "0.00"), (0.0005, None, "0.0005"), (0.0015, None, "0.002"), (0.00012345, None, "0.000123"), (0, None, "0"), (-0.0, None, "0")],
 )
 def test_short_number_rounding_and_small_values(value: float, decimals: int | None, text: str) -> None:
     assert short_number(value, decimals) == text

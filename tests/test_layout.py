@@ -268,6 +268,7 @@ def test_auto_format_explicit_limit_is_hard() -> None:
 def test_format_value_never_writes_negative_zero() -> None:
     assert format_value(-0.001, "{:.1%}") == "-0.1%"
     assert format_value(-0.0001, "{:.1%}", " x") == "0.0% x"
+    assert format_value(-0.0, "{:.2f}") == "0.00"
     assert format_value(float("-inf")) == "-inf"
 
 
