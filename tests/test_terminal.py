@@ -80,6 +80,8 @@ def test_a_running_program_has_no_prompt_after_it_and_a_command_may_take_lines()
      ("\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\", ["link"]),
      ("\x1b]0;unterminated\nb", ["", "b"]),
      ("\x1bPq\x1b\\\x1b(Bhi\x1b", ["hi"]),
+     ("hi\x1b[31", ["hi"]),   # cut off
+     ("a\x1b[999999999Gb", ["a" + " " * 118 + "b"]),   # stops at the right edge
      ("ok\n\x1b[0m\n", ["ok"]),   # a colour reset on its own last line
      ("abc\b\bX", ["aXc"]),
      ("abcdef\r\tX", ["abcdXf"]),   # a tab moves over what is there
@@ -97,6 +99,12 @@ def test_captured_output_gives_clean_rows_targets_and_reveal_steps() -> None:
     assert not any(unicodedata.category(c) == "Cc" for page in session_pages(p.steps, "$", "bash") for row in page for text, _ in row.runs for c in text)
     assert cls.target_names(p) == ["terminal", "command1", "output1", "output1.line2", "output2", "output2.line1"]
     assert [(s.focus, s.result) for s in cls.reveal_steps(p)] == [("command1", "error"), ("output2", None)]
+
+
+@pytest.mark.parametrize("step", [{"output": "\n\nb"}, {"command": "\nls"}])
+def test_a_page_keeps_its_blank_first_line(step: dict[str, Any]) -> None:
+    pages = session_pages(params([step, {"output": "\nc", "clear": True}]).steps, "", "bash")
+    assert [page[0].text for page in pages] == [" ", " "]   # an empty first line would stop the render
 
 
 # ----- params, targets, validation -----------------------------------------------------------------

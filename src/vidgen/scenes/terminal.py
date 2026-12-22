@@ -4,7 +4,7 @@ step with the beats. The commands and their output are the author's: schu-video-
 import re
 import unicodedata
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -39,12 +39,14 @@ FRACTION = 0.9
 CURSOR_OPACITY = 0.7
 #: Space between the code and the terminal (units).
 PANE_GAP = 0.4
+#: The last column a cursor move reaches past the end of a line, as at a terminal's right edge.
+LAST_COLUMN = 120
 
 
 #: A terminal escape sequence: CSI (its parameters and final letter captured), OSC (a window title,
-#: a link), another string sequence, or any other escape. None runs past its line.
+#: a link), another string sequence, or any other escape; also cut off. None runs past its line.
 _ESCAPE = re.compile(
-    r"\x1b\[([0-?]*)[ -/]*([@-~])|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]?"
+    r"\x1b\[([0-?]*)[ -/]*([@-~]?)|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]?"
 )
 
 
@@ -80,7 +82,7 @@ def _screen_line(line: str) -> str:
         position = escape.end()
         parameter, final = escape[1], escape[2]
         if final == "G" and (parameter or "1").isdecimal():   # to a column (1-based)
-            column = max(int(parameter or 1) - 1, 0)
+            column = min(max(int(parameter[:9] or 1), 1), max(len(cells), LAST_COLUMN)) - 1
         elif final in ("J", "K"):   # erase in the screen / the line: the same within one line
             if parameter in ("", "0"):
                 del cells[column:]
@@ -222,6 +224,9 @@ def session_pages(steps: Sequence[TerminalStep], prompt: str, language: str) -> 
     if steps[-1].command is not None:
         # a blank last line would be dropped by Manim's Code: the cursor's line keeps a space
         pages[-1].append(SessionRow(prompt or " ", [(prompt or " ", Generic.Prompt)], "end", len(steps) - 1, 0))
+    for page in pages:
+        if not page[0].text:   # Manim's Code would drop a blank first line too
+            page[0] = replace(page[0], text=" ", runs=[(" ", Text)])
     return pages
 
 
