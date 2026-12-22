@@ -11199,6 +11199,10 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
   comes back after the last step unless that step is such an output. A command may take several
   lines (typed one after the other). `clear: true` clears the screen before the step: its
   page starts at the top of the same window (the window is as large as the largest page).
+- **Captured output** may keep its line endings, progress updates and colour codes: the scene
+  shows the last state of each line. It drops the colours (use `output_color`) and does not
+  replay cursor moves between lines. In YAML, write such text in double quotes with escapes
+  (`"10%\r\e[Kdone"`); a YAML file cannot hold the raw characters.
 - **On a word**: `{reveal: output2, at: "@fails"}` shows step 2's output as the narrator says
   "fails", `{reveal: command2, at: "@run"}` types the command then (with its output, unless an
   action shows that); a `reveal` of a command takes its typing time ([Actions on a spoken
@@ -11213,9 +11217,9 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
   long lines wrap (hanging indent) rather than shrink below the readable minimum, which keeps a
   vertical frame readable. Keep a session short (about 10 rows per page; `clear` starts a new
   one) and the output to the lines that matter.
-- **Checks** (`vidgen validate`): a step needs a command or an output; `clear` on step 1; an
-  unknown `language`; `code` with both or neither of `code` / `path`, a missing file, a
-  `highlight` past its end.
+- **Checks** (`vidgen validate`): a step needs a command or an output; `clear` on step 1;
+  control characters in `prompt`; an unknown `language`; `code` with both or neither of
+  `code` / `path`, a missing file, a `highlight` past its end.
 - [Action targets](#beat-actions): `title`, `terminal` (the window), `command<N>` (step N's
   command; revealing it types it), `output<N>` and `output<N>.line<K>` (line K of step N's
   output; blank lines are not targets), `code` and `code.line<K>` (the listing beside it).
@@ -11224,7 +11228,7 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
 |---|---|---|---|
 | `steps` | list | — | at least one, in order: a command (a string) or `{command, output, clear, output_color}`; step *i* plays at beat *i* |
 | `steps[].command` | str | none | what is typed at the prompt (several lines: typed one after the other) |
-| `steps[].output` | str | none | what it prints, written by you |
+| `steps[].output` | str | none | what it prints, written or captured by you |
 | `steps[].clear` | bool | `false` | clear the screen before this step (not on step 1) |
 | `steps[].output_color` | color | style's output colour | e.g. an error in `secondary` |
 | `prompt` | str | `"$"` | `""` for none, `">>>"`, `"PS C:\\>"` |
