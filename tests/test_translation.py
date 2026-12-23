@@ -355,6 +355,10 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "heading": "T:heading",
         }
     ],
+    "icon_array": [
+        {"title": "T:title", "total": 10, "groups": [{"count": 1, "label": "T:a"}], "rest_label": "T:rest", "count_format": "T:{count}"},
+        {"total": 10, "compare": [{"label": "T:p", "groups": [{"count": 1, "label": "T:a"}]}, {"label": "T:q", "groups": [{"count": 2, "label": "T:a"}]}]},
+    ],
     "pie": [
         {
             "labels": ["T:a", "T:b"], "values": [1, 2], "donut": True, "title": "T:title", "center": "T:center", "center_label": "T:cl", "unit": "T:unit",

@@ -106,6 +106,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "scatter": {"title": "T", "series": {"a": [[1, 2, "p"], [2, 3]], "b": [[1, 1], [3, 2]]}, "trend": "each"},
     "histogram": {"title": "T", "counts": [1, 3, 2], "edges": [0, 10, 20, 30], "compare": {"counts": [2, 2, 1]}, "mean": True, "median": True},
     "pie": {"title": "T", "labels": ["a", "b"], "values": [3, 1], "donut": True, "legend": True},
+    "icon_array": {"title": "T", "total": 10, "groups": [{"count": 3, "label": "a"}, {"count": 2, "label": "b"}]},
     "heatmap": {"title": "T", "rows": ["a", "b"], "columns": ["x", "y"], "values": [[1, 2], [3, 4]]},
     "map": {"title": "T", "countries": ["France"], "values": {"Spain": 1, "Italy": 2},
             "steps": [{"pins": [{"lon": 2.35, "lat": 48.86, "label": "Paris"}]}, {"countries": ["Germany"], "arcs": ["Paris -> Germany"]}]},
@@ -214,6 +215,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("sequence") == ["heading", "participant:a", "participant:b", "message1", "message2"]
     assert names("quiz") == ["question", "option1", "option2", "explanation"]
     assert names("quiz", explanation="") == ["question", "option1", "option2"]
+    assert names("icon_array") == ["title", "group1", "group:a", "group2", "group:b", "rest"]
     assert names("network") == ["heading", "layer1", "neuron1.1", "neuron1.2", "layer2", "layer:Out", "neuron2.1", "neuron2.2", "edges1"]
     assert names("iso_diagram") == ["heading", "diagram", "block1", "block:a", "block2", "block:b", "block3", "block:l1", "block4", "block:l2",
                                     "stack:s", "group:g", "edge:a->b"]
@@ -333,7 +335,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
      ("line_chart", "series2"), ("image", "caption"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
-     ("pie", "slice2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
+     ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
      ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz)
 )
 @pytest.mark.slow

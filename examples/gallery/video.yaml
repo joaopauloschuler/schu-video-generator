@@ -11,6 +11,7 @@
 #   vidgen storyboard examples/gallery --scene net --per-beat 3     # a network and its forward pass
 #   vidgen storyboard examples/gallery --scene cost --scene beats --per-beat 3  # scatter with a trend; histogram
 #   vidgen storyboard examples/gallery --scene share --scene busy --per-beat 3  # a donut sweeping in; a heatmap
+#   vidgen storyboard examples/gallery --scene odds --per-beat 3    # an icon array: two panels, counting up
 #   vidgen storyboard examples/gallery --scene reach --per-beat 3   # a map: countries, then pins and an arc
 #   vidgen storyboard examples/gallery --scene derive --per-beat 3  # an equation derivation, step by step
 #   vidgen storyboard examples/gallery --scene slope --per-beat 3   # a function plot: a dot tracing its curve, an area growing
@@ -492,6 +493,19 @@ scenes:
     beats:
       - text: "Pie and donut charts show shares. Drawing frames takes most of a render."
       - text: "Text layout comes second."
+
+  - id: odds
+    type: icon_array      # "9 in 100" as countable icons; compare: the same total in two or three panels
+    params:
+      title: "Videos with a layout problem"
+      total: 100
+      icon: monitor
+      compare:
+        - {label: "Without lint", groups: [{count: 23, label: "have one", color: accent}]}
+        - {label: "With lint", groups: [{count: 4, label: "have one", color: accent}]}
+    beats:
+      - text: "Say that without lint, twenty-three in a hundred videos have a layout problem."
+      - text: "With lint, it is four."
 
   - id: busy
     type: heatmap         # a matrix as coloured cells; a colour-scale legend; values written in readable colours

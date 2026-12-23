@@ -47,6 +47,7 @@ project's own scene types, in its theme).
 | error bars, fitted curves with parameters ± errors and R², confidence bands, residuals, histograms with a fitted distribution or a peak over a background, labels and reference lines on data | `plot` | `series` (y_err / x_err with error: sd, sem, ci95, range; or values with bins: a histogram), `fits` (series, model, band, residuals), `annotations` (label, arrow, hline, vline, xrange, yrange, note); the actions fit, annotate |
 | a simulation drawn as it runs: an oscillator, an orbit's energy, predator and prey, the logistic map, a random walk, events arriving | `plot` | `models` (ode with equations, initial, params, t, method rk4 / rk45 / leapfrog; recurrence; random_walk; poisson; function), series naming their columns (x: t, y: x) with readout, trail; `rescale`; the actions grow, zoom (x, y) |
 | parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below` |
+| a risk or share people can count: "9 in 100 people", with and without a treatment | `icon_array` | `title`, `total` (1-1000), `groups` (1-4: `count`, `label`; whole numbers, no overlap; one per beat) or `compare` (2-3 panels: `label`, `groups`), `icon`, `rest_label` |
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
 | where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
 | a photo or illustration | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns` |
@@ -1280,6 +1281,19 @@ and contrasts are left alone ("photons do not leave tracks" is fine).
   beats:
     - text: "Most visits come from phones."
     - text: "More than half of them."
+- id: migraine
+  type: icon_array
+  params:
+    title: "Headaches in 100 adults"
+    total: 100                                      # 2.5 in 100: count: 5 with total: 200
+    groups:                                         # one per beat; an icon is in one group at most
+      - {count: 9, label: "have migraines"}
+      - {count: 27, label: "have other headaches"}
+    rest_label: "have neither"
+    # instead of groups: compare: [{label: "Without vaccine", groups: [...]}, {label: "With vaccine", groups: [...]}]
+  beats:
+    - text: "Of a hundred adults, nine have migraines."
+    - text: "Another twenty-seven have other headaches."
 - id: busy
   type: heatmap
   params:

@@ -68,6 +68,7 @@ from vidgen.scenes import (  # noqa: F401
     histogram,
     host_actions,
     hud,
+    icon_array,
     icon_grid,
     image,
     karyotype,

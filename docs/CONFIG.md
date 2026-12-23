@@ -5603,7 +5603,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `quiz`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -6536,6 +6536,66 @@ anything is left out (a warning names what did not fit).
   beats:
     - text: "Most visits come from phones."
     - text: "Desktop is still a third of them."
+```
+
+### `icon_array`
+
+"9 in 100 people" as countable icons. The first step shows the title and `total` unlit icons in
+rows of ten; each step colours the next group, one icon after another in reading order, while its
+number counts up to `count`. The number and label of a group stand beside or under the array,
+whichever leaves larger icons; they come with their group and stay.
+[Action targets](#beat-actions): `title`, `group<N>` (1-based, counted across the panels),
+`group:<label>` (a label used once in the scene), `panel<N>` (with `compare`) and `rest` (the icons
+not coloured, with the `rest_label` text).
+
+**Counts** are whole numbers, drawn and written exactly. For a fraction use a larger total: 2.5 in
+100 is `count: 5` with `total: 200`. An icon is in one group at most: of 36 infected people, 4 of
+them in hospital, write one group of 4 and one of 32. A count of 0 is allowed.
+
+**Array.** Rows have ten icons, or twenty, thirty... in a wide area, with a small gap after every ten
+columns and ten rows; up to 25 icons may stand in rows of five. Above 200 items, every item is a dot
+and `icon` is not used.
+
+**Comparison.** `compare` shows two or three panels of `total` icons each, side by side in 16:9 and
+stacked in 9:16. All arrays appear in the first step, then the groups come one per step, panel by
+panel. The first group has the same colour in every panel, and so on.
+
+| param | type | default | |
+|---|---|---|---|
+| `title` | str | `""` | |
+| `total` | int (1–1000) | required | icons per array |
+| `icon` | icon | `user` | name or alias; drawn in one colour |
+| `groups` | list[group] (1–4) | none | `{count, label, color}`: `count` (int, required), `label` (str, required), `color` (default: `theme.palette` in order). Give `groups` or `compare` |
+| `compare` | list[panel] (2–3) | none | `{label, groups}`: a heading and its groups as above |
+| `rest_label` | str | `""` | what the icons outside every group are; shown with their number with the panel's last group |
+| `count_format` | str | `"{count} in {total}"` | a Python format with `{count}` and `{total}`: `"{count} out of {total}"`, `"{count} of {total:,}"`, `"{count}"` |
+| `color`, `rest_color`, `title_color` | color | `text`, `dim`, `text` | labels, uncoloured icons (drawn weaker) and their number, title |
+| `size`, `number_size`, `title_size` | size | `body`, `heading`, `heading` | labels, numbers, title |
+
+```yaml
+- id: migraine
+  type: icon_array
+  params:
+    title: "Headaches in 100 adults"
+    total: 100
+    groups:
+      - {count: 9, label: "have migraines"}
+      - {count: 27, label: "have other headaches"}
+    rest_label: "have neither"
+  beats:
+    - text: "Of a hundred adults, nine have migraines."
+    - text: "Another twenty-seven have other headaches."
+- id: vaccine
+  type: icon_array
+  params:
+    title: "Does the vaccine help?"
+    total: 100
+    compare:
+      - {label: "Without vaccine", groups: [{count: 18, label: "get infected"}]}
+      - {label: "With vaccine", groups: [{count: 2, label: "get infected"}]}
+  beats:
+    - text: "Without the vaccine, eighteen in a hundred get infected."
+    - text: "With it, two do."
 ```
 
 ### `heatmap`
@@ -17433,6 +17493,7 @@ a title card, a `transform` of a bar).
 | `kinematics` | `title`, `caption`, `process`, `panel:rest`, `panel:lab`, `arrow:<n>`, `arrow:<particle>`, `sum`, `values` | reveal, highlight, dim, boost, callout | `arrow:mu+` the muon's arrow and label in every frame; `panel:lab` one frame with its numbers; `boost` speeds the last frame up (`to: lab`, `rest`, a β), the arrows changing continuously |
 | `detector` | `title`, `caption`, `detector`, `layer:<name>`, `layers`, `tracks`, `ecal`, `hcal`, `muon_hits`, `missing_pt`, `readout`, `legend`, `label`, `particle:<n>`, `particle:<particle>`, `jet:<n>`, `soft` | reveal, highlight, dim, switch_view, callout | `particle:mu+` the muon's track, hits, name and readout row; `missing_pt` the dashed arrow and its row; `switch_view` turns x–y into r–z (`to: rz`) and back |
 | `pie` | `title`, `slice<N>`, `slice:<label>`, `center`, `legend` | reveal, dim, highlight, zoom | a slice is its wedge, label and leader line (a `box` frames the wedge); `slice:Other` after grouping; `center` with a donut, `legend` with the names in a legend (revealing it reveals every slice); `dim` and `highlight` recolour a label inside its slice so it stays readable on the slice's new look |
+| `icon_array` | `title`, `group<N>`, `group:<label>`, `panel<N>`, `rest` | reveal, dim, highlight, zoom | a group is its coloured icons, number and label (a `box` frames the number and label); revealing one brings its panel's icons and plays the count; `group:<label>` only for a label used once; `panel<N>` with `compare`; `rest` is the icons not coloured, when some stay outside every group |
 | `heatmap` | `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`, `col:<label>`, `cell<R>.<C>` | reveal, dim, highlight, zoom | a row / column is its cells and label (`box` and `fill` cover its cells edge to edge); `cell2.3` is row 2, column 3; `style: box` keeps the data colours (`color` paints the cells, `fill` tints them); values are recoloured to stay readable on dimmed, painted or tinted cells |
 | `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
 | `image` | `image`, `caption` | dim, highlight, zoom | `dim` fades the picture, `highlight` tints it |
