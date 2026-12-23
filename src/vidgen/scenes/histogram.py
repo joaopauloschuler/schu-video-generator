@@ -431,9 +431,8 @@ class Histogram(NarratedScene):
     @staticmethod
     def _number(value: float, span: float, years: bool = False) -> str:
         """A marker value: 2 decimals below 10, 1 below 100, else none (thousands separated, not on
-        an axis of ``years``);
-        more where 2 would write a false zero. ``span``: the width of the x axis, against which
-        a value is told from float noise around zero."""
+        an axis of ``years``); more where 2 would write a false zero. ``span``: the width of the
+        x axis, against which a value is told from float noise around zero."""
         if abs(value) < 1e-9 * span:
             value = 0.0
         decimals = 2 if abs(value) < 10 else 1 if abs(value) < 100 else 0

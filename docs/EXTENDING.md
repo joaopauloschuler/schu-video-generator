@@ -523,8 +523,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
-  `honest_format(values, unlabelled=())` (value labels: up to 4 decimals, so none reads as a false
-  0 or like a different value; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
+  `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
+  0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
 
 **Graphs.** `layered_layout(nodes, edges, direction="LR", layer_gap=1.0, node_gap=0.5,
@@ -555,9 +555,10 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   self.safe_area.below(title, gap=0.45)`. `chart_caption(text, area)` sits at the bottom of
   `area` (then `area.above(caption, gap=0.3)`).
 - `value_axis(values, lo=None, hi=None, max_ticks=6, log=False, fmt=None, unit="", title="",
-  include_zero=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title)` with round ticks
+  include_zero=False, years=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title)` with round ticks
   (`axis_ticks(lo, hi, max_ticks, log=)`; decades on a log axis) and their labels
-  (`tick_texts(ticks, fmt, unit, log=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
+  (`tick_texts(ticks, fmt, unit, log=, years=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
+  with `years=True` `2015` instead of `2,015` when all ticks lie in 1000–2100,
   `short_number(v)`). Build a `ChartAxis` yourself for other ticks (categories: positions 0..n-1
   with their names as labels).
 - `chart_axes(area, x, y, size="caption", grid="y"|"x"|"both"|"none", lines="x"|"xy",

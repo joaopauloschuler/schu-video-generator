@@ -288,11 +288,12 @@ TARGET_SYNONYMS = {"heading": "title", "title": "heading"}
 
 def match_names(pattern: str, names: Sequence[str]) -> list[str]:
     """The names ``pattern`` selects: itself (or its :data:`TARGET_SYNONYMS` name when only
-    that one exists), or with ``*``/``?`` wildcards every match."""
+    that one exists, or the name without thousands separators: ``row:2,015`` for ``row:2015``),
+    or with ``*``/``?`` wildcards every match."""
     if "*" not in pattern and "?" not in pattern:
         if pattern in names:
             return [pattern]
-        other = TARGET_SYNONYMS.get(pattern)
+        other = TARGET_SYNONYMS.get(pattern) or re.sub(r"(?<=\d),(?=\d{3})", "", pattern)
         return [other] if other in names else []
     regex = _pattern_regex(pattern)
     return [n for n in names if regex.fullmatch(n)]

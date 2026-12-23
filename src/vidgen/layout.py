@@ -557,7 +557,7 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
 def reads_as_years(values: Sequence[float], whole: bool = True) -> bool:
     """Whether ``values`` are written like years, without a thousands separator: there are some,
     all in 1000..2100 and, unless ``whole`` is ``False`` (ticks: ``2017.5``), whole numbers."""
-    return bool(values) and all(1000 <= v <= 2100 and (not whole or float(v).is_integer()) for v in values)
+    return len(values) > 0 and all(1000 <= v <= 2100 and (not whole or float(v).is_integer()) for v in values)
 
 
 def check_format(fmt: str) -> str:

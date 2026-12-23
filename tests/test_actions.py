@@ -184,6 +184,12 @@ def test_match_names_with_wildcards() -> None:
     assert actions.match_names("nope*", names) == []
 
 
+def test_match_names_without_thousands_separators() -> None:
+    assert actions.match_names("bin:2,010-2,020", ["bin:2010-2020"]) == ["bin:2010-2020"]
+    assert actions.match_names("row:2,015", ["row:2015", "row:2,015"]) == ["row:2,015"]   # as written first
+    assert actions.match_names("row:1,2", ["row:12"]) == []
+
+
 def test_builtin_target_names() -> None:
     extensions.load_builtins()
     bullets, bars = registry.get("bullets").cls, registry.get("bar_chart").cls
