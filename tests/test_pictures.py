@@ -1,0 +1,144 @@
+"""Step 569: pictures are opened upright (EXIF orientation) by every user of a picture file, and
+a transparent thumbnail picture keeps the card's background."""
+
+from __future__ import annotations
+
+import struct
+import zlib
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import ExifTags, Image
+
+from conftest import minimal_config
+from test_builtin_scenes import cls_of
+from vidgen import thumbnail as th
+from vidgen.callouts import _source_pixels
+from vidgen.pictures import open_upright, upright_size
+from vidgen.project import Project
+from vidgen.scenes.image import load_image
+from vidgen.theme import Theme
+
+RED, BLUE = (255, 0, 0), (0, 0, 255)
+#: Orientation -> how a viewer's picture is turned to get the stored pixels.
+STORED = {1: None, 3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90, 8: Image.Transpose.ROTATE_270}
+
+
+def upright_picture() -> Image.Image:
+    """80 x 48, blue with a red top left quarter."""
+    picture = Image.new("RGB", (80, 48), BLUE)
+    picture.paste(RED, (0, 0, 40, 24))
+    return picture
+
+
+def orientation_exif(orientation: int) -> Image.Exif:
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    return exif
+
+
+def save_photo(path: Path, orientation: int) -> Path:
+    """:func:`upright_picture` stored as a phone held that way stores it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    turn = STORED[orientation]
+    picture = upright_picture() if turn is None else upright_picture().transpose(turn)
+    picture.save(path, exif=orientation_exif(orientation), **({"quality": 95} if path.suffix == ".jpg" else {}))
+    return path
+
+
+def close(pixel: object, color: tuple[int, int, int]) -> bool:
+    return bool(np.abs(np.asarray(pixel, dtype=int)[:3] - color).max() <= 12)
+
+
+@pytest.mark.parametrize("suffix", [".jpg", ".png", ".webp", ".tif"])
+@pytest.mark.parametrize("orientation", sorted(STORED))
+def test_pictures_open_upright(tmp_path: Path, orientation: int, suffix: str) -> None:
+    path = save_photo(tmp_path / f"photo{suffix}", orientation)
+    picture = open_upright(path)
+    assert picture.size == upright_size(path) == (80, 48) and picture.mode == "RGB"
+    assert close(picture.getpixel((4, 4)), RED)
+    assert all(close(picture.getpixel(corner), BLUE) for corner in ((75, 4), (4, 43), (75, 43)))
+    for pixels in (load_image(path).pixel_array, _source_pixels(path)):
+        assert pixels is not None and pixels.shape == (48, 80, 4)
+        assert close(pixels[4, 4], RED) and close(pixels[43, 4], BLUE)
+
+
+def test_upright_size_does_not_decode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    photo = save_photo(tmp_path / "photo.jpg", 6)
+    plain = tmp_path / "plain.png"
+    upright_picture().save(plain)
+
+    def refuse(*_: object) -> None:
+        raise AssertionError("decoded")
+
+    monkeypatch.setattr("PIL.ImageFile.ImageFile.load", refuse)
+    assert upright_size(photo) == upright_size(plain) == (80, 48)
+
+
+def test_png_orientation_after_the_pixels(tmp_path: Path) -> None:
+    """Some tools write a PNG's EXIF chunk last."""
+    path = tmp_path / "late.png"
+    upright_picture().transpose(STORED[6]).save(path)
+    pixels, end = path.read_bytes()[:-12], path.read_bytes()[-12:]
+    chunk = b"eXIf" + orientation_exif(6).tobytes().removeprefix(b"Exif\0\0")
+    path.write_bytes(pixels + struct.pack(">I", len(chunk) - 4) + chunk + struct.pack(">I", zlib.crc32(chunk)) + end)
+    assert upright_size(path) == open_upright(path).size == (80, 48)
+
+
+@pytest.mark.parametrize("suffix", [".jpg", ".png", ".webp"])
+def test_malformed_exif_leaves_the_picture_as_stored(tmp_path: Path, suffix: str) -> None:
+    path = tmp_path / f"bad{suffix}"
+    upright_picture().save(path, exif=b"Exif\0\0not a TIFF header")
+    assert upright_size(path) == open_upright(path).size == (80, 48)
+
+
+def test_pictures_without_exif_keep_mode_and_pixels(tmp_path: Path) -> None:
+    path = tmp_path / "palette.png"
+    palette = Image.new("P", (6, 4), 1)
+    palette.putpalette([0, 0, 0, 200, 30, 30])
+    palette.putpixel((0, 0), 0)
+    palette.save(path, transparency=0)
+    picture = open_upright(path)
+    assert picture.mode == "P" and picture.tobytes() == palette.tobytes()
+    pixels = load_image(path).pixel_array
+    assert pixels[0, 0, 3] == 0 and tuple(pixels[1, 1]) == (200, 30, 30, 255)
+
+
+def test_screenshot_pixel_areas_are_of_the_upright_picture(make_project) -> None:
+    root = make_project(minimal_config())
+    save_photo(root / "assets" / "photo.jpg", 6)
+    project, scene = Project.load(root), cls_of("screenshot")
+
+    def problems(area: list[int]) -> list[str]:
+        params = {"path": "assets/photo.jpg", "units": "px", "steps": [{"box": area}]}
+        return scene.validate_project(scene.validate_params(params, Theme()), project)
+
+    assert problems([50, 10, 30, 30]) == []
+    assert "not inside the image (80 x 48 px)" in problems([10, 50, 30, 30])[0]
+
+
+def designed(make_project, name: str, picture: Path | Image.Image) -> Image.Image:
+    root = make_project(minimal_config(thumbnail={"title": "Photo", "image": "assets/pic.png", "background": "#204060"}), folder=name)
+    target = root / "assets" / "pic.png"
+    target.parent.mkdir(exist_ok=True)
+    if isinstance(picture, Path):
+        target.write_bytes(picture.read_bytes())
+    else:
+        picture.save(target)
+    project = Project.load(root)
+    return th.design_thumbnail(project, Theme(), project.config.thumbnail, (320, 180))[0]
+
+
+def test_thumbnail_picture_shows_the_background_through(make_project) -> None:
+    picture = Image.new("RGBA", (134, 180), (0, 0, 0, 0))
+    picture.paste((200, 30, 30, 255), (0, 90, 134, 180))
+    image = designed(make_project, "clear", picture)
+    assert image.mode == "RGB"
+    assert image.getpixel((300, 20)) == (0x20, 0x40, 0x60) and image.getpixel((300, 160)) == (200, 30, 30)
+
+
+def test_thumbnail_picture_is_upright(make_project, tmp_path: Path) -> None:
+    image = designed(make_project, "turned", save_photo(tmp_path / "photo.jpg", 6))
+    assert close(image.getpixel((200, 20)), RED)
+    assert all(close(image.getpixel(corner), BLUE) for corner in ((310, 20), (200, 170), (310, 170)))

@@ -4,7 +4,6 @@ and Ken Burns move."""
 from typing import Annotated, Any, Literal
 
 import numpy as np
-from PIL import Image as PILImage
 
 from vidgen.api import *
 
@@ -57,10 +56,11 @@ def is_vector(path: Any) -> bool:
 
 
 def load_image(path: Any) -> ImageMobject:
-    """An ``ImageMobject`` from a file, converted to RGBA first (palette PNGs would otherwise be
-    resampled without smoothing)."""
-    with PILImage.open(path) as im:
-        return ImageMobject(np.array(im.convert("RGBA")))
+    """An ``ImageMobject`` from a file, turned upright (EXIF) and converted to RGBA first (palette
+    PNGs would otherwise be resampled without smoothing)."""
+    from vidgen.pictures import open_upright
+
+    return ImageMobject(np.array(open_upright(path).convert("RGBA")))
 
 
 @scene("image")

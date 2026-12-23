@@ -28,7 +28,6 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any, Literal, Union
 
 import numpy as np
@@ -58,6 +57,7 @@ from PIL import Image as PILImage
 from vidgen.charts import text_color_on
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
+from vidgen.pictures import open_upright
 from vidgen.regions import Region, frame_region, orientation, readable_text, safe_area
 from vidgen.runtime import current_theme
 from vidgen.theme import Theme
@@ -526,8 +526,7 @@ def _source_pixels(source: Any) -> np.ndarray | None:
         return source
     if isinstance(source, PILImage.Image):
         return np.array(source.convert("RGBA"))
-    with PILImage.open(Path(source)) as im:
-        return np.array(im.convert("RGBA"))
+    return np.array(open_upright(source).convert("RGBA"))
 
 
 def _hull(points: list[tuple[float, float, int]]) -> list[tuple[float, float, int]]:

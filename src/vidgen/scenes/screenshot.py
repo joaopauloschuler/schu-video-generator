@@ -12,7 +12,6 @@ from collections.abc import Callable
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-from PIL import Image as PILImage
 
 from vidgen.api import *
 
@@ -215,8 +214,9 @@ class Screenshot(NarratedScene):
         problems = super().validate_project(params, project) + check_image(project, params.path, "path")
         if problems or params.units != "px":
             return problems
-        with PILImage.open(project.root / params.path) as im:
-            w, h = im.size
+        from vidgen.pictures import upright_size
+
+        w, h = upright_size(project.root / params.path)
         for k, step in enumerate(params.steps):
             for j, c in enumerate(step.callouts):
                 a = c.area

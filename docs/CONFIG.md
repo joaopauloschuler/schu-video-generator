@@ -370,7 +370,7 @@ thumbnail:                    # a frame of a scene
 | `title` | the video's `title` | designed: the title, bold, as large as fits in 3 lines (4 in 9:16), font role `heading` |
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
-| `image` | none | designed: a picture (path relative to the project) filling the right part (the top part in 9:16 / square); `icon` or `image`, not both |
+| `image` | none | designed: a picture (path relative to the project) filling the right part (the top part in 9:16 / square), turned as its EXIF orientation says, the card's background showing through transparent parts; `icon` or `image`, not both |
 | `preset` | the video's theme | designed: a [theme preset](#theme-presets)'s colours and fonts alone (not the video's own theme values) |
 | `background` | the theme's | designed: background colour (theme token or hex); the title is `text`, or black / white when `text` would not reach 4.5:1 on it |
 | `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit; without it an old JPEG is removed |
@@ -6653,7 +6653,8 @@ than 1, up to 4).
 ### `image`
 
 Steps: (1) the image, (2) the caption. `vidgen validate` reports a missing or unsupported file
-(png, jpg, jpeg, gif, bmp, webp, tif, svg). Instead of a file, `generate:` asks for a
+(png, jpg, jpeg, gif, bmp, webp, tif, svg). A phone photo is turned as its EXIF orientation says.
+Instead of a file, `generate:` asks for a
 [generated picture](#generated-images-imagegen-vidgen-imagegen): `vidgen imagegen` makes it once
 (paid), and until then the scene shows a placeholder card with the prompt in the theme's colours.
 An `.svg` file or `generate: {format: svg}` is a [vector picture](#vector-svg-pictures-format-svg):
@@ -6709,7 +6710,8 @@ image file and areas outside the image.
 
 **Areas** are `[x, y, w, h]`: the top-left corner and the size, as fractions of the image (`0`–`1`,
 from its top-left corner, like `ken_burns` focus points) or, with `units: px`, in the image's own
-pixels (as an image editor shows them). A point `[x, y]` is enough for a box, circle or arrow.
+pixels (as an image editor shows them; a phone photo is first turned upright by its EXIF
+orientation). A point `[x, y]` is enough for a box, circle or arrow.
 
 **Callouts** are written `{KIND: area, label: ..., ...}` (or `{kind: KIND, area: [...], ...}`):
 

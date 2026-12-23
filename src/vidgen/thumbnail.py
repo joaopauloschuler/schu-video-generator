@@ -34,6 +34,7 @@ from vidgen.drawable import symbols_left_out, text_in_font
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb
+from vidgen.pictures import open_upright
 from vidgen.project import Project
 from vidgen.scales import frame_orientation
 from vidgen.text_units import reading_words
@@ -531,8 +532,9 @@ def design_thumbnail(
 
     if spec.image is not None:
         panel = (round(0.58 * width), 0, width, height) if side else (0, 0, width, round(0.46 * height))
-        picture = Image.open(project.root / spec.image).convert("RGB")
-        image.paste(ImageOps.fit(picture, (panel[2] - panel[0], panel[3] - panel[1]), method=Image.Resampling.LANCZOS), panel[:2])
+        picture = open_upright(project.root / spec.image).convert("RGBA")
+        fitted = ImageOps.fit(picture, (panel[2] - panel[0], panel[3] - panel[1]), method=Image.Resampling.LANCZOS)
+        image.paste(fitted, panel[:2], mask=fitted)  # the card shows through transparent parts
     elif spec.icon is not None:
         area = _Box(0.6 * width, margin, width - margin, height - margin) if side else _Box(margin, margin, width - margin, 0.44 * height)
         disc = round(min(area.width, area.height))
