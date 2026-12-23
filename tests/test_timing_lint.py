@@ -74,7 +74,19 @@ def test_spoken_words_counts_numbers_acronyms_and_hyphens() -> None:
     assert spoken_words("15% of 2024") == 3 + 1 + 3
     assert spoken_words("a GPU and an NVIDIA L4") == 1 + 1.5 + 1 + 1 + 1 + 2
     assert spoken_words("in 3 days — or less / more") == 2 + 1 + 3
-    assert spoken_words("1,000,000") == 1 + 3 + 3 + 2
+    assert spoken_words("1,000,000") == spoken_words("1.000.000") == 2  # one million
+    assert spoken_words("$1,000,000") == 3 and spoken_words("1,000") == 2 and spoken_words("2015") == 3
+    assert spoken_words("2,500") == 4 and spoken_words("1,234,567") == 9 and spoken_words("1,000.5") == 2 + 2
+    assert spoken_words("1.500") == 5 and spoken_words("1.500", "de") == 4  # a decimal, fifteen hundred
+    assert spoken_words("0.000") == 5  # no group starts with a zero
+
+
+def test_narration_speed_reads_numbers_in_the_videos_language() -> None:
+    doc = activity([beat("b1", 0, 1, text="Es sind 1.500 Leute da")])
+    check = RULES["narration_speed"].check
+    for language, words in ((None, 9), ("de", 8)):
+        [issue] = check(SceneContext("s", doc, Path("."), {}, language), LintRules().narration_speed)
+        assert issue.value == words
 
 
 def test_speech_bounds_cut_leading_and_trailing_silence(tmp_path: Path) -> None:

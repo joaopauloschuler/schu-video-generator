@@ -30,7 +30,7 @@ def narration_speed(ctx: SceneContext, settings: NarrationSpeedRule) -> Iterator
     unit, min_rate, max_rate = settings.limits(ctx.language)
     for beat in ctx.beats:
         text = ctx.spoken_text(beat)
-        words = spoken_words(text)
+        words = spoken_words(text, ctx.language)
         if words < settings.min_words:
             continue
         amount = words if unit == "words" else float(spoken_characters(text))

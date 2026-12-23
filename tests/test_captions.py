@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import unicodedata
 import urllib.request
 import wave
 from pathlib import Path
@@ -79,6 +80,32 @@ def test_syllables_and_pauses() -> None:
     assert pause_after("so—") == pause_after("First,")
     # moved from the lint package, still importable there
     assert timing_rules.spoken_words is spoken_words and timing_rules.speech_bounds is speech_bounds
+
+
+def test_syllables_of_many_scripts() -> None:
+    counts = {
+        "Привет": 2, "молоко": 3, "мой": 1, "καλημέρα": 4, "ρολόι": 3, "Μαΐου": 3, "안녕하세요": 5, "GPU는": 4,
+        "dziękuję": 3, "ılık": 2, "½": 1, "%": 1, "—": 0, "«…»": 0, "1,000": 4,
+    }
+    assert {word: syllables(word) for word in counts} == counts
+    assert syllables(unicodedata.normalize("NFD", "안녕하세요")) == 5 and syllables(unicodedata.normalize("NFD", "café")) == 2
+    assert syllables("مرحبا") == pytest.approx(5 / 2.25) and syllables("نم") == 1
+    assert syllables("1.500", "de") == 8 and syllables("1.500") == 10
+
+
+@pytest.mark.parametrize(
+    ("language", "counts"),
+    [
+        ("en", {"beautiful": 3, "make": 1, "table": 2, "don't": 1, "rhythm": 1}),
+        ("pt-BR", {"coração": 3, "você": 2, "músculos": 3, "cidade": 3}),
+        ("es", {"corazón": 3, "niño": 2, "pingüino": 3}),
+        ("fr", {"élève": 2, "naïve": 1, "cœur": 1, "bouche": 1}),
+        ("de", {"Straße": 2, "Übung": 2, "schöne": 2}),
+        ("it", {"perché": 2, "città": 2, "più": 1}),
+    ],
+)
+def test_syllables_of_latin_words(language: str, counts: dict[str, int]) -> None:
+    assert {word: syllables(word, language) for word in counts} == counts
 
 
 def test_estimated_word_times_follow_syllables_and_punctuation() -> None:

@@ -169,14 +169,23 @@ _PT_CURRENCY = {"$": "dólares", "€": "euros", "£": "libras"}
 _NUMBER = re.compile(r"(?P<cur>[$€£])?(?P<num>\d+(?:[.,]\d+)*)(?P<ord>st|nd|rd|th)?(?P<pct>%)?", re.IGNORECASE)
 
 
+def number_marks(language: str | None = None) -> tuple[str, str]:
+    """The decimal mark and the group (thousands) mark of numbers written in ``language``
+    (English when ``None``): ``(".", ",")`` or ``(",", ".")``."""
+    code = primary_language(language)
+    rules = _NUMBERS.get(code)
+    if rules:
+        return rules.decimal_mark, rules.group_mark
+    return (".", ",") if code in _POINT_DECIMAL else (",", ".")
+
+
 def number_words(number: str, language: str | None = None, *, ordinal: bool = False) -> list[str]:
     """The words of a number as written (``2.58``, ``1,000``, ``1,57`` in Portuguese) in
     ``language`` (English when ``None``). Languages without number words keep digits: the whole
     part without group marks, then the decimals (``1.000,5`` → ``1000`` ``5`` in German)."""
     code = primary_language(language)
     rules = _NUMBERS.get(code)
-    decimal = rules.decimal_mark if rules else ("." if code in _POINT_DECIMAL else ",")
-    group = rules.group_mark if rules else ("," if decimal == "." else ".")
+    decimal, group = number_marks(language)
     grouped = rf"\d{{1,3}}(?:{re.escape(group)}\d{{3}})+"
     match = re.fullmatch(rf"(?P<whole>{grouped}|\d+)(?:{re.escape(decimal)}(?P<frac>\d+))?", number)
     if match is None:
@@ -268,9 +277,7 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
 def _decimals_joined(words: Sequence[str], language: str | None) -> list[tuple[int, str]]:
     """``(index, word)`` of ``words`` with a decimal part a transcript gives as its own word
     joined to the number before it (faster-whisper writes "1.5" as "1" ".5")."""
-    code = primary_language(language)
-    rules = _NUMBERS.get(code)
-    decimal = rules.decimal_mark if rules else ("." if code in _POINT_DECIMAL else ",")
+    decimal, _ = number_marks(language)
     out: list[tuple[int, str]] = []
     for index, word in enumerate(words):
         if out and len(word) > 1 and word[0] == decimal and word[1].isdigit() and out[-1][1][-1:].isdigit():

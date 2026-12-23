@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +30,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, remove_file, write_text_atomic
 from vidgen.languages import ends_in_period, language_rules, period_role
 from vidgen.text_units import spoken_parts, word_spans
+from vidgen.textnorm import number_marks
 
 if TYPE_CHECKING:
     from vidgen.pronunciation import Spoken
@@ -39,26 +41,48 @@ _TOKEN = re.compile(r"[^\s\-–—/]+")  # hyphens, dashes and slashes separate 
 _EDGE = ".,;:!?\"'()[]{}…“”‘’«»。，、！？：；．・（）「」『』【】〈〉《》〔〕［］｛｝"
 _ACRONYM = re.compile(r"[A-Z]{2,5}s?")
 _SYMBOLS = re.compile(r"[%$€£+=×&#@]")
+# Digits in groups of three with one kind of mark ("1,234,567"); no leading zero ("0.000").
+_GROUPED = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:(?P<mark>[.,])\d{3})(?:(?P=mark)\d{3})*(?!\d|(?P=mark)\d)")
 
 
-def spoken_words(text: str) -> float:
+def _grouped_number_words(number: str, mark: str, group_mark: str) -> int | None:
+    """The spoken words of a :data:`_GROUPED` number: up to 3 per group ("five hundred": 2) and
+    the scale word ("thousand") of each group before the last; ``None`` when its one ``mark``
+    reads as a decimal mark ("1.500" in English)."""
+    groups = [int(group) for group in number.split(mark)]
+    if len(groups) == 2 and mark != group_mark and groups[-1] != 0:
+        return None
+    digits = sum(2 if n % 100 == 0 else min(len(str(n)), 3) for n in groups if n)
+    return digits + sum(1 for n in groups[:-1] if n)
+
+
+def spoken_words(text: str, language: str | None = None) -> float:
     """How many words a narrator says for ``text`` (an estimate for counting speech rate).
 
     Words split at spaces, hyphens, dashes and slashes (``K-Phi-3`` is 3, ``one-by-one`` 3). In
     a token with digits every digit run counts as ``min(len, 3)`` words ("227": "two hundred
-    twenty-seven"), a decimal or thousands separator before a digit as one ("point"), symbols
-    ``% $ € £ + = × & # @`` as one each, and letters next to the digits as one more. An
+    twenty-seven"), a decimal separator before a digit as one ("point"), symbols
+    ``% $ € £ + = × & # @`` as one each, and letters next to the digits as one more. A number with
+    thousands separators counts as it is read (``1,000`` is 2, ``2,500`` 4); ``language`` tells
+    whether ``1.500`` is one (German) or a decimal (English, also ``None``). An
     all-capitals acronym of 2-5 letters (``GPU``, ``NVIDIA`` is a word) counts half a word per
     letter, at least one. Everything else is one word.
     """
+    group_mark = number_marks(language)[1]
     total = 0.0
     for token in _TOKEN.findall(text):
         core = token.strip(_EDGE)
         if not core:
             continue
         if any(ch.isdigit() for ch in core):
-            total += sum(min(len(run), 3) for run in re.findall(r"\d+", core))
-            total += len(re.findall(r"[.,]\d", core))
+            rest = core
+            for match in _GROUPED.finditer(core):
+                words = _grouped_number_words(match[0], match["mark"], group_mark)
+                if words is not None:
+                    total += words
+                    rest = rest.replace(match[0], "", 1)
+            total += sum(min(len(run), 3) for run in re.findall(r"\d+", rest))
+            total += len(re.findall(r"[.,]\d", rest))
             total += len(_SYMBOLS.findall(core))
             total += 1 if any(ch.isalpha() for ch in core) else 0
         elif _ACRONYM.fullmatch(core):
@@ -151,7 +175,14 @@ class WordTime(NamedTuple):
     end: float
 
 
-_VOWELS = re.compile(r"[aeiouyàáâãäåæèéêëìíîïòóôõöøœùúûüý]+")
+_VOWELS = re.compile(r"[aeiouyıæøœ]+")   # Latin, accents removed
+_CYRILLIC_VOWEL = re.compile("[аеёиоуыэюяіїєәөүұ]")
+# In NFD: an accent on the first vowel ("άι") or a diaeresis on the second ("αϊ") keeps two apart.
+_GREEK_VOWEL = re.compile("(?:ου|αι|ει|οι|υι|αυ|ευ|ηυ)(?!\u0308)|[αεηιουω]")
+_HANGUL_BLOCK = re.compile("[\uac00-\ud7a3]")
+#: Letters per syllable in scripts whose vowels are not counted (Arabic, Hebrew, Devanagari, Thai ...).
+LETTERS_PER_SYLLABLE = 2.25
+_COUNTED_SCRIPTS = ("LATIN", "GREEK", "CYRILLIC")
 #: Pauses after a word, in syllables: a sentence end, a clause mark or dash.
 SENTENCE_PAUSE = 2.0
 CLAUSE_PAUSE = 1.0
@@ -159,29 +190,49 @@ _SENTENCE_END = re.compile(r"[.!?…。！？．][\"'”’)\]」』）】〉》
 _CLAUSE_END = re.compile(r"[,;:、，；：][\"'”’)\]」』）】〉》]*$|[-–—]$")
 
 
+def _other_script_letters(text: str) -> int:
+    """The letters of ``text`` in a script whose vowels :func:`syllables` does not count."""
+    return sum(
+        1
+        for ch in text
+        # the letters below U+0530 are Latin, Greek and Cyrillic, with signs such as "º" and "µ"; Lm: superscripts
+        if ch >= "\u0530" and ch.isalpha() and unicodedata.category(ch) != "Lm" and not unicodedata.name(ch, "").startswith(_COUNTED_SCRIPTS)
+    )
+
+
 def syllables(word: str, language: str | None = None) -> float:
     """About how many syllables a narrator says for ``word``: vowel groups of a word (a silent
     final ``e`` dropped in English and French, at least one), one per letter of an all-capitals
     acronym, two per spoken word of a number (``77%``: "seventy-seven percent"), one per Chinese
-    or Japanese character."""
-    core = word.strip(_EDGE)
+    or Japanese character and Korean block. Cyrillic words count their vowels, Greek ones their
+    vowels and digraphs, other scripts their letters / :data:`LETTERS_PER_SYLLABLE`. 0 for a word
+    without a letter, digit or spoken symbol (a lone dash)."""
+    core = unicodedata.normalize("NFC", word).strip(_EDGE)
     if not core:
         return 0.0
     han, kana, others = spoken_parts(core)
     if han or kana:
         return float(han + kana) + sum(syllables(run, language) for run in others)
     if any(ch.isdigit() for ch in core):
-        return 2.0 * max(spoken_words(core), 1.0)
+        return 2.0 * max(spoken_words(core, language), 1.0)
     if _ACRONYM.fullmatch(core):
         return float(len(core.rstrip("s")))
+    blocks = _HANGUL_BLOCK.findall(core)
+    if blocks:
+        return float(len(blocks)) + sum(syllables(run, language) for run in _HANGUL_BLOCK.split(core))
     silent_e = language_rules(language).silent_final_e
     total = 0.0
     for part in re.split(r"[-–—/]+", core.lower()):
-        groups = len(_VOWELS.findall(part))
+        decomposed = unicodedata.normalize("NFD", part)
+        groups = len(_VOWELS.findall("".join(ch for ch in decomposed if not unicodedata.combining(ch))))
         if silent_e and groups > 1 and part.endswith("e") and not part.endswith(("le", "ee", "ye")):
             groups -= 1
-        total += max(groups, 1) if any(ch.isalpha() for ch in part) else len(_SYMBOLS.findall(part))
-    return max(total, 1.0)
+        if any(ch.isalnum() for ch in part):   # with "½", no digit
+            others = len(_CYRILLIC_VOWEL.findall(part)) + len(_GREEK_VOWEL.findall(decomposed))
+            total += max(groups + others + _other_script_letters(part) / LETTERS_PER_SYLLABLE, 1.0)
+        else:
+            total += len(_SYMBOLS.findall(part))
+    return total
 
 
 def pause_after(word: str, following: str | None = None, language: str | None = None) -> float:

@@ -1359,7 +1359,7 @@ scene that shows the narration its own way):
   ElevenLabs alignment (`voice.timestamps`), else estimated within the MP3's speech, else over the
   beat. `estimate_word_times(words, start, end)` is the estimate alone (by `syllables(word)`,
   with pauses after punctuation); `speech_bounds(path)` finds the speech in an audio file;
-  `spoken_words(text)` counts spoken words (numbers, acronyms).
+  `spoken_words(text, language)` counts spoken words (numbers, acronyms).
   With a project `pronunciation:` (docs/CONFIG.md "Pronunciation") or voice sounds (`[laugh]`,
   docs/CONFIG.md "Voice sounds") the MP3 says something else than the written text: pass
   `spoken=project.spoken(beat)` (a `Spoken`: `text`, `spoken`, `replacements`, `word_groups()`;
