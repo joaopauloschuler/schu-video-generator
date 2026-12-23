@@ -21,7 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from vidgen.languages import language_rules
+from vidgen.languages import ends_in_period, language_rules, period_role
 from vidgen.speech import WordTime, estimate_word_times
 
 _SENTENCE_END = re.compile(r"[.!?…。！？][\"'”’»)\]]*$")
@@ -56,9 +56,14 @@ INNER_SENTENCE = 3.0
 def phrase_break_cost(before: str, after: str, language: str | None = None) -> float:
     """How bad a break between the words ``before`` and ``after`` is (0 after a sentence), in
     ``language`` (BCP-47; ``None``: English). Punctuation counts in every language; the word
-    lists (conjunctions, prepositions, clinging articles) only where schu-video-generator has them: another language breaks plainly between any other words."""
+    lists (conjunctions, prepositions, clinging articles) only where schu-video-generator has them: another language breaks plainly between any other words.
+    The period of a title or an abbreviation is no sentence end (:func:`vidgen.languages.period_role`)."""
     if _SENTENCE_END.search(before):
-        return COST_SENTENCE
+        role = period_role(before, after, language) if ends_in_period(before) else "end"
+        if role == "end":
+            return COST_SENTENCE
+        if role == "title":
+            return COST_CLINGING
     if _CLAUSE_END.search(before) or _DASH.match(after) or after.startswith(("¿", "¡", "«")):
         return COST_CLAUSE
     rules = language_rules(language)

@@ -120,6 +120,8 @@ def test_sentences_english() -> None:
     text = "Dr. Smith measured 3.5 ms, e.g. in tests. It works! J. R. R. Tolkien wrote it. The U.S. Army agreed. Done?"
     assert split_sentences(text) == ["Dr. Smith measured 3.5 ms, e.g. in tests.", "It works!", "J. R. R. Tolkien wrote it.", "The U.S. Army agreed.", "Done?"]
     assert split_sentences("We tested apples, pears, etc. Then we ate.") == ["We tested apples, pears, etc.", "Then we ate."]
+    assert split_sentences("She said no. Then she left.") == ["She said no.", "Then she left."]
+    assert split_sentences("Fig. A shows it. Vol. I is out.") == ["Fig. A shows it.", "Vol. I is out."]
     assert split_sentences("Wait... what happened") == ["Wait... what happened"]
 
 

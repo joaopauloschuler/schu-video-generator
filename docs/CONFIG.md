@@ -3290,7 +3290,7 @@ variants:
 
 | what | how |
 |---|---|
-| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
+| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`), but not the period of a title, initial or abbreviation (`Dr.`, `J.`, `e.g.`: no pause in estimated word times either); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
 | `narration_speed` lint | the language's words-per-second range, or characters per second for languages without one (see [lint](#lint-vidgen-lint)) |
 | ElevenLabs | `language_code` for models that accept one (see [voice](#voice-voice)) |
 | the MP4 | the audio stream's `language` tag (ISO 639-2: `por`, `eng`...) |
@@ -11386,7 +11386,7 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `context` | str | `""` | smaller line at the bottom (period, population, source) |
 | `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
-| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2 |
+| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality |
 | `thousands` | str | `","` | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
 | `decimal_mark` | str | `"."` | `"."` or `","` (e.g. `thousands: "."`, `decimal_mark: ","` for German) |
 | `count` | bool | `true` | count up in beat 1; `false`: the number fades in |

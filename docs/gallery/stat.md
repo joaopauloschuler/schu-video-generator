@@ -42,7 +42,7 @@ From the author guide (`vidgen guide scenes`):
 | `prefix` | `str` |  | Before the number, same size (e.g. '$'). |
 | `suffix` | `str` |  | After the number, same size (e.g. '%', 'x', 'k'). |
 | `unit` | `str` |  | After the number, smaller, on its baseline (e.g. 'ms', 'users'). |
-| `decimals` | `int \| None` |  | Decimals shown (also while counting); default: what value and comparison need, up to 2. |
+| `decimals` | `int \| None` |  | Decimals shown (also while counting); default: what value and comparison need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality. |
 | `thousands` | `str` | `','` | Thousands separator: ',', '.', ' ', "'" or '' for none. |
 | `decimal_mark` | `str` | `'.'` | Decimal mark: '.' or ','. |
 | `count` | `bool` | `True` | Count up to the value in beat 1; false: the value fades in. |
