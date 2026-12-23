@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from vidgen.languages import primary_language
-from vidgen.text_units import CJK_LETTER
+from vidgen.text_units import CJK_LETTER, timing_units
 
 
 class Token(NamedTuple):
@@ -227,8 +227,12 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
     code = primary_language(language)
     symbols = _SYMBOL_WORDS.get(code, _SYMBOL_WORDS["en"])
     currency = _PT_CURRENCY if code == "pt" else _CURRENCY
-    word = unicodedata.normalize("NFC", word).translate(_APOSTROPHES)
+    word = unicodedata.normalize("NFC", word)
     word = _HALF_WIDTH_KANA.sub(lambda m: unicodedata.normalize("NFKC", m[0]), word)
+    units = timing_units(word)
+    if len(units) > 1:   # Chinese or Japanese: the same tokens however a transcript cuts the text
+        return [token for unit in units for token in _word_tokens(unit, language)]
+    word = word.translate(_APOSTROPHES)
     core = word.strip(".,;:!?\"'()[]{}…“”«»¿¡")
     if len(core) > 1 and core[0] in "-−" and core[1].isdigit():   # a transcript's "-3": minus three
         return [(_MINUS.get(code, "minus"), False), *_word_tokens(core[1:], language)]

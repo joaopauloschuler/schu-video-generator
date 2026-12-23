@@ -171,6 +171,8 @@ def test_chinese_and_japanese_tokens() -> None:
     assert normalize_text("GPU很快，有3个。", "zh") == ["gpu", "很", "快", "有", "3", "个"]
     assert normalize_text("ネコ", "ja") == normalize_text("ﾈｺ", "ja") == normalize_text("ねこ", "ja") == ["ね", "こ"]
     assert normalize_text("ガク", "ja") == normalize_text("ｶﾞｸ", "ja") == ["が", "く"] != normalize_text("かく", "ja")
+    minus = Transcript("", (TranscriptWord("是-3度", 0.0, 1.0),))   # "-3" inside a word heard
+    assert compare("是-3度", minus, language="zh").errors == 0
 
 
 def test_chinese_is_compared_by_character() -> None:
