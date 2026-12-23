@@ -124,6 +124,29 @@ def test_takes_dedupe_number_and_pick(tmp_path: Path) -> None:
     assert [t.number for t in takes_of(root, "s1")] == [1, 2]
 
 
+@pytest.mark.parametrize("step", ["write_bytes_atomic", "_finish_take", "take_speed"])
+def test_an_interrupted_take_is_finished_under_its_number(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    source = clip(tmp_path, "good", seconds=1.0)
+
+    def add(job_id: str | None, cost: float | None) -> Any:
+        return add_take(tmp_path, "s1", source, key="k1", model="a/b", provider="mock", job_id=job_id, cost=cost, length=1.0, width=W, height=H)
+
+    def interrupt(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(f"vidgen.videogen.takes.{step}", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            add("j1", 0.1)
+    left = [(t.info["key"], t.info["job_id"], t.info["cost_usd"]) for t in takes_of(tmp_path, "s1")]
+    assert left == ([] if step == "write_bytes_atomic" else [("k1", "j1", 0.1)])   # a take is never without its record
+    add(None, None)                                 # the rerun: the clip comes from the cache, without a job
+    (take,) = takes_of(tmp_path, "s1")
+    assert take.number == 1 and take.qa["summary"] == "QA ok" and take.contact.is_file() and take.path.read_bytes() == source.read_bytes()
+    assert take.info["job_id"] == (None if step == "write_bytes_atomic" else "j1")
+    assert add(None, None)[1] is False
+
+
 # ----- placing ---------------------------------------------------------------------------------------
 
 

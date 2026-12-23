@@ -453,8 +453,9 @@ Compute units = GPU seconds x the rate / 3600 (an L4: 1.94 units an hour, vidgen
 in `takes/<shot>/<N>.mp4` (with its `.json` record and contact sheet). Deleting a rejected take
 frees only its copy. After `generate pick` you can delete rejected takes (with their `.json` and
 `.contact.png`) and the `assets/generated_video/` files; keep the picked takes and their records
-(`continues: true` reads them) and `takes/picks.json`. A seed whose clip file is gone is no longer
-`cached`: a run of it asks the video server for that job again. `build/` holds the cut inputs
+(`continues: true` reads them) and `takes/picks.json`. A picked take stays `cached` (a run copies it
+back to `assets/generated_video/`). A seed with neither file left is no longer `cached`: a run of it
+asks the video server for that job again. `build/` holds the cut inputs
 (`generate inputs` makes them again) and the render cache; `starts/` the drawn pictures (keep the
 picked seed's) and `sheets/` the panels.
 

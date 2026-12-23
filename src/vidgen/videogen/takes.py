@@ -5,22 +5,25 @@ per shot.
 
 Which take a shot shows (:func:`chosen_take`): the picked one; ``none`` picked: no take (vidgen's
 own picture of the beat); nothing picked: the newest take without QA errors. A clip already kept
-as a take (same request, same cache key) is never added twice.
+as a take (same request, same cache key) is never added twice. A take is also the second copy of
+a paid clip: :func:`take_of_request` finds it when ``assets/generated_video/`` no longer has it.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import write_bytes_atomic, write_text_atomic
 from vidgen.videogen import did_you_mean
 from vidgen.videogen.ledger import utc_now
+
+log = logging.getLogger("vidgen.videogen")
 
 #: Where takes are kept, relative to the project (kept: they are paid for; commit or back them up).
 TAKES_DIR = Path("takes")
@@ -81,8 +84,13 @@ def take_speed(take: Take) -> dict[str, Any]:
         except VidgenError as exc:
             speed = {"error": str(exc)}
         take.info["speed"] = speed
-        write_text_atomic(take.path.with_suffix(".json"), json.dumps(take.info, indent=1, ensure_ascii=True) + "\n")
+        _write_record(take)
     return speed
+
+
+def _write_record(take: Take) -> None:
+    """Write ``take.info`` to its ``<n>.json``."""
+    write_text_atomic(take.path.with_suffix(".json"), json.dumps(take.info, indent=1, ensure_ascii=True) + "\n")
 
 
 def takes_dir(root: Path, shot_id: str) -> Path:
@@ -90,8 +98,9 @@ def takes_dir(root: Path, shot_id: str) -> Path:
     return root / TAKES_DIR / shot_id
 
 
-def takes_of(root: Path, shot_id: str) -> list[Take]:
-    """The shot's takes, oldest first."""
+def takes_of(root: Path, shot_id: str, *, skip_unreadable: bool = False) -> list[Take]:
+    """The shot's takes, oldest first. A take whose ``<n>.json`` cannot be read is an error, or with
+    ``skip_unreadable`` left out with a warning."""
     folder = takes_dir(root, shot_id)
     if not folder.is_dir():
         return []
@@ -104,10 +113,28 @@ def takes_of(root: Path, shot_id: str) -> list[Take]:
         if sidecar.is_file():
             try:
                 info = json.loads(sidecar.read_text(encoding="utf-8"))
+                if not isinstance(info, dict):
+                    raise ValueError("expected a JSON object")
             except (OSError, ValueError) as exc:
-                raise VidgenError(f"cannot read {sidecar}: {exc}") from None
+                if not skip_unreadable:
+                    raise VidgenError(f"cannot read {sidecar}: {exc}") from None
+                log.warning("cannot read %s (%s): this take is not looked at for a clip already paid for", sidecar, exc)
+                continue
         out.append(Take(shot_id, int(path.stem), path, info))
     return sorted(out, key=lambda t: t.number)
+
+
+def take_of_request(root: Path, key: str, provider: str) -> Take | None:
+    """A take, of any shot, that holds the clip of request ``key`` made by ``provider`` (the key does
+    not name the provider: a mock clip must not pass for a paid one); ``None``: there is none."""
+    folder = root / TAKES_DIR
+    if not folder.is_dir():
+        return None
+    for shot in sorted(p.name for p in folder.iterdir() if p.is_dir()):
+        for take in takes_of(root, shot, skip_unreadable=True):
+            if take.info.get("key") == key and take.info.get("provider") == provider and take.path.stat().st_size:
+                return take
+    return None
 
 
 def load_picks(root: Path) -> dict[str, int | str]:
@@ -174,24 +201,24 @@ def add_take(
     with (``sheet:``, named in its record), ``seed`` the request's seed (``None``: the model's own),
     ``continues`` the take it continues (``{shot, take, frames}``, a ``last_of:`` shot; its speed is
     measured from the first new frame, :mod:`vidgen.videogen.speed`). The take that already holds ``key`` when there is
-    one. Returns it and whether it is new."""
-    from vidgen.videogen.qa import check_clip, contact_sheet
+    one. Returns it and whether it is new.
 
+    The record is written before the clip, without ``qa``, and completed last: a take left without
+    ``qa`` by an interruption is finished under its number, with the job and cost of its record, and
+    counts as new."""
     takes = takes_of(root, shot_id)
     for take in takes:
         if take.info.get("key") == key:
-            return take, False
+            if "qa" in take.info:
+                return take, False
+            _finish_take(take, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
+            return take, True
     number = (takes[-1].number + 1) if takes else 1
     path = takes_dir(root, shot_id) / f"{number}.mp4"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(clip, path)
-    given = continues.get("frames") if continues else None
-    report = check_clip(path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture,
-                        given_frames=given if isinstance(given, int) else None)
-    info = {
+    info: dict[str, Any] = {
         "shot": shot_id, "take": number, "key": key, "model": model, "provider": provider, "job_id": job_id, "cost_usd": cost,
         "source": clip.relative_to(root).as_posix() if clip.is_relative_to(root) else str(clip), "length": round(length, 3),
-        "time": utc_now(), "qa": report.to_json(),
+        "time": utc_now(),
     }
     if warnings:
         info["warnings"] = list(warnings)
@@ -206,9 +233,23 @@ def add_take(
     if continues:
         info["continues"] = dict(continues)
     take = Take(shot_id, number, path, info)
-    take_speed(take)   # writes the sidecar
-    contact_sheet(path, take.contact, title=f"shot {shot_id}, take {number}: {model} ({provider})", report=report)
+    _write_record(take)
+    write_bytes_atomic(path, clip.read_bytes())
+    _finish_take(take, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
     return take, True
 
 
-__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "load_picks", "pick_take", "take_speed", "takes_of"]
+def _finish_take(take: Take, *, length: float, width: int, height: int, sound: str, opening_picture: Path | None) -> None:
+    """Check the clip of ``take`` and write its contact sheet, then its record with ``qa`` and its speed."""
+    from vidgen.videogen.qa import check_clip, contact_sheet
+
+    given = (take.info.get("continues") or {}).get("frames")
+    report = check_clip(take.path, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture,
+                        given_frames=given if isinstance(given, int) else None)
+    contact_sheet(take.path, take.contact, title=f"shot {take.shot}, take {take.number}: {take.model} ({take.info.get('provider', '?')})", report=report)
+    take.info["qa"] = report.to_json()
+    _write_record(take)
+    take_speed(take)
+
+
+__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "load_picks", "pick_take", "take_of_request", "take_speed", "takes_of"]

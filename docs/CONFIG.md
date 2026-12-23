@@ -2918,7 +2918,9 @@ videogen:
   a reported cost counts at its estimate. Jobs are never retried automatically, and the same
   request (model, prompt, settings, input files by content) is cached in
   `assets/generated_video/<key>.mp4`: it is never paid twice. A job still running when the
-  wait ends is polled again by the next run, not submitted again. The mock provider keeps its
+  wait ends is polled again by the next run, not submitted again. When that file is missing,
+  a take with the same key and provider (of any shot) is used instead: free, and `--pay` copies
+  it back to `assets/generated_video/`. The mock provider keeps its
   own `videogen-ledger.mock.jsonl`. Before each paid submit a `submit_intent` line is written
   to disk. If vidgen is stopped or the answer is lost after the request is sent, that intent
   has no known outcome: the provider may have accepted and charged it, so vidgen counts it at
@@ -3266,10 +3268,13 @@ scenes:
   the whole run before anything is paid; then each ready shot is generated in video order
   (blocked ones are skipped and named), each clip becomes a take, and the first failure stops
   the run. A paid job is never retried automatically; a request already made is never paid
-  again (it comes from the cache, or an earlier job is downloaded).
+  again (it comes from the cache or a take, or an earlier job is downloaded).
 - **Takes**: `takes/<shot>/<n>.mp4` (n = 1, 2, ...) with `<n>.json` (model, provider, job, cost,
   cache key, QA report) and `<n>.contact.png`. Commit or back up `takes/` (paid footage). A new
-  take of a shot needs a different request (e.g. another `seed`, prompt or model).
+  take of a shot needs a different request (e.g. another `seed`, prompt or model). To discard a
+  clip for good, delete its take (`<n>.mp4`, `.json`, `.contact.png`, in every shot that has it) and its
+  `assets/generated_video/<key>.mp4` (`key` in `<n>.json`): either one alone keeps the request paid for.
+  A take whose `<n>.json` has no `qa` was interrupted: the next `run --pay` of that request finishes it.
 - **QA** of every take: duration (shorter than the shot: its last frame holds), aspect ratio
   (what `cover` cuts off) and size (scaled up more than 2x), black (error when all black,
   warning from 0.5 s), frozen (error when nothing moves, warning from 1 s), flicker (brightness
