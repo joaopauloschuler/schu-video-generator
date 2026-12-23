@@ -35,8 +35,8 @@ DOCS = ROOT / "docs" / "gallery"
 #: moving camera, its GIFs held to gallery.CLIP_NOISY_MAX_BYTES and its stills to gallery.STILL_MAX_BYTES);
 #: ENTRY_MAX and the GIF cap are unchanged. Step 379: the entries of types drawn in
 #: headless Chromium (`3d`, `web`, `space`: 0.6 MB) moved to the web gallery, docs/gallery/web, with
-#: a budget of its own (WEB_BUDGET); the main gallery (16.1 MB without web/) is back to 16.5 MB.
-BUDGET = 16_500_000
+#: a budget of its own (WEB_BUDGET); the main gallery (16.1 MB without web/) is back to 16.5 MB. 17 MB: room for `quiz` (0.17 MB) and one or two more entries.
+BUDGET = 17_000_000
 #: The web gallery (docs/gallery/web, Step 379) and what it may weigh: 0.6 MB at Step 379, room for
 #: the web entries of Phase AO and after, each held to ENTRY_MAX as the main gallery's.
 WEB_DOCS = DOCS / gallery.WEB_FOLDER

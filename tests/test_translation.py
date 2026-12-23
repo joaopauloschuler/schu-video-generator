@@ -367,6 +367,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "input": "T:in", "output": "T:out", "token_label": "T:token",
         }
     ],
+    "quiz": [{"question": "T:question", "options": ["T:a", "T:b"], "answer": "T:b", "explanation": "T:explanation"}],
     "quote": [{"text": "T:text", "author": "T:author", "source": "T:source"}],
     "sequence": [
         {
@@ -424,6 +425,7 @@ REFS: dict[str, dict[str, str]] = {
     "heatmap": {"params.highlight[0]": "params.rows[0]"},
     "icon_grid": {"params.groups[1][0]": "params.items[1].label", "params.highlight": "params.items[0].label"},
     "pie": {"params.highlight": "params.labels[0]"},
+    "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},
     "map": {"params.arcs[0].from": "params.pins[0].label"},

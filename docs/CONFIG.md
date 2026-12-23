@@ -5579,7 +5579,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `quiz`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -12116,6 +12116,55 @@ one-line texts, 16:9 holds about 9 messages under a heading (11 without one) and
     - text: "The app itself sees only two messages."
 ```
 
+### `quiz`
+
+A question with 2–4 options, time to think, then the right answer. It needs **at least two beats**:
+the first shows the question, then the options, undecided; beats between hold the picture; the last
+beat gives the answer: the right card turns `correct_color` and gets a check mark, the others dim,
+and the `explanation` appears.
+[Action targets](#beat-actions): `question`, `option<N>` (1-based) and `explanation`.
+
+**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`)
+shows a countdown during that silence: a ring that runs out, with the seconds left in it. No
+countdown without a `pause`, or when the last beat overlaps the one before.
+
+**Answer.** A number counts from 1: `answer: 2` is `option2`, badge B. The option's exact text works
+too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
+quotes: `answer: "3"`; a bare `answer: 3` is an error there.
+
+**Layout.** Question on top; the options are cards with badges A–D, stacked in 9:16, in one row or
+2 x 2 in 16:9, whichever keeps the text larger; the countdown and then the explanation stand under
+them. All texts share one factor, from 1.3x the requested sizes down to the readable minimum, and
+nothing moves during the scene.
+
+**Thumbnail.** `thumbnail: {scene: check}` uses the scene's last beat, which shows the answer; write
+`thumbnail: {scene: check, beat: 1}` to show the open question.
+
+| param | type | default | |
+|---|---|---|---|
+| `question` | str | required | |
+| `options` | list[str] (2–4) | required | different, non-empty texts, in quotes |
+| `answer` | int \| str | required | number from 1, or the option's exact text |
+| `explanation` | str | `""` | shown with the answer, under the options |
+| `color`, `question_color`, `explanation_color` | color | `text` | |
+| `badge_color` | color | `primary` | badges and card outlines |
+| `correct_color` | color | `tertiary` | the right card in the answer |
+| `countdown_color` | color | `highlight` | |
+| `size`, `question_size`, `explanation_size` | size | `body`, `subtitle`, `body` | |
+
+```yaml
+- id: check
+  type: quiz
+  params:
+    question: "Which planet is hottest?"
+    options: ["Mercury", "Venus", "Mars"]
+    answer: 2
+    explanation: "Its CO2 traps heat"
+  beats:
+    - {text: "Which planet is the hottest?", pause: 4}
+    - text: "Venus. Its thick air traps the heat."
+```
+
 ### `network`
 
 A layered neural network: layers of units (dots) joined by edges, left to right in 16:9 and
@@ -17387,6 +17436,7 @@ a title card, a `transform` of a bar).
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
 | `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
 | `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
+| `quiz` | `question`, `option<N>`, `explanation` | reveal, dim, highlight, zoom | an option is its card with badge and text; `option2` is card B; the answer in the last beat replaces the colours an action gave the right card |
 | `network` | `heading`, `layer<N>`, `layer:<label>`, `edges<N>`, `neuron<L>.<i>` | reveal, dim, highlight, zoom | a layer is its units, ellipsis, label and count; `edges1` joins layers 1 and 2; `neuron2.3` is unit 3 of layer 2 as drawn |
 | `iso_diagram` | `heading`, `diagram`, `block<N>`, `block:<id>`, `stack:<id>`, `group:<id>`, `edge:<from>-><to>` | reveal, build, raise, lower, explode, collapse, flow, focus, relabel, dim, highlight, zoom | a block is its shape and label (a stack's layer also its leader line or swatch; a `box` frames the shape); `block<N>` counts every block and layer in the order written, a stack's layers bottom up in its place; a stack is its layers and caption, a group its plate, caption and members, `diagram` everything; an edge its arrow or pipe and label; `dim` and `highlight` recolour blocks with their shading kept; see [the actions](#iso-diagram-actions) |
 | `cell` | `title`, `cell`, `tissue`, `scale_bar`, `<id>` | reveal, zoom_to, motor_walk, endocytosis, exocytosis, transcribe, export, translate, to_golgi, secrete, dim, highlight, callout | `cell` is the cytosol and plasma membrane, `tissue` the neighbouring cells; an object's id names all its things (pores and ribosomes bound to a structure are part of it); `zoom_to` moves the camera between levels, `motor_walk` / `endocytosis` / `exocytosis` play processes, see [the cell actions](#cell-actions); a `gene`'s id takes its steps, see [a gene in a cell](#a-gene-in-a-cell) |

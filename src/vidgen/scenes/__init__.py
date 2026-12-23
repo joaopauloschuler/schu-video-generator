@@ -106,6 +106,7 @@ from vidgen.scenes import (  # noqa: F401
     population_actions,
     process,
     progress,
+    quiz,
     quote,
     riding,
     scatter,

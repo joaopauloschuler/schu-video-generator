@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 576** (the last completed step is 575). Each step raises this number in its commit.
+**Next step number: 577** (the last completed step is 576). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -593,3 +593,6 @@ Nice-to-have / performance
 - [ ] Refresh `src/vidgen/data/openrouter/tts_models.json` (dated 2026-10-08) from the public lists when validate warns wrongly; a small `tools/` script could do it (Step 62)
 - [ ] Kokoro: refresh `src/vidgen/data/kokoro/voices.json` (dated 2026-10-09) when the model repo adds voices; drop the Python < 3.13 marker of the `kokoro` extra once kokoro / misaki declare 3.13; Kokoro v1.1-zh not supported; a custom `.pt` voice file is hashed by path, not content (Step 65)
 - [ ] `vidgen plan` could write an `output:` name from the title (a draft from `outline.md` renders `outline.mp4`); `storyboard --json` lists every still twice (video and scene sheets) — verbose for agents
+- [ ] Lint `animation_overrun` ignores a beat's `pause:`: animations that end inside a 2 s pause are reported against `narration.pad`
+- [ ] Lint `contrast`: `_backdrop` (`introspect.py`) takes a small bold letter drawn at partial opacity for its own background (a dimmed B on a disc: 1.34:1)
+- [ ] `_baseline` (the baseline of a line of text) is written six times in `src/vidgen/scenes/`; move it to `layout.py`

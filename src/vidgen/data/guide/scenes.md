@@ -15,6 +15,7 @@ project's own scene types, in its theme).
 | one statement or question, big | `text_card` | `text`, `color` |
 | a few points, in order | `bullets` | `heading`, `items`, `numbered`, `dim_previous` |
 | a set of things (features, parts, options) | `icon_grid` | `heading`, `items`, `groups`, `highlight`, `icon_color` |
+| a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown |
 | A vs B, before / after, pros / cons | `comparison` | `heading`, `columns`, `verdict`, `vs`, `reveal` |
 | exact values to compare across attributes | `table` | `title`, `header`, `rows`, `number_format` |
 | what happened when | `timeline` | `heading`, `events`, `spacing`, `highlight`, `now` |
@@ -150,6 +151,16 @@ Minimal snippets (copy, then adapt):
     - text: "A monolith ships as one piece."
     - text: "Microservices multiply the moving parts."
     - text: "So start simple, and split later."
+- id: check
+  type: quiz
+  params:
+    question: "Which planet is hottest?"
+    options: ["Mercury", "Venus", "Mars"]           # 2-4, in quotes; cards A, B, C
+    answer: 2                                       # from 1: option2, B (or its text, "Venus")
+    explanation: "Its CO2 traps heat"
+  beats:                                            # the answer comes in the last beat, never before
+    - {text: "Which planet is the hottest?", pause: 4}   # 4 s to think, with a countdown
+    - text: "Venus. Its thick air traps the heat."
 - id: results
   type: table
   params:

@@ -227,6 +227,20 @@ scenes:
       - text: "The scenes are drawn to match."
       - text: "And you get the finished video."
 
+  - id: check
+    type: quiz            # question and options first; `pause` gives time to think; the answer in the last beat
+    params:
+      question: "How long does each animation last?"
+      options:
+        - "Two seconds"
+        - "As long as its narration"
+        - "As long as you drag it"
+      answer: 2           # counted from 1: option2, card B
+      explanation: "The voice sets the timing"
+    beats:
+      - {text: "How long does each animation last?", pause: 4}
+      - text: "As long as its narration: the voice sets the timing."
+
   - id: net
     type: network         # a layered neural network, built layer by layer; then a pulse runs forward
     params:
