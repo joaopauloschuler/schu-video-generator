@@ -461,7 +461,7 @@ my_video/
   narration through OpenRouter with `--variant openrouter` (`vidgen tts examples/minimal
   --dry-run --variant openrouter` shows the model, voices and estimated cost).
 - [examples/gallery](examples/gallery) — every other built-in scene type once (stat, chapter,
-  comparison, table, timeline, diagram, process, network, scatter, histogram, pie, heatmap, map,
+  comparison, table, timeline, diagram, process, sequence, network, scatter, histogram, pie, heatmap, map,
   screenshot, video clip, equation derivation, code walkthrough), overlays (a watermark, a
   lower third, a progress bar, a chapter indicator), sound effects, a ducked music bed,
   transitions (crossfades, colour fades, a push, a wipe), two carried objects, four chapters
@@ -768,7 +768,8 @@ remaining rendering tests. No test needs network or keys.
     `comparison` (A vs B), `table`, `timeline`, `quote`, `text_card`, `end_card`;
   - flows: `diagram` (alias `flowchart`; laid out automatically from `edges: ["a -> b: label"]`,
     and `layered_layout` is there for project scenes), `process` (a token travelling through a
-    pipeline), `network` (a neural network with forward-pass pulses);
+    pipeline), `sequence` (who sends what to whom, in order: messages between lifelines), `network`
+    (a neural network with forward-pass pulses);
   - data: `bar_chart`, `line_chart` (both can change their values between beats: bars re-sort, lines
     morph, the axis rescales, a cursor sweeps a line; reference lines mark a target or a limit), `scatter`, `histogram`, `pie` (and donut), `heatmap` (colour
     scales from the theme), `stat` (a counting number with a comparison), `map` (countries step by

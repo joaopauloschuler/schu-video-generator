@@ -368,6 +368,13 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         }
     ],
     "quote": [{"text": "T:text", "author": "T:author", "source": "T:source"}],
+    "sequence": [
+        {
+            "participants": ["Alpha", {"id": "b", "label": "T:b label"}, {"id": "Gamma"}],
+            "messages": ["Alpha -> b: T:message", {"from": "b", "to": "Gamma", "label": "T:message2"}, "Gamma --> Alpha"],
+            "heading": "T:heading",
+        }
+    ],
     "scatter": [
         {
             "series": {"T:s": [[1, 2, "T:p"], {"x": 2, "y": 3, "label": "T:q"}, [3, 1]]}, "title": "T:title", "x_label": "T:x",
@@ -410,7 +417,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
 }
 SAMPLES["flowchart"] = SAMPLES["diagram"]
 EXTRA: dict[str, set[str]] = {"diagram": {"Alpha", "Gamma", "T:edge"}, "flowchart": {"Alpha", "Gamma", "T:edge"}, "stat": {","},
-                              "iso_diagram": {"Alpha", "Gamma", "T:edge"}}
+                              "iso_diagram": {"Alpha", "Gamma", "T:edge"}, "sequence": {"Alpha", "Gamma", "T:message"}}
 #: References each sample's TextRef params make (place -> text key, relative to the scene).
 REFS: dict[str, dict[str, str]] = {
     "bar_chart": {"params.highlight": "params.labels[1]"},

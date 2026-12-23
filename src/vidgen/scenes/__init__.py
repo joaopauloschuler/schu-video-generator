@@ -114,6 +114,7 @@ from vidgen.scenes import (  # noqa: F401
     scene_3d_actions,
     sitting,
     screenshot,
+    sequence,
     sfx_action,
     space,
     stage,

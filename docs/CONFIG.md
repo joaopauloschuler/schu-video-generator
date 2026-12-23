@@ -1122,7 +1122,7 @@ scenes:
 | `terms.<term>.tex` | str \| list | TeX parts of equations that stand for the term (`L`, `'\nabla L'`), each whole TeX tokens with balanced braces; coloured in [`equation`](#equation) and [`equation_derivation`](#equation_derivation) steps that contain them |
 
 - **Where**: all text the scenes write with schu-video-generator's text helpers: titles, bullets, cards,
-  quotes, tables, chart titles, axis labels, legends and category labels, diagram and process
+  quotes, tables, chart titles, axis labels, legends and category labels, diagram, process and sequence
   labels, timeline entries, captions (karaoke too: the spoken word still takes the highlight
   while it is said), lower thirds; a `line_chart` series whose whole name is a term is drawn in
   its colour (unless the series has its own `color`); a `callout` whose label says a term takes
@@ -1163,7 +1163,7 @@ tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `ic
 [`title`](#title), [`chapter`](#chapter), [`stat`](#stat) and [`end_card`](#end_card), `{text,
 icon}` items of [`bullets`](#bullets), columns and points of [`comparison`](#comparison),
 events of [`timeline`](#timeline), nodes of [`diagram`](#diagram), stages and the token of
-[`process`](#process), and the [`icon_grid`](#icon_grid) scene. Extension scenes draw them with `icon(name, ...)` (see
+[`process`](#process), participants of [`sequence`](#sequence), and the [`icon_grid`](#icon_grid) scene. Extension scenes draw them with `icon(name, ...)` (see
 docs/EXTENDING.md "Icons"); scene params that take an icon name are typed `icon` in
 `vidgen list-scenes` and checked by `vidgen validate` (an unknown name gets suggestions).
 
@@ -3470,7 +3470,7 @@ id>.actions[<n>].label` (callouts), `scenes.<id>.overlays.<id>.<option>` and
 under a key that is not a name, `{"key"}` the mapping key itself (a chart series written as
 `series: {baseline: [...]}`), `=id` a shorthand string standing for `{id: string}` (a
 `diagram` node `Data` is `{id: Data}`; its label defaults to the id) and `$:` the text after the
-first `:` of a shorthand string (a diagram edge `"a -> b: label"`).
+first `:` of a shorthand string (a diagram edge or `sequence` message `"a -> b: label"`).
 
 **What is translatable** is declared by the scene types: every param that is shown as text
 (`title`, `heading`, `caption`, labels, bullet items, table cells, legend names, axis labels,
@@ -5564,7 +5564,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `network` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -5576,7 +5576,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last step that marks something and dims the rest; where it takes a
   list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -12045,6 +12045,74 @@ labels with an optional detail line read best; 3–5 stages with details fit a 1
         - {highlight: token, style: flash}
 ```
 
+### `sequence`
+
+Who sends what to whom, in order (a sequence diagram): 2–5 **participants** stand across the top,
+in 16:9 and in 9:16, each with a lifeline, and 1–12 **messages** are arrows between the lifelines,
+from top to bottom. Use it when the order of an exchange matters: a login, a payment, a protocol,
+a conversation between services. For how parts connect, use [`diagram`](#diagram).
+Steps with `reveal: per_beat` (default): (1) heading, participants with their lifelines and
+message 1, (2) message 2, ...: step *i* is message *i*. `reveal: all` shows everything in step 1.
+A `highlight` adds a last step: the listed targets turn `highlight_color` (outlines, icons,
+arrows; texts keep their colour) and the rest dims.
+[Action targets](#beat-actions): `heading`, `participant:<id>` and `message<N>` (1-based).
+Revealing a message early (`{reveal: message3}`) brings the participants too.
+
+**Participants** are written as their id (`- Alice`: the id is also the label) or as
+`{id, label, icon}`: `id` (letters, digits, spaces, `_`, `.`, `-`), `label` (the text, wrapped;
+default the id) and `icon` (beside the label, or above it where width is short).
+
+**Messages** use a shorthand: `"a -> b: text"`, `"a --> b: text"` (dashed: a reply) or
+`"a -> a: text"` (to itself: a loop beside the lifeline). The text is everything after the first
+`:`. **Write them in quotes**: YAML reads a bare `- app -> auth: login` as a mapping, and
+`vidgen validate` says so. The long form is `{from, to, label, style: solid | dashed}`. The same
+pair may exchange any number of messages.
+
+**Fitting.** A text stands over its arrow and may be wider than it; it stays inside the frame.
+Texts share one size factor: up to 1.3x the requested sizes when there is room, else reduced down
+to the readable minimum (lint's `min_font`). Participants whose labels would get too small side by
+side stand on two alternating levels (typical for four or five in 9:16). A sequence that still does
+not fit is scaled down and a warning says so: split it into two scenes or shorten the labels. With
+one-line texts, 16:9 holds about 9 messages under a heading (12 without one) and 9:16 all 12.
+
+| param | type | default | |
+|---|---|---|---|
+| `participants` | list (2–5) | required | left to right: ids, or `{id, label, icon}` (above) |
+| `messages` | list (1–12) | required | in order: `"a -> b: text"`, `"a --> b: text"`, `"a -> a: text"`, or `{from, to, label, style}` |
+| `heading` | str | `""` | above the participants, with step 1 |
+| `reveal` | `per_beat` \| `all` | `per_beat` | one message per step, or everything in step 1 |
+| `highlight` | list[str] | `[]` | targets marked in a last step: `message<N>`, `participant:<id>` |
+| `participant_color`, `label_color` | color | `primary`, `text` | box outline / tint / icon; label text |
+| `lifeline_color` | color | `dim` | the line under each participant |
+| `arrow_color`, `message_color` | color | `primary`, `text` | arrows; message texts |
+| `heading_color`, `highlight_color` | color | `text`, `highlight` | |
+| `size`, `message_size`, `heading_size` | size | `body`, `caption`, `heading` | participant labels and message texts are fitted together |
+
+```yaml
+- id: login
+  type: sequence
+  params:
+    heading: "How a login works"
+    participants:
+      - {id: app, label: "App", icon: smartphone}
+      - {id: auth, label: "Auth server", icon: lock}
+      - {id: db, label: "Database", icon: database}
+    messages:
+      - "app -> auth: Email and password"
+      - "auth -> db: Find the user"
+      - "db --> auth: Password hash"
+      - "auth -> auth: Compare the hashes"
+      - "auth --> app: Session token"
+    highlight: [message1, message5]    # what the app sees, in a last step
+  beats:
+    - text: "The app sends the email and password."
+    - text: "The server looks the user up."
+    - text: "The database returns the stored hash."
+    - text: "The server compares the two hashes."
+    - text: "They match, so the app gets a session token."
+    - text: "The app itself sees only two messages."
+```
+
 ### `network`
 
 A layered neural network: layers of units (dots) joined by edges, left to right in 16:9 and
@@ -17315,6 +17383,7 @@ a title card, a `transform` of a bar).
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem and text; revealing one grows the progress line to it; `event:1969` |
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
 | `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
+| `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
 | `network` | `heading`, `layer<N>`, `layer:<label>`, `edges<N>`, `neuron<L>.<i>` | reveal, dim, highlight, zoom | a layer is its units, ellipsis, label and count; `edges1` joins layers 1 and 2; `neuron2.3` is unit 3 of layer 2 as drawn |
 | `iso_diagram` | `heading`, `diagram`, `block<N>`, `block:<id>`, `stack:<id>`, `group:<id>`, `edge:<from>-><to>` | reveal, build, raise, lower, explode, collapse, flow, focus, relabel, dim, highlight, zoom | a block is its shape and label (a stack's layer also its leader line or swatch; a `box` frames the shape); `block<N>` counts every block and layer in the order written, a stack's layers bottom up in its place; a stack is its layers and caption, a group its plate, caption and members, `diagram` everything; an edge its arrow or pipe and label; `dim` and `highlight` recolour blocks with their shading kept; see [the actions](#iso-diagram-actions) |
 | `cell` | `title`, `cell`, `tissue`, `scale_bar`, `<id>` | reveal, zoom_to, motor_walk, endocytosis, exocytosis, transcribe, export, translate, to_golgi, secrete, dim, highlight, callout | `cell` is the cytosol and plasma membrane, `tissue` the neighbouring cells; an object's id names all its things (pores and ribosomes bound to a structure are part of it); `zoom_to` moves the camera between levels, `motor_walk` / `endocytosis` / `exocytosis` play processes, see [the cell actions](#cell-actions); a `gene`'s id takes its steps, see [a gene in a cell](#a-gene-in-a-cell) |

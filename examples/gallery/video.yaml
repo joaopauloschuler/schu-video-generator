@@ -206,6 +206,27 @@ scenes:
           - {highlight: token, style: flash, at: 0.6}
       - text: "Finally the clips are joined into one video with subtitles."
 
+  - id: render_job
+    type: sequence        # who sends what to whom, in order: one message per beat ("-->": a dashed reply)
+    params:
+      heading: "Who does what"
+      participants:
+        - {id: you, label: "You", icon: user}
+        - {id: tool, label: "vidgen", icon: terminal}
+        - {id: voice, label: "Voice", icon: megaphone}
+      messages:           # in quotes: YAML reads a bare "a: b" as a mapping
+        - "you -> tool: The config"
+        - "tool -> voice: Each line of narration"
+        - "voice --> tool: Audio and word times"
+        - "tool -> tool: Render the scenes"
+        - "tool --> you: The finished video"
+    beats:
+      - text: "You hand over one config file."
+      - text: "Every line of narration goes to the voice."
+      - text: "Back come the audio and the time of each word."
+      - text: "The scenes are drawn to match."
+      - text: "And you get the finished video."
+
   - id: net
     type: network         # a layered neural network, built layer by layer; then a pulse runs forward
     params:

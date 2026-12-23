@@ -20,6 +20,7 @@ project's own scene types, in its theme).
 | what happened when | `timeline` | `heading`, `events`, `spacing`, `highlight`, `now` |
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
 | something moving through stages | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label` |
+| who sends what to whom, in order: requests and replies between people, services or devices | `sequence` | `heading`, `participants` (2-5: id, label, icon), `messages` ("a -> b: text", "a --> b: text" a reply, "a -> a: text"; always in quotes), `reveal`, `highlight` |
 | a neural network | `network` | `heading`, `layers`, `connect`, `highlight` |
 | architecture in 3D: servers, databases, layered stacks, data flow (isometric blocks) | `iso_diagram` | `heading`, `blocks` (in order; one with layers, bottom up, is a stack), `edges`, `groups`, `arrange` |
 | a cell in true scale: organelles, membranes, ribosomes; zooming from tissue to one molecule (cell biology) | `cell` | `title`, `cell`, `contents` (typical: the textbook cell), `objects` (kind, at in µm, in, on, count, coat, style; molecules: state, faces, membrane), `view`, `labels`; animal, plant or bacterium; the actions zoom_to, motor_walk, endocytosis, exocytosis; with a `gene`: transcribe, export, translate, to_golgi, secrete (its products' route, the camera following) |
@@ -207,6 +208,26 @@ Minimal snippets (copy, then adapt):
     - text: "At checkout, the order is paid."
     - text: "The warehouse packs it."
     - text: "And a courier brings it to your door."
+- id: login
+  type: sequence
+  params:
+    heading: "How a login works"
+    participants:                                   # left to right, 2-5
+      - {id: app, label: "App", icon: smartphone}
+      - {id: auth, label: "Auth server", icon: lock}
+      - {id: db, label: "Database", icon: database}
+    messages:                                       # one per beat; in quotes: YAML reads a bare "a: b" as a mapping
+      - "app -> auth: Email and password"
+      - "auth -> db: Find the user"
+      - "db --> auth: Password hash"                # dashed: a reply
+      - "auth -> auth: Compare the hashes"          # to itself: a loop
+      - "auth --> app: Session token"
+  beats:
+    - text: "The app sends the email and password."
+    - text: "The server looks the user up."
+    - text: "The database returns the stored hash."
+    - text: "The server compares the two hashes."
+    - text: "They match, so the app gets a session token."
 - id: mlp
   type: network
   params:

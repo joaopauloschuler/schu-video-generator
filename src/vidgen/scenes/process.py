@@ -70,6 +70,20 @@ def _trim(points: list[np.ndarray], length: float) -> list[np.ndarray]:
     return out
 
 
+def arrow_along(points: list[np.ndarray], color: str, u: float) -> VGroup:
+    """``VGroup(line, tip)`` along ``points`` with a filled arrowhead ending on the last."""
+    tip_length = float(np.clip(0.2 * u, 0.14, 0.24))
+    end = points[-1]
+    tangent = end - points[-2]
+    tangent = tangent / max(float(np.linalg.norm(tangent)), 1e-9)
+    line = rounded_path(_trim(points, tip_length * 0.9), 0.22)
+    line.set_stroke(color, width=3).set_fill(opacity=0)
+    side = np.array([-tangent[1], tangent[0], 0.0])
+    tip = Polygon(end, end - tangent * tip_length + side * tip_length * 0.5, end - tangent * tip_length - side * tip_length * 0.5)
+    tip.set_fill(color, opacity=1).set_stroke(color, width=1)
+    return VGroup(line, tip)
+
+
 class _Geometry(NamedTuple):
     """One planned layout (see ``Process._geometry``)."""
 
@@ -470,19 +484,6 @@ class Process(NarratedScene):
 
     # ----- drawing ---------------------------------------------------------------------------
 
-    def _arrow(self, points: list[np.ndarray], color: str, u: float) -> VGroup:
-        """``VGroup(line, tip)`` along ``points`` with a filled arrowhead ending on the last."""
-        tip_length = float(np.clip(0.2 * u, 0.14, 0.24))
-        end = points[-1]
-        tangent = end - points[-2]
-        tangent = tangent / max(float(np.linalg.norm(tangent)), 1e-9)
-        line = rounded_path(_trim(points, tip_length * 0.9), 0.22)
-        line.set_stroke(color, width=3).set_fill(opacity=0)
-        side = np.array([-tangent[1], tangent[0], 0.0])
-        tip = Polygon(end, end - tangent * tip_length + side * tip_length * 0.5, end - tangent * tip_length - side * tip_length * 0.5)
-        tip.set_fill(color, opacity=1).set_stroke(color, width=1)
-        return VGroup(line, tip)
-
     def _card(self, stage: ProcessStage, geo: _Geometry) -> VGroup:
         """``VGroup(box, icon?, label, text?)`` centred on the origin."""
         p = self.params
@@ -553,7 +554,7 @@ class Process(NarratedScene):
         for card, c in zip(cards, geo.centers):
             card.shift(c - card[0].get_center())  # the box centred on its place, whatever the content
         routes = [self._connector_route(i, geo) for i in range(n - 1)]
-        connectors = [self._arrow(route, dim, u) for route in routes]
+        connectors = [arrow_along(route, dim, u) for route in routes]
         # where the token waits in front of each stage, and the paths between them
         entry_dirs = [self._flow(0, geo)] + [_unit(route[-1] - route[-2]) for route in routes]
         rests = [self._side(i, -entry_dirs[i], geo) - entry_dirs[i] * rest_gap for i in range(n)]
@@ -566,7 +567,7 @@ class Process(NarratedScene):
             entry = self._side(0, -entry_dirs[0], geo)
             begin = entry - entry_dirs[0] * geo.leads[0]
             label = self._io_label(p.input, geo, "center")
-            arrow = self._arrow([begin, entry], dim, u)
+            arrow = arrow_along([begin, entry], dim, u)
             if geo.layout == "column":
                 label.next_to(begin, UP, buff=self.halo * r + 0.05)
             else:
@@ -577,7 +578,7 @@ class Process(NarratedScene):
         if p.output:
             flow = self._flow(n - 1, geo)
             exit_ = self._side(n - 1, flow, geo)
-            arrow = self._arrow([exit_, exit_ + flow * geo.leads[1]], dim, u)
+            arrow = arrow_along([exit_, exit_ + flow * geo.leads[1]], dim, u)
             label = self._io_label(p.output, geo, "center")
             if geo.layout == "column":
                 label.next_to(arrow, DOWN, buff=0.1)
@@ -587,7 +588,7 @@ class Process(NarratedScene):
         loop = None
         if p.loop:
             route = self._loop_route(body, geo)
-            loop = self._arrow(route, dim, u)
+            loop = arrow_along(route, dim, u)
             if p.loop_label:
                 text = fit_text(p.loop_label, 2.6, size=geo.sizes["io_size"], color=p.io_color, balance=True)
                 if geo.layout == "column":
