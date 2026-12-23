@@ -275,6 +275,15 @@ def test_dated_items_become_timeline() -> None:
         ("2023-05-01: the launch", "2023-05-01"),
         ("Q1 2024: the launch", "Q1 2024"),
         ("1914-18: the war", "1914-18"),
+        ("1914–18: the war", "1914–18"),
+        ("1914-1918: the war", "1914-1918"),
+        ("1914 - 1918: the war", "1914 - 1918"),
+        ("2019 - 1500 users joined", 2019),
+        ("44 BC: Caesar dies", "44 BC"),
+        ("264-146 BC: the Punic wars", "264-146 BC"),
+        ("800 CE: the coronation", "800 CE"),
+        ("AD 79: Vesuvius erupts", "AD 79"),
+        ("1066 AD campaigns ran", 1066),
         ("0800: the doors open", "0800"),
     ],
 )
@@ -283,9 +292,29 @@ def test_a_leading_date_is_kept_as_written(item: str, date: int | str) -> None:
     assert scene.params["events"][0]["date"] == date
 
 
-@pytest.mark.parametrize("item", ["12000 users joined at once", "1080p video for everyone", "1200.50 dollars were spent", "1200,50 euros were spent", "1200_a is a name"])
+@pytest.mark.parametrize("item", ["12000 users joined at once", "1080p video for everyone", "1200.50 dollars were spent", "1200,50 euros were spent", "1200_a is a name", "500 AD campaigns ran"])
 def test_a_longer_number_is_no_date(item: str) -> None:
     assert "timeline" not in [s.type for s in scenes_of(f"## Facts\n\n- {item}\n- 2025: the end comes\n")]
+
+
+def test_a_spaced_year_range_is_not_narrated_in_two_halves() -> None:
+    scene = one("## History\n\n- 1914 - 1918: the great war spreads over Europe\n- 2025: the end comes\n", "timeline")
+    assert scene.beats[0] == "The great war spreads over Europe."
+
+
+CITIES = ["Cost of living in Paris", "Cost of living in Rome", "Cost of living"]
+
+
+def test_only_equal_short_labels_get_more_words() -> None:
+    rows = "".join(f"| {city} | {n} |\n" for n, city in enumerate([*CITIES, "Average rent of a flat"], start=1))
+    chart = one(f"## Data\n\n| Name | Value |\n|---|---|\n{rows}", "bar_chart")
+    assert chart.params["labels"] == [*CITIES, "Average rent"]
+    process = one("## Steps\n\n" + "".join(f"{n}. {city}\n" for n, city in enumerate(CITIES, start=1)), "process")
+    assert process.params["stages"] == CITIES
+    bullets = one("## Results\n\n- Revenue of the shop (2023)\n- Revenue of the shop (2024)\n", "bullets")
+    assert bullets.params["items"] == ["Revenue of the shop (2023)", "Revenue of the shop (2024)"]
+    same = one("## Data\n\n| Name | Value |\n|---|---|\n| Rent | 1 |\n| Rent | 2 |\n", "bar_chart")
+    assert same.params["labels"] == ["Rent", "Rent"]
 
 
 def test_long_numbered_list_becomes_numbered_bullets() -> None:
@@ -327,6 +356,9 @@ def test_numeric_two_column_table_becomes_bar_chart() -> None:
         (("800 m", "2 km"), [0.8, 2], " km", None),
         (("5000", "2K"), [5000, 2000], None, None),
         (("R$ 5", "R$ 7"), [5, 7], None, "R${:,.0f}"),
+        (("$1.50", "$2.50"), [1.5, 2.5], None, "${:,.2f}"),
+        (("$1.50", "$3"), [1.5, 3], None, "${:,.2f}"),
+        (("$1.50M", "$2.50M"), [1.5, 2.5], "M", "${:,.1f}"),
     ],
 )
 def test_mixed_units_are_charted_in_one(cells: tuple[str, str], values: list[float], unit: str | None, value_format: str | None) -> None:
@@ -516,6 +548,71 @@ def test_stat_says_the_number_of_the_text(sentence: str, number: str, before: fl
 )
 def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
     assert _stat_params(sentence, None) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "sentence", "number"),
+    [
+        # limits
+        ("en", "Deals over $3 million are rare.", ">$3M"),
+        ("en", "Losses of more than -$5 million hurt.", ">−$5M"),
+        ("en", "It runs in less than 40% of the time.", "<40%"),
+        ("en", "It takes no more than 40% of memory.", "≤40%"),
+        ("en", "Expect at least 40% growth.", "≥40%"),
+        ("en", "It keeps no less than 40% of users.", "≥40%"),
+        ("en", "Save up to 40% on hosting.", "≤40%"),
+        ("en", "In 2024 up to 40% of users left.", "≤40%"),
+        ("en", "Rates are 40% or less in winter.", "≤40%"),
+        ("en", "Now 40%+ of users pay.", "≥40%"),
+        ("en", "Up to 40% or more of users left.", None),
+        ("en", "It is faster than 40% of rivals.", None),
+        ("en", "Prices went up to 40% of income.", "40%"),
+        ("en", "It all adds up to $5 million a year.", "$5M"),
+        ("en", "Demand rose from 5% in May up to 12% in June.", "12%"),
+        ("en", "The price fell from $120 up to $45.", "$45"),
+        ("en", "The price fell from over $120 to $45.", None),
+        ("en", "The price fell from $120 to under $45.", None),
+        ("en", "The rate rose from 5% to up to 9%.", None),
+        ("pt-BR", "Mais de 40% dos clientes pagam.", ">40%"),
+        ("pt-BR", "Economize até 40% por mês.", "≤40%"),
+        ("pt-BR", "O preço subiu até 40% em maio.", "40%"),
+        ("pt-BR", "São 40% ou mais dos casos.", "≥40%"),
+        ("de", "Nicht mehr als 40% der Nutzer zahlen.", "≤40%"),
+        ("de", "Mindestens 40% der Nutzer zahlen.", "≥40%"),
+        ("de", "Die Quote stieg von 5% auf bis zu 9%.", None),
+        # negations
+        ("en", "This does not save 40%, it saves 20%.", "20%"),
+        ("en", "This doesn’t save 40% of the cost.", None),
+        ("en", "It never took 1.5 days or 40% of the cost.", None),
+        ("en", "The price did not fall from $120 to $45.", None),
+        ("en", "It does not cost more than 40% of the budget.", None),
+        ("en", "Not only 40% of users stay.", "40%"),
+        ("en", "73% of developers do not test.", "73%"),
+        ("pt-BR", "Isso não economiza 40% por mês.", None),
+        ("pt-BR", "No Brasil 40% dos clientes pagam.", "40%"),
+        ("de", "Es spart nicht 40% der Kosten.", None),
+        # unread magnitudes and written decimals
+        ("en", "The debt hit $5 quadrillion.", None),
+        ("en", "They raised $5 lakh today.", None),
+        ("en", "Coffee costs $1.50 a cup.", "$1.50"),
+        ("en", "Coffee costs less than $1.50 a cup.", "<$1.50"),
+        ("en", "Coffee rose from $1.50 to $2 a cup.", "$2.00"),
+        ("en", "The fund lost $1.50 million.", "$1.5M"),
+    ],
+)
+def test_stat_keeps_limits_negations_and_decimals(language: str, sentence: str, number: str | None) -> None:
+    params = _stat_params(sentence, language)
+    assert (None if params is None else _number_text(params)) == number
+
+
+def test_limit_words_are_not_in_the_label_and_the_draft_validates(tmp_path: Path) -> None:
+    text = "## Costs\n\nMore than $1.50 per user is lost every single day.\n\n## Users\n\nNow 40% or more of all users pay for it.\n"
+    plan = plan_of(text)
+    assert [s.params["label"] for s in plan.scenes if s.type == "stat"] == ["per user is lost every single", "of all users pay for it"]
+    config = tmp_path / "video.yaml"
+    config.write_text(plan_yaml(plan), encoding="utf-8")
+    assert validate_all(Project.load(config))[0] == []
+    assert [s["params"]["prefix"] for s in plan_config(plan)["scenes"] if s["type"] == "stat"] == [">$", "≥"]
 
 
 @pytest.mark.parametrize(

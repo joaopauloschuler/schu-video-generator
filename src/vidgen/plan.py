@@ -86,9 +86,18 @@ _MONTHS = (
     "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|"
     "october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
 )
+#: A separator must follow what may also be a count ("500 AD campaigns", "2019 - 1500 users joined").
+_THEN_SEPARATOR = r"(?=\s*[:,—–]|\s+-\s)"
 _DATE = re.compile(
-    rf"^((?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?|q[1-4]\s+\d{{4}}|\d{{4}}\s*[-–]\s*\d{{2,4}})(?![A-Za-z0-9_]|[.,]\d)\s*(?::|—|–|-|,)?\s*(.*)$",
-    re.IGNORECASE,
+    rf"""^(
+        \d{{1,4}}(?:\s?[-–]\s?\d{{1,4}})?\s?(?-i:BCE?|(?:AD|CE){_THEN_SEPARATOR})
+      | (?-i:AD)\s\d{{1,4}}{_THEN_SEPARATOR}
+      | \d{{4}}(?:-\d{{4}}|–\d{{2}}(?:\d{{2}})?)(?![-–]\d)
+      | \d{{4}}\s+[-–—]\s+\d{{2}}(?:\d{{2}})?{_THEN_SEPARATOR}
+      | (?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?
+      | q[1-4]\s+\d{{4}}
+    )(?![A-Za-z0-9_]|[.,]\d)\s*(?::|—|–|-|,)?\s*(.*)$""",
+    re.IGNORECASE | re.VERBOSE,
 )
 _SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -246,6 +255,18 @@ class _Planner:
         """``text`` (already without inline Markdown) compressed to ``limit`` words (never empty)."""
         return compress(text, limit, self.language) or " ".join(text.split()[:limit]) or "TODO"
 
+    def short_labels(self, texts: Sequence[str], limit: int) -> list[str]:
+        """:meth:`short` for each of ``texts``; labels that come out equal get more words, up to
+        their full text, until they differ."""
+        labels = [self.short(text, limit) for text in texts]
+        longest = max((len(text.split()) for text in texts), default=0)
+        for more in range(limit + 1, max(limit, longest) + 2):
+            equal = [i for i, label in enumerate(labels) if labels.count(label) > 1]
+            for i in equal:
+                full = " ".join(texts[i].split()).rstrip(" .,;:")
+                labels[i] = self.short(texts[i], more) if more <= words(texts[i]) else full or labels[i]
+        return labels
+
     def short_markdown(self, markdown: str, limit: int) -> str:
         """:meth:`short` for text as the outline writes it (its inline Markdown removed)."""
         return self.short(plain(markdown).text, limit)
@@ -382,7 +403,7 @@ class _Planner:
             take, rest = rest[:MAX_ITEMS], rest[MAX_ITEMS:]
             if len(rest) == 1:  # never leave a lone beat for a scene of its own
                 take, rest = take + rest, []
-            items = [self.short(b, ITEM_WORDS) for b in take]
+            items = self.short_labels(take, ITEM_WORDS)
             params: dict[str, Any] = {"heading": self.short(heading, HEADING_WORDS)} if heading else {}
             params["items"] = items
             if len(items) > MAX_ITEMS:
@@ -423,11 +444,14 @@ class _Planner:
                 assert d is not None
                 events.append({"date": _date_value(d[1]), "title": self.short(d[2], 4)})
             labels = [str(e["title"]) for e in events]
+            for i, ((lead, _), d) in enumerate(zip(leads, dates)):
+                if d is not None and 0 < len(lead) < len(d[1]):  # "1914 - 1918: war" has no lead "1914"
+                    step_texts[i] = _step_sentence(d[1], d[2], raw[i])
             params: dict[str, Any] = ({"heading": title} if title else {}) | {"events": events}
             reason = f"{len(raw)} dated items -> timeline"
             return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after)
         if block.ordered and 2 <= len(raw) <= 8:
-            labels = [self.short(name, LABEL_WORDS) for name in names]
+            labels = self.short_labels(names, LABEL_WORDS)
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
@@ -441,7 +465,7 @@ class _Planner:
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
                 return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after)
-        labels = [self.short(name, ITEM_WORDS) for name in names]
+        labels = self.short_labels(names, ITEM_WORDS)
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
             params["numbered"] = True
@@ -509,12 +533,14 @@ class _Planner:
         column = common_measure(measures) if numeric else None
         if column is not None:
             currency, values, unit = column
-            labels = [self.short(row[0], LABEL_WORDS) for row in rows]
+            labels = self.short_labels([row[0] for row in rows], LABEL_WORDS)
             params: dict[str, Any] = {"title": title or self.short(header[1], HEADING_WORDS), "labels": labels, "values": values}
             if unit:
                 params["unit"] = unit_suffix(unit)
             if currency:
                 decimals = next((d for d in range(6) if all(round(v, d) == v for v in values)), 6)
+                if not any(m.scaled for m in measures):  # "$1.50" stays "$1.50"
+                    decimals = min(6, max(decimals, *(m.decimals for m in measures)))
                 params["value_format"] = f"{currency}{{:,.{decimals}f}}"
             prose = cue.raw if 2 <= len(cue.raw) <= 3 else cue.prose  # a beat per change of the chart
             mentioned = _mentioned(labels, prose[-1]) if len(prose) >= 2 else None
@@ -1151,10 +1177,15 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     params: dict[str, Any] = {"value": amount.value}
     if amount.currency:  # the minus is part of the prefix, the value positive: "−$" and 5
         params = {"prefix": ("−" if amount.value < 0 else "") + amount.currency, "value": abs(amount.value)}
+    if amount.limit:
+        params = {"prefix": amount.limit + params.get("prefix", ""), "value": params["value"]}
     if amount.scale or amount.unit:
         params["suffix"] = amount.scale + amount.unit
     if found.before is not None:
         params["comparison"] = {"value": found.before.value, "kind": "before"}
+    decimals = max(amount.decimals, found.before.decimals if found.before is not None else 0)
+    if amount.currency and not amount.scale and 0 < decimals <= 6:  # "$1.50" stays "$1.50"
+        params["decimals"] = decimals
     before, after = _around(beat, found.start, found.end, language)
     subject = _subject(before, language)
     if words(after) >= 2:
@@ -1208,8 +1239,10 @@ def _subject(before: str, language: str | None) -> str:
 
 
 def _number_text(params: dict[str, Any]) -> str:
-    """How the stat's number reads (``46%``)."""
+    """How the stat's number reads (``46%``, ``>$1.50``)."""
     value = params["value"]
+    if "decimals" in params:
+        value = f"{value:.{params['decimals']}f}"
     return f"{params.get('prefix', '')}{value}{params.get('suffix', '')}"
 
 

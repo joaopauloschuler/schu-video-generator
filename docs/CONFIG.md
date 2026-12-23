@@ -18950,7 +18950,7 @@ written before it (the prose after the last block of a unit joins that block):
 |---|---|
 | a bullet list | `bullets`; `icon_grid` when every item is a short noun (≤ 3 words) with a matching icon (name, alias, a word of the name, or an exact tag: `vidgen list-icons --search`) |
 | a numbered list of 2–8 steps | `process` (more steps: numbered `bullets`) |
-| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`; not `12000 users` or `1080p`) | `timeline` |
+| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`, `1914-1918:`, `44 BC:`; not `12000 users` or `1080p`) | `timeline` |
 | a table | `table` (one row per beat when the prose has a beat per row, else `reveal: all`); labels + one numeric column (`0.1 ms`, `81%`, `$1,200`) → `bar_chart` with its `unit` / `value_format`, and a `highlight` on the bar the last beat names |
 | a code block | `code` (≤ 15 lines; a `highlight` per beat by blank-line blocks), else `code_walkthrough` (a step per block) |
 | `$$...$$` | `equation` (one formula, or two as steps); `equation_derivation` from 3 formulas (consecutive blocks, `\\` lines or an `aligned` environment) |
@@ -18963,7 +18963,12 @@ written before it (the prose after the last block of a unit joins that block):
 
 **Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit
 (magnitudes convert: `from $900K to $1.2M`), and bare numbers and prices also need a verb such as
-"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
+"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A limit in English, Portuguese or German
+is part of the stat's `prefix`: `less than` / `under` / `below` give `<`, `more than` / `over` / `above`
+`>`, `up to` / `at most` / `no more than` / `or less` `≤`, `at least` / `no less than` / `or more` / `40%+`
+`≥` (`more than $3 million` → `>$3M`). `went up to 40%` is no limit, and a change with a limit on
+either end gives no `stat`. A number after a negation in its clause (`does not save 40%`) is
+skipped. Money without a magnitude keeps its written decimals (`$1.50`). A column of mixed units
 (`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
 do not convert or the currencies differ. A column of bare numbers stays text as written, aligned
 right and never charted, when drawing it would lose a leading zero (`02134`), digits
@@ -18982,7 +18987,8 @@ else a placeholder beat with a TODO. An intro of one short sentence joins the fi
 longer one becomes a scene of its own before the block.
 
 **On-screen text** is compressed from the outline: headings ≤ 5 words, list items ≤ 6, labels
-≤ 3, a title or card ≤ 7. Compressing drops parentheses, leading filler ("In this video",
+≤ 3, a title or card ≤ 7. Bars, process stages and bullets that would read the same get more words,
+up to their full text. Compressing drops parentheses, leading filler ("In this video",
 "So", "Basically"...), filler words ("really", "just"...) and, when still too long, articles;
 keeps the part before a `:` (or after a generic lead such as `Step 2:`) and the main clause after
 a leading "On a miss, ..."; and never ends on a word that leans on the next ("Store result with").

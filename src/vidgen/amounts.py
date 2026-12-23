@@ -1,8 +1,9 @@
 """Amounts in prose and in table cells (``-12%``, ``$1.2 million``, ``900 ms``), for ``vidgen plan``.
 
 :func:`headline_amount` finds the one number a sentence is about, or a change "from X to Y"; the
-ends of a range ("between 20 and 80 percent"), working hours and years are not such numbers. It
-returns nothing rather than a doubtful number. :func:`common_measure` writes the cells of a column
+ends of a range ("between 20 and 80 percent"), working hours, years and negated numbers ("not 40%")
+are not such numbers; a limit ("more than $3 million") stays with its number. It returns nothing
+rather than a doubtful number. :func:`common_measure` writes the cells of a column
 in one unit. No manim import.
 """
 
@@ -42,13 +43,17 @@ _AMOUNT = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE,
 )
-#: Magnitudes of other languages: the number before one is not the amount.
-_UNREAD_SCALE = re.compile(r"\s?(?:mill[oó]n(?:es)?|millionen|milliarden?|milliards?|bill(?:ionen|ones)|trillones|mrd|mio)\b", re.IGNORECASE)
+#: Magnitudes that are not read (other languages, over a trillion): the number before one is not the amount.
+_UNREAD_SCALE = re.compile(
+    r"[\s-]?(?:mill[oó]n(?:es)?|millionen|milliarden?|milliards?|bill(?:ionen|ones)|trillones|mrd|mio|"
+    r"quadrillions?|quintillions?|lakhs?|crores?)\b",
+    re.IGNORECASE,
+)
 _CLOCK = re.compile(r"\s?[ap]\.?m\b", re.IGNORECASE)
 
 _HEDGES = r"(?:(?:about|around|roughly|nearly|almost|just|over|under|only|cerca\s+de|quase|apenas|fast|etwa)\s+)*"
 _OPENER = re.compile(rf"(?<!\w)(from|de|von|between|entre|zwischen)\s+{_HEDGES}$", re.IGNORECASE)
-_JOINER = re.compile(rf"\s*(?:(?:up|down)\s+)?(to|para|a|à|auf|bis|até|and|or|e|ou|und|oder|[-–—−]|)\s*{_HEDGES}", re.IGNORECASE)
+_JOINER = re.compile(rf"\s*(?:(?:up|down)\s+)?(to|para|a|à|auf|bis|até|and|or|e|ou|und|oder|[-–—−]|)(?:(?<=bis)\s+zu\b)?\s*{_HEDGES}", re.IGNORECASE)
 _CHANGES = {"from": ("to",), "de": ("para", "a", "à"), "von": ("auf",)}
 #: Words after which a number is a starting point, never the headline.
 _STARTS = ("from", "between", "entre", "zwischen")
@@ -69,11 +74,57 @@ _RANGE_WORDS = frozenset("range ranges ranged ranging vary varies varied varying
 #: A bare number is read in the other one's magnitude ("2 to 9 million") up to this ratio.
 _SHARED_RATIO = 20
 
+#: Per language: a limit's sign, the words before the number that say it and those after it. The
+#: longer phrases come first ("no more than" before "more than").
+_LIMIT_WORDS = {
+    "en": (
+        ("≤", r"up\s+to|at\s+most|(?:no|not)\s+more\s+than", r"or\s+(?:less|fewer)(?!\s+than)"),
+        ("≥", r"at\s+least|(?:no|not)\s+(?:less|fewer)\s+than", r"or\s+more(?!\s+than)"),
+        ("<", r"(?:less|fewer)\s+than|under|below", None),
+        (">", r"more\s+than|over|above", None),
+    ),
+    "pt": (
+        ("≤", r"até|no\s+máximo|não\s+mais\s+(?:de|que|do\s+que)", r"ou\s+menos(?!\s+(?:de|que|do\s+que))"),
+        ("≥", r"pelo\s+menos|ao\s+menos|no\s+mínimo|não\s+menos\s+(?:de|que|do\s+que)", r"ou\s+mais(?!\s+(?:de|que|do\s+que))"),
+        ("<", r"menos\s+(?:de|que|do\s+que)|abaixo\s+de", None),
+        (">", r"mais\s+(?:de|que|do\s+que)|acima\s+de", None),
+    ),
+    "de": (
+        ("≤", r"bis\s+zu|höchstens|maximal|nicht\s+mehr\s+als", r"oder\s+weniger(?!\s+als)"),
+        ("≥", r"mindestens|wenigstens|nicht\s+weniger\s+als", r"oder\s+mehr(?!\s+als)"),
+        ("<", r"weniger\s+als|unter", None),
+        (">", r"mehr\s+als|über", None),
+    ),
+}
+_LIMITS_BEFORE = {
+    language: [(sign, re.compile(rf"(?<!\w)(?:{before})\s+$", re.IGNORECASE)) for sign, before, _ in rows] for language, rows in _LIMIT_WORDS.items()
+}
+_LIMITS_AFTER = {
+    language: [(sign, re.compile(rf"\s+(?:{after})\b", re.IGNORECASE)) for sign, _, after in rows if after] for language, rows in _LIMIT_WORDS.items()
+}
+_PLUS = re.compile(r"\+(?=[\s.,;:!?)]|$)")  # "40%+"
+#: "up to" says where a change arrives, not a limit, after a change verb ("went up to 40%") or one of these.
+_ARRIVALS = re.compile(r"up\s+to|até|bis\s+zu", re.IGNORECASE)
+_ARRIVAL_VERBS = frozenset("add adds added adding shot ramped scaled chegou chegaram".split())
+#: Words that already say where or by how much ("from 5% to up to 9%", "by up to 40%").
+_BEFORE_LIMITS = ("to", "by", "para", "em", "auf", "um")
+#: A comparison word whose first half is missing or unknown ("faster than 40%"): the number is doubtful.
+_THAN = {"en": re.compile(r"(?<!\w)than\s+$", re.IGNORECASE), "pt": re.compile(r"(?<!\w)do\s+que\s+$", re.IGNORECASE), "de": re.compile(r"(?<!\w)als\s+$", re.IGNORECASE)}
+
+#: Where a clause ends; a mark inside a number ("1.5", "1,200") does not end one.
+_CLAUSE_END = re.compile(r"[.,:](?!\d)|[;!?()—]|\s[-–]\s|\b(?:but|mas|aber|sondern)\b", re.IGNORECASE)
+_NEGATIONS = {
+    "en": re.compile(r"(?:\b(?:not|never|no|without|cannot)|n['’]t)\b(?!\s+(?:only|just|(?:more|less|fewer)\s+than)\b)", re.IGNORECASE),
+    "pt": re.compile(r"\b(?:não|nunca|sem)\b(?!\s+(?:só|apenas|somente|(?:mais|menos)\s+(?:de|que|do\s+que))\b)", re.IGNORECASE),
+    "de": re.compile(r"\b(?:nicht|nie|ohne|kein(?:e[mnrs]?)?)\b(?!\s+(?:nur|(?:mehr|weniger)\s+als)\b)", re.IGNORECASE),
+}
+
 
 @dataclass(frozen=True)
 class Amount:
     """A number as written: its ``currency`` (``R$``), signed ``value``, ``scale`` (``k``, ``M``,
-    ``B``, ``T``), ``unit`` (``%`` or ``x``), and its place in the text (``start``, ``end``)."""
+    ``B``, ``T``), ``unit`` (``%`` or ``x``), its ``limit`` (``<``, ``>``, ``≤``, ``≥``), the
+    ``decimals`` written, and its place in the text (``start``, ``end``: the limit's words too)."""
 
     value: float
     currency: str = ""
@@ -84,6 +135,8 @@ class Amount:
     year: bool = False
     #: The magnitude is a letter without a currency ("4K"): often a name, not a quantity.
     letter: bool = False
+    limit: str = ""
+    decimals: int = 0
 
     @property
     def bare(self) -> bool:
@@ -92,7 +145,9 @@ class Amount:
 
     def in_scale(self, scale: str) -> Amount:
         """The same amount written in another magnitude (900 k -> 0.9 M)."""
-        return replace(self, value=tidy(self.value * _FACTORS[self.scale] / _FACTORS[scale]), scale=scale)
+        if scale == self.scale:
+            return self
+        return replace(self, value=tidy(self.value * _FACTORS[self.scale] / _FACTORS[scale]), scale=scale, decimals=0)
 
 
 @dataclass(frozen=True)
@@ -118,12 +173,6 @@ def plain_number(text: str, language: str | None) -> str | None:
     return text if re.fullmatch(r"[-+]?(\d+\.?\d*|\.\d+)", text) else None
 
 
-def read_number(text: str, language: str | None) -> float | None:
-    """``text`` as a number, with the language's decimal mark (``3,5`` in Portuguese)."""
-    plain = plain_number(text, language)
-    return None if plain is None else float(plain)
-
-
 def tidy(value: float) -> int | float:
     """``value`` to 10 significant digits (no float noise), as an ``int`` when it is whole."""
     value = float(f"{value:.10g}")
@@ -135,11 +184,12 @@ def tidy(value: float) -> int | float:
 
 def find_amounts(text: str, language: str | None = None) -> list[Amount]:
     """The amounts written in ``text``, in order (a number with an unknown unit is a bare one)."""
-    found = []
+    found: list[Amount] = []
     for match in _AMOUNT.finditer(text):
-        value = read_number(match["number"], language)
-        if value is None or _UNREAD_SCALE.match(text, match.end()):
+        plain = plain_number(match["number"], language)
+        if plain is None or _UNREAD_SCALE.match(text, match.end()):
             continue
+        value, decimals = float(plain), len(plain.partition(".")[2])
         if (match["sign"] or match["inner"]) in ("-", "−"):
             value = -value
         currency, written, end = match["currency"] or "", match["scale"] or "", match.end()
@@ -153,18 +203,73 @@ def find_amounts(text: str, language: str | None = None) -> list[Amount]:
             scale = _MONEY_LETTERS.get(written.lower(), "")
         year = match.end() - match.start() == 4 and match["number"].isdigit() and 1900 <= value <= 2100
         unit = "%" if match["percent"] else "x" if match["times"] else ""
-        found.append(Amount(tidy(value), currency, scale, unit, match.start(), end, year, letter))
+        amount = Amount(tidy(value), currency, scale, unit, match.start(), end, year, letter, decimals=decimals)
+        limited = _with_limit(text, amount, found[-1] if found else None, primary_language(language))
+        if limited is not None:
+            found.append(limited)
     return found
+
+
+def _with_limit(text: str, amount: Amount, previous: Amount | None, language: str) -> Amount | None:
+    """``amount`` with the limit the words around it say ("more than", "or less"); ``None`` when
+    those words are doubtful ("up to 40% or more", "faster than 40%")."""
+    lead = text[: amount.start]
+    before, start = "", amount.start
+    for sign, words_before in _LIMITS_BEFORE.get(language, ()):
+        words = words_before.search(lead)
+        if words is not None:
+            if not _is_arrival(text, words, previous):
+                before, start = sign, words.start()
+            break
+    else:
+        if language in _THAN and _THAN[language].search(lead):
+            return None
+    after, end = "", amount.end
+    plus = _PLUS.match(text, amount.end)
+    for sign, tail in [("≥", plus), *((sign, words_after.match(text, amount.end)) for sign, words_after in _LIMITS_AFTER.get(language, ()))]:
+        if tail is not None:
+            after, end = sign, tail.end()
+            break
+    if before and after and before != after:
+        return None
+    return replace(amount, limit=before or after, start=start, end=end)
+
+
+def _is_arrival(text: str, words: re.Match[str], previous: Amount | None) -> bool:
+    """Whether the limit ``words`` are an "up to" that ends a change or a range: after a change
+    verb ("went up to 40%") or a first amount ("from 5% in May up to 12%")."""
+    if _ARRIVALS.fullmatch(words.group().strip()) is None:
+        return False
+    lead = text[: words.start()]
+    last = re.search(r"([^\W\d_]+)\s+$", lead)
+    word = last[1].lower() if last is not None else ""
+    if word in _CHANGE_VERBS | _ARRIVAL_VERBS:
+        return True
+    if word in _BEFORE_LIMITS or previous is None or previous.year or previous.start < _clause_start(lead):
+        return False
+    return not lead[previous.end :].strip() or _OPENER.search(text[: previous.start]) is not None
+
+
+def _clause_start(lead: str) -> int:
+    """Where the clause that ``lead`` ends in starts."""
+    return max((mark.end() for mark in _CLAUSE_END.finditer(lead)), default=0)
+
+
+def _is_negated(text: str, start: int, language: str) -> bool:
+    """Whether a negation stands before ``start`` in its clause ("does not save 40%")."""
+    lead = text[:start]
+    return language in _NEGATIONS and _NEGATIONS[language].search(lead, _clause_start(lead)) is not None
 
 
 def headline_amount(text: str, language: str | None = None) -> Headline | None:
     """The number ``text`` is about: a change "from X to Y", else a percentage, a multiple, money
     or millions, in this order; ``None`` when there is none or it is doubtful."""
     amounts = find_amounts(text, language)
+    negated = {i for i, a in enumerate(amounts) if _is_negated(text, a.start, primary_language(language))}
     openers = [_OPENER.search(text[: a.start]) for a in amounts]
     joiners = [_JOINER.fullmatch(text, a.end, b.start) for a, b in zip(amounts, amounts[1:])]
     skipped = {i for i, opener in enumerate(openers) if opener is not None and opener[1].lower() in _STARTS}
-    skipped |= {i for i, a in enumerate(amounts) if _after_dash(text, a.start)}
+    skipped |= negated | {i for i, a in enumerate(amounts) if _after_dash(text, a.start)}
     ranged = [
         joiner is not None and (opener is not None and not _is_change(opener, joiner) or _is_range(a, b, joiner[1].lower()))
         for a, b, opener, joiner in zip(amounts, amounts[1:], openers, joiners)
@@ -173,7 +278,8 @@ def headline_amount(text: str, language: str | None = None) -> Headline | None:
         if opener is not None and joiner is not None and _is_change(opener, joiner):
             old, new = amounts[i], amounts[i + 1]
             open_end = i + 1 < len(ranged) and ranged[i + 1]  # "from 5 to 10-12%"
-            if not open_end and not _CLOCK.match(text, new.end) and _tells_change(text[: opener.start()], joiner[1].lower(), old, new):
+            doubtful = open_end or old.limit or new.limit or negated & {i, i + 1}
+            if not doubtful and not _CLOCK.match(text, new.end) and _tells_change(text[: opener.start()], joiner[1].lower(), old, new):
                 pair = _same_scale(old, new)
                 if pair is not None:
                     return Headline(pair[1], pair[0], opener.start(), new.end)
@@ -261,11 +367,18 @@ _FAMILIES: tuple[dict[str, int], ...] = (
 
 @dataclass(frozen=True)
 class Measure:
-    """A numeric table cell: ``currency``, ``value`` and ``unit`` (``ms``, ``%``, ``M``)."""
+    """A numeric table cell: ``currency``, ``value``, ``unit`` (``ms``, ``%``, ``M``) and the
+    ``decimals`` written."""
 
     currency: str
     value: int | float
     unit: str
+    decimals: int = 0
+
+    @property
+    def scaled(self) -> bool:
+        """Whether the unit is a magnitude (``M``)."""
+        return self.unit != "" and self.unit in _MAGNITUDES
 
     @property
     def zero(self) -> bool:
@@ -276,14 +389,14 @@ class Measure:
 def read_measure(text: str, language: str | None = None) -> Measure | None:
     """The numeric cell ``text`` (``$1,200``, ``45 ms``, ``81%``), ``None`` for any other."""
     match = _MEASURE.fullmatch(text.strip())
-    value = read_number(match[2], language) if match is not None else None
-    if match is None or value is None:
+    plain = plain_number(match[2], language) if match is not None else None
+    if match is None or plain is None:
         return None
     currency, unit = match[1] or "", match[3] or ""
     unit = _CELL_SCALES.get(unit.lower(), unit)
     if currency:
         unit = _MONEY_LETTERS.get(unit, unit)
-    return Measure(currency, tidy(value), unit)
+    return Measure(currency, tidy(float(plain)), unit, len(plain.partition(".")[2]))
 
 
 def common_measure(cells: Sequence[Measure]) -> tuple[str, list[int | float], str] | None:
