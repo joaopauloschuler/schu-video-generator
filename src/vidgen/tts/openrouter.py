@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -33,6 +34,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.parse
+import wave
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -358,17 +360,26 @@ def convert_to_mp3(
         return target.read_bytes()
 
 
-def as_mp3(data: bytes, content_type: str | None, requested: str, ffmpeg: str | None = None) -> bytes:
-    """The response audio as MP3: MP3 kept as sent, WAV and raw PCM (16-bit mono) converted."""
+def as_wav(data: bytes, content_type: str | None, requested: str) -> bytes | None:
+    """The response audio as WAV: WAV as sent, raw PCM (16-bit mono) with a header; ``None`` for
+    MP3, which needs no conversion. An empty or unreadable response raises."""
     kind = audio_kind(data, content_type, requested)
     if kind == "mp3":
-        return data
+        return None
     if kind == "wav":
-        return convert_to_mp3(data, [], ffmpeg)
+        if len(data.partition(b"data")[2]) <= 4:   # nothing after the data chunk's size
+            raise VidgenError("OpenRouter returned an empty audio stream")
+        return data
     if kind == "pcm":
         if len(data) < 2:
             raise VidgenError("OpenRouter returned an empty audio stream")
-        return convert_to_mp3(data, ["-f", "s16le", "-ar", str(pcm_rate(content_type)), "-ac", "1"], ffmpeg)
+        target = io.BytesIO()
+        with wave.open(target, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(pcm_rate(content_type))
+            wav.writeframes(data[: len(data) // 2 * 2])
+        return target.getvalue()
     preview = data[:200].decode("utf-8", errors="replace").strip()
     raise VidgenError(f"OpenRouter returned no audio schu-video-generator can read ({content_type or 'no content type'}): {preview}")
 
@@ -430,7 +441,11 @@ class _PlainSpeech:
 
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
         """The model's speech for ``text`` as MP3."""
-        return self._provider.request_speech(text)
+        return self.request_speech(text)
+
+    def request_speech(self, text: str, keep: Callable[[bytes], None] | None = None) -> bytes:
+        """The provider's :meth:`~OpenRouterTTSProvider.request_speech`."""
+        return self._provider.request_speech(text, keep)
 
 
 class OpenRouterTTSProvider:
@@ -592,8 +607,9 @@ class OpenRouterTTSProvider:
         speech = self.request_speech(text)
         return self.apply(speech) if self.keeps_dry_speech else speech
 
-    def request_speech(self, text: str) -> bytes:
-        """The model's own speech for ``text`` as MP3 (one paid request)."""
+    def request_speech(self, text: str, keep: Callable[[bytes], None] | None = None) -> bytes:
+        """The model's own speech for ``text`` as MP3 (one paid request). Speech that has to be
+        converted goes to ``keep`` first, as WAV: the conversion can fail."""
         try:
             data, headers = self._send(text)
         except VidgenError as exc:
@@ -608,7 +624,12 @@ class OpenRouterTTSProvider:
         generation = headers.get("x-generation-id")
         if generation:
             self.generations.append(generation.strip())
-        return as_mp3(data, headers.get("content-type"), self.response_format, self._ffmpeg)
+        wav = as_wav(data, headers.get("content-type"), self.response_format)
+        if wav is None:
+            return data
+        if keep is not None:
+            keep(wav)
+        return convert_to_mp3(wav, [], self._ffmpeg)
 
     def _send(self, text: str) -> tuple[bytes, dict[str, str]]:
         key = read_api_key("tts")

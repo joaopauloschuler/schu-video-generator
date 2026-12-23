@@ -42,8 +42,10 @@ from vidgen.tts.cache import (
     prune_takes,
     read_hash,
     read_written,
+    received_path,
     record_written,
     stage_recording,
+    write_received,
     write_take,
 )
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
@@ -69,6 +71,9 @@ class TTSPlan:
     reuse: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> the stored dry speech its effect or emotion is applied to, without a request.
     dry: dict[str, Path] = field(default_factory=dict)
+    #: Beat id -> the received speech whose conversion to MP3 failed, converted without a request
+    #: (also with ``force``).
+    received: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> its stored recording, for every beat of the project without current audio:
     #: also those this run does not voice, or voices again (``force``).
     recordings: dict[str, Path] = field(default_factory=dict)
@@ -106,16 +111,19 @@ class TTSPlan:
         """``beat``'s effective voice (the default voice config when not planned)."""
         return self.beat_voices.get(beat.id) or VoiceConfig()
 
+    def is_stored(self, beat: BeatConfig) -> bool:
+        """Whether ``beat`` is made from a stored recording or stored speech, without a request."""
+        return beat.id in self.reuse or beat.id in self.dry or beat.id in self.received
+
     def synthesised(self) -> list[BeatConfig]:
-        """The beats a real run sends to the provider (copies and beats with stored dry
-        speech excluded)."""
-        return [beat for beat in self.todo if beat.id not in self.reuse and beat.id not in self.dry]
+        """The beats a real run sends to the provider (:meth:`is_stored` ones excluded)."""
+        return [beat for beat in self.todo if not self.is_stored(beat)]
 
     def beat_cost(self, beat: BeatConfig) -> float | None:
-        """Estimated US dollars of ``beat``: 0 for a copy, stored dry speech and Kokoro (local), OpenRouter's
+        """Estimated US dollars of ``beat``: 0 for a copy, stored speech and Kokoro (local), OpenRouter's
         price per character x its characters, ``None`` when unknown (ElevenLabs bills a plan's
         quota)."""
-        if beat.id in self.reuse or beat.id in self.dry:
+        if self.is_stored(beat):
             return 0.0
         voice = self.engine(beat)
         if voice.provider == "kokoro":
@@ -193,7 +201,20 @@ def plan_tts(
     _reuse_cold_open(project, plan, providers)
     if not force:
         plan.dry = {k: v for k, v in dry.items() if k not in plan.reuse}
+    plan.received = _find_received(plan, providers)
     return plan
+
+
+def _find_received(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, Path]:
+    """Beat id -> its received speech not converted yet, for the beats of ``plan.todo`` that
+    would need a request. Beats with the same text and voice: only the first gets it."""
+    found: dict[Path, str] = {}
+    for beat in plan.todo:
+        if beat.id not in plan.reuse and beat.id not in plan.dry:
+            wav = received_path(plan.audio_dir, _layers(providers[beat.id])[-1].cache_key(plan.say(beat)))
+            if wav.is_file():
+                found.setdefault(wav, beat.id)
+    return {beat_id: wav for wav, beat_id in found.items()}
 
 
 def _layers(provider: TTSProvider) -> list[TTSProvider]:
@@ -490,8 +511,10 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         if beat.id in plan.dry:
             applied = _names(_layers_to_apply(providers[beat.id], plan.say(beat), plan.dry[beat.id]))
             note = f"{applied} on {_relative(plan.dry[beat.id], project.root)}, no request"
+        elif beat.id in plan.received:
+            note = "stored speech, no request"
         cost = plan.beat_cost(beat)
-        if routed and not source and beat.id not in plan.dry:
+        if routed and not plan.is_stored(beat):
             note += f", ~{_money(cost)}" if cost is not None else ", price unknown"
         if named:
             note += f", voice {plan.voice_of(beat)}"
@@ -572,6 +595,38 @@ def _speak(provider: TTSProvider, timestamps: bool, text: str, context: tuple[st
     return timed(text, *context) if timed is not None else (provider.synthesize(text, *context), None)
 
 
+def _request_or_convert(
+    project: Project, plan: TTSPlan, beat: BeatConfig, speaker: TTSProvider, context: tuple[str | None, str | None]
+) -> tuple[bytes, dict[str, Any] | None]:
+    """``beat``'s speech by ``speaker`` and its timings: from the received speech an earlier run
+    could not convert, else from a request, whose speech is kept until it is converted."""
+    text = plan.say(beat)
+    key = speaker.cache_key(text)
+    wav = received_path(plan.audio_dir, key)
+
+    def keep(speech: bytes) -> None:
+        try:
+            write_received(plan.audio_dir, key, speech)
+        except (VidgenError, OSError) as exc:   # the conversion may still succeed
+            log.warning("cannot keep the received speech as %s: %s", wav, exc)
+
+    try:
+        if wav.is_file():
+            from vidgen.tts.openrouter import convert_to_mp3
+
+            return convert_to_mp3(wav.read_bytes(), []), None
+        request = getattr(speaker, "request_speech", None)
+        if request is not None:
+            return request(text, keep), None
+        return _speak(speaker, project.beat_voice(beat.id).timestamps, text, context)
+    except (VidgenError, OSError) as exc:
+        if not wav.is_file():
+            raise
+        raise VidgenError(
+            f"{exc}\nThe received speech is kept in {_relative(wav, project.root)}: the next run converts it, without a request"
+        ) from None
+
+
 def _check_before_paying(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
     """Fail before the first request if a key, or the ffmpeg a beat needs afterwards, is missing,
     or the record of written MP3s cannot be read."""
@@ -605,6 +660,8 @@ def run_tts(
     plan = plan_tts(project, provider, beat_ids, force, voices)
     _apply_pre_tts(project, plan, force, dry_run)
     _sources_first(plan)
+    providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
+    plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
     for message in narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
         log.warning(message)   # before anything is paid for
     where = _relative(plan.audio_dir, project.root)
@@ -614,7 +671,6 @@ def run_tts(
         names = ", ".join(p.name for p in orphans)
         out(f"orphaned audio in {where}/ (no beat with that id; not deleted): {names}")
 
-    providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
     if dry_run:
         price_tts(plan, lookup=lookup)
         _dry_run(project, plan, providers, out)
@@ -646,6 +702,7 @@ def run_tts(
         text = plan.say(beat)
         beat_provider = providers[beat.id]
         to_apply: list[TTSProvider] = []
+        received: Path | None = None
         try:
             keep_take(plan.audio_dir, beat.id)
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
@@ -663,16 +720,20 @@ def run_tts(
                 action = f"generated {beat.id}.mp3 ({_names(to_apply)} on stored speech, no request)"
             else:
                 *outer, speaker = _layers(beat_provider)
-                audio, alignment = _speak(speaker, project.beat_voice(beat.id).timestamps, text, context[beat.id])
+                key = speaker.cache_key(text)
+                received = received_path(plan.audio_dir, key)
+                is_received = received.is_file()
+                audio, alignment = _request_or_convert(project, plan, beat, speaker, context[beat.id])
                 if outer:
-                    key = speaker.cache_key(text)
                     write_take(plan.audio_dir, key, text, audio, alignment)   # paid: kept before ffmpeg can fail
+                    remove_file(received)
                     remove_file(hash_path(plan.audio_dir, beat.id))   # --force: if it fails, the next run uses this speech
                     if force:   # the beat's own take goes last: until then it shows that the old MP3 is no recording of the user's
                         for layer in (*outer[1:], speaker):
                             drop_takes(layer, plan.audio_dir, text, keep=key)
                     to_apply = outer[::-1]
-                action = f"generated {beat.id}.mp3 ({len(text)} chars{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
+                said = "stored speech, no request" if is_received else f"{len(text)} chars"
+                action = f"generated {beat.id}.mp3 ({said}{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
             for layer in to_apply:
                 audio = layer.apply(audio)   # type: ignore[attr-defined]
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
@@ -688,6 +749,8 @@ def run_tts(
                 retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
                 _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
+            if received is not None:
+                remove_file(received)
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
         except (VidgenError, OSError) as exc:

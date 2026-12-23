@@ -390,7 +390,7 @@ def tts_document(
     scenes = {beat.id: scene.id for scene, beat in project.beats()}
     beats = []
     for beat in plan.todo:
-        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id)
+        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id) or plan.received.get(beat.id)
         says = plan.say(beat)
         cost = plan.beat_cost(beat)
         beats.append(

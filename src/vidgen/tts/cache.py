@@ -30,6 +30,7 @@ STAGING_DIR = ".moving"
 
 #: Folder in an audio folder that keeps replaced recordings and the speech an effect or
 #: emotion is applied to (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
+#: Also speech whose conversion to MP3 has not succeeded yet (``<hash>.wav``, :func:`received_path`).
 TAKES_DIR = ".takes"
 #: ``vidgen tts`` deletes the oldest takes above this size of one :data:`TAKES_DIR`.
 TAKES_MAX_BYTES = 200 * 1024 * 1024
@@ -272,6 +273,17 @@ def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Ma
     atomic_write(mp3_path(folder, key), audio)
     write_alignment(folder, key, text, audio, alignment)
     atomic_write(hash_path(folder, key), key.encode("utf-8"))
+
+
+def received_path(audio_dir: Path, key: str) -> Path:
+    """Where speech received for the hash ``key`` waits for its conversion to MP3."""
+    return audio_dir / TAKES_DIR / f"{key}.wav"
+
+
+def write_received(audio_dir: Path, key: str, wav: bytes) -> None:
+    """Keep the received speech ``wav`` at :func:`received_path`."""
+    _git_ignored_folder(audio_dir, TAKES_DIR)
+    atomic_write(received_path(audio_dir, key), wav)
 
 
 def drop_takes(provider: TTSProvider, audio_dir: Path, text: str, keep: str | None = None) -> None:
