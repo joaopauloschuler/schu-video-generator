@@ -187,18 +187,14 @@ def concat_quote(path: str) -> str:
 
 
 def write_concat_list(files: list[Path], list_file: Path, durations: list[float] | None = None) -> None:
-    """Write an ffmpeg concat list (UTF-8). Paths are relative to the list's folder when
-    possible (ffmpeg resolves them that way), otherwise absolute; both are quoted.
+    """Write an ffmpeg concat list (UTF-8). Entries are quoted absolute paths, because ffmpeg
+    resolves relative ones as URLs and cuts the folder at a ``#`` or ``?``; read it with ``-safe 0``.
 
     ``durations`` (seconds, one per file): each file is shown that long (stills), and the last
     file is listed once more, as the concat demuxer ignores the last entry's duration."""
     lines = []
     for k, f in enumerate(files):
-        try:
-            entry = f.relative_to(list_file.parent).as_posix()
-        except ValueError:
-            entry = f.resolve().as_posix()
-        lines.append(f"file {concat_quote(entry)}\n")
+        lines.append(f"file {concat_quote(f.resolve().as_posix())}\n")
         if durations is not None:
             lines.append(f"duration {durations[k]:.6f}\n")
     if durations is not None and lines:
