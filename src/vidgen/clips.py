@@ -104,12 +104,30 @@ def _stream_start(stream: Any) -> float:
     return float(stream.start_time * stream.time_base)
 
 
+def _is_matroska(container: Any) -> bool:
+    """Whether the file is MKV or WebM."""
+    return "matroska" in container.format.name
+
+
+def _picture_start(container: Any) -> float:
+    """The file time (seconds) of the first picture. In MKV / WebM it reads the first packet, so
+    seek before decoding."""
+    stream = container.streams.video[0]
+    if _is_matroska(container):  # with large pictures FFmpeg states no start, or the sound's
+        for packet in container.demux(stream):
+            if packet.pts is not None and packet.time_base is not None:
+                return float(packet.pts * packet.time_base)
+    return _stream_start(stream)
+
+
 def _container_start(container: Any) -> float:
     """The file time (seconds) of the clip's first moment, from which its picture and sound count:
-    not 0 in a cut made with ``ffmpeg -copyts``."""
-    start = (container.start_time or 0) / av.time_base
+    not 0 in a cut made with ``ffmpeg -copyts``. Seek before decoding (:func:`_picture_start`)."""
+    if container.start_time is None:
+        return _picture_start(container)
+    start = container.start_time / av.time_base
     if start < 0:  # an encoder's silence before the sound does not delay the picture
-        return min(0.0, _stream_start(container.streams.video[0]))
+        return min(0.0, _picture_start(container))
     return start
 
 
@@ -125,14 +143,16 @@ def probe_clip(path: Path) -> ClipInfo:
             fps = float(rate) if rate else 0.0
             start = _container_start(container)
             duration = 0.0
-            if stream.duration is not None and stream.time_base is not None:
-                duration = float(stream.duration * stream.time_base)
-                if duration > 0:  # a picture that starts after the sound also ends that much later
-                    duration += max(_stream_start(stream) - start, 0.0)
+            if stream.duration is not None and stream.time_base is not None and not _is_matroska(container):
+                # a cut's stated length can miss its last frames, or count from file time 0
+                if stream.duration > 0 and start == 0:
+                    # a picture that starts after the sound also ends that much later
+                    duration = float(stream.duration * stream.time_base) + max(_stream_start(stream), 0.0)
             elif container.duration is not None:  # Matroska / WebM state the file time of the end
                 duration = container.duration / av.time_base - start
-            if duration <= 0 or start != 0:  # no length stated, or a cut: its stated length can miss the last frames
+            if duration <= 0 or start != 0:
                 last = start
+                container.seek(min(0, round(start * av.time_base)))
                 for packet in container.demux(stream):
                     if packet.pts is not None and packet.time_base is not None:
                         last = max(last, float((packet.pts + (packet.duration or 0)) * packet.time_base))
@@ -319,7 +339,8 @@ class ClipReader:
             raise VidgenError(f"cannot read video {self.path.name}: {exc}") from None
         self._stream = self._container.streams.video[self._index]
         self._stream.thread_type = "AUTO"
-        self._start = _container_start(self._container)
+        with self._reading_near(0.0):
+            self._start = _container_start(self._container)
         if self._index == 0:
             mask = next((i for i, v in enumerate(self._container.streams.video) if i and v.metadata.get("title") == ALPHA_TITLE), None)
             if mask is not None:

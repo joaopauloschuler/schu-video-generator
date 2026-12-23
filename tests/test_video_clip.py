@@ -137,11 +137,13 @@ def test_reader_decodes_in_order_seeks_back_and_crops(clip: Path) -> None:
     cropped.close()
 
 
-def write_shifted(path: Path, start: float, *, sound_start: float | None = None, alpha: bool = False) -> Path:
+def write_shifted(path: Path, start: float, *, sound_start: float | None = None, alpha: bool = False,
+                  movflags: str = "") -> Path:
     """A 3.6 s, 5 fps clip (18 frames, frame ``n`` the grey of :func:`write_clip`, a key frame every
     5) whose picture starts at file time ``start``; with silence from ``sound_start`` to the
     picture's end; with an alpha stream whose frame ``n`` is ``10 n``."""
-    with av.open(str(path), "w", options={"avoid_negative_ts": "disabled"}) as container:
+    options = {"avoid_negative_ts": "disabled", **({"movflags": movflags} if movflags else {})}
+    with av.open(str(path), "w", options=options) as container:
         picture = container.add_stream("libx264", rate=FPS, options={"qp": "0", "preset": "ultrafast", "g": "5"})
         picture.width, picture.height, picture.pix_fmt = 64, 36, "yuv420p"
         streams = [(picture, lambda n: 11.64 * (n + 1), "rgb24", (36, 64, 3))]
@@ -208,6 +210,52 @@ def test_sound_before_0_alone_does_not_shift_the_picture(tmp_path: Path) -> None
         assert container.start_time < 0
     assert probe_clip(path).duration == pytest.approx(3.6, abs=0.002)
     assert shown_at(path, (0.0, 0.2, 1.0, 0.0, 3.4)) == [0, 1, 5, 0, 17]
+
+
+@pytest.mark.parametrize("start, sound_start", [(5.0, None), (5.0, 4.9), (0.0, -0.1)])
+def test_an_mkv_with_large_pictures_counts_from_its_first_moment(start: float, sound_start: float | None, tmp_path: Path) -> None:
+    path = tmp_path / "large.mkv"
+    noise = np.random.default_rng(1).integers(0, 256, (720, 1280, 3), np.uint8)
+    with av.open(str(path), "w", options={"avoid_negative_ts": "disabled"}) as container:
+        picture = container.add_stream("libx264", rate=FPS, options={"qp": "0", "preset": "ultrafast", "g": "1"})
+        picture.width, picture.height, picture.pix_fmt = 1280, 720, "yuv420p"
+        if sound_start is not None:
+            sound = container.add_stream("pcm_s16le", rate=8000, layout="mono")
+            for k in range(2):
+                silence = av.AudioFrame.from_ndarray(np.zeros((1, 800), np.int16), format="s16", layout="mono")
+                silence.sample_rate, silence.pts = 8000, round(sound_start * 8000) + 800 * k
+                container.mux(sound.encode(silence))
+        for n in range(6):
+            frame = av.VideoFrame.from_ndarray(noise, format="rgb24")
+            frame.pts = round(start * FPS) + n
+            container.mux(picture.encode(frame))
+        container.mux(picture.encode())
+    with av.open(str(path)) as container:   # FFmpeg does not see where the picture starts
+        assert container.start_time == (None if sound_start is None else round(sound_start * 1e6))
+        assert container.streams.video[0].start_time == (None if sound_start is None else round(sound_start * 1000))
+    first = start - sound_start if start and sound_start is not None else 0.0
+    assert probe_clip(path).duration == pytest.approx(first + 1.2, abs=0.002)
+    reader = ClipReader(path, (32, 18))
+    for t in (0.0, 0.2, 1.0):
+        reader.frame(first + t)
+        assert reader._current.time == pytest.approx(start + t, abs=0.002)
+    reader.close()
+
+
+def test_joined_segments_from_the_middle_of_a_stream_have_their_own_length(tmp_path: Path) -> None:
+    whole = write_shifted(tmp_path / "whole.mp4", 0.0, movflags="frag_keyframe+empty_moov+default_base_moof").read_bytes()
+    kept, at, fragments = b"", 0, 0
+    while at < len(whole):                 # leave out the first fragment (1 s): its moof and mdat boxes
+        size, kind = int.from_bytes(whole[at : at + 4], "big"), whole[at + 4 : at + 8]
+        fragments += kind == b"moof"
+        if fragments != 1:
+            kept += whole[at : at + size]
+        at += size
+    path = tmp_path / "segments.mp4"
+    path.write_bytes(kept)
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(2.6, abs=0.002)
+    assert shown_at(path, (0.0, 0.2, ClipTiming(0, duration).source_time(9.0))) == [5, 6, 17]
 
 
 def test_the_alpha_stream_of_a_shifted_clip_follows_its_picture(tmp_path: Path) -> None:
