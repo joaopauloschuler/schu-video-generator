@@ -123,14 +123,22 @@ def _line_text(line: str, size: float, color: str, weight: str, **kwargs: Any) -
     return mob.scale(1 / fit) if fit < 1 else mob
 
 
+def _is_split_vowel(char: str) -> bool:
+    """Whether ``char`` is a vowel sign that fonts draw as two glyphs, often around the letter (Thai, Lao, Khmer, Bengali, Tamil...)."""
+    return char in "\u0e33\u0eb3\u17be\u17bf\u17c0\u17c4\u17c5" or (
+        unicodedata.category(char).startswith("M") and len(unicodedata.normalize("NFD", char)) > 1
+    )
+
+
 def _glyph_chars(mob: Mobject, line: str) -> str | None:
     """The characters of ``line``, as :func:`_drawn`, that ``mob``'s submobjects draw, one each.
     Manim keeps a submobject per visible character, and without ligatures also one per space in newer
-    versions; any other number (joined letters) gives ``None``, and so does a line with right-to-left
-    letters, whose glyphs are not in the order of its characters."""
-    if getattr(mob, "glyphs_in_visual_order", False):
-        return None
+    versions; any other number (joined letters) gives ``None``. So does a line with right-to-left
+    letters, whose glyphs are not in the order of its characters, or with a split vowel, which can make
+    up for a joined letter elsewhere in the count."""
     line = _drawn(line)
+    if getattr(mob, "glyphs_in_visual_order", False) or any(map(_is_split_vowel, line)):
+        return None
     visible = "".join(line.split())
     choices = (line, visible) if getattr(mob, "disable_ligatures", True) else (visible,)
     return next((chars for chars in choices if len(chars) == len(mob.submobjects)), None)

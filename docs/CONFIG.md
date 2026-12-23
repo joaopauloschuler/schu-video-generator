@@ -17923,8 +17923,8 @@ watched without sound). Off unless listed. Two styles:
 - `subtitles` (default): one or two lines at a time on a plate, like the SRT.
 - `karaoke` (alias `words`): a few big bold words at a time, the word being spoken in the
   `highlight` colour with a small scale pop — the look of vertical / social videos. A line with
-  Hebrew or Arabic, or with letters that the font joins (Hindi, `->`), shows without marking the
-  spoken word or colouring the speaker's tag.
+  Hebrew or Arabic, or with letters that the font joins or splits (Hindi, Bengali, `->`), shows
+  without marking the spoken word or colouring the speaker's tag.
 
 **Cues.** Each beat's text is cut into cues at natural phrase boundaries, the same way as the SRT
 (which now uses the same cutting, with widths in characters): breaks go after a sentence, then
@@ -18036,8 +18036,8 @@ last word the time it ends:
   word, so an instrumental part after the line does not slow the highlight down.
 - Word times are only as exact as the file: without them, a line with long held notes drifts.
 - A time inside a word (`twin<00:12.80>kle`) does not split it. Chinese and Japanese lines light
-  one character at a time; lines with Hebrew or Arabic, or with letters that the font joins (Hindi,
-  `->`), show without a highlight.
+  one character at a time; lines with Hebrew or Arabic, or with letters that the font joins or
+  splits (Hindi, Bengali, `->`), show without a highlight.
 - No word is lit before the first one starts or after the last one ends. A line ends where the next
   one starts, also when its word times go on. If the song's last line has no word times and lasts
   over 5 s, add a later line with its end and no text (`[01:30.00]`).

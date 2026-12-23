@@ -438,6 +438,8 @@ def test_caption_lines_whose_letters_join_or_have_accents_apart(make_project) ->
     assert words_apart == words is not None and apart.width == pytest.approx(composed.width)
     thai, words = line_glyphs(cap, "น้ำ ดำ")   # more glyphs than letters: none is lost
     assert words is None and len(thai) > len("น้ำดำ")
+    even, words = line_glyphs(cap, "ดำ -> ขาว")   # one glyph more and one less: the count alone does not tell
+    assert words is None and len(even) == len("ดำ->ขาว")
 
 
 def test_a_font_with_ligatures_keeps_the_words_of_a_caption_line_apart(make_project) -> None:
@@ -446,10 +448,12 @@ def test_a_font_with_ligatures_keeps_the_words_of_a_caption_line_apart(make_proj
     assert line_glyphs(cap, "office")[1] == [[0, 1, 2, 3, 4, 5]]
 
 
-def test_a_word_wider_than_the_picture_is_shrunk_with_all_its_letters(make_project) -> None:
+def test_a_word_wider_than_the_picture_is_shrunk_with_all_its_letters(make_project, tmp_path: Path) -> None:
     (cap,) = built(load(make_project, [narrated("a", "Card.")], [{"type": "captions"}]), "a", size=(180, 320))
     for letter in "xW":
-        word, letters = line_glyphs(cap, letter * 70, max_width=3.0)
+        # ``built`` has left its tiny frame; Manim would reuse a drawing made in a wider one
+        with tempconfig({"pixel_width": 180, "pixel_height": 320, "media_dir": tmp_path}):
+            word, letters = line_glyphs(cap, letter * 70, max_width=3.0)
         assert letters == [list(range(70))] and len(word.family_members_with_points()) == 70
         assert word.width == pytest.approx(3.0)
         assert word[69].width == pytest.approx(word[0].width, rel=0.01)
