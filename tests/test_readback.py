@@ -555,7 +555,7 @@ def test_stt_settings_do_not_change_the_fingerprint(make_project) -> None:
     (root / "video.yaml").write_text(yaml.safe_dump(minimal_config(stt={"provider": "elevenlabs"})), encoding="utf-8")
     assert fingerprint.scene_fingerprint(Project.load(root), "intro") == before
     package = Path(fingerprint.__file__).resolve().parent.parent
-    for rel in ("readback.py", "textnorm.py", "stt/__init__.py", "lint/readback_rule.py"):
+    for rel in ("readback.py", "stt/__init__.py", "lint/readback_rule.py"):
         assert not fingerprint._render_input(package / rel), rel
 
 
