@@ -942,9 +942,9 @@ class NarratedScene(MovingCameraScene):
         Steps are assigned to beats with :func:`~vidgen.layout.distribute` (step ``i`` at beat
         ``i``; more steps than beats are spread evenly; extra beats hold) and each beat's steps
         are played with :meth:`play_steps`. ``closing``: how many of the last steps close the
-        scene (a highlight, a verdict) instead of showing a new item; they never push an item
-        off its beat. Works for silent scenes (one step slot). Does not fade out: call
-        :meth:`finish` afterwards.
+        scene (a highlight, a verdict) instead of showing a new item; when every item has a
+        beat, they push none off it. Works for silent scenes (one step slot). Does not fade
+        out: call :meth:`finish` afterwards.
         """
         plan = distribute(len(steps), len(self.beats), closing)
         for i, d in self.timeline():

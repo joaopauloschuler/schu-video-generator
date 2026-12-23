@@ -5556,9 +5556,9 @@ its params. Conventions shared by all built-ins:
   below). Step *i* appears during beat *i*; with more steps than beats they are spread evenly;
   with more beats than steps the extra beats hold the finished picture. A closing step (a
   `highlight`, `process`'s `loop`, `comparison`'s `verdict`, `scatter`'s `trend`, `network`'s
-  `passes`) never moves an item off its beat: with as many beats as items it shares the last
-  beat, after the last item; give it a beat of its own for more time. Animations take a
-  fraction of each beat and never make a beat longer than its narration (+ `narration.pad`).
+  `passes`) moves no item off its beat when every item has one: with as many beats as items it
+  shares the last beat, after the last item; give it a beat of its own for more time. Animations
+  take a fraction of each beat and never make a beat longer than its narration (+ `narration.pad`).
   A silent scene shows all steps within its `duration`.
 - After the last beat the scene fades out (0.5 s; 1 s for `end_card`; `text_card` does not fade).
 - **Any aspect ratio.** Layouts use the frame size, so the same config works for 16:9 and a
