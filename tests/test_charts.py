@@ -625,6 +625,50 @@ def test_line_chart_labels_and_legend(make_project, media: Path) -> None:
     assert len(frames) == 1                                                             # framed: inside the plot
 
 
+# ----- line_chart: missing values --------------------------------------------------------------------------
+
+
+def test_line_chart_gaps_are_no_targets_and_no_trend() -> None:
+    cls = cls_of("line_chart")
+    p = cls.Params(x=["Q1", "Q2", "Q3"], series=[{"name": "a", "values": [None, 1, 2]}, {"name": "b", "values": [3, 1, None]}, {"name": "c", "values": [None, 5, None]}])
+    points = [n for n in cls.target_names(p) if n.startswith("point:")]
+    assert points == ["point:a@Q2", "point:a@Q3", "point:b@Q1", "point:b@Q2", "point:c@Q2"]
+    assert [s.result for s in cls.reveal_steps(p)] == ["rise", "fall", None]
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [({"series": {"a": [None, None]}}, "series 'a' has no values (all null)"),
+     ({"series": {"a": [1, 2], "b": [None, 2]}, "changes": [{"a": [3, 4]}]}, "changes cannot be used with missing values (null) in series 'b'"),
+     ({"series": {"a": [1, 2]}, "changes": [[3, None]]}, "valid number")],
+)
+def test_line_chart_refuses_gaps_it_cannot_draw(raw: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        cls_of("line_chart").Params(x=[1, 2], **raw)
+
+
+def test_only_a_line_without_gaps_takes_a_cursor(make_project) -> None:
+    actions = [{"trace": "series:holes", "to": 2}, {"trace": "series2", "to": 2}]
+    spec = {"id": "l", "type": "line_chart", "params": {"x": [1, 2, 3], "series": {"holes": [1, None, 2], "whole": [1, 2, 3]}},
+            "beats": [{"text": "one two three", "actions": actions}]}
+    problems = [m.message for m in project_problems(load(make_project, [spec])) if "null" in m.message]
+    assert len(problems) == 1 and "series:holes: the line has missing values (null)" in problems[0]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_line_chart_draws_gaps(make_project, media: Path) -> None:
+    p = {"x": list(range(1, 9)), "dots": False, "reveal": "all",
+         "series": {"a": [None, 1, 2, None, None, 3, None, None], "b": [4, 5, None, 5, 4, 3, 2, 2.5], "c": [6, None, 6, None, 6, None, None, None]}}
+    scene = render(load(make_project, [{"id": "l", "type": "line_chart", "params": p, "beats": n_beats(1)}]), "l", media)
+    assert [len(line[0].get_subpaths()) for line in scene._lines] == [1, 2, 0]
+    assert [len(line[1]) for line in scene._lines] == [1, 0, 3]          # values between gaps show as dots
+    assert [[j for j, dot in enumerate(dots) if dot is None] for dots in scene._marks] == [[0, 3, 4, 6, 7], [2], [1, 3, 5, 6, 7]]
+    for i, last in enumerate([5, 7, 4]):
+        assert scene._notes[i].get_left()[0] == pytest.approx(scene._marks[i][last].get_center()[0] + 0.2, abs=1e-6)
+    assert [note[1].original_text for note in scene._notes] == ["3.0", "2.5", "6.0"]
+
+
 # ----- docs example --------------------------------------------------------------------------------------
 
 

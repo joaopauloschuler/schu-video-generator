@@ -5689,10 +5689,14 @@ word with `at: "@word"`; on category `x`, `to` is the position from 1 (`to: 3`: 
 The cursor stays and rides along when the line changes; `until: <beat>` takes it back to the
 first x.
 
+**Missing values**: `null` in a series (`[3, null, 2, 1]`) leaves a gap in its line. A value
+between two gaps shows as a dot even with `dots: false`, the end label stands at the last value,
+and a gap has no `point:` target; such a series takes no `trace`, and its chart no `changes`.
+
 | param | type | default | |
 |---|---|---|---|
 | `x` | list[float] \| list[str] | required | numbers (increasing) or category names |
-| `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
+| `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`, `null` for a missing one; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
 | `title_size`, `title_color` | size, color | `heading`, `text` | |

@@ -5,7 +5,10 @@ the ``trace`` action sweeps a cursor dot along a line.
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
 
+import math
 import re
+from collections.abc import Sequence
+from itertools import groupby
 from typing import Any, Literal
 
 import numpy as np
@@ -22,8 +25,8 @@ class Series(SceneParams):
 
     name: TranslatableStr
     """Series name (end label / legend)."""
-    values: list[float]
-    """One value per x."""
+    values: list[float | None]
+    """One value per x; null for a missing one (the line has a gap there)."""
     color: ThemeColor | None = None
     """Line color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position."""
 
@@ -49,6 +52,17 @@ def _auto_x_texts(xs: list[float]) -> list[str]:
     return [format_value(x, "{:,.10f}").rstrip("0").rstrip(".") for x in xs]
 
 
+def _known(values: Sequence[float | None]) -> list[float]:
+    """The values without the missing ones."""
+    return [v for v in values if v is not None]
+
+
+def _runs(values: Sequence[float | None]) -> list[slice]:
+    """Where the line has no gap: one slice per unbroken stretch of values, in order."""
+    stretches = [[j for j, _ in group] for known, group in groupby(enumerate(values), lambda item: item[1] is not None) if known]
+    return [slice(js[0], js[-1] + 1) for js in stretches]
+
+
 @scene("line_chart")
 class LineChart(ChangingChart, NarratedScene):
     """``reveal: per_beat`` (default): series *i* is drawn at beat *i* (the axes appear with the
@@ -56,7 +70,8 @@ class LineChart(ChangingChart, NarratedScene):
     drawn in the first beat. Each series ends with a ``name value`` label. Each of ``changes``
     is a step of its own: the lines morph to its values and the y axis rescales when they leave
     it or would look flat (``rescale``), or on a word with ``{reveal: change<N>, at: "@word"}``.
-    ``{trace: series<N>, to: x}`` sweeps a cursor dot with the line's value along it.
+    ``{trace: series<N>, to: x}`` sweeps a cursor dot with the line's value along it. A missing
+    value (null) is a gap in its line, without a point target.
 
     Action targets: ``title``, ``axes``, ``series<N>`` (1-based), ``series:<name>`` (a line with
     its markers and end label), ``point:<name>@<x>`` (one data point, e.g. ``point:sparse@8``;
@@ -73,7 +88,7 @@ class LineChart(ChangingChart, NarratedScene):
         names = (["title"] if params.title else []) + ["axes"]
         xs = cls.x_texts(params)
         for i, s in enumerate(params.series_list(), start=1):
-            names += [f"series{i}", f"series:{s.name}"] + [f"point:{s.name}@{x}" for x in xs]
+            names += [f"series{i}", f"series:{s.name}"] + [f"point:{s.name}@{x}" for x, v in zip(xs, s.values) if v is not None]
         return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
 
     @classmethod
@@ -84,8 +99,8 @@ class LineChart(ChangingChart, NarratedScene):
         series = params.series_list()
         if params.reveal == "all":
             series = series[:1]
-        steps = [RevealStep(f"series{i}", value_trend(s.values)) for i, s in enumerate(series, start=1)]
-        ends = [sum(values[-1] for values in state) for state in params.states()]
+        steps = [RevealStep(f"series{i}", value_trend(_known(s.values))) for i, s in enumerate(series, start=1)]
+        ends = [sum(_known(values)[-1] for values in state) for state in params.states()]
         return steps + [RevealStep(f"change{k}", value_trend(ends[k - 1 : k + 1])) for k in range(1, len(ends))]
 
     @classmethod
@@ -95,6 +110,8 @@ class LineChart(ChangingChart, NarratedScene):
             return ("target", f"{name}: trace sweeps a cursor along a line_chart series (series<N> or series:<name>)")
         if options.scale is not None:
             return ("scale", f"{name}: scale is for a function_plot's vector; sweep the cursor with to")
+        if any(None in s.values for i, s in enumerate(params.series_list(), start=1) if name in (f"series{i}", f"series:{s.name}")):
+            return ("target", f"{name}: the line has missing values (null), so no cursor can sweep along it; trace a series without gaps")
         if not isinstance(options.to, float):
             return ("to", f"{name}: to is where the cursor stops on the x axis, e.g. to: 4")
         if all(isinstance(v, str) for v in params.x):
@@ -130,8 +147,8 @@ class LineChart(ChangingChart, NarratedScene):
         """Chart title (in the header band at the top)."""
         x: list[float] | list[TranslatableStr] = Field(min_length=2)
         """X values: increasing numbers, or category names."""
-        series: dict[TranslatableStr, list[float]] | list[Series] = Field(min_length=1)
-        """{name: [values]} or a list of {name, values, color}; one value per x."""
+        series: dict[TranslatableStr, list[float | None]] | list[Series] = Field(min_length=1)
+        """{name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there)."""
         x_label: TranslatableStr = ""
         """X axis label."""
         y_label: TranslatableStr = ""
@@ -180,6 +197,10 @@ class LineChart(ChangingChart, NarratedScene):
             for s in series:
                 if len(s.values) != len(self.x):
                     raise ValueError(f"series {s.name!r} has {len(s.values)} values but x has {len(self.x)}")
+                if not _known(s.values):
+                    raise ValueError(f"series {s.name!r} has no values (all null)")
+                if self.changes and None in s.values:
+                    raise ValueError(f"changes cannot be used with missing values (null) in series {s.name!r}")
             names = [s.name for s in series]
             for k, change in enumerate(self.changes):
                 if isinstance(change, list):
@@ -200,7 +221,7 @@ class LineChart(ChangingChart, NarratedScene):
                 raise ValueError("y_max must be greater than y_min")
             return self
 
-        def states(self) -> list[list[list[float]]]:
+        def states(self) -> list[list[list[float | None]]]:
             """Every state's values, per series: the series', then each change's (a series a
             change leaves out keeps its values)."""
             series = self.series_list()
@@ -229,7 +250,7 @@ class LineChart(ChangingChart, NarratedScene):
         series = p.series_list()
         states = p.states()
         colors = [self.theme.color(s.color) if s.color else self._term_color(s.name) or self.theme.palette_color(i) for i, s in enumerate(series)]
-        fmt = p.value_format or auto_format([v for state in states for values in state for v in values])
+        fmt = p.value_format or auto_format([v for state in states for values in state for v in _known(values)])
         body = self.safe_area
         frame = VGroup()
         title = None
@@ -263,10 +284,16 @@ class LineChart(ChangingChart, NarratedScene):
         def y_axis(values: list[float]) -> ChartAxis:
             return value_axis(values, lo=p.y_min, hi=p.y_max, max_ticks=5 if self.is_portrait else 6, fmt=p.value_format, unit=p.unit, title=p.y_label)
 
-        y_axes = state_axes([[v for values in state for v in values] for state in states], y_axis, p.rescale)
+        y_axes = state_axes([[v for values in state for v in _known(values)] for state in states], y_axis, p.rescale)
         distinct = list({id(a): a for a in y_axes}.values())
         # axes that replace each other share one plot: room for the widest tick labels of all
         tick_width = max(self.text(t, size=size).width for a in distinct for t in a.labels) if len(distinct) > 1 else 0.0
+
+        runs = [_runs(s.values) for s in series]  # with changes no value is missing: the same in every state
+
+        def frame_points(ax: ChartAxes, state: list[list[float | None]]) -> list[np.ndarray]:
+            """Every series' points (a missing value: a nan row)."""
+            return [np.array([ax.point(xv, math.nan if yv is None else yv) for xv, yv in zip(xs, values)]) for values in state]
 
         def layout(top: float = 0.0) -> list[ChartAxes]:
             built = {id(a): chart_axes(body, x_axis, a, size=size, right=right, top=top, tick_width=tick_width) for a in distinct}
@@ -274,7 +301,7 @@ class LineChart(ChangingChart, NarratedScene):
 
         every_axes = layout()
         if show_legend:
-            lines_at = [sample_path([ax.point(xv, yv) for xv, yv in zip(xs, values)]) for ax, state in zip(every_axes, states) for values in state]
+            lines_at = [sample_path(pts[run]) for ax, state in zip(every_axes, states) for pts, stretches in zip(frame_points(ax, state), runs) for run in stretches]
             legend, spot = auto_legend([(s.name, c, "line") for s, c in zip(series, colors)], every_axes[0].plot, np.vstack(lines_at), body.width, size=size)
             if spot is None:  # every corner has data: above the plot
                 every_axes = layout(top=legend.height + 0.3)
@@ -286,19 +313,22 @@ class LineChart(ChangingChart, NarratedScene):
         self._xs, self._categories, self._plot, self._grid = xs, x_cats, plot, grid
         self._state_axes, self._axes_now = every_axes, axes
         # per state, per series: the frame points, and where the end label stands (its left, its y)
-        self._points = [[np.array([ax.point(xv, yv) for xv, yv in zip(xs, values)]) for values in state] for ax, state in zip(every_axes, states)]
+        self._points = [frame_points(ax, state) for ax, state in zip(every_axes, states)]
         self._spots = []
         for k, notes in enumerate(state_notes):
-            self._place_notes(notes, [pts[-1] for pts in self._points[k]], plot.y0, plot.y1)
+            self._place_notes(notes, [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)], plot.y0, plot.y1)
             self._spots.append([np.array([n.get_left()[0], n.get_center()[1]]) for n in notes])
 
         show_dots = p.dots if p.dots is not None else len(xs) <= 12
         lines, marks = [], []
-        for points, c in zip(self._points[0], colors):
-            line = VMobject(stroke_color=c, stroke_width=4).set_points_as_corners(points)
+        for points, c, stretches in zip(self._points[0], colors, runs):
+            line = VMobject(stroke_color=c, stroke_width=4)
+            for run in stretches:
+                line.append_points(VMobject().set_points_as_corners(points[run]).points)
+            alone = {run.start for run in stretches if run.stop - run.start == 1}  # no line shows these values
             # without dots, a point target is a dot of its own that appears when acted on
-            marks.append([Dot(q, radius=0.05 if show_dots else 0.08, color=c) for q in points])
-            lines.append(VGroup(line, VGroup(*marks[-1]) if show_dots else VGroup()))
+            marks.append([None if np.isnan(q).any() else Dot(q, radius=0.05 if show_dots else 0.08, color=c) for q in points])
+            lines.append(VGroup(line, VGroup(*[dot for j, dot in enumerate(marks[-1]) if dot is not None and (show_dots or j in alone)])))
         notes = state_notes[0]
         self._lines, self._marks, self._notes = lines, marks, notes
         self._now_points = [pts.copy() for pts in self._points[0]]
@@ -328,7 +358,9 @@ class LineChart(ChangingChart, NarratedScene):
             self._series_of[id(drawn[-1])] = i
             for j, x in enumerate(x_axis.labels):
                 dot = marks[i][j]
-                appear = (lambda i=i: self.entrance(drawn[i])) if show_dots else (lambda i=i, dot=dot: self.entrance(drawn[i]) + [FadeIn(dot, scale=0.5)])
+                if dot is None:
+                    continue
+                appear = (lambda i=i: self.entrance(drawn[i])) if dot in lines[i][1].submobjects else (lambda i=i, dot=dot: self.entrance(drawn[i]) + [FadeIn(dot, scale=0.5)])
                 self.target(f"point:{s.name}@{x}", dot, entrance=appear)
         self._drawn = drawn
         self.setup_changes(len(p.changes), VGroup(grid, *[d.mobject for d in drawn]))
@@ -347,7 +379,7 @@ class LineChart(ChangingChart, NarratedScene):
         self.reveal(steps + self.change_steps(), fraction=0.8, cap=2.5)
         self.finish()
 
-    def _notes_for(self, state: list[list[float]]) -> list[Mobject]:
+    def _notes_for(self, state: list[list[float | None]]) -> list[Mobject]:
         """The end labels of every series at a state's values: ``name value``, or (names in a
         legend) the value in the series' colour; none without ``annotate``."""
         if not self.params.annotate:
@@ -355,8 +387,8 @@ class LineChart(ChangingChart, NarratedScene):
         size, fmt = self._label_size, self._fmt
         series = self.params.series_list()
         if self._named:
-            return [VGroup(self.text(s.name, size=size, color=c), self._value_text(values[-1], "text")).arrange(RIGHT, buff=0.15) for s, c, values in zip(series, self._colors, state)]
-        return [self._value_text(values[-1], c) for c, values in zip(self._colors, state)]
+            return [VGroup(self.text(s.name, size=size, color=c), self._value_text(_known(values)[-1], "text")).arrange(RIGHT, buff=0.15) for s, c, values in zip(series, self._colors, state)]
+        return [self._value_text(_known(values)[-1], c) for c, values in zip(self._colors, state)]
 
     def _value_text(self, value: float, color: str) -> Text:
         """A bold value label of the end of a line."""
