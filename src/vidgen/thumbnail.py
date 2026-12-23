@@ -33,6 +33,7 @@ from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb
 from vidgen.project import Project
 from vidgen.scales import frame_orientation
+from vidgen.text_units import reading_words
 from vidgen.theme import Theme
 
 #: Thumbnail pixel size per frame orientation (YouTube: 1280x720; Shorts / vertical: 1080x1920).
@@ -563,7 +564,7 @@ def _design_checks(
     """Text size at the small size, contrast, word count and fit of a designed thumbnail."""
     checks: list[ThumbnailCheck] = []
     small = f"the small size ({SMALL_LONG_SIDE} px long side)"
-    words = len(title.split())
+    words = math.ceil(reading_words(title))
     if block.cut:
         checks.append(ThumbnailCheck("fit", "warning", f"the title does not fit in {block.px} px type and was cut ({words} words); shorten it"))
     if block.px * factor < MIN_TITLE_SMALL_PX:

@@ -18,7 +18,7 @@ from vidgen.pronunciation import Pronunciation, compile_rule
 from vidgen.scenes.captions import _glyph_map
 from vidgen.speech import WordTime, beat_word_times, map_word_times, pause_after, syllables, write_alignment
 from vidgen.subtitles import beat_cues, cues_from_timings, format_srt
-from vidgen.text_units import estimated_words, timing_units
+from vidgen.text_units import estimated_words, reading_words, timing_units
 
 CHINESE = "心脏每天跳动大约十万次，把血液送到全身。你跑步时，它会加快节奏，给肌肉带去更多氧气！为什么它从不疲倦？答案在于心肌细胞里的线粒体。"
 CLOSING = "，。！？、」』）"
@@ -126,6 +126,15 @@ def test_lines_keep_the_spaces_of_mixed_text() -> None:
     assert caption_cues(text, 0, 2, widths=[1.0] * len(units))[0].words[3].text == "GPU"
     with pytest.raises(ValueError, match="timing_units"):
         caption_cues(text, 0, 2, widths=[1.0] * len(text.split()))
+
+
+def test_words_a_viewer_reads() -> None:
+    for text in (SPACED[0][1], "심장은 매일 약 10만 번 뛴다"):
+        assert reading_words(text) == len(text.split())
+    assert reading_words("使用GPU很快") == 3.0 and reading_words("ひらがな、と。") == 2.5
+    assert reading_words("很快 。") == 2.0   # punctuation alone: a word
+    assert reading_words("1.5 2.5", letters_only=True) == 0
+    assert reading_words("共10个 – 。", letters_only=True) == 1.0 and reading_words("共10个") == 2.0
 
 
 def test_an_alignment_times_each_character(tmp_path: Path) -> None:

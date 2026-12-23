@@ -165,6 +165,13 @@ def test_designed_checks_flag_long_titles_and_low_contrast(make_project) -> None
     assert len([c for c in checks if c.rule == "contrast"]) == 2
 
 
+def test_design_checks_count_chinese_characters() -> None:
+    block = th._TextBlock(None, 80, ["a"], 88.0)
+    for characters, rules in ((12, []), (14, ["max_words"])):
+        checks = th._design_checks("心" * characters, block, None, "#FFFFFF", "#FFFFFF", "#000000", 0.25)
+        assert [c.rule for c in checks] == rules
+
+
 def test_thumbnail_problems(make_project) -> None:
     from vidgen import extensions
 

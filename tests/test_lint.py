@@ -4,6 +4,7 @@ fail_on), the CLI and JSON, the config section, and one render test."""
 from __future__ import annotations
 
 import json
+import string
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,21 @@ def test_cap_height_corrects_for_lowercase() -> None:
     assert sparse == pytest.approx(baseline, rel=0.1)
     assert cap_height(text("c", [0, 0, 1, 1], "HELLO 42", font=20)) == pytest.approx(20)
     assert cap_height(text("d", [0, 0, 1, 1], "x^2", font=20, kind="math")) == 20  # LaTeX source: as measured
+
+
+def test_cap_height_of_cyrillic_and_cjk() -> None:
+    def measured(words: str, em: float) -> float:   # drawn in a font whose cap height is 20 px
+        return cap_height(text("t", [0, 0, 1, 1], words, font=20 * em / 0.73))
+
+    assert measured("мониторинг", 0.55) == pytest.approx(20, rel=0.1)
+    assert measured("心脏每天跳动", 0.87) == pytest.approx(20, rel=0.1)
+    assert measured("심장은 매일", 0.87) == pytest.approx(20, rel=0.1)
+    assert measured("ひらがな", 0.76) == pytest.approx(20, rel=0.1)
+    heights = {0.55: "acemnorsuvwxzαεικνοπστυω", 0.76: "gpqyγημρςφχψ", 0.95: "j",
+               0.73: "bdfhiklt" + string.ascii_uppercase + string.digits + "βδζθλξΑΩ"}
+    for em, chars in heights.items():
+        for char in chars:
+            assert measured(char, em) == pytest.approx(20), char
 
 
 # ----- rules -------------------------------------------------------------------------------------
@@ -166,6 +182,11 @@ def test_min_font_relative_to_shorter_side() -> None:
     assert not check("min_font", [text("t", [0, 0, 1, 1], "Readable", font=30)], size=(1080, 1920))
     assert not check("min_font", [text("t", [0, 0, 1, 1], "+", font=5)])  # a lone symbol
     assert not check("min_font", [text("t", [0, 0, 1, 1], "Small", font=25)], min_size=0.02, error_size=0.01)
+    # lowercase Cyrillic measures its x-height, Han more than a cap height (readable: 0.02625 * 1080 px)
+    readable = 0.02625 * 1080 / 0.73
+    assert not check("min_font", [text("t", [0, 0, 1, 1], "мониторинг", font=readable * 0.55)])
+    assert not check("min_font", [text("t", [0, 0, 1, 1], "心脏每天跳动", font=readable * 0.87)])
+    assert len(check("min_font", [text("t", [0, 0, 1, 1], "心脏每天跳动", font=27.5)])) == 1
 
 
 def test_contrast() -> None:
@@ -195,6 +216,13 @@ def test_max_words() -> None:
     assert not check("max_words", [*texts, text("x", [0, 0, 1, 1], "and more")], max_words=50)
     # lone characters are tiles (a row of DNA bases, Step 220), not words
     assert not check("max_words", [*texts, *[text(f"b{i}", [0, 0, 1, 1], b) for i, b in enumerate("ATCATCTTT")]])
+
+
+def test_max_words_counts_chinese_characters() -> None:
+    assert not check("max_words", [text("t", [0, 0, 1, 1], "心" * 80)])
+    for count in (81, 82):
+        issues = check("max_words", [text("t", [0, 0, 1, 1], "心" * count)])
+        assert [i.value for i in issues] == [41] and isinstance(issues[0].value, int)
 
 
 def test_label_spacing() -> None:

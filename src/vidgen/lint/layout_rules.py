@@ -6,6 +6,7 @@ same thresholds hold for a 480p preview and the 1080p video, and for 16:9 and 9:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from itertools import combinations
 from typing import Any
@@ -26,6 +27,7 @@ from vidgen.config import (
 )
 from vidgen.lint.color import blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.lint.rules import Bbox, Issue, StillContext, rule
+from vidgen.text_units import HAN_CHAR, HANGUL_CHAR, KANA_CHAR, reading_words
 
 TEXT_KINDS = frozenset({"text", "code", "math", "number"})
 
@@ -37,6 +39,8 @@ _X_HEIGHT = 0.55
 _DESCENDER = 0.76
 _SMALL = 0.15
 _SCRIPT = 0.4
+_HAN_OR_HANGUL = 0.87
+_KANA = 0.76
 _GLYPH_EM: dict[str, float] = {
     **dict.fromkeys("acemnorsuvwxz", _X_HEIGHT),
     **dict.fromkeys("=+<>≤≥×÷~", _X_HEIGHT),  # operators sit low, like the lowercase letters
@@ -45,6 +49,13 @@ _GLYPH_EM: dict[str, float] = {
     # Greek lowercase (Step 237: particle symbols, ν_μ, τ-neutrino): x-height, or with a descender
     **dict.fromkeys("αεικνοπστυω", _X_HEIGHT),
     **dict.fromkeys("γημρςφχψ", _DESCENDER),
+    # Cyrillic lowercase, measured in the bundled Inter
+    **dict.fromkeys("авгежзиклмнопстхчшъыьэюяѕєљњ", _X_HEIGHT),
+    **dict.fromkeys("дцщџґ", 0.70),
+    **dict.fromkeys("рйёуії", _DESCENDER),
+    **dict.fromkeys("фђјў", 0.95),
+    **dict.fromkeys("ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ", _X_HEIGHT),  # small kana
+    **dict.fromkeys("一ー、。，．・", _SMALL),
     "j": 0.95,
     **dict.fromkeys(".,:;·•-–—−_'\"`‘’“”", _SMALL),
 }
@@ -60,6 +71,15 @@ def is_text(obj: dict[str, Any]) -> bool:
     return obj["kind"] in TEXT_KINDS
 
 
+def _glyph_em(char: str) -> float:
+    """The typical height of ``char``'s glyph in em."""
+    if char in _GLYPH_EM:
+        return _GLYPH_EM[char]
+    if HAN_CHAR.match(char) or HANGUL_CHAR.match(char):
+        return _HAN_OR_HANGUL
+    return _KANA if KANA_CHAR.match(char) else _CAP
+
+
 def cap_height(obj: dict[str, Any]) -> float:
     """The text's size as a cap height in px: ``font_px`` corrected for which glyphs it has.
 
@@ -72,7 +92,7 @@ def cap_height(obj: dict[str, Any]) -> float:
     font_px = float(obj.get("font_px") or 0.0)
     if obj["kind"] == "math":
         return font_px
-    heights = [_GLYPH_EM.get(ch, _CAP) for ch in str(obj.get("text", "")) if not ch.isspace()]
+    heights = [_glyph_em(ch) for ch in str(obj.get("text", "")) if not ch.isspace()]
     if not heights:
         return font_px
     return font_px * _CAP / float(np.percentile(heights, 75))
@@ -477,17 +497,14 @@ def contrast(ctx: StillContext, settings: ContrastRule) -> Iterator[Issue]:
         )
 
 
-def _words(text: str) -> int:
-    return sum(1 for token in text.split() if any(ch.isalpha() for ch in token))
-
-
 @rule("max_words")
 def max_words(ctx: StillContext, settings: MaxWordsRule) -> Iterator[Issue]:
     """Too many words are on screen at once (a lone character is a tile — a DNA base, a key —,
     not a word to read)."""
-    counted = [obj for obj in ctx.objects
-               if obj["kind"] == "text" and len(str(obj.get("text", "")).strip()) > 1 and _words(str(obj.get("text", "")))]
-    total = sum(_words(str(obj["text"])) for obj in counted)
+    texts = [(obj, str(obj.get("text", ""))) for obj in ctx.objects if obj["kind"] == "text"]
+    words = [(obj, reading_words(shown, letters_only=True)) for obj, shown in texts if len(shown.strip()) > 1]
+    counted = [obj for obj, count in words if count]
+    total = math.ceil(sum(count for _, count in words))
     if total <= settings.max_words:
         return
     boxes = np.array([object_box(obj) for obj in counted])

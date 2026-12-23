@@ -31,10 +31,10 @@ _HAN = "\u3005-\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003fff
 _KANA = "\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9d"
 #: A character of Chinese or Japanese speech: Han or kana, no punctuation.
 CJK_LETTER = re.compile(f"[{_HAN}{_KANA}]")
-_HAN_CHAR = re.compile(f"[{_HAN}]")
-_KANA_CHAR = re.compile(f"[{_KANA}]")
+HAN_CHAR = re.compile(f"[{_HAN}]")
+KANA_CHAR = re.compile(f"[{_KANA}]")
 _HANGUL_RANGES = "\u1100-\u11ff\u3130-\u318f\uac00-\ud7af"
-_HANGUL = re.compile(f"[{_HANGUL_RANGES}]")
+HANGUL_CHAR = re.compile(f"[{_HANGUL_RANGES}]")
 _OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
 
 # (?-i:...): these scripts have no case, and re.IGNORECASE makes such large sets slow to compile.
@@ -91,7 +91,7 @@ def word_spans(text: str, units: bool = False) -> list[tuple[int, int]]:
     spans = []
     for match in re.finditer(r"\S+", text):
         start, word = match.start(), match[0]
-        for piece in split_word(word) if units and not _HANGUL.search(word) else [word]:
+        for piece in split_word(word) if units and not HANGUL_CHAR.search(word) else [word]:
             spans.append((start, start + len(piece)))
             start += len(piece)
     return spans
@@ -107,7 +107,7 @@ def timing_units(text: str) -> list[str]:
 def spoken_parts(word: str) -> tuple[int, int, list[str]]:
     """The Han characters and the kana of ``word`` (how many) and its other runs of letters and
     digits."""
-    return len(_HAN_CHAR.findall(word)), len(_KANA_CHAR.findall(word)), _OTHER_RUN.findall(word)
+    return len(HAN_CHAR.findall(word)), len(KANA_CHAR.findall(word)), _OTHER_RUN.findall(word)
 
 
 def estimated_words(text: str) -> float:
@@ -117,11 +117,31 @@ def estimated_words(text: str) -> float:
     total = 0.0
     for word in text.split():
         length = 1.0
-        if CJK_CHAR.search(word) and not _HANGUL.search(word):
+        if CJK_CHAR.search(word) and not HANGUL_CHAR.search(word):
             han, kana, others = spoken_parts(word)
             length = han * HAN_WORDS + kana * KANA_WORDS + len(others) or 1.0  # punctuation alone: a word
         total += length
     return total
+
+
+def reading_words(text: str, letters_only: bool = False) -> float:
+    """The words a viewer reads in ``text``: one per word between spaces; in Chinese and Japanese
+    two characters count as one word, and a run of other letters or digits as one.
+    ``letters_only`` leaves out words and runs without a letter (``1.5``, ``–``)."""
+    total = 0.0
+    for word in text.split():
+        if letters_only and not _has_letter(word):
+            continue
+        length = 1.0
+        if CJK_LETTER.search(word) and not HANGUL_CHAR.search(word):
+            han, kana, others = spoken_parts(word)
+            length = (han + kana) / 2 + sum(1 for run in others if not letters_only or _has_letter(run))
+        total += length
+    return total
+
+
+def _has_letter(text: str) -> bool:
+    return any(char.isalpha() for char in text)
 
 
 def text_columns(text: str) -> int:
