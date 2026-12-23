@@ -358,7 +358,7 @@ def tts_document(
     project: Project, plan: TTSPlan, dry_run: bool, force: bool, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
-    ``generate`` (with a ``source`` and 0 characters: the voice's effect on stored speech) or
+    ``generate`` (with a ``source`` and 0 characters: an effect or emotion applied to stored speech) or
     ``copy`` of a stored recording, its voice, characters billed and the
     spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
     a replaced MP3 without a valid hash (``keeps``), provider, model and provider voice, Kokoro's

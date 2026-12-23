@@ -26,8 +26,8 @@ STATES: tuple[AudioState, ...] = ("ok", "stale", "missing")
 #: other beat ids. After an interrupted run it may hold the only copy of a recording.
 STAGING_DIR = ".moving"
 
-#: Folder in an audio folder that keeps replaced recordings and the dry speech of voices with an
-#: effect (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
+#: Folder in an audio folder that keeps replaced recordings and the speech an effect or
+#: emotion is applied to (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
 TAKES_DIR = ".takes"
 #: ``vidgen tts`` deletes the oldest takes above this size of one :data:`TAKES_DIR`.
 TAKES_MAX_BYTES = 200 * 1024 * 1024

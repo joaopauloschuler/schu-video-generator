@@ -402,6 +402,37 @@ def _pcm_only_error(message: str) -> bool:
 # ----- the provider -------------------------------------------------------------------------------
 
 
+def _spec_key(spec: dict[str, Any], text: str) -> str:
+    head = json.dumps(spec, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(f"{head}|{text}".encode("utf-8")).hexdigest()
+
+
+class _PlainSpeech:
+    """``provider``'s speech before its emotion is applied, hashed as the voice without an emotion.
+    Requests go through ``provider``, which counts them."""
+
+    name = "openrouter"
+
+    def __init__(self, provider: OpenRouterTTSProvider) -> None:
+        self._provider = provider
+
+    def cache_key(self, text: str) -> str:
+        """The provider's hash without the emotion."""
+        return _spec_key({key: value for key, value in self._provider.spec().items() if key != "emotion"}, text)
+
+    def matches(self, text: str, stored: str) -> bool:
+        """True if a stored hash is this speech's for ``text``."""
+        return stored.strip() == self.cache_key(text)
+
+    def check_credentials(self) -> None:
+        """The provider's check."""
+        self._provider.check_credentials()
+
+    def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
+        """The model's speech for ``text`` as MP3."""
+        return self._provider.request_speech(text)
+
+
 class OpenRouterTTSProvider:
     """Synthesise speech with one OpenRouter TTS voice configuration (model, voice, instructions,
     speed). Neighbouring beats are not sent (the API has no context fields) and no character
@@ -416,6 +447,8 @@ class OpenRouterTTSProvider:
     """
 
     name = "openrouter"
+    #: What :meth:`apply` adds to stored speech (shown by ``vidgen tts``).
+    applies = "emotion"
 
     def __init__(
         self,
@@ -498,8 +531,7 @@ class OpenRouterTTSProvider:
 
     def cache_key(self, text: str) -> str:
         """sha1 of ``json(spec, sorted keys) | text``."""
-        head = json.dumps(self.spec(), sort_keys=True, ensure_ascii=False)
-        return hashlib.sha1(f"{head}|{text}".encode("utf-8")).hexdigest()
+        return _spec_key(self.spec(), text)
 
     def matches(self, text: str, stored: str) -> bool:
         """True if a stored hash says the audio for ``text`` is up to date."""
@@ -534,13 +566,34 @@ class OpenRouterTTSProvider:
         that returns PCM, an emotion applied to the audio) and it is missing."""
         from vidgen.render.ffmpeg import find_ffmpeg
 
-        if self._ffmpeg is None and (self._pcm or (self.emotion is not None and not self.takes_instructions)):
+        if self._ffmpeg is None and (self._pcm or self.keeps_dry_speech):
             find_ffmpeg()
+
+    @property
+    def keeps_dry_speech(self) -> bool:
+        """Whether the emotion is applied to the audio after the request (a model without
+        instructions): ``vidgen tts`` then keeps the paid speech of :attr:`inner` first."""
+        return self.emotion is not None and not self.takes_instructions
+
+    @property
+    def inner(self) -> _PlainSpeech:
+        """The speech :meth:`apply` starts from (only with :attr:`keeps_dry_speech`)."""
+        return _PlainSpeech(self)
+
+    def apply(self, audio: bytes) -> bytes:
+        """``audio`` (:attr:`inner`'s) with the emotion (only with :attr:`keeps_dry_speech`)."""
+        assert self.emotion is not None
+        return with_prosody(audio, self.emotion, self._ffmpeg)
 
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
         """MP3 bytes for ``text`` (neighbours are not sent: the API has no context fields), with
         the emotion applied to the audio on a model without instructions (:func:`with_prosody`).
         Raises :class:`VidgenError` on any failure."""
+        speech = self.request_speech(text)
+        return self.apply(speech) if self.keeps_dry_speech else speech
+
+    def request_speech(self, text: str) -> bytes:
+        """The model's own speech for ``text`` as MP3 (one paid request)."""
         try:
             data, headers = self._send(text)
         except VidgenError as exc:
@@ -555,10 +608,7 @@ class OpenRouterTTSProvider:
         generation = headers.get("x-generation-id")
         if generation:
             self.generations.append(generation.strip())
-        mp3 = as_mp3(data, headers.get("content-type"), self.response_format, self._ffmpeg)
-        if self.emotion is not None and not self.takes_instructions:
-            return with_prosody(mp3, self.emotion, self._ffmpeg)
-        return mp3
+        return as_mp3(data, headers.get("content-type"), self.response_format, self._ffmpeg)
 
     def _send(self, text: str) -> tuple[bytes, dict[str, str]]:
         key = read_api_key("tts")

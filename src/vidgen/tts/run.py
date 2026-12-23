@@ -37,10 +37,10 @@ from vidgen.tts.cache import (
     mp3_path,
     orphaned_audio,
     prune_takes,
+    read_hash,
     stage_recording,
     write_take,
 )
-from vidgen.tts.effects import EffectProvider
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 
 log = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ class TTSPlan:
     audio_dir: Path
     todo: list[BeatConfig] = field(default_factory=list)
     reuse: dict[str, Path] = field(default_factory=dict)
-    #: Beat id -> the stored dry speech its voice's effect is applied to, without a request.
+    #: Beat id -> the stored dry speech its effect or emotion is applied to, without a request.
     dry: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> its stored recording, for every beat of the project without current audio:
     #: also those this run does not voice, or voices again (``force``).
@@ -182,7 +182,7 @@ def plan_tts(
             plan.reuse[beat.id] = plan.recordings[beat.id]
     if not force:
         dry = _find_dry_speech(project, plan, providers, [beat.id for beat in plan.todo])
-        # A kept take with an effect may come from dry speech --force replaced: apply the effect again.
+        # A kept take with an effect or emotion may come from dry speech --force replaced: apply it again.
         plan.reuse = {k: v for k, v in plan.reuse.items() if k not in dry or v.parent.name != TAKES_DIR}
     _reuse_cold_open(project, plan, providers)
     if not force:
@@ -190,17 +190,44 @@ def plan_tts(
     return plan
 
 
+def _layers(provider: TTSProvider) -> list[TTSProvider]:
+    """``provider``, then the dry speech under its effect and under its emotion, where kept; the
+    last one makes the request."""
+    layers = [provider]
+    while getattr(layers[-1], "keeps_dry_speech", False):
+        layers.append(layers[-1].inner)   # type: ignore[attr-defined]
+    return layers
+
+
+def _layers_to_apply(provider: TTSProvider, text: str, source: Path) -> list[TTSProvider]:
+    """The layers of ``provider`` that the dry speech ``source`` lacks, in the order to apply."""
+    layers = _layers(provider)
+    stored_hash = read_hash(hash_path(source.parent, source.stem)) or ""
+    missing = next(i for i, layer in enumerate(layers) if layer.matches(text, stored_hash))
+    return layers[:missing][::-1]
+
+
+def _names(layers: Iterable[TTSProvider]) -> str:
+    """``emotion``, ``effect`` or ``emotion and effect``."""
+    return " and ".join(layer.applies for layer in layers)   # type: ignore[attr-defined]
+
+
 def _find_dry_speech(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: Iterable[str]) -> dict[str, Path]:
-    """Beat id -> a stored recording of its text in its voice without the effect, for the beats
-    of ``beat_ids`` whose voice has an effect and a paid provider."""
-    inner: dict[str, TTSProvider] = {}
-    for beat_id in beat_ids:
-        provider = providers[beat_id]
-        if isinstance(provider, EffectProvider) and provider.keeps_dry_speech:
-            inner[beat_id] = provider.inner
-    texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
-    own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
-    return own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")
+    """Beat id -> a stored recording of its text in its voice without the effect, or without the
+    effect and the emotion, for the beats of ``beat_ids`` whose provider keeps dry speech. The
+    beat's own audio goes first, then a take kept in this folder (the plain speech before the
+    emotional: ``--force`` may have replaced what that was made from), then any other recording
+    (the emotional speech first)."""
+    found: dict[str, list[tuple[tuple[bool, bool, int], Path]]] = {}
+    layers = {beat_id: _layers(providers[beat_id]) for beat_id in beat_ids}
+    for depth in range(1, max(map(len, layers.values()), default=0)):
+        inner = {beat_id: chain[depth] for beat_id, chain in layers.items() if depth < len(chain)}
+        texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
+        own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
+        for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")).items():
+            is_take = mp3.parent == plan.audio_dir / TAKES_DIR
+            found.setdefault(beat_id, []).append(((beat_id not in own, not is_take, -depth if is_take else depth), mp3))
+    return {beat_id: min(ranked)[1] for beat_id, ranked in found.items()}
 
 
 def _cold_open_copies(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, str]:
@@ -444,7 +471,7 @@ def _kept_text(project: Project, beat_id: str, kept: Path) -> str:
     return f"the old {beat_id}.mp3 (no valid .hash: it may be your own recording) as {_relative(kept, project.root)}"
 
 
-def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> None:
+def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], out: Callable[[str], None]) -> None:
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
     local = any(plan.engine(b).provider == "kokoro" for b in plan.todo)
@@ -452,7 +479,8 @@ def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> Non
         source = plan.reuse.get(beat.id)
         note = f"copy from {_relative(source, project.root)}" if source else f"{len(plan.say(beat))} chars"
         if beat.id in plan.dry:
-            note = f"effect on {_relative(plan.dry[beat.id], project.root)}, no request"
+            applied = _names(_layers_to_apply(providers[beat.id], plan.say(beat), plan.dry[beat.id]))
+            note = f"{applied} on {_relative(plan.dry[beat.id], project.root)}, no request"
         cost = plan.beat_cost(beat)
         if routed and not source and beat.id not in plan.dry:
             note += f", ~{_money(cost)}" if cost is not None else ", price unknown"
@@ -575,12 +603,12 @@ def run_tts(
         names = ", ".join(p.name for p in orphans)
         out(f"orphaned audio in {where}/ (no beat with that id; not deleted): {names}")
 
+    providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
     if dry_run:
         price_tts(plan, lookup=lookup)
-        _dry_run(project, plan, out)
+        _dry_run(project, plan, providers, out)
         return plan
 
-    providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
     _check_before_paying(plan, providers)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
         price_tts(plan, lookup=lookup)  # a model OpenRouter does not have: refused before paying
@@ -606,6 +634,7 @@ def run_tts(
     for n, beat in enumerate(plan.todo, start=1):
         text = plan.say(beat)
         beat_provider = providers[beat.id]
+        to_apply: list[TTSProvider] = []
         try:
             keep_take(plan.audio_dir, beat.id)
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
@@ -618,27 +647,30 @@ def run_tts(
             elif beat.id in plan.dry:
                 # Looked up again: this run may have replaced the planned file (and kept its take).
                 source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
-                audio, alignment = beat_provider.apply(source.read_bytes()), _stored_alignment(source, text)   # type: ignore[attr-defined]
-                action = f"generated {beat.id}.mp3 (effect on stored speech, no request)"
+                audio, alignment = source.read_bytes(), _stored_alignment(source, text)
+                to_apply = _layers_to_apply(beat_provider, text, source)
+                action = f"generated {beat.id}.mp3 ({_names(to_apply)} on stored speech, no request)"
             else:
-                timestamps = project.beat_voice(beat.id).timestamps
-                if isinstance(beat_provider, EffectProvider) and beat_provider.keeps_dry_speech:
-                    speech, alignment = _speak(beat_provider.inner, timestamps, text, context[beat.id])
-                    key = beat_provider.inner.cache_key(text)
-                    write_take(plan.audio_dir, key, text, speech, alignment)   # paid: kept before the effect can fail
-                    remove_file(hash_path(plan.audio_dir, beat.id))   # --force: if it fails, the next run applies it to this speech
-                    if force:
-                        drop_takes(beat_provider.inner, plan.audio_dir, text, keep=key)   # an older hash format
-                    audio = beat_provider.apply(speech)
-                else:
-                    audio, alignment = _speak(beat_provider, timestamps, text, context[beat.id])
+                *outer, speaker = _layers(beat_provider)
+                audio, alignment = _speak(speaker, project.beat_voice(beat.id).timestamps, text, context[beat.id])
+                if outer:
+                    key = speaker.cache_key(text)
+                    write_take(plan.audio_dir, key, text, audio, alignment)   # paid: kept before ffmpeg can fail
+                    remove_file(hash_path(plan.audio_dir, beat.id))   # --force: if it fails, the next run uses this speech
+                    if force:   # the beat's own take goes last: until then it shows that the old MP3 is no recording of the user's
+                        for layer in (*outer[1:], speaker):
+                            drop_takes(layer, plan.audio_dir, text, keep=key)
+                    to_apply = outer[::-1]
                 action = f"generated {beat.id}.mp3 ({len(text)} chars{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
+            for layer in to_apply:
+                audio = layer.apply(audio)   # type: ignore[attr-defined]
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
             if lip_sync:
-                _store_visemes(project, plan.audio_dir, beat.id, text, audio, source, beat_provider)
+                retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
+                _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             atomic_write(hash_path(plan.audio_dir, beat.id), beat_provider.cache_key(text).encode("utf-8"))
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
