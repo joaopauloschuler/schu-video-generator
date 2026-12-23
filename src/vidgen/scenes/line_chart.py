@@ -18,6 +18,7 @@ from vidgen.api import *
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts
 from .math_axes import LiveLabel, Moved
 from .pie import window
+from .reference_lines import stacked
 
 
 class Series(SceneParams):
@@ -484,7 +485,7 @@ class LineChart(ChangingChart, NarratedScene):
             stacks.setdefault(round(float(ends[i][0]), 6), []).append(i)
         gap = max((n.height for n in notes), default=0.0) + 0.16
         for stack in stacks.values():
-            for i, y in zip(stack, _stacked([ends[i][1] for i in stack], gap, plot.y0, plot.y1)):
+            for i, y in zip(stack, stacked([ends[i][1] for i in stack], gap, plot.y0, plot.y1)):
                 notes[i].move_to([ends[i][0] + 0.2 + notes[i].width / 2, y, 0])
 
         def covered(note: Mobject) -> tuple[int, int]:
@@ -500,23 +501,6 @@ class LineChart(ChangingChart, NarratedScene):
             spots = [np.array([x + side * dx, y + up * dy, 0.0]) for side in (1, -1) for up in (1, -1)]
             inside = [q for q in spots if q[0] - note.width / 2 >= plot.x0 and plot.y0 <= q[1] <= plot.y1]
             note.move_to(min([note.get_center(), *inside], key=lambda q: covered(note.move_to(q))))
-
-
-def _stacked(ys: list[float], gap: float, low: float, high: float) -> list[float]:
-    """The increasing ``ys`` moved to at least ``gap`` apart (less when they do not fit) within
-    ``low`` to ``high``; values already far enough apart stay."""
-    ys = list(ys)
-    if len(ys) > 1:
-        gap = min(gap, (high - low) / (len(ys) - 1))
-    for k in range(1, len(ys)):
-        ys[k] = max(ys[k], ys[k - 1] + gap)
-    ys[-1] = min(ys[-1], high)
-    for k in range(len(ys) - 2, -1, -1):
-        ys[k] = min(ys[k], ys[k + 1] - gap)
-    ys[0] = max(ys[0], low)
-    for k in range(1, len(ys)):
-        ys[k] = max(ys[k], ys[k - 1] + gap)
-    return ys
 
 
 def _box(mob: Mobject, pad: float = 0.0) -> tuple[float, float, float, float]:

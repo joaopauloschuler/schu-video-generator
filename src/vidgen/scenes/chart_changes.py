@@ -42,6 +42,13 @@ def lerp(a: Any, b: Any, t: float) -> Any:
     return a + (b - a) * t
 
 
+def waits_for_reveal(scene: NarratedScene, names: Sequence[str]) -> bool:
+    """Whether a ``reveal`` action brings in the target called any of ``names``, so the scene's
+    own steps leave it out."""
+    patterns = [p for action in scene.action_uses("reveal") for p in action.config.targets()]
+    return any(fnmatchcase(n, p) for n in names for p in patterns)
+
+
 def keep_opacity(new: Mobject, old: Mobject) -> Mobject:
     """``new`` (a label about to replace ``old`` by ``become``) at the opacity ``old`` shows, e.g.
     dimmed. Not ``match_style``: after a ``become`` from a longer text, ``old`` holds pointless
@@ -65,9 +72,7 @@ class ChangingChart:
         for k in range(1, count + 1):
             target = self.target(f"change{k}", chart, entrance=lambda k=k: self.go_to_state(k))  # type: ignore[attr-defined]
             self._change_of[id(target)] = k
-        names = [f"change{k}" for k in range(1, count + 1)]
-        patterns = [p for action in self.action_uses("reveal") for p in action.config.targets()]  # type: ignore[attr-defined]
-        self._waiting = {int(n[len("change"):]) for n in names if any(fnmatchcase(n, p) for p in patterns)}
+        self._waiting = {k for k in range(1, count + 1) if waits_for_reveal(self, [f"change{k}"])}  # type: ignore[arg-type]
 
     def change_steps(self) -> list[Callable[[], list[Animation]]]:
         """One step per change (empty for a change a ``reveal`` action plays)."""

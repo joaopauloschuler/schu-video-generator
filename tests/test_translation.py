@@ -234,7 +234,8 @@ BOX = [0.1, 0.1, 0.2, 0.2]
 #: Raw params per built-in scene type using every translatable param (all "T:..." strings are
 #: texts; ``EXTRA`` lists texts that cannot carry the prefix).
 SAMPLES: dict[str, list[dict[str, Any]]] = {
-    "bar_chart": [{"title": "T:title", "labels": ["T:a", "T:b"], "values": [1, 2], "unit": "T:unit", "caption": "T:caption", "highlight": "T:b"}],
+    "bar_chart": [{"title": "T:title", "labels": ["T:a", "T:b"], "values": [1, 2], "unit": "T:unit", "caption": "T:caption", "highlight": "T:b",
+                   "reference_lines": [{"value": 1, "label": "T:line"}]}],
     "bullets": [{"heading": "T:heading", "items": ["T:one", {"text": "T:two", "icon": "pencil"}]}],
     "card": [{"text": "T:text", "subtitle": "T:sub"}],
     "chapter": [{"title": "T:chapter", "number": "T:Part II", "subtitle": "T:sub"}],
@@ -334,7 +335,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     "mass_spectrum": [{"title": "T:title", "caption": "T:caption simulated", "label": "T:label simulated", "channel": "h_to_4l",
                        "x": {"label": "T:x"}, "annotations": [{"type": "note", "text": "T:note"}]}],
     "decay_chain": [{"title": "T:title", "caption": "T:caption", "decays": ["pi+ -> mu+ nu_mu"]}],
-    "branching": [{"title": "T:title", "caption": "T:caption", "unit": "T:unit", "particle": "Z"}],
+    "branching": [{"title": "T:title", "caption": "T:caption", "unit": "T:unit", "particle": "Z",
+                   "reference_lines": [{"value": 1, "label": "T:line"}]}],
     "branching_pie": [{"title": "T:title", "caption": "T:caption", "unit": "T:unit", "center": "T:center", "center_label": "T:center label",
                        "other_label": "T:other", "particle": "Z", "donut": True}],
     "gwas": [{"title": "T:title", "trait": "T:trait", "background": 400}],

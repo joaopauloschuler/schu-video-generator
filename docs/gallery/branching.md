@@ -36,6 +36,10 @@ From the author guide (`vidgen guide scenes`):
 | `values` | `list[float]` |  | Made from the particle (do not set). |
 | `changes` | `list[list[float]]` |  | Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare. |
 | `sort` | `bool` | `False` | Order the bars by value, largest first (at the top when horizontal); they re-sort at each change. |
+| `reference_lines` | `list[ReferenceLine]` |  | Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and counts in the scale of the bars. |
+| `reference_lines.value` | `float` | required | The value the line marks; it is part of the chart's scale. |
+| `reference_lines.label` | `str` | required | Its name, e.g. target; the value is written after it. |
+| `reference_lines.color` | `color` | `'text'` | Color of the line and its label. |
 | `unit` | `str` |  | Appended to every value label, e.g. '%' or ' ms'. |
 | `value_format` | `str \| None` |  | Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value. |
 | `colors` | `'palette' \| color \| list[color]` | `'primary'` | One color, one color per bar, or 'palette' (theme.palette). |
@@ -56,7 +60,7 @@ From the author guide (`vidgen guide scenes`):
 
 ## Targets
 
-`title`, `bar<N>`, `bar:<label>`, `change<N>`
+`title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`
 
 ## Beats
 

@@ -5603,7 +5603,8 @@ Steps: all bars (`reveal: all`, default) or one per bar (`per_beat`), then one p
 `changes`, then — if `highlight` is set — a focus step that dims the other bars. Bars grow
 while their value labels count up.
 [Action targets](#beat-actions): `title`, `bar<N>` (1-based) and `bar:<label>`, each a bar with
-its value and category labels (beat actions can do more than the one `highlight` step), and
+its value and category labels (beat actions can do more than the one `highlight` step),
+`line<N>` and `line:<label>` (a reference line with its label), and
 `change<N>` (all bars; revealing it plays change N).
 
 **Values that change between beats**: `changes` lists the values the bars change to, one list
@@ -5614,6 +5615,12 @@ and its targets. Change N plays in its own step (its own beat when there is one)
 spoken word with `{reveal: change<N>, at: "@word"}` (that step then waits for the action). The
 bars keep one scale over every change (the chart has no value axis to rescale), so their heights
 compare across changes; the value labels are sized for every value they will show.
+
+**Reference lines**: each of up to 3 `reference_lines` is a dashed line across the plot at a
+fixed `value` (a target, a limit), labelled with its `label` and value, right of vertical bars and
+above horizontal ones. Its value counts in the scale, so the line stays in place through every
+change. The lines appear with the axis, or on a spoken word with
+`{reveal: "line:<label>", at: "@word"}`.
 
 Like every chart, the title stands in the `header` band (1.3x in a vertical frame) and label
 sizes are theme size tokens that never go below the readable minimum (see
@@ -5644,6 +5651,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `reveal` | `all` \| `per_beat` | `all` | |
 | `baseline` | float | `0` | value the bars start from (e.g. `1.0` for losses; say so in `caption`) |
 | `changes` | list[list[float]] | `[]` | values the bars change to, one list per change (one value per label); see above |
+| `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values; `label` is required and unique, `color` defaults to `text` |
 | `sort` | bool | `false` | order the bars by value, largest first; they re-sort at each change |
 
 ```yaml
@@ -5680,6 +5688,17 @@ Bars that change and re-sort, the last change on a word:
     - text: "A year later Rust overtook it."
     - text: "Then Go and Zig both climbed as well."
       actions: [{reveal: change2, at: "@climbed"}]
+```
+
+A target line that appears on a word:
+
+```yaml
+- id: coverage
+  type: bar_chart
+  params: {labels: [Unit, End to end], values: [47, 31], unit: "%", reference_lines: [{value: 50, label: target, color: accent}]}
+  beats:
+    - text: "Neither suite reaches the target of fifty percent."
+      actions: [{reveal: "line:target", at: "@target"}]
 ```
 
 ### `line_chart`
@@ -10706,10 +10725,10 @@ else is [`bar_chart`](#bar_chart)'s.
 
 The bar chart's params apply: `title` (default "How the Z decays", "How a 125 GeV Higgs boson
 decays"), `caption` (added after the source), `unit` (` %`), `value_format` (`{:.3g}`), `sort`
-(`true`), `horizontal` (`true`), `colors` (`palette`), `changes`, `highlight`, `highlight_color`,
-`reveal`, `baseline`, `caption_size`, `caption_color`, `title_size`, `title_color`, `label_size`,
-`value_size`. **Targets**: the bar chart's (`bar<N>`, `bar:<label>` — `bar:γγ`, `bar:hadrons` —,
-`title`, `change<N>`).
+(`true`), `horizontal` (`true`), `colors` (`palette`), `changes`, `reference_lines`, `highlight`,
+`highlight_color`, `reveal`, `baseline`, `caption_size`, `caption_color`, `title_size`,
+`title_color`, `label_size`, `value_size`. **Targets**: the bar chart's (`bar<N>`, `bar:<label>` — `bar:γγ`, `bar:hadrons` —,
+`title`, `line<N>`, `line:<label>`, `change<N>`).
 
 ### `branching_pie`
 
@@ -17073,14 +17092,14 @@ a title card, a `transform` of a bar).
 | `text_card` | `text` | highlight, zoom | |
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
-| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `change<N>` is every bar, revealing it plays that change |
+| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
 | `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |
 | `mass_spectrum` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | grow, fit, annotate, reveal, zoom, highlight | the plot's: `series:simulated data` the filling histogram (and its readout), `fit:fit` the peak fit, `residuals:fit` the data − background panel (`subtract`), `annotation:significance` the note on the significance and its p-value; `grow` with `to:` a number of events |
 | `decay_chain` | `title`, `caption`, `chain`, `decay<N>`, `particle:<n>`, `particle:<particle>`, `lifetime:<particle>` | reveal, highlight, dim, callout | `decay2` the second decay's arrows, fraction and products; `particle:mu+` a particle (with its lifetime lines); `lifetime:mu+` its τ and cτ |
-| `branching` | `title`, `bar<N>`, `bar:<label>`, `change<N>` | reveal, dim, highlight, zoom | the bar chart's: `bar:γγ`, `bar:hadrons` a mode's bar and labels |
+| `branching` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | the bar chart's: `bar:γγ`, `bar:hadrons` a mode's bar and labels |
 | `branching_pie` | `title`, `slice<N>`, `slice:<label>`, `center`, `legend` | reveal, dim, highlight, zoom | the pie's: `slice:hadrons` a mode's wedge and label |
 | `calculation` | `title`, `table`, `symbol:<name>`, `row:<name>`, `calc<N>`, `calc:<name>`, `formula<N>`, `substitution<N>`, `result<N>`, `result:<name>`, `conversion<N>` | substitute, compute, convert, reveal, highlight, dim | `symbol:G` the symbol in the table and in the lines on screen (its substituted value too); `row:G` its table row (a result's row joins the table when the next calculation starts); `calc2` / `calc:v` a whole calculation; `substitute: calc1` (`compute`, `convert`) shows that step with the ones before it; `reveal: formula2` shows a formula |
 | `orbit` | `title`, `frame`, `central`, `body:<name>`, `orbit:<name>`, `geometry:<name>`, `foci:<name>`, `axes:<name>`, `periapsis:<name>`, `apoapsis:<name>`, `sectors:<name>`, `velocity:<name>`, `cannon`, `shot:<n>`, `burn:<n>`, `transfer`, `phase`, `asymptotes`, `turn`, `v_inf`, `motion`, `atmosphere`, `vectors`, `v_before`, `v_after`, `lagrange`, `lagrange:<L>`, `zero_velocity`, `rotation`, `barycentre`, `conjunctions`, `pointer`, `pull`, `mean`, `tidal`, `bulges`, `face`, `event`, `inset`, `rings`, `readout` | reveal, highlight, sweep, launch, burn, corotate, inertial, dim, callout | `body:Earth` the body, its label and trail; `orbit:Earth` its drawn orbit; `geometry:Comet` (and its parts `foci:`, `axes:`, `periapsis:`, `apoapsis:`) the ellipse's geometry; `sectors:Comet` the equal-time sectors (`sweep` starts them); `velocity:Comet` its velocity arrows; `cannon`, `shot:2` Newton's cannon and a shot (`launch` fires it); `burn:1` a burn's Δv arrow and label (`burn` times it to a word); `transfer` the planned path, `phase` the phase angle; a flyby's `asymptotes`, `turn` (δ), `v_inf`, `motion`, `atmosphere` and its vector diagram `vectors` (`v_before`, `v_after`); a three-body pair's `lagrange` (`lagrange:L4` one point), `zero_velocity` curve and `rotation` badge; `barycentre`; a resonance's `conjunctions`; a close-up's `pointer` to the central body; the tidal schematic's `pull`, `mean`, `tidal`, `bulges`, `face`; an event's alignment `event`, the `inset` box, the log view's `rings`; the sizes picture's `body:<name>` discs and `central` (the Sun's edge); `frame` the axes or scale bar; `central` the central body; `readout` the side panel (the bodies keep moving: a highlight on a moving body holds it still while it plays) |
