@@ -42,7 +42,7 @@ _EDGE = ".,;:!?\"'()[]{}…“”‘’«»。，、！？：；．・（）「�
 _ACRONYM = re.compile(r"[A-Z]{2,5}s?")
 _SYMBOLS = re.compile(r"[%$€£+=×&#@]")
 # Digits in groups of three with one kind of mark ("1,234,567"); no leading zero ("0.000").
-_GROUPED = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:(?P<mark>[.,])\d{3})(?:(?P=mark)\d{3})*(?!\d|(?P=mark)\d)")
+_GROUPED = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?P<mark>[.,])\d{3}(?:(?P=mark)\d{3})*(?!\d|(?P=mark)\d)")
 
 
 def _grouped_number_words(number: str, mark: str, group_mark: str) -> int | None:
