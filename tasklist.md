@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 529** (the last completed step is 528). Each step raises this number in its commit.
+**Next step number: 530** (the last completed step is 529). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -391,7 +391,7 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
-- [ ] Word anchors (Step 156): with `overlap` / `interrupt` the runner scales `at` by the beat's shorter body, so a word-timed action lands a little early; an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
+- [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
 - [ ] MCP: large documents (a long video's `lint` / `storyboard` JSON, `schema full=true`) are not trimmed and can exceed a client's tool-output limit (Step 59) — page or summarise them
 - [ ] MCP on Windows: process-tree kill on cancel is untested; no session with a real client (Claude Desktop / Code) was possible here (Step 59)
 - [ ] `equation_derivation`: a `highlight` colour on a step is not carried into its dimmed copy; `code`'s own highlight steps reset opacities a `dim` action set (Step 37)

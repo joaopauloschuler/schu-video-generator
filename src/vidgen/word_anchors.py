@@ -5,7 +5,8 @@ the beat says ``WORDS`` (one word or a few in a row, matched without case, accen
 punctuation around them or the kind of apostrophe; in Chinese and Japanese any characters in a row, so words are looked for
 in the text's :func:`~vidgen.text_units.timing_units`), moved by ``S`` seconds. :func:`parse_word_anchor` reads it,
 :func:`find_words` finds it in a beat's words, :func:`anchor_fraction` turns its word's start
-into the fraction of the beat's narration that a numeric ``at`` gives.
+into the fraction of the beat's narration that a numeric ``at`` gives (of the time until the next
+beat starts, when that one has ``overlap`` or ``interrupt``: an action runs at its fraction of it).
 
 Where the word times come from: the beat's MP3 when it has one (the TTS provider's stored
 alignment, else an estimate within the MP3's speech, :func:`vidgen.speech.beat_word_times`),
@@ -25,6 +26,7 @@ import difflib
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen.text_units import CJK_LETTER, timing_units
@@ -176,9 +178,8 @@ def find_words(anchor: WordAnchor, words: Sequence[str], beat_id: str) -> int:
 
 
 def anchor_fraction(anchor: WordAnchor, index: int, times: Sequence[WordTime], seconds: float) -> float:
-    """The fraction of the beat's narration (``seconds`` long; ``times`` its words from its
-    start) where the word at ``index`` starts, moved by the anchor's offset, within
-    0..:data:`MAX_FRACTION`."""
+    """The fraction of ``seconds`` from the beat's start (``times``: its words from there) where the word
+    at ``index`` starts, moved by the anchor's offset, within 0..:data:`MAX_FRACTION`."""
     if seconds <= 0 or index >= len(times):
         return 0.0
     return min(max((times[index].start + anchor.offset) / seconds, 0.0), MAX_FRACTION)
@@ -191,11 +192,11 @@ def estimated_times(text: str, seconds: float, language: str | None = None) -> l
     return estimate_word_times(timing_units(text), 0.0, seconds, language)
 
 
-def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, seconds: float) -> None:
+def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, seconds: float, body: float | None = None) -> None:
     """Set ``at`` of the beat's word-anchored actions to their fraction, from the ``times`` of
-    its :func:`~vidgen.text_units.timing_units` over ``seconds`` (``None``: estimated from the text over ``seconds``). The
-    anchor stays in :attr:`~vidgen.config.ActionConfig.anchor`. ``ValueError`` when the beat
-    does not say a word."""
+    its :func:`~vidgen.text_units.timing_units` over ``seconds`` (``None``: estimated from the text over ``seconds``).
+    ``body``: the seconds the fractions are of, when the next beat joins this one (default ``seconds``).
+    The anchor stays in :attr:`~vidgen.config.ActionConfig.anchor`. ``ValueError`` when the beat does not say a word."""
     anchored = [act for act in beat.actions if act.anchor is not None]
     if not anchored:
         return
@@ -208,7 +209,7 @@ def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, second
             index = find_words(anchor, words, beat.id)
         except ValueError as exc:
             raise ValueError(f"actions: {act.describe()} at {act.anchor!r}: {exc}") from None
-        act.set_fraction(anchor_fraction(anchor, index, times, seconds))
+        act.set_fraction(anchor_fraction(anchor, index, times, seconds if body is None else body))
 
 
 def time_config_anchors(config: VideoConfig) -> None:
@@ -216,10 +217,16 @@ def time_config_anchors(config: VideoConfig) -> None:
     ``narration.words_per_second`` (:func:`time_beat_anchors`)."""
     wps, language = config.narration.words_per_second, config.language
     for scene in config.scenes:
-        for beat in scene.beats:
+        for beat, follower in zip_longest(scene.beats, scene.beats[1:]):
             if any(act.anchor is not None for act in beat.actions):
                 seconds = beat.estimated_duration(wps)
-                time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds)
+                body = None
+                if follower is not None:
+                    from vidgen.overlap import SpokenLine, beat_windows
+
+                    lines = [SpokenLine(seconds, seconds, b.overlap, b.interrupt) for b in (beat, follower)]
+                    body = beat_windows(lines, config.narration.pad)[0].body
+                time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds, body)
 
 
 def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None, units: bool = False) -> tuple[float, list[WordTime]]:
@@ -240,10 +247,15 @@ def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None,
 def retime_project_anchors(project: Project) -> None:
     """Re-resolve the word anchors of the project's beats that have an MP3 from that audio's
     word times (the config resolved them from the text alone)."""
-    for _, beat in project.beats():
-        if any(act.anchor is not None for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
-            seconds, times = beat_words(project, beat, units=True)
-            time_beat_anchors(beat, times, seconds)
+    from vidgen.overlap import beat_lines, beat_windows
+
+    for scene in project.config.scenes:
+        for k, beat in enumerate(scene.beats):
+            if any(act.anchor is not None for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
+                seconds, times = beat_words(project, beat, units=True)
+                # this beat's window depends on how the next one joins it, not on the next one's length
+                lines = beat_lines(project, scene.beats[k : k + 2], lambda _: seconds)
+                time_beat_anchors(beat, times, seconds, beat_windows(lines, project.config.narration.pad)[0].body)
 
 
 def translated_beats(project: Project) -> dict[str, BeatConfig]:

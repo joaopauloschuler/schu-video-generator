@@ -3755,7 +3755,7 @@ beats:
   `overlap: 0` is a config error: it would cut nothing). The MP3s are not changed (no re-voicing; `vidgen tts` is unaffected): the
   scene's sound is shaped when it is rendered. Music ducks under both voices.
 - **What the beat before gets.** Its animations and actions get the time until the next beat
-  starts (what `with self.narrate(i) as d` yields, and what `at:` fractions are of); a beat whose
+  starts (what `with self.narrate(i) as d` yields, and what a numeric `at:` is a fraction of); a beat whose
   animations take longer makes the next one start late (`animation_overrun` reports it).
 - **Mouths.** On a `stage` the earlier speaker's mouth goes on following its line under the new
   one (its `say` too) and rests when its audio ends; an interrupted line's mouth stops at the cut.
@@ -17307,7 +17307,8 @@ is for arrows, `zoom` for magnifiers; `keep` and `until` exclude each other; a `
 in the scene. A magnifier on a target without a still picture is an error when the scene renders.
 
 **Timing.** Actions never make a beat longer. An action is due `at` x the beat's narration
-(or on its word, below) after the beat starts and runs at the first moment from then on when the scene's own animation
+(the time until the next beat starts, when that one has
+[`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt)), or on its word (below), after the beat starts and runs at the first moment from then on when the scene's own animation
 is not playing (the scene's reveal of that beat's step comes first, then the action), for its
 `run_time`, shortened to end within the beat (narration + `narration.pad`; `vidgen lint`
 reports run times shortened below 0.5 s as `rushed_animation`). Actions due together play
@@ -17351,7 +17352,9 @@ narrator begins that word.
   `"@gradient+0.3s"`, `"@gradient#2 -0.25s"`. A few words in a row (`"@learning rate"`) match
   as a phrase. Words match without case, accents and the punctuation around them (`"@voce"`
   finds "Você,"); a hyphenated word is one word (`"@K-Phi-3"`). An offset moves the moment
-  within the beat (at most to its start and just before its end).
+  within the beat (at most to its start and just before its end). The action lands on the word also
+  when the next beat has [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt); a word said
+  after that beat starts is too late, so its action comes just before that start.
 - **Chinese and Japanese**: name any characters in a row (`"@模型"` in `我们训练模型。`, `"@GPU"` in
   `使用GPU很快`). There are no spaces to mark words, so `"@行"` also matches in `银行`: name more
   characters or pick the time with `#N`. Kana marks count (`か` is not `が`). In Korean, name the

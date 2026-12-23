@@ -265,20 +265,24 @@ def target_texts(project: Project, scene_id: str | None) -> Callable[[str], str 
 
 def narration_picture(project: Project, layout: dict[str, Any], activity: dict[str, Any], max_words: int, scene_id: str | None = None) -> NarrationPicture:
     """The :class:`NarrationPicture` of a rendered scene: word times from the beats' audio
-    (else the estimate) over the narration times of the activity file; an action without a
-    ``label`` of its own shows its target's on-screen name (:func:`target_texts`)."""
+    (else the estimate) over the narration times of the activity file, up to the cut of an
+    interrupted line; an action without a ``label`` of its own shows its target's on-screen name (:func:`target_texts`)."""
     from vidgen.word_anchors import beat_words, parse_word_anchor
 
     language = project.config.language
     spoken: list[SpokenWord] = []
     actions: list[ShowingAction] = []
     named = target_texts(project, scene_id)
+    interrupted = project.interrupted_lines()
     for entry in activity["beats"]:
         beat = project.beat(entry["id"])
-        seconds = max(float(entry["end"]) - float(entry["start"]), 0.0)
-        _, times = beat_words(project, beat, seconds or None)
         start = float(entry["start"])
-        spoken += spoken_words(beat.id, [(w.text, start + w.start) for w in times], language)
+        seconds = max(float(entry["end"]) - start, 0.0)
+        line_seconds = max(interrupted.get(beat.id, 0.0), seconds)
+        _, times = beat_words(project, beat, line_seconds or None)
+        heard = [w for w in times if w.start < seconds] if line_seconds > seconds else times
+        spoken += spoken_words(beat.id, [(w.text, start + w.start) for w in heard], language)
+        body = float(entry.get("window", seconds))   # what the actions' at counts over
         for act in beat.actions:
             if act.action not in SHOWING_ACTIONS:
                 continue
@@ -289,7 +293,7 @@ def narration_picture(project: Project, layout: dict[str, Any], activity: dict[s
             actions.append(
                 ShowingAction(
                     beat.id,
-                    start + act.fraction * seconds,
+                    start + act.fraction * body,
                     frozenset(content_stems(words_of(label), language)) if isinstance(label, str) else None,
                     frozenset(content_stems(words_of(" ".join(anchor)), language)) or None if anchor else None,
                 )

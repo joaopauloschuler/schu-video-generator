@@ -22,6 +22,7 @@ from vidgen.render.fingerprint import _overlay_inputs
 from vidgen.sound_design import word_offset
 from vidgen.speech import beat_word_times, estimate_word_times, write_alignment
 from vidgen.text_units import timing_units
+from vidgen.videoplan import VideoPlan
 from vidgen.word_anchors import (
     MAX_FRACTION,
     WordAnchor,
@@ -481,3 +482,28 @@ def test_action_plays_on_its_word(make_project, tmp_path: Path) -> None:
     (record,) = [p for p in scene.play_log if p.animations == ("Repaint",)]
     start = next(t.start for t in scene.beat_log if t.beat_id == "s_b1")
     assert record.start == pytest.approx(start + TEXT.index("knows") * 0.08, abs=0.5 / 5)
+
+
+# ----- a beat the next one joins ----------------------------------------------------------------------
+
+NUMBERS = "one two three four five six seven eight nine ten eleven twelve"
+
+
+@pytest.mark.parametrize("stored", [False, True])
+@pytest.mark.parametrize("join", [{"overlap": 2.0}, {"overlap": 2.0, "interrupt": True}])
+def test_a_word_before_an_overlapping_beat_keeps_its_time(make_project, join: dict[str, Any], stored: bool) -> None:
+    actions = [{"reveal": "item1", "at": "@five"}, {"reveal": "item2", "at": "@twelve"}, {"reveal": "item3", "at": 0.5}]
+    scene = bullets_scene(actions, NUMBERS)
+    scene["beats"].append({"text": "Stop right there.", **join})
+    root = make_project(minimal_config(scenes=[scene], narration={"words_per_second": 2.0}))
+    if stored:
+        align(root / "audio", "s_b1", NUMBERS, 6.0, 0.09)
+    project = Project.load(root)
+    first, second = project.config.scenes[0].beats
+    first_slot, second_slot = VideoPlan(project, 10).scenes[0].beats
+    body = second_slot.start - first_slot.start
+    early, late, plain = first.actions
+    said = word_offset(project, first, "@five")
+    assert body < 4.1 and (not stored or said == pytest.approx(NUMBERS.index("five") * 0.09))
+    assert early.fraction * body == pytest.approx(said, abs=0.05)   # the plan rounds to frames
+    assert late.fraction == MAX_FRACTION and plain.fraction == 0.5

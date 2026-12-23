@@ -578,7 +578,10 @@ def cue_inputs(
             a, b = window["start"] - start, window["end"] - start
             if j in revealing:
                 reveals.append(a)
-            reveals += [a + act.at * (b - a) for act in beat.actions if act.action == "reveal"]
+            following = timed.get(spec.beats[j + 1].id) if j + 1 < len(spec.beats) else None
+            # what the actions' at counts over: the line, or up to the next beat when that one starts first
+            body = b - a if following is None else min(b - a, following["start"] - window["start"])
+            reveals += [a + act.at * body for act in beat.actions if act.action == "reveal"]
             if beat.music_pause:
                 pauses.append(Pause(a, b))
             lines.append((i, beat, window))

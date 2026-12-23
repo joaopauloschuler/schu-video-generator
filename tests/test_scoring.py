@@ -170,6 +170,13 @@ def test_variation_of_a_score(tmp_path: Path) -> None:
 # ----- in the mix ---------------------------------------------------------------------------------------------
 
 
+def test_a_motif_at_the_end_of_an_interrupted_line_starts_at_the_cut(tmp_path: Path) -> None:
+    project = Project.load(_write(tmp_path, DRAMA))
+    timings = {"scenes": [{"beats": [{"id": "day_b1", "start": 10.0, "end": 11.5}]}]}   # the whole line lasts 2 s
+    (piece,) = scoring.motif_pieces(project, timings)
+    assert (piece.start, piece.end) == (11.5, 14.5)
+
+
 @pytest.mark.slow
 def test_render_with_themes_motif_and_sting(tmp_path: Path) -> None:
     project = Project.load(_write(tmp_path / "p", DRAMA, piece=True))

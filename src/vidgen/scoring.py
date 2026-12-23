@@ -196,16 +196,15 @@ def theme_pieces(config: VideoConfig, scenes: Sequence[tuple[float, float]], tot
     return [p for p in done if p.end > p.start]
 
 
-def motif_time(project: Project, beat: BeatConfig, start: float, at: float | str) -> float:
-    """When a motif at ``at`` of a beat whose line starts at ``start`` begins: ``start``, ``end``
-    (its speech ends), a word or a fraction of its speech (:func:`vidgen.sound_design.word_offset`)."""
+def motif_time(project: Project, beat: BeatConfig, start: float, end: float, at: float | str) -> float:
+    """When a motif at ``at`` of a beat whose line is heard from ``start`` to ``end`` begins: ``start``,
+    ``end``, a word or a fraction of its speech (:func:`vidgen.sound_design.word_offset`)."""
     from vidgen.sound_design import word_offset
-    from vidgen.word_anchors import beat_words
 
     if at == "start":
         return start
     if at == "end":
-        return start + beat_words(project, beat)[0]
+        return end
     return start + word_offset(project, beat, at)
 
 
@@ -220,7 +219,7 @@ def motif_pieces(project: Project, timings: Mapping[str, Any]) -> list[ThemePiec
             if beat is None or beat.motif is None:
                 continue
             motif: MotifCue = beat.motif
-            t = motif_time(project, beat, float(entry["start"]), motif.at)
+            t = motif_time(project, beat, float(entry["start"]), float(entry["end"]), motif.at)
             play = resolve(config, motif.theme, motif.variation, motif.gain)
             dip = config.score.motif_dip if motif.dip is None else motif.dip
             out.append(ThemePiece(play, t, t + motif.length, motif.fade_in, max(motif.fade_out, MIN_FADE), i, True, dip))
