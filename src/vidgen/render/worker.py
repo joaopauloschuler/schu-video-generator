@@ -336,7 +336,8 @@ def render_scene(
     if carried_from is not None:
         timings["render"]["carry_from"] = carried_from
     if scene.carry_state is not None:
-        carry.write_record(scene_carry_path(project, preview, scene_id), scene_id, fingerprint, scene.carry_state)
+        carry.write_record(scene_carry_path(project, preview, scene_id), scene_id, fingerprint, scene.carry_state,
+                           size=[fmt.width, fmt.height, fmt.fps])
     if writer is not None and recorder is not None:
         write_json(frames_dir / "index.json", writer.index(scene_id, frames, fmt.width, fmt.height, fmt.fps))
         write_json(layout_path, recorder.document(scene, frames))

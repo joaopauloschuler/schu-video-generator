@@ -22,6 +22,8 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import fingerprint
 from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
+from vidgen.render.pipeline import current_render
+from vidgen.render.worker import scene_timings_path, scene_video_path
 from vidgen.sheets import SheetScene, SheetStill, compose_pages, fit_line, format_time, load_font, wrap_text
 from vidgen.storyboard import make_storyboard, stills_current
 
@@ -187,7 +189,7 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     edit_config(root, lambda d: d["theme"].update(background="#000000"))
     assert fps()[0] != a
     a = fps()[0]
-    edit_config(root, lambda d: d.update(title="New title", variants={"v": {"title": "x"}}))
+    edit_config(root, lambda d: d.update(narration={"pad": 0.7}, variants={"v": {"title": "x"}}))
     assert fps()[0] != a  # every section but scenes/variants counts
     a = fps()[0]
     edit_config(root, lambda d: d["variants"].update(w={"title": "y"}))
@@ -200,6 +202,80 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     a = fps()[0]
     (root / "assets" / "pic.txt").write_text("22", encoding="utf-8")
     assert fps()[0] != a
+
+
+@pytest.mark.parametrize(("change", "same"), [
+    ({"title": "New title"}, True),
+    ({"output": "film"}, True),
+    ({"output_dir": "films"}, True),
+    ({"preview": {"width": 320, "height": 180, "fps": 5}}, True),
+    ({"render": {"keep_intermediates": False}}, True),
+    ({"render": {"intermediate": "compact"}}, False),
+])
+def test_settings_no_scene_draws_keep_the_fingerprint(make_project: Any, change: dict[str, Any], same: bool) -> None:
+    before = scene_fingerprint(Project.load(make_project(minimal_config())), "intro")
+    assert (scene_fingerprint(Project.load(make_project(minimal_config(**change))), "intro") == before) is same
+
+
+@pytest.mark.parametrize(("source", "same"), [
+    ("def heading(project):\n    return project.config.title\n", False),
+    ("def heading(params):\n    return params.title\n", True),
+    ("from manim import config\n", True),
+])
+def test_an_extension_that_reads_the_title_keeps_it_an_input(make_project: Any, source: str, same: bool) -> None:
+    def digest(title: str) -> str:
+        root = make_project(minimal_config(title=title, extensions=["extensions"]))
+        write_files(root, {"extensions/a.py": source})
+        return scene_fingerprint(Project.load(root), "intro")
+
+    assert (digest("One") == digest("Two")) is same
+
+
+def test_a_title_an_end_card_shows_makes_only_that_card_stale(make_project: Any) -> None:
+    def digests(title: str) -> dict[str, str]:
+        project = Project.load(make_project(minimal_config(title=title, cut={"scenes": ["intro", "main"], "end_card": "Full story"})))
+        return {s.id: scene_fingerprint(project, s.id) for s in project.config.scenes}
+
+    one, two = digests("One"), digests("Two")
+    assert [sid for sid in one if one[sid] != two[sid]] == [list(one)[-1]]
+
+
+def test_keep_intermediates_set_in_memory_matches_a_fresh_load(make_project: Any) -> None:
+    root = make_project(minimal_config())
+    project = Project.load(root)
+    project.config.render.keep_intermediates = False   # as --clean-intermediates does
+    assert scene_fingerprint(project, "intro") == scene_fingerprint(Project.load(root), "intro")
+
+
+def test_a_preview_of_another_size_is_not_current(make_project: Any) -> None:
+    root = make_project(minimal_config())
+    project = Project.load(root)
+    fmt = project.config.preview
+    video, timings = scene_video_path(project, True, "intro"), scene_timings_path(project, True, "intro")
+    render = {"width": fmt.width, "height": fmt.height, "fps": fmt.fps, "audio": True, "fingerprint": scene_fingerprint(project, "intro")}
+    write_files(root, {video.relative_to(root).as_posix(): "", timings.relative_to(root).as_posix(): json.dumps({"render": render})})
+    assert current_render(project, True, "intro", no_audio=False)
+    make_project(minimal_config(preview={"width": 320, "height": 180, "fps": 5}))
+    assert not current_render(Project.load(root), True, "intro", no_audio=False)
+
+
+@pytest.mark.parametrize("scene", [
+    {"params": {"text": "assets/music/x.mp3"}},
+    {"type": "web", "params": {"script": "page.js", "params": {"song": "assets/music/x.mp3"}}},   # may be read by Python only
+])
+def test_a_music_file_counts_only_for_the_scene_that_names_it(make_project: Any, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {"assets/music/x.mp3": "1", "page.js": ""})
+    named, other = scene_fingerprint(project, "named"), scene_fingerprint(project, "intro")
+    write_files(project.root, {"assets/music/x.mp3": "22"})
+    assert scene_fingerprint(project, "named") != named and scene_fingerprint(project, "intro") == other
+
+
+def test_an_extension_with_the_word_music_keeps_the_music_files_inputs(make_project: Any) -> None:
+    files = {"extensions/a.py": 'BED = "assets/music/x.mp3"\n', "assets/music/x.mp3": "1"}
+    project = naming_project(make_project, {}, files, extensions=["extensions"])
+    before = scene_fingerprint(project, "intro")
+    write_files(project.root, {"assets/music/x.mp3": "22"})
+    assert scene_fingerprint(project, "intro") != before
 
 
 def naming_project(make_project: Any, scene: dict[str, Any], files: dict[str, str], **config: Any) -> Project:
@@ -274,6 +350,7 @@ def test_vidgen_source_digest_skips_non_render_modules() -> None:
     assert not fingerprint._render_input(package / "tts" / "run.py")
     assert not fingerprint._render_input(package / "sheets.py")
     assert fingerprint._render_input(package / "scene.py")
+    assert fingerprint._render_input(package / "textnorm.py")   # word_anchors.py times actions with it
     assert fingerprint._render_input(package / "scenes" / "bullets.py")
     assert fingerprint._render_input(package / "render" / "worker.py")
     assert len(fingerprint.vidgen_source_digest()) == 64

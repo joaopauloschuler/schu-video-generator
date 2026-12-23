@@ -8,7 +8,8 @@ section except ``scenes``, ``variants``, ``lint`` and a ``cut`` (already applied
 ``lint.rules.min_font.min_size`` (``vidgen.regions.readable_size`` lays text out by it), the narration MP3s of the scene's
 beats (size and modification time), the source of vidgen itself (with its bundled fonts and
 icons) and of
-the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time).
+the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time)
+except ``assets/music``, whose files count for the scenes that name them.
 The ``include:`` files are part of the config (merged into it), and so are the sets a scene uses
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
 With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
@@ -25,7 +26,11 @@ With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
-the video is joined; nor ``chapters``, ``metadata`` and ``thumbnail`` (outputs made after it).
+the video is joined; nor ``chapters``, ``metadata`` and ``thumbnail`` (outputs made after it);
+nor ``title``, ``output``, ``output_dir`` and ``render.keep_intermediates``; nor ``preview`` (a
+render's size and frame rate are compared with the wanted format beside the fingerprint).
+An extension that seems to read one of these settings or the music files keeps it
+(:func:`_unread_settings`, :func:`_reads_music_files`).
 Any other file the scene or those config sections name, in or outside the project (size and
 modification time), except in ``build/`` and the output folder, which rendering writes.
 Not tracked (``--force`` renders again): files a scene's code opens without the config naming
@@ -36,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +51,7 @@ from vidgen import __version__, carry
 from vidgen.config import SceneConfig
 from vidgen.fonts import project_font_files
 from vidgen.includes import project_relative
+from vidgen.music import PROJECT_MUSIC_DIR
 from vidgen.project import DEFAULT_OUTPUT_DIR, Project
 from vidgen.references import has_citations
 
@@ -61,7 +68,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py",
         "render/fingerprint.py", "render/pipeline.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
-        "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "textnorm.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
+        "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py",
         "mcp_server.py", "mcp_tools.py", "animatic.py", "videogen",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
@@ -106,6 +113,29 @@ def vidgen_source_digest() -> str:
     paths += [p for p in _files(_PACKAGE_DIR / "data" / "three") if p.suffix in (".html", ".js")]
     paths += [p for p in _files(_PACKAGE_DIR / "data" / "web") if p.suffix in (".html", ".js")]
     return _contents_digest(paths, _PACKAGE_DIR)
+
+
+#: Config settings no built-in scene reads: they name the outputs, or size only preview renders
+#: (compared beside the fingerprint). An extension may read them (:func:`_unread_settings`).
+OUTPUT_SETTINGS = ("title", "output", "output_dir", "preview")
+
+
+def _extension_source(project: Project) -> str:
+    """The Python source of all the project's extension folders, as one text."""
+    return "\n".join(path.read_text(encoding="utf-8", errors="replace") for folder in project.extension_dirs for path in _files(folder, ".py"))
+
+
+def _unread_settings(extension_source: str) -> set[str]:
+    """The :data:`OUTPUT_SETTINGS` the extensions do not read, told by words: one counts as read when
+    the source has its name and ``config`` anywhere (a false match only renders more often)."""
+    if "config" not in extension_source:
+        return set(OUTPUT_SETTINGS)
+    return {key for key in OUTPUT_SETTINGS if not re.search(rf"\b{key}\b", extension_source)}
+
+
+def _reads_music_files(extension_source: str) -> bool:
+    """Whether the extensions may open files under ``assets/music`` (their source has the word)."""
+    return "music" in extension_source.lower()
 
 
 def _stat(path: Path) -> list[int] | None:
@@ -380,14 +410,23 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
         # where web pages are served from: the page's files are in "web" (_web_inputs)
         "web_root",
     }
+    extension_source = _extension_source(project)
+    excluded |= _unread_settings(extension_source)
     if project.config.cut is not None:
         # a cut is already applied to the scenes (and its hook to the overlays, its end
         # card to the scenes): a change for one scene must not re-render the others. Left in
         # (null) without a cut, so other projects' renders stay current.
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
-    config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}}})
+    # deleting the frames clips after a render changes no pixels (`render.intermediate` can)
+    config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
+                                                             "render": {"keep_intermediates"}})
     assets = project.root / "assets"
+    # generated clips reach renders only as takes ("generated" below); music files are mixed at
+    # the join, and count only for the scenes that name them ("named_files" below)
+    untracked_assets = [assets / "generated_video"]
+    if not _reads_music_files(extension_source):
+        untracked_assets.append(project.root / PROJECT_MUSIC_DIR)
     data: dict[str, Any] = {
         "fingerprint": FINGERPRINT_VERSION,
         "vidgen": __version__,
@@ -401,8 +440,8 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
                                                        "beats": {"__all__": {*JOIN_KEYS, "music_pause", "cite", "ambience", "motif", "generated_shot"}}}),
         "audio": {beat.id: _stat(project.audio_dir / f"{beat.id}.mp3") for beat in spec.beats},
         "extensions": [_contents_digest(_files(folder, ".py"), folder) for folder in project.extension_dirs],
-        # generated clips (assets/generated_video) reach renders only as takes ("generated" below)
-        "assets": {path.relative_to(assets).as_posix(): _stat(path) for path in _files(assets) if not path.is_relative_to(assets / "generated_video")},
+        "assets": {path.relative_to(assets).as_posix(): _stat(path) for path in _files(assets)
+                   if not any(path.is_relative_to(folder) for folder in untracked_assets)},
         "overlays": _overlay_inputs(project),
         # the transition out of the scene changes its end: held instead of faded, faded to a
         # colour, or held longer
@@ -482,6 +521,10 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
     tracked = {f"assets/{rel}" for rel in data["assets"]} | set(data.get("included_files", ())) | set(fonts)
     tracked |= {project_relative(path, project.root) for folder in project.extension_dirs for path in _files(folder, ".py")}
     named_files = _named_files(project, [data["config"], scene], tracked)
+    if params_tracked:
+        # a scene type's Python may read a music file its params name, which no page loads
+        in_params = _named_files(project, [spec.params], tracked)
+        named_files |= {rel: stat for rel, stat in in_params.items() if Path(rel).is_relative_to(PROJECT_MUSIC_DIR)}
     if named_files:
         data["named_files"] = named_files
     from vidgen.videogen.compose import scene_placements

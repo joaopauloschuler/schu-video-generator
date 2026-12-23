@@ -17768,12 +17768,11 @@ render:
 | key | default | |
 |---|---|---|
 | `intermediate` | `lossless` | `compact`: the frames are kept as H.264 4:4:4 at CRF 12 plus, for a page, a lossless alpha stream in the same file: about 4.6 times smaller for a WebGL page (5.5–6 MB/s at 720p30, 12 MB/s at 1080p30), half for a flat page with transparency. One more lossy step before the scene's own encode: the frames clip measures 39–41 dB PSNR (SSIM 0.96–0.97) against the lossless frames, and the scene clip made from it is 0.04–0.24 dB further from the page than the one made from lossless frames (the scene clip's CRF 23 itself is 6–8 dB further). Command line: `vidgen render --intermediate compact` |
-| `keep_intermediates` | `true` | `false`: a scene's frames clip is deleted as soon as the scene is rendered (and every scene's after the join): at most `--jobs` of them exist at once. Kept: the record beside it (so an edit to the page's script or a file it loads still renders the scene again), the scene clips and the video. Cost: a scene rendered again for any reason (an edited title, timing or overlay, `--force`, `--frames` stills, a thumbnail without overlays) draws all its frames again. Command line: `vidgen render --clean-intermediates` |
+| `keep_intermediates` | `true` | `false`: a scene's frames clip is deleted as soon as the scene is rendered (and every scene's after the join): at most `--jobs` of them exist at once. Kept: the record beside it (so an edit to the page's script or a file it loads still renders the scene again), the scene clips and the video. Cost: a scene rendered again for any reason (an edited text, timing or overlay, `--force`, `--frames` stills, a thumbnail without overlays) draws all its frames again. Command line: `vidgen render --clean-intermediates` |
 
 - **Reuse.** A lossless frames clip serves a compact render too; a compact one is drawn again
-  when a render asks for lossless. Changing either setting does not render a current scene again
-  (its scene clip is what the join needs); after a compact render, `vidgen render --force` remakes
-  the scenes from lossless frames. Clips drawn before this setting existed are lossless and stay
+  when a render asks for lossless. Changing `keep_intermediates` does not render a current scene
+  again (its scene clip is what the join needs); changing `intermediate` does. Clips drawn before this setting existed are lossless and stay
   valid.
 - **Disk check.** Before it renders, `vidgen render` estimates the frames clips of the scenes it
   will draw (their length × size × frame rate × 1 byte, or 0.22 compact; with
@@ -18514,14 +18513,21 @@ Options:
 above). A scene is rendered again (with stills, in worker processes like `vidgen render`) only
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
-config sections except `scenes`/`variants`/`lint`, its beats' MP3s, the project's extension code,
-the files under `assets/`, files the scene or the video's settings name outside `assets/`
-(size and modification time; not those in `build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
+config sections except `scenes`/`variants`/`lint`, the sound and output sections and `title`,
+`output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
+extension code, the files under `assets/` except `assets/music/`, files the scene or the video's
+settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
+`build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
 every scene's beats, MP3s and type, which place the scene in the video; the transition into the
 next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
 scene whose fingerprint changed is rendered again. So `vidgen storyboard` right after `vidgen render --preview
 --frames` renders nothing, and after an edit it renders only the edited scenes.
+A new title re-renders only the scenes that show it, such as a cut's end card. When the
+project's extension code has the word `config` and the name of one of `title`, `output`,
+`output_dir` and `preview`, that setting counts for every scene; when it has the word `music`,
+so do the files in `assets/music/`. A preview of another size or frame rate is always rendered
+again.
 For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
 anywhere in the project, even when the file size and modification time stay the same.
 Use `--force` after changing a file that a scene reads without the config naming it, or a file
