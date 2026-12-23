@@ -309,6 +309,7 @@ def export_clip(
         streams = ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else ["-an"])
         filters = ([f"scale={width}:-2:flags=lanczos"] if resize else []) + ([f"fps={fps:g}"] if retime else [])
         codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p"]
+    codecs += ff.COLOR_TAGS   # a copy too: the video may be from before it was tagged
     codecs += ["-c:a", "aac", "-b:a", ff.AUDIO_BITRATE] if audio else []
     try:
         ff.run_ffmpeg(
