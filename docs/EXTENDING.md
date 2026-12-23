@@ -111,7 +111,7 @@ Theme sizes are in Manim font points, so text has the same size relative to the 
 both orientations; wide content needs to wrap, stack or scale in portrait.
 
 Params errors are reported with their config path, e.g.
-`scenes[2].params.labels[0]: Input should be a valid string; got 2020; quote it: "2020"`.
+`scenes[2].params.values[0]: Input should be a valid number, unable to parse string as a number; got 'many'`.
 Unknown keys are errors.
 `@scene` always takes the name in parentheses: `@scene("big_number")`.
 

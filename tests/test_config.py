@@ -11,6 +11,7 @@ from conftest import minimal_config
 from vidgen import extensions, registry
 from vidgen.config import BeatConfig, format_location, parse_config, validation_error_lines
 from vidgen.errors import VidgenError
+from vidgen.yamlload import load_yaml
 
 
 @pytest.mark.slow
@@ -112,6 +113,15 @@ def test_errors_say_what_was_given_and_the_fix(scene: dict, expected: str) -> No
     assert str(info.value).splitlines()[1:] == [f"  {problem}" for problem in info.value.problems]
 
 
+@pytest.mark.parametrize(("written", "loaded"), [("12:30", "750"), ("1.10", "1.1"), ("0123", "83"), ("2020-01-02T10:00:00Z", "2020-01-02 10:00:00+00:00")])
+def test_text_that_yaml_changed_is_not_offered_as_the_fix(written: str, loaded: str) -> None:
+    data = minimal_config(scenes=[{"id": "a", "type": "title", "beats": [{"text": load_yaml(written)}]}])
+    with pytest.raises(VidgenError) as info:
+        parse_config(data)
+    assert f"got {loaded}; quote the text as you wrote it" in str(info.value)
+    assert f'"{loaded}"' not in str(info.value)
+
+
 def test_a_scene_that_is_no_mapping() -> None:
     with pytest.raises(VidgenError, match=r"scenes\[0\]: .*; expected a mapping \(key: value lines\), got 'title'"):
         parse_config(minimal_config(scenes=["title"]))
@@ -178,10 +188,10 @@ def test_beat_estimated_duration() -> None:
 @pytest.mark.parametrize(
     ("scene_type", "params", "expected"),
     [
-        ("bar_chart", {"labels": [2020, 2021], "values": [1, 2]}, 'params.labels[1]: Input should be a valid string; got 2021; quote it: "2021"'),
+        ("bar_chart", {"labels": [2020, 2021], "values": [1, 2]}, 'params.labels[1]: Input should be a valid string; got 2021; quote the text as you wrote it'),
         ("bar_chart", {"labels": ["a"], "values": ["1,000"]}, "got '1,000'; write it without separators"),
         ("bullets", {"heading": True, "items": ["a"]}, "params.heading: Input should be a valid string; got true; quote the text"),
-        ("bullets", {"items": [2020]}, 'got 2020; quote it: "2020"'),   # text or a mapping
+        ("bullets", {"items": [2020]}, 'got 2020; quote the text as you wrote it'),   # text or a mapping
         ("bullets", {"items": [None]}, "the value is empty"),
     ],
 )

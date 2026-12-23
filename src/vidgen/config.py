@@ -4467,8 +4467,10 @@ def _value_hint(kind: str, value: Any) -> str | None:
     if kind == "string_type":
         if isinstance(value, bool):
             return f"got {_shown_value(value)}; quote the text (YAML reads unquoted Yes, No, On, Off as true/false)"
-        if isinstance(value, (int, float, datetime.date)):
-            return f'got {_shown_value(value)}; quote it: "{value}"'
+        if isinstance(value, (int, float, datetime.datetime)):   # may differ from what was written: 12:30 is loaded as 750
+            return f"got {_shown_value(value)}; quote the text as you wrote it (YAML reads unquoted 12:30 as 750, 1.10 as 1.1)"
+        if isinstance(value, datetime.date):
+            return f'got {value}; quote it: "{value}"'
         if isinstance(value, dict):
             return 'got a mapping; quote text that contains ": "'
     if kind in _NUMBER_EXPECTED and isinstance(value, str):

@@ -249,7 +249,9 @@ def test_project_overlay_type_is_registered_listed_and_validated(make_project, c
     documented("overlays", "layer", "lint_skip")
     bad = project(make_project, [bullets()], [{"type": "badge", "label": 3}])
     write_files(bad.root, {"extensions/badge.py": BADGE})
-    assert check_project(Project.load(bad.root)) == ['overlays[0].label: Input should be a valid string; got 3; quote it: "3"']
+    assert check_project(Project.load(bad.root)) == [
+        "overlays[0].label: Input should be a valid string; got 3; quote the text as you wrote it (YAML reads unquoted 12:30 as 750, 1.10 as 1.1)"
+    ]
 
 
 @pytest.mark.slow
