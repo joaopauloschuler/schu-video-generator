@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 import yaml
-from manim import Circle, Scene
+from manim import Circle, Scene, Square, VGroup
 
 from conftest import minimal_config
 from test_actions import beats, render
@@ -17,6 +17,7 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from test_quiz import TALL, WIDE, frame
 from vidgen import extensions, registry
+from vidgen.helpers import Fade
 from vidgen.project import Project
 from vidgen.regions import readable_size
 from vidgen.scenes.icon_array import _Array, _CountUp, array_shape
@@ -62,6 +63,7 @@ def test_rows_are_tens_or_fives(total: int, aspect: float, shape: tuple[int, int
     ("given", "message"),
     [
         ({"groups": [{**NINE, "count": 2.5}]}, "2.5 is not a whole number of icons; use a larger total (2.5 in 100: write 5 with total: 200)"),
+        ({"groups": [{**NINE, "count": 2.0}]}, "valid integer"),
         ({"groups": [{**NINE, "count": "9"}]}, "valid integer"),
         ({"groups": [{**NINE, "count": True}]}, "valid integer"),
         ({"groups": [{**NINE, "count": -1}]}, "greater than or equal to 0"),
@@ -170,6 +172,25 @@ def test_a_thousand_items_are_a_few_mobjects(make_project, tmp_path: Path) -> No
         ((array,), _, _) = scene._layout(scene.safe_area)
     assert sum(len(layer) for layer in (array.rest, *array.lit)) == 3   # one per layer
     assert points_in(array.rest) == 1000 * len(array.points[0][0])
+
+
+def test_objects_carried_from_the_scene_before_do_not_stay_beside_the_new_ones(make_project, tmp_path: Path) -> None:
+    """A copy carried into a group moves there, its icons no longer drawn unlit; one carried into ``rest`` fades out."""
+    steps: list[Any] = []
+    with frame(WIDE, tmp_path):
+        scene = built(make_project, total=20, groups=[{"count": 2, "label": "a"}, {"count": 3, "label": "b"}])
+        scene.reveal = lambda given, **_: steps.extend(given)
+        scene.finish = lambda: None
+        scene.construct()
+        copies = {name: VGroup(Square()) for name in ("group1", "rest")}
+        scene._carried = dict(copies)
+        anims = steps[0]()
+        leaving = scene._carried_leftovers(anims)
+    assert any(copies["group1"] in anim.mobject.get_family() for anim in anims) and [fade.mobject for fade in leaving] == [copies["rest"]]
+    (group, *_), (rest, *_) = (scene.find_targets(name)[0].mobject for name in ("group1", "rest"))
+    assert points_in(rest) == 9 * points_in(group)
+    scene.add(rest)
+    assert all(rest not in anim.mobject.get_family() for anim in steps[1]() if isinstance(anim, Fade))   # shown once
 
 
 # ----- rendering ------------------------------------------------------------------------------------------

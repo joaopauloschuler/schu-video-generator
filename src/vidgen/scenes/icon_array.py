@@ -32,7 +32,7 @@ def array_shape(total: int, aspect: float) -> tuple[int, int]:
     """``(rows, cols)`` of an array of ``total`` items in an area of ``aspect`` (width / height):
     rows of ten, twenty..., of five up to :data:`MAX_IN_FIVES` items, or one row of up to ten;
     of these the shape with the largest cells, then the one with fewer columns."""
-    choices = set(range(10, max(total, 10) + 10, 10)) if total > 10 else {total}
+    choices = set(range(10, total + 10, 10)) if total > 10 else {total}
     if 5 < total <= MAX_IN_FIVES:
         choices.add(5)
     shapes = [(-(-total // cols), cols) for cols in sorted(choices)]
@@ -58,7 +58,7 @@ class IconGroup(SceneParams):
     @classmethod
     def _whole_number(cls, value: Any) -> Any:
         refuse_changed_number(value)
-        if isinstance(value, float):
+        if isinstance(value, float) and not value.is_integer():
             raise ValueError(f"{value:g} is not a whole number of icons; use a larger total (2.5 in 100: write 5 with total: 200)")
         return value
 
@@ -189,7 +189,7 @@ class IconArray(NarratedScene):
         compare: list[IconPanel] | None = Field(default=None, min_length=2, max_length=3)
         """Instead of groups: two or three arrays to compare, {label, groups}, each with `total` icons."""
         rest_label: TranslatableStr = ""
-        """What the icons outside every group are; shown with their number after the last group."""
+        """What the icons outside every group are; shown with their number when the last group comes."""
         count_format: TranslatableStr = "{count} in {total}"
         """How a number is written, with {count} and {total}: '{count} out of {total}', '{count}', '{count} of {total:,}'."""
         color: ThemeColor = "text"
@@ -289,7 +289,8 @@ class IconArray(NarratedScene):
             start = 0.35 if before else 0.0
             appear = squish_rate_func(smooth, start, start + 0.3)
             count_up = _CountUp(arrays[k], g, row[0], self._number_at(row[0]), rate_func=squish_rate_func(smooth, start, 1))
-            return [*before, Fade(arrays[k].lit[g], rate_func=appear), Fade(row, rate_func=appear), count_up]
+            # the icons are not faded in: each replaces an unlit one, which would show as a gap
+            return [*before, Add(arrays[k].lit[g]), Fade(row, rate_func=appear), count_up]
 
         top = self.target("title", title, entrance=lambda: [FadeIn(title, shift=DOWN * 0.15, rate_func=arrive)]) if title is not None else None
         order = [(k, g) for k, array in enumerate(arrays) for g in range(len(array.lit))]
@@ -309,7 +310,7 @@ class IconArray(NarratedScene):
 
             def build() -> list[Animation]:
                 anims = self.entrance(groups[n])
-                if not any(isinstance(a, _CountUp) for a in anims):   # an action showed the group, or it was carried in
+                if not any(isinstance(a, _CountUp) for a in anims):   # a carried copy moves in: no counting
                     arrays[k].light(g, arrays[k].counts[g])
                 if n == 0:
                     arriving = {id(a.mobject) for a in anims if isinstance(a, Fade)}

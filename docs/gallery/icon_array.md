@@ -51,7 +51,7 @@ From the author guide (`vidgen guide scenes`):
 | `compare.groups.count` | `int` | required | How many of the icons belong to the group (a whole number, 0 allowed). |
 | `compare.groups.label` | `str` | required | What they are, beside the number ("have migraines"). |
 | `compare.groups.color` | `color \| None` |  | Color of the group's icons and number; default: the palette in order. |
-| `rest_label` | `str` |  | What the icons outside every group are; shown with their number after the last group. |
+| `rest_label` | `str` |  | What the icons outside every group are; shown with their number when the last group comes. |
 | `count_format` | `str` | `'{count} in {total}'` | How a number is written, with {count} and {total}: '{count} out of {total}', '{count}', '{count} of {total:,}'. |
 | `color` | `color` | `'text'` | Color of the labels. |
 | `rest_color` | `color` | `'dim'` | Color of the icons not (yet) in a group and of their number; the icons are drawn weaker. |

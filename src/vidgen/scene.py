@@ -1556,8 +1556,8 @@ class NarratedScene(MovingCameraScene):
 
     def _carried_leftovers(self, animations: Sequence[Any]) -> list[Animation]:
         """Fade-outs, played with ``animations``, of carried copies whose destination is not in
-        the scene, or is brought on screen by ``animations`` some other way than its entrance
-        (the copy then cross-fades with it)."""
+        the scene, or is brought on screen, whole or in part, by ``animations`` some other way
+        than its entrance (the copy then cross-fades with it)."""
         if not self._carried or all(isinstance(a, Wait) for a in animations):
             return []
         families = {id(m) for a in animations if getattr(a, "mobject", None) is not None for m in a.mobject.get_family()}
@@ -1566,7 +1566,7 @@ class NarratedScene(MovingCameraScene):
             found = self.find_targets(dest)
             if not found:
                 log.warning("scene '%s' has no target '%s' to move the carried object into; it fades out", self.spec.id, dest)
-            elif not any(id(t.mobject) in families for t in found):
+            elif not any(id(m) in families for t in found for m in t.mobject.get_family()):
                 continue
             out.append(helpers.fade_out(self._carried.pop(dest)))
         return out
