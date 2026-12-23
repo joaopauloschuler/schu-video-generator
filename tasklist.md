@@ -411,6 +411,16 @@ Bugs / correctness
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
 - [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
 - [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
+- [ ] `vidgen render --max-scenes N` never finishes with `--force`, or with more than N `--scene` ids: every run renders the same first N scenes (`scenes_to_render`, `render/pipeline.py`), although the message says to run the same command again. Name the remaining ids in the next command, also for the MCP `render` tool
+- [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
+- [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
+- [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
+- [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
+- [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
+- [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
+- [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
+- [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
+- [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
 - [ ] `calculation`: an unquoted YAML number loses its written figures (`2.50` counts 2, `6.0e+5` counts 7); `vidgen validate` could ask for quotes
 - [ ] `calculation`: `5.00 m - 4.996 m` shows 0.004 m, finer than the inputs allow
 - [ ] `vidgen plan`: a table column of years ("Founded": 1976, 1998) becomes a bar chart
