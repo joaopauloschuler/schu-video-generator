@@ -411,6 +411,8 @@ place of the scene without `--scene`; `--output FILE` writes elsewhere, never ov
 rendered video itself). With `--scene`,
 `--from` / `--to` are seconds from the scene's start (default: the whole scene, kept within it,
 including a transition out of it); without it they are times in the video (default: all of it).
+When scenes were edited, added, removed or moved since the video was joined, a warning names them;
+the export still uses that video. A change of the music, mix, chapters or title gives no warning.
 
 - **GIF**: width `--width` (default 480, 270 for a 9:16 video, never wider than the video),
   `--fps` (default 12, at most the video's), loops forever. One palette of 256 colours is made
@@ -18616,7 +18618,8 @@ banding and nearly empty frames. It renders nothing.
   `_preview` / `_draft` one with `--preview` / `--draft`) with its scenes from the render's
   `timings.json`; or, when that video is missing (or with `--source scenes`), the scene clips in
   `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays). Nothing
-  rendered: the message names the `vidgen render` command.
+  rendered: the message names the `vidgen render` command. A note names the scenes changed since
+  the rendered video was joined.
 - **How.** ffmpeg decodes the video once at 160 px wide (area scaling) and pipes the raw frames;
   each frame is reduced to its mean luma and spread, colour means, a 16-bin luma histogram and
   10 x 10 px block means with each block's change from 1, 2 and 3 frames before, then dropped (about
@@ -19386,7 +19389,7 @@ files against each other); `ok` is false when any file or that check fails.
 | `seconds` | number | how long the check took |
 | `scenes` | list | `{id, start, end}` (seconds; empty for a plain file) |
 | `hits`, `hit_source` | int, str | how many hits and notes of the score were placed, and the score (`null`: none) |
-| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed) |
+| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), and scenes changed since the video was joined |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
 | `counts` | object | `{error, warning, info}` |

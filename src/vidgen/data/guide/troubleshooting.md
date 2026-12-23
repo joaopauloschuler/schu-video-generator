@@ -130,6 +130,9 @@ install; `vidgen validate` warns when it is missing.
 - *`vidgen render --scene ID` re-joins the other scenes as they are*: a warning names those whose
   render is out of date; run it without `--scene` to render them. Render the scene before a new
   transition or carry too.
+- *`x.mp4 is out of date: scene(s) a, b changed since it was joined`* (`vidgen export`, `subtitles`,
+  `motion check`): the command used the old video. Run the `vidgen render` command the message
+  names, then the command again.
 - *`vidgen render --scene ID` rendered every scene*: the video is joined from every scene, so a
   scene with no render yet at that quality and variant (`--preview`, `--draft` and each
   `--variant` keep their own renders) is rendered too; a line `--scene ID: also rendering ...`

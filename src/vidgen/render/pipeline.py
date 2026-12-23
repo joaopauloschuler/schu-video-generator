@@ -16,6 +16,7 @@ Steps of :func:`render_project`:
 from __future__ import annotations
 
 import codecs
+import copy
 import json
 import logging
 import os
@@ -50,6 +51,7 @@ from vidgen.render.worker import (
 )
 from vidgen.languages import language_rules
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
+from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 
 if TYPE_CHECKING:
@@ -630,6 +632,10 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
     The published chapters (starting at the joined scenes' starts, from 0:00) go into the
     combined timings' ``chapters`` and, with ``chapters.metadata``, into the MP4 with its tags
     (``padded/metadata.txt``, FFMETADATA).
+
+    Each scene's ``fingerprint`` (as its render recorded it) and ``intermediate`` (the setting it
+    depends on, also from the command line) go into the combined timings for
+    :func:`outdated_video_note`.
     """
     fmt = project.render_format(preview)
     videos: list[Path] = []
@@ -668,6 +674,9 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
                 for beat in timings["beats"]
             ],
         }
+        fingerprint = timings.get("render", {}).get("fingerprint")
+        if fingerprint is not None:  # as recorded, not computed now: --scene joins out-of-date renders too
+            entry["fingerprint"] = fingerprint
         if scene_sfx:
             entry["sfx"] = [e.to_json() for e in scene_sfx]
         if timings.get("ambience"):  # a stage's rain bed, at video times
@@ -721,6 +730,7 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
         "audio": not no_audio,
         "duration": round(offset, 6),
         "vidgen": __version__,
+        "intermediate": project.config.render.intermediate,
         "scenes": scenes,
     }
     chapters = chapter_export.joined_chapters(project.config, scenes, offset)
@@ -951,6 +961,42 @@ def stale_join_note(stale: list[str], selected: list[str]) -> str | None:
     if selected:
         return f"{reused} (their inputs changed since); run the same command without --scene to render them again"
     return f"{reused}: a pre_render hook left them out, or a file they use changed during this run (then run the same command again)"
+
+
+def outdated_video_note(project: Project, timings: dict[str, Any]) -> str | None:
+    """The warning for a joined video (its combined ``timings``) whose scenes are not the ones
+    ``project`` has now; ``None`` when they are, or when that is unknown (an old ``timings.json``)."""
+    from vidgen import extensions
+    from vidgen.render.fingerprint import scene_fingerprint
+
+    joined = {scene["id"]: scene.get("fingerprint") for scene in timings.get("scenes", [])}
+    if not joined or None in joined.values():
+        return None
+    # `render --intermediate` is in the fingerprints but not in the config
+    as_joined = copy.copy(project)
+    render = project.config.render.model_copy(update={"intermediate": timings.get("intermediate", project.config.render.intermediate)})
+    as_joined.config = project.config.model_copy(update={"render": render})
+    ids = [spec.id for spec in project.config.scenes]
+    try:
+        with extensions.project_session(as_joined):  # its scene types: one built on Web has more inputs
+            changed = [sid for sid in ids if sid in joined and scene_fingerprint(as_joined, sid) != joined[sid]]
+    except (VidgenError, OSError):  # the comparison only warns: never fail the command for it
+        return None
+    added = [sid for sid in ids if sid not in joined]
+    removed = [sid for sid in joined if sid not in ids]
+    differences = [f"scene(s) {_few(sids)} {what}" for sids, what in ((added, "added"), (removed, "removed")) if sids]
+    if [sid for sid in ids if sid in joined] != [sid for sid in joined if sid in ids]:
+        differences.append("the scenes' order changed")
+    if changed:
+        differences.append(f"scene(s) {_few(changed)} changed")
+    if not differences:
+        return None
+    preview = bool(timings.get("preview"))
+    quality = " --draft" if project.draft else " --preview" if preview else ""
+    variant = f" --variant {project.variant}" if project.variant else ""
+    reason = " (their inputs or vidgen itself)" if changed else ""
+    return (f"{project.output_path(preview).name} is out of date: {', '.join(differences)} since it was joined{reason}; "
+            f"run vidgen render{quality}{variant}")
 
 
 def render_project(

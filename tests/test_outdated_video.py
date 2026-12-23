@@ -1,0 +1,130 @@
+"""The warning for a joined video whose scenes changed since the join (Step 541): hand-written
+``timings.json`` files stand for the renders, nothing is rendered."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import yaml
+from test_json_output import run_json
+from test_web_extension_cache import film_project
+
+from vidgen import export, extensions
+from vidgen import motion_check as mc
+from vidgen.project import Project
+from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.pipeline import outdated_video_note
+
+
+def config(texts: dict[str, str], **overrides: Any) -> dict[str, Any]:
+    scenes = [{"id": sid, "type": "text_card", "params": {"text": text}, "duration": 1} for sid, text in texts.items()]
+    return {"title": "T", "output": "out", "transition": "cut", "variants": {"pt": {"language": "pt"}}, "scenes": scenes, **overrides}
+
+
+def joined_timings(project: Project, preview: bool = False) -> dict[str, Any]:
+    """The combined timings of a join of ``project``'s scenes, each 1 s long and up to date."""
+    with extensions.project_session(project):
+        scenes = [{"id": s.id, "start": float(i), "duration": 1.0, "beats": [], "fingerprint": scene_fingerprint(project, s.id)}
+                  for i, s in enumerate(project.config.scenes)]
+    return {"preview": preview, "duration": float(len(scenes)), "intermediate": project.config.render.intermediate, "scenes": scenes}
+
+
+def write_join(project: Project, preview: bool = False) -> None:
+    """The files a finished ``vidgen render`` leaves, as far as reading the joined video needs."""
+    for path, text in ((project.output_path(preview), "video"), (project.render_dir(preview) / "timings.json", json.dumps(joined_timings(project, preview)))):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def edit(root: Path, data: dict[str, Any]) -> Project:
+    (root / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    return Project.load(root)
+
+
+ABC = {"a": "A", "b": "B", "c": "C"}
+
+
+def test_the_note_names_what_changed_since_the_join(make_project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project(config(ABC))
+    timings = joined_timings(Project.load(root))
+    assert outdated_video_note(Project.load(root), timings) is None
+    assert outdated_video_note(edit(root, config(ABC, music="calm", title="Other")), timings) is None   # only the join uses them
+
+    edited = edit(root, config({**ABC, "b": "New"}))
+    assert outdated_video_note(edited, timings) == (
+        "out.mp4 is out of date: scene(s) b changed since it was joined (their inputs or vidgen itself); run vidgen render")
+    variant = Project.load(root, variant="pt")
+    assert str(outdated_video_note(variant, {**timings, "preview": True})).endswith("run vidgen render --preview --variant pt")
+    draft = Project.load(root, draft=True)
+    assert str(outdated_video_note(draft, {**timings, "preview": True})).endswith("run vidgen render --draft")
+
+    moved = edit(root, config({"b": "B", "a": "A", "c": "C"}))
+    assert outdated_video_note(moved, timings) == "out.mp4 is out of date: the scenes' order changed since it was joined; run vidgen render"
+    replaced = edit(root, config({"a": "A", "d": "D", "c": "C"}))
+    assert outdated_video_note(replaced, timings) == (
+        "out.mp4 is out of date: scene(s) d added, scene(s) b removed since it was joined; run vidgen render")
+    many = edit(root, config({**ABC, **{f"n{i}": "x" for i in range(9)}}))
+    assert "scene(s) n0, n1, n2, n3, n4, n5, n6, n7 and 1 more added" in str(outdated_video_note(many, timings))
+
+    del timings["scenes"][1]["fingerprint"]   # joined by a vidgen that recorded none
+    monkeypatch.setattr(extensions, "project_session", lambda *_: pytest.fail("a session was opened"))
+    assert outdated_video_note(edited, timings) is None
+
+
+def test_no_note_after_a_join_with_other_frames_clips(make_project: Callable[..., Path]) -> None:
+    root = make_project(config(ABC))
+    compact = Project.load(root)
+    compact.config.render.intermediate = "compact"   # vidgen render --intermediate compact
+    timings = joined_timings(compact)
+    project = Project.load(root)
+    assert outdated_video_note(project, timings) is None
+    assert project.config.render.intermediate == "lossless"   # the caller's config is left alone
+    assert outdated_video_note(project, {**timings, "intermediate": "lossless"}) is not None
+
+
+def test_no_note_for_an_extension_type_built_on_web(make_project: Callable[..., Path]) -> None:
+    project = film_project(make_project)
+    timings = joined_timings(project)
+    assert scene_fingerprint(project, "a_cut") != timings["scenes"][0]["fingerprint"]   # its type is unknown outside a session
+    assert outdated_video_note(project, timings) is None
+
+
+def test_no_note_when_the_scenes_cannot_be_compared(make_project: Callable[..., Path]) -> None:
+    root = make_project(config(ABC))
+    timings = joined_timings(Project.load(root))
+    (root / "extensions").mkdir()
+    (root / "extensions" / "broken.py").write_text("import no_such_module\n", encoding="utf-8")
+    assert outdated_video_note(Project.load(root), timings) is None
+
+
+def test_the_commands_warn_and_go_on(
+    make_project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make_project(config(ABC))
+    write_join(Project.load(root))
+    monkeypatch.setattr(export.ff, "probe", lambda _path: SimpleNamespace(duration=3.0))
+    monkeypatch.setattr(mc, "probe", lambda _path: (160, 90, 10.0))
+
+    def export_gif(project: Project, preview: bool, **_: Any) -> export.ExportResult:
+        video, _timings = export.source_video(project, preview)
+        return export.ExportResult("gif", root / "x.gif", video, None, 0.0, 3.0, 160, 90, 10.0, 1, "palette")
+
+    monkeypatch.setattr(export, "export_gif", export_gif)
+    code, doc, _ = run_json(["export", "gif", str(root), "--json"], capsys)
+    assert code == 0 and doc["warnings"] == []
+    assert mc.project_source(Project.load(root), False).notes == []
+
+    edited = edit(root, config({**ABC, "b": "New"}))
+    # a storyboard rendered the edited scene again; the joined video still shows the old one
+    newer = edited.render_dir(False) / "timings" / "b.json"
+    newer.parent.mkdir(parents=True)
+    with extensions.project_session(edited):
+        newer.write_text(json.dumps({"render": {"fingerprint": scene_fingerprint(edited, "b")}}), encoding="utf-8")
+    code, doc, _ = run_json(["export", "gif", str(root), "--json"], capsys)
+    assert code == 0 and ["out.mp4 is out of date: scene(s) b changed" in w["message"] for w in doc["warnings"]] == [True]
+    assert ["out.mp4 is out of date: scene(s) b changed" in n for n in mc.project_source(edited, False).notes] == [True]

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 541** (the last completed step is 540). Each step raises this number in its commit.
+**Next step number: 542** (the last completed step is 541). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -390,7 +390,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails with pydantic 2.14, which writes a wrong dict key as `mouth: key 'mouth': ...` instead of `mouth.[key]: ...`; accept both
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: `_at_entry` in `validation.py` writes a wrong dict key as `mouth: key 'mouth': ...` (with pydantic 2.13.5 too), and the test still expects `mouth.[key]: ...`; update its regex
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the guide's scene chooser (`scenes.md`) has the value `null` in backticks in the `line_chart` row's params, which the test takes for a param
 - [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
 - [ ] `vidgen plan`: a price column of `$1.50`, `$2.50` is charted with one decimal (`$1.5`)
@@ -408,8 +408,8 @@ Bugs / correctness
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
-- [ ] `vidgen export` and `vidgen motion check` use an out-of-date joined video without a warning after a scene is edited; record the joined scenes' fingerprints in `timings.json` and compare
 - [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
+- [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
 - [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
 - [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
 - [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)

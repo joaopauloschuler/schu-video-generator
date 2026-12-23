@@ -1220,6 +1220,7 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     rendered: :class:`VidgenError` naming the command when neither exists."""
     import json
 
+    from vidgen.render.pipeline import outdated_video_note
     from vidgen.render.worker import scene_timings_path, scene_video_path
 
     video = project.output_path(preview)
@@ -1236,6 +1237,9 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
             data = json.loads(timings_file.read_text(encoding="utf-8"))
             if timings_file.stat().st_mtime + 1 < video.stat().st_mtime:
                 notes.append(f"{timings_file.name} is older than the video: scene times may be off")
+            outdated = outdated_video_note(project, data)
+            if outdated is not None:
+                notes.append(outdated)
             for s in data.get("scenes", []):
                 starts[s["id"]], ends[s["id"]] = float(s["start"]), float(s["start"]) + float(s["duration"])
                 scenes.append(SceneSpan(s["id"], round(starts[s["id"]] * fps), round(ends[s["id"]] * fps)))

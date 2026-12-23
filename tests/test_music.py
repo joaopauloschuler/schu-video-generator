@@ -420,7 +420,9 @@ def test_scenes_named_like_the_audio_tracks_keep_their_own_files(tmp_path: Path,
     ids = ["sfx", "voice", "mix"]
     scenes = [{"id": i, "type": "title", "params": {"title": "x"}, "duration": 1} for i in ids]
     (tmp_path / "video.yaml").write_text(yaml.safe_dump({"title": "t", "scenes": scenes}), encoding="utf-8")
-    monkeypatch.setattr(pipeline, "_scene_renders", lambda project, preview: [(tmp_path / f"{i}.mp4", {"beats": []}, 1.0) for i in ids])
+    renders = [(tmp_path / f"{i}.mp4", {"beats": [], "render": {"fingerprint": f"recorded {i}"}}, 1.0) for i in ids]
+    renders[2][1]["render"] = {}   # a render made before fingerprints were recorded
+    monkeypatch.setattr(pipeline, "_scene_renders", lambda project, preview: renders)
     padded: list[Path] = []
     monkeypatch.setattr(pipeline.ff, "pad_audio", lambda ffmpeg, src, dst, samples: padded.append(dst))
     mixed: list[tuple[list[Path], Path]] = []
@@ -434,6 +436,8 @@ def test_scenes_named_like_the_audio_tracks_keep_their_own_files(tmp_path: Path,
     parts = pipeline.prepare_join(Project.load(tmp_path), True, False, "ffmpeg", work)
     assert parts.audios == padded == [work / "scenes" / f"{i}.wav" for i in ids]
     assert mixed == [(padded, work / "mix.wav")]
+    assert [s.get("fingerprint") for s in parts.timings["scenes"]] == ["recorded sfx", "recorded voice", None]
+    assert parts.timings["intermediate"] == "lossless"
 
 
 @pytest.mark.slow
