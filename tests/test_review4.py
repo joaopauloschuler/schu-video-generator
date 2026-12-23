@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import wave
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -194,6 +196,94 @@ def test_project_load_refuses_outside_files_only_when_confined(make_project, mon
     monkeypatch.setenv(CONFINE_ENV, str(root))
     with pytest.raises(VidgenError, match="outside the allowed folder"):
         Project.load(root)
+
+
+def _shot(**keys: object) -> dict[str, object]:
+    return {"scenes": [{"id": "s", "beats": [{"text": "Hi.", "generated_shot": keys}]}]}
+
+
+def _params(**params: object) -> dict[str, object]:
+    return {"scenes": [{"id": "s", "params": params}]}
+
+
+SHOT = "scenes[0].beats[0].generated_shot"
+
+
+@pytest.mark.parametrize(("config", "where"), [
+    (lambda p: _params(data=p), "scenes[0].params.data"),
+    (lambda p: _params(series=[{"data": p}]), "scenes[0].params.series[0].data"),
+    (lambda p: _params(data={"photo": {"path": p}}), "scenes[0].params.data.photo.path"),   # a web scene's data
+    (lambda p: {"style_sheet": {"references": ["a.png", p]}}, "style_sheet.references[1]"),
+    (lambda p: _shot(refs=["ana", p, {"file": "b.png"}]), f"{SHOT}.refs[1]"),   # strings and mappings mixed
+    (lambda p: _shot(refs=["ana", {"file": p, "shows": "ana"}]), f"{SHOT}.refs[1].file"),
+    (lambda p: _shot(sheet=p), f"{SHOT}.sheet"),
+    (lambda p: _shot(first_frame=p), f"{SHOT}.first_frame"),
+    (lambda p: _shot(sheet_background=p), f"{SHOT}.sheet_background"),
+    (lambda p: {"music": p}, "music"),
+    (lambda p: {"music": ["calm", p, {"source": "calm"}]}, "music[1]"),
+    (lambda p: {"music": ["calm", {"source": p}]}, "music[1].source"),
+    (lambda p: {"score": {"themes": {"hero": p}}}, "score.themes.hero"),
+    (lambda p: {"score": {"themes": {"hero": {"source": p}}}}, "score.themes.hero.source"),
+])
+def test_every_file_key_is_confined(tmp_path: Path, config: Callable[[str], dict[str, Any]], where: str) -> None:
+    root = tmp_path / "videos" / "p"
+    root.mkdir(parents=True)
+    for outside in ("../../secret.x", str(tmp_path / "secret.x")):
+        problems = confinement_problems(config(outside), root, tmp_path / "videos")
+        assert [p.split(": ")[0] for p in problems] == [where]
+    for inside in ("assets/a.x", "../shared/a.x", "sheet", "#101010"):
+        assert confinement_problems(config(inside), root, tmp_path / "videos") == []
+
+
+def test_texts_that_look_like_paths_are_not_confined(tmp_path: Path) -> None:
+    data = {"title": "/etc", "scenes": [{"id": "s", "params": {"lines": ["../x"], "data": {"route": "/clock"}}, "beats": [{"text": "/usr holds programs."}]}]}
+    assert confinement_problems(data, tmp_path, tmp_path) == []
+
+
+def test_a_translation_cannot_name_an_outside_file(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    scenes = [{"id": "s", "type": "image", "params": {"path": "assets/a.png"}, "beats": [{"text": "A picture."}]}]
+    root = make_project(minimal_config(scenes=scenes, translations="pt.yaml"))
+    entry = {"source": "assets/a.png", "text": "../../secret.png"}
+    (root / "pt.yaml").write_text(json.dumps({"version": 1, "entries": {"scenes.s.params.path": entry}}), encoding="utf-8")
+    assert Project.load(root).config.scenes[0].params["path"] == "../../secret.png"
+    monkeypatch.setenv(CONFINE_ENV, str(root))
+    with pytest.raises(VidgenError, match=r"scenes\[0\]\.params\.path: '\.\./\.\./secret\.png' is outside the allowed folder"):
+        Project.load(root)
+
+
+def test_project_asset_is_confined_through_links_too(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project.load(make_project())
+    (tmp_path / "secret.txt").write_text("x", encoding="utf-8")
+    (project.root / "own.txt").write_text("x", encoding="utf-8")
+    names = ["../secret.txt"]
+    try:
+        (project.root / "link.txt").symlink_to(tmp_path / "secret.txt")
+        names.append("link.txt")
+    except OSError:   # Windows without the right to make links
+        pass
+    for name in names:
+        assert project.asset(name).is_file()
+    monkeypatch.setenv(CONFINE_ENV, str(project.root))
+    assert project.asset("own.txt").is_file()
+    for name in [*names, "../missing.txt"]:   # the error does not tell whether an outside file exists
+        with pytest.raises(VidgenError, match="outside the allowed folder"):
+            project.asset(name)
+
+
+def test_a_plot_does_not_print_an_outside_files_header(
+    make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    from vidgen.cli import main
+
+    (tmp_path / "secret.csv").write_text("password,hunter2\n1,2\n", encoding="utf-8")
+    params = {"data": "../secret.csv", "series": [{"name": "A", "x": "a", "y": "b"}]}
+    root = make_project(minimal_config(scenes=[{"id": "s", "type": "plot", "params": params, "beats": [{"text": "A plot."}]}]))
+    assert main(["validate", str(root)]) != 0
+    assert "hunter2" in "".join(capsys.readouterr())   # not confined: the error lists the columns
+    monkeypatch.setenv(CONFINE_ENV, str(root))
+    assert main(["validate", str(root)]) != 0
+    printed = "".join(capsys.readouterr())
+    assert "scenes[0].params.data: '../secret.csv' is outside the allowed folder" in printed and "hunter2" not in printed
 
 
 # ----- post_render hooks see the thumbnail ---------------------------------------------------------

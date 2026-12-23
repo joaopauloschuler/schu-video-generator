@@ -80,7 +80,7 @@ from typing import Any
 
 from vidgen.config import DRAWN_FIRST_FRAME, PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
 from vidgen.errors import VidgenError
-from vidgen.project import Project
+from vidgen.project import Project, require_confined
 from vidgen.videogen import COMFYUI_PROVIDER, MOCK_PROVIDER, MediaInput, VideoRequest, did_you_mean, request_hash
 from vidgen.videogen.chain import lead_frames
 from vidgen.videogen.ledger import BudgetState, Ledger, SubmitIntent, intent_refusal, intent_text
@@ -664,6 +664,11 @@ def _mask_names(project: Project, scene_id: str) -> list[str]:
 
 def _picture(project: Project, value: str, where: str, problems: list[str]) -> Path | None:
     path = project.root / value
+    try:
+        require_confined(path)
+    except VidgenError as exc:
+        problems.append(f"{where}: {exc}")
+        return None
     if path.suffix.lower() not in PICTURE_SUFFIXES:
         problems.append(f"{where}: {value!r} is not a character, style or a picture file ({', '.join(PICTURE_SUFFIXES)})")
         return None

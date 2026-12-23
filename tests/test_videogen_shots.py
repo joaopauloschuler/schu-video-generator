@@ -609,3 +609,27 @@ def test_quick_tunnel_shares_only_the_shots_voice_while_its_job_runs(
     secret = url.split("/")[3]
     assert secret not in ledger.path.read_text(encoding="utf-8") and all(secret not in line for line in lines)
     assert any("at most 20 min" in line for line in lines) and any("quick tunnel closed (done)" in line for line in lines)
+
+
+def test_a_shots_pictures_stay_inside_the_confined_folder(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen.project import CONFINE_ENV
+    from vidgen.videogen.pictures import sendable_picture
+    from vidgen.videogen.shots import _picture
+    from vidgen.videogen.subjects import background_picture
+
+    project = Project.load(make_project(shot_config(WIDE)))
+    outside, inside = tmp_path / "secret.png", project.root / "own.png"
+    for picture in (outside, inside):
+        picture.write_bytes(png_bytes(picture.name))
+    problems: list[str] = []
+    assert _picture(project, "../secret.png", "refs", problems) is not None and problems == []
+    monkeypatch.setenv(CONFINE_ENV, str(project.root))
+    assert _picture(project, "own.png", "refs", problems) == inside and problems == []
+    assert _picture(project, "../secret.png", "refs", problems) is None
+    assert len(problems) == 1 and problems[0].startswith("refs: ") and "outside the allowed folder" in problems[0]
+    assert background_picture(project, "own.png") == inside and background_picture(project, "#102030") is None
+    assert sendable_picture(inside, project.root).is_file()
+    with pytest.raises(VidgenError, match="outside the allowed folder"):
+        background_picture(project, "../secret.png")
+    with pytest.raises(VidgenError, match="outside the allowed folder"):
+        sendable_picture(outside, project.root)

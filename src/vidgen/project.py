@@ -98,32 +98,49 @@ CONFINE_ENV = "VIDGEN_CONFINE_ROOT"
 #: Config keys (anywhere in the config, variants and sets included) whose string values are
 #: files or folders of the project: scene ``path`` / ``logo``, watermark, thumbnail, stage and
 #: layer ``image``, music ``source``, ``pronunciation_file``, ``translations``, ``extensions``,
-#: ``web_root``, ``output_dir``, ``soundfont``, a character's ``look.svg`` and a stage prop's ``svg``.
+#: ``web_root``, ``output_dir``, ``soundfont``, a character's ``look.svg`` and a stage prop's ``svg``,
+#: a plot's ``data``, a style sheet's ``references``, a shot's ``refs`` (also ``file``), ``sheet``,
+#: ``first_frame`` and ``sheet_background``, and ``music``.
 PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir", "soundfont",
-                       "svg"})
+                       "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music"})
+#: Config key of a mapping whose own string values may be files: ``score.themes`` (name -> music).
+THEMES_KEY = "themes"
 #: Config key whose value may name a file among other words: a Kokoro ``voice`` (a blend
 #: ``af_bella,own.pt``) whose parts ending in ``.pt`` are voice files Kokoro reads from the
 #: current folder.
 VOICE_FILE_KEY = "voice"
 
 
+def _is_outside(path: Path, confine: Path) -> bool:
+    """``path`` resolves (links followed) outside the resolved folder ``confine``; ``False`` for
+    text that cannot be a file name (too long, a NUL character)."""
+    try:
+        return not path.resolve().is_relative_to(confine)
+    except (OSError, ValueError):
+        return False
+
+
+def require_confined(path: Path) -> None:
+    """Raise :class:`VidgenError` when :data:`CONFINE_ENV` is set and ``path`` resolves outside that folder."""
+    confine = os.environ.get(CONFINE_ENV)
+    if confine and _is_outside(path, folder := Path(confine).resolve()):
+        raise VidgenError(f"{path} is outside the allowed folder {folder}")
+
+
 def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
-    """Config locations whose file (a :data:`PATH_KEYS` value, relative to ``root``, or a ``.pt``
-    part of a ``voice``, relative to ``root`` and to the current folder) resolves outside
-    ``confine`` — through an absolute path, ``..`` or a link. Values that are not paths (a
+    """Config locations whose file (a :data:`PATH_KEYS` value or an item of its list, or a string
+    in a :data:`THEMES_KEY` mapping, relative to ``root``, or a ``.pt`` part of a ``voice``,
+    relative to ``root`` and to the current folder) resolves outside ``confine`` — through an absolute path, ``..`` or a link. Values that are not paths (a
     quote's ``source`` text, a music bed's name, a voice name) resolve inside and pass."""
     confine = confine.resolve()
     problems: list[str] = []
 
     def check(value: str, where: str, base: Path = root) -> None:
-        try:
-            resolved = (base / value).resolve()
-        except (OSError, ValueError):
-            return
-        if not resolved.is_relative_to(confine):
+        if _is_outside(base / value, confine):
             problems.append(f"{where}: {value!r} is outside the allowed folder {confine}")
 
-    def walk(node: Any, where: str) -> None:
+    def walk(node: Any, where: str, strings_are_paths: bool = False) -> None:
+        """Check ``node``; ``strings_are_paths``: also the strings directly in it."""
         if isinstance(node, Mapping):
             for key, value in node.items():
                 here = f"{where}.{key}" if where else str(key)
@@ -132,16 +149,18 @@ def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
                         if part.endswith(".pt"):
                             check(part, here)
                             check(part, here, Path.cwd())
-                elif key in PATH_KEYS and isinstance(value, str):
-                    check(value, here)
-                elif key in PATH_KEYS and isinstance(value, list) and all(isinstance(v, str) for v in value):
-                    for k, v in enumerate(value):
-                        check(v, f"{here}[{k}]")
+                elif isinstance(value, str):
+                    if key in PATH_KEYS or strings_are_paths:
+                        check(value, here)
                 else:
-                    walk(value, here)
+                    walk(value, here, key == THEMES_KEY if isinstance(value, Mapping) else key in PATH_KEYS)
         elif isinstance(node, list):
             for k, value in enumerate(node):
-                walk(value, f"{where}[{k}]")
+                here = f"{where}[{k}]"
+                if not isinstance(value, str):
+                    walk(value, here)
+                elif strings_are_paths:
+                    check(value, here)
 
     walk(data, "")
     return list(dict.fromkeys(problems))
@@ -195,8 +214,10 @@ def _translated(
         return config, source, TranslationReport(rel, None, missing=True)
     doc = read_translation_file(root / rel, rel)
     translated, report = apply_translations(data, doc, rel)
+    translated_where = f"{where} with the translations of {rel}"
+    _confine(translated, root, translated_where)   # an entry can replace any text, a path too
     pin_translated_anchors(translated, data, config)
-    return _parsed(translated, f"{where} with the translations of {rel}", origins), source, report
+    return _parsed(translated, translated_where, origins), source, report
 
 
 def _joined(root: Path, config_file: Path, config: VideoConfig) -> VideoConfig:
@@ -630,8 +651,10 @@ class Project:
         return self.root / "exports"
 
     def asset(self, rel: str | Path) -> Path:
-        """Resolve an asset path relative to the project root; error if it does not exist."""
+        """Resolve an asset path relative to the project root; error if it does not exist or
+        lies outside the folder in :data:`CONFINE_ENV`."""
         path = self.root / rel
+        require_confined(path)
         if not path.exists():
             raise VidgenError(f"asset not found: {rel} (looked for {path})")
         return path

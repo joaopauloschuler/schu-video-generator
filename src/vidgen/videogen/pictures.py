@@ -18,6 +18,7 @@ from pathlib import Path
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_bytes_atomic
+from vidgen.project import require_confined
 from vidgen.videogen import MediaInput, VideoRequest
 
 #: Longest side, in pixels, of a picture sent inline to a video model.
@@ -46,6 +47,7 @@ def sendable_picture(path: Path, root: Path, *, max_side: int = PICTURE_MAX_SIDE
     source's contents are the same)."""
     from PIL import Image
 
+    require_confined(path)
     try:
         data = path.read_bytes()
     except OSError as exc:
