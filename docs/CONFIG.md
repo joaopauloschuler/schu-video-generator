@@ -6855,8 +6855,9 @@ runs: framed in a layout region (optionally in a `browser` / `window` / `phone` 
 **callouts** drawn over it step by step exactly as in `screenshot` (same `steps`, kinds, `previous`,
 `focus`; no `magnifier`, which needs a still picture). Steps: (1) the clip (with its title and
 caption) and then step 1's callouts, (*i*) step *i*'s callouts. Files: mp4, mov, m4v, webm, mkv
-(anything FFmpeg decodes); `vidgen validate` reports a missing, unsupported or unreadable file, a
-`trim` past the clip's end and pixel areas outside its picture.
+(anything FFmpeg decodes); a cut whose timestamps do not start at 0 (`ffmpeg -copyts`) plays from
+its first moment, and `trim` counts from there; `vidgen validate` reports a missing, unsupported or
+unreadable file, a `trim` past the clip's end and pixel areas outside its picture.
 
 **Timing contract.** The narration sets the scene's length, never the clip: the scene lasts its
 beats (+ `narration.pad` each, as every scene) plus the 0.5 s fade-out, or a silent scene's

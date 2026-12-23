@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Hashable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -48,9 +49,9 @@ _IDENTITY = np.array([[[0, 0, 0, 255], [255, 255, 255, 255]]], dtype=np.uint8)
 @dataclass(frozen=True)
 class ClipInfo:
     """What a clip file holds: picture size in pixels as a player shows it (turned by the file's
-    rotation, its width scaled to square pixels), frames per second, length in seconds (of its
-    video stream), whether it has a sound stream and its channel count (0: no sound or not
-    stated)."""
+    rotation, its width scaled to square pixels), frames per second, length in seconds (from
+    the file's first moment, picture or sound, to the end of its video), whether it has a sound
+    stream and its channel count (0: no sound or not stated)."""
 
     width: int
     height: int
@@ -96,6 +97,22 @@ def _orient(pixels: np.ndarray, matrix: tuple[int, int, int, int]) -> np.ndarray
     return pixels[:: -1 if flip else 1, :: -1 if mirror else 1]
 
 
+def _stream_start(stream: Any) -> float:
+    """The file time (seconds) at which ``stream`` starts, 0 when the file does not state it."""
+    if stream.start_time is None or stream.time_base is None:
+        return 0.0
+    return float(stream.start_time * stream.time_base)
+
+
+def _container_start(container: Any) -> float:
+    """The file time (seconds) of the clip's first moment, from which its picture and sound count:
+    not 0 in a cut made with ``ffmpeg -copyts``."""
+    start = (container.start_time or 0) / av.time_base
+    if start < 0:  # an encoder's silence before the sound does not delay the picture
+        return min(0.0, _stream_start(container.streams.video[0]))
+    return start
+
+
 def probe_clip(path: Path) -> ClipInfo:
     """Read a clip's :class:`ClipInfo` with PyAV (container metadata and the first frame, which
     holds the rotation). Raises :class:`VidgenError` when it is not a video."""
@@ -106,17 +123,20 @@ def probe_clip(path: Path) -> ClipInfo:
             stream = container.streams.video[0]
             rate = stream.average_rate or stream.guessed_rate or 0
             fps = float(rate) if rate else 0.0
+            start = _container_start(container)
             duration = 0.0
             if stream.duration is not None and stream.time_base is not None:
                 duration = float(stream.duration * stream.time_base)
-            elif container.duration is not None:
-                duration = container.duration / av.time_base
-            if duration <= 0:  # no length stated: read the packets' timestamps
-                last = 0.0
+                if duration > 0:  # a picture that starts after the sound also ends that much later
+                    duration += max(_stream_start(stream) - start, 0.0)
+            elif container.duration is not None:  # Matroska / WebM state the file time of the end
+                duration = container.duration / av.time_base - start
+            if duration <= 0 or start != 0:  # no length stated, or a cut: its stated length can miss the last frames
+                last = start
                 for packet in container.demux(stream):
                     if packet.pts is not None and packet.time_base is not None:
                         last = max(last, float((packet.pts + (packet.duration or 0)) * packet.time_base))
-                duration = last
+                duration = max(duration, last - start)
             width, height = stream.codec_context.width, stream.codec_context.height
             if stream.sample_aspect_ratio:
                 width = round(width * stream.sample_aspect_ratio)
@@ -219,12 +239,9 @@ def atempo_chain(speed: float) -> list[str]:
 
 
 def _sound_start(path: Path) -> float:
-    """Seconds from the start of the file to the start of its sound stream."""
+    """Seconds from the clip's first moment to the start of its sound stream."""
     with av.open(str(path)) as container:
-        stream = container.streams.audio[0]
-        if stream.start_time is None or stream.time_base is None:
-            return 0.0
-        return float(stream.start_time * stream.time_base) - (container.start_time or 0) / av.time_base
+        return _stream_start(container.streams.audio[0]) - _container_start(container)
 
 
 def clip_audio(path: Path, out: Path, timing: ClipTiming, *, length: float, volume: float = 1.0, fade: float = 0.5) -> bool:
@@ -264,7 +281,7 @@ def clip_audio(path: Path, out: Path, timing: ClipTiming, *, length: float, volu
 
 
 class ClipReader:
-    """Decodes a clip's frames in order and returns the one showing at a time in the file, as an
+    """Decodes a clip's frames in order and returns the one showing at a time in the clip, as an
     RGBA array of ``size`` = (width, height) pixels cut from ``crop`` = (x, y, w, h) fractions of
     the picture. Going back (a loop) or far ahead seeks; only the current frame is kept. A
     compact clip of drawn frames keeps its alpha in a second video stream
@@ -286,6 +303,7 @@ class ClipReader:
         self._alpha: ClipReader | None = None
         self._container: Any = None
         self._stream: Any = None
+        self._start = 0.0  # the file time of the clip's first moment
         self._frames: Iterator[Any] | None = None
         self._current: Any = None  # the av.VideoFrame showing
         self._next: Any = None  # the one after it (None at the end of the file)
@@ -301,34 +319,52 @@ class ClipReader:
             raise VidgenError(f"cannot read video {self.path.name}: {exc}") from None
         self._stream = self._container.streams.video[self._index]
         self._stream.thread_type = "AUTO"
+        self._start = _container_start(self._container)
         if self._index == 0:
             mask = next((i for i, v in enumerate(self._container.streams.video) if i and v.metadata.get("title") == ALPHA_TITLE), None)
             if mask is not None:
                 self._alpha = ClipReader(self.path, self.size, self.crop, stream=mask)
 
-    def _decode_from(self, t: float) -> None:
-        """(Re)start decoding at the key frame before ``t``."""
-        if self._container is None:
-            self._open()
-        if t > 0 and self._stream.time_base is not None:
-            self._container.seek(int(t / self._stream.time_base), stream=self._stream, backward=True)
-        else:
-            self._container.seek(0)
+    @contextmanager
+    def _reading_near(self, file_time: float) -> Iterator[None]:
+        """Turns FFmpeg's error while seeking or decoding into one that names the file and place."""
+        try:
+            yield
+        except av.error.FFmpegError as exc:
+            near = max(file_time - self._start, 0.0)
+            raise VidgenError(f"cannot read video {self.path.name}: damaged near {near:.2f} s ({exc.strerror})") from None
+
+    def _frame_after(self, file_time: float) -> Any:
+        """The next decoded frame (``None`` at the end); ``file_time`` is where decoding has got to."""
+        assert self._frames is not None
+        with self._reading_near(file_time):
+            return next(self._frames, None)
+
+    def _decode_from(self, file_time: float) -> None:
+        """(Re)start decoding at the key frame before ``file_time``."""
+        with self._reading_near(file_time):
+            if file_time > self._start and self._stream.time_base is not None:
+                self._container.seek(int(file_time / self._stream.time_base), stream=self._stream, backward=True)
+            else:
+                self._container.seek(min(0, round(self._start * av.time_base)))
         self._frames = self._container.decode(self._stream)
-        self._current = next(self._frames, None)
-        self._next = next(self._frames, None)
+        self._current = self._frame_after(file_time)
         if self._current is None:
-            raise VidgenError(f"cannot read video {self.path.name}: no frames at {t:.2f} s")
+            raise VidgenError(f"cannot read video {self.path.name}: no frames at {file_time - self._start:.2f} s")
+        self._next = self._frame_after(self._current.time)
 
     def _frame(self, t: float) -> Any:
-        if self._frames is None or t < self._current.time - 1e-6 or (self._next is not None and t > self._next.time + self.SEEK_AHEAD):
-            self._decode_from(t)
-        while self._next is not None and self._next.time <= t + self.TOLERANCE:
-            self._current, self._next = self._next, next(self._frames, None)  # type: ignore[arg-type]
+        if self._container is None:
+            self._open()
+        file_time = t + self._start
+        if self._frames is None or file_time < self._current.time - 1e-6 or (self._next is not None and file_time > self._next.time + self.SEEK_AHEAD):
+            self._decode_from(file_time)
+        while self._next is not None and self._next.time <= file_time + self.TOLERANCE:
+            self._current, self._next = self._next, self._frame_after(self._next.time)
         return self._current
 
     def frame(self, t: float) -> np.ndarray:
-        """The picture showing at ``t`` seconds into the file (the last frame after the end)."""
+        """The picture showing ``t`` seconds after the clip's first moment (the last frame after the end)."""
         frame = self._frame(t)
         if frame is not self._pixels_of:
             self._pixels = self._convert(frame)

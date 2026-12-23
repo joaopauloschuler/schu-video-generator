@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 578** (the last completed step is 577). Each step raises this number in its commit.
+**Next step number: 579** (the last completed step is 578). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -440,8 +440,6 @@ Bugs / correctness
 - [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`, an error, so `vidgen lint` fails), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`)
 - [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
 - [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
-- [ ] `ClipReader` (`clips.py`) lets PyAV's `InvalidDataError` through: a clip damaged after its first frame stops the render with a traceback instead of a `VidgenError` that names the file
-- [ ] A `video_clip` file whose timestamps do not start at 0 (a cut made with `ffmpeg -copyts`) freezes at first, loses its ending, and its sound runs ahead of the picture; an MKV is also measured too long. `ClipReader` and `probe_clip` (`clips.py`) should count from the container's start time
 - [ ] `number_line`: the labels of nearby points (1.4142 and 1.5708) are drawn on top of each other (lint reports it); stagger them as `lift_clear` does for jump labels
 - [ ] `mass_spectrum` with `seed: {}` stops `vidgen validate` with a raw Python error instead of a clear message
 - [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken

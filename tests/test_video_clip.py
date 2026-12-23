@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import wave
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -134,6 +135,106 @@ def test_reader_decodes_in_order_seeks_back_and_crops(clip: Path) -> None:
     cropped = ClipReader(clip, (20, 18), crop=(0.25, 0.0, 0.5, 1.0))
     assert cropped.frame(0.0).shape == (18, 20, 4)
     cropped.close()
+
+
+def write_shifted(path: Path, start: float, *, sound_start: float | None = None, alpha: bool = False) -> Path:
+    """A 3.6 s, 5 fps clip (18 frames, frame ``n`` the grey of :func:`write_clip`, a key frame every
+    5) whose picture starts at file time ``start``; with silence from ``sound_start`` to the
+    picture's end; with an alpha stream whose frame ``n`` is ``10 n``."""
+    with av.open(str(path), "w", options={"avoid_negative_ts": "disabled"}) as container:
+        picture = container.add_stream("libx264", rate=FPS, options={"qp": "0", "preset": "ultrafast", "g": "5"})
+        picture.width, picture.height, picture.pix_fmt = 64, 36, "yuv420p"
+        streams = [(picture, lambda n: 11.64 * (n + 1), "rgb24", (36, 64, 3))]
+        if alpha:
+            mask = container.add_stream("ffv1", rate=FPS)
+            mask.width, mask.height, mask.pix_fmt = 64, 36, "gray"
+            mask.metadata["title"] = "alpha"
+            streams.append((mask, lambda n: 10 * n, "gray", (36, 64)))
+        sound = container.add_stream("pcm_s16le", rate=8000, layout="mono") if sound_start is not None else None
+        for n in range(18):
+            for stream, value, pixel_format, shape in streams:
+                frame = av.VideoFrame.from_ndarray(np.full(shape, round(value(n)), np.uint8), format=pixel_format)
+                frame.pts = round(start * FPS) + n
+                container.mux(stream.encode(frame))
+        for stream, *_ in streams:
+            container.mux(stream.encode())
+        if sound is not None and sound_start is not None:
+            for pts in range(round(sound_start * 8000), round((start + 3.6) * 8000), 800):
+                silence = av.AudioFrame.from_ndarray(np.zeros((1, 800), np.int16), format="s16", layout="mono")
+                silence.sample_rate, silence.pts = 8000, pts
+                container.mux(sound.encode(silence))
+            container.mux(sound.encode())
+    return path
+
+
+def shown_at(path: Path, times: tuple[float, ...]) -> list[int]:
+    """The frame number one reader of ``path`` shows at each of ``times``."""
+    reader = ClipReader(path, (32, 18))
+    try:
+        return [grey(reader.frame(t)) for t in times]
+    finally:
+        reader.close()
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_a_clip_whose_timestamps_start_at_5_s_plays_like_one_from_0(suffix: str, tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / f"cut{suffix}", 5.0)
+    with av.open(str(path)) as container:
+        assert container.start_time == 5_000_000
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(3.6, abs=0.002)
+    last = ClipTiming(0, duration).source_time(9.0)
+    # in order, back (seeks), to the start (seeks), further than SEEK_AHEAD (seeks), the last frame
+    assert shown_at(path, (0.0, 0.2, 1.0, 0.4, 0.0, 3.0, last)) == [0, 1, 5, 2, 0, 15, 17]
+
+
+@pytest.mark.parametrize("suffix", [".mov", ".mkv"])
+@pytest.mark.parametrize("sound_start", [0.0, 5.0])
+def test_a_picture_that_starts_after_the_sound_stays_late_and_plays_to_its_end(suffix: str, sound_start: float, tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / f"late{suffix}", sound_start + 0.6, sound_start=sound_start)
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(4.2, abs=0.002) and clips._sound_start(path) == pytest.approx(0, abs=1e-3)
+    assert shown_at(path, (0.3, 0.6, 0.8, 1.6, ClipTiming(0, duration).source_time(9.0))) == [0, 0, 1, 5, 17]
+
+
+def test_sound_that_starts_late_in_a_shifted_clip_stays_late(tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / "late-sound.mkv", 5.0, sound_start=5.5)
+    assert clips._sound_start(path) == pytest.approx(0.5, abs=1e-3)
+
+
+def test_sound_before_0_alone_does_not_shift_the_picture(tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / "priming.mkv", 0.0, sound_start=-0.3)
+    with av.open(str(path)) as container:
+        assert container.start_time < 0
+    assert probe_clip(path).duration == pytest.approx(3.6, abs=0.002)
+    assert shown_at(path, (0.0, 0.2, 1.0, 0.0, 3.4)) == [0, 1, 5, 0, 17]
+
+
+def test_the_alpha_stream_of_a_shifted_clip_follows_its_picture(tmp_path: Path) -> None:
+    reader = ClipReader(write_shifted(tmp_path / "alpha.mkv", 5.0, alpha=True), (32, 18))
+    for t, n in ((0.0, 0), (1.0, 5), (3.4, 17), (0.2, 1)):
+        pixels = reader.frame(t)
+        assert (grey(pixels), int(pixels[9, 16, 3])) == (n, 10 * n)
+    reader.close()
+
+
+def test_a_damaged_clip_is_named_with_the_time_of_the_damage(tmp_path: Path) -> None:
+    def broken(*_: Any) -> Any:
+        raise av.error.InvalidDataError(1094995529, "Invalid data")
+        yield
+
+    path = write_shifted(tmp_path / "cut.mkv", 5.0)
+    reader = ClipReader(path, (32, 18))
+    reader.frame(1.0)                      # decoded up to the frame after it, at 1.2 s
+    reader._frames = broken()
+    with pytest.raises(VidgenError, match=r"cannot read video cut\.mkv: damaged near 1\.20 s \(Invalid data\)"):
+        reader.frame(2.0)
+    reader._stream = SimpleNamespace(time_base=Fraction(1, 1000))
+    reader._container.close()
+    reader._container = SimpleNamespace(seek=lambda *_, **__: None, decode=broken, close=lambda: None)
+    with pytest.raises(VidgenError, match=r"cannot read video cut\.mkv: damaged near 0\.40 s"):
+        reader.frame(0.4)                  # the first frame after a seek
+    reader.close()
 
 
 @pytest.mark.slow
