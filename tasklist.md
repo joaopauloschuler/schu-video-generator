@@ -414,6 +414,9 @@ Bugs / correctness
 - [ ] `calculation`: an unquoted YAML number loses its written figures (`2.50` counts 2, `6.0e+5` counts 7); `vidgen validate` could ask for quotes
 - [ ] `calculation`: `5.00 m - 4.996 m` shows 0.004 m, finer than the inputs allow
 - [ ] `vidgen plan`: a table column of years ("Founded": 1976, 1998) becomes a bar chart
+- [ ] `vidgen plan`: a list item `1914 to 1918: war` gets the date `1914` and the title `To 1918`
+- [ ] `vidgen plan`: "A maximum of 40%" shows a plain 40%, without its limit
+- [ ] `vidgen tts`: speech kept as `audio/.takes/<hash>.wav` after a failed conversion is never removed once the beat's text changes
 - [ ] `shorts suggest --write` and hand-written `cut:` variants fail validation when a cut starts on a scene with `carry`: `apply_cut` (`cuts.py`) drops the first scene's `transition` but keeps its `carry`
 - [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
 - [ ] `vidgen export gif --output out.mp4` writes a GIF under the `.mp4` name
