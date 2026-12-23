@@ -152,7 +152,7 @@ From the author guide (`vidgen guide scenes`):
 | `legend` | `bool \| None` |  | Legend of the series and fits (in a free corner, else above); default: with more than one series or a fit in a panel, or error bars with a meaning. |
 | `fits` | `list[PlotFit]` |  | Fitted curves: [{series, model, ...}], drawn with their parameters ± standard errors. |
 | `fits.series` | `str` | required | The series to fit (its name). |
-| `fits.model` | `str` | `'linear'` | linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values). |
+| `fits.model` | `str` | `'linear'` | linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values; where bin_range or range leaves values out, as a distribution cut there). |
 | `fits.degree` | `int` | `2` | poly: the degree. |
 | `fits.background` | `int \| None` |  | gaussian / breit_wigner: a polynomial background of this degree under the peak (0: constant, 1: a line). |
 | `fits.expr` | `str \| None` |  | custom: the model as an expression of x and named parameters, e.g. 'a*exp(-x/tau) + c'. |
@@ -160,7 +160,7 @@ From the author guide (`vidgen guide scenes`):
 | `fits.params.value` | `float` | `1.0` | Starting value. |
 | `fits.params.unit` | `str` |  | Its unit, shown after the fitted value. |
 | `fits.name` | `str` |  | The fit's name (legend, targets fit:<name>); default: '<model> fit'. |
-| `fits.range` | `tuple[float, float] \| None` |  | Fit only the points with x in [low, high]. |
+| `fits.range` | `tuple[float, float] \| None` |  | Fit only the points with x in [low, high] (a distribution: the raw values). |
 | `fits.weighted` | `bool` | `True` | Weight by the series' y errors (and use its x errors) when it has them; a histogram by √N. |
 | `fits.band` | `'none' \| 'confidence' \| 'prediction'` | `'none'` | Shade the confidence band (where the true curve lies) or the prediction band (where a new measurement would lie). |
 | `fits.level` | `float` | `0.95` | The band's confidence level. |

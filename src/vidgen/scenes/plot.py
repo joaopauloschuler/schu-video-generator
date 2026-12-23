@@ -357,8 +357,8 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
             where = f"fits[{k}] ({f.label()})"
             try:
                 if s.hist is not None and f.kind in plotcore.DISTRIBUTIONS:
-                    result = plotcore.fit_distribution(s.hist, f.kind)
-                    lo, hi = float(s.hist.edges[0]), float(s.hist.edges[-1])
+                    result = plotcore.fit_distribution(s.hist, f.kind, f.range)
+                    lo, hi = plotcore.distribution_window(s.hist, f.range)
                 else:
                     xs, ys = np.asarray(s.xs, dtype=float), np.asarray(s.ys, dtype=float)
                     sigma = s.sigma() if f.weighted else None

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -168,6 +169,15 @@ def test_errors_histograms_and_fits_resolve() -> None:
     assert list(hs.y_err[0]) == pytest.approx([1, 2**0.5, 3**0.5, 2**0.5, 1])
     (pfit,) = h.resolve().fits
     assert pfit.discrete and pfit.result.params[0] == pytest.approx(3.0) and pfit.lines()[0] == "μ = 3.0 ± 0.6"
+    # range cuts a distribution's raw values: the steps and the residuals stay inside it
+    counts = {"name": "h", "values": [0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 6], "bins": "integers"}
+    (cut,) = params(series=[counts], fits=[{"series": "h", "model": "poisson", "range": [1, 4], "residuals": True}]).resolve().fits
+    assert cut.result.extra["n"] == 10 and (cut.lo, cut.hi) == (1, 4) and list(cls()._residuals(cut)[0]) == [1, 2, 3, 4]
+    lay = SimpleNamespace(x=SimpleNamespace(lo=-1.0, hi=7.0))
+    assert cls()._curve_points(cls(), cut, lay)[0] == [0.5, 1.5, 1.5, 2.5, 2.5, 3.5, 3.5, 4.5]
+    waits = {"name": "h", "values": [0.2, 0.4, 0.9, 1.1, 1.6, 2.3, 3.4, 5.2], "bins": [0, 1, 2, 3, 4, 5, 6]}
+    (cut,) = params(series=[waits], fits=[{"series": "h", "model": "exponential", "range": [0.3, 10], "residuals": True}]).resolve().fits
+    assert list(cls()._residuals(cut)[0]) == [1.5, 2.5, 3.5, 4.5, 5.5]   # not the bin the limit goes through
     dens = params(series=[{"name": "h", "values": [1, 2, 2, 3, 3, 3], "bins": [0.5, 1.5, 3.5], "density": True}])
     assert dens.resolve()[0].y.label == "density"
     with pytest.raises(ValidationError, match=r"fits\[1\] \(power fit\): a power fit needs positive x values"):

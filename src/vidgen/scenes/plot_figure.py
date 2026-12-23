@@ -67,6 +67,8 @@ class PlotFigure:
         ok = np.isfinite(xs) & np.isfinite(res)
         if f.spec.range is not None:
             ok &= (xs >= f.spec.range[0]) & (xs <= f.spec.range[1])
+        if f.is_distribution:   # the bins of its χ²: none that a cut goes through
+            ok &= np.isin(xs, f.result.x)
         return xs[ok], res[ok], err[ok]
 
     @staticmethod
@@ -195,6 +197,8 @@ class PlotFigure:
         if f.discrete:
             xs, ys = [], []
             for c in f.series.hist.centers:
+                if not (f.spec.extend or f.lo <= c <= f.hi):
+                    continue
                 h = float(f.result(np.array([c]))[0])
                 xs += [c - 0.5, c + 0.5]
                 ys += [h, h]

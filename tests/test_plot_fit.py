@@ -36,6 +36,7 @@ from vidgen.plotcore import (
     unit_ratio,
     value_with_error,
 )
+from vidgen.plotcore import truncated
 from vidgen.plotcore.annotate import best_box, box_cost, place_on_hline
 
 try:
@@ -296,6 +297,84 @@ def test_distribution_mle_matches_scipy() -> None:
     waits = np.random.default_rng(9).exponential(3.0, 300)
     _, scale = sp_stats.expon.fit(waits, floc=0)
     assert fit_distribution(histogram(waits, "auto", lo=0), "exponential").params[0] == pytest.approx(1 / scale, rel=1e-10)
+
+
+@pytest.mark.parametrize(
+    ("kind", "true", "limits"),
+    [
+        ("exponential", [0.1], (5, 60)),
+        ("exponential", [0.1], (0, 15)),
+        ("exponential", [0.1], (20, math.inf)),
+        ("normal", [50, 7], (45, 60)),
+        ("normal", [50, 7], (-math.inf, 53)),
+        ("normal", [50, 7], (52, math.inf)),
+        ("poisson", [4.0], (2, math.inf)),
+        ("poisson", [4.0], (2, 6)),
+    ],
+)
+def test_distribution_of_cut_data_recovers_the_whole_distribution(kind: str, true: list[float], limits: tuple[float, float]) -> None:
+    rng = np.random.default_rng(11)
+    n = 3000
+    values = {"exponential": lambda: rng.exponential(1 / true[0], n), "normal": lambda: rng.normal(50, 7, n), "poisson": lambda: rng.poisson(true[0], n)}[kind]()
+    inside = int(np.sum((values >= limits[0]) & (values <= limits[1])))
+    whole_bins = "integers" if kind == "poisson" else [float(e) for e in np.arange(-5, 151, 1.0)]
+    by_range = fit_distribution(histogram(values, whole_bins), kind, limits)
+    assert np.all(np.abs(by_range.params - true) < 3 * by_range.errors) and by_range.extra["n"] == inside < n
+    assert by_range.cov.shape == (len(true), len(true)) and np.diag(by_range.cov) == pytest.approx(by_range.errors**2)
+    # the curve holds the fitted values inside the limits (bins of width 1)
+    half = 0.5 if kind == "poisson" else 0.0
+    ends = max(limits[0], values.min()) - half, min(limits[1], values.max()) + half
+    x = np.linspace(*ends, 20001)
+    assert float(np.mean(by_range(x)) * (ends[1] - ends[0])) == pytest.approx(inside, rel=0.005)
+    if math.isfinite(limits[0]) and math.isfinite(limits[1]) and kind != "poisson":   # bins that stop at the limits: the same fit
+        by_bins = fit_distribution(histogram(values, int(limits[1] - limits[0]), lo=limits[0], hi=limits[1]), kind)
+        assert by_bins.params == pytest.approx(by_range.params) and by_bins.chi2 == pytest.approx(by_range.chi2)
+        density = fit_distribution(histogram(values, whole_bins, density=True), kind, limits)
+        assert density(by_range.x) * n == pytest.approx(by_range(by_range.x)) and density.chi2 == pytest.approx(by_range.chi2)
+
+
+def test_distribution_limits_that_leave_nothing_out_change_nothing() -> None:
+    h = histogram(SAMPLE, "fd")
+    plain, wide = fit_distribution(h, "normal"), fit_distribution(h, "normal", (float(SAMPLE.min()), math.inf))
+    assert list(wide.params) == list(plain.params) and list(wide.errors) == list(plain.errors) and wide.chi2 == plain.chi2
+    waits = np.random.default_rng(5).exponential(2.0, 500)
+    assert fit_distribution(histogram([*waits, -1.0], 40), "exponential", (0, 100)).params[0] == pytest.approx(1 / waits.mean())   # nothing below 0 to cut
+    # a bin the limit goes through counts neither in χ² nor in R²
+    cut = fit_distribution(histogram(waits, width=1.0, lo=0), "exponential", (0, 4.5))
+    assert list(cut.x) == [0.5, 1.5, 2.5, 3.5] and cut.extra["dof"] == 2
+
+
+@pytest.mark.parametrize(
+    ("kind", "values", "bins", "limits"),
+    [
+        ("normal", np.linspace(0, 100, 1001), 50, (20, 80)),
+        ("exponential", np.linspace(0, 100, 1001), 50, (20, 80)),
+        ("normal", np.geomspace(1, 1000, 500), 50, (10, math.inf)),   # a tail heavier than any normal's
+        ("poisson", [2] * 9 + [1, 7], "integers", (2, 6)),
+    ],
+)
+def test_cut_data_that_does_not_determine_the_distribution_is_refused(kind: str, values: list[float], bins: str | int, limits: tuple[float, float]) -> None:
+    with pytest.raises(VidgenError, match="widen the range"):
+        fit_distribution(histogram(values, bins), kind, limits)
+
+
+def test_distribution_range_without_values_or_whole_bins_is_refused() -> None:
+    h = histogram(SAMPLE, width=10, lo=20)
+    with pytest.raises(VidgenError, match="at least two values in the bins and its range"):
+        fit_distribution(h, "normal", (200, 300))
+    with pytest.raises(VidgenError, match="no bin lies wholly between 42 and 48"):
+        fit_distribution(h, "normal", (42, 48))
+
+
+@needs_scipy
+def test_window_probabilities_match_scipy_far_in_the_tails() -> None:
+    norm, expon, poisson = sp_stats.norm, sp_stats.expon, sp_stats.poisson
+    for lo, hi in ((-1.0, 2.0), (9.0, math.inf), (-math.inf, -30.0)):
+        assert truncated.normal_log_probability(0, 1, lo, hi) == pytest.approx(math.log(norm.cdf(2) - norm.cdf(-1)) if lo == -1 else norm.logsf(max(lo, -hi)), rel=1e-9)
+    assert truncated.normal_log_probability(5, 2, 30, 31) == pytest.approx(norm.logsf(12.5) + math.log1p(-math.exp(norm.logsf(13) - norm.logsf(12.5))), rel=1e-9)
+    assert truncated.exponential_log_probability(0.5, 100, math.inf) == pytest.approx(expon.logsf(100, scale=2))
+    assert truncated.poisson_log_probability(3.0, 20, math.inf) == pytest.approx(poisson.logsf(19, 3.0), rel=1e-9)
+    assert truncated.poisson_log_probability(3.0, 2, 5) == pytest.approx(math.log(poisson.cdf(5, 3.0) - poisson.cdf(1, 3.0)))
 
 
 # ----- axes: tight ends and breaks --------------------------------------------------------------

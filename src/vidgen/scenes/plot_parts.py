@@ -247,7 +247,7 @@ class PlotFit(SceneParams):
     series: TextRef = Field(min_length=1)
     """The series to fit (its name)."""
     model: str = "linear"
-    """linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values)."""
+    """linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values; where bin_range or range leaves values out, as a distribution cut there)."""
     degree: int = Field(default=2, ge=1, le=6)
     """poly: the degree."""
     background: int | None = Field(default=None, ge=0, le=6)
@@ -259,7 +259,7 @@ class PlotFit(SceneParams):
     name: TranslatableStr = ""
     """The fit's name (legend, targets fit:<name>); default: '<model> fit'."""
     range: tuple[Annotated[float, Field(allow_inf_nan=True)], Annotated[float, Field(allow_inf_nan=True)]] | None = None
-    """Fit only the points with x in [low, high]."""
+    """Fit only the points with x in [low, high] (a distribution: the raw values)."""
     weighted: bool = True
     """Weight by the series' y errors (and use its x errors) when it has them; a histogram by √N."""
     band: Literal["none", "confidence", "prediction"] = "none"
@@ -442,10 +442,15 @@ class ResolvedFit:
         #: of the series (1 for counts; residuals are then normalized by √(scale·fit)), else None.
         self.poisson: np.ndarray | None = None
 
+    @property
+    def is_distribution(self) -> bool:
+        """A distribution fitted to a histogram's raw values (not a curve through points)."""
+        return "dof" in self.result.extra
+
     def reduced_chi2(self) -> float | None:
         """χ²/ν: with y errors (a curve fit), or Pearson's against the bins (a distribution)."""
         r = self.result
-        if "dof" in r.extra:
+        if self.is_distribution:
             return r.chi2 / r.extra["dof"] if r.extra["dof"] > 0 else None
         return r.reduced_chi2
 
@@ -462,7 +467,7 @@ class ResolvedFit:
         if "params" in wanted:
             chosen = self.spec.parameters
             out += [line for name, line in zip(r.model.names, r.parameter_lines(self.x_unit, self.y_unit)) if chosen is None or name in chosen]
-        if "r2" in wanted and "dof" not in r.extra:
+        if "r2" in wanted and not self.is_distribution:
             out.append(f"R² = {r.r2:.4f}" if r.r2 > 0.99 else f"R² = {r.r2:.3f}")
         chi = self.reduced_chi2()
         if "chi2" in wanted and chi is not None:
