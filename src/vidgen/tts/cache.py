@@ -89,6 +89,10 @@ def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, st
             if stored_hash:
                 stored.append((mp3, stored_hash))
     used = {mp3_path(audio_dir, beat_id) for beat_id in current}
+    staged = [mp3 for mp3, _ in stored if mp3.parent.name == STAGING_DIR]
+    if staged:   # a copy that already reached its beat counts as used: another take of the line goes first
+        takes = {mp3.read_bytes() for mp3 in used}
+        used.update(mp3 for mp3 in staged if mp3.read_bytes() in takes)
     found: dict[str, Path] = {}
     for beat_id, text in texts.items():
         if beat_id in current:

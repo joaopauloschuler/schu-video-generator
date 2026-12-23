@@ -567,6 +567,18 @@ def test_failed_request_midway_keeps_moving_recordings(make_project, api: FakeAP
     assert api.texts()[3:] == ["New.", "Newer.", "Newer."] and recorded(root) == says("New.", "One.", "Newer.", "Two.", "Three.")
 
 
+def test_failed_request_midway_keeps_both_takes_of_a_repeated_line(make_project, api: FakeAPI) -> None:
+    for first, second in ((b"take a", b"take b"), (b"take b", b"take a")):   # either order of the copies' names
+        root = make_project(lines_config("Yes.", "Two.", "Yes."), folder=second.decode()[-1])
+        run(root)
+        (root / "audio" / "talk_b1.mp3").write_bytes(first)
+        (root / "audio" / "talk_b3.mp3").write_bytes(second)
+        make_project(lines_config("New.", "Yes.", "Two.", "Newer.", "Yes."), folder=root.name)
+        api.responses = [b"MP3:New.", http_error(401, "quota")]
+        assert run(root) == 1 and run(root) == 0
+        assert recorded(root) == [b"MP3:New.", first, b"MP3:Two.", b"MP3:Newer.", second]
+
+
 @pytest.mark.parametrize("options", [(), ("--force",)])
 def test_voicing_one_beat_keeps_the_recordings_other_beats_need(make_project, api: FakeAPI, options: tuple[str, ...]) -> None:
     root = make_project(lines_config(*LINES))
