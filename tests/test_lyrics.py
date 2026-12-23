@@ -153,6 +153,22 @@ def test_lines_follow_the_music_start_the_offset_and_the_window(make_project: An
     assert spans(start=2.5, to="a") == [("Second line", -0.5, 0.5)]
 
 
+@pytest.mark.parametrize(("last", "end"), [
+    ("Shine on me", 6),
+    ("<00:01>Shine <00:02>on<00:03>", 6),
+    ("<00:01>Shine <00:04>on <00:09>me<00:12>", 12),
+    ("<00:01>Shine <00:04>on <00:09>me", 10),   # the last word is held a second
+    ("<00:01>Shine <00:04>on <00:07>me and you all", 10.2),
+    ("<00:01>glo<00:06>ri<00:09>a", 10),
+    ("Shine on <00:09><00:10>", 9),
+])
+def test_the_last_line_shows_until_its_stamped_words_are_sung(make_project: Any, last: str, end: float) -> None:
+    project = song_project(make_project, [silent("a"), silent("b", 12.0)], music={**SONG, "from": "b"})
+    with extensions.project_session(project):
+        *_, cue = lyric_cues(parse_lrc(f"[00:00.50]First\n[00:01.00]{last}", "s.lrc"), VideoPlan(project, 10), lyrics_music(project), 0.25)
+    assert (cue.start, cue.end) == (pytest.approx(3.25), pytest.approx(2.25 + end))
+
+
 # ----- the words' times ------------------------------------------------------------------------------
 
 
@@ -173,6 +189,9 @@ def words_of(lrc: str, end: float, language: str | None = None) -> list[tuple[st
     ("[00:10]<00:10>Hel<00:10.20>lo <00:11>won<00:11.50>der<00:12>", 20, [("Hello", 10, 11), ("wonder", 11, 12)]),
     ("[00:10]Hel<00:10.20>lo <00:11>you<00:12>", 20, [("Hello", 10, 11), ("you", 11, 12)]),
     ('[00:10]"<00:10.20>Oh" <00:11>you<00:12>', 20, [('"Oh"', 10.2, 11), ("you", 11, 12)]),
+    ("[00:10]<00:10>glo<00:12>ri<00:14>a", 20, [("gloria", 10, 15)]),   # still lit at its last syllable
+    # a time before closing punctuation is the last word's end too
+    ("[00:10]<00:10>my <00:11>star<00:15.40>.", 20, [("my", 10, 11), ("star.", 11, 15.4)]),
     # two times between two words: the end of the one, the start of the other
     ("[00:10]<00:10>la la<00:11> <00:14>da<00:15>", 20, [("la", 10, 10.5), ("la", 10.5, 14), ("da", 14, 15)]),
     # Chinese is timed by character
@@ -254,6 +273,15 @@ def test_karaoke_lights_the_word_being_sung_on_both_sides_of_a_cut(make_project:
     assert [lit_at(second, t) for t in (2.0, 2.49, 2.51, 2.99, 3.01, 3.9)] == ["on", "on", "me", "me", "", ""]
     assert first.state(0.4) is None
     assert [second.state(t)[1] for t in (4.0, 4.79, 4.81, 7.19, 7.21)] == [(0,), (0,), (1,), (3,), (4,)]  # type: ignore[index]   # estimated
+
+
+@pytest.mark.parametrize("style", ["lines", "karaoke"])
+def test_the_last_line_stays_while_its_last_word_is_sung(make_project: Any, style: str) -> None:
+    project = song_project(make_project, [silent("a", 10.0)], [{**LYRICS, "style": style}], "[00:01.00]<00:01.00>Shine <00:07.00>on<00:08.50>")
+    overlay = built(project, "a")["lyrics"][0]
+    assert (text_at(overlay, 8.4), text_at(overlay, 8.6)) == ("Shine on", None)
+    if style == "karaoke":
+        assert lit_at(overlay, 8.4) == "on"
 
 
 def test_karaoke_counts_the_music_start_and_the_offset(make_project: Any) -> None:

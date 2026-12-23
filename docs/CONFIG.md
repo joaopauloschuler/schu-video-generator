@@ -18016,7 +18016,7 @@ start of the song file:
 - `[mm:ss]`, with one to three decimals. Several times on one line repeat it; the order of the lines
   in the file does not matter.
 - A line shows until the next one starts. A time without text clears the screen (an instrumental
-  part); the song's last line shows for 5 s.
+  part); the song's last line shows for 5 s, or until its word times end.
 - `[offset:+500]` shows every line 500 ms earlier. Other tags (`[ar:...]`, `[ti:...]`) are ignored,
   and word times (`<00:12.90>`) are left out of the text; `karaoke` uses them.
 - `vidgen validate` names the line of a text without a time, a wrong time and two texts at one time.
@@ -18037,8 +18037,8 @@ last word the time it ends:
 - A time inside a word (`twin<00:12.80>kle`) does not split it. Chinese and Japanese lines light
   one character at a time; lines with Hebrew or Arabic show without a highlight.
 - No word is lit before the first one starts or after the last one ends. A line ends where the next
-  one starts, also when its word times go on; if the song's last line lasts over 5 s, end it with a
-  time without text.
+  one starts, also when its word times go on. If the song's last line has no word times and lasts
+  over 5 s, add a later line with its end and no text (`[01:30.00]`).
 
 **Timing.** The lines follow the song as the mix places it: `music.start` (seconds skipped at the
 song's beginning) and `music.from` / `to` count, and so do [transitions](#transitions-transition). Changing

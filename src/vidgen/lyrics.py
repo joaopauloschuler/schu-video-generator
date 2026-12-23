@@ -7,6 +7,7 @@ in the planned timeline (:mod:`vidgen.videoplan`) and where in the song it start
 
 from __future__ import annotations
 
+import math
 import re
 from bisect import bisect_right
 from collections.abc import Sequence
@@ -23,10 +24,10 @@ if TYPE_CHECKING:
     from vidgen.project import Project
     from vidgen.videoplan import VideoPlan
 
-#: Seconds the song's last line stays when no empty timed line ends it.
+#: Seconds the song's last line stays when no empty timed line ends it (longer when its word times go on).
 LAST_LINE_SECONDS = 5.0
-#: Words without an end in the file are sung in at most this many seconds each (together at least
-#: a second), so the instrumental part after a line does not stretch them.
+#: Words without an end in the file are sung in at most this many seconds each (until at least a
+#: second after the line's last word stamp), so the instrumental part after a line does not stretch them.
 SUNG_WORD_SECONDS = 0.8
 
 #: A time as written between brackets: minutes, seconds, and tenths, hundredths or thousandths.
@@ -143,7 +144,8 @@ def word_times(line: LyricLine, end: float, language: str | None = None) -> list
     # and the first and last time there: "<1.0>one<2.0> <3.0>two" ends a word and starts the next.
     stamped: dict[int, tuple[int, float, float]] = {}
     for index, seconds in line.stamps:
-        unit = len(units) if index >= len(text) else bisect_right(spans, index, key=lambda span: span[0]) - 1
+        sung_after = any(char.isalnum() for char in text[index:])   # not in "star<00:15.40>."
+        unit = bisect_right(spans, index, key=lambda span: span[0]) - 1 if sung_after else len(units)
         at, first, _ = stamped.get(unit, (index, seconds, seconds))
         if at == index:
             stamped[unit] = (at, first, seconds)
@@ -160,7 +162,8 @@ def word_times(line: LyricLine, end: float, language: str | None = None) -> list
         if following in stamped:
             stop = stamped[following][1]
         else:
-            stop = begin + max(1.0, SUNG_WORD_SECONDS * estimated_words(text[spans[unit][0] :]))
+            last_stamp = line.stamps[-1][1] if line.stamps else line.start   # may be inside the last word
+            stop = max(begin + SUNG_WORD_SECONDS * estimated_words(text[spans[unit][0] :]), last_stamp + 1.0)
         starts += [min(word.start, end) for word in estimate_word_times(units[unit:following], begin, min(stop, end), language)]
     return [WordTime(*word) for word in zip(units, starts, [*starts[1:], min(stop, end)])]
 
@@ -202,13 +205,19 @@ class LyricCue:
 
 def lyric_cues(lines: Sequence[LyricLine], plan: VideoPlan, cue: MusicCue, offset: float = 0.0) -> list[LyricCue]:
     """The lines sung while ``cue`` plays, each until the next line starts (the song's last one
-    for :data:`LAST_LINE_SECONDS`); ``offset`` seconds later than the file says."""
+    for :data:`LAST_LINE_SECONDS`, or until its stamped words are sung); ``offset`` seconds later
+    than the file says."""
     window_start, window_end = song_window(plan, cue)
     shift = window_start - cue.start + offset   # song seconds -> video seconds
     out = []
     for k, line in enumerate(lines):
         start = line.start + shift
-        end = lines[k + 1].start + shift if k + 1 < len(lines) else start + LAST_LINE_SECONDS
+        if k + 1 < len(lines):
+            end = lines[k + 1].start + shift
+        else:
+            end = start + LAST_LINE_SECONDS
+            if line.text and line.stamps:
+                end = max(end, word_times(line, math.inf)[-1].end + shift)
         if line.text and start < window_end and end > window_start:
             out.append(LyricCue(line, start, end))
     return out
