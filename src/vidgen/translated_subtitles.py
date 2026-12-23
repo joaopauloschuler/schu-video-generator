@@ -3,7 +3,7 @@
 The cues are the variant's beat texts at the times of the base video's ``timings.json``, written
 beside the video as ``<output>[_preview].<language>.srt`` and ``.vtt`` (many players load a file
 named that way by themselves). The narration is in another language, so no word times are read
-from it: the words are estimated over each beat.
+from it: the words are estimated over each beat (over the full line of one that is interrupted).
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
         **timings,
         "scenes": [{**scene, "beats": [{**beat, "text": texts[beat["id"]]} for beat in scene["beats"]]} for scene in timings["scenes"]],
     }
-    cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language)
+    cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
     base_srt = base.srt_path(preview)
     srt = base_srt.with_name(f"{base_srt.stem}.{language}.srt")
     vtt = srt.with_suffix(".vtt")

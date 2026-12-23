@@ -22,7 +22,7 @@ from vidgen.cartoon.directing import project_directions
 from vidgen.cartoon.visemes import VisemeCue, VisemeTrack
 from vidgen.cli import validate_warnings
 from vidgen.config import LintConfig, VideoConfig
-from vidgen.cues import CaptionCue, overlapping_beats, stack_cues
+from vidgen.cues import CaptionCue, caption_cues, overlapping_beats, stack_cues
 from vidgen.lint import timing_rules
 from vidgen.lint.rules import SceneContext
 from vidgen.overlap import (
@@ -204,6 +204,86 @@ def test_srt_shows_both_lines(tmp_path: Path) -> None:
     assert cues[-1].text == "Fine." and cues[-1].end == 6.0
     plain = cues_from_timings({"scenes": [{"beats": [timings["scenes"][0]["beats"][0]]}]})
     assert any("\n" in c.text for c in plain)   # alone it keeps two lines
+
+
+RAMBLE = "I went to the market this morning, and then I bought some apples, some pears, and a very large melon for everyone at home."
+
+
+def _interrupted(make_project, cut: float, stored: bool = False, folder: str = "p", **extra: Any) -> tuple[Project, dict[str, Any]]:
+    """A project whose 8 s line is interrupted at ``cut``, and its video's timings."""
+    from vidgen.speech import estimate_word_times
+
+    config = _video({"text": RAMBLE, "voice": "pip_voice"}, {"text": "Stop!", "voice": "kit_voice", "interrupt": True, "overlap": 8.0 - cut}, **extra)
+    config["narration"]["words_per_second"] = len(RAMBLE.split()) / 8.0
+    project = Project.load(make_project(config, folder=folder))
+    if stored:
+        _aligned_tone(project.audio_dir, "talk_b1", 8.0, [tuple(w) for w in estimate_word_times(RAMBLE.split(), 0.0, 8.0)])
+    slots = VideoPlan(project, 10).scenes[0].beats
+    return project, {"scenes": [{"id": "talk", "beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]}
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_subtitles_of_an_interrupted_line_end_at_the_cut(make_project, stored: bool) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    def line(cut: float, folder: str) -> list[tuple[float, float, str]]:
+        project, timings = _interrupted(make_project, cut, stored, folder=folder)
+        assert timings["scenes"][0]["beats"][0]["end"] == pytest.approx(cut, abs=0.05)
+        *own, reply = video_cues(project, timings)
+        assert reply.text == "Stop!" and reply.start == own[-1].end
+        return [(c.start, c.end, c.text.replace("\n", " ")) for c in own]
+
+    ((start, end, text),) = line(4.0, "a")
+    assert (start, end) == (0.0, pytest.approx(4.0, abs=0.05)) and "melon" not in text
+    first, second = line(6.0, "b")
+    assert first[2] == text and first[1] == second[0] < 6.0 and second[1] == pytest.approx(6.0, abs=0.05) and "melon" in second[2]
+
+
+def test_the_config_decides_which_lines_are_cut(make_project) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    beats = [{"text": RAMBLE, "voice": "pip_voice"}, {"text": "Stop!", "voice": "kit_voice", "interrupt": True}]
+    project = Project.load(make_project(_video(*beats)))
+    assert project.interrupted_lines() == {"talk_b1": pytest.approx(len(RAMBLE.split()) / 2.0)}
+    slots = VideoPlan(project, 10).scenes[0].beats
+    timings = {"scenes": [{"beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]}
+    assert " ".join(c.text for c in video_cues(project, timings)[:-1]).split() == RAMBLE.split()   # cut inside the last word: all shown
+    for join in ({}, {"overlap": 0.5}):   # heard whole: nothing is cut
+        kept = Project.load(make_project(_video(beats[0], {"text": "Stop!", "voice": "kit_voice", **join}), folder=f"kept{len(join)}"))
+        assert kept.interrupted_lines() == {} and video_cues(kept, timings) == cues_from_timings(timings)
+
+
+def test_a_cue_starting_just_before_the_cut_is_left_out() -> None:
+    words = [WordTime("one", 0.0, 0.5), WordTime("two", 0.95, 1.4), WordTime("three", 1.5, 2.0)]
+    cues = caption_cues("one two three", 0.0, 1.0, words=words, max_words=1, cut=True)
+    assert [(c.text, c.start, c.end) for c in cues] == [("one", 0.0, 1.0)]
+    assert [c.text for c in caption_cues("one two three", 0.0, 1.1, words=words, max_words=1, cut=True)] == ["one", "two"]
+    assert [c.text for c in caption_cues("one two", 0.0, 0.05, max_words=1, cut=True)] == ["one"]   # the first always stays
+
+
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_burned_in_captions_of_an_interrupted_line_end_at_the_cut(make_project, style: str) -> None:
+    from vidgen.scenes.captions import Captions
+
+    project, timings = _interrupted(make_project, 4.0, overlays=[{"type": "captions", "style": style}])
+    cut = timings["scenes"][0]["beats"][0]["end"]
+    (cap,) = built(project, "talk")
+    assert isinstance(cap, Captions)
+    entries = cap._cue_texts(20.0, "NORMAL", 5.0)
+    own = [cue for k, cue, _ in entries if k == 0]
+    assert own[-1].end == pytest.approx(cut) and all(c.end > c.start and c.start < cut for c in own)
+    assert "melon" not in " ".join(c.text for c in own) and "market" in " ".join(c.text for c in own)
+
+
+def test_page_words_of_an_interrupted_line_keep_their_times(make_project) -> None:
+    from vidgen.web.inputs import scene_page_inputs
+
+    project, timings = _interrupted(make_project, 4.0)
+    spans = [SimpleNamespace(**beat) for beat in timings["scenes"][0]["beats"]]
+    scene = SimpleNamespace(project=project, beats=project.scene("talk").beats, theme=extensions.activate(project))
+    _, (line, reply) = scene_page_inputs(scene, spans)
+    assert line["end"] == pytest.approx(4.0, abs=0.05) and line["words"][-1]["end"] == pytest.approx(8.0)
+    assert reply["words"][-1]["end"] == pytest.approx(reply["end"])
 
 
 @pytest.mark.slow

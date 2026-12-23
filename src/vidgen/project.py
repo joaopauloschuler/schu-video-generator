@@ -644,6 +644,18 @@ class Project:
                 return beat
         raise VidgenError(f"unknown beat '{beat_id}'")
 
+    def interrupted_lines(self) -> dict[str, float]:
+        """Beat id -> the full length in seconds of the line of each beat that the next beat
+        interrupts, as it would be heard without the cut."""
+        from vidgen.videoplan import beat_seconds
+
+        return {
+            beat.id: beat_seconds(self, beat.id, beat.text)
+            for scene in self.config.scenes
+            for beat, follower in zip(scene.beats, scene.beats[1:])
+            if follower.interrupt
+        }
+
     def estimated_duration(self) -> float:
         """Rough video length in seconds from word counts, padding and silent-scene durations
         (less the crossfades, pushes and wipes, which overlap scenes)."""

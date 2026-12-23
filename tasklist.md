@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 527** (the last completed step is 526). Each step raises this number in its commit.
+**Next step number: 528** (the last completed step is 527). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -440,7 +440,7 @@ Quality (what an agent's video looks like)
 - [ ] Random casts: the contrast score compares look parameters, not drawn pixels; `vidgen cast` has no `--theme`; a screenplay's random looks ignore `--seed` until the 11 built-in looks are used; `look_alike` skips SVG characters (Step 115)
 - [ ] Stage fades and props: a stage whose next scene carries a target out still fades each thing on its own in its outro (`clear_all(keep=)`; otherwise the fade in and out are one picture since Step 127); `prop_overlap` sees only beat-end stills (a prop put down on another mid-beat is not checked) and compares boxes, not drawn pixels (a tall thin prop beside a wide low one may be reported) (after Step 116)
 - [ ] Voice sounds: one face per beat (the first sound's); a `[gasp]`'s surprised face also plays the foley `pop`; a beat of sounds only is impossible; the face of a sound at a line's start waits for the speaker's earlier actions (a `[laugh]` while entering shows after the walk) (Steps 99, 102)
-- [ ] Overlaps: no per-beat dip / fade settings; an interrupted line's caption shows its whole text until the cut; no overlap across scenes; never tried with ElevenLabs audio (Step 100); Kokoro's stored times stretch a line's last word over its quiet tail ("normal?" 3.01–4.78 s, heard 3.0–3.62 s), so an interrupt without `overlap` starts ~0.6 s after the word is heard (Step 102 follow-up)
+- [ ] Overlaps: no per-beat dip / fade settings; the caption on screen at an interruption keeps its words after the cut; no overlap across scenes; never tried with ElevenLabs audio (Step 100); Kokoro's stored times stretch a line's last word over its quiet tail ("normal?" 3.01–4.78 s, heard 3.0–3.62 s), so an interrupt without `overlap` starts ~0.6 s after the word is heard (Step 102 follow-up)
 - [ ] Voice kinds: only Kokoro voices are chosen by kind (OpenRouter models list no gender; ElevenLabs has no list here, the `# TODO:` names the kinds); declared characters' looks are not read for a kind (Step 102 follow-up)
 - [ ] Includes: unused sets are not validated on their own; no set based on another set (Step 101)
 - [ ] Phase I narration was not transcribed (Whisper check skipped in Step 102); Kokoro still reaches the 2500 MB cap during `vidgen tts` (page cache counted) and reads above 3.5 words/s at `speed: 0.85` (Step 102)

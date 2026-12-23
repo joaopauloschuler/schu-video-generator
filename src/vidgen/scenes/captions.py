@@ -6,7 +6,8 @@ scale pop: vertical / social videos). Word times come from the TTS provider's al
 it stored one next to the MP3, else they are estimated within the MP3's speech
 (``beat_word_times``). The overlay reads the scene's planned beats, so a caption changes
 exactly where the narration does. Where a beat overlaps the one before,
-both lines show while both sound: one line each, the earlier above (``stack_cues``).
+both lines show while both sound: one line each, the earlier above (``stack_cues``). An
+interrupted line's captions end at the cut.
 """
 
 import logging
@@ -320,6 +321,7 @@ class Captions(Overlay):
         voices = project.voice_names()
         tags = project.speaker_tags("name") if self.speakers in ("name", "both") else {}
         language = project.config.language  # where cues break, how words are timed
+        interrupted = project.interrupted_lines()
         out = []
         beats = scene.beats
         crowded = overlapping_beats([(beat.start, beat.end) for beat in beats])
@@ -328,13 +330,14 @@ class Captions(Overlay):
             # The written words, timed by the audio of their spoken form (pronunciation;
             # voice sounds).
             spoken = project.spoken(project.beat(beat.id))
-            words = beat_word_times(audio, beat.id, beat.text, beat.start, beat.end, spoken, language, units=True)
+            line_end = max(beat.end, beat.start + interrupted.get(beat.id, 0.0))
+            words = beat_word_times(audio, beat.id, beat.text, beat.start, line_end, spoken, language, units=True)
             prefix = speaker_prefix(tags[beat.id]) if beat.id in tags else ""
             tag_width = sum(width(w) for w in prefix.split()) + space * (len(prefix.split()) - 1) if prefix else None
             cues = caption_cues(
                 beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
                 max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
-                prefix=prefix, prefix_width=tag_width, language=language,
+                prefix=prefix, prefix_width=tag_width, language=language, cut=line_end > beat.end + 1e-6,
             )
             out.extend((k, cue, voices.get(beat.id)) for cue in cues)
         return out

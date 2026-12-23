@@ -8,6 +8,7 @@ from :func:`vidgen.speech.beat_word_times` (the TTS alignment, else an estimate 
 MP3's speech, else over the beat). Cue ends are beat ends (the narration), not including the
 silence pad after a beat. Where a beat overlaps the one before both beats'
 cues have one line each and overlap in time: players show them together, one above the other.
+Where a beat interrupts the one before, that line's cues end at the cut.
 """
 
 from __future__ import annotations
@@ -49,13 +50,15 @@ def beat_cues(
     words: list[WordTime] | None = None,
     speaker: str | None = None,
     language: str | None = None,
+    cut: bool = False,
 ) -> list[Cue]:
     """Cues for one beat spanning ``start``..``end``, timed by its ``words`` (default: estimated
     over the beat); with ``speaker`` the first cue starts with ``"<speaker>:"``; ``language``
-    (BCP-47, ``None``: English) chooses where cues break."""
+    (BCP-47, ``None``: English) chooses where cues break; ``cut``: the line is cut off
+    at ``end`` (:func:`vidgen.cues.caption_cues`)."""
     prefix = speaker_prefix(speaker) if speaker else ""
     cues = caption_cues(
-        text, start, end, words=words, max_width=float(width), max_lines=max_lines, prefix=prefix, language=language
+        text, start, end, words=words, max_width=float(width), max_lines=max_lines, prefix=prefix, language=language, cut=cut
     )
     return [Cue(c.start, c.end, c.text) for c in cues]
 
@@ -67,6 +70,7 @@ def cues_from_timings(
     speakers: Mapping[str, str] | None = None,
     language: str | None = None,
     spoken: Mapping[str, Spoken] | None = None,
+    interrupted: Mapping[str, float] | None = None,
 ) -> list[Cue]:
     """All cues of a combined ``timings.json`` mapping (beat times are absolute); with
     ``audio_dir``, word times come from the beats' MP3s and alignments there. The cues show the
@@ -74,25 +78,31 @@ def cues_from_timings(
     form, which is what the MP3s say; ``spoken`` (beat id -> what the TTS got,
     :meth:`vidgen.project.Project.spoken`, voice sounds included) wins over it for its beats. ``speakers`` (beat id -> label, see
     :meth:`vidgen.project.Project.speaker_tags`) names the speaker before those beats.
-    ``language`` (default: the timings' ``language``, else English) chooses the break rules."""
+    ``language`` (default: the timings' ``language``, else English) chooses the break rules.
+    ``interrupted`` (beat id -> the full length of its line,
+    :meth:`vidgen.project.Project.interrupted_lines`): these beats end at a cut; their words are
+    timed over the full line and the cues after the cut are left out."""
     cues: list[Cue] = []
     speakers = speakers or {}
+    interrupted = interrupted or {}
     if language is None:
         language = timings.get("language")
     for scene in timings["scenes"]:
         crowded = overlapping_beats([(beat["start"], beat["end"]) for beat in scene["beats"]])
         for k, beat in enumerate(scene["beats"]):
             words = None
-            if audio_dir is not None:
+            line_end = max(beat["end"], beat["start"] + interrupted.get(beat["id"], 0.0))
+            cut = line_end > beat["end"] + 1e-6
+            if audio_dir is not None or cut:
                 said = spoken.get(beat["id"]) if spoken is not None else None
                 if said is None and pronunciation is not None:
                     said = pronunciation.apply(beat["text"])
-                words = beat_word_times(audio_dir, beat["id"], beat["text"], beat["start"], beat["end"], said, language, units=True)
+                words = beat_word_times(audio_dir, beat["id"], beat["text"], beat["start"], line_end, said, language, units=True)
             lines = 1 if k in crowded else MAX_LINES   # two overlapping lines show one line each
             cues.extend(
                 beat_cues(
                     beat["start"], beat["end"], beat["text"], max_lines=lines, words=words, speaker=speakers.get(beat["id"]),
-                    language=language,
+                    language=language, cut=cut,
                 )
             )
     return sorted(cues, key=lambda cue: cue.start)
@@ -124,10 +134,11 @@ def write_srt(
     speakers: Mapping[str, str] | None = None,
     language: str | None = None,
     spoken: Mapping[str, Spoken] | None = None,
+    interrupted: Mapping[str, float] | None = None,
 ) -> list[Cue]:
     """Write the SRT for a combined timings mapping as UTF-8 (word times from ``audio_dir``,
-    ``pronunciation`` and ``spoken``, speaker names ``speakers``, cue breaks for ``language``, see
+    ``pronunciation`` and ``spoken``, speaker names ``speakers``, cue breaks for ``language``, ``interrupted`` lines, see
     :func:`cues_from_timings`); returns the cues."""
-    cues = cues_from_timings(timings, audio_dir, pronunciation, speakers, language, spoken)
+    cues = cues_from_timings(timings, audio_dir, pronunciation, speakers, language, spoken, interrupted)
     write_text_atomic(path, format_srt(cues))
     return cues

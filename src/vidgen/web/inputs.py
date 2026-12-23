@@ -258,7 +258,8 @@ def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Seque
 def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """``ctx.theme`` and ``ctx.beats`` of a ``web`` scene (a ``NarratedScene`` being rendered)
     whose beats are ``spans`` on its clock (:func:`vidgen.browser.timing.clip_plan`); the word
-    times are the captions' (the stored alignment, else estimated, :func:`vidgen.speech.beat_word_times`).
+    times are the captions' (the stored alignment, else estimated, :func:`vidgen.speech.beat_word_times`);
+    those of an interrupted line go on past the beat's ``end``, the cut.
     ``css_scale``: output pixels per CSS pixel of the page (:func:`page_viewport`; the theme's
     sizes are given in CSS pixels that draw text as tall as vidgen's)."""
     from manim import config
@@ -268,8 +269,10 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
     from vidgen.web.entry import served_prefix
 
     project = scene.project
+    interrupted = project.interrupted_lines()
     words = [
-        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, span.end, project.spoken(beat), project.config.language)
+        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
+                        project.spoken(beat), project.config.language)
         for beat, span in zip(scene.beats, spans)
     ]
     prefix = served_prefix(project)   # the project folder's place on the page (web_root:)

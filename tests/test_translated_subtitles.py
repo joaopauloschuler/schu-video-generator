@@ -104,6 +104,16 @@ def test_the_source_narration_does_not_time_the_words(rendered: Callable[..., Pa
     assert subtitles(root).srt.read_bytes() == before
 
 
+def test_an_interrupted_line_ends_at_the_cut(rendered: Callable[..., Path]) -> None:
+    data = config(narration={"words_per_second": 0.25})   # "Hello there." would last 8 s; it is cut after 1.75 s
+    data["scenes"][0]["beats"][1] = {"text": "Second beat.", "interrupt": True}
+    long = "Um, dois, três, quatro, " * 6 + "fim."
+    root = rendered(data, {**PT, "intro_b1": long})
+    srt = subtitles(root).srt
+    assert spans(srt)[:2] == [TIMES["intro_b1"], TIMES["intro_b2"]]
+    assert srt.read_text(encoding="utf-8").count("fim.") == 1   # only the other beat's
+
+
 def test_speaker_names_are_the_variants(rendered: Callable[..., Path]) -> None:
     data = config(voices={"doc": {"voice_id": "x", "label": "Doctor"}}, subtitles={"speakers": "name"})
     data["scenes"][1]["voice"] = "doc"

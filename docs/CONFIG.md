@@ -3762,7 +3762,8 @@ beats:
 - **Captions and subtitles.** While both lines sound, captions show both, one line each, the
   earlier one above (in its speaker's colour with `speakers: color`); the SRT has overlapping
   cues of one line each, which players show one above the other. An interrupted line's captions
-  end at the cut. `timings.json` gives the interrupted beat's `end` at the cut, an overlapped
+  end at the cut: a caption whose first word would come after it is not shown, the one on screen
+  keeps its full text. `timings.json` gives the interrupted beat's `end` at the cut, an overlapped
   beat's `end` after the next beat's `start`.
 - **Checks.** `vidgen validate` warns when a beat overlaps a line of its own voice. `vidgen lint`
   warns when an overlap is so long that whole words of the line before are spoken under the new
@@ -7244,7 +7245,7 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `canvas` | the bare page's `<canvas>` (`script:`); `null` on a `page:` without `id="vidgen-canvas"` |
 | `theme` | `{preset, background, colors, palette, fonts, sizes}`: `colors` name → hex (`text`, `dim`, `accent`, `highlight`, `primary`, `secondary`, `tertiary`, `surface` and the project's own), `palette` a list of hex, `fonts` → family name for `sans`, `serif`, `mono` and every font role (`body`, `heading`, `quote`, `quote_mark`, `code` and the project's), `sizes` name → CSS pixels (`title` … `small` and the project's: text that size is as tall as vidgen's text of that size in this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
-| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated). A scene without narration: `[]` |
+| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated); of an [interrupted](#overlapping-lines-overlap-interrupt) line, the words after the cut start after the beat's `end`. A scene without narration: `[]` |
 | `music` | only with `music_data:`: the music helper (below) |
 | `orbits` | only with `orbit_data:`: the orbit helper (below) |
 | `flight` | only with `flight_data:`: the flight helper (below) |

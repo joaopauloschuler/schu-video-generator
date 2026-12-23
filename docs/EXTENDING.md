@@ -1404,14 +1404,16 @@ scene that shows the narration its own way):
   figure), `angle_between(vertex, start, end)` the `(start angle, sweep)` in radians. Draw them on
   a diagram, a picture or your own scene.
 - `caption_cues(text, start, end, *, words=None, widths=None, space=1, max_width=42,
-  max_lines=2, max_words=None, until=None, prefix="", prefix_width=None) -> [CaptionCue(start,
-  end, lines, words, prefix)]`: the text cut at phrase boundaries into cues (`segment_cues`, costs
+  max_lines=2, max_words=None, until=None, prefix="", prefix_width=None,
+  cut=False) -> [CaptionCue(start, end, lines, words, prefix)]`: the text cut at phrase boundaries into cues (`segment_cues`, costs
   by `phrase_break_cost`), each timed from its first word to the next cue — the same cutting as
   the SRT (widths in characters there, measured with `timing_unit_width` in `captions`). `widths` and
   `words` have one entry per item of `timing_units(text)`: the words, and in Chinese and Japanese
   each character (times: `beat_word_times(..., units=True)`; widths: `timing_unit_width(unit,
   size=..., weight=...)`). `prefix` (a
-  speaker tag) starts the first cue, glued to the first word, and is not one of its `words`.
+  speaker tag) starts the first cue, glued to the first word, and is not one of its `words`. `cut=True`: the line is
+  cut off at `end` (times of the whole line: pass `beat_word_times` the end from
+  `project.interrupted_lines()`, beat id → full length in seconds), so later cues are left out.
 - **Language** (docs/CONFIG.md "Languages and translations"): pass `language=
   project.config.language` to `caption_cues`, `segment_cues`, `phrase_break_cost`,
   `beat_word_times`, `estimate_word_times` and `syllables(word, language)` to cut and time a

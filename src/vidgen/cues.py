@@ -11,7 +11,8 @@ language (:mod:`vidgen.languages`; English when it has none, punctuation only fo
 without lists).
 
 :func:`caption_cues` times the cues from the beat's word times (:mod:`vidgen.speech`): a cue
-starts when its first word is spoken and stays until the next cue starts.
+starts when its first word is spoken and stays until the next cue starts. Of a line that is cut
+off, only the cues that start before the cut are kept.
 """
 
 from __future__ import annotations
@@ -57,6 +58,9 @@ BALANCE_WEIGHT = 4.0
 INNER_SENTENCE = 3.0
 #: Slack when a cut is skipped for its cost: larger than any rounding error of the sums.
 ROUNDING = 1e-6
+#: Of a line that is cut off, a cue after the first is left out when it would start less than
+#: this many seconds before the cut.
+MIN_CUT_CUE = 0.1
 
 
 def phrase_break_cost(before: str, after: str, language: str | None = None) -> float:
@@ -259,6 +263,7 @@ def caption_cues(
     prefix: str = "",
     prefix_width: float | None = None,
     language: str | None = None,
+    cut: bool = False,
 ) -> list[CaptionCue]:
     """The cues of one beat whose narration runs ``start``..``end``: :func:`segment_cues` of its
     units (:func:`~vidgen.text_units.timing_units`: words, and Chinese or Japanese characters),
@@ -269,7 +274,9 @@ def caption_cues(
     until the next starts and the last until ``until`` (default ``end``). ``prefix`` (a speaker tag such as ``"Ana:"``, of width
     ``prefix_width``, default its characters) starts the first line, glued to the first word
     so a cut never leaves it alone; it is not a timed word (``CaptionCue.prefix``). ``language``
-    (BCP-47, ``None``: English) chooses the break rules and the syllable estimate."""
+    (BCP-47, ``None``: English) chooses the break rules and the syllable estimate. ``cut``: the line is cut off at ``end``
+    (``words`` go on past it), so the cues that would start there or later are left out
+    (:data:`MIN_CUT_CUE`)."""
     spans = word_spans(text, units=True)
     tokens = [text[a:b] for a, b in spans]
     if not tokens:
@@ -286,6 +293,9 @@ def caption_cues(
     cues = segment_cues(tokens, sizes, space, max_width, max_lines, max_words, language, _spaced(spans))
     firsts = [lines[0][0] for lines in cues]
     starts = [start, *(max(timed[k].start, start) for k in firsts[1:])]
+    if cut:
+        shown = next((n for n in range(1, len(cues)) if starts[n] > end - MIN_CUT_CUE), len(cues))
+        cues, starts = cues[:shown], starts[:shown]
     stop = end if until is None else until
     out = []
     for n, lines in enumerate(cues):
