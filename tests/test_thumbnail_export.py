@@ -439,19 +439,20 @@ def test_export_clip_with_b_frames_keeps_every_frame(make_project, tmp_path: Pat
         ex.ff.find_ffmpeg(),
         [
             "-f", "lavfi", "-i", f"testsrc=size=160x90:rate={fps}:duration=6", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-            "-bf", "3", "-g", "90", "-keyint_min", "90", "-sc_threshold", "0", str(video),
+            "-bf", "3", "-g", "89", "-keyint_min", "89", "-sc_threshold", "0", str(video),
         ],
         "writing the test video",
     )
-    assert ex.keyframe_times(video) == pytest.approx([0.0, 3.0])
+    assert ex.keyframe_times(video) == pytest.approx([0.0, 89 / fps, 178 / fps], abs=1e-3)
     timings = {"duration": 6.0, "scenes": [], "format": {"width": 160, "height": 90, "fps": fps}}
     monkeypatch.setattr(ex, "source_video", lambda _project, _preview: (video, timings))
     project = Project.load(make_project(minimal_config()))
-    for end, method in ((1.5, "encode"), (3.0, "copy")):
+    # 2.95 s is exactly half a frame before the second keyframe
+    for end, count, method in ((1.5, 45, "encode"), (2.95, 89, "encode"), (89 / fps, 89, "copy")):
         clip = ex.export_clip(project, start=0.0, end=end)
         assert clip.method == method
         with av.open(str(clip.path)) as container:
             times = [frame.time for frame in container.decode(video=0)]
         # a copy starts later by the B-frame delay: compare from the first frame
-        assert [t - times[0] for t in times] == pytest.approx([n / fps for n in range(round(end * fps))], abs=1e-3)
+        assert [t - times[0] for t in times] == pytest.approx([n / fps for n in range(count)], abs=1e-3)
         assert method == "copy" or times[-1] < end

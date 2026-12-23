@@ -280,7 +280,8 @@ def export_clip(
     retime = fps is not None and fps != fmt["fps"]
     keyframe = None
     if not resize and not retime:
-        keyframe = _copy_start(keyframe_times(video), first, last, float(timings["duration"]), 0.5 / fmt["fps"])
+        # just under half a frame: at exactly half, the frame count below could round either way
+        keyframe = _copy_start(keyframe_times(video), first, last, float(timings["duration"]), 0.49 / fmt["fps"])
     path = output or default_path(project, preview, "clip", scene, start, end)
     tmp = path.with_name(f"{path.stem}.partial.mp4")
     _refuse_source(path, tmp, video)
