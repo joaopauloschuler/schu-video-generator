@@ -7,6 +7,7 @@ by its own voice (``voices:``).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from vidgen.config import BeatConfig, VoiceConfig
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file
 from vidgen.imagegen import PriceQuote
+from vidgen.narration_text import narration_text_warnings
 from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
 from vidgen.tts import TTSProvider, beat_providers
@@ -33,6 +35,8 @@ from vidgen.tts.cache import (
     stage_recording,
 )
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -497,6 +501,8 @@ def run_tts(
     plan = plan_tts(project, provider, beat_ids, force, voices)
     _apply_pre_tts(project, plan, force, dry_run)
     _sources_first(plan)
+    for message in narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
+        log.warning(message)   # before anything is paid for
     where = _relative(plan.audio_dir, project.root)
 
     orphans = orphaned_audio(project)

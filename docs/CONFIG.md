@@ -2422,6 +2422,11 @@ pronunciation_file: pronunciation.yaml  # optional: more entries in a file (or a
 - **`vidgen validate`** warns (it does not fail) about entries that match no beat, entries that
   never apply because a longer entry always covers them, and entries whose matches collide with
   another's (the same text, or crossing) in a beat.
+- **Text read literally.** `vidgen validate`, and `vidgen tts` for the beats it voices, warn about what
+  a voice reads as written once the entries are applied: Markdown (`**bold**`, backticks, links), URLs,
+  HTML and SSML tags, TODO and TBD, and stage directions in brackets (`[pause]`: the beat's `pause:`;
+  `[warmly]`: `emotion:`; others: a [voice sound](#voice-sounds)). Brackets are not reported for ElevenLabs
+  v3 and OpenRouter voices, nor SSML for ElevenLabs and OpenRouter, nor `[word](/ipa/)` for Kokoro.
 - Not supported (yet): SSML `<phoneme>` / IPA entries (ElevenLabs reads them only with some
   models, and they would break the word timings) and ElevenLabs' server-side pronunciation
   dictionaries; write the spoken form as plain letters instead.
@@ -3698,8 +3703,8 @@ beats:
 
 - **The text.** The markers are taken out of the beat's `text` when the config is read, like
   `*word*`: captions, subtitles, speech bubbles, slides and lint show `The box is open! It was
-  empty.`. Other brackets (`[cough]`, `[pause]`) stay in the text and are spoken as written. A
-  beat needs words besides its sounds.
+  empty.`. Other brackets (`[cough]`, `[pause]`) stay in the text and are spoken as written
+  ([`vidgen validate` warns](#pronunciation-pronunciation)). A beat needs words besides its sounds.
 - **The sound.** The voice says the sound where it can, as words in the text sent to the TTS
   (what `vidgen tts --dry-run` shows as `says:` and what the audio hash covers):
 

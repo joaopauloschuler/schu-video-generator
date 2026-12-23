@@ -547,7 +547,7 @@ def validate_warnings(project: Project) -> list[str]:
     composed music without the ``music`` extra or the SoundFont, and a Short that is not
     vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
     its Chromium, ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
-    and emoji left out of on-screen texts."""
+    emoji left out of on-screen texts, and narration the voice would read literally."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import shorts_warnings
     from vidgen.cartoon.cast import acting_warnings, character_look_warnings, character_pose_warnings, front_view_warnings, shared_voice_warnings
@@ -559,6 +559,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.imagegen import imagegen_warnings
     from vidgen.music import music_warnings
     from vidgen.music_pieces import piece_warnings
+    from vidgen.narration_text import narration_text_warnings
     from vidgen.overlap import overlap_warnings
     from vidgen.browser.chromium import install_warnings
     from vidgen.transitions import transition_warnings
@@ -570,6 +571,7 @@ def validate_warnings(project: Project) -> list[str]:
         theme_warnings(project)
         + font_warnings(project.root)
         + pronunciation_warnings(project)
+        + narration_text_warnings(project)
         + voice_warnings(project.config, project.origins)
         + tts_warnings(project)
         + transition_warnings(project)

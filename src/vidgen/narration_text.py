@@ -1,0 +1,168 @@
+"""Narration a voice would read literally: Markdown, URLs, stage directions in brackets, tags and
+placeholders left in a beat's text. ``vidgen validate`` and ``vidgen tts`` warn; the text is
+never changed. No manim import."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection
+from typing import TYPE_CHECKING, NamedTuple
+
+from vidgen.emotions import EMOTION_WORDS
+from vidgen.languages import language_matches
+from vidgen.voicesounds import VOICE_SOUNDS, is_tagged_voice
+
+if TYPE_CHECKING:
+    from vidgen.config import VoiceConfig
+    from vidgen.project import Project
+
+#: Fragments named in one warning, and the characters shown of each.
+MAX_FRAGMENTS = 3
+MAX_FRAGMENT_CHARS = 40
+
+_BOLD_FIX = "remove the Markdown (for feeling use `emotion:`)"
+_MARKDOWN_FIX = "remove the Markdown"
+_URL_FIX = "write the address as it is spoken, or add a `pronunciation:` entry"
+_PAUSE_FIX = "use the beat's `pause:`"
+_SOUND_FIX = f"the sounds a voice can make are {', '.join(f'[{name}]' for name in VOICE_SOUNDS)}"
+_TAG_FIX = "remove the tag"
+_PLACEHOLDER_FIX = "write the missing words"
+
+#: Not after a letter, digit or closing bracket (``x**2``, ``Hawai`i``); Chinese and Japanese put no space there.
+_OPENS = r"(?<![0-9A-Za-z\u00c0-\u024f_)\]*`])"
+_HTML_TAGS = "a|b|big|br|center|code|del|div|em|font|h[1-6]|hr|i|img|ins|li|mark|ol|p|pre|small|span|strike|strong|sub|sup|table|td|tr|u|ul"
+_SSML_TAGS = "audio|break|emphasis|phoneme|prosody|say-as|speak"
+#: The kinds of fragment, leftmost match first: a link holds its URL.
+_FRAGMENT = re.compile(
+    rf"(?P<bold>{_OPENS}\*\*+(?=[^\s*])[^*]*(?<=[^\s*])\*\*+)"
+    rf"|(?P<code>{_OPENS}(?P<ticks>`+)(?=[^\s`])[^`]+(?P=ticks)(?!`))"
+    r"|(?P<link>!?\[[^\[\]]+\]\((?P<target>[^()\s]*)[^()]*\))"
+    r"|(?P<url>(?:https?://|\bwww\.)[^\s<>\"“”]+)"
+    r"|(?P<bracket>(?<!\w)\[(?P<cue>[^\W\d_][^\[\]\d_,.;:]*)\])"
+    rf"|(?P<ssml></?(?:{_SSML_TAGS})(?:\s[^<>]*)?/?>)"
+    rf"|(?P<html></?(?:{_HTML_TAGS})(?:\s+[\w-]+=[^<>]*)?\s*/?>)"
+    r"|(?P<placeholder>\b(?:TODO|TBD)\b)"
+)
+#: Kokoro's own markup: ``[word](/ipa/)`` and a stress change, ``[word](+1)``.
+_KOKORO_TARGET = re.compile(r"/.+/|[+-]?[\d.]+")
+_PAUSE_CUE = re.compile(r"(?:(?:short|long|brief|dramatic) )?(?:pause[sd]?|silence)|pausa")
+_NOISE_CUE = re.compile(
+    r"(?:clears|clearing) (?:his |her |their )?throat|(?:laugh|cough|chuckl|sniff|sneez|snor|yawn|gulp|snort|gasp|sigh|giggl|groan)(?:e?s|ing)"
+    r"|cough|chuckle|sniff|sneeze|yawn|gulp|snort|applause|(?:inhales|exhales|breathes)(?: \w+)?"
+)
+_SENTENCE_ENDS = ".!?…。！？"
+_QUOTES = "\"'“”‘’«»„"
+#: ``TODO`` as the thing being talked about: "TODO comments".
+_TODO_NOUN = re.compile(r"\s+(?:lists?|items?|comments?|notes?|apps?|tags?|markers?)\b", re.IGNORECASE)
+_TODO_AFTER = re.compile(r"\b(?:is|are|was|were)\s+$|[\[(]$")
+
+
+class LiteralFragment(NamedTuple):
+    """A part of a narration the voice reads as it is written, and what to do about it."""
+
+    text: str
+    fix: str
+
+
+def literal_fragments(text: str, voice: VoiceConfig, language: str | None = None) -> list[LiteralFragment]:
+    """The parts of ``text`` (pronunciation applied) that ``voice`` would read literally, in order,
+    each once. What the voice may understand is left out."""
+    found: dict[str, LiteralFragment] = {}
+    for match in _FRAGMENT.finditer(text):
+        fix = _fix(match, voice, language)
+        if fix is not None:
+            shown = match[0].rstrip(".,;:!?)'’»") if match.lastgroup == "url" else match[0]
+            found.setdefault(shown, LiteralFragment(shown, fix))
+    return list(found.values())
+
+
+def _fix(match: re.Match[str], voice: VoiceConfig, language: str | None) -> str | None:
+    """What to do about a :data:`_FRAGMENT` match; ``None``: ``voice`` does not read it literally."""
+    if match["bold"]:
+        return _BOLD_FIX
+    if match["code"]:
+        return _MARKDOWN_FIX
+    if match["link"]:
+        return None if voice.provider == "kokoro" and _KOKORO_TARGET.fullmatch(match["target"]) else _MARKDOWN_FIX
+    if match["url"]:
+        return _URL_FIX
+    if match["bracket"]:
+        return None if _reads_cues(voice) else _cue_fix(match)
+    if match["ssml"]:
+        return _TAG_FIX if voice.provider == "kokoro" else None   # the others may read SSML
+    if match["html"]:
+        return _TAG_FIX
+    return _PLACEHOLDER_FIX if _is_placeholder(match, voice, language) else None
+
+
+def _reads_cues(voice: VoiceConfig) -> bool:
+    """Whether ``voice`` may act on ``[warmly]``: ElevenLabs v3 and later, and OpenRouter's voices
+    (some models do)."""
+    return voice.provider == "openrouter" or is_tagged_voice(voice) or (
+        voice.provider == "elevenlabs" and re.match(r"eleven_v\d", voice.model_id) is not None
+    )
+
+
+def _cue_fix(match: re.Match[str]) -> str | None:
+    """What to use instead of a bracket that is a stage direction; ``None`` for other brackets, such
+    as a word added to a quotation (``[the] model``)."""
+    written = match["cue"].strip()
+    cue = " ".join(written.lower().split())
+    before = match.string[: match.start()].rstrip().rstrip(_QUOTES)
+    after = match.string[match.end() :].lstrip().lstrip(_QUOTES)
+    if _PAUSE_CUE.fullmatch(cue):
+        return None if re.match(r"(?:button|key)\b", after) else _PAUSE_FIX
+    if _NOISE_CUE.fullmatch(cue):
+        return _SOUND_FIX
+    if before and before[-1] not in _SENTENCE_ENDS:
+        return None
+    apart = not after or after[0].isupper()   # not the first word of the sentence after it
+    if cue in EMOTION_WORDS and (apart or written[0].islower()):
+        return f"use `emotion: {EMOTION_WORDS[cue]}`"
+    if not apart or not written[0].islower():
+        return None
+    if cue == "beat":
+        return _PAUSE_FIX
+    return "use `emotion:`" if cue.endswith("ly") else _SOUND_FIX
+
+
+def _is_placeholder(match: re.Match[str], voice: VoiceConfig, language: str | None) -> bool:
+    """Whether ``TBD`` or ``TODO`` stands for text still to write. ``todo`` is a word of Spanish and
+    Portuguese; elsewhere the narration may talk about a TODO."""
+    if match[0] == "TBD":
+        return True
+    spoken = language or (voice.language_code if isinstance(voice.language_code, str) else None)
+    if any(language_matches(tag, spoken) for tag in ("es", "pt", "gl")) or (voice.provider == "kokoro" and voice.lang in ("e", "p")):
+        return False
+    before, after = match.string[: match.start()], match.string[match.end() :]
+    if _TODO_NOUN.match(after):
+        return False
+    starts = not before.strip() or before.rstrip()[-1] in _SENTENCE_ENDS
+    return starts or after.startswith(":") or _TODO_AFTER.search(before) is not None
+
+
+def _shown(fragment: str) -> str:
+    """``fragment`` on one line, shortened, in quotes."""
+    line = " ".join(fragment.split())
+    return f"'{line if len(line) <= MAX_FRAGMENT_CHARS else line[: MAX_FRAGMENT_CHARS - 1] + '…'}'"
+
+
+def narration_text_warnings(project: Project, beat_ids: Collection[str] | None = None) -> list[str]:
+    """One warning for each beat (of ``beat_ids``; ``None``: every beat) whose voice would read
+    parts of its text literally."""
+    warnings = []
+    for _, beat in project.beats():
+        if beat_ids is not None and beat.id not in beat_ids:
+            continue
+        # not project.spoken(): the audio tags vidgen adds are for the voice
+        found = literal_fragments(project.pronounced(beat).spoken, project.beat_voice(beat.id), project.config.language)
+        if not found:
+            continue
+        named = found[:MAX_FRAGMENTS]
+        fixes = list(dict.fromkeys(fragment.fix for fragment in named))
+        if _BOLD_FIX in fixes and _MARKDOWN_FIX in fixes:
+            fixes.remove(_MARKDOWN_FIX)
+        more = f" and {len(found) - len(named)} more" if len(found) > len(named) else ""
+        texts = ", ".join(_shown(fragment.text) for fragment in named)
+        warnings.append(f"beat {beat.id}: the voice will read {texts}{more} literally; {'; '.join(fixes)}")
+    return warnings

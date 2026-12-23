@@ -20,6 +20,7 @@
 | `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |
 | `🚀 cannot be drawn (left out)` / `(shown as □)` | an `icon:` where the scene has one, or no emoji (✅ ❌ ⚠️ ⭐ are drawn as symbols) |
+| `the voice will read '**fast**' literally` | plain words in the beat's `text`: no Markdown, tags or TODO; `[pause]` is the beat's `pause:`, `[warmly]` its `emotion:`; a URL as it is spoken, or a `pronunciation:` entry |
 | `file not found: assets/...` | paths are relative to the project folder |
 | `starts chapter 'x' right after the chapter card` | put the `chapter:` key on the card instead |
 
