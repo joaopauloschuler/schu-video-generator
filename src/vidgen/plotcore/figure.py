@@ -155,6 +155,23 @@ def label_stride(positions: Sequence[float], extents: Sequence[float], gap: floa
     return [0]
 
 
+def label_greedy(positions: Sequence[float], extents: Sequence[float], gap: float) -> list[int]:
+    """Indices of labels to keep at irregular ``positions`` (:func:`label_stride` could leave only
+    the first of labels that cluster): the first, the last when it has room beside it, and in
+    between each one with ``gap`` to the label kept before it and to the last."""
+    n = len(positions)
+
+    def clear(i: int, j: int) -> bool:
+        return abs(positions[j] - positions[i]) >= (extents[i] + extents[j]) / 2 + gap
+
+    kept = list(range(min(n, 1)))
+    last = [n - 1] if n > 1 and clear(0, n - 1) else []
+    for i in range(1, n - 1):
+        if clear(kept[-1], i) and all(clear(i, j) for j in last):
+            kept.append(i)
+    return kept + last
+
+
 @dataclass(frozen=True)
 class _Room:
     """Text extents of one panel's axes."""
@@ -463,6 +480,7 @@ __all__ = [
     "Rect",
     "approx_measure",
     "clip_polyline",
+    "label_greedy",
     "label_stride",
     "layout_figure",
     "relabel",

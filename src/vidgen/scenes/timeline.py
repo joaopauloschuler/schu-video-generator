@@ -2,7 +2,6 @@
 
 import datetime
 import logging
-import re
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -10,32 +9,9 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import dim_to
+from .dates import date_position
 
 log = logging.getLogger("vidgen.scenes")
-
-_NUMBER = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
-_ISO_DATE = re.compile(r"^(\d{1,4})-(\d{1,2})(?:-(\d{1,2}))?$")
-
-
-def date_position(date: str | int | float) -> float | None:
-    """A number for a date, for proportional spacing: a number as is, ``"1969"`` -> 1969.0,
-    ``"2024-07"`` -> 2024.5, ``"2024-03-15"`` -> 2024 + day of year / days in year; ``None``
-    for anything else (``"Q3"``, ``"500 BC"``: give the event an ``at`` instead)."""
-    if isinstance(date, (int, float)):
-        return float(date)
-    text = date.strip()
-    if _NUMBER.match(text):
-        return float(text)
-    found = _ISO_DATE.match(text)
-    if not found:
-        return None
-    year, month, day = int(found[1]), int(found[2]), int(found[3] or 1)
-    try:
-        when = datetime.date(year, month, day)
-    except ValueError:
-        return None
-    days = 366 if (year % 4 == 0 and year % 100 != 0) or year % 400 == 0 else 365
-    return year + (when.timetuple().tm_yday - 1) / days
 
 
 class TimelineEvent(SceneParams):

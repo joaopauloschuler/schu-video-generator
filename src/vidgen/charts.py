@@ -30,7 +30,7 @@ from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
 from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
-from vidgen.plotcore.figure import label_stride
+from vidgen.plotcore.figure import label_greedy, label_stride
 from vidgen.plotcore.numbers import MINUS, exponent_of, sci_number
 from vidgen.regions import Region, orientation, place, readable_size, region
 from vidgen.runtime import current_theme
@@ -226,7 +226,8 @@ def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:
 @dataclass(frozen=True)
 class ChartAxis:
     """One axis: its domain ``lo..hi``, the ``ticks`` with their ``labels``, linear or ``log``,
-    and an optional ``title`` (e.g. ``"epoch"``)."""
+    and an optional ``title`` (e.g. ``"epoch"``). ``uneven``: the ticks stand at irregular
+    distances (dates), so labels that would collide are left out one by one, not every k-th."""
 
     lo: float
     hi: float
@@ -234,6 +235,7 @@ class ChartAxis:
     labels: tuple[str, ...]
     log: bool = False
     title: str = ""
+    uneven: bool = False
 
     def __post_init__(self) -> None:
         if len(self.ticks) != len(self.labels):
@@ -357,8 +359,9 @@ def chart_axes(
     at the labelled ticks (``grid``), and the x axis line (``lines="xy"``: also the y axis
     line). ``right``/``top`` keep room free beside / above the plot (end labels, a legend);
     ``tick_width`` is the least room left of it for the y tick labels (axes that must share one
-    plot, e.g. a chart's y axis before and after it rescales). Labels that would collide are thinned to every k-th one. Text sizes use
-    :func:`chart_label_size`; nothing is added to a scene."""
+    plot, e.g. a chart's y axis before and after it rescales).
+    Labels that would collide are thinned to every k-th one (an ``uneven`` axis: one by one).
+    Text sizes use :func:`chart_label_size`; nothing is added to a scene."""
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     dim = resolve_color(axis_color, theme)
@@ -382,7 +385,9 @@ def chart_axes(
     plot_bottom = area.y0 + x_h + gap + (x_title.height + gap * 0.8 if x_title is not None else 0.0)
     plot_left = area.x0 + tick_w + gap
     plot_right = area.x1 - right
-    # an x label centred on the right end must not leave the area
+    # an x label centred on an end of the axis must not leave the area
+    if x_texts and abs(x.fraction(x.ticks[0])) < 1e-6:
+        plot_left = max(plot_left, area.x0 + x_texts[0].width / 2)
     if x_texts and abs(x.fraction(x.ticks[-1]) - 1.0) < 1e-6:
         plot_right = min(plot_right, area.x1 - x_texts[-1].width / 2)
     plot = Region(plot_left, min(plot_bottom, plot_top - 0.5), max(plot_right, plot_left + 0.5), plot_top)
@@ -390,8 +395,8 @@ def chart_axes(
 
     xs = [axes.x_pos(t) for t in x.ticks]
     ys = [axes.y_pos(t) for t in y.ticks]
-    keep_x = label_stride(xs, [t.width for t in x_texts], 0.35 * cap + 0.15)
-    keep_y = label_stride(ys, [t.height for t in y_texts], 0.9 * cap)
+    keep_x = (label_greedy if x.uneven else label_stride)(xs, [t.width for t in x_texts], 0.35 * cap + 0.15)
+    keep_y = (label_greedy if y.uneven else label_stride)(ys, [t.height for t in y_texts], 0.9 * cap)
     for i in keep_y:
         t = y_texts[i]
         t.move_to([plot.x0 - gap - t.width / 2, ys[i], 0])

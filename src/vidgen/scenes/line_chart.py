@@ -5,6 +5,7 @@ the ``trace`` action sweeps a cursor dot along a line.
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
 
+import datetime
 import math
 import re
 from collections.abc import Sequence
@@ -16,6 +17,7 @@ import numpy as np
 from vidgen.api import *
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
+from .dates import increasing_date_positions, is_date_text
 from .math_axes import LiveLabel, Moved
 from .pie import window
 from .reference_lines import ReferenceLine, check_reference_lines, reference_label, reference_names, stacked
@@ -127,7 +129,8 @@ class LineChart(ChangingChart, NarratedScene):
             return ("to", f"{name}: to is where the cursor stops on the x axis, e.g. to: 4")
         if all(isinstance(v, str) for v in params.x):
             if not 1 <= options.to <= len(params.x):
-                return ("to", f"{name}: the x values are categories, so to is a position from 1 to {len(params.x)} (to: 2 is {params.x[1]!r}), not {options.to:g}")
+                kind = "categories" if params.date_positions() is None else "dates"
+                return ("to", f"{name}: the x values are {kind}, so to is a position from 1 to {len(params.x)} (to: 2 is {params.x[1]!r}), not {options.to:g}")
             return None
         lo, hi = float(params.x[0]), float(params.x[-1])
         if not lo - 1e-9 <= options.to <= hi + 1e-9:
@@ -157,7 +160,9 @@ class LineChart(ChangingChart, NarratedScene):
         title: TranslatableStr = ""
         """Chart title (in the header band at the top)."""
         x: list[float] | list[TranslatableStr] = Field(min_length=2)
-        """X values: increasing numbers, or category names."""
+        """X values: increasing numbers, dates (YYYY, YYYY-MM or YYYY-MM-DD, each after the one before) or category names."""
+        x_spacing: Literal["auto", "even"] = "auto"
+        """auto: when every x is a date, each stands at its true position in time; even: dates stand at equal distances, as categories do, in any order. Numbers always stand at their values."""
         series: dict[TranslatableStr, list[float | None]] | list[Series] = Field(min_length=1)
         """{name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there)."""
         x_label: TranslatableStr = ""
@@ -199,6 +204,24 @@ class LineChart(ChangingChart, NarratedScene):
         label_size: ThemeSize = "caption"
         """Size of tick labels, axis labels, end labels and the legend (never below the readable minimum)."""
 
+        @field_validator("x", mode="before")
+        @classmethod
+        def _date_texts(cls, x: Any) -> Any:
+            """``x`` with the dates YAML reads as text again, and the years beside a date too."""
+            if not isinstance(x, list):
+                return x
+            values = []
+            for i, v in enumerate(x):
+                if isinstance(v, datetime.datetime):  # also a datetime.date: test it first
+                    raise ValueError(f"x[{i}]: times of day are not supported; use dates")
+                values.append(v.isoformat() if isinstance(v, datetime.date) else v)
+            if any(isinstance(v, str) and "-" in v and is_date_text(v) for v in values):
+                for i, v in enumerate(values):
+                    if isinstance(v, int) and 1000 <= v <= 9999:
+                        refuse_changed_number(v, f"x[{i}]")
+                        values[i] = str(v)
+            return values
+
         @field_validator("value_format", "x_format")
         @classmethod
         def _format(cls, v: str | None) -> str | None:
@@ -230,6 +253,7 @@ class LineChart(ChangingChart, NarratedScene):
             numeric = [v for v in self.x if not isinstance(v, str)]
             if numeric and any(b <= a for a, b in zip(numeric, numeric[1:])):
                 raise ValueError("numeric x values must be strictly increasing")
+            self.date_positions()  # refuses dates that do not exist or do not increase
             if self.y_min is not None and self.y_max is not None and self.y_max <= self.y_min:
                 raise ValueError("y_max must be greater than y_min")
             for s in series:
@@ -256,6 +280,21 @@ class LineChart(ChangingChart, NarratedScene):
                     raise ValueError(f"{where} value {n} ({v:.15g}) is below y_min ({self.y_min:.15g}); lower y_min or leave it out")
                 if self.y_max is not None and v > self.y_max + noise:
                     raise ValueError(f"{where} value {n} ({v:.15g}) is above y_max ({self.y_max:.15g}); raise y_max or leave it out")
+
+        def date_positions(self) -> list[float] | None:
+            """Where the x values lie in time (in years) when all are dates, else ``None``; also
+            ``None`` with ``x_spacing: even``."""
+            if self.x_spacing == "even" or not all(isinstance(v, str) and is_date_text(v) for v in self.x):
+                return None
+            return increasing_date_positions([str(v) for v in self.x], "x", "set x_spacing: even")
+
+        def x_positions(self) -> list[float]:
+            """Where the x values lie on the x axis: numbers at their values, dates in time,
+            categories at 0, 1, 2..."""
+            dates = self.date_positions()
+            if dates is not None:
+                return dates
+            return [float(i if isinstance(v, str) else v) for i, v in enumerate(self.x)]
 
         def states(self) -> list[list[list[float | None]]]:
             """Every state's values, per series: the series', then each change's (a series a
@@ -319,9 +358,8 @@ class LineChart(ChangingChart, NarratedScene):
         labels = [reference_label(line, p.value_format, p.unit, size, body.width * LINE_LABEL_SHARE, "left") for line in p.reference_lines]
         note_w = max((n.width for notes in [*state_notes, labels] for n in notes), default=0.0)
 
-        x_cats = all(isinstance(v, str) for v in p.x)
-        xs = [float(i) for i in range(len(p.x))] if x_cats else [float(v) for v in p.x]
-        x_axis = ChartAxis(xs[0], xs[-1], tuple(xs), tuple(self.x_texts(p)), title=p.x_label)
+        xs = p.x_positions()
+        x_axis = ChartAxis(xs[0], xs[-1], tuple(xs), tuple(self.x_texts(p)), title=p.x_label, uneven=p.date_positions() is not None)
         right = note_w + 0.25 if p.annotate or labels else 0.1
 
         def y_axis(values: list[float]) -> ChartAxis:
@@ -362,7 +400,7 @@ class LineChart(ChangingChart, NarratedScene):
         axes = every_axes[0]
         grid = axes.group
         plot = axes.plot
-        self._xs, self._categories, self._plot, self._grid = xs, x_cats, plot, grid
+        self._xs, self._plot, self._grid = xs, plot, grid
         self._state_axes, self._axes_now = every_axes, axes
         # per state: every series' frame points, and where each end label and each reference
         # line's label stands (its left, its y)
@@ -613,7 +651,7 @@ def _cursor_format(value: float, fmt: str, given: Sequence[float]) -> str:
 
 class _Cursor:
     """A dot on series ``i`` of a line chart with the line's value above it, which the ``trace``
-    action sweeps along the line (its ``state`` is its x; on categories, 0 is the first)."""
+    action sweeps along the line (its ``state`` is its x, see ``Params.x_positions``)."""
 
     def __init__(self, chart: LineChart, i: int) -> None:
         self.chart, self.i = chart, i
@@ -635,8 +673,10 @@ class _Cursor:
         return [self.driver]
 
     def goal(self, to: float, scale: float | None) -> float:
-        """The x a ``trace`` ``to`` means (on categories, ``to`` counts from 1)."""
-        return to - 1 if self.chart._categories else to
+        """The x a ``trace`` ``to`` means: on dates and categories ``to`` counts the x values from
+        1 (2.5: halfway from the second to the third)."""
+        xs = self.chart._xs
+        return float(np.interp(to - 1, range(len(xs)), xs)) if isinstance(self.chart.params.x[0], str) else to
 
     def place(self, x: float) -> None:
         """Put the dot on the line at ``x`` and write the line's value there (between two

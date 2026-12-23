@@ -563,12 +563,13 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   self.safe_area.below(title, gap=0.45)`. `chart_caption(text, area)` sits at the bottom of
   `area` (then `area.above(caption, gap=0.3)`).
 - `value_axis(values, lo=None, hi=None, max_ticks=6, log=False, fmt=None, unit="", title="",
-  include_zero=False, years=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title)` with round ticks
+  include_zero=False, years=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title, uneven)` with round ticks
   (`axis_ticks(lo, hi, max_ticks, log=)`; decades on a log axis) and their labels
   (`tick_texts(ticks, fmt, unit, log=, years=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
   with `years=True` `2015` instead of `2,015` when all ticks lie in 1000–2100,
   `short_number(v)`). Build a `ChartAxis` yourself for other ticks (categories: positions 0..n-1
-  with their names as labels).
+  with their names as labels; ticks at irregular distances, such as dates: `uneven=True` leaves
+  out colliding labels one by one instead of every k-th).
 - `chart_axes(area, x, y, size="caption", grid="y"|"x"|"both"|"none", lines="x"|"xy",
   right=0, top=0, tick_width=0)` → `ChartAxes`: tick labels left and below, axis titles, dashed gridlines,
   axis lines, colliding labels thinned; `axes.plot` (the data `Region`), `axes.point(x, y)`,

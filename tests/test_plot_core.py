@@ -40,6 +40,7 @@ from vidgen.plotcore import (
     symlog_transform,
     tick_labels,
 )
+from vidgen.plotcore.figure import label_greedy
 from vidgen.plotcore.numbers import decimals_needed
 
 # ----- ticks -------------------------------------------------------------------------------------
@@ -328,6 +329,14 @@ def test_tick_labels_are_thinned_so_none_touch() -> None:
     assert xs[-1].text == lay.x.labels[-1]                     # the end of the axis keeps its label
     assert label_stride([0, 1, 2, 3], [0.5] * 4, 0.6) == [0, 2]
     assert label_stride([0, 1, 2, 3], [0.5] * 4, 0.6, keep_last=True) == [0, 3]
+
+
+@pytest.mark.parametrize(
+    ("positions", "kept"),
+    [([], []), ([0], [0]), ([0, 0.2], [0]), ([0, 0.2, 0.4, 5, 9, 9.5], [0, 3, 5]), ([0, 2, 9.5, 10], [0, 1, 3])],
+)
+def test_irregular_labels_are_left_out_one_by_one(positions: list[float], kept: list[int]) -> None:
+    assert label_greedy(positions, [0.8] * len(positions), 0.2) == kept
 
 
 def test_layout_axes_takes_hand_built_axes() -> None:

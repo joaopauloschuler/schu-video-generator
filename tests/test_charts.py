@@ -4,6 +4,7 @@ header band, theme-sized labels in 9:16), and the ``scatter`` and ``histogram`` 
 
 from __future__ import annotations
 
+import datetime
 import math
 import re
 from collections.abc import Iterator
@@ -16,7 +17,7 @@ from manim import DashedLine, Rectangle, Text, Triangle, tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, beats, render
+from test_actions import beat_total, beats, laid_out, render
 from test_builtin_scenes import cls_of, expected_duration, render_scene
 from test_comparison_table import safe_area_of
 from vidgen import runtime
@@ -469,6 +470,89 @@ def test_line_chart_x_labels_differ_and_are_readable(xs: list[Any], fmt: str | N
     p = cls.Params(x=xs, series={"a": [1.0] * len(xs)}, x_format=fmt)
     assert cls.x_texts(p) == texts
     assert [n for n in cls.target_names(p) if n.startswith("point:")] == [f"point:a@{t}" for t in texts]
+
+
+REPORTED_DATES = ["2024-01-01", "2024-02-01", "2024-12-01"]
+
+
+def dated(x: list[Any], **params: Any) -> Any:
+    """The params of a line chart over ``x``."""
+    return cls_of("line_chart").Params(x=x, series={"a": [float(i) for i in range(len(x))]}, **params)
+
+
+@pytest.mark.parametrize(
+    ("x", "texts", "positions"),
+    [
+        (REPORTED_DATES, REPORTED_DATES, [2024, 2024 + 31 / 366, 2024 + 335 / 366]),
+        ([datetime.date(2024, 1, 1), "2024-2", "2024-12-1"], ["2024-01-01", "2024-2", "2024-12-1"], [2024, 2024 + 31 / 366, 2024 + 335 / 366]),
+        (["2021", "2023", "2024"], ["2021", "2023", "2024"], [2021, 2023, 2024]),
+        ([2023, "2023-07", datetime.date(2024, 1, 1)], ["2023", "2023-07", "2024-01-01"], [2023, 2023 + 181 / 365, 2024]),
+        ([2021, 2023, 2024], ["2021", "2023", "2024"], [2021, 2023, 2024]),   # numbers, as before
+        (["Q1", "Q2", "Q3"], ["Q1", "Q2", "Q3"], [0, 1, 2]),
+        (["2024-01", "2024-05", "later"], ["2024-01", "2024-05", "later"], [0, 1, 2]),   # not all are dates
+    ],
+)
+def test_line_chart_puts_dates_at_their_true_positions(x: list[Any], texts: list[str], positions: list[float]) -> None:
+    p = dated(x)
+    assert cls_of("line_chart").x_texts(p) == texts
+    assert p.x_positions() == pytest.approx(positions)
+
+
+@pytest.mark.parametrize(
+    ("x", "message"),
+    [
+        (["2024-01-01", "2024-02-01", "2024-01-15"], "x[2] ('2024-01-15') does not come after x[1] ('2024-02-01'); dates must increase (or set x_spacing: even)"),
+        (["2024", "2024-01-01"], "x[1] ('2024-01-01') does not come after x[0] ('2024')"),
+        (["2160", "1080"], "set x_spacing: even"),
+        (["2024-12", "2024-13"], "x[1] ('2024-13') is not a date that exists; correct it (or set x_spacing: even)"),
+        (["2024-02-28", "2024-02-30"], "x[1] ('2024-02-30') is not a date that exists"),
+        ([datetime.datetime(2024, 1, 1, 10), "2024-02"], "x[0]: times of day are not supported; use dates"),
+    ],
+)
+def test_line_chart_refuses_dates_it_cannot_place(x: list[Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        dated(x)
+
+
+@pytest.mark.parametrize("x", [REPORTED_DATES, ["2024-02-01", "2024-01-15", "2024-13"], [datetime.date(2024, 2, 1), "2024-01-15"]])
+def test_x_spacing_even_keeps_dates_at_equal_distances_in_any_order(x: list[Any]) -> None:
+    assert dated(x, x_spacing="even").x_positions() == list(range(len(x)))
+
+
+def test_line_chart_labels_of_dates(frame: str, make_project) -> None:
+    """Each label stands under its point inside the safe area; dates that cluster keep the first
+    and last label and every one with room, and a date without a label keeps its target."""
+    x = ["2023-01-01", "2024-01-02", "2024-01-05", "2024-01-09", "2025-01-01"]
+    scene_spec = {"id": "c", "type": "line_chart", "params": {"x": x, "series": {"a": [1, 2, 3, 4, 5]}}, "beats": [{"text": "one two"}]}
+    scene = laid_out(load(make_project, [scene_spec]), "c")
+    axes = scene._axes_now
+    labels = axes.x_labels
+    assert [t.original_text for t in labels] == ["2023-01-01", "2024-01-02", "2025-01-01"]
+    assert all(a.get_right()[0] < b.get_left()[0] for a, b in zip(labels, labels[1:]))
+    assert labels[0].get_center()[0] == pytest.approx(axes.plot.x0) and labels[-1].get_center()[0] == pytest.approx(axes.plot.x1)
+    assert labels[0].get_left()[0] >= scene.safe_area.x0 - 1e-6
+    assert scene.find_targets("point:a@2024-01-05")
+
+
+def test_a_cursor_counts_dates_from_one(frame: str, make_project) -> None:
+    scene_spec = {"id": "c", "type": "line_chart", "params": {"x": REPORTED_DATES, "series": {"a": [10, 20, 30]}}, "beats": [{"text": "one two"}]}
+    scene = laid_out(load(make_project, [scene_spec]), "c")
+    cursor = scene.traced_item(scene.find_targets("series1")[0])
+    assert [cursor.goal(to, None) for to in (1, 2, 3)] == scene._xs
+    assert cursor.goal(2.5, None) == pytest.approx((scene._xs[1] + scene._xs[2]) / 2)
+    cursor.place(cursor.goal(2, None))
+    assert cursor.dot.get_center()[0] == pytest.approx(scene._axes_now.plot.x0 + 31 / 335 * scene._axes_now.plot.width)
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_line_chart_of_dates_renders_in_portrait(make_project, media: Path) -> None:
+    scene_spec = {"id": "c", "type": "line_chart", "params": {"x": REPORTED_DATES, "series": {"a": [10, 20, 30]}},
+                  "beats": [{"text": "one two three", "actions": [{"trace": "series1", "to": 2}]}]}
+    size = (90, 160)
+    scene = render(load(make_project, [scene_spec], format={"width": 1080, "height": 1920}), "c", media, size=size)
+    assert scene._cursors[0].x == pytest.approx(scene._xs[1])
+    assert all(safe_area_of(size).contains(mob, tolerance=0.02) for mob in scene.mobjects)
 
 
 def test_only_open_ends_may_be_infinite() -> None:

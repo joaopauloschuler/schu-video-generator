@@ -465,8 +465,8 @@ class Trace(Action):
     x = `to` (its value label, guides and tangent following), an area's right end (area<N>) to
     `to`, a point (point<N>) to [x, y] = `to`, a vector's tip (vector<N>) to `to` or the vector
     scaled by `scale`; on a number_line a point to `to`; on a line_chart a cursor dot along a
-    series (series<N>) to x = `to` (on categories, the position from 1), with the line's value.
-    Everything drawn from them follows.
+    series (series<N>) to x = `to` (on dates and categories, the position from 1),
+    with the line's value. Everything drawn from them follows.
     `until: <beat>` moves it back."""
 
     class Options(ActionOptions):

@@ -5819,12 +5819,29 @@ series in beat 1 (`all`), then one per entry of `changes`. Each line ends with a
 (for a line that ends before the last x, where it covers the least of the lines and labels); when those labels would be
 too wide (e.g. in portrait) the names move to a legend, placed in a corner of the plot that no
 line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick labels that
-would collide are thinned to every second (third...) one.
+would collide are thinned to every second (third...) one, those of dates one by one.
 [Action targets](#beat-actions): `title`, `axes`, `series<N>` (1-based), `series:<name>` (a line with its markers
 and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads:
 `point:sparse@8`; without `dots` the point appears as a dot when an action uses it),
 `line<N>` and `line:<label>` (a reference line with its label) and
 `change<N>` (the axes and lines; revealing it plays change N).
+
+**Dates**: when every `x` is a date (`2024`, `2024-03` or `2024-03-15`, quoted or not, also
+mixed), each stands at its true position in time, so slopes are right when the gaps differ. A
+year or month alone means its first day. Labels show the dates as written; a date whose label is
+left out keeps its point and its `point:` target. Dates must increase; one that repeats, goes back
+or does not exist (`2024-13`) is an error, and so are times of day. `x_spacing: even` puts dates at
+equal distances instead, in any order: use it for four-digit names that are not years (`"1080"`,
+`"2160"`). Unquoted years alone (`[2021, 2023]`) are numbers and already stand at their values.
+In a translation keep dates as they are: a translated date (`März 2024`) is a category name.
+
+```yaml
+- id: users
+  type: line_chart
+  params: {title: "Active users", x: [2024-01-01, 2024-02-01, 2024-12-01], series: {users: [10, 20, 30]}}
+  beats:
+    - text: "Users doubled in a month, then grew slowly."
+```
 
 **Values that change between beats**: `changes` lists the values the lines change to, one
 entry per change: `{name: [values]}` for the series that change (the others keep theirs) or,
@@ -5837,7 +5854,8 @@ step, or on a spoken word with `{reveal: change<N>, at: "@word"}`.
 
 **A cursor on a line**: `{trace: series1, to: 4}` (or `series:<name>`) sweeps a dot along that
 line to x = 4 with the line's value over it (between two points, the straight line's), on a
-word with `at: "@word"`; on category `x`, `to` is the position from 1 (`to: 3`: the third).
+word with `at: "@word"`; on dates and category names, `to` is the position in `x` from 1 (`to: 3`: the
+third; `to: 2.5`: halfway from the second to the third).
 The cursor stays and rides along when the line changes; `until: <beat>` takes it back to the
 first x.
 
@@ -5850,7 +5868,8 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 
 | param | type | default | |
 |---|---|---|---|
-| `x` | list[float] \| list[str] | required | numbers (increasing) or category names |
+| `x` | list[float] \| list[str] | required | numbers (increasing), dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, increasing) or category names |
+| `x_spacing` | `auto` \| `even` | `auto` | `auto`: dates stand at their true positions in time; `even`: at equal distances, in any order (numbers stand at their values either way) |
 | `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`, `null` for a missing one; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
@@ -17340,7 +17359,7 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 | `say`, `look_at`, `turn`, `emote`, `pose`, `react` | see [Speaking and acting](#speaking-and-acting) | the acting actions on a `stage`'s characters: speak (lip sync and a speech bubble), look at something, turn round, change expression or pose, react to another speaker for one beat |
 | `effect` | `to` (required: `sweat`, `anger`, `idea`, `question`, `exclaim`, `sleep`, `hearts`, `stars`, `sparkle`, `tear`), `color`, `sound` (`true`) | on a `stage`'s characters: a symbol over the head that pops in, follows the character and shrinks away when the next beat starts (`until: <beat>`: when that beat starts); see [Effect symbols](#effect-symbols-effect) |
 | `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `step_aside` | see [Moving](#moving) | the moving actions on a `stage`'s characters: walk or run to a mark, walk in or out of view, point / wave / shrug / nod / shake the head, jump, a level's blocker moving out of the way |
-| `trace` | `to` (an x, or `[x, y]` for a point or a vector's tip) or `scale` (a vector only) | on a [`function_plot`](#function_plot): a dot (`dot<N>`) travels along its curve to x = `to`, its value label, guides and tangent following; an area (`area<N>`) moves its right end to `to`, its value following; a point (`point<N>`, `point:A`) moves to `to: [x, y]`; a vector (`vector<N>`, `vector:a`) moves its tip to `to: [x, y]` or is multiplied by `scale` (2: twice as long, -1: turned round; its tail stays). Vectors, sums, marks and live labels drawn from a moved point or vector follow it. On a [`number_line`](#number_line): a point moves to `to` (a number). On a [`line_chart`](#line_chart): a cursor dot sweeps along a series (`series<N>`, `series:<name>`) to x = `to` (on category `x`, the position from 1) with the line's value over it. 2 s; it stays there (`until: <beat>`: back when that beat starts). |
+| `trace` | `to` (an x, or `[x, y]` for a point or a vector's tip) or `scale` (a vector only) | on a [`function_plot`](#function_plot): a dot (`dot<N>`) travels along its curve to x = `to`, its value label, guides and tangent following; an area (`area<N>`) moves its right end to `to`, its value following; a point (`point<N>`, `point:A`) moves to `to: [x, y]`; a vector (`vector<N>`, `vector:a`) moves its tip to `to: [x, y]` or is multiplied by `scale` (2: twice as long, -1: turned round; its tail stays). Vectors, sums, marks and live labels drawn from a moved point or vector follow it. On a [`number_line`](#number_line): a point moves to `to` (a number). On a [`line_chart`](#line_chart): a cursor dot sweeps along a series (`series<N>`, `series:<name>`) to x = `to` (on dates and category names, the position in `x` from 1) with the line's value over it. 2 s; it stays there (`until: <beat>`: back when that beat starts). |
 | `fit`, `annotate` | as the target: a fit (`- fit: "fit:decay"`) or an annotation (`- annotate: annotation2`) | on a [`plot`](#plot): draws the fit on a word (its band, the curve, its legend entry and parameter box, its residual panel; the data first if not shown yet; 1.6 s) or shows the annotation (its ring, arrow, line or shaded range and its text; 1 s); the plot's own steps leave them to the action. `reveal` does the same for a series or its error bars (`errors:<name>`). On live data both wait for the data to finish growing. |
 | `grow` | the target: a live series (`- grow: "series:x"`), `axes` (every live series) or `panel<N>`; `to` (the model's time, or the point number of live data; default the end) | on a [`plot`](#live-plots-models-and-grow): grows the live series from where they are to `to`, with the head marker and readout, the axes widening as the data reach their edge; it lasts until the beat's next action or the beat's end (or `run_time`); a later `grow` continues. The plot's own steps leave those series to it. |
 | `substitute`, `compute`, `convert` | as the target: a calculation (`- compute: calc1` or `"calc:v"`) | on a [`calculation`](#calculation): shows the values substituted into its formula (1.2 s), its result in its box (1.4 s; an intermediate value first) or its conversions (1.2 s) on a word, with the lines before it that are not on screen yet (an earlier calculation leaves, its result joining the table) and the lines after it that no action names; the scene's own steps leave those lines to the action. `reveal: formula2` shows a formula; `highlight: "symbol:G"` marks a symbol in the table and the lines on screen. `convert` needs `convert:` units. |
