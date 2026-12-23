@@ -4,6 +4,7 @@ Unicode (superscript exponents, the minus sign U+2212, ``×``), so labels need n
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 
 from vidgen.errors import VidgenError
@@ -145,9 +146,19 @@ def check_tick_format(fmt: str) -> str:
     return fmt
 
 
+#: A currency sign (``$``, ``R$``, ``US$``) at the start of a text, then a minus and a number.
+_CURRENCY_THEN_MINUS = re.compile(r"^((?:[A-Z]{1,3})?[$€£¥₹]\s?)([-−])(?=[\d.])")
+
+
+def minus_first(text: str) -> str:
+    """``text`` with the minus of a leading amount of money before its currency sign
+    (``"$-5"`` -> ``"-$5"``, ``"R$−5"`` -> ``"−R$5"``); any other text unchanged."""
+    return _CURRENCY_THEN_MINUS.sub(r"\2\1", text)
+
+
 def _pattern(value: float, fmt: str) -> str:
     try:
-        return fmt.format(value).replace("-", MINUS)
+        return minus_first(fmt.format(value).replace("-", MINUS))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {fmt!r}: {exc}") from None
 
@@ -303,6 +314,7 @@ __all__ = [
     "decimals_needed",
     "error_digits",
     "exponent_of",
+    "minus_first",
     "plain_number",
     "power_of_ten",
     "prefixed_unit_problem",

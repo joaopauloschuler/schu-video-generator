@@ -20,6 +20,7 @@ from manim import NORMAL, Group, Mobject, Paragraph, RoundedRectangle, Text, con
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
+from vidgen.plotcore.numbers import minus_first
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
@@ -542,16 +543,6 @@ def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, 
         return "{:.0f}"
     honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
     return max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2]))
-
-
-#: A currency sign (``$``, ``R$``, ``US$``) at the start of a text, then a minus and a number.
-_CURRENCY_THEN_MINUS = re.compile(r"^((?:[A-Z]{1,3})?[$€£¥₹]\s?)([-−])(?=[\d.])")
-
-
-def minus_first(text: str) -> str:
-    """``text`` with the minus of a leading amount of money before its currency sign
-    (``"$-5"`` -> ``"-$5"``, ``"R$−5"`` -> ``"−R$5"``); any other text unchanged."""
-    return _CURRENCY_THEN_MINUS.sub(r"\2\1", text)
 
 
 def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:

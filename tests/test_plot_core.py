@@ -135,6 +135,7 @@ def test_tick_label_formats() -> None:
     assert si.labels == ["0", "2", "4"] and si.title_unit == "µs"
     assert tick_labels([1e3, 1e4, 1e5], "si", "Hz", scale="log").labels == ["1 kHz", "10 kHz", "100 kHz"]
     assert tick_labels([0, 0.5, -1], "{:.2f}").labels == ["0.00", "0.50", "−1.00"]
+    assert tick_labels([-5, 0, 5], "${:,.0f}").labels == ["−$5", "$0", "$5"]
     with pytest.raises(VidgenError, match="already has the prefix 'k'"):
         tick_labels([0, 1000], "si", "km")
     assert prefixed_unit_problem("m") is None and prefixed_unit_problem("eV") is None
