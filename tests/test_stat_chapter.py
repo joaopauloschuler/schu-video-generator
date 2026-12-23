@@ -15,7 +15,7 @@ from test_schema import errors
 from vidgen import extensions, registry, schema
 from vidgen.cli import check_project
 from vidgen.project import Project
-from vidgen.scenes.stat import MINUS, format_number, needed_decimals
+from vidgen.scenes.stat import MINUS, format_number, honest_decimals, needed_decimals
 from vidgen.theme import Theme
 
 FPS = 5
@@ -47,6 +47,57 @@ def test_needed_decimals() -> None:
     assert needed_decimals([1, 2.5, 0.25]) == 2
     assert needed_decimals([0.123456]) == 2
     assert needed_decimals([0.123456], most=4) == 4
+
+
+@pytest.mark.parametrize(
+    ("values", "difference", "expected"),
+    [
+        ([99.999], None, 3),            # not a false whole number
+        ([0.004], None, 3),             # not a false zero
+        ([0.0004999996], None, 4),      # 3 decimals write 0.000
+        ([0.125, 0.121], None, 3),      # not a false equality
+        ([0.126, 0.124], None, 2),
+        ([0.126, 0.124], 0.002, 3),     # the difference is not a false zero
+        ([0.1 + 0.2], None, 1),
+        ([0.1 + 0.2, 0.3], None, 1),
+        ([1e-9], None, 0),
+        ([0.123456], None, 2),
+        ([3, 12], -9, 0),
+    ],
+)
+def test_honest_decimals(values: list[float], difference: float | None, expected: int) -> None:
+    assert honest_decimals(values, difference) == expected
+
+
+def stat_of(params: dict[str, Any]) -> Any:
+    """A ``stat`` scene with only its params set (enough for the formatting methods)."""
+    cls = cls_of("stat")
+    stat = cls.__new__(cls)
+    stat.params = cls.validate_params(params, Theme())
+    return stat
+
+
+@pytest.mark.parametrize(
+    ("params", "written", "change"),
+    [
+        ({"value": 0.125, "comparison": 0.121}, ("0.125", "0.121"), ("+0.004", 1)),
+        ({"value": 0.1 + 0.2, "comparison": 0.3}, ("0.3", "0.3"), ("0.0", 0)),
+        ({"value": 1.0000001, "comparison": 1}, ("1", "1"), ("0", 0)),
+        ({"value": 0.125, "decimals": 2, "comparison": 0.121}, ("0.12", "0.12"), ("+0.00", 1)),
+        ({"value": 10003, "comparison": {"value": 10000, "delta": "percent"}}, ("10,003", "10,000"), ("+0.03%", 1)),
+        ({"value": 119, "comparison": {"value": 100, "delta": "percent"}}, ("119", "100"), ("+19%", 1)),
+    ],
+)
+def test_stat_writes_no_false_value(params: dict[str, Any], written: tuple[str, str], change: tuple[str, int]) -> None:
+    stat = stat_of(params)
+    assert (stat.written(stat.params.value), stat.written(stat.params.comparison.value)) == written
+    text, _, direction = stat.change()
+    assert (text, direction) == change
+
+
+def test_stat_writes_no_false_whole_number() -> None:
+    stat = stat_of({"value": 99.999, "suffix": "%"})
+    assert stat.written(stat.params.value) == "99.999%"
 
 
 # ----- params ------------------------------------------------------------------------------------

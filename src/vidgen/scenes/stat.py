@@ -29,6 +29,23 @@ def needed_decimals(values: list[float], most: int = 2) -> int:
     return decimals
 
 
+def honest_decimals(values: list[float], difference: float | None = None) -> int:
+    """``needed_decimals(values)``, or 3 to 6 when 2 decimals would write a false zero, a false
+    whole number or two different values alike (also: a non-zero ``difference`` as zero)."""
+    exact = [round(float(v), 6) for v in values]  # to 6 decimals: no float noise
+
+    def misleads(decimals: int) -> bool:
+        written = [round(float(v), decimals) for v in values]
+        return (
+            any((v != 0 and w == 0) or (w.is_integer() and not v.is_integer()) for v, w in zip(exact, written))
+            or len(set(written)) < len(set(exact))
+            or (difference is not None and round(difference, 6) != 0 and round(difference, decimals) == 0)
+        )
+
+    start = needed_decimals(values)
+    return next((d for d in (start, 3, 4, 5, 6) if not misleads(d)), start)
+
+
 class StatComparison(SceneParams):
     """The value to compare with: ``{value, label?, kind?, ...}`` or just a number."""
 
@@ -95,7 +112,8 @@ class Stat(NarratedScene):
         unit: TranslatableStr = ""
         """After the number, smaller, on its baseline (e.g. 'ms', 'users')."""
         decimals: int | None = Field(default=None, ge=0, le=6)
-        """Decimals shown (also while counting); default: what value and comparison need, up to 2."""
+        """Decimals shown (also while counting); default: what value and comparison need,
+        up to 2, or up to 6 when 2 would show a false zero, whole number or equality."""
         thousands: TranslatableStr = Field(default=",", max_length=2)
         """Thousands separator: ',', '.', ' ', \"'\" or '' for none."""
         decimal_mark: TranslatableStr = Field(default=".", min_length=1, max_length=1)
@@ -162,8 +180,16 @@ class Stat(NarratedScene):
         p = self.params
         if p.decimals is not None:
             return p.decimals
-        values = [p.value] + ([p.comparison.value] if p.comparison else [])
-        return needed_decimals(values)
+        c = p.comparison
+        if c is None:
+            return honest_decimals([p.value])
+        return honest_decimals([p.value, c.value], self.difference() if c.delta == "difference" else None)
+
+    def difference(self) -> float:
+        """The value minus the comparison value, both to 6 decimals (the most ever shown)."""
+        p = self.params
+        assert p.comparison is not None
+        return round(round(p.value, 6) - round(p.comparison.value, 6), 6)
 
     def number(self, value: float) -> str:
         """``value`` formatted with the scene's decimals and separators (no prefix/suffix)."""
@@ -190,12 +216,14 @@ class Stat(NarratedScene):
         p = self.params
         c = p.comparison
         assert c is not None
-        diff = round(p.value - c.value, 9)
+        diff = self.difference() if c.delta == "difference" else round(p.value - c.value, 9)
         direction = (diff > 0) - (diff < 0)
         sign = "+" if direction > 0 else MINUS if direction < 0 else ""
         if c.delta == "percent":
             pct = abs(diff) / abs(c.value) * 100
-            text = format_number(pct, 0 if pct >= 10 else 1, p.thousands, p.decimal_mark) + "%"
+            fewest = 0 if pct >= 10 else 1
+            decimals = next((d for d in range(fewest, 7) if round(pct, d) != 0), fewest)
+            text = format_number(pct, decimals, p.thousands, p.decimal_mark) + "%"
         else:
             text = f"{p.prefix}{self.number(abs(diff))}{p.suffix}" + (f" {p.unit}" if p.unit else "")
         good = {"higher": direction, "lower": -direction, "neither": 0}[c.better]
