@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 577** (the last completed step is 576). Each step raises this number in its commit.
+**Next step number: 578** (the last completed step is 577). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -403,7 +403,6 @@ Bugs / correctness
 - [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name
 - [ ] A cut (`cut:`, `vidgen shorts suggest --write`) does not adapt the full video's `music`: a cue whose `from` or `to` names a left-out scene makes the variant invalid, and a scene's `music: {theme}` set on a left-out scene is lost without a warning. In `apply_cut` (`cuts.py`), give each kept scene the music it has in the full video and drop cues that cover no kept scene
-- [ ] Two configs in one project folder (`video.yaml`, `teaser.yaml`) share the default output name and the scene renders in `build/`: each replaces the other's MP4, and `vidgen render --scene b` can join the other film's scene `a`. Record the config's name in the timings, refuse to reuse another config's render (`_usable_render` in `render/pipeline.py`), and have `validate` name the clash
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
 - [ ] `vidgen music render calm.yaml` without `--out` replaces an existing `calm.wav` without asking, even one the author made; it needs a way to tell vidgen's own render from the author's file (or a refusal without `--force`)

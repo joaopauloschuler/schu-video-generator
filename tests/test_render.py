@@ -21,11 +21,13 @@ import pytest
 import yaml
 
 from conftest import write_files
+from vidgen import extensions
 from vidgen.cli import main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
 from vidgen.render import pipeline
+from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import render_project
 from vidgen.render.worker import frame_size
 from vidgen.subtitles import format_time
@@ -174,6 +176,8 @@ def test_full_render_outputs(main_project: Path) -> None:
     assert timings["scenes"][1]["duration"] == pytest.approx(1.0, abs=FRAME)
     # build layout
     build = main_project / "build" / "final"
+    assert json.loads((build / "timings" / "s1.json").read_text(encoding="utf-8"))["render"]["config"] == "video.yaml"
+    assert json.loads((main_project / "build" / "outputs.json").read_text(encoding="utf-8")) == {"output/out.mp4": "video.yaml"}
     assert sorted(p.name for p in (build / "padded" / "scenes").glob("*.wav")) == ["quiet.wav", "s1.wav", "s3.wav"]
     assert not (build / "scenes" / "quiet.wav").exists()  # silent scene: Manim wrote no audio
 
@@ -301,6 +305,76 @@ def test_scene_option_renders_that_scene_and_the_scenes_never_rendered(tmp_path:
     fake_render(final, False, "one")
     fake_render(final, False, "three")
     assert plan(final, False, ["lines"], frames=1) == every
+
+
+def two_configs(root: Path) -> tuple[Project, Project]:
+    """``video.yaml`` and ``teaser.yaml`` (its scene ``one`` is another) of one folder and one ``output:``."""
+    config = yaml.safe_load((four_scenes(root) / "video.yaml").read_text(encoding="utf-8"))
+    config["scenes"][0]["params"]["text"] = "another film"
+    (root / "teaser.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return Project.load(root), Project.load(root / "teaser.yaml")
+
+
+def test_scene_option_does_not_reuse_another_configs_scene(tmp_path: Path) -> None:
+    film, teaser = two_configs(tmp_path / "p")
+    for sid in ("one", "lines", "three", "four"):   # "three" was made before renders recorded their config
+        made = {} if sid == "three" else {"config": "video.yaml"}
+        fake_render(film, False, sid, fingerprint=scene_fingerprint(film, sid), **made)
+    # the scenes both films share have the same inputs: reused, as is a scene of unknown origin
+    assert pipeline.scenes_to_render(teaser, False, ["lines"]) == ["one", "lines"]
+    note = pipeline.also_rendered_note(teaser, False, ["lines"], ["one", "lines"])
+    assert note is not None and "from another config in this folder" in note
+    # its own out-of-date render is still reused, and so is that of a config that was renamed
+    for config in ("teaser.yaml", "before.yaml"):
+        fake_render(teaser, False, "one", config=config)
+        assert pipeline.scenes_to_render(teaser, False, ["lines"]) == ["lines"], config
+
+
+class _Checked(Exception):
+    """Raised where a render goes on after the check for another config's video."""
+
+
+def test_render_does_not_replace_another_configs_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def checked(_project: Project) -> None:
+        raise _Checked
+
+    monkeypatch.setattr(extensions, "project_session", checked)
+    root = tmp_path / "p"
+    film, teaser = two_configs(root)
+
+    def goes_on(project: Project, preview: bool = False) -> None:
+        with pytest.raises(_Checked):
+            render_project(project, preview, force=True)
+
+    video = film.output_path()
+    video.parent.mkdir()
+    video.write_bytes(b"film")
+    goes_on(teaser)   # nothing recorded: made before this record existed
+    pipeline._record_config(film, video)
+    assert json.loads((root / "build" / "outputs.json").read_text(encoding="utf-8")) == {"output/out.mp4": "video.yaml"}
+    with pytest.raises(VidgenError) as stopped:
+        render_project(teaser, force=True)
+    assert str(stopped.value) == (
+        "output/out.mp4 was made from video.yaml, which writes the same file; "
+        "give teaser.yaml its own name (output: teaser), or delete that video to replace it"
+    )
+    goes_on(film)
+    goes_on(teaser, preview=True)
+    goes_on(Project.load(root / "teaser.yaml", variant="small"))
+    goes_on(Project.load(root / "teaser.yaml", output_dir=root / "output"))
+    (root / "build" / "outputs.json").write_text("[", encoding="utf-8")
+    goes_on(teaser)
+    pipeline._record_config(film, video)
+    video.unlink()
+    goes_on(teaser)
+    video.write_bytes(b"film")
+    text = (root / "video.yaml").read_text(encoding="utf-8")
+    (root / "video.yaml").write_text(text.replace("output: out", "output: film"), encoding="utf-8")
+    goes_on(teaser)
+    (root / "video.yaml").rename(root / "film.yaml")
+    goes_on(teaser)
+    pipeline._record_config(teaser, video)   # the last render's config replaces the one before
+    assert pipeline._recorded_configs(teaser) == {"output/out.mp4": "teaser.yaml"}
 
 
 def test_stale_scenes_and_their_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

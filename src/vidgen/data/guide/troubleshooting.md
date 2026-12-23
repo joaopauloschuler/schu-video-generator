@@ -135,8 +135,10 @@ install; `vidgen validate` warns when it is missing.
   names, then the command again.
 - *`vidgen render --scene ID` rendered every scene*: the video is joined from every scene, so a
   scene with no render yet at that quality and variant (`--preview`, `--draft` and each
-  `--variant` keep their own renders) is rendered too; a line `--scene ID: also rendering ...`
-  names them. The next `--scene ID` renders only that scene. To look at one scene without the
-  others, use `vidgen storyboard --scene ID`.
+  `--variant` keep their own renders), or only another config's, is rendered too; a line
+  `--scene ID: also rendering ...` names them. The next `--scene ID` renders only that scene. To
+  look at one scene without the others, use `vidgen storyboard --scene ID`.
+- *`output/film.mp4 was made from video.yaml, which writes the same file`*: two configs in the folder
+  have the same output name. Give one its own `output:`, or delete that video to replace it.
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

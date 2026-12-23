@@ -26,6 +26,7 @@ from vidgen.colab import via_arg
 from vidgen.config import preview_warnings
 from vidgen.describe import describe_params
 from vidgen.errors import Problem, VidgenError
+from vidgen.includes import project_relative
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
@@ -168,7 +169,7 @@ def cmd_screenplay(args: argparse.Namespace) -> CommandResult:
     output = Path(args.out) if args.out else Path(source.stem)
     cast, include = None, None
     if args.cast:
-        from vidgen.includes import project_relative, read_include_file
+        from vidgen.includes import read_include_file
 
         cast_file = Path(args.cast)
         if not cast_file.is_file():
@@ -616,8 +617,18 @@ def log_validate_warnings(project: Project, variants: dict[str, Project | None])
             for message in validate_warnings(variant):
                 if message not in base:
                     log.warning("[%s] %s", name, message)
-    for message in variant_path_warnings(project, variants):
+    for message in variant_path_warnings(project, variants) + shared_output_warnings(project):
         log.warning(message)
+
+
+def shared_output_warnings(project: Project) -> list[str]:
+    """One warning for each other config in the project folder that writes the same video."""
+    video = project_relative(project.base_output_path(), project.root)
+    return [
+        f"{other} writes the same {video} as {project.config_file.name}: vidgen render refuses to replace the video of one "
+        f"with that of the other; {project.own_name_advice(other)}"
+        for other in project.configs_sharing_output()
+    ]
 
 
 def variant_path_warnings(project: Project, variants: dict[str, Project | None]) -> list[str]:

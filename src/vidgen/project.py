@@ -38,6 +38,7 @@ from vidgen.voicesounds import is_tagged_voice, voiced_spoken
 from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
 
 CONFIG_NAMES: tuple[str, ...] = ("video.yaml", "video.yml", "video.json")
+CONFIG_SUFFIXES: tuple[str, ...] = (".yaml", ".yml", ".json")
 #: Folder of the deliverables (MP4, SRT, chapter list, thumbnail) without ``output_dir:`` or ``--output-dir``.
 DEFAULT_OUTPUT_DIR = "output"
 
@@ -61,7 +62,7 @@ def find_config_file(path: str | Path) -> Path:
     """Find the config file for ``path`` (a project directory or a config file)."""
     path = Path(path)
     if path.is_file():
-        if path.suffix.lower() not in (".yaml", ".yml", ".json"):
+        if path.suffix.lower() not in CONFIG_SUFFIXES:
             raise VidgenError(f"{path}: config file must be .yaml, .yml or .json")
         return path
     if not path.is_dir():
@@ -249,6 +250,27 @@ def _joined(root: Path, config_file: Path, config: VideoConfig) -> VideoConfig:
         lines = [f"{config_file.name}: invalid config", *(f"  {problem}" for problem in problems)]
         raise VidgenError("\n".join(lines), problems=problems)
     return joined
+
+
+def _final_video(root: Path, output_dir: str | None, output: str | None) -> Path:
+    """The final MP4 of a config with these ``output_dir:`` and ``output:`` in the folder ``root``."""
+    return root / (output_dir or DEFAULT_OUTPUT_DIR) / f"{output or root.name}.mp4"
+
+
+def _video_target(root: Path, data: Any) -> Path | None:
+    """The MP4 the raw config ``data`` of the project folder ``root`` renders to (no variant, no
+    ``--output-dir``); ``None`` when ``data`` is not a video's config: a file of shots, a music
+    piece (its ``sections`` have no beats), an ``audio_only`` project."""
+    if not isinstance(data, dict) or data.get("audio_only") is True:
+        return None
+    sections = data.get("sections")
+    has_beats = isinstance(sections, list) and any(isinstance(section, dict) and "beats" in section for section in sections)
+    if not isinstance(data.get("scenes"), list) and not has_beats:
+        return None
+    output_dir, output = data.get("output_dir"), data.get("output")
+    if not all(value is None or isinstance(value, str) for value in (output_dir, output)):   # an invalid config
+        return None
+    return _final_video(root, output_dir, output)
 
 
 def _read_included(config_file: Path) -> ConfigSource:
@@ -652,6 +674,37 @@ class Project:
         in :attr:`output_dir`."""
         stem = self.output_name + (f"_{self.variant}" if self.variant else "")
         return self.output_dir / f"{stem}_animatic.mp4"
+
+    def configs_sharing_output(self) -> list[str]:
+        """The other config files in the project folder whose video has the same path as this
+        config's (letter case, variants and ``--output-dir`` ignored), by name."""
+        if self.base_config.audio_only:
+            return []
+        target = str(self.base_output_path().resolve()).casefold()
+        skipped = {self.config_file.resolve(), *(path.resolve() for path in self.included_files)}
+        names: list[str] = []
+        for path in sorted(self.root.iterdir()):
+            if path.suffix.lower() not in CONFIG_SUFFIXES or ".template." in path.name or not path.is_file() or path.resolve() in skipped:
+                continue
+            try:
+                other = _video_target(self.root, read_config_file(path))
+            except (VidgenError, ValueError, RecursionError):   # not a config that could be rendered
+                continue
+            if other is not None and str(other.resolve()).casefold() == target:
+                names.append(path.name)
+        return names
+
+    def base_output_path(self) -> Path:
+        """The final video without a variant or ``--output-dir``."""
+        return _final_video(self.root, self.base_config.output_dir, self.base_config.output)
+
+    def own_name_advice(self, other: str) -> str:
+        """Which of this config and ``other`` (:meth:`configs_sharing_output`) to give which
+        ``output:``: its file name without the suffix, the default config names last."""
+        shared = self.base_output_path().stem.casefold()
+        names = sorted((other, self.config_file.name), key=lambda name: (Path(name).stem.casefold() == shared, name in CONFIG_NAMES))
+        stem = Path(names[0]).stem
+        return f"give {names[0]} its own name (output: {stem if stem.casefold() != shared else f'{stem}_2'})"
 
     def written_paths(self) -> dict[Path, str]:
         """The videos and build folders this project's renders write (final, preview, draft, the

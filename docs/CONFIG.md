@@ -101,6 +101,13 @@ The intermediate files stay in `build/` and the GIFs, clips and slide decks of `
 and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
+**Several configs in one folder** (`video.yaml`, `teaser.yaml`): give each its own `output:`;
+without one, each writes `<folder name>.mp4`. `vidgen validate` warns about another config that
+writes the same video. `vidgen render` stops, also with `--force`, before it replaces a video
+made from such a config (`build/outputs.json` records which config made each video); delete the
+video to replace it. `--output-dir` skips this check. The configs share `build/`:
+`vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
+
 `build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it). `vidgen export`, `vidgen subtitles`,
 `vidgen motion check` and a shot's `audio: mix` use that video:

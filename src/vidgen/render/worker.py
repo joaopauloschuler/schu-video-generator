@@ -318,6 +318,7 @@ def render_scene(
         "frames": frames,
         "guide_passes": list(scene.guide_passes_made),
         "vidgen": __version__,
+        "config": project.config_file.name,
         "fingerprint": fingerprint,
     }
     if project.draft:

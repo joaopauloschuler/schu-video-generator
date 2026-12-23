@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import minimal_config
-from vidgen.cli import main, variant_path_warnings
+from vidgen.cli import main, shared_output_warnings, variant_path_warnings
 from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project, deep_merge
@@ -138,6 +138,40 @@ def test_variants_that_write_the_files_of_another_render(make_project, names: li
     variants = {name: Project.load(root, variant=name) for name in names}
     assert variant_path_warnings(project, {**variants, "broken": None}) == ([expected] if expected else [])
     assert not project.draft
+
+
+def test_configs_that_write_the_same_video_are_named(make_project) -> None:
+    def write(name: str, **config: object) -> Path:
+        return make_project(minimal_config(**config), name, folder="film")
+
+    def warnings(name: str) -> list[str]:
+        return shared_output_warnings(Project.load(root / name))
+
+    root = write("video.yaml")
+    (root / "shots.yaml").write_text("title: Shots\noutput: film\nshots: []\n", encoding="utf-8")
+    (root / "calm.yaml").write_text("title: A music piece\nsections: [{name: a, bars: 4}]\n", encoding="utf-8")
+    (root / "broken.yaml").write_text("title: [\n", encoding="utf-8")
+    (root / "list.json").write_text("[1]", encoding="utf-8")
+    write("video.template.yaml")
+    write("own.yaml", output="own")
+    write("elsewhere.yaml", output_dir="deliver")
+    write("episode.yaml", audio_only=True)
+    assert warnings("video.yaml") == [] and warnings("episode.yaml") == []
+    write("teaser.yaml", output="Film", output_dir="./output")
+    advice = "vidgen render refuses to replace the video of one with that of the other; give teaser.yaml its own name (output: teaser)"
+    assert warnings("video.yaml") == [f"teaser.yaml writes the same output/film.mp4 as video.yaml: {advice}"]
+    assert warnings("teaser.yaml") == [f"video.yaml writes the same output/Film.mp4 as teaser.yaml: {advice}"]
+    write("teaser.yaml", output="teaser")
+    write("film.json")   # its own file name is the shared one
+    (warning,) = warnings("video.yaml")
+    assert warning.endswith("give video.yaml its own name (output: video)")
+
+
+def test_validate_warns_once_about_a_config_that_writes_the_same_video(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(output="clip", variants={"small": {}}))
+    make_project(minimal_config(output="clip"), name="teaser.yaml")
+    assert main(["validate", str(root)]) == 0
+    assert capsys.readouterr().err.count("teaser.yaml writes the same output/clip.mp4 as video.yaml") == 1
 
 
 def test_output_dir_from_config_is_relative_to_the_project(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

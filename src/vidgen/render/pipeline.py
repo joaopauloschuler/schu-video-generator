@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
+from vidgen.includes import project_relative
 from vidgen.project import Project, require_confined
 from vidgen.sound_design import designs_ambience
 from vidgen.references import description_text
@@ -61,6 +62,8 @@ log = logging.getLogger("vidgen.render")
 
 #: Lines of a failed worker's output shown in the error.
 TAIL_LINES = 60
+#: File in the build folder naming the config each joined video was made from.
+OUTPUTS_FILE = "outputs.json"
 
 
 @dataclass
@@ -189,7 +192,8 @@ def _usable_render(
     """True if a previous render of the scene exists and matches the current format/audio mode
     (and, when ``frames`` stills per beat are requested, was made with them; when
     ``guide_passes`` are requested and the scene is a ``3d`` one, it drew them and they are there;
-    a scene drawn in Chromium was drawn with the WebGL backend asked for now, :func:`_same_webgl`)."""
+    a scene drawn in Chromium was drawn with the WebGL backend asked for now, :func:`_same_webgl`;
+    another config's render has this config's inputs, :func:`_fits_config`)."""
     video = scene_video_path(project, preview, scene_id)
     timings_file = scene_timings_path(project, preview, scene_id)
     if not (video.is_file() and timings_file.is_file()):
@@ -207,7 +211,25 @@ def _usable_render(
         and (not frames or (meta.get("frames") == frames and _has_stills(project, preview, scene_id)))
         and _has_guide_passes(project, preview, scene_id, meta, guide_passes)
         and _same_webgl(project, scene_id, meta)
+        and _fits_config(project, scene_id, meta)
     )
+
+
+def _is_other_config(project: Project, name: Any) -> bool:
+    """Whether the recorded config file ``name`` is another config of the project folder than this
+    one; not when none is recorded or it is gone (the config was renamed)."""
+    if not isinstance(name, str) or name == project.config_file.name:
+        return False
+    recorded = project.root / name
+    return recorded.is_file() and not recorded.samefile(project.config_file)
+
+
+def _fits_config(project: Project, scene_id: str, meta: dict[str, Any]) -> bool:
+    """Whether a render (its ``meta``) was made from this config, or from another one in the folder
+    (:func:`_is_other_config`) whose scene has the same inputs."""
+    from vidgen.render.fingerprint import scene_fingerprint
+
+    return not _is_other_config(project, meta.get("config")) or meta.get("fingerprint") == scene_fingerprint(project, scene_id)
 
 
 def scene_webgl(project: Project, scene_id: str) -> str | None:
@@ -936,8 +958,8 @@ def also_rendered_note(project: Project, preview: bool, selected: list[str], to_
     return (
         f"--scene {', '.join(selected)}: also rendering {len(extra)} other scene(s) ({', '.join(extra)}): the video is joined from "
         f"every scene, and {project.render_dir(preview)} has no render of them to reuse (none yet, or one made at "
-        f"another size or frame rate than {fmt.width}x{fmt.height} at {fmt.fps} fps, without sound, or without the stills "
-        "or guide passes asked for now)"
+        f"another size or frame rate than {fmt.width}x{fmt.height} at {fmt.fps} fps, without sound, without the stills "
+        "or guide passes asked for now, or from another config in this folder)"
     )
 
 
@@ -977,11 +999,53 @@ def _render_command(project: Project, preview: bool) -> str:
     return subprocess.list2cmdline(words)
 
 
-def _video_record(project: Project, video: Path) -> dict[str, Any]:
-    """The ``video`` entry of the combined timings: the joined file's ``path`` (relative to the
-    project folder when inside it, else absolute) and size in ``bytes``."""
+def _recorded_path(project: Project, video: Path) -> str:
+    """``video`` as records in ``build/`` name it: relative to the project folder when inside it, else absolute."""
     path, root = video.resolve(), project.root.resolve()
-    return {"path": path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path), "bytes": path.stat().st_size}
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def _video_record(project: Project, video: Path) -> dict[str, Any]:
+    """The ``video`` entry of the combined timings: the joined file's ``path``
+    (:func:`_recorded_path`) and size in ``bytes``."""
+    return {"path": _recorded_path(project, video), "bytes": video.stat().st_size}
+
+
+def _recorded_configs(project: Project) -> dict[str, str]:
+    """``build/outputs.json``: the config file each joined video was made from, by
+    :func:`_recorded_path`; empty when missing or damaged."""
+    try:
+        recorded = json.loads((project.build_dir / OUTPUTS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {path: name for path, name in recorded.items() if isinstance(name, str)} if isinstance(recorded, dict) else {}
+
+
+def _is_same_file(project: Project, recorded: str, video: Path) -> bool:
+    """Whether ``recorded`` (:func:`_recorded_path`) is the existing file ``video``, also in another letter case on Windows and macOS."""
+    path = project.root / recorded
+    return path.is_file() and path.samefile(video)
+
+
+def _record_config(project: Project, video: Path) -> None:
+    """Record in ``build/outputs.json`` that ``video`` was made from this config."""
+    others = {path: name for path, name in _recorded_configs(project).items() if not _is_same_file(project, path, video)}
+    write_json(project.build_dir / OUTPUTS_FILE, {**others, _recorded_path(project, video): project.config_file.name})
+
+
+def _refuse_other_video(project: Project, preview: bool) -> None:
+    """Raise :class:`VidgenError` when the video this render would write is there and was made from
+    another config of the folder that still has the same output path. ``--output-dir`` is never refused."""
+    video = project.output_path(preview)
+    if project.output_dir_override is not None or not video.is_file():
+        return
+    makers = [name for path, name in _recorded_configs(project).items() if _is_other_config(project, name) and _is_same_file(project, path, video)]
+    for maker in makers:
+        if maker in project.configs_sharing_output():
+            raise VidgenError(
+                f"{project_relative(video, project.root)} was made from {maker}, which writes the same file; "
+                f"{project.own_name_advice(maker)}, or delete that video to replace it"
+            )
 
 
 def _update_video_record(project: Project, video: Path, timings_file: Path, timings: dict[str, Any]) -> None:
@@ -1089,6 +1153,8 @@ def render_project(
     are left, the video is not joined and a :class:`VidgenError` names them (details
     ``rendered`` / ``remaining``): running again goes on with them, as every finished scene's
     render is kept (also after an interrupted run). A long project renders in steps that way.
+    A video made from another config of the folder that has the same output path is not replaced
+    (:class:`VidgenError`, also with ``force``).
     With a ``thumbnail:`` config (and ``auto``), the thumbnail is written after the join
     (:func:`vidgen.thumbnail.make_thumbnail`; its warnings are logged). ``post_render`` hooks run
     last, with every output (``thumbnail``: its path, else ``None``).
@@ -1099,6 +1165,7 @@ def render_project(
         raise VidgenError("frames per beat must not be negative")
     if max_scenes is not None and max_scenes < 1:
         raise VidgenError("--max-scenes must be at least 1")
+    _refuse_other_video(project, preview)
     with extensions.project_session(project):
         _check_scenes(project)
         ffmpeg = ff.find_ffmpeg()
@@ -1159,6 +1226,7 @@ def render_project(
             log.warning("%s", stale_note)
         print("joining scenes", flush=True)
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
+        _record_config(project, output)
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)
         timings_file = project.render_dir(preview) / "timings.json"
