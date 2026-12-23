@@ -192,7 +192,7 @@ class IconGrid(NarratedScene):
         steps: list = [reveal_items(group, k == 0) for k, group in enumerate(order)]
         if p.highlight is not None:
             steps.append(self._focus(items, p.item_index(p.highlight)))
-        self.reveal(steps, fraction=0.7, cap=1.2)
+        self.reveal(steps, fraction=0.7, cap=1.2, closing=1 if p.highlight is not None else 0)
         self.finish()
 
     def item_colors(self) -> list[str]:

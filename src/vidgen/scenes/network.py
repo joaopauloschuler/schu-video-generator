@@ -358,7 +358,7 @@ class Network(NarratedScene):
         steps += [self._pass() for _ in range(p.passes)]
         if p.highlight:
             steps.append(self._focus())
-        self.reveal(steps, fraction=0.75, cap=1.8)
+        self.reveal(steps, fraction=0.75, cap=1.8, closing=p.passes + bool(p.highlight))
         self.finish()
 
     def _grow_layer(self, k: int) -> Animation:

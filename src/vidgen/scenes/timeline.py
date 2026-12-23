@@ -507,7 +507,7 @@ class Timeline(NarratedScene):
         steps: list[Any] = [step(group, k == 0) for k, group in enumerate(order)]
         if p.highlight is not None:
             steps.append(self._focus(p.event_index(p.highlight)))
-        self.reveal(steps, fraction=0.7, cap=1.4)
+        self.reveal(steps, fraction=0.7, cap=1.4, closing=1 if p.highlight is not None else 0)
         self.finish()
 
     def _reveal(self, indices: list[int]) -> list[Animation]:

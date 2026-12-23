@@ -518,7 +518,7 @@ class Scatter(NarratedScene):
             steps.append(lambda: self.entrance(trend_target))
         if highlighted:
             steps.append(lambda: self._focus(sorted(highlighted), radius))
-        self.reveal(steps, fraction=0.8, cap=2.0)
+        self.reveal(steps, fraction=0.8, cap=2.0, closing=(trend_target is not None) + bool(highlighted))
         self.finish()
 
     def _focus(self, chosen: list[tuple[int, int]], radius: float) -> list[Animation]:

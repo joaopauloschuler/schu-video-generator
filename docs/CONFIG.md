@@ -5554,7 +5554,10 @@ its params. Conventions shared by all built-ins:
   `small`) or a number of points. Unknown tokens are reported by `vidgen validate`.
 - **Beats drive the reveal.** Each type splits its content into reveal steps (listed per type
   below). Step *i* appears during beat *i*; with more steps than beats they are spread evenly;
-  with more beats than steps the extra beats hold the finished picture. Animations take a
+  with more beats than steps the extra beats hold the finished picture. A closing step (a
+  `highlight`, `process`'s `loop`, `comparison`'s `verdict`, `scatter`'s `trend`, `network`'s
+  `passes`) never moves an item off its beat: with as many beats as items it shares the last
+  beat, after the last item; give it a beat of its own for more time. Animations take a
   fraction of each beat and never make a beat longer than its narration (+ `narration.pad`).
   A silent scene shows all steps within its `duration`.
 - After the last beat the scene fades out (0.5 s; 1 s for `end_card`; `text_card` does not fade).
@@ -5573,8 +5576,8 @@ its params. Conventions shared by all built-ins:
 - **Per-beat content** is a `steps` list in `code_walkthrough`, `terminal`, `equation_derivation`,
   `screenshot`, `video_clip` and `map` (`versions` in `code_morph`): step *i* plays at beat *i*. Elsewhere the scene splits
   its content into steps itself (`reveal`); `diagram`'s explicit `steps` are such reveal steps.
-  A `highlight` param adds a last step that marks something and dims the rest; where it takes a
-  list, one item may be written alone (`highlight: Lint`).
+  A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
+  takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
   `process`, `sequence`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
@@ -11995,7 +11998,7 @@ the `output` comes with the last stage. The stage where the token is is the **ac
 outline and icon turn `active_color`, and the previous stage returns to normal. `loop: true` adds
 an arrow from the last stage back to the first (below a row, beside a column) and a last step in
 which the token follows it. `reveal: all` shows the whole pipeline in step 1; the following steps
-only move the token, one stage per step. With more steps than beats they are spread evenly.
+only move the token, one stage per step. With more stages than beats they are spread evenly.
 While travelling, the token passes behind the stage it leaves and waits in front of the next
 one, on its connector's arrowhead.
 [Action targets](#beat-actions): `heading`, `input`, `stage<N>` (1-based), `stage:<label>`,

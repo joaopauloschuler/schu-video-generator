@@ -344,7 +344,7 @@ class Comparison(NarratedScene):
             steps.append(everything)
         if last is not None:
             steps.append(lambda: self.entrance(last))
-        self.reveal(steps, fraction=0.7, cap=1.4)
+        self.reveal(steps, fraction=0.7, cap=1.4, closing=1 if last is not None else 0)
         self.finish()
 
     def _frame_entrance(self, frame: VGroup) -> list[Animation]:

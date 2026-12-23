@@ -447,16 +447,29 @@ def timing_unit_width(unit: str, *, size: str | float = "body", weight: str = NO
 # ----- beats ---------------------------------------------------------------------------------
 
 
-def distribute(n_steps: int, n_beats: int) -> list[list[int]]:
+def distribute(n_steps: int, n_beats: int, closing: int = 0) -> list[list[int]]:
     """Assign ``n_steps`` reveal steps to ``n_beats`` beats; returns step indices per beat.
 
     With no more steps than beats, step ``i`` goes to beat ``i`` and the remaining beats get no
     step (they hold). With more steps than beats, steps are split into contiguous runs whose
     sizes differ by at most one (earlier beats get the extra ones). ``n_beats < 1`` counts as 1.
+
+    The last ``closing`` steps are closing steps (a highlight, a verdict): when the steps before
+    them have a beat each, they keep it, and the closing steps go to the beats left, or all to
+    the last beat when none is left.
     """
     if n_steps < 0:
         raise ValueError("n_steps must not be negative")
+    if closing < 0:
+        raise ValueError("closing must not be negative")
     n_beats = max(1, n_beats)
+    content = n_steps - min(closing, n_steps)
+    if 0 < content < n_steps and content <= n_beats:
+        plan = [[i] for i in range(content)]
+        if content == n_beats:
+            plan[-1] += range(content, n_steps)
+            return plan
+        return plan + [[content + k for k in beat] for beat in distribute(n_steps - content, n_beats - content)]
     if n_steps <= n_beats:
         return [[i] for i in range(n_steps)] + [[] for _ in range(n_beats - n_steps)]
     base, extra = divmod(n_steps, n_beats)

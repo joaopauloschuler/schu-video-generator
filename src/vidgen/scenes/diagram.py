@@ -604,7 +604,7 @@ class Diagram(NarratedScene):
             steps.append(build)
         if p.highlight:
             steps.append(self._focus())
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.highlight else 0)
         self.finish()
 
     def _step_groups(self, layout: GraphLayout) -> list[tuple[list[str], list[str]]]:

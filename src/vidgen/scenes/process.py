@@ -663,7 +663,7 @@ class Process(NarratedScene):
             steps += [self._arrive(i, after=[self._output] if i == n - 1 and self._output is not None else []) for i in range(1, n)]
         if p.loop:
             steps.append(self._arrive(n, extra=[]))
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.loop else 0)
         self.finish()
 
     @staticmethod

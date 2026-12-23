@@ -429,7 +429,7 @@ class Sequence(NarratedScene):
         steps: list[Any] = [lambda group=group, first=i == 0: step(group, first) for i, group in enumerate(groups)]
         if p.highlight:
             steps.append(self._focus)
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.highlight else 0)
         self.finish()
 
     def entrance(self, target: Target | str) -> list[Animation]:

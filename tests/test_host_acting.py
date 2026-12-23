@@ -14,7 +14,7 @@ from test_lint import check
 from vidgen import extensions, registry
 from vidgen.cartoon.directing import project_directions
 from vidgen.cartoon.host import HAND_REACH_OUT, facing_for, hand_goal, host_move_plan, pointed_spot
-from vidgen.cartoon.host_directing import HostBeat, RevealStep, has_error_text, plan_host_directions, starts_present, value_trend
+from vidgen.cartoon.host_directing import HostBeat, RevealStep, has_error_text, plan_host_directions, starts_present, steps_per_beat, value_trend
 from vidgen.cli import check_project
 from vidgen.config import ActionConfig, parse_config
 from vidgen.errors import VidgenError
@@ -208,6 +208,25 @@ def test_project_directions_for_a_host(make_project) -> None:
     root = make_project(config(host={"character": "dot", "auto_direct": True}), folder="host_only")
     with extensions.project_session(Project.load(root)) as _:
         assert "steps" in project_directions(Project.load(root))
+
+
+def test_the_host_points_at_each_bar_in_its_beat_before_the_highlight(make_project) -> None:
+    bars = {"labels": ["a", "b", "c"], "values": [1, 2, 3], "reveal": "per_beat", "highlight": 0}
+    chart = {"id": "chart", "type": "bar_chart", "params": bars, "beats": [{"text": f"Bar {n}."} for n in (1, 2, 3)]}
+    project = Project.load(make_project(config([chart], auto_direct={"reactions": False})))
+    with extensions.project_session(project) as _:
+        found = project_directions(project)
+    assert [(d.beat, [a.describe() for a in d.actions]) for d in found["chart"]] == [
+        (f"chart_b{n}", [f"host_point bar{n} (auto)"]) for n in (1, 2, 3)
+    ]
+
+
+def test_steps_per_beat_counts_the_closing_steps_at_the_end() -> None:
+    item, last = RevealStep("item1"), RevealStep("item1", closing=True)
+    assert steps_per_beat([item, item, last], 2) == [[0], [1, 2]]
+    assert steps_per_beat([item, item, item], 2) == [[0, 1], [2]]
+    assert steps_per_beat([last, item, item], 2) == [[0, 1], [2]]     # only the steps at the end close the scene
+    assert steps_per_beat([], 2) == [[], []]
 
 
 def test_host_overlap_skips_the_hosts_pointer_and_symbol() -> None:

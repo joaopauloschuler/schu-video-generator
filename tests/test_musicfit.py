@@ -242,6 +242,14 @@ def test_cue_inputs_from_the_config_and_timings(tmp_path: Path) -> None:
     assert pauses == [Pause(0.0, 3.0)] and not slots[-1].button
 
 
+def test_a_closing_step_counts_as_a_reveal_in_its_beat(tmp_path: Path) -> None:
+    bars = {"labels": ["a", "b", "c"], "values": [1, 2, 3], "reveal": "per_beat", "highlight": 0}
+    scenes = [{"id": f"s{n}", "type": "bar_chart", "params": bars, "beats": [{"text": "Bar."}] * n} for n in (3, 5)]
+    shared, own = _load(tmp_path, {"title": "t", "scenes": scenes}).config.scenes
+    assert musicfit._type_reveal_beats(shared) == {0, 1, 2}     # the highlight in the last bar's beat
+    assert musicfit._type_reveal_beats(own) == {0, 1, 2, 3}     # the highlight in beat 4, beat 5 holds
+
+
 @pytest.mark.parametrize("join, line_end, next_start", [
     ({"overlap": 2.0}, 7.0, 5.0),
     ({"interrupt": True}, 5.0, 5.0),

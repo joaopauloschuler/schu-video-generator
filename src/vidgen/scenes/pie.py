@@ -655,7 +655,7 @@ class Pie(NarratedScene):
         if p.highlight is not None:
             k = p.highlight_index()
             steps.append(lambda: self._focus(k))
-        self.reveal(steps, fraction=0.75, cap=2.0)
+        self.reveal(steps, fraction=0.75, cap=2.0, closing=1 if p.highlight is not None else 0)
         self.finish()
 
     def _focus(self, k: int) -> list[Animation]:

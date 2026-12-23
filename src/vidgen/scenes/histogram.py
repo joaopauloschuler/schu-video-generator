@@ -526,7 +526,7 @@ class Histogram(NarratedScene):
         if p.highlight:
             chosen = sorted({p.bin_index(ref) for ref in p.highlight})
             steps.append(lambda: self._focus(chosen))
-        self.reveal(steps, fraction=0.8, cap=2.0)
+        self.reveal(steps, fraction=0.8, cap=2.0, closing=1 if p.highlight else 0)
         self.finish()
 
     def _focus(self, chosen: list[int]) -> list[Animation]:

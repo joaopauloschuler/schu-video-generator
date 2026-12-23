@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from manim import Paragraph, Square, Text, tempconfig
@@ -315,6 +317,81 @@ def test_distribute_balanced_for_many_cases() -> None:
 def test_distribute_rejects_negative() -> None:
     with pytest.raises(ValueError):
         distribute(-1, 2)
+    with pytest.raises(ValueError, match="closing"):
+        distribute(3, 2, closing=-1)
+
+
+@pytest.mark.parametrize(
+    ("steps", "beats", "closing", "expected"),
+    [
+        (5, 4, 1, [[0], [1], [2], [3, 4]]),              # as many beats as items: the last one is shared
+        (5, 6, 1, [[0], [1], [2], [3], [4], []]),
+        (6, 5, 2, [[0], [1], [2], [3], [4, 5]]),
+        (6, 4, 2, [[0], [1], [2], [3, 4, 5]]),
+        (6, 6, 3, [[0], [1], [2], [3], [4], [5]]),
+        (7, 4, 1, [[0, 1], [2, 3], [4, 5], [6]]),        # more items than beats: grouped as without closing
+        (2, 1, 1, [[0, 1]]),
+        (3, 2, 9, [[0, 1], [2]]),                        # closing steps only
+    ],
+)
+def test_distribute_closing_steps(steps: int, beats: int, closing: int, expected: list[list[int]]) -> None:
+    assert distribute(steps, beats, closing) == expected
+
+
+def test_distribute_closing_keeps_every_step_once_in_order() -> None:
+    for steps, beats, closing in itertools.product(range(12), range(1, 9), range(5)):
+        plan = distribute(steps, beats, closing)
+        assert len(plan) == beats and [k for beat in plan for k in beat] == list(range(steps))
+        content = max(0, steps - closing)
+        if closing and 0 < content <= beats:
+            assert all(plan[i][0] == i for i in range(content))
+        else:
+            assert plan == distribute(steps, beats)
+
+
+PARTICIPANTS = ["app", "server"]
+NODES = ["a", "b", "c"]
+BARS = {"labels": ["a", "b", "c"], "values": [1, 2, 3]}
+POINTS = [{"name": "ours", "points": [[1, 1], [2, 2], [3, 4]]}, {"name": "theirs", "points": [[1, 2], [2, 3], [3, 3]]}]
+
+
+@pytest.mark.parametrize(
+    ("kind", "params", "closing_params", "items", "closing"),
+    [
+        ("sequence", {"participants": PARTICIPANTS, "messages": ["app -> server: a", "server --> app: b"]}, {"highlight": ["message1"]}, 2, 1),
+        ("diagram", {"nodes": NODES, "edges": ["a -> b -> c"]}, {"highlight": ["a", "b"]}, 3, 1),
+        ("icon_grid", {"items": [{"icon": "star", "label": label} for label in NODES]}, {"highlight": 0}, 3, 1),
+        ("timeline", {"events": [{"date": "1", "title": "a"}, {"date": "2", "title": "b"}]}, {"highlight": 0}, 2, 1),
+        ("pie", {"labels": NODES, "values": [1, 2, 3], "reveal": "per_beat"}, {"highlight": 0}, 3, 1),
+        ("bar_chart", {**BARS, "reveal": "per_beat"}, {"highlight": 0}, 3, 1),
+        ("bar_chart", {**BARS, "changes": [[2, 3, 4]]}, {"highlight": 0}, 2, 1),
+        ("heatmap", {"values": [[1, 2], [3, 4]], "reveal": "rows"}, {"highlight": ["row1"]}, 2, 1),
+        ("histogram", {"values": [1, 2, 2, 3, 5], "bins": 4, "mean": True}, {"highlight": [0]}, 2, 1),
+        ("process", {"stages": NODES}, {"loop": True}, 3, 1),
+        ("comparison", {"columns": [{"heading": "A", "points": ["x"]}, {"heading": "B", "points": ["y"]}]}, {"verdict": "Both"}, 2, 1),
+        ("scatter", {"series": POINTS}, {"trend": "all"}, 2, 1),
+        ("scatter", {"series": POINTS}, {"trend": "all", "highlight": ["ours@1"]}, 2, 2),
+        ("network", {"layers": [2, 3, 1], "passes": 0}, {"passes": 2, "highlight": ["1.1", "2.1"]}, 3, 3),
+        ("network", {"layers": [2, 3, 1], "passes": 0}, {"passes": 1}, 3, 1),
+    ],
+)
+def test_scene_types_count_their_closing_steps(
+    kind: str, params: dict[str, Any], closing_params: dict[str, Any], items: int, closing: int, make_project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from vidgen import extensions, registry
+    from vidgen.project import Project
+    from vidgen.scene import NarratedScene
+
+    seen: list[tuple[int, int]] = []
+    monkeypatch.setattr(NarratedScene, "reveal", lambda self, steps, fraction=0.7, cap=1.2, closing=0: seen.append((len(steps), closing)))
+    monkeypatch.setattr(NarratedScene, "finish", lambda self: None)
+    beats = [{"text": "One."}]
+    scenes = [{"id": f"s{n}", "type": kind, "params": p, "beats": beats} for n, p in enumerate((params, {**params, **closing_params}))]
+    project = Project.load(make_project({"title": "Closing", "scenes": scenes}))
+    theme = extensions.activate(project)
+    for spec in project.config.scenes:
+        registry.get(spec.type).cls(spec, project, theme).construct()
+    assert seen == [(items, 0), (items + closing, closing)]
 
 
 # ----- numbers -------------------------------------------------------------------------------------

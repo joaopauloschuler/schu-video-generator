@@ -413,7 +413,7 @@ class Heatmap(NarratedScene):
             steps += [(lambda r=r: self._row_entrance(r, row_labels, pop, cell_t)) for r in range(1, n_rows)]
         if p.highlight:
             steps.append(self._focus)
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.highlight else 0)
         self.finish()
 
     def _row_entrance(self, r: int, row_labels: list[Paragraph], pop: Any, cell_t: dict) -> list[Animation]:

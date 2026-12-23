@@ -652,7 +652,8 @@ class NarratedScene(MovingCameraScene):
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """What each step of the scene's own reveal (the steps it passes to :meth:`reveal`) shows,
         for host directing: the target it shows or marks and whether it shows a
-        rise, a fall or an error. ``params`` are validated. Default: none (the host then only
+        rise, a fall or an error; the steps :meth:`reveal` gets as ``closing`` are marked
+        ``closing=True``. ``params`` are validated. Default: none (the host then only
         looks at written highlights)."""
         return []
 
@@ -934,15 +935,18 @@ class NarratedScene(MovingCameraScene):
         steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]],
         fraction: float = 0.7,
         cap: float = 1.2,
+        closing: int = 0,
     ) -> None:
         """Narrate the whole scene, revealing ``steps`` beat by beat.
 
         Steps are assigned to beats with :func:`~vidgen.layout.distribute` (step ``i`` at beat
         ``i``; more steps than beats are spread evenly; extra beats hold) and each beat's steps
-        are played with :meth:`play_steps`. Works for silent scenes (one step slot). Does not
-        fade out: call :meth:`finish` afterwards.
+        are played with :meth:`play_steps`. ``closing``: how many of the last steps close the
+        scene (a highlight, a verdict) instead of showing a new item; they never push an item
+        off its beat. Works for silent scenes (one step slot). Does not fade out: call
+        :meth:`finish` afterwards.
         """
-        plan = distribute(len(steps), len(self.beats))
+        plan = distribute(len(steps), len(self.beats), closing)
         for i, d in self.timeline():
             self.play_steps(d, [steps[k] for k in plan[i]], fraction=fraction, cap=cap)
 

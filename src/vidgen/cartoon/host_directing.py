@@ -13,7 +13,7 @@ written ``host_point`` / ``host_look`` stop the automatic point and look, a writ
 
 What a scene type reveals is its :meth:`~vidgen.scene.NarratedScene.reveal_steps` (one
 :class:`RevealStep` per step of its reveal, mapped to beats as ``reveal()`` does, with
-:func:`~vidgen.layout.distribute`); a type without them gives the host only the looks at written
+:func:`steps_per_beat`); a type without them gives the host only the looks at written
 highlights. Every added action is lint-safe by construction: a pointing hand stays in the host's
 room (:func:`~vidgen.cartoon.host.hand_goal`), looks and reactions move only the host, and no
 pointer line is added.
@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
@@ -54,10 +55,19 @@ _ERROR_TEXT = re.compile(r"error|exception|traceback|\bfail(?:ed|ure|s)?\b|\bpan
 class RevealStep:
     """One step of a scene's own reveal as host directing sees it: the target the step shows or
     marks (``focus``, a target name of the scene) and what it shows (``result``: ``rise``,
-    ``fall``, ``error`` or ``None``)."""
+    ``fall``, ``error`` or ``None``). ``closing``: one of the last steps that close the scene
+    (a highlight), as ``reveal(..., closing=)`` counts them."""
 
     focus: str
     result: Result | None = None
+    closing: bool = False
+
+
+def steps_per_beat(steps: Sequence[RevealStep], n_beats: int) -> list[list[int]]:
+    """The indices of ``steps`` each of ``n_beats`` beats plays, as the scene's ``reveal()`` maps
+    them: :func:`~vidgen.layout.distribute` with the closing steps at the end of ``steps``."""
+    closing = len(list(takewhile(lambda step: step.closing, reversed(steps))))
+    return distribute(len(steps), n_beats, closing)
 
 
 def value_trend(values: Sequence[float]) -> Result | None:
@@ -158,7 +168,7 @@ def host_directions(project: Project, spec: SceneConfig, scene_cls: Any, params:
     if not any(kinds):
         return []
     steps = list(scene_cls.reveal_steps(params)) if params is not None else []
-    plan = distribute(len(steps), len(spec.beats)) if steps else [[] for _ in spec.beats]
+    plan = steps_per_beat(steps, len(spec.beats))
     known = registry.action_names()
     beats = [
         HostBeat(beat.id, tuple(act.resolved(known) for act in beat.actions), on, tuple(steps[k] for k in plan[j]))

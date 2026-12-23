@@ -78,7 +78,7 @@ class BarChart(ChangingChart, NarratedScene):
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """``reveal: all``: one step, the last bar, rising or falling as the values do from first
         to last; ``per_beat``: one per bar, rising or falling from the bar before; then the
-        highlighted bar's step."""
+        highlighted bar's closing step."""
         values = params.values
         if params.reveal == "all":
             steps = [RevealStep(f"bar{len(values)}", value_trend(values))]
@@ -87,7 +87,7 @@ class BarChart(ChangingChart, NarratedScene):
         states = params.states()
         steps += [RevealStep(f"change{k}", value_trend([sum(states[k - 1]), sum(states[k])])) for k in range(1, len(states))]
         hi = params.highlight_index()
-        return steps + ([RevealStep(f"bar{hi + 1}")] if hi is not None else [])
+        return steps + ([RevealStep(f"bar{hi + 1}", closing=True)] if hi is not None else [])
 
     class Params(SceneParams):
         title: TranslatableStr = ""
@@ -331,7 +331,7 @@ class BarChart(ChangingChart, NarratedScene):
                 ]
 
             steps.append(focus)
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if hi_index is not None else 0)
         self.finish()
 
     def _line_labels(self, size: float, max_width: float, align: str) -> list[Mobject]:

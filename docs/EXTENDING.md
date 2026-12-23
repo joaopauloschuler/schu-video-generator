@@ -825,8 +825,9 @@ in a scene type that takes a host returns `super().auto_actions(project, spec, p
 own. What the host points at and reacts to comes from the class method `reveal_steps(cls,
 params)`: one `RevealStep(focus, result=None)` per step the scene passes to `self.reveal(...)`,
 `focus` a target name of the scene and `result` `"rise"`, `"fall"`, `"error"` or `None`
-(`value_trend(values)` and `has_error_text(lines)` decide the built-ins'); the default returns
-none, and the host then only looks at written highlights.
+(`value_trend(values)` and `has_error_text(lines)` decide the built-ins'); mark the steps you
+pass as `closing` with `RevealStep(..., closing=True)`. The default returns none, and the host
+then only looks at written highlights.
 
 ```python
 @classmethod
@@ -836,7 +837,10 @@ def reveal_steps(cls, params):
 
 **Timing.** Beat-driven reveals without arithmetic:
 - `self.reveal(steps)` narrates the whole scene: step *i* at beat *i*; more steps than beats are
-  spread evenly (`distribute(n_steps, n_beats)` gives the plan), extra beats hold. A step is an
+  spread evenly (`distribute(n_steps, n_beats, closing=0)` gives the plan), extra beats hold.
+  When the last steps show no new item (a highlight, a verdict), pass their number,
+  `self.reveal(steps, closing=1)`: with as many beats as items, every item keeps its beat and
+  the closing steps share the last one. A step is an
   animation, a list of animations played together, or a callable returning them (built when it
   plays — use this when a step depends on what happened before).
 - `self.play_steps(d, steps, fraction=0.7, cap=1.2)` spreads steps over `d` seconds; each

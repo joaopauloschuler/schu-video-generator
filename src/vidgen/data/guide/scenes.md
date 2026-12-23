@@ -83,7 +83,8 @@ at beat *i* (more steps than beats: spread evenly; more beats: the last ones hol
 per-beat data (`code_walkthrough`, `terminal`, `equation_derivation`, `screenshot`, `video_clip`, `map`)
 take a `steps` list, entry *i* for beat *i*: write as many steps as beats (`code_morph`:
 one of its `versions` per beat). A `highlight` param
-adds a last step that marks one thing and dims the rest, so give it its own beat. Silent
+adds a last step that marks one thing and dims the rest. With as many beats as items it shares
+the last beat (as `loop`, `verdict`, `trend` and `passes` do); give it its own beat for more time. Silent
 scenes have a `duration` instead of beats (show each chapter card for about 3.5 s, `duration: 3.5`, so viewers can read the number
 and title). Every header-band type
 accepts `heading` and `title` alike.
