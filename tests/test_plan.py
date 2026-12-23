@@ -279,7 +279,10 @@ def test_dated_items_become_timeline() -> None:
         ("1914-1918: the war", "1914-1918"),
         ("1914 - 1918: the war", "1914 - 1918"),
         ("2019 - 1500 users joined", 2019),
+        ("1914—1918: the war", "1914—1918"),
         ("44 BC: Caesar dies", "44 BC"),
+        ("27 BC - 476 AD: the Roman Empire", "27 BC - 476 AD"),
+        ("27 BC – AD 14: Augustus rules", "27 BC – AD 14"),
         ("264-146 BC: the Punic wars", "264-146 BC"),
         ("800 CE: the coronation", "800 CE"),
         ("AD 79: Vesuvius erupts", "AD 79"),
@@ -315,6 +318,8 @@ def test_only_equal_short_labels_get_more_words() -> None:
     assert bullets.params["items"] == ["Revenue of the shop (2023)", "Revenue of the shop (2024)"]
     same = one("## Data\n\n| Name | Value |\n|---|---|\n| Rent | 1 |\n| Rent | 2 |\n", "bar_chart")
     assert same.params["labels"] == ["Rent", "Rent"]
+    repeated = one("## Steps\n\n1. Run the complete set of tests\n2. Fix the code\n3. Run the complete set of tests\n", "process")
+    assert repeated.params["stages"] == ["Run complete set", "Fix the code", "Run complete set"]
 
 
 def test_long_numbered_list_becomes_numbered_bullets() -> None:
@@ -564,6 +569,9 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
         ("en", "In 2024 up to 40% of users left.", "≤40%"),
         ("en", "Rates are 40% or less in winter.", "≤40%"),
         ("en", "Now 40%+ of users pay.", "≥40%"),
+        ("en", "Turnout was 60% or higher in most towns.", "≥60%"),
+        ("en", "There is less than a 40% chance of rain.", "<40%"),
+        ("en", "Costs fell up to 40% last year.", "≤40%"),
         ("en", "Up to 40% or more of users left.", None),
         ("en", "It is faster than 40% of rivals.", None),
         ("en", "Prices went up to 40% of income.", "40%"),
@@ -587,8 +595,13 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
         ("en", "The price did not fall from $120 to $45.", None),
         ("en", "It does not cost more than 40% of the budget.", None),
         ("en", "Not only 40% of users stay.", "40%"),
+        ("en", "Nobody saves 40% with this.", None),
+        ("en", "You win without paying $500 a month.", None),
+        ("en", "Without insulation a house loses 40% of its heat.", "40%"),
+        ("en", "No doubt 40% of users will leave.", "40%"),
         ("en", "73% of developers do not test.", "73%"),
         ("pt-BR", "Isso não economiza 40% por mês.", None),
+        ("pt-BR", "Não é só 40% mais rápido.", "40%"),
         ("pt-BR", "No Brasil 40% dos clientes pagam.", "40%"),
         ("de", "Es spart nicht 40% der Kosten.", None),
         # unread magnitudes and written decimals
@@ -603,6 +616,17 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
 def test_stat_keeps_limits_negations_and_decimals(language: str, sentence: str, number: str | None) -> None:
     params = _stat_params(sentence, language)
     assert (None if params is None else _number_text(params)) == number
+
+
+@pytest.mark.parametrize(
+    ("language", "limit"),
+    [("en", "up to 40%"), ("en", "at least 40%"), ("en", "more than 40%"), ("en", "40% or more"), ("pt", "40% ou mais"), ("de", "mehr als 40%")],
+)
+def test_a_long_sentence_is_not_cut_inside_a_limit(language: str, limit: str) -> None:
+    others = [f"word{n}" for n in range(22)]
+    for at in range(len(others) + 1):
+        pieces = split_long(" ".join([*others[:at], limit, *others[at:]]), language)
+        assert len(pieces) > 1 and any(limit in piece for piece in pieces), pieces
 
 
 def test_limit_words_are_not_in_the_label_and_the_draft_validates(tmp_path: Path) -> None:

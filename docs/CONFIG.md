@@ -18966,7 +18966,7 @@ written before it (the prose after the last block of a unit joins that block):
 "fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A limit in English, Portuguese or German
 is part of the stat's `prefix`: `less than` / `under` / `below` give `<`, `more than` / `over` / `above`
 `>`, `up to` / `at most` / `no more than` / `or less` `≤`, `at least` / `no less than` / `or more` / `40%+`
-`≥` (`more than $3 million` → `>$3M`). `went up to 40%` is no limit, and a change with a limit on
+`≥` (`more than $3 million` → `>$3M`). `went up to 40%` is no limit (`fell up to 40%` is one), and a change with a limit on
 either end gives no `stat`. A number after a negation in its clause (`does not save 40%`) is
 skipped. Money without a magnitude keeps its written decimals (`$1.50`). A column of mixed units
 (`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
@@ -18987,7 +18987,7 @@ else a placeholder beat with a TODO. An intro of one short sentence joins the fi
 longer one becomes a scene of its own before the block.
 
 **On-screen text** is compressed from the outline: headings ≤ 5 words, list items ≤ 6, labels
-≤ 3, a title or card ≤ 7. Bars, process stages and bullets that would read the same get more words,
+≤ 3, a title or card ≤ 7. Bars, process stages and bullets that would read the same for different texts get more words,
 up to their full text. Compressing drops parentheses, leading filler ("In this video",
 "So", "Basically"...), filler words ("really", "just"...) and, when still too long, articles;
 keeps the part before a `:` (or after a generic lead such as `Step 2:`) and the main clause after

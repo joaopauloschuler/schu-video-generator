@@ -60,13 +60,16 @@ _STARTS = ("from", "between", "entre", "zwischen")
 _AND = ("and", "e", "und")
 _DASHES = ("-", "–", "—", "−", "")  # "": the dash was read as the second number's sign
 
-_CHANGE_VERBS = frozenset(
-    "grew grown grow grows growing rose risen rise rises rising fell fallen falls falling dropped drop drops dropping went gone "
-    "increased increase increases decreased decrease decreases climbed climbs jumped jumps cut cuts cutting reduced reduces raised "
-    "lowered shrank declined improved expanded soared surged plunged slid sank down doubled tripled quadrupled halved slowed slipped "
-    "dipped eased moved brought "
-    "cresceu cresceram subiu subiram caiu caíram passou passaram foi foram aumentou aumentaram diminuiu diminuíram reduziu "
-    "reduziram baixou baixaram saltou saltaram".split()
+#: After these "up to 40%" is a limit ("costs fell up to 40%"), after the other change verbs an arrival.
+_FALL_VERBS = frozenset(
+    "fell fallen falls falling dropped drop drops dropping decreased decrease decreases cut cuts cutting reduced reduces lowered "
+    "shrank declined plunged slid sank down halved slowed slipped dipped eased "
+    "caiu caíram diminuiu diminuíram reduziu reduziram baixou baixaram".split()
+)
+_CHANGE_VERBS = _FALL_VERBS | frozenset(
+    "grew grown grow grows growing rose risen rise rises rising went gone increased increase increases climbed climbs jumped jumps "
+    "raised improved expanded soared surged doubled tripled quadrupled moved brought "
+    "cresceu cresceram subiu subiram passou passaram foi foram aumentou aumentaram saltou saltaram".split()
 )
 #: Verbs that tell a change only right before "from" ("went to work from 9 to 5" is no change).
 _WEAK_VERBS = frozenset("went gone foi foram passou passaram".split())
@@ -78,8 +81,8 @@ _SHARED_RATIO = 20
 #: longer phrases come first ("no more than" before "more than").
 _LIMIT_WORDS = {
     "en": (
-        ("≤", r"up\s+to|at\s+most|(?:no|not)\s+more\s+than", r"or\s+(?:less|fewer)(?!\s+than)"),
-        ("≥", r"at\s+least|(?:no|not)\s+(?:less|fewer)\s+than", r"or\s+more(?!\s+than)"),
+        ("≤", r"up\s+to|at\s+most|(?:no|not)\s+more\s+than", r"or\s+(?:less|fewer|lower|below)(?!\s+than)"),
+        ("≥", r"at\s+least|(?:no|not)\s+(?:less|fewer)\s+than", r"or\s+(?:more|higher|above)(?!\s+than)"),
         ("<", r"(?:less|fewer)\s+than|under|below", None),
         (">", r"more\s+than|over|above", None),
     ),
@@ -97,7 +100,8 @@ _LIMIT_WORDS = {
     ),
 }
 _LIMITS_BEFORE = {
-    language: [(sign, re.compile(rf"(?<!\w)(?:{before})\s+$", re.IGNORECASE)) for sign, before, _ in rows] for language, rows in _LIMIT_WORDS.items()
+    language: [(sign, re.compile(rf"(?<!\w)({before})\s+(?:an?\s+)?$", re.IGNORECASE)) for sign, before, _ in rows]  # "less than a 40% chance"
+    for language, rows in _LIMIT_WORDS.items()
 }
 _LIMITS_AFTER = {
     language: [(sign, re.compile(rf"\s+(?:{after})\b", re.IGNORECASE)) for sign, _, after in rows if after] for language, rows in _LIMIT_WORDS.items()
@@ -109,14 +113,17 @@ _ARRIVAL_VERBS = frozenset("add adds added adding shot ramped scaled chegou cheg
 #: Words that already say where or by how much ("from 5% to up to 9%", "by up to 40%").
 _BEFORE_LIMITS = ("to", "by", "para", "em", "auf", "um")
 #: A comparison word whose first half is missing or unknown ("faster than 40%"): the number is doubtful.
-_THAN = {"en": re.compile(r"(?<!\w)than\s+$", re.IGNORECASE), "pt": re.compile(r"(?<!\w)do\s+que\s+$", re.IGNORECASE), "de": re.compile(r"(?<!\w)als\s+$", re.IGNORECASE)}
+_THAN = {"en": re.compile(r"(?<!\w)than\s+(?:an?\s+)?$", re.IGNORECASE), "pt": re.compile(r"(?<!\w)do\s+que\s+$", re.IGNORECASE), "de": re.compile(r"(?<!\w)als\s+$", re.IGNORECASE)}
 
 #: Where a clause ends; a mark inside a number ("1.5", "1,200") does not end one.
 _CLAUSE_END = re.compile(r"[.,:](?!\d)|[;!?()—]|\s[-–]\s|\b(?:but|mas|aber|sondern)\b", re.IGNORECASE)
+#: "without" and its like negate only what follows closely ("without paying $20", but not "without
+#: insulation a house loses 40%").
+_NEAR = r"\b(?=\s+(?:\S+\s+){0,3}$)"
 _NEGATIONS = {
-    "en": re.compile(r"(?:\b(?:not|never|no|without|cannot)|n['’]t)\b(?!\s+(?:only|just|(?:more|less|fewer)\s+than)\b)", re.IGNORECASE),
-    "pt": re.compile(r"\b(?:não|nunca|sem)\b(?!\s+(?:só|apenas|somente|(?:mais|menos)\s+(?:de|que|do\s+que))\b)", re.IGNORECASE),
-    "de": re.compile(r"\b(?:nicht|nie|ohne|kein(?:e[mnrs]?)?)\b(?!\s+(?:nur|(?:mehr|weniger)\s+als)\b)", re.IGNORECASE),
+    "en": re.compile(rf"(?:\b(?:not|never|no|nobody|none|cannot|without{_NEAR})|n['’]t)\b(?!\s+(?:only|just|doubt|surprisingly|(?:more|less|fewer)\s+than)\b)", re.IGNORECASE),
+    "pt": re.compile(rf"\b(?:não|nunca|ninguém|nenhuma?|nem|sem{_NEAR})\b(?!\s+(?:(?:é\s+|são\s+)?(?:só|apenas|somente)|(?:mais|menos)\s+(?:de|que|do\s+que))\b)", re.IGNORECASE),
+    "de": re.compile(rf"\b(?:nicht|nie|niemand|ohne{_NEAR}|kein(?:e[mnrs]?)?)\b(?!\s+(?:nur|(?:mehr|weniger)\s+als)\b)", re.IGNORECASE),
 }
 
 
@@ -238,12 +245,12 @@ def _with_limit(text: str, amount: Amount, previous: Amount | None, language: st
 def _is_arrival(text: str, words: re.Match[str], previous: Amount | None) -> bool:
     """Whether the limit ``words`` are an "up to" that ends a change or a range: after a change
     verb ("went up to 40%") or a first amount ("from 5% in May up to 12%")."""
-    if _ARRIVALS.fullmatch(words.group().strip()) is None:
+    if _ARRIVALS.fullmatch(words[1]) is None:
         return False
     lead = text[: words.start()]
     last = re.search(r"([^\W\d_]+)\s+$", lead)
     word = last[1].lower() if last is not None else ""
-    if word in _CHANGE_VERBS | _ARRIVAL_VERBS:
+    if word in _CHANGE_VERBS - _FALL_VERBS | _ARRIVAL_VERBS:
         return True
     if word in _BEFORE_LIMITS or previous is None or previous.year or previous.start < _clause_start(lead):
         return False

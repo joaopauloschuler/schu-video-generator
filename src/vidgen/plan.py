@@ -90,9 +90,10 @@ _MONTHS = (
 _THEN_SEPARATOR = r"(?=\s*[:,—–]|\s+-\s)"
 _DATE = re.compile(
     rf"""^(
-        \d{{1,4}}(?:\s?[-–]\s?\d{{1,4}})?\s?(?-i:BCE?|(?:AD|CE){_THEN_SEPARATOR})
+        \d{{1,4}}\s?(?-i:BCE?\s?[-–—]\s?(?:AD\s)?\d{{1,4}}(?:\s?(?:BCE?|AD|CE))?){_THEN_SEPARATOR}
+      | \d{{1,4}}(?:\s?[-–—]\s?\d{{1,4}})?\s?(?-i:BCE?|(?:AD|CE){_THEN_SEPARATOR})
       | (?-i:AD)\s\d{{1,4}}{_THEN_SEPARATOR}
-      | \d{{4}}(?:-\d{{4}}|–\d{{2}}(?:\d{{2}})?)(?![-–]\d)
+      | \d{{4}}(?:-\d{{4}}|[–—]\d{{2}}(?:\d{{2}})?)(?![-–—]\d)
       | \d{{4}}\s+[-–—]\s+\d{{2}}(?:\d{{2}})?{_THEN_SEPARATOR}
       | (?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?
       | q[1-4]\s+\d{{4}}
@@ -256,15 +257,14 @@ class _Planner:
         return compress(text, limit, self.language) or " ".join(text.split()[:limit]) or "TODO"
 
     def short_labels(self, texts: Sequence[str], limit: int) -> list[str]:
-        """:meth:`short` for each of ``texts``; labels that come out equal get more words, up to
-        their full text, until they differ."""
+        """:meth:`short` for each of ``texts``; labels of different texts that come out equal
+        get more words, up to their full text, until they differ."""
         labels = [self.short(text, limit) for text in texts]
-        longest = max((len(text.split()) for text in texts), default=0)
-        for more in range(limit + 1, max(limit, longest) + 2):
-            equal = [i for i, label in enumerate(labels) if labels.count(label) > 1]
+        full = [" ".join(text.split()).rstrip(" .,;:") for text in texts]
+        for more in range(limit + 1, max([limit, *map(words, full)]) + 2):
+            equal = [i for i, label in enumerate(labels) if len({f for f, other in zip(full, labels) if other == label}) > 1]
             for i in equal:
-                full = " ".join(texts[i].split()).rstrip(" .,;:")
-                labels[i] = self.short(texts[i], more) if more <= words(texts[i]) else full or labels[i]
+                labels[i] = self.short(texts[i], more) if more <= words(full[i]) else full[i] or labels[i]
         return labels
 
     def short_markdown(self, markdown: str, limit: int) -> str:
