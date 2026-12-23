@@ -382,6 +382,9 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen narration import reading.m4a`: one recording of the author's own voice, cut at the pauses into one file per beat, with `--dry-run`, a mark on doubtful beats and `--beat` for a retake; `vidgen tts` must keep those files (register their hashes as the user's own)
 - [ ] `vidgen publish`: the upload text (title, description, chapters, references, credits, hashtags) from a `publish:` section, and a check that the video is current and the texts and thumbnail fit the platform's limits; keep `publish:` out of the render fingerprint
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
+- [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
+- [ ] Scene type `chat`: a message conversation, one message per step, left or right by person, older messages moving up
+- [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
@@ -409,6 +412,7 @@ Bugs / correctness
 - [ ] An `.svg` file as the `path` of `screenshot`, the `logo` of `end_card` or the `image` of the watermark overlay or the designed thumbnail passes `vidgen validate`, then Pillow stops with `UnidentifiedImageError` (`load_image` and `design_thumbnail` read pixels only): draw it with `load_vector` where possible, else refuse it in validation
 - [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
+- [ ] Numeric fields of charts and `stat` accept a number that YAML changed: unquoted `1:45` is drawn as 105 and `2:05:30` as 7530 (`stat`, `bar_chart`, `pie`, `line_chart`, `scatter`), while `table` and `timeline` refuse it (`refuse_changed_number`). `highlight: true` counts as index 1; two `line_chart` series with one name both take that name's `changes`; a repeated `bar_chart` label makes `bar:<label>` name two bars. Refuse them with a clear message
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
