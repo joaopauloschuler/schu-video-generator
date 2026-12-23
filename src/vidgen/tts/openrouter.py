@@ -317,18 +317,33 @@ def policy_message(model: str, zdr: Callable[..., list[str] | None] | None = Non
 # ----- audio --------------------------------------------------------------------------------------
 
 
+def _is_markup(data: bytes) -> bool:
+    """Whether ``data`` is JSON or HTML text. PCM can start with the same byte, but speech has
+    small negative samples, whose high byte (0xFF) UTF-8 never has."""
+    if data.lstrip()[:1] not in (b"{", b"<"):
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def audio_kind(data: bytes, content_type: str | None, requested: str) -> str:
-    """``mp3``, ``wav``, ``pcm`` or ``unknown`` for a response body (its first bytes, then its
-    ``Content-Type``, then the format asked for)."""
-    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+    """``mp3``, ``wav``, ``pcm`` or ``unknown`` for a response body: by an ID3 or WAV header, then
+    a PCM ``Content-Type`` (samples can look like an MP3 frame), then an MP3 frame, then the
+    other ``Content-Type``s, then the format asked for."""
+    if data[:3] == b"ID3":
         return "mp3"
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
         return "wav"
-    kind = (content_type or "").lower()
-    if data.lstrip()[:1] in (b"{", b"<"):
+    if _is_markup(data):
         return "unknown"
+    kind = (content_type or "").lower()
     if "pcm" in kind or "l16" in kind:
         return "pcm"
+    if len(data) > 1 and data[0] == 0xFF and data[1] & 0xE6 == 0xE2:   # sync bits and Layer III: not FF FF, the sample -1
+        return "mp3"
     if "mpeg" in kind or "mp3" in kind:
         return "mp3"
     return "pcm" if requested == "pcm" and not kind.startswith(("text/", "application/")) else "unknown"

@@ -2386,8 +2386,8 @@ The folder ignores itself in git, stays on this computer and holds at most 200 M
 first. Deleting it only means paying again for a text you go back to.
 
 OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
-MP3. If the conversion fails, the error names that file and the next run converts it without a
-request, also with `--force`; delete the file to request the speech again.
+MP3. If the conversion fails, the error names that file and the same command, also with `--force`,
+converts it without a request; delete the file to request the speech again.
 
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
 wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the

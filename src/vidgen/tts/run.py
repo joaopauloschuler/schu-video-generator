@@ -623,7 +623,8 @@ def _request_or_convert(
         if not wav.is_file():
             raise
         raise VidgenError(
-            f"{exc}\nThe received speech is kept in {_relative(wav, project.root)}: the next run converts it, without a request"
+            f"{exc}\nThe received speech is kept in {_relative(wav, project.root)}: run the same command again to convert it "
+            "without a request, or delete the file to request the speech again"
         ) from None
 
 

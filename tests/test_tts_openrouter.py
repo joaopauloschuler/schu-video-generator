@@ -289,6 +289,22 @@ def test_audio_kinds() -> None:
         ortts.as_wav(b"<html>oops</html>", "text/html", "mp3")
 
 
+@pytest.mark.parametrize("start", [b"\xff\xff", b"\xff\xfb", b"{\x00", b"<\x00"])
+def test_pcm_that_starts_like_an_mp3_or_text_is_pcm(start: bytes) -> None:
+    pcm = start + b"\x05\x00\xfd\xff" * 50
+    assert ortts.audio_kind(pcm, "audio/pcm;rate=24000", "pcm") == "pcm"
+    if start != b"\xff\xfb":   # a real MP3 frame header: only the Content-Type tells
+        assert ortts.audio_kind(pcm, None, "pcm") == "pcm"
+
+
+def test_mislabelled_answers_are_recognised() -> None:
+    assert ortts.audio_kind(b"ID3\x04", "audio/pcm", "pcm") == "mp3"
+    assert ortts.audio_kind(b"RIFF\x00\x00\x00\x00WAVEfmt ", "audio/pcm", "pcm") == "wav"
+    assert ortts.audio_kind('{"error": "é"}'.encode(), "audio/pcm", "pcm") == "unknown"
+    for frame in (b"\xff\xfb\x90\x00", b"\xff\xf3\x84\xc4"):   # MPEG-1 and MPEG-2 Layer III
+        assert ortts.audio_kind(frame, "application/octet-stream", "mp3") == "mp3"
+
+
 def test_retries_and_errors_without_key(api: FakeOpenRouter) -> None:
     api.speech = [http_error(429, "slow down"), http_error(529, "overloaded"), MP3]
     assert provider().synthesize("x") == MP3
@@ -533,6 +549,20 @@ def test_force_converts_kept_speech_once(make_project, api: FakeOpenRouter, conv
     conversion["fails"] = None
     assert run(root, "--force") == 0 and kept_wavs(root) == [] and len(api.posts()) == 2
     assert run(root, "--force") == 0 and len(api.posts()) == 3   # a new take again
+
+
+def test_failed_force_keeps_the_old_mp3_until_the_same_command_runs_again(make_project, api: FakeOpenRouter, conversion, capsys) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    conversion["fails"] = None
+    api.speech = [ortts.as_wav(PCM[:2000], None, "pcm"), PCM]
+    assert run(root) == 0
+    old = (root / "audio" / "b1.mp3").read_bytes()
+    conversion["fails"] = VidgenError("disk full")
+    assert run(root, "--force") == 1 and "run the same command again" in capsys.readouterr().err
+    conversion["fails"] = None
+    assert run(root) == 0 and (root / "audio" / "b1.mp3").read_bytes() == old and len(kept_wavs(root)) == 1
+    assert run(root, "--force") == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert len(api.posts()) == 2 and not (root / "audio" / ".replaced").exists()
 
 
 def test_kept_speech_serves_one_of_two_equal_beats(make_project, api: FakeOpenRouter, conversion) -> None:
