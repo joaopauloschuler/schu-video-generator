@@ -8,6 +8,7 @@ import re
 from collections.abc import Collection
 from typing import TYPE_CHECKING, NamedTuple
 
+from vidgen.delivery import cold_open_sources
 from vidgen.emotions import EMOTION_WORDS
 from vidgen.languages import language_matches
 from vidgen.voicesounds import VOICE_SOUNDS, is_tagged_voice
@@ -36,16 +37,16 @@ _SSML_TAGS = "audio|break|emphasis|phoneme|prosody|say-as|speak"
 _FRAGMENT = re.compile(
     rf"(?P<bold>{_OPENS}\*\*+(?=[^\s*])[^*]*(?<=[^\s*])\*\*+)"
     rf"|(?P<code>{_OPENS}(?P<ticks>`+)(?=[^\s`])[^`]+(?P=ticks)(?!`))"
-    r"|(?P<link>!?\[[^\[\]]+\]\((?P<target>[^()\s]*)[^()]*\))"
+    rf"|(?P<link>{_OPENS}!?\[[^\[\]]+\]\((?P<target>[^()\s]*)[^()]*\))"
     r"|(?P<url>(?:https?://|\bwww\.)[^\s<>\"“”]+)"
-    r"|(?P<bracket>(?<!\w)\[(?P<cue>[^\W\d_][^\[\]\d_,.;:]*)\])"
+    r"|(?P<bracket>(?<!\w)\[(?P<cue>[Pp]ause[ :]+\d[^\[\]]*|[^\W\d_][^\[\]\d_,.;:]*)\])"
     rf"|(?P<ssml></?(?:{_SSML_TAGS})(?:\s[^<>]*)?/?>)"
     rf"|(?P<html></?(?:{_HTML_TAGS})(?:\s+[\w-]+=[^<>]*)?\s*/?>)"
     r"|(?P<placeholder>\b(?:TODO|TBD)\b)"
 )
 #: Kokoro's own markup: ``[word](/ipa/)`` and a stress change, ``[word](+1)``.
 _KOKORO_TARGET = re.compile(r"/.+/|[+-]?[\d.]+")
-_PAUSE_CUE = re.compile(r"(?:(?:short|long|brief|dramatic) )?(?:pause[sd]?|silence)|pausa")
+_PAUSE_CUE = re.compile(r"(?:(?:short|long|brief|dramatic) )?(?:pause[sd]?|silence)|pause(?: for \w+|[ :]+\d.*)|pausa")
 _NOISE_CUE = re.compile(
     r"(?:clears|clearing) (?:his |her |their )?throat|(?:laugh|cough|chuckl|sniff|sneez|snor|yawn|gulp|snort|gasp|sigh|giggl|groan)(?:e?s|ing)"
     r"|cough|chuckle|sniff|sneeze|yawn|gulp|snort|applause|(?:inhales|exhales|breathes)(?: \w+)?"
@@ -119,11 +120,13 @@ def _cue_fix(match: re.Match[str]) -> str | None:
     apart = not after or after[0].isupper()   # not the first word of the sentence after it
     if cue in EMOTION_WORDS and (apart or written[0].islower()):
         return f"use `emotion: {EMOTION_WORDS[cue]}`"
-    if not apart or not written[0].islower():
+    if not apart:
         return None
-    if cue == "beat":
-        return _PAUSE_FIX
-    return "use `emotion:`" if cue.endswith("ly") else _SOUND_FIX
+    if cue.endswith("ly"):
+        return "use `emotion:`"
+    if not written[0].islower():
+        return None
+    return _PAUSE_FIX if cue == "beat" else _SOUND_FIX
 
 
 def _is_placeholder(match: re.Match[str], voice: VoiceConfig, language: str | None) -> bool:
@@ -148,11 +151,13 @@ def _shown(fragment: str) -> str:
 
 
 def narration_text_warnings(project: Project, beat_ids: Collection[str] | None = None) -> list[str]:
-    """One warning for each beat (of ``beat_ids``; ``None``: every beat) whose voice would read
-    parts of its text literally."""
+    """One warning for each beat (of ``beat_ids``; ``None``: every beat but a cold open's copies)
+    whose voice may read parts of its text literally."""
+    if beat_ids is None:
+        beat_ids = {beat.id for _, beat in project.beats()} - cold_open_sources(project).keys()
     warnings = []
     for _, beat in project.beats():
-        if beat_ids is not None and beat.id not in beat_ids:
+        if beat.id not in beat_ids:
             continue
         # not project.spoken(): the audio tags vidgen adds are for the voice
         found = literal_fragments(project.pronounced(beat).spoken, project.beat_voice(beat.id), project.config.language)
@@ -164,5 +169,5 @@ def narration_text_warnings(project: Project, beat_ids: Collection[str] | None =
             fixes.remove(_MARKDOWN_FIX)
         more = f" and {len(found) - len(named)} more" if len(found) > len(named) else ""
         texts = ", ".join(_shown(fragment.text) for fragment in named)
-        warnings.append(f"beat {beat.id}: the voice will read {texts}{more} literally; {'; '.join(fixes)}")
+        warnings.append(f"beat {beat.id}: the voice may read {texts}{more} literally; {'; '.join(fixes)}")
     return warnings

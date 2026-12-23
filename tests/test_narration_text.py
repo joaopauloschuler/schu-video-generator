@@ -41,6 +41,8 @@ def one_beat(make_project: Any, *beats: str, **config: Any) -> Project:
         ("And then [pause] it fell.", ["[pause]"], "use the beat's `pause:`"),
         ("It fell. [beat] Then he left.", ["[beat]"], "use the beat's `pause:`"),
         ("[warmly] Welcome back.", ["[warmly]"], "use `emotion:`"),
+        ("[Speak softly] Hello.", ["[Speak softly]"], "use `emotion:`"),
+        ("One. [pause: 2 seconds] Two [pause 1.5s] three.", ["[pause: 2 seconds]", "[pause 1.5s]"], "use the beat's `pause:`"),
         ("[excited] we won!", ["[excited]"], "use `emotion: excited`"),
         ("Well [coughs] yes.", ["[coughs]"], None),
         ("Stop. [door slams] Who is there?", ["[door slams]"], None),
@@ -63,7 +65,7 @@ def test_read_literally(text: str, fragments: list[str], fix: str | None) -> Non
         "If a < b and c > d, stop (or not).",
         "x**2 and y**2, or 2 ** 3 ** 4, or f(*args, **kwargs).",
         "Hawai`i and O`ahu.",
-        "In [0, 1], the value a[i] and items[index] of citation [12].",
+        "In [0, 1], the value a[i] and items[index] of handlers[name](event) and citation [12].",
         'He wrote: "[We] trained [the] model [sic]."',
         "[NASA] astronauts and [Family] members.",
         "Press the [pause] button.",
@@ -100,11 +102,16 @@ def test_one_warning_per_beat(make_project: Any) -> None:
     long = "**" + "very " * 20 + "long**"
     project = one_beat(make_project, "It is **fast**.", "[laugh] *Fine* and [sigh] done.", f"{long} `a` `b` `c` `d`")
     first, second = narration_text_warnings(project)
-    assert first == "beat intro_b1: the voice will read '**fast**' literally; remove the Markdown (for feeling use `emotion:`)"
-    assert second.startswith("beat intro_b3: the voice will read '**very very") and "…', '`a`', '`b`' and 2 more literally; " in second
+    assert first == "beat intro_b1: the voice may read '**fast**' literally; remove the Markdown (for feeling use `emotion:`)"
+    assert second.startswith("beat intro_b3: the voice may read '**very very") and "…', '`a`', '`b`' and 2 more literally; " in second
     assert second.count("Markdown") == 1
     assert narration_text_warnings(project, {"intro_b2"}) == []
     assert first in validate_warnings(project)
+
+
+def test_a_cold_open_line_is_reported_once(make_project: Any) -> None:
+    project = one_beat(make_project, "Plain.", "It is **fast**.", cold_open=["intro_b2"])
+    assert [w.split(":")[0] for w in narration_text_warnings(project)] == ["beat intro_b2"]
 
 
 def test_pronunciation_silences_and_added_tags_are_not_the_authors(make_project: Any) -> None:
@@ -129,7 +136,7 @@ def test_tts_warns_before_the_first_request_only_for_beats_it_voices(
     make_project: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root: Path = one_beat(make_project, "It is **fast**.", "Plain.").root
-    warning = "beat intro_b1: the voice will read '**fast**' literally"
+    warning = "beat intro_b1: the voice may read '**fast**' literally"
     seen: list[str] = []
 
     def fake(request: urllib.request.Request, timeout: float) -> _Audio:
