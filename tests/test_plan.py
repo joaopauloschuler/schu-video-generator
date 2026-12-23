@@ -107,6 +107,7 @@ def test_fenced_code_in_a_list_follows_it() -> None:
     numbered = ListBlock(tuple(ListItem(t) for t in ("Install it", "Run it", "Look at it")), ordered=True)
     assert parse_outline(steps) == [numbered, Code("npm i", "bash"), Code("npm start", "bash"), Paragraph("Done.")]
     assert parse_outline("- ```sh\n  ls\n  ```\n- Read ```this```\n") == [ListBlock((ListItem("Read ```this```"),)), Code("ls", "sh")]
+    assert parse_outline("- a\n  ```sh\n  ```\n- b\n") == [ListBlock((ListItem("a"), ListItem("b")))]  # no empty code scene
     assert not any(isinstance(b, Code) for b in parse_outline(steps, plain=True))
     scenes = scenes_of(f"## Setup\n\n{steps}")
     assert [s.type for s in scenes] == ["title", "process", "code", "code"]
@@ -369,6 +370,12 @@ def test_prominent_numbers_become_stat(sentence: str, expected: dict[str, Any]) 
         ("From 2019 to 2024 revenue grew 40% a year.", "40%", None),
         ("The price fell from $120 in May to $45 in June.", "$45", None),
         ("We gave $5 million to 40 schools.", "$5M", None),
+        ("We gave $500 to 40 families.", "$500", None),
+        ("Users grew from 0 to 5 million.", "5M", 0),
+        ("The team doubled from 5 to 10 people.", "10", 5),
+        ("The club has tripled, from 200 to 600 members.", "600", 200),
+        ("The count rises from 5 to 50.", "50", 5),
+        ("Inflation eased from 9.1% to 3.2%.", "3.2%", 9.1),
     ],
 )
 def test_stat_says_the_number_of_the_text(sentence: str, number: str, before: float | None) -> None:
@@ -386,6 +393,10 @@ def test_stat_says_the_number_of_the_text(sentence: str, number: str, before: fl
         "She went to work from 9 to 5.",
         "The temperature rose from 9 to 5 pm.",
         "Prices range from $5 to $10 a month.",
+        "Plans from $5 to $50 a month.",
+        "Adoption rose from 2019 to 45% today.",
+        "Population grew from 1950 to 8 billion.",
+        "In the fall we work from 9 to 5.",
         "Plans cost $5-10 a month.",
         "Expect 10-12% growth.",
         "Keep it between 20% and 80%.",
@@ -404,7 +415,10 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
 def test_portuguese_and_german_changes() -> None:
     params = _stat_params("O preço caiu de R$ 1.200 para R$ 450 em um ano.", "pt-BR")
     assert params is not None and (_number_text(params), params["comparison"]["value"]) == ("R$450", 1200)
+    params = _stat_params("O custo recuou de 120 para 90 reais.", "pt-BR")
+    assert params is not None and (params["value"], params["comparison"]["value"]) == (90, 120)
     assert _stat_params("Trabalhamos de 9 a 5 todo dia.", "pt-BR") is None
+    assert _stat_params("Os juros são de 5% a 12% ao ano.", "pt-BR") is None
     params = _stat_params("Der Preis stieg von 5 auf 9 Euro.", "de")
     assert params is not None and (params["value"], params["comparison"]["value"]) == (9, 5)
 

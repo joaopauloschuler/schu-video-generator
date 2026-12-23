@@ -56,8 +56,10 @@ _AND = ("and", "e", "und")
 _DASHES = ("-", "–", "—", "−", "")  # "": the dash was read as the second number's sign
 
 _CHANGE_VERBS = frozenset(
-    "grew grown rose risen fell fallen dropped drops dropping went gone increased increases decreased decreases climbed jumped "
-    "cut cuts cutting reduced reduces raised lowered shrank declined improved expanded soared surged plunged slid sank down "
+    "grew grown grow grows growing rose risen rise rises rising fell fallen falls falling dropped drop drops dropping went gone "
+    "increased increase increases decreased decrease decreases climbed climbs jumped jumps cut cuts cutting reduced reduces raised "
+    "lowered shrank declined improved expanded soared surged plunged slid sank down doubled tripled quadrupled halved slowed slipped "
+    "dipped eased moved brought "
     "cresceu cresceram subiu subiram caiu caíram passou passaram foi foram aumentou aumentaram diminuiu diminuíram reduziu "
     "reduziram baixou baixaram saltou saltaram".split()
 )
@@ -167,7 +169,7 @@ def headline_amount(text: str, language: str | None = None) -> Headline | None:
         if opener is not None and joiner is not None and _is_change(opener, joiner):
             old, new = amounts[i], amounts[i + 1]
             open_end = i + 1 < len(ranged) and ranged[i + 1]  # "from 5 to 10-12%"
-            if not open_end and not _CLOCK.match(text, new.end) and _tells_change(text[: opener.start()], opener[1].lower(), old, new):
+            if not open_end and not _CLOCK.match(text, new.end) and _tells_change(text[: opener.start()], joiner[1].lower(), old, new):
                 pair = _same_scale(old, new)
                 if pair is not None:
                     return Headline(pair[1], pair[0], opener.start(), new.end)
@@ -200,38 +202,40 @@ def _is_range(a: Amount, b: Amount, joiner: str) -> bool:
         return not a.year
     if joiner in _AND:
         return False  # "20% and 30%": two numbers
-    if b.bare:
-        return bool(a.currency) and not a.scale  # "$5 to 10", but not "$5 million to 40 schools"
+    if b.bare:  # "$5 to 10", but not "$500 to 40 families" or "$5 million to 40 schools"
+        return bool(a.currency) and not a.scale and a.value < b.value
     return a.unit == b.unit and b.currency in ("", a.currency)
 
 
-def _tells_change(lead: str, opener: str, old: Amount, new: Amount) -> bool:
+def _tells_change(lead: str, joiner: str, old: Amount, new: Amount) -> bool:
     """Whether the words before "from" and the two amounts make a change, not hours or a range."""
-    if old.year and new.year or old.currency != new.currency or old.unit not in ("", new.unit):
+    if old.year and (new.year or not new.bare) or old.currency != new.currency or old.unit not in ("", new.unit):
         return False
     if new.currency and min(old.value, new.value) < 0:
         return False  # a stat cannot write the minus of one money value before its currency
-    clause = re.split(r"[,;:.()]|\b(?:and|e|und)\b", lead)[-1]
-    near = re.findall(r"[^\W\d_]+", clause)[-4:]
+    clause = re.split(r"[,;:.()]|\b(?:and|e|und)\b", lead.rstrip(" ,"))[-1]
+    near = [w.lower() for w in re.findall(r"[^\W\d_]+", clause)[-4:]]
     verb = any(
         word in _CHANGE_VERBS and (word not in _WEAK_VERBS or all(w.endswith(("ly", "mente")) or w in ("up", "down") for w in near[k + 1 :]))
         for k, word in enumerate(near)
     )
-    if old.bare and new.bare:
-        return verb or opener == "von"  # "von X auf Y" is always a change
-    return verb or not _RANGE_WORDS.intersection(w.lower() for w in near)
+    if verb or joiner in ("para", "auf"):  # "de X para Y" and "von X auf Y" are always changes
+        return True
+    if joiner != "to" or new.currency or old.bare and new.bare:
+        return False  # "de 5% a 12%", "plans from $5 to $50", "from 9 to 5"
+    return not _RANGE_WORDS.intersection(near)
 
 
 def _same_scale(old: Amount, new: Amount) -> tuple[Amount, Amount] | None:
     """Both amounts in the new one's magnitude, ``None`` when one lacks it and may mean it. A
     number of four digits or more means itself ("from 500,000 to 2 million")."""
     if old.scale != new.scale:
-        if not old.scale and abs(old.value) < 1000:
+        if not old.scale and 0 < abs(old.value) < 1000:
             ratio = abs(old.value / new.value) if new.value else 0
             if not 1 / _SHARED_RATIO <= ratio <= _SHARED_RATIO:
                 return None
             old = replace(old, scale=new.scale)
-        elif not new.scale and abs(new.value) < 1000:
+        elif not new.scale and 0 < abs(new.value) < 1000:
             return None
     return old.in_scale(new.scale), new
 
@@ -240,7 +244,7 @@ def _same_scale(old: Amount, new: Amount) -> tuple[Amount, Amount] | None:
 
 _MEASURE = re.compile(rf"({_CURRENCY})?\s*({_NUMBER})\s*(%|{'|'.join(_SCALE_WORDS)}|[A-Za-zµμ/]{{1,6}})?", re.IGNORECASE)
 _CELL_SCALES = {word: letter.upper() for word, letter in _SCALE_WORDS.items()} | {"bn": "B"}
-_MAGNITUDES = {"": 1, "k": 10**3, "K": 10**3, "M": 10**6, "B": 10**9, "T": 10**12}
+_MAGNITUDES = _FACTORS | {"K": _FACTORS["k"]}
 #: Units that convert into each other, with their size in the smallest one.
 _FAMILIES: tuple[dict[str, int], ...] = (
     _MAGNITUDES,

@@ -181,7 +181,7 @@ def _read_list(lines: list[str], i: int, plain: bool = False) -> tuple[list[Bloc
     base = len(first[1].expandtabs(4))
     ordered = first[2][0].isdigit()
     items: list[tuple[list[str], list[str]]] = []
-    listings: list[Block] = []
+    listings: list[Code] = []
     while i < len(lines):
         line = lines[i]
         if not line.strip():
@@ -225,7 +225,7 @@ def _read_list(lines: list[str], i: int, plain: bool = False) -> tuple[list[Bloc
         i += 1
     read = [ListItem(" ".join(text).strip(), tuple(c.strip() for c in children if c)) for text, children in items]
     read = [item for item in read if item.text or item.children]
-    return [*([ListBlock(tuple(read), ordered)] if read else []), *listings], i
+    return [*([ListBlock(tuple(read), ordered)] if read else []), *(c for c in listings if c.code)], i
 
 
 def _read_quote(lines: list[str], i: int) -> tuple[Quote, int]:

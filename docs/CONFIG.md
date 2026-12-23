@@ -18782,8 +18782,8 @@ written before it (the prose after the last block of a unit joins that block):
 | other prose | `bullets` of its compressed sentences, one per beat (≤ 5 per scene), or a `text_card` for a single beat |
 
 **Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit
-(magnitudes convert: `from $900K to $1.2M`), and two bare numbers also need a verb such as "fell"
-or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
+(magnitudes convert: `from $900K to $1.2M`), and bare numbers and prices also need a verb such as
+"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
 (`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
 do not convert or the currencies differ. Fenced code indented inside a list item becomes a code
 scene after the list and is never narrated.
