@@ -38,7 +38,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
-from vidgen.text_units import estimated_words
+from vidgen.text_units import estimated_words, timing_units
 from vidgen.voicesounds import VoiceSound, take_out_sounds
 from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
 
@@ -3799,7 +3799,7 @@ class BeatConfig(_Strict):
         for key, at in timed:
             if isinstance(at, str) and is_word_anchor(at):
                 try:
-                    find_words(parse_word_anchor(at), self.text.split(), self.id)
+                    find_words(parse_word_anchor(at), timing_units(self.text), self.id)
                 except ValueError as exc:
                     raise ValueError(f"{key} at {at!r}: {exc}") from None
         return self

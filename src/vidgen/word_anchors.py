@@ -2,7 +2,8 @@
 
 A *word anchor* is the text ``@WORDS[#N][+S s | -S s]``: the ``N``-th time (default the first)
 the beat says ``WORDS`` (one word or a few in a row, matched without case, accents or the
-punctuation around them), moved by ``S`` seconds. :func:`parse_word_anchor` reads it,
+punctuation around them; in Chinese and Japanese any characters in a row, so words are looked for
+in the text's :func:`~vidgen.text_units.timing_units`), moved by ``S`` seconds. :func:`parse_word_anchor` reads it,
 :func:`find_words` finds it in a beat's words, :func:`anchor_fraction` turns its word's start
 into the fraction of the beat's narration that a numeric ``at`` gives.
 
@@ -22,9 +23,11 @@ from __future__ import annotations
 
 import difflib
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from vidgen.text_units import CJK_LETTER, timing_units
 from vidgen.textnorm import fold
 
 if TYPE_CHECKING:
@@ -36,10 +39,14 @@ if TYPE_CHECKING:
 MAX_FRACTION = 0.999
 #: How many of a beat's words an "unknown word" message lists when none is close.
 SHOWN_WORDS = 12
+#: The same for Chinese and Japanese text: how many snippets, of up to how many characters.
+SHOWN_SNIPPETS, SNIPPET_LENGTH = 5, 12
 #: JSON-schema pattern of a word anchor as an action's ``at`` (the full check is :func:`parse_word_anchor`).
 ACTION_ANCHOR_PATTERN = r"^\s*@"
 
-_EDGE = ".,;:!?\"'()[]{}…“”‘’«»*"
+_EDGE = ".,;:!?\"'()[]{}…“”‘’«»*、。，．！？：；（）「」『』【】〈〉《》〔〕［］｛｝｡､｢｣・〜～।॥"
+# timing_units keeps characters around a straight quote together (型"很): the anchor may name either side.
+_INNER_QUOTE = re.compile(f"(?<={CJK_LETTER.pattern})[\"']+|[\"']+(?={CJK_LETTER.pattern})")
 _ANCHOR = re.compile(
     r"^(?P<beat>[A-Za-z0-9_]+)?@(?P<words>(?:[^@#]|#(?!\d))*?)(?:#(?P<occurrence>\d+))?"
     r"(?:\s*(?P<sign>[+-])\s*(?P<seconds>\d+(?:\.\d+)?|\.\d+)\s*s)?\s*$",
@@ -97,32 +104,61 @@ def _core(word: str) -> str:
 
 
 def _key(word: str) -> str:
-    return fold(_core(word))
+    """What two words that match have in common. ``fold`` would drop the marks of kana (か = が)."""
+    core = _core(word)
+    return unicodedata.normalize("NFKC", core).casefold() if CJK_LETTER.search(core) else fold(core)
+
+
+def _keys(units: Sequence[str]) -> list[tuple[int, str]]:
+    """The :func:`_key` of every unit with the unit's index."""
+    return [(i, _key(piece)) for i, unit in enumerate(units) for piece in _INNER_QUOTE.split(unit) if piece]
 
 
 def _matches(anchor: WordAnchor, words: Sequence[str]) -> list[int]:
     """Indexes of ``words`` where the anchor's words start, in order."""
-    want = [_key(w) for w in anchor.words]
-    keys = [_key(w) for w in words]
+    want = [key for _, key in _keys(timing_units(" ".join(anchor.words)))]
+    owners_and_keys = _keys(words)
+    keys = [key for _, key in owners_and_keys]
     n = len(want)
-    return [i for i in range(len(keys) - n + 1) if keys[i : i + n] == want]
+    return [owners_and_keys[i][0] for i in range(len(keys) - n + 1) if keys[i : i + n] == want]
+
+
+def _snippets(words: Sequence[str]) -> list[str]:
+    """Timing units joined again, cut after punctuation and at :data:`SNIPPET_LENGTH` characters."""
+    snippets: list[str] = []
+    ended = True
+    for word in words:
+        spaced = snippets and not (CJK_LETTER.search(snippets[-1][-1:]) or CJK_LETTER.search(word[:1]))
+        joined = f"{snippets[-1]} {word}" if spaced else (snippets[-1] + word if snippets else word)
+        if ended or word[0] in _EDGE or len(joined) > SNIPPET_LENGTH:
+            snippets.append(word)
+        else:
+            snippets[-1] = joined
+        ended = word[-1] in _EDGE
+    return list(dict.fromkeys(core for core in map(_core, snippets) if core))
 
 
 def nearby_words(anchor: WordAnchor, words: Sequence[str]) -> str:
     """``words like it: ...`` (words of ``words`` that look like the anchor's first word), else
-    ``its words: ...`` (the first :data:`SHOWN_WORDS` distinct words), for an "unknown word" message."""
+    ``its words: ...`` (the first :data:`SHOWN_WORDS` distinct words), for an "unknown word" message.
+    Chinese and Japanese text: ``its text: ...``, short snippets, those most like the anchor first."""
     distinct = list(dict.fromkeys(_core(w) for w in words if _core(w)))
     by_key: dict[str, str] = {}
     for word in distinct:
-        by_key.setdefault(fold(word), word)
+        by_key.setdefault(_key(word), word)
     close = difflib.get_close_matches(_key(anchor.words[0]), list(by_key), n=5, cutoff=0.6)
-    if close:
+    unspaced = any(CJK_LETTER.search(w) for w in words)
+    if close and not (unspaced and CJK_LETTER.search(anchor.words[0])):
         return "words like it: " + ", ".join(by_key[k] for k in close)
+    if unspaced:
+        wanted = set("".join(map(_key, anchor.words)))
+        snippets = sorted(_snippets(words), key=lambda snippet: -len(wanted & set(_key(snippet))))
+        return "its text: " + ", ".join(snippets[:SHOWN_SNIPPETS]) + (", ..." if len(snippets) > SHOWN_SNIPPETS else "")
     return "its words: " + (", ".join(distinct[:SHOWN_WORDS]) + (", ..." if len(distinct) > SHOWN_WORDS else "") or "none")
 
 
 def find_words(anchor: WordAnchor, words: Sequence[str], beat_id: str) -> int:
-    """Index in ``words`` (a beat's text split at spaces) of the first word of the anchor's
+    """Index in ``words`` (the :func:`~vidgen.text_units.timing_units` of a beat's text) of the first word of the anchor's
     ``occurrence``-th match; ``ValueError`` naming the beat and listing nearby words when the
     beat does not say it (that often)."""
     found = _matches(anchor, words)
@@ -145,21 +181,21 @@ def anchor_fraction(anchor: WordAnchor, index: int, times: Sequence[WordTime], s
 
 
 def estimated_times(text: str, seconds: float, language: str | None = None) -> list[WordTime]:
-    """The words of ``text`` spread over ``seconds`` by their syllables (no audio yet)."""
+    """The :func:`~vidgen.text_units.timing_units` of ``text`` spread over ``seconds`` by their syllables (no audio yet)."""
     from vidgen.speech import estimate_word_times
 
-    return estimate_word_times(text.split(), 0.0, seconds, language)
+    return estimate_word_times(timing_units(text), 0.0, seconds, language)
 
 
 def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, seconds: float) -> None:
-    """Set ``at`` of the beat's word-anchored actions to their fraction, from its word
-    ``times`` over ``seconds`` (``None``: estimated from the text over ``seconds``). The
+    """Set ``at`` of the beat's word-anchored actions to their fraction, from the ``times`` of
+    its :func:`~vidgen.text_units.timing_units` over ``seconds`` (``None``: estimated from the text over ``seconds``). The
     anchor stays in :attr:`~vidgen.config.ActionConfig.anchor`. ``ValueError`` when the beat
     does not say a word."""
     anchored = [act for act in beat.actions if act.anchor is not None]
     if not anchored:
         return
-    words = beat.text.split()
+    words = timing_units(beat.text)
     if times is None or len(times) != len(words):
         times = estimated_times(beat.text, seconds)
     for k, act in enumerate(anchored):
@@ -182,18 +218,19 @@ def time_config_anchors(config: VideoConfig) -> None:
                 time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds)
 
 
-def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None) -> tuple[float, list[WordTime]]:
+def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None, units: bool = False) -> tuple[float, list[WordTime]]:
     """A beat's narration length (``seconds``, else its MP3's, else the word-count estimate)
     and its word times from its start: the stored alignment, else estimated within the MP3's
     speech or over the length (:func:`vidgen.speech.beat_word_times`, with the beat's spoken
-    form: pronunciation, voice sounds)."""
+    form: pronunciation, voice sounds). ``units``: times of its :func:`~vidgen.text_units.timing_units`,
+    which :func:`find_words` counts in, instead of its words between spaces."""
     from vidgen.speech import audio_duration, beat_word_times
 
     if seconds is None:
         mp3 = project.audio_dir / f"{beat.id}.mp3"
         seconds = audio_duration(mp3) if mp3.is_file() else beat.estimated_duration(project.config.narration.words_per_second)
     spoken = project.spoken(beat)
-    return seconds, beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language)
+    return seconds, beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language, units)
 
 
 def retime_project_anchors(project: Project) -> None:
@@ -201,7 +238,7 @@ def retime_project_anchors(project: Project) -> None:
     word times (the config resolved them from the text alone)."""
     for _, beat in project.beats():
         if any(act.anchor is not None for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
-            seconds, times = beat_words(project, beat)
+            seconds, times = beat_words(project, beat, units=True)
             time_beat_anchors(beat, times, seconds)
 
 
@@ -216,14 +253,14 @@ def locate_word_anchor(project: Project, scene_id: str, anchor: WordAnchor, beat
         raise ValueError(f"at: scene '{scene_id}' has no beat '{anchor.beat}' (beats: {', '.join(b for b, _ in beats) or 'none'})")
     for beat_id, seconds in pool:
         beat = project.beat(beat_id)
-        found = _matches(anchor, beat.text.split())
+        found = _matches(anchor, timing_units(beat.text))
         if seen + len(found) >= anchor.occurrence:
             index = found[anchor.occurrence - seen - 1]
-            seconds, times = beat_words(project, beat, seconds)
+            seconds, times = beat_words(project, beat, seconds, units=True)
             start = times[index].start if index < len(times) else 0.0
             return beat_id, min(max(start + anchor.offset, 0.0), seconds)
         seen += len(found)
-    words = [w for beat_id, _ in pool for w in project.beat(beat_id).text.split()]
+    words = [w for beat_id, _ in pool for w in timing_units(project.beat(beat_id).text)]
     where = f"beat '{anchor.beat}'" if anchor.beat else f"scene '{scene_id}'"
     said = f'"{" ".join(anchor.words)}"'
     if seen:

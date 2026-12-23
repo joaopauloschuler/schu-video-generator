@@ -195,7 +195,8 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
   `"@gradient#2"` its second time in the beat, `"@gradient-0.2s"` a moment before it,
   `"@learning rate"` a phrase), or give a fraction of the beat (0–1). A word is timed by the
   beat's audio once `vidgen tts` made it, by an estimate from the text before; a word the beat
-  does not say is a `vidgen validate` error that lists the words like it. Every action takes it
+  does not say is a `vidgen validate` error that lists the words like it. In Chinese and Japanese
+  name any characters in a row (`"@模型"`; `#N` if they also occur inside another word). Every action takes it
   (`callout`, `sfx`, the stage's moves and acting too), and so does `lower_third`'s `at`
   (`"@Ada"`). Actions never make a beat longer. Show a label when the narration names it:
   lint's `said_before_shown` warns when a node, callout or stage is named seconds before it

@@ -17267,6 +17267,10 @@ narrator begins that word.
   as a phrase. Words match without case, accents and the punctuation around them (`"@voce"`
   finds "Você,"); a hyphenated word is one word (`"@K-Phi-3"`). An offset moves the moment
   within the beat (at most to its start and just before its end).
+- **Chinese and Japanese**: name any characters in a row (`"@模型"` in `我们训练模型。`, `"@GPU"` in
+  `使用GPU很快`). There are no spaces to mark words, so `"@行"` also matches in `银行`: name more
+  characters or pick the time with `#N`. Kana marks count (`か` is not `が`). In Korean, name the
+  word with its particle: `"@GPU는"`.
 - **Every action** takes it: scene actions (`reveal`, `highlight`, `zoom`, `transform`, ...),
   `callout`, `sfx`, `particles`, the stage's actions (`walk_to`, `jump`, `emote`, `gesture`,
   `react`, ...) and the host's. The `lower_third` overlay's `at` takes one too (table in

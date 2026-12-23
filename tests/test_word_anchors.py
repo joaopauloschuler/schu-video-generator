@@ -17,11 +17,14 @@ from vidgen.cli import main, project_problems
 from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
+from vidgen.sound_design import word_offset
 from vidgen.speech import estimate_word_times, write_alignment
+from vidgen.text_units import timing_units
 from vidgen.word_anchors import (
     MAX_FRACTION,
     WordAnchor,
     find_words,
+    locate_word_anchor,
     parse_word_anchor,
     pin_translated_anchors,
 )
@@ -112,6 +115,85 @@ def test_find_words_ignores_case_accents_and_punctuation() -> None:
         find_words(parse_word_anchor("@gradient#3"), words, "b")
     with pytest.raises(ValueError, match=r"does not say \"zebra\" \(its words: Você, sees, the, gradient"):
         find_words(parse_word_anchor("@zebra"), words, "b")
+
+
+# ----- Chinese, Japanese, Korean, Hindi -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("anchor", "text", "starts_at"),
+    [
+        ("@模型", "我们训练模型。", "模"),
+        ("@GPU", "使用GPU很快", "GPU"),
+        ("@GPT-4模型", "这是GPT-4模型。", "GPT"),
+        ("@“模型”", "使用“模型”很快", "“模"),
+        ("@模型", "使用「模型」很快", "「模"),
+        ("@很快", '用"模型"很快', '型"很'),       # one unit around a straight quote
+        ("@模型", '用"模型"很快', '用"模'),
+        ("@模型#2-0.1s", "模型，大模型", "模型"),
+        ("@か", "がか", "か"),
+        ("@データ", "テータとデータ", "デー"),
+        ("@が", "それか\u3099", "か\u3099"),      # the mark as its own character
+        ("@मॉडल", "यह मॉडल। है॥", "मॉडल"),
+        ("@है", "यह मॉडल। है॥", "है"),
+        ("@GPU는", "이 GPU는 빠르다", "GPU는"),
+    ],
+)
+def test_find_words_in_unspaced_text(anchor: str, text: str, starts_at: str) -> None:
+    units = timing_units(text)
+    index = find_words(parse_word_anchor(anchor), units, "b")
+    assert "".join(units[index:]).startswith(starts_at)
+
+
+@pytest.mark.parametrize(
+    ("anchor", "text", "message"),
+    [
+        ("@摸型", "我们先准备数据，然后训练模型。最后，我们测试，部署，再观察，再改进。",
+         'does not say "摸型" (its text: 然后训练模型, 我们先准备数据, 最后, 我们测试, 部署, ...)'),
+        ("@zebra", "使用learning rate很快", "(its text: 使用learning, rate很快)"),
+        ("@GUPU", "使用GPU很快", "(words like it: GPU)"),
+        ("@キ", "キャベツ", 'does not say "キ"'),
+        ("@か", "それが", 'does not say "か"'),
+        ("@GPU", "이 GPU는 빠르다", "(words like it: GPU는)"),
+        ("@模型#3", "模型和模型", 'says "模型" 2 times, so there is no #3'),
+    ],
+)
+def test_unspaced_text_errors(anchor: str, text: str, message: str) -> None:
+    with pytest.raises(ValueError) as info:
+        find_words(parse_word_anchor(anchor), timing_units(text), "b")
+    assert message in str(info.value)
+
+
+def test_unspaced_text_is_timed_by_character(make_project) -> None:
+    """A stored alignment gives each character's time, also after a respelled word; without
+    audio the estimates still follow the text."""
+    text = "使用GPU训练模型，速度更快。"
+    actions = [{"reveal": "item1", "at": "@GPU"}, {"reveal": "item2", "at": "@模型"}, {"reveal": "item3", "at": "@速度更快"}]
+    scene = bullets_scene(actions, text=text)
+    scene["beats"].append({"text": "模型很好。"})
+    root = make_project(minimal_config(language="zh-CN", scenes=[scene], pronunciation={"GPU": "G P U"}))
+    estimated = [a.at for a in Project.load(root).config.scenes[0].beats[0].actions]
+    assert 0 < estimated[0] < estimated[1] < estimated[2] < 1
+
+    spoken = text.replace("GPU", "G P U")
+    align(root / "audio", "s_b1", spoken, 4.0, 0.1)
+    align(root / "audio", "s_b2", "模型很好。", 1.0, 0.1)
+    project = Project.load(root)
+    beat_1 = project.config.scenes[0].beats[0]
+    starts = [spoken.index(word) * 0.1 for word in ("G P U", "模型", "速度")]
+    assert [a.at * 4.0 for a in beat_1.actions] == pytest.approx(starts)
+    assert word_offset(project, beat_1, "@模型+0.2s") == pytest.approx(starts[1] + 0.2)
+    beats: list[tuple[str, float | None]] = [("s_b1", None), ("s_b2", None)]
+    assert locate_word_anchor(project, "s", parse_word_anchor("@模型"), beats) == ("s_b1", pytest.approx(starts[1]))
+    assert locate_word_anchor(project, "s", parse_word_anchor("@模型#2"), beats) == ("s_b2", 0.0)
+    assert locate_word_anchor(project, "s", parse_word_anchor("@很好"), beats) == ("s_b2", pytest.approx(0.2))
+
+
+def test_ambience_and_sting_in_unspaced_text() -> None:
+    timed = {"ambience": {"start": "rain", "at": "@下雨"}, "sting": {"kind": "reveal", "at": "@下雨"}}
+    beat([], text="外面下雨了。", **timed)
+    with pytest.raises(ValueError, match=r'ambience at .*does not say "下雪" \(its text: 外面下雨了\)'):
+        beat([], text="外面下雨了。", ambience={"start": "rain", "at": "@下雪"})
 
 
 # ----- the config: the estimate ------------------------------------------------------------------
