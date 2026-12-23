@@ -44,7 +44,7 @@ from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
 from vidgen.render.worker import frame_size
 from vidgen.scenes.bar_chart import LEFT_GAP, MIN_BAR_SHARE, RIGHT_GAP, side_widths, widest_label
-from vidgen.scenes.histogram import aligned_edges, nice_width
+from vidgen.scenes.histogram import _count_axis, aligned_edges, nice_width
 from vidgen.theme import Theme
 from vidgen.validation import validation_problems
 
@@ -564,6 +564,71 @@ def test_histogram_params_errors(changes: dict[str, Any], message: str) -> None:
     assert message in str(caught.value)
 
 
+DICE = [1, 2, 3, 4, 5, 6] * 10
+
+
+@pytest.mark.parametrize(
+    ("changes", "labels", "counts"),
+    [
+        ({"values": DICE}, ["1", "2", "3", "4", "5", "6"], [10] * 6),
+        ({"values": DICE, "bin_width": 1}, ["1", "2", "3", "4", "5", "6"], [10] * 6),
+        ({"values": [0, 1, 1, 2, 2, 2, 3, 3, 4]}, ["0", "1", "2", "3", "4"], [1, 2, 3, 2, 1]),
+        ({"values": [3, 3, 3]}, ["3"], [3]),
+        ({"values": [-2, -1, -1, 1]}, ["-2", "-1", "0", "1"], [1, 2, 0, 1]),
+        ({"values": [2010, 2011, 2011, 2013]}, ["2010", "2011", "2012", "2013"], [1, 2, 0, 1]),
+        ({"values": list(range(20)) * 200}, [str(n) for n in range(20)], [200] * 20),   # more than 12 numbers, automatic width 1
+    ],
+)
+def test_histogram_gives_each_whole_number_its_bin(changes: dict[str, Any], labels: list[str], counts: list[float]) -> None:
+    p = histogram(**changes)
+    numbers = [float(label) for label in labels]
+    assert p.whole_number_range() == (numbers[0], numbers[-1])
+    assert p.bin_edges() == [n - 0.5 for n in numbers] + [numbers[-1] + 0.5]
+    assert (p.bin_labels(), p.bin_counts()) == (labels, counts)
+    cls = cls_of("histogram")
+    chart = cls.__new__(cls)
+    chart.params = p
+    axis = chart._x_axis(p.bin_edges())
+    assert (list(axis.ticks), list(axis.labels)) == (numbers, labels)
+
+
+@pytest.mark.parametrize(
+    ("changes", "edges"),
+    [
+        ({"values": [0, 40, 45, 50, 100]}, None),
+        ({"values": DICE, "bins": 6}, list(np.linspace(1, 6, 7))),
+        ({"values": DICE, "bins": "sturges"}, None),
+        ({"values": DICE, "bin_width": 1, "bin_range": [1, 6]}, [1, 2, 3, 4, 5, 6]),
+        ({"values": [0.5, 1, 2], "bin_width": 1}, [0, 1, 2]),
+        ({"values": [0, 55, 100], "bin_width": 10}, [10 * k for k in range(11)]),
+        ({"values": None, "counts": [1, 2], "edges": [0, 1, 2]}, [0, 1, 2]),
+    ],
+)
+def test_histogram_keeps_other_bins(changes: dict[str, Any], edges: list[float] | None) -> None:
+    p = histogram(**changes)
+    assert p.whole_number_range() is None and "-" in p.bin_labels()[0]
+    if edges is None:   # a rule: edges on multiples of a round width
+        width = p.bin_edges()[1] - p.bin_edges()[0]
+        edges = aligned_edges(min(p.values), max(p.values), nice_width(width))
+    assert p.bin_edges() == pytest.approx(edges)
+
+
+def test_histogram_names_whole_number_bins() -> None:
+    p = histogram(values=DICE, highlight=["3", 3])
+    assert [p.bin_index(ref) for ref in p.highlight] == [2, 3]   # a value in quotes, an index
+    assert cls_of("histogram").target_names(p)[1:5] == ["bin1", "bin:1", "bin2", "bin:2"]
+    with pytest.raises(Exception, match="'1-2' is not a bin; bins: 1, 2, 3, 4, 5, 6"):
+        histogram(values=DICE, highlight=["1-2"])
+
+
+@pytest.mark.parametrize("max_ticks", [6, 7])
+@pytest.mark.parametrize("most", [1, 2, 3, 12])
+def test_histogram_count_ticks_are_whole(most: float, max_ticks: int) -> None:
+    ticks = _count_axis([1, most], max_ticks, True).ticks
+    assert all(float(t).is_integer() for t in ticks) and 2 <= len(ticks) <= max_ticks and ticks[-1] >= most
+    assert _count_axis([1, most], max_ticks, False) == value_axis([1, most], max_ticks=max_ticks, include_zero=True)
+
+
 def test_histogram_over_years() -> None:
     data = {"values": None, "counts": [1, 3, 2], "edges": [2010, 2020, 2030, 2040]}
     p = histogram(**data, highlight=["2010-2020", "2,020-2,030"])   # both spellings name a bin
@@ -607,6 +672,8 @@ def test_histogram_counts_the_values_its_bins_leave_out() -> None:
         ({"values": [1, 200, 300], "mean": True, "median": True, "title": ""},
          ["histogram: 2 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean and median count them"]),
         ({"mean": True, "compare": {"name": "B", "values": [-1, 5]}}, ["histogram 'T': 1 of 2 values of compare 'B' lies outside the bins (0 to 100) and is not drawn"]),
+        ({"values": DICE, "bin_width": None, "bin_range": None, "compare": {"name": "B", "values": [6, 7]}},
+         ["histogram 'T': 1 of 2 values of compare 'B' lies outside the bins (1 to 6) and is not drawn"]),
     ],
 )
 def test_histogram_warns_about_values_outside_the_bins(changes: dict[str, Any], warnings: list[str], make_project, caplog: pytest.LogCaptureFixture) -> None:

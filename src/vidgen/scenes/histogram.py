@@ -14,6 +14,8 @@ log = logging.getLogger("vidgen.scenes.histogram")
 
 #: Most bins a histogram draws.
 MAX_BINS = 60
+#: Automatic bins of whole numbers are one per number up to this many numbers, however few the values.
+WHOLE_NUMBER_BINS = 12
 _RULES = ("auto", "sturges", "sqrt", "fd")
 
 
@@ -40,6 +42,15 @@ def _counts(values: list[float], edges: list[float]) -> list[float]:
 def _outside(values: list[float], edges: list[float]) -> int:
     """How many ``values`` fall into no bin."""
     return len(values) - int(sum(_counts(values, edges)))
+
+
+def _count_axis(counts: list[float], max_ticks: int, whole: bool, **options: Any) -> ChartAxis:
+    """The y axis from 0; with ``whole``, only as many ticks as keep every tick a whole number."""
+    while True:
+        axis = value_axis(counts, max_ticks=max_ticks, include_zero=True, **options)
+        if not whole or max_ticks <= 2 or all(float(t).is_integer() for t in axis.ticks):
+            return axis
+        max_ticks -= 1
 
 
 class HistogramCompare(SceneParams):
@@ -71,11 +82,12 @@ class Histogram(NarratedScene):
     ``median`` markers, and the ``highlight`` of chosen bins (the others dim).
 
     Bins come from raw ``values`` (``bins`` as a count or a rule, or ``bin_width``; rules give
-    round edges such as 10, 20, 30) or from ``counts`` with their ``edges``.
+    round edges such as 10, 20, 30) or from ``counts`` with their ``edges``. Whole numbers in a
+    small range (dice, ratings) get one bin per number, as with ``bin_width: 1``.
 
     Action targets: ``title``, ``axes``, ``legend`` (with ``compare``), ``bin<N>`` (1-based),
-    ``bin:<range>`` (``bin:10-20``, the edges as the axis writes them), ``compare``, ``mean``
-    and ``median``.
+    ``bin:<range>`` (``bin:10-20``, the edges as the axis writes them; ``bin:3`` with one bin per
+    whole number), ``compare``, ``mean`` and ``median``.
     """
 
     outro = 0.5
@@ -95,10 +107,10 @@ class Histogram(NarratedScene):
         """No problems of its own; warns about values the bins leave out."""
         problems = super().validate_project(params, project)
         name = f"histogram '{params.title}'" if params.title else "histogram"
-        edges = params.edge_texts()
+        ends = params.axis_texts()
 
         def lie(n: int) -> str:
-            return f"{'lies' if n == 1 else 'lie'} outside the bins ({edges[0]} to {edges[-1]}) and {'is' if n == 1 else 'are'} not drawn"
+            return f"{'lies' if n == 1 else 'lie'} outside the bins ({ends[0]} to {ends[-1]}) and {'is' if n == 1 else 'are'} not drawn"
 
         shares = "; percentages are of the values drawn" if params.percent else ""
         if n := params.left_out():
@@ -113,9 +125,9 @@ class Histogram(NarratedScene):
         values: list[float] = Field(default_factory=list)
         """Raw values to bin (or give counts and edges)."""
         bins: int | Literal["auto", "sturges", "sqrt", "fd"] = "auto"
-        """Number of equal bins over the range, or a rule (auto, sturges, sqrt, fd: Freedman-Diaconis) whose bin width is rounded to 1, 2, 2.5 or 5 x 10^k with edges on its multiples."""
+        """Number of equal bins over the range, or a rule (auto, sturges, sqrt, fd: Freedman-Diaconis) whose bin width is rounded to 1, 2, 2.5 or 5 x 10^k with edges on its multiples. auto gives whole numbers in a small range one bin each."""
         bin_width: float | None = Field(default=None, gt=0)
-        """Bin width (edges on its multiples, or from bin_range's start); overrides bins."""
+        """Bin width (edges on its multiples, or from bin_range's start); overrides bins. 1 gives whole numbers one bin each."""
         bin_range: list[float] | None = Field(default=None, min_length=2, max_length=2)
         """[low, high] of the bins; default: the values' range. Values outside are left out."""
         counts: list[float] = Field(default_factory=list)
@@ -137,7 +149,7 @@ class Histogram(NarratedScene):
         median_label: TranslatableStr = "median"
         """Text before the median's value; empty: the value alone."""
         highlight: one_or_many(int | str) = Field(default_factory=list)
-        """Bins emphasised in a last step: 0-based index or range ('10-20'); the others dim."""
+        """Bins emphasised in a last step: 0-based index or range ('10-20', or '3' in quotes with one bin per whole number); the others dim."""
         title: TranslatableStr = ""
         """Chart title (in the header band at the top)."""
         x_label: TranslatableStr = ""
@@ -145,7 +157,7 @@ class Histogram(NarratedScene):
         y_label: TranslatableStr = ""
         """Y axis label (e.g. 'count')."""
         x_format: str | None = None
-        """Python format for the bin edges on the axis and in bin:<range> names; default: automatic."""
+        """Python format for the numbers on the x axis and in bin:<range> names; default: automatic."""
         x_unit: TranslatableStr = ""
         """Appended to x tick labels and the mean / median values."""
         y_format: str | None = None
@@ -214,10 +226,31 @@ class Histogram(NarratedScene):
                 self.bin_index(ref)
             return self
 
+        def _automatic_width(self, lo: float, hi: float) -> float:
+            """The round bin width the rule in ``bins`` gives over ``lo..hi``."""
+            inside = [v for v in self.values if lo <= v <= hi] or [lo, hi]
+            count = max(1, len(np.histogram_bin_edges(np.asarray(inside, dtype=float), bins=self.bins, range=(lo, hi))) - 1)
+            return nice_width((hi - lo) / count)
+
+        def whole_number_range(self) -> tuple[int, int] | None:
+            """The smallest and largest value when every whole number between them is a bin of
+            its own, else None."""
+            if not self.values or self.bin_range is not None or not all(float(v).is_integer() for v in self.values):
+                return None
+            lo, hi = int(min(self.values)), int(max(self.values))
+            if self.bin_width is not None:
+                own_bins = self.bin_width == 1
+            else:
+                n = hi - lo + 1
+                own_bins = self.bins == "auto" and (n <= WHOLE_NUMBER_BINS or (n <= MAX_BINS and self._automatic_width(lo, hi) <= 1))
+            return (lo, hi) if own_bins else None
+
         def bin_edges(self) -> list[float]:
             """The bin edges (``edges``, or computed from the values)."""
             if self.counts:
                 return [float(e) for e in self.edges]
+            if whole := self.whole_number_range():
+                return [n - 0.5 for n in range(whole[0], whole[1] + 2)]
             lo, hi = self.bin_range or (min(self.values), max(self.values))
             if hi <= lo:
                 lo, hi = lo - 0.5, hi + 0.5
@@ -226,10 +259,7 @@ class Histogram(NarratedScene):
                 return aligned_edges(lo, hi, self.bin_width, start)
             if isinstance(self.bins, int):
                 return [float(e) for e in np.linspace(lo, hi, self.bins + 1)]
-            inside = [v for v in self.values if lo <= v <= hi] or [lo, hi]
-            rule = "auto" if self.bins == "auto" else self.bins
-            count = max(1, len(np.histogram_bin_edges(np.asarray(inside, dtype=float), bins=rule, range=(lo, hi))) - 1)
-            return aligned_edges(lo, hi, nice_width((hi - lo) / count), start)
+            return aligned_edges(lo, hi, self._automatic_width(lo, hi), start)
 
         def bin_counts(self) -> list[float]:
             """Count per bin (values outside the bins are left out)."""
@@ -251,20 +281,25 @@ class Histogram(NarratedScene):
 
         def in_years(self) -> bool:
             """Whether the x axis reads as years: no thousands separator in its numbers."""
-            edges = self.bin_edges()
-            return not self.x_format and not self.x_unit and tick_texts(edges, years=True) != tick_texts(edges)
+            numbers = self.axis_numbers()
+            return not self.x_format and not self.x_unit and tick_texts(numbers, years=True) != tick_texts(numbers)
 
-        def edge_texts(self) -> list[str]:
-            """The edges as the axis writes them (without the unit)."""
-            return tick_texts(self.bin_edges(), self.x_format, years=self.in_years())
+        def axis_numbers(self) -> list[float]:
+            """The numbers that name the bins: the whole numbers with one bin each, else the edges."""
+            whole = self.whole_number_range()
+            return [float(n) for n in range(whole[0], whole[1] + 1)] if whole else self.bin_edges()
+
+        def axis_texts(self) -> list[str]:
+            """:meth:`axis_numbers` as the axis writes them (without the unit)."""
+            return tick_texts(self.axis_numbers(), self.x_format, years=self.in_years())
 
         def bin_labels(self) -> list[str]:
-            """Range labels per bin: ``"10-20"``."""
-            t = self.edge_texts()
-            return [f"{a}-{b}" for a, b in zip(t, t[1:])]
+            """The name of each bin: its range ``"10-20"``, or its whole number ``"3"``."""
+            t = self.axis_texts()
+            return t if self.whole_number_range() else [f"{a}-{b}" for a, b in zip(t, t[1:])]
 
         def bin_index(self, ref: int | str) -> int:
-            """The bin ``ref`` names: a 0-based index or a range label (years also with
+            """The bin ``ref`` names: a 0-based index or a label (years also with
             thousands separators: ``"2,010-2,020"``)."""
             labels = self.bin_labels()
             if isinstance(ref, int):
@@ -316,7 +351,8 @@ class Histogram(NarratedScene):
         size = chart_label_size(p.label_size)
 
         x_axis = self._x_axis(edges)
-        y_axis = value_axis(counts + other, max_ticks=7 if self.is_portrait else 6, include_zero=True, fmt=p.y_format, unit="%" if p.percent else "", title=p.y_label)
+        whole = not p.percent and all(float(c).is_integer() for c in counts + other)
+        y_axis = _count_axis(counts + other, 7 if self.is_portrait else 6, whole, fmt=p.y_format, unit="%" if p.percent else "", title=p.y_label)
         line_h = self.text("0", size=size).height
         lines = int(p.mean) + int(p.median)   # marker labels stand above the plot (two may stack)
         room = lines * (line_h + 0.2) + 0.1 if lines else 0.0
@@ -350,14 +386,16 @@ class Histogram(NarratedScene):
     # ----- geometry --------------------------------------------------------------------------
 
     def _x_axis(self, edges: list[float]) -> ChartAxis:
-        """Ticks at the edges when the bins are round (equal widths of 1, 2, 2.5 or 5 x 10^k,
-        edges on their multiples), else round ticks inside the range."""
+        """Ticks at the bins' middles with one bin per whole number, at the edges when the
+        bins are round (equal widths of 1, 2, 2.5 or 5 x 10^k, edges on their multiples), else round ticks inside the range."""
         p = self.params
         widths = [b - a for a, b in zip(edges, edges[1:])]
         w = widths[0]
         regular = all(abs(x - w) <= 1e-9 * max(1.0, abs(w)) for x in widths)
         round_edges = regular and abs(nice_width(w) - w) <= 1e-9 * w and all(abs(e / w - round(e / w)) < 1e-6 for e in edges)
-        if round_edges or p.x_format:
+        if p.whole_number_range():
+            ticks = p.axis_numbers()
+        elif round_edges or p.x_format:
             ticks = edges
         else:
             ticks = [t for t in axis_ticks(edges[0], edges[-1], 7) if edges[0] - 1e-9 <= t <= edges[-1] + 1e-9]

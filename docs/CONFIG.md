@@ -5923,16 +5923,17 @@ right; then, each a step of its own (so one per beat when there are enough beats
 (they turn `highlight_color`, the others dim). Bins come from raw `values` — `bins` as a count
 of equal bins, or a rule whose width is rounded to 1, 2, 2.5 or 5 x 10^k with edges on its
 multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` with their
-`edges`. Mean and median are exact from values, estimated from counts.
+`edges`. Whole numbers in a small range (dice, ratings) get one bin per number, the number under
+the middle of its bar. Mean and median are exact from values, estimated from counts.
 [Action targets](#beat-actions): `title`, `axes`, `legend` (with `compare`), `bin<N>`
-(1-based), `bin:<range>` (the edges as the axis writes them: `bin:10-20`), `compare`, `mean`,
-`median`.
+(1-based), `bin:<range>` (the edges as the axis writes them: `bin:10-20`; `bin:3` with one bin
+per whole number), `compare`, `mean`, `median`.
 
 | param | type | default | |
 |---|---|---|---|
 | `values` | list[float] | — | raw data (or `counts` + `edges`) |
-| `bins` | int \| `auto` \| `sturges` \| `sqrt` \| `fd` | `auto` | equal bins over the range, or a rule (numpy's; `fd` = Freedman-Diaconis) with round widths; at most 60 bins |
-| `bin_width` | float | none | width; edges on its multiples (or from `bin_range`'s start) |
+| `bins` | int \| `auto` \| `sturges` \| `sqrt` \| `fd` | `auto` | equal bins over the range, or a rule (numpy's; `fd` = Freedman-Diaconis) with round widths; `auto` gives whole numbers one bin each when they span at most 12 numbers or its width would be 1 or less; at most 60 bins |
+| `bin_width` | float | none | width; edges on its multiples (or from `bin_range`'s start); `1` without `bin_range` gives whole numbers one bin each |
 | `bin_range` | [low, high] | the data's | values outside are not drawn: a warning says how many |
 | `counts`, `edges` | list[float] | — | counts per bin and the `len(counts) + 1` increasing edges, instead of `values` |
 | `name` | str | `""` | legend name (shown with `compare`; default `data`) |
@@ -5940,13 +5941,13 @@ multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` 
 | `percent` | bool | `false` | each bin's share of its total (%) instead of counts |
 | `mean`, `median` | bool | `false` | dashed marker with its value above the plot; `values` outside the bins count too, and a marker beyond the bins is a triangle by its label instead of a line |
 | `mean_label`, `median_label` | str | `mean`, `median` | text before the marker's value; `""` shows the value alone |
-| `highlight` | list[int \| str] | `[]` | bins (0-based index or range `"10-20"`) for a last step |
+| `highlight` | list[int \| str] | `[]` | bins for a last step: a 0-based index or a range `"10-20"`; with one bin per whole number, `"3"` in quotes is the bin of the value 3 (`3` is the index) |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
 | `title_size`, `title_color` | size, color | `heading`, `text` | |
 | `label_size` | size | `caption` | ticks, axis labels, marker labels, legend |
 | `x_label`, `y_label` | str | `""` | axis titles |
-| `x_format`, `y_format` | str | automatic | Python format of the edges (also in `bin:` names) / y ticks |
+| `x_format`, `y_format` | str | automatic | Python format of the x axis numbers (also in `bin:` names) / y ticks |
 | `x_unit` | str | `""` | appended to x ticks and the mean / median values |
 | `color` | color | `primary` | bars |
 | `mean_color`, `median_color`, `highlight_color` | color | `accent`, `tertiary`, `highlight` | |
@@ -17152,7 +17153,7 @@ a title card, a `transform` of a bar).
 | `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
 | `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
-| `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges; `legend` and `compare` with `compare`; `mean` / `median` when set |
+| `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |
 | `mass_spectrum` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | grow, fit, annotate, reveal, zoom, highlight | the plot's: `series:simulated data` the filling histogram (and its readout), `fit:fit` the peak fit, `residuals:fit` the data − background panel (`subtract`), `annotation:significance` the note on the significance and its p-value; `grow` with `to:` a number of events |
 | `decay_chain` | `title`, `caption`, `chain`, `decay<N>`, `particle:<n>`, `particle:<particle>`, `lifetime:<particle>` | reveal, highlight, dim, callout | `decay2` the second decay's arrows, fraction and products; `particle:mu+` a particle (with its lifetime lines); `lifetime:mu+` its τ and cτ |
