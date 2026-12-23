@@ -359,18 +359,19 @@ def parse_system(text: str, names: Sequence[str]) -> SystemExpression:
     return SystemExpression(text.strip(), tuple(names), frozenset(parser.used), evaluate, values)
 
 
-_SUPERSCRIPTS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
+_SUPERSCRIPTS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "()")
+#: A complete integer exponent, bare or in brackets: not the start of ``2.5``, ``1e3`` or ``3^2``.
+_INTEGER_EXPONENT = re.compile(r"\^(\(-?\d+\)|-?\d+)(?!\d|\.\d|\^|\.?[eE][+-]?\d)")
 
 
 def pretty_expression(text: str) -> str:
-    """``text`` as maths reads in a label: ``x^2`` -> ``x²``, ``*`` -> ``·`` (dropped before a
-    letter or a bracket after a number: ``2*x`` -> ``2x``), ``pi`` -> ``π``, ``sqrt`` -> ``√``,
-    ``-`` -> ``−``."""
+    """``text`` as maths reads in a label: ``x^2`` -> ``x²`` (integer exponents only), ``*`` -> ``·``
+    (dropped before a letter or a bracket after a number: ``2*x`` -> ``2x``), ``pi`` -> ``π``,
+    ``sqrt`` -> ``√``, ``-`` -> ``−``."""
     out = re.sub(r"\s*\*\*\s*|\s*\^\s*", "^", text.strip())
-    out = re.sub(r"\^\(?(-?\d+)\)?(?![\d.])", lambda m: m.group(1).translate(_SUPERSCRIPTS), out)
-    out = re.sub(r"(\d)\s*\*\s*(?=[A-Za-z(])", r"\1", out)
+    for name, symbol in (("pi", "π"), ("tau", "τ"), ("sqrt", "√")):   # first: in "π²" the ² is a word character
+        out = re.sub(rf"\b{name}\b", symbol, out)
+    out = _INTEGER_EXPONENT.sub(lambda m: m.group(1).translate(_SUPERSCRIPTS), out)
+    out = re.sub(r"(\d)\s*\*\s*(?=[^\W\d_]|[√(])", r"\1", out)
     out = re.sub(r"\s*\*\s*", "·", out)
-    out = re.sub(r"\bpi\b", "π", out)
-    out = re.sub(r"\btau\b", "τ", out)
-    out = re.sub(r"\bsqrt\b", "√", out)
     return out.replace("-", "−")

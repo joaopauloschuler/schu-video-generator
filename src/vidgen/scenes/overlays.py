@@ -248,16 +248,18 @@ class Hook(Overlay):
             return readable_text(o.text, Region(0, 0, width, area.height / 3), size=size, color=color, weight=BOLD, align="center", role="heading")
 
         if o.size is not None:
-            text = build_text(float(theme.size(o.size)))
+            size = float(theme.size(o.size))
+            text = build_text(size)
         else:   # the largest size from HOOK_SCALE down to HOOK_MIN_SCALE x title that keeps it to HOOK_LINES lines
             title = float(theme.size("title"))
-            text = build_text(HOOK_SCALE * title)
+            size = HOOK_SCALE * title
+            text = build_text(size)
             scale = HOOK_SCALE
             while len(text.submobjects) > HOOK_LINES and scale > HOOK_MIN_SCALE + 1e-9:
                 scale = max(HOOK_MIN_SCALE, round(scale - 0.05, 2))
                 smaller = build_text(scale * title)
                 if len(smaller.submobjects) <= HOOK_LINES:
-                    text = smaller
+                    text, size = smaller, scale * title
         if o.background is None:
             text.set_stroke(theme.background, width=max(size / 6, 3), background=True)
             group: Mobject = VGroup(text)

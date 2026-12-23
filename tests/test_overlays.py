@@ -13,7 +13,7 @@ import jsonschema
 import numpy as np
 import pytest
 import yaml
-from manim import Camera, Square, tempconfig
+from manim import Camera, Square, VGroup, tempconfig
 from PIL import Image
 
 from conftest import minimal_config, write_files
@@ -26,7 +26,7 @@ from vidgen.config import LintRules, OverlayConfig, SceneConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint import RULES, StillContext
-from vidgen.overlays import Overlay, avoid, overlay_entries, with_opacity
+from vidgen.overlays import Overlay, avoid, overlay_entries, scene_overlays, with_opacity
 from vidgen.project import Project
 from vidgen.regions import Region, safe_area
 from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
@@ -53,6 +53,18 @@ def project(make_project, scenes: list[dict[str, Any]], overlays: list[dict[str,
 
 def bullets(sid: str = "s", beats: int = 2, **extra: Any) -> dict[str, Any]:
     return {"id": sid, "type": "bullets", "params": BULLETS, "beats": [{"text": WORDS} for _ in range(beats)], **extra}
+
+
+def built(project: Project, scene_id: str, size: tuple[int, int] = (320, 180)) -> list[Overlay]:
+    """The overlays of a scene, built (as a render would) in a tiny frame."""
+    w, h = size
+    fw, fh = frame_size(w, h)
+    with tempconfig({"pixel_width": w, "pixel_height": h, "frame_width": fw, "frame_height": fh, "frame_rate": FPS}):
+        theme = extensions.activate(project)
+        overlays = scene_overlays(project, project.scene(scene_id), theme, VideoPlan(project, FPS))
+        for o in overlays:
+            o.built = o.build()  # type: ignore[attr-defined]
+    return overlays
 
 
 def render(project: Project, scene_id: str, media: Path, size: tuple[int, int] = (320, 180), per_beat: int = 0) -> Any:
@@ -385,6 +397,34 @@ def test_with_opacity_scales_a_copy() -> None:
     faded = with_opacity(square, 0.5)
     assert faded.get_fill_opacity() == pytest.approx(0.4) and faded.get_stroke_opacity() == pytest.approx(0.5)
     assert square.get_fill_opacity() == pytest.approx(0.8)
+    square.set_stroke("#000000", width=5, opacity=0.6, background=True)
+    assert with_opacity(square, 0.5).get_stroke_opacity(background=True) == pytest.approx(0.3)
+    assert square.get_stroke_opacity(background=True) == pytest.approx(0.6)
+
+
+def outline_scale(hook: Overlay) -> float:
+    """The outline width of a built hook without a plate, as the text size it was made for / title size."""
+    (text,) = hook.built.submobjects  # type: ignore[attr-defined]
+    glyph = text.family_members_with_points()[0]
+    return glyph.get_stroke_width(background=True) * 6 / float(hook.context.theme.size("title"))
+
+
+@pytest.mark.parametrize(("options", "scale"), [({"size": "title"}, 1.0), ({}, 1.25)])
+def test_hook_without_a_plate_gets_an_outline_for_its_size(make_project, options: dict[str, Any], scale: float) -> None:
+    p = project(make_project, [bullets()], [{"type": "hook", "text": "Why?", "background": None, **options}])
+    assert outline_scale(built(p, "s")[0]) == pytest.approx(scale)
+
+
+@pytest.mark.parametrize(("two_lines_up_to", "scale"), [(1.0, 1.0), (0.5, 1.25)])   # 0.5: never two lines, stays large
+def test_long_hook_without_a_plate_gets_an_outline_for_the_size_it_shrinks_to(
+        make_project, monkeypatch: pytest.MonkeyPatch, two_lines_up_to: float, scale: float) -> None:
+    from vidgen.scenes import overlays
+
+    p = project(make_project, [bullets()], [{"type": "hook", "text": WORDS, "background": None}])
+    title = float(extensions.activate(p).size("title"))
+    monkeypatch.setattr(overlays, "readable_text", lambda text, area, *, size, **_: VGroup(
+        *(Square() for _ in range(2 if size <= two_lines_up_to * title + 1e-6 else 3))))
+    assert outline_scale(built(p, "s")[0]) == pytest.approx(scale)
 
 
 @pytest.mark.render

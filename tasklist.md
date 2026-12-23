@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 533** (the last completed step is 532). Each step raises this number in its commit.
+**Next step number: 534** (the last completed step is 533). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -390,7 +390,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] Curve labels: `mathexpr.pretty_expression` drops a bracket when an exponent only starts with a number (`x^(1/3)` is drawn `x¹/3)`, `e^(2x)` as `e²x)`) and joins `2^3^2` into `2³²`; superscript only a bare integer or a fully bracketed one
+- [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] Unquoted `10:30`, `16:9` and `02134` in `table` cells and `timeline` dates are shown as 630, 969 and 1116 (YAML 1.1 numbers) without a message; refuse them with a hint to quote, as text-only fields do
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`

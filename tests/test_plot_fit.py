@@ -141,6 +141,8 @@ def test_custom_expression_with_named_parameters() -> None:
     assert fit.params == pytest.approx([900, 11.5, 40], rel=1e-7)
     assert model.labels == ("a", "τ", "c") and model.formula == "y = a·exp(−x/τ) + c"
     assert fit.parameter_lines("d", "Bq")[1].startswith("τ = 11.5") and fit.parameter_lines()[1].endswith(" d")
+    squared = make_model("custom", expr="b1*exp(-x^2/(2*tau^2))", params=["b1", "tau"], guesses={"b1": 1, "tau": 8})
+    assert squared.formula == "y = b₁·exp(−x²/(2τ²))"
 
 
 def test_x_errors_enter_as_effective_variance() -> None:

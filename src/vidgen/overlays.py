@@ -264,16 +264,17 @@ class Overlay:
 
 
 def with_opacity(mobject: Mobject, factor: float) -> Mobject:
-    """A copy of ``mobject`` with every part's opacity (fill, stroke, image alpha) times
-    ``factor``."""
+    """A copy of ``mobject`` with every part's opacity (fill, stroke, background stroke,
+    image alpha) times ``factor``."""
     copy = mobject.copy()
     for part in copy.get_family():
         if isinstance(part, VMobject):
-            for getter, setter in ((part.get_fill_rgbas, "fill_rgbas"), (part.get_stroke_rgbas, "stroke_rgbas")):
-                rgbas = np.array(getter(), dtype=float)
+            for name, rgbas in (("fill_rgbas", part.get_fill_rgbas()), ("stroke_rgbas", part.get_stroke_rgbas()),
+                                ("background_stroke_rgbas", part.get_stroke_rgbas(background=True))):
                 if len(rgbas):
-                    rgbas[:, 3] *= factor
-                    setattr(part, setter, rgbas)
+                    scaled = np.array(rgbas, dtype=float)
+                    scaled[:, 3] *= factor
+                    setattr(part, name, scaled)
         elif isinstance(part, AbstractImageMobject):
             pixels = np.array(part.pixel_array, dtype=float)
             pixels[:, :, 3] *= factor

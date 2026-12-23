@@ -86,6 +86,13 @@ def test_definitions_and_pretty_labels() -> None:
     assert split_definition("f(x) = x^2") == ("f", "x^2")
     assert split_definition(" y = 3x ") == (None, "3x") and split_definition("x^2") == (None, "x^2")
     assert [pretty_expression(t) for t in ("x^2 - 1", "2*x + 1", "x**3", "pi*x", "x^-1", "3*sin(x)")] == ["x² − 1", "2x + 1", "x³", "π·x", "x⁻¹", "3sin(x)"]
+    labels = {
+        "x^(1/3)": "x^(1/3)", "x**(1/2)": "x^(1/2)", "e^(2x)": "e^(2x)", "2^3^2": "2^3²", "2^(3)^2": "2^(3)²", "2^2^x": "2^2^x",
+        "x^1e3": "x^1e3", "x^2.5": "x^2.5", "x^12.5": "x^12.5", "x^12^x": "x^12^x",
+        "x^(-2)": "x⁻²", "x^(2)": "x²", "x^10": "x¹⁰", "x^2(x+1)": "x²(x+1)", "x^2x": "x²x", "x^2*3": "x²·3", "x^2exp(x)": "x²exp(x)",
+        "pi^2": "π²", "tau^2": "τ²", "2*pi*x": "2π·x", "2*sqrt(x)": "2√(x)",
+    }
+    assert {text: pretty_expression(text) for text in labels} == labels
 
 
 # ----- labels and layout helpers ------------------------------------------------------------------

@@ -257,12 +257,12 @@ def _builtin(kind: str, degree: int, background: int | None, expr: str | None, p
         compiled = parse_model(expr, params)
     except ValueError as exc:
         raise VidgenError(f"expr: {exc}") from None
-    shown = pretty_expression(expr)
+    shown = expr
     for name in sorted(params, key=len, reverse=True):
         label = pretty_name(name)
         if label != name:
             shown = re.sub(rf"\b{re.escape(name)}\b", label, shown)
-    return Model("custom", tuple(params), tuple(pretty_name(n) for n in params), f"y = {shown}",
+    return Model("custom", tuple(params), tuple(pretty_name(n) for n in params), f"y = {pretty_expression(shown)}",
                  lambda x, p: compiled(x, list(p)), lambda x, y: np.ones(len(params)),
                  lambda xu, yu: tuple(units.get(n, "") for n in params))
 
