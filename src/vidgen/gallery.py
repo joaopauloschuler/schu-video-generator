@@ -499,10 +499,23 @@ def scene_type_purpose(entry: SceneType, uses: dict[str, str]) -> str:
 
 
 def scene_type_example(name: str, project: Project | None) -> str | None:
-    """The YAML example of the registered scene type ``name`` (:func:`gallery_types`; another name of
-    a type gets that type's sample under its own name), or ``None``."""
-    types = {t.name: t for t in gallery_types(project)}
-    sample = types[types[name].alias_of or name].sample
+    """The YAML example of the registered scene type ``name``: a project type's first scene in
+    video.yaml, else the guide's snippet (for an override: only if it keeps the built-in's Params)."""
+    from vidgen import registry
+
+    entry = registry.get(name)
+    base = entry.overrides or entry
+    samples: dict[str, Sample] = {}
+    names = [name]
+    if project is not None and not entry.builtin:
+        samples = project_samples(project)
+        names += [e.name for e in registry.all() if e.cls is entry.cls]
+    if not any(n in samples for n in names):
+        if not base.builtin or entry.params_model is not base.params_model:
+            return None
+        samples = guide_samples()
+        names = [name, *(e.name for e in registry.all() if (e.overrides or e).cls is base.cls)]
+    sample = next((samples[n] for n in names if n in samples), None)
     return None if sample is None else _renamed_sample(sample, name).yaml
 
 

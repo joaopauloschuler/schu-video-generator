@@ -19169,8 +19169,9 @@ The whole document is over 1 MB. These options give shorter ones, without `actio
   docstring. Both have `search` (the words, or `null`) and `hint` (what to try when nothing
   matches, which is not an error; else `null`).
 - `--type NAME`: `scene_types` holds that one type with all its keys and `example`: YAML text to
-  start from (a list with one scene, or `characters:` and `scenes:` for a type that needs both), or
-  `null` for a project type that `video.yaml` does not use. Not together with `--brief` or `--search`.
+  start from (a list with one scene, or `characters:` and `scenes:` for a type that needs both). A
+  project type's example is its first scene in `video.yaml`; without one it is `null`, or the
+  built-in's example for an override with the same `Params`. Not together with `--brief` or `--search`.
 
 ### `vidgen list-themes --json`
 

@@ -352,6 +352,27 @@ def test_list_scenes_brief_and_type_of_a_project(tmp_path: Path, capsys: pytest.
     assert doc["scene_types"][0]["params"] is None and doc["scene_types"][0]["example"] is None
 
 
+def test_example_of_an_override_fits_its_params() -> None:
+    from vidgen import registry
+    from vidgen.api import NarratedScene, SceneParams
+    from vidgen.gallery import scene_type_example
+
+    class SameParams(registry.get("stat").cls):
+        pass
+
+    class OtherParams(NarratedScene):
+        class Params(SceneParams):
+            foo: int = 1
+
+    with registry.isolated():
+        registry.register("stat", SameParams, override=True)
+        registry.register("quote", OtherParams, override=True)
+        registry.register("flowchart", OtherParams, override=True)
+        assert "value: 73" in (scene_type_example("stat", None) or "")
+        assert scene_type_example("quote", None) is None and scene_type_example("flowchart", None) is None
+        assert yaml.safe_load(scene_type_example("diagram", None) or "")[0]["type"] == "diagram"
+
+
 def test_list_scenes_human_output_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.chdir(tmp_path)
     assert main(["list-scenes"]) == 0
