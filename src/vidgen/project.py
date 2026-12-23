@@ -260,8 +260,8 @@ def _final_video(root: Path, output_dir: str | None, output: str | None) -> Path
 def _video_target(root: Path, data: Any) -> Path | None:
     """The MP4 the raw config ``data`` of the project folder ``root`` renders to (no variant, no
     ``--output-dir``); ``None`` when ``data`` is not a video's config: a file of shots, a music
-    piece (its ``sections`` have no beats), an ``audio_only`` project."""
-    if not isinstance(data, dict) or data.get("audio_only") is True:
+    piece (its ``sections`` have no beats), a saved ``--json`` document (no ``title``), an ``audio_only`` project."""
+    if not isinstance(data, dict) or not isinstance(data.get("title"), str) or data.get("audio_only") is True:
         return None
     sections = data.get("sections")
     has_beats = isinstance(sections, list) and any(isinstance(section, dict) and "beats" in section for section in sections)
@@ -704,7 +704,9 @@ class Project:
         shared = self.base_output_path().stem.casefold()
         names = sorted((other, self.config_file.name), key=lambda name: (Path(name).stem.casefold() == shared, name in CONFIG_NAMES))
         stem = Path(names[0]).stem
-        return f"give {names[0]} its own name (output: {stem if stem.casefold() != shared else f'{stem}_2'})"
+        own = {"output": stem if stem.casefold() != shared else f"{stem}_2"}
+        entry = yaml.safe_dump(own, allow_unicode=True, width=1000).strip()   # quotes 01 and no
+        return f"give {names[0]} its own name ({entry})"
 
     def written_paths(self) -> dict[Path, str]:
         """The videos and build folders this project's renders write (final, preview, draft, the

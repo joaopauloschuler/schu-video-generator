@@ -152,6 +152,7 @@ def test_configs_that_write_the_same_video_are_named(make_project) -> None:
     (root / "calm.yaml").write_text("title: A music piece\nsections: [{name: a, bars: 4}]\n", encoding="utf-8")
     (root / "broken.yaml").write_text("title: [\n", encoding="utf-8")
     (root / "list.json").write_text("[1]", encoding="utf-8")
+    (root / "render.json").write_text('{"command": "render", "scenes": [{"id": "a"}]}', encoding="utf-8")
     write("video.template.yaml")
     write("own.yaml", output="own")
     write("elsewhere.yaml", output_dir="deliver")
@@ -162,6 +163,10 @@ def test_configs_that_write_the_same_video_are_named(make_project) -> None:
     assert warnings("video.yaml") == [f"teaser.yaml writes the same output/film.mp4 as video.yaml: {advice}"]
     assert warnings("teaser.yaml") == [f"video.yaml writes the same output/Film.mp4 as teaser.yaml: {advice}"]
     write("teaser.yaml", output="teaser")
+    write("01.yaml")   # YAML reads an unquoted 01 as a number
+    (warning,) = warnings("video.yaml")
+    assert warning.endswith("give 01.yaml its own name (output: '01')")
+    (root / "01.yaml").unlink()
     write("film.json")   # its own file name is the shared one
     (warning,) = warnings("video.yaml")
     assert warning.endswith("give video.yaml its own name (output: video)")
