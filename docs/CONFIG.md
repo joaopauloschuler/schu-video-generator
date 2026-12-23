@@ -12073,7 +12073,7 @@ Texts share one size factor: up to 1.3x the requested sizes when there is room, 
 to the readable minimum (lint's `min_font`). Participants whose labels would get too small side by
 side stand on two alternating levels (typical for four or five in 9:16). A sequence that still does
 not fit is scaled down and a warning says so: split it into two scenes or shorten the labels. With
-one-line texts, 16:9 holds about 9 messages under a heading (12 without one) and 9:16 all 12.
+one-line texts, 16:9 holds about 9 messages under a heading (11 without one) and 9:16 all 12.
 
 | param | type | default | |
 |---|---|---|---|

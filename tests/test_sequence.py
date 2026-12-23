@@ -132,6 +132,7 @@ def test_one_message_per_beat_with_a_loop_at_the_last_participant(size: tuple[in
     d = scene._drawing
     lines = [q[1].get_x() for q in d.participants]
     assert lines == sorted(lines)                                              # left to right, in both formats
+    assert all(q[1].z_index < m.plate.z_index < 0 for q in d.participants for m in d.messages)   # plates hide lifelines, not a highlight's box
     ys = [m.tip.get_y() for m in d.messages]
     assert ys == sorted(ys, reverse=True)                                      # top to bottom
     loop = d.messages[3].group
@@ -177,8 +178,8 @@ def test_early_reveal_brings_the_participants_once(make_project, media: Path) ->
     seen: list[int] = []
     original = cls._participant_entrance
 
-    def counted(self: Any, participant_id: str) -> list[Any]:
-        anims = original(self, participant_id)
+    def counted(self: Any, parts: Any) -> list[Any]:
+        anims = original(self, parts)
         seen.append(len(anims))
         return anims
 
@@ -189,6 +190,33 @@ def test_early_reveal_brings_the_participants_once(make_project, media: Path) ->
     assert all(q[0].get_stroke_opacity() == pytest.approx(1.0) for q in scene._drawing.participants)
     assert plays(scene, "s_b2") == [] and plays(scene, "s_b3") == []            # their own steps found them on screen
     assert scene.is_shown("message5")
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_carried_targets_move_in_once_and_a_carried_message_brings_its_plate(make_project, media: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``carry:`` moves a copy into its target; nothing else brings that target a second time."""
+    params = {"participants": PEOPLE, "messages": MESSAGES}
+    project = Project.load(make_project(minimal_config(scenes=[
+        {"id": "before", "type": "sequence", "params": params, "duration": 1.0},
+        {"id": "s", "type": "sequence", "params": params, "duration": 1.0, "transition": "cut", "carry": ["participant:auth", "message2 -> message1"]},
+    ])))
+    before = render(project, "before", media, fade=True)
+    cls = cls_of("sequence")
+    init, grown = cls.__init__, []
+
+    def started_with_copies(self: Any, *args: Any, **kwargs: Any) -> None:
+        init(self, *args, **kwargs)
+        self.carried_in = before.carry_state
+
+    original = cls._participant_entrance
+    monkeypatch.setattr(cls, "__init__", started_with_copies)
+    monkeypatch.setattr(cls, "_participant_entrance", lambda self, parts: grown.append(parts) or original(self, parts))
+    scene = render(project, "s", media)
+    app, auth, db = scene._drawing.participants
+    assert grown == [app, db]                                                   # the carried one only moves in
+    assert scene.is_shown("participant:auth")
+    assert scene.on_screen_parts(scene._drawing.messages[0].plate)
 
 
 @pytest.mark.render

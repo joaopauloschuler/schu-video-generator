@@ -368,7 +368,7 @@ class Sequence(NarratedScene):
         box = RoundedRectangle(width=width, height=height, corner_radius=min(0.16 * u, height / 3)).move_to(np.array([*at, 0.0]))
         box.set_fill(color, opacity=self.fill_opacity).set_stroke(color, width=self.box_stroke)
         lifeline = Line(box.get_bottom(), np.array([at[0], plan.bottom, 0.0]))
-        lifeline.set_stroke(self.theme.color(p.lifeline_color), width=self.lifeline_stroke, opacity=0.7)
+        lifeline.set_stroke(self.theme.color(p.lifeline_color), width=self.lifeline_stroke, opacity=0.7).set_z_index(-2)
         side = self._icon_side(size)
         beside = participant.icon is not None and not plan.icon_above
         width = (plan.inner - (side + 0.14 * u if beside else 0.0)) * 0.97   # wrapped as _box_content measured it
@@ -401,7 +401,8 @@ class Sequence(NarratedScene):
             text = fit_text(message.label, max(row.text_width - 0.2 * v, 0.1) * 1.06, size=size, color=p.message_color, balance=True)
             text.move_to(np.array([row.text_x, start[1] + self.text_gap * v, 0.0]), aligned_edge=DOWN).set_z_index(3)
             plate = RoundedRectangle(width=text.width + 0.16 * v, height=text.height + 0.1 * v, corner_radius=min(0.08 * v, text.height / 2))
-            plate.set_fill(self.theme.background, opacity=1).set_stroke(width=0).move_to(text).set_z_index(1)
+            plate.set_fill(self.theme.background, opacity=1).set_stroke(width=0).move_to(text)
+            plate.set_z_index(-1)   # over the lifelines only: a highlight's box around another message stays whole
             group.add(text)
         return _MessageParts(group, line, tip, plate)
 
@@ -413,7 +414,7 @@ class Sequence(NarratedScene):
         self._brought: tuple[float, set[str]] = (-1.0, set())
         top = self.target("heading", heading, entrance=lambda: [FadeIn(heading, shift=DOWN * 0.15)]) if heading is not None else None
         self._participants = {
-            q.id: self.target(f"participant:{q.id}", mob, outline=mob[0], entrance=lambda participant_id=q.id: self._participant_entrance(participant_id))
+            q.id: self.target(f"participant:{q.id}", mob, outline=mob[0], entrance=lambda mob=mob: self._participant_entrance(mob))
             for q, mob in zip(p.participants, d.participants)
         }
         self._messages = [self.target(f"message{i}", m.group, entrance=lambda m=m: self._message_entrance(m)) for i, m in enumerate(d.messages, start=1)]
@@ -431,15 +432,27 @@ class Sequence(NarratedScene):
         self.reveal(steps, fraction=0.75, cap=1.6)
         self.finish()
 
-    def _participant_entrance(self, participant_id: str) -> list[Animation]:
-        """A participant's box appears and its lifeline grows down; nothing when an entrance built
-        at the same moment brings it already (several messages in one ``reveal``)."""
+    def entrance(self, target: Target | str) -> list[Animation]:
+        """As the base class, but a target is brought once by the entrances built at the same moment
+        (several messages in one ``reveal``, the first step): nothing is on screen until they play."""
         now = float(self.renderer.time)
-        ids = self._brought[1] if self._brought[0] == now else set()
-        self._brought = (now, ids | {participant_id})
-        if participant_id in ids:
-            return []
-        box, lifeline, *content = self._drawing.participants[[q.id for q in self.params.participants].index(participant_id)]
+        if self._brought[0] != now:
+            self._brought = (now, set())
+        brought = self._brought[1]
+        anims: list[Animation] = []
+        for found in self.find_targets(target) if isinstance(target, str) else [target]:
+            if found.name not in brought:
+                brought.add(found.name)
+                carried = len(self._carried)
+                anims += super().entrance(found)
+                if found in self._messages and len(self._carried) < carried:   # moved in (carry:), not grown
+                    plate = self._drawing.messages[self._messages.index(found)].plate
+                    anims += self._missing_participants() + ([FadeIn(plate)] if plate is not None else [])
+        return anims
+
+    def _participant_entrance(self, parts: VGroup) -> list[Animation]:
+        """A participant's box appears and its lifeline grows down."""
+        box, lifeline, *content = parts
         return [AnimationGroup(FadeIn(VGroup(box, *content), shift=DOWN * 0.1), Create(lifeline))]
 
     def _missing_participants(self) -> list[Animation]:
