@@ -215,18 +215,19 @@ def _names(layers: Iterable[TTSProvider]) -> str:
 def _find_dry_speech(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: Iterable[str]) -> dict[str, Path]:
     """Beat id -> a stored recording of its text in its voice without the effect, or without the
     effect and the emotion, for the beats of ``beat_ids`` whose provider keeps dry speech. The
-    beat's own audio goes first, then a take kept in this folder (the plain speech before the
-    emotional: ``--force`` may have replaced what that was made from), then any other recording
-    (the emotional speech first)."""
-    found: dict[str, list[tuple[tuple[bool, bool, int], Path]]] = {}
+    beat's own audio goes first, then a take kept in this folder, then any other recording (the
+    emotional speech first), then a take of the base folder. Of the takes, the plain speech goes
+    before the emotional: ``--force`` may have replaced what that was made from."""
+    found: dict[str, list[tuple[tuple[bool, bool, bool, int], Path]]] = {}
     layers = {beat_id: _layers(providers[beat_id]) for beat_id in beat_ids}
     for depth in range(1, max(map(len, layers.values()), default=0)):
         inner = {beat_id: chain[depth] for beat_id, chain in layers.items() if depth < len(chain)}
         texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
         own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
         for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")).items():
-            is_take = mp3.parent == plan.audio_dir / TAKES_DIR
-            found.setdefault(beat_id, []).append(((beat_id not in own, not is_take, -depth if is_take else depth), mp3))
+            is_take = mp3.parent.name == TAKES_DIR
+            rank = (beat_id not in own, mp3.parent != plan.audio_dir / TAKES_DIR, is_take, -depth if is_take else depth)
+            found.setdefault(beat_id, []).append((rank, mp3))
     return {beat_id: min(ranked)[1] for beat_id, ranked in found.items()}
 
 

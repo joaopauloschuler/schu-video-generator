@@ -308,6 +308,18 @@ def test_force_in_a_variant_goes_before_the_base_recording(make_project, routed:
     assert recorded(root) == [b"sad(ID3-one)"] and len(routed.posts()) == 2
 
 
+def test_a_variant_does_not_use_the_take_a_failed_force_rejected(make_project, routed: FakeOpenRouter, steps) -> None:
+    data = one_line()
+    data["variants"] = {"big": {"voice": {"effect": "hall"}}}
+    root = make_project(data)
+    run(root)
+    steps.add("emotion")
+    assert run(root, "--force") == 1   # sad(ID3-one) stays in audio/.takes until the new audio is written
+    steps.clear()
+    assert run(root, "--variant", "big") == 0 and recorded(root, variant="big") == [b"hall(sad(ID3-two))"]
+    assert len(routed.posts()) == 2
+
+
 def test_the_plain_speech_keeps_the_hashes_and_the_cost(make_project, routed: FakeOpenRouter, steps) -> None:
     sad = OpenRouterTTSProvider(VoiceConfig(**VOICE), emotion=EMOTIONS["sad"])
     assert sad.keeps_dry_speech and sad.cache_key("Hello there.") == SAD_OPENROUTER_KEY
