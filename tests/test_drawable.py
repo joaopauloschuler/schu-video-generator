@@ -158,6 +158,26 @@ def test_validate_names_the_emoji_that_are_not_drawn(make_project: Any) -> None:
     ]
 
 
+@pytest.mark.parametrize(("thumbnail", "keys"), [
+    (None, []),   # `vidgen render` writes no thumbnail
+    ({}, ["title"]), ({"subtitle": "Go 🎉", "auto": False}, ["title", "thumbnail.subtitle"]),
+    ({"title": "Go"}, []), ({"title": "🎉 Go"}, ["thumbnail.title"]), ({"scene": "s"}, []),
+])
+def test_validate_warns_of_the_title_a_designed_thumbnail_draws(make_project: Any, thumbnail: dict[str, Any] | None, keys: list[str]) -> None:
+    extra = {} if thumbnail is None else {"thumbnail": thumbnail}
+    warnings = emoji_warnings(load(make_project, {"type": "text_card", "params": {"text": "Go"}}, title="🚀 Launch ✅", **extra))
+    assert [w.split(":")[0] for w in warnings] == keys
+    if "title" in keys:
+        assert warnings[0] == "title: 🚀 cannot be drawn on the designed thumbnail (left out); set `thumbnail.title` without the emoji"
+
+
+def test_validate_reads_the_translated_title_of_a_designed_thumbnail(make_project: Any) -> None:
+    variants = {"pt": {"language": "pt-BR", "translations": "pt.yaml"}}
+    root = make_project(minimal_config(title="🚀 Launch", language="en", thumbnail={}, variants=variants))
+    (root / "pt.yaml").write_text("version: 1\nentries: {title: 🎉 Partida}\n", encoding="utf-8")
+    assert [w.split(" cannot")[0] for w in emoji_warnings(Project.load(root, variant="pt"))] == ["title: 🎉"]
+
+
 def test_validate_leaves_out_the_texts_of_a_web_page(make_project: Any) -> None:
     objects = [{"id": "o", "type": "label", "text": "🚀 one"}]
     [message] = emoji_warnings(load(make_project, {"type": "3d", "params": {"title": "🚀 Go", "objects": objects}}))

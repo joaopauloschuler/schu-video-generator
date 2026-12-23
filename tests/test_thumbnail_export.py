@@ -165,6 +165,49 @@ def test_designed_checks_flag_long_titles_and_low_contrast(make_project) -> None
     assert len([c for c in checks if c.rule == "contrast"]) == 2
 
 
+def _designed(make_project, title: str, font: str = "Inter", subtitle: str | None = None) -> tuple[Image.Image, dict[str, Any], list[th.ThumbnailCheck]]:
+    from vidgen import extensions
+
+    theme = {"fonts": {"heading": font, "body": font}}
+    project = Project.load(make_project(minimal_config(title=title, theme=theme, thumbnail={"subtitle": subtitle})))
+    with extensions.project_session(project) as active:
+        return th.design_thumbnail(project, active, project.config.thumbnail, (320, 180))
+
+
+@pytest.mark.parametrize(
+    ("font", "title", "lines"),
+    [
+        ("Inter", "🚀 Launch", ["Launch"]),
+        ("Inter", "✅ Done", ["✓ Done"]),
+        ("Inter", "✔\ufe0f A ⚡ B", ["✓ A B"]),
+        ("Inter", "🚀", ["□"]),
+        ("Inter", "A → B", ["A → B"]),
+        ("JetBrains Mono NL", "⭐ Best ❌", ["Best ✗"]),
+        ("Source Serif 4", "⭐ Best", ["Best"]),
+        ("Source Serif 4", "⭐ 🚀", ["■"]),   # no □ in this font either
+    ],
+)
+def test_designed_thumbnail_draws_only_glyphs_its_font_has(make_project, font: str, title: str, lines: list[str]) -> None:
+    _, source, _ = _designed(make_project, title, font)
+    assert (source["title"], source["title_lines"]) == (title, lines)
+
+
+def test_designed_thumbnail_leaves_out_the_subtitle_emoji_and_counts_the_drawn_words(make_project) -> None:
+    title = "One two three four five six"
+    image, source, checks = _designed(make_project, f"{title} 🚀 🎉", subtitle="Go 🚀 now")
+    plain, _, _ = _designed(make_project, title, subtitle="Go now")
+    assert image.tobytes() == plain.tobytes() and source["subtitle"] == "Go 🚀 now"
+    assert "max_words" not in [check.rule for check in checks]
+
+
+def test_a_font_that_only_pillow_reads_gets_no_glyph_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    unreadable = tmp_path / "font.ttf"
+    unreadable.write_bytes(b"not a font")
+    for path in (str(unreadable), None):   # Pillow's built-in font has no path
+        monkeypatch.setattr(th, "_font", lambda *_, path=path: type("Font", (), {"path": path}))
+        assert th._drawn_text("⚡ Go 🚀", "Any", True) == "↯ Go"
+
+
 def test_design_checks_count_chinese_characters() -> None:
     block = th._TextBlock(None, 80, ["a"], 88.0)
     for characters, rules in ((12, []), (14, ["max_words"])):

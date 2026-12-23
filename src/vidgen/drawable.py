@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Container
 from typing import TYPE_CHECKING
 
 from vidgen.text_units import CJK_CHAR
@@ -103,7 +104,12 @@ def prose_text(text: str, *, markup: bool = False) -> str:
     tags are not text and whose lines all stay."""
     if text.isascii() or not (_EMOJI.search(text) or _SELECTOR.search(text)):
         return text
-    text = _SELECTOR.sub("", _EMOJI.sub(lambda emoji: _prose_symbol(emoji) or _LEFT_OUT, text))
+    return _closed_gaps(_SELECTOR.sub("", _EMOJI.sub(lambda emoji: _prose_symbol(emoji) or _LEFT_OUT, text)), markup)
+
+
+def _closed_gaps(text: str, markup: bool = False) -> str:
+    """``text`` without its :data:`_LEFT_OUT` marks and the spaces they leave; :data:`EMOJI_PLACEHOLDER`
+    when nothing else is in it."""
     if _LEFT_OUT not in text:
         return text
     shown = _TAG.sub("", text) if markup else text
@@ -117,7 +123,27 @@ def prose_text(text: str, *, markup: bool = False) -> str:
     return "\n".join(lines)
 
 
-#: Translatable texts that are spoken or go into files, not on screen.
+#: The arrows, mathematical, technical and geometric symbols and dingbats, which many text fonts lack in part.
+_FONT_SYMBOL = re.compile("[\u2190-\u2bff]")
+#: Drawn in place of a symbol that the font lacks.
+_CLOSE_SYMBOLS = {"✔": "✓", "✖": "✗", "✘": "✗", EMOJI_PLACEHOLDER: "■"}
+
+
+def text_in_font(text: str, code_points: Container[int]) -> str:
+    """:func:`prose_text` of ``text`` for a renderer that takes no other font for a missing glyph: a
+    symbol not in the font's ``code_points`` becomes a close one that is, or is left out."""
+
+    def in_font(symbol: str) -> str:
+        close = _CLOSE_SYMBOLS.get(symbol, symbol)
+        return symbol if ord(symbol) in code_points else close if ord(close) in code_points else _LEFT_OUT
+
+    drawn = _closed_gaps(_FONT_SYMBOL.sub(lambda symbol: in_font(symbol[0]), prose_text(text)))
+    if drawn != EMOJI_PLACEHOLDER:
+        return drawn
+    return in_font(drawn).replace(_LEFT_OUT, drawn)   # the font may lack the placeholder itself
+
+
+#: Translatable texts that are spoken or go into files, not on screen (a designed thumbnail draws ``title``).
 _NOT_DRAWN = re.compile(r"title|metadata\..*|chapters\..*|scenes\.\w+\.(?:chapter(?:\.title)?|beats\.\w+\.text)")
 #: A scene's params but its ``title``, which vidgen draws above the page.
 _BROWSER_TEXT = re.compile(r"scenes\.(\w+)\.params(?!\.title$)")
@@ -143,14 +169,21 @@ def emoji_warnings(project: Project) -> list[str]:
             }
     except VidgenError:
         return []  # a project that does not load its extensions: `vidgen validate` reports it
+    thumbnail = project.config.thumbnail
+    title_on_thumbnail = thumbnail is not None and thumbnail.kind == "design" and thumbnail.title is None
     out = []
     for item in items:
+        on_thumbnail = item.key == "title" and title_on_thumbnail
         page = _BROWSER_TEXT.match(item.key)
-        if _NOT_DRAWN.fullmatch(item.key) or (page is not None and page[1] in in_browser):
+        if (_NOT_DRAWN.fullmatch(item.key) and not on_thumbnail) or (page is not None and page[1] in in_browser):
             continue
         text = translated.get(item.key, ("", item.source))[1]
         emoji = list(dict.fromkeys(match[0] for match in _EMOJI.finditer(text) if _prose_symbol(match) is None))
         if emoji:
             drawn = f"shown as {EMOJI_PLACEHOLDER}" if prose_text(text) == EMOJI_PLACEHOLDER else "left out"
-            out.append(f"{item.key}: {' '.join(emoji)} cannot be drawn ({drawn}); use `icon:` where the scene has one, or remove it")
+            where, fix = (
+                (" on the designed thumbnail", "set `thumbnail.title` without the emoji") if on_thumbnail
+                else ("", "use `icon:` where the scene has one, or remove it")
+            )
+            out.append(f"{item.key}: {' '.join(emoji)} cannot be drawn{where} ({drawn}); {fix}")
     return out

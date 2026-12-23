@@ -22,12 +22,14 @@ import io
 import json
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from vidgen.config import FormatConfig, ThemeConfig, ThumbnailConfig
+from vidgen.drawable import prose_text, text_in_font
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb
@@ -407,6 +409,29 @@ def _axis_name(axis: dict[str, Any]) -> str:
     return name.decode("utf-8", "replace") if isinstance(name, bytes) else str(name)
 
 
+@lru_cache(maxsize=32)
+def _code_points(font_path: str) -> frozenset[int] | None:
+    """The characters the font file has a glyph for; ``None`` when fontTools cannot tell."""
+    from fontTools.ttLib import TTFont
+
+    try:
+        with TTFont(font_path, lazy=True, fontNumber=0) as font:
+            characters = font.getBestCmap()
+    except Exception:  # noqa: BLE001 - fontTools raises many types for a font only Pillow can read
+        return None
+    return frozenset(characters) if characters else None
+
+
+def _drawn_text(text: str, family: str, bold: bool) -> str:
+    """``text`` as the card draws it: Pillow takes no other font for a glyph that ``family`` lacks,
+    so emoji and missing symbols are replaced or left out (:func:`vidgen.drawable.text_in_font`)."""
+    if text.isascii():
+        return text
+    path = getattr(_font(family, 16, bold), "path", None)
+    code_points = _code_points(path) if isinstance(path, str) else None
+    return prose_text(text) if code_points is None else text_in_font(text, code_points)
+
+
 def _wrap(font: Any, text: str, width: float) -> list[str]:
     """Greedy word wrap of ``text`` to ``width`` px (a word wider than that stays whole)."""
     lines: list[str] = []
@@ -488,7 +513,8 @@ def design_thumbnail(
     accents = [colors[t] for t in ("highlight", "primary", "accent") if t in colors]
     subtitle_color = next((c for c in accents if contrast_ratio(hex_rgb(c), hex_rgb(background)) >= MIN_CONTRAST), title_color)
     bar_color = colors.get("accent", title_color)
-    title = spec.title or project.config.title
+    written_title = spec.title or project.config.title
+    title = _drawn_text(written_title, theme.font_for("heading"), True)
     image = Image.new("RGB", size, background)
     draw = ImageDraw.Draw(image)
 
@@ -521,7 +547,7 @@ def design_thumbnail(
     subtitle = None
     reserved = bar_h + 2 * gap
     if spec.subtitle is not None:
-        subtitle = _fit_text(spec.subtitle, theme.font_for("body"), False, text.width, 2 * sub_px * 1.2 + 1, 2, range(sub_px, sub_px - 1, -1), 1.2)
+        subtitle = _fit_text(_drawn_text(spec.subtitle, theme.font_for("body"), False), theme.font_for("body"), False, text.width, 2 * sub_px * 1.2 + 1, 2, range(sub_px, sub_px - 1, -1), 1.2)
         reserved += subtitle.height
     max_lines = 3 if side else 4
     title_sizes = range(round(0.2 * short), round(0.078 * short) - 1, -2)
@@ -545,7 +571,7 @@ def design_thumbnail(
     factor = SMALL_LONG_SIDE / max(size)
     checks = _design_checks(title, block, subtitle, title_color, subtitle_color, background, factor)
     source = {
-        "title": title,
+        "title": written_title,
         "subtitle": spec.subtitle,
         "icon": spec.icon,
         "image": spec.image,

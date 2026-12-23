@@ -171,6 +171,8 @@ vidgen draws no emoji. In titles, labels, captions and other text, a status emoj
 symbol (✅ ✓, ❌ ✗, ⭐ ★, ⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1) and symbols such as ⚠, ✔, ❤ and 🂡 stay. Any other emoji
 (🚀, 👨‍💻, a flag) is left out with its spaces, `🚀 Launch` drawing "Launch"; a text of nothing else is
 drawn as □. `vidgen validate` warns about these: use an [icon](#icons) where the scene takes one.
+A [designed thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) also replaces or leaves out a symbol
+that its font lacks (✔ becomes ✓ in Inter); `thumbnail.title` gives it a title without the emoji.
 [Code and terminal text](#code) keep one character per emoji. The page of a `web`, `3d` or `space`
 scene draws emoji itself.
 
