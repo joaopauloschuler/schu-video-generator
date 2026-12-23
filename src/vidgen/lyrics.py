@@ -8,12 +8,15 @@ in the planned timeline (:mod:`vidgen.videoplan`) and where in the song it start
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from vidgen.errors import VidgenError
 from vidgen.music import cue_scene_range, source_kind
+from vidgen.speech import WordTime, estimate_word_times
+from vidgen.text_units import estimated_words, word_spans
 
 if TYPE_CHECKING:
     from vidgen.config import MusicCue
@@ -22,6 +25,9 @@ if TYPE_CHECKING:
 
 #: Seconds the song's last line stays when no empty timed line ends it.
 LAST_LINE_SECONDS = 5.0
+#: Words without an end in the file are sung in at most this many seconds each (together at least
+#: a second), so the instrumental part after a line does not stretch them.
+SUNG_WORD_SECONDS = 0.8
 
 #: A time as written between brackets: minutes, seconds, and tenths, hundredths or thousandths.
 _TIME = re.compile(r"(\d+):(\d{1,2})(?:\.(\d{1,3}))?")
@@ -122,6 +128,41 @@ def parse_lrc(text: str, name: str) -> list[LyricLine]:
         LyricLine((start - offset) / 1000, words, tuple((k, (ms - offset) / 1000) for k, ms in stamps))
         for start, (words, stamps, _) in sorted(found.items())
     ]
+
+
+def word_times(line: LyricLine, end: float, language: str | None = None) -> list[WordTime]:
+    """When each of the :func:`~vidgen.text_units.timing_units` of ``line`` is sung, in seconds of
+    the song: from its first word stamp (stamps inside a word do not split it) until the next one
+    starts, all before ``end``, where the line ends. Words without a stamp share the time from the
+    stamp before them (or the line's start) to the next stamp, by their syllables
+    (:func:`~vidgen.speech.estimate_word_times`)."""
+    text = line.text
+    spans = word_spans(text, units=True)
+    units = [text[a:b] for a, b in spans]
+    # Unit (len(units): the end of the last one) -> the character its first stamp stands before,
+    # and the first and last time there: "<1.0>one<2.0> <3.0>two" ends a word and starts the next.
+    stamped: dict[int, tuple[int, float, float]] = {}
+    for index, seconds in line.stamps:
+        unit = len(units) if index >= len(text) else bisect_right(spans, index, key=lambda span: span[0]) - 1
+        at, first, _ = stamped.get(unit, (index, seconds, seconds))
+        if at == index:
+            stamped[unit] = (at, first, seconds)
+    if 0 not in stamped or any(char.isalnum() for char in text[: stamped[0][0]]):   # "[00:10.00]Hel<00:10.20>lo"
+        stamped[0] = (0, line.start, line.start)
+    known = sorted(stamped)
+    starts: list[float] = []
+    stop = end
+    for k, unit in enumerate(known):
+        if unit == len(units):
+            break
+        begin = stamped[unit][2]
+        following = known[k + 1] if k + 1 < len(known) else len(units)
+        if following in stamped:
+            stop = stamped[following][1]
+        else:
+            stop = begin + max(1.0, SUNG_WORD_SECONDS * estimated_words(text[spans[unit][0] :]))
+        starts += [min(word.start, end) for word in estimate_word_times(units[unit:following], begin, min(stop, end), language)]
+    return [WordTime(*word) for word in zip(units, starts, [*starts[1:], min(stop, end)])]
 
 
 def lyrics_music(project: Project) -> MusicCue:

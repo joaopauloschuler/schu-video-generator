@@ -31,6 +31,8 @@ scenes:
 - `lyrics` when the music is a song: `{type: lyrics, file: assets/music/song.lrc}` shows each line
   (`[mm:ss.xx] text`, times from the start of the song) as it is sung, above the captions. It needs
   `music: {source: assets/music/song.mp3, loop: false}`, one cue; hide it on a scene with `exclude`.
+  `style: karaoke` lights each word as it is sung: write its time before it (`<mm:ss.xx>word`), else
+  it is estimated.
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

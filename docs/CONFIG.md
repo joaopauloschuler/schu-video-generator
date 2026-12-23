@@ -18018,8 +18018,27 @@ start of the song file:
 - A line shows until the next one starts. A time without text clears the screen (an instrumental
   part); the song's last line shows for 5 s.
 - `[offset:+500]` shows every line 500 ms earlier. Other tags (`[ar:...]`, `[ti:...]`) are ignored,
-  and word times (`<00:12.90>`) are left out of the text.
+  and word times (`<00:12.90>`) are left out of the text; `karaoke` uses them.
 - `vidgen validate` names the line of a text without a time, a wrong time and two texts at one time.
+
+**Karaoke.** `style: karaoke` shows the same whole lines, bold, with the word being sung in the
+`highlight` colour and a small scale pop. Write the time each word starts before it, and after the
+last word the time it ends:
+
+```text
+[00:12.50]<00:12.50>Twinkle, <00:13.20>twinkle, <00:14.00>little <00:14.60>star<00:15.40>
+[00:16.00]How I wonder what you are
+```
+
+- Words without a time are estimated: they share, by syllables, the time from the word time before
+  them (or the line's start) to the next one. With no time after them they take at most 0.8 s per
+  word, so an instrumental part after the line does not slow the highlight down.
+- Word times are only as exact as the file: without them, a line with long held notes drifts.
+- A time inside a word (`twin<00:12.80>kle`) does not split it. Chinese and Japanese lines light
+  one character at a time; lines with Hebrew or Arabic show without a highlight.
+- No word is lit before the first one starts or after the last one ends. A line ends where the next
+  one starts, also when its word times go on; if the song's last line lasts over 5 s, end it with a
+  time without text.
 
 **Timing.** The lines follow the song as the mix places it: `music.start` (seconds skipped at the
 song's beginning) and `music.from` / `to` count, and so do [transitions](#transitions-transition). Changing
@@ -18035,13 +18054,13 @@ A `lower_third` does not make way for lyrics: put one of the two at the top.
 | param | default | |
 |---|---|---|
 | `file` | required | the `.lrc` file, relative to the project |
-| `style` | `lines` | one line of the song at a time |
+| `style` | `lines` | `lines` (one line of the song at a time) or `karaoke` (the word being sung highlighted) |
 | `offset` | `0` | seconds the lyrics show later than the file says (negative: earlier) |
 | `position` | `bottom` | `bottom`, `top` or `center` (of the safe area) |
-| `size`, `bold` | `body`, `false` | text size (at least the readable size) and weight |
-| `max_lines`, `max_width` | `2`, `0.8` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue |
+| `size`, `bold` | `body`, `false`; karaoke `body`, `true` | text size (at least the readable size) and weight |
+| `max_lines`, `max_width` | `2`, `0.8`; karaoke `2`, `0.9` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue |
 | `color`, `background`, `background_opacity`, `lift` | as `captions` | text colour, plate and height above the bottom |
-| `highlight`, `pop` | as `captions` | for karaoke; no effect with `lines` |
+| `highlight`, `pop` | as `captions` | karaoke: colour and scale of the word being sung; no effect with `lines` |
 
 ## JSON Schema (`vidgen schema`)
 

@@ -1,5 +1,6 @@
 """The ``lyrics`` overlay: reading ``.lrc`` files, the lines' times in the video (against where the
-mix places the song), their place above the captions, validation and fingerprints. No rendering."""
+mix places the song), the words' times and the karaoke highlight, their place above the captions,
+validation and fingerprints."""
 
 from __future__ import annotations
 
@@ -9,18 +10,19 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from manim import tempconfig
+from manim import ManimColor, tempconfig
 
 from conftest import minimal_config, write_files
-from test_overlays import FPS, NARRATION
+from test_overlays import FPS, NARRATION, render
 from vidgen import extensions, mix
 from vidgen.errors import VidgenError
-from vidgen.lyrics import LyricLine, lyric_cues, lyrics_music, parse_lrc, song_window
+from vidgen.lyrics import LyricLine, lyric_cues, lyrics_music, parse_lrc, song_window, word_times
 from vidgen.overlays import Overlay, build_overlays, mobject_region, scene_overlays
 from vidgen.project import Project
 from vidgen.regions import Region
 from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.render.worker import frame_size
+from vidgen.runtime import current_theme
 from vidgen.videoplan import VideoPlan
 from vidgen.web.music import planned_timings
 
@@ -151,6 +153,50 @@ def test_lines_follow_the_music_start_the_offset_and_the_window(make_project: An
     assert spans(start=2.5, to="a") == [("Second line", -0.5, 0.5)]
 
 
+# ----- the words' times ------------------------------------------------------------------------------
+
+
+def words_of(lrc: str, end: float, language: str | None = None) -> list[tuple[str, float, float]]:
+    """The first line's words (text, start, end) when it ends at ``end``."""
+    return [(w.text, pytest.approx(w.start), pytest.approx(w.end)) for w in word_times(parse_lrc(lrc, "s.lrc")[0], end, language)]
+
+
+@pytest.mark.parametrize(("lrc", "end", "words"), [
+    # every word stamped; the time at the end is when the last one ends
+    ("[00:10]<00:10.50>Oh <00:11>my <00:12>love<00:13>", 20, [("Oh", 10.5, 11), ("my", 11, 12), ("love", 12, 13)]),
+    # no time at the end: the last word takes at most a second
+    ("[00:10]<00:10>Oh <00:11>my", 20, [("Oh", 10, 11), ("my", 11, 12)]),
+    ("[00:10]<00:10>Oh <00:11>my", 11.5, [("Oh", 10, 11), ("my", 11, 11.5)]),
+    # words without a stamp share the time from the stamp before them (or the line's start) to the next
+    ("[00:10]la la <00:12>da da<00:13>", 20, [("la", 10, 11), ("la", 11, 12), ("da", 12, 12.5), ("da", 12.5, 13)]),
+    # stamps inside a word do not split it
+    ("[00:10]<00:10>Hel<00:10.20>lo <00:11>won<00:11.50>der<00:12>", 20, [("Hello", 10, 11), ("wonder", 11, 12)]),
+    ("[00:10]Hel<00:10.20>lo <00:11>you<00:12>", 20, [("Hello", 10, 11), ("you", 11, 12)]),
+    ('[00:10]"<00:10.20>Oh" <00:11>you<00:12>', 20, [('"Oh"', 10.2, 11), ("you", 11, 12)]),
+    # two times between two words: the end of the one, the start of the other
+    ("[00:10]<00:10>la la<00:11> <00:14>da<00:15>", 20, [("la", 10, 10.5), ("la", 10.5, 14), ("da", 14, 15)]),
+    # Chinese is timed by character
+    ("[00:10]<00:10>我<00:11>爱你<00:12>", 20, [("我", 10, 11), ("爱", 11, 11.5), ("你", 11.5, 12)]),
+    # words stamped after the line's end
+    ("[00:10]<00:10>Oh <00:12>my <00:13>love<00:14>", 11, [("Oh", 10, 11), ("my", 11, 11), ("love", 11, 11)]),
+])
+def test_word_times_from_the_file(lrc: str, end: float, words: list[tuple[str, float, float]]) -> None:
+    assert words_of(lrc, end) == words
+
+
+def test_words_without_times_are_estimated_and_a_gap_after_the_line_does_not_stretch_them() -> None:
+    line = "[00:10]la la la la la"
+    assert words_of(line, 12) == [("la", 10 + 0.4 * k, 10.4 + 0.4 * k) for k in range(5)]
+    assert words_of(line, 30) == [("la", 10 + 0.8 * k, 10.8 + 0.8 * k) for k in range(5)]   # 0.8 s a word
+    assert words_of("[00:10]la", 30) == [("la", 10, 11)]
+    assert word_times(parse_lrc("[00:10]la tralalala", "s.lrc")[0], 12)[1].start < 10.6   # by syllables
+
+
+def test_a_repeated_line_repeats_its_word_times() -> None:
+    first, second = parse_lrc("[00:10][00:20]<00:10.50>Oh <00:11>my<00:12>", "s.lrc")
+    assert [[w.start for w in word_times(line, line.start + 5)] for line in (first, second)] == [[10.5, 11], [20.5, 21]]
+
+
 # ----- the overlay -----------------------------------------------------------------------------------
 
 
@@ -181,6 +227,74 @@ def test_lyrics_sit_above_bottom_captions(make_project: Any) -> None:
     assert alone.y0 == pytest.approx(captions.y0)   # without captions: at the bottom
     top = built(song_project(make_project, [narrated("a")], [{**LYRICS, "position": "top"}, {"type": "captions"}], line), "a")
     assert top["lyrics"][1].y1 == pytest.approx(4 - 0.5, abs=0.01)  # type: ignore[union-attr]
+
+
+KARAOKE = {**LYRICS, "style": "karaoke"}
+
+
+def lit_at(overlay: Overlay, t: float) -> str:
+    """The letters in the highlight colour at video time ``t``."""
+    state = overlay.state(t)
+    assert state is not None
+    highlight = ManimColor(current_theme().color("highlight"))
+    _, *lines = overlay.pose(overlay.built, state).submobjects  # type: ignore[attr-defined]
+    found = ""
+    for line in lines:
+        shown = line.original_text if len(line.original_text) == len(line.submobjects) else line.original_text.replace(" ", "")
+        found += "".join(char for char, glyph in zip(shown, line.submobjects) if len(glyph.points) and ManimColor(glyph.get_fill_color()) == highlight)
+    return found
+
+
+def test_karaoke_lights_the_word_being_sung_on_both_sides_of_a_cut(make_project: Any) -> None:
+    lrc = "[00:00.50]<00:00.80>Shine <00:01.20>on <00:02.50>me<00:03.00>\n[00:04.00]la la la la\n"
+    project = song_project(make_project, [silent("a"), silent("b", 6.0)], [KARAOKE], lrc)
+    first, second = built(project, "a")["lyrics"][0], built(project, "b")["lyrics"][0]
+    assert text_at(first, 0.6) == text_at(second, 2.1) == "Shine on me"   # the whole line, all the time
+    assert [lit_at(first, t) for t in (0.6, 0.79, 0.81, 1.19, 1.21, 1.9)] == ["", "", "Shine", "Shine", "on", "on"]
+    assert [lit_at(second, t) for t in (2.0, 2.49, 2.51, 2.99, 3.01, 3.9)] == ["on", "on", "me", "me", "", ""]
+    assert first.state(0.4) is None
+    assert [second.state(t)[1] for t in (4.0, 4.79, 4.81, 7.19, 7.21)] == [(0,), (0,), (1,), (3,), (4,)]  # type: ignore[index]   # estimated
+
+
+def test_karaoke_counts_the_music_start_and_the_offset(make_project: Any) -> None:
+    project = song_project(make_project, [silent("a"), silent("b", 4.0)], [{**KARAOKE, "offset": 0.25}],
+                           "[00:01.00]<00:01.00>Shine <00:02.00>on<00:03.00>", music={**SONG, "from": "b", "start": 0.5})
+    overlay = built(project, "b")["lyrics"][0]   # song seconds + 2 - 0.5 + 0.25
+    assert [lit_at(overlay, t) for t in (2.8, 3.7, 3.8, 4.7, 4.8)] == ["Shine", "Shine", "on", "on", ""]
+
+
+def test_a_long_line_changes_cue_at_its_word_only_in_karaoke(make_project: Any) -> None:
+    """``lines`` spreads a wrapped line's cues over the line, whatever the word times say."""
+    text = "one two three four five six seven eight nine ten eleven twelve"
+    stamped = "[00:00.00]" + " ".join(f"<00:0{k / 10:.2f}>{word}" for k, word in enumerate(text.split()))
+
+    def second_cue(style: str, lrc: str) -> tuple[float, str]:
+        overlay = built(song_project(make_project, [silent("a", 5.0)], [{**LYRICS, "style": style, "max_lines": 1}], lrc), "a")["lyrics"][0]
+        start = overlay._cues[1].start  # type: ignore[attr-defined]
+        return start, str(text_at(overlay, start)).split()[0]
+
+    at, word = second_cue("karaoke", stamped)
+    assert at == pytest.approx(text.split().index(word) / 10)
+    assert second_cue("lines", stamped) == second_cue("lines", "[00:00.00]" + text)
+
+
+def test_karaoke_shows_whole_lines_in_a_short(make_project: Any) -> None:
+    """The captions' one-line phrases in a Short do not apply; explicit options win."""
+    text = "Twinkle twinkle little star how"
+    short = {"format": {"width": 1080, "height": 1920}, "shorts": True}
+    overlay = built(song_project(make_project, [silent("a", 4.0)], [KARAOKE], f"[00:00.00]{text}", **short), "a")["lyrics"][0]
+    assert text_at(overlay, 0.1) == text
+    assert [overlay._setting(name) for name in ("size", "bold", "max_lines", "max_width")] == ["body", True, 2, 0.9]  # type: ignore[attr-defined]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_karaoke_renders_the_highlight(make_project: Any, tmp_path: Path) -> None:
+    lrc = "[00:00.00]<00:00.00>Shine <00:01.00>on<00:02.00>"
+    scene = render(song_project(make_project, [silent("a")], [KARAOKE], lrc), "a", tmp_path / "media")
+    states = [scene.overlay_layer.states(k)[0] for k in range(len(scene.frames_seen))]
+    assert states == [(0, (0,))] * FPS + [(0, (1,))] * FPS
+    assert (scene.frames_seen[0] != scene.frames_seen[-1]).any()
 
 
 # ----- validation ------------------------------------------------------------------------------------
