@@ -18550,8 +18550,9 @@ display:
 ```
 
 `severity` on a rule sets the severity of all its findings (`off` disables the rule). The
-`lint` section and `lint_ignore` do not count in a scene's render fingerprint: changing them
-never makes stills stale.
+`lint` section and `lint_ignore` do not count in a scene's render fingerprint, except two
+settings that rendering reads: `min_font.min_size` (every scene) and `contrast.min_ratio` (scenes
+with [`captions`](#captions)). Changing any other never makes stills stale.
 
 **Ignoring findings in a scene** (`lint_ignore` on the scene): a list of rule names (or `all`),
 or `{rule, object, beat}` filters. `object` is a pattern (`*` and `?` wildcards, case-sensitive)
@@ -18612,12 +18613,13 @@ Options:
 above). A scene is rendered again (with stills, in worker processes like `vidgen render`) only
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
-config sections except `scenes`/`variants`/`lint`, the sound and output sections and `title`,
-`output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
+config sections except `scenes`/`variants`/`lint` (but [two of its settings](#lint-vidgen-lint)),
+the sound and output sections and `title`, `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
 extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
 `assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
 settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
-`build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
+`build/` or the output folder), on an [isometric place](#isometric-places-iso) the labels and
+colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), also
 every scene's beats, MP3s and type, which place the scene in the video; the transition into the
 next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
