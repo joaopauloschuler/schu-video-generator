@@ -10,7 +10,9 @@ from pydantic import ConfigDict
 
 from vidgen.api import *
 
-from .math_axes import TICK, ChainedTargets, LiveLabel, fill_label, label_problem, thinned_labels, tick_labels, ticks_within
+from .math_axes import (
+    TICK, ChainedTargets, LiveLabel, ends_places, fill_label, label_problem, stops_on_line, thinned_labels, tick_labels, ticks_within, written_places,
+)
 from .plane_geometry import POINT_RADIUS, name_problem
 
 #: The fields of a point's, an interval's and a jump's label.
@@ -46,8 +48,8 @@ class LinePoint(SceneParams):
     """Its label: {x} and {name} are filled in as it moves; default: its name; '' for none."""
     color: ThemeColor | None = None
     """Dot colour; default: the colour of the first term its label says, else highlight."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of {x}."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of {x}; default: what at and the trace goals need, 1 to 4."""
 
     @model_validator(mode="before")
     @classmethod
@@ -159,11 +161,6 @@ class LineJump(SceneParams):
     def __get_pydantic_json_schema__(cls, core_schema: Any, handler: Any) -> dict[str, Any]:
         """``[from, to]`` alone is also a jump (JSON Schema ``anyOf``)."""
         return {"anyOf": [{"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, handler(core_schema)]}
-
-
-def ends_places(*values: float, most: int = 3) -> int:
-    """The decimal places (up to ``most``) that show ``values`` exactly: 2 for 2.25."""
-    return max(len(f"{abs(float(v)):.{most}f}".rstrip("0").partition(".")[2]) for v in values)
 
 
 def signed(value: float, decimals: int = 1) -> str:
@@ -333,7 +330,8 @@ class NumberLine(NarratedScene):
                  for k, (spec, lane) in enumerate(zip(p.intervals, lanes))]
         jumps = [self._jump(spec, jump_frames[k], rises[k], jump_labels[k]) for k, spec in enumerate(p.jumps)]
         jump_ends = {round(v, 9) for j in p.jumps for v in (j.start, j.to)}
-        self.points = [_LinePoint(self, spec, size, round(spec.at, 9) in jump_ends, low_y) for spec in p.points]
+        self.points = [_LinePoint(self, spec, [f"point{k}"] + ([f"point:{spec.name}"] if spec.name else []), size, round(spec.at, 9) in jump_ends, low_y)
+                       for k, spec in enumerate(p.points, start=1)]
         lift_clear([m for m in jump_labels if m is not None], [pt.live.group for pt in self.points if pt.live is not None and not pt.under])
 
         chain = ChainedTargets(self)
@@ -342,7 +340,7 @@ class NumberLine(NarratedScene):
             base.append(chain.add("title", title, lambda: [FadeIn(title)], []))
         base.append(chain.add("line", line_group, lambda: [AnimationGroup(Create(line), FadeIn(marks), *[FadeIn(n) for n in numbers])], list(base)))
         self._point_targets = [
-            chain.add([f"point{k + 1}"] + ([f"point:{pt.spec.name}"] if pt.spec.name else []), pt.group, lambda pt=pt: [pt.entrance()], list(base))
+            chain.add(pt.names, pt.group, lambda pt=pt: [pt.entrance()], list(base))
             for k, pt in enumerate(self.points)
         ]
         interval_targets = [chain.add(f"interval{k + 1}", group, lambda own=own: [own()], list(base)) for k, (group, own) in enumerate(bands)]
@@ -451,8 +449,9 @@ class _LinePoint:
     """A point on the number line with its live label (above it, or under the numbers when a jump
     starts or lands there); :meth:`place` moves it."""
 
-    def __init__(self, scene: NumberLine, spec: LinePoint, size: float, under: bool, low_y: float) -> None:
-        self.scene, self.spec, self.under, self.low_y = scene, spec, under, low_y
+    def __init__(self, scene: NumberLine, spec: LinePoint, names: list[str], size: float, under: bool, low_y: float) -> None:
+        self.scene, self.spec, self.names, self.under, self.low_y = scene, spec, names, under, low_y
+        self.decimals = spec.decimals if spec.decimals is not None else written_places(stops_on_line(scene, names, spec.at))
         self.template = spec.label if spec.label is not None else (spec.name or "")
         color = scene._item_color(spec.color, self.template, scene.theme.color("highlight"))
         self.dot = Dot(radius=POINT_RADIUS + 0.02, color=color).set_z_index(3)
@@ -483,7 +482,7 @@ class _LinePoint:
         self.dot.move_to([frame_x, self.scene.line_y, 0])
         if self.live is None:
             return
-        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.spec.decimals))
+        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals))
         label = self.live.group
         y = self.low_y - label.height / 2 if self.under else self.scene.line_y + 0.24 + label.height / 2
         label.move_to([frame_x, y, 0])

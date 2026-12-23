@@ -4,7 +4,7 @@ clear of curves and other labels, and the animations the ``trace`` action plays.
 
 import re
 import string
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from fnmatch import fnmatchcase
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -35,16 +35,43 @@ def _number(value: float, decimals: int, spec: str = "") -> str:
     return text.replace("-", "−")
 
 
-def fill_label(template: str, values: dict[str, float | str], decimals: int) -> str:
+def ends_places(*values: float, most: int = 3) -> int:
+    """The decimal places (up to ``most``) that show ``values`` exactly: 2 for 2.25."""
+    return max(len(f"{abs(float(v)):.{most}f}".rstrip("0").partition(".")[2]) for v in values)
+
+
+def written_places(values: Iterable[float]) -> int:
+    """The decimal places of a label field that shows numbers of the YAML: enough for each of
+    ``values`` as written (1 to 4)."""
+    return max(1, ends_places(*values, most=4))
+
+
+def computed_places(values: Iterable[float]) -> int:
+    """The decimal places of a label field that shows computed numbers: 2 when one of ``values``
+    ends there (0.25), else 1, or up to 4 so that none that 4 places can show reads as 0."""
+    def places(value: float) -> int:
+        if not np.isfinite(value):
+            return 1
+        if abs(value - round(value, 2)) < 1e-6:
+            return max(1, ends_places(value, most=2))
+        return next((d for d in range(1, 5) if round(value, d) != 0), 1)
+
+    return max(places(float(v)) for v in values)
+
+
+def fill_label(template: str, values: dict[str, float | str], decimals: int | Mapping[str, int]) -> str:
     """``template`` with its ``{field}`` / ``{field:.2f}`` replaced from ``values`` (numbers with
-    :func:`_number`)."""
+    :func:`_number`; ``decimals``: one count for all, or one per field)."""
     out = []
     for literal, name, spec, _ in string.Formatter().parse(template):
         out.append(literal)
         if name is None:
             continue
         value = values[name]
-        out.append(_number(value, decimals, spec or "") if isinstance(value, float) else format(value, spec or ""))
+        if isinstance(value, float):
+            out.append(_number(value, decimals if isinstance(decimals, int) else decimals[name], spec or ""))
+        else:
+            out.append(format(value, spec or ""))
     return "".join(out)
 
 
@@ -495,3 +522,14 @@ class Trace(Action):
         """Back to where they were."""
         saved, self.saved = self.saved, []
         return [a for item, state in saved for a in self._moves(scene, item, state)]
+
+
+def traces_item(trace: Trace, names: Sequence[str]) -> bool:
+    """Whether ``trace`` moves the item with the target ``names``."""
+    return any(fnmatchcase(name, pattern) for pattern in trace.config.targets() for name in names)
+
+
+def stops_on_line(scene: NarratedScene, names: Sequence[str], start: float) -> list[float]:
+    """Where the item with the target ``names`` rests: ``start``, then the ``to`` of each
+    ``trace`` that moves it."""
+    return [start, *(float(t.options.to) for t in scene.action_uses("trace") if traces_item(t, names))]

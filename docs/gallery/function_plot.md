@@ -58,7 +58,7 @@ From the author guide (`vidgen guide scenes`):
 | `dots.guides` | `bool` | `False` | Dashed lines from the dot to both axes. |
 | `dots.color` | `color` | `'highlight'` | Dot colour. |
 | `dots.tangent_color` | `color` | `'accent'` | Tangent colour. |
-| `dots.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `dots.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written, {y} and {slope} 1, or 2 when they end there, or up to 4 so that none reads as a false 0. |
 | `areas` | `list[PlotArea]` |  | Shaded areas: {under, over, between, label}. |
 | `areas.under` | `str \| None` |  | The function above the area (its name); default: the first. |
 | `areas.over` | `str \| None` |  | The function below the area; default: the x axis (y = 0). |
@@ -72,7 +72,7 @@ From the author guide (`vidgen guide scenes`):
 | `points.name` | `str \| None` |  | Its name (A, B, P): marks and vectors may refer to it, and it is its label by default. |
 | `points.label` | `str \| None` |  | Its label: {x}, {y} and {name} are filled in as it moves ('P({x}, {y})'); default: its name; '' for none. |
 | `points.color` | `color \| None` |  | Dot colour; default: the colour of the first term its label says, else text. |
-| `points.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `points.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what each needs where the point rests, 1 to 4. |
 | `vectors` | `list[list \| PlotVector]` |  | Arrows: [x, y] (from the origin) or {from, to \| components \| sum, name, label, color}; sum: [a, b] adds earlier vectors tip to tail; trace moves or scales them. |
 | `vectors.from` | `str \| tuple[float, float] \| None` |  | Its tail: [x, y], a point's name or another vector (its tip); default: the origin. |
 | `vectors.to` | `str \| tuple[float, float] \| None` |  | Its tip: [x, y] (trace moves it) or a point's name (it follows the point). |
@@ -81,7 +81,7 @@ From the author guide (`vidgen guide scenes`):
 | `vectors.name` | `str \| None` |  | Its name (a, v): sums, marks and labels may use it; its label by default. |
 | `vectors.label` | `str \| None` |  | Its label: {x} and {y} (its components), {length} and {name} are filled in as it changes; default: its name; '' for none. |
 | `vectors.color` | `color \| None` |  | Arrow colour; default: the colour of the first term its label says, else the theme palette in order (after the functions). |
-| `vectors.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `vectors.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what {x} and {y} each need where the vector rests, 1 to 4; {length} 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0. |
 | `marks` | `list[PlotMark]` |  | {segment: [A, B, ...]}, {brace: [A, B]}, {angle: [A, V, B]}, {dimension: [A, B]}, with label; a position is a point's or a vector's name or [x, y]. |
 | `marks.segment` | `list[str \| tuple[float, float]] \| None` |  | [A, B, ...]: straight lines through these positions (closed: back to the first: a polygon). |
 | `marks.brace` | `list[str \| tuple[float, float]] \| None` |  | [A, B]: a curly brace beside the segment A-B, its label beyond it. |
@@ -92,7 +92,7 @@ From the author guide (`vidgen guide scenes`):
 | `marks.color` | `color \| None` |  | Its colour; default: the colour of the first term its label says, else text (accent for an angle, dim for a dimension). |
 | `marks.closed` | `bool` | `False` | Segment: join the last position back to the first. |
 | `marks.dashed` | `bool` | `False` | Segment: draw it dashed. |
-| `marks.decimals` | `int \| None` |  | Decimal places of the numbers in its label (default 1; 0 for an angle). |
+| `marks.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: a length 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0; an angle 0. |
 | `axes` | `bool` | `True` | false: no axes, ticks or grid (pure geometry; positions keep their place). |
 | `x_label` | `str` | `'x'` | Name at the end of the x axis ('' for none). |
 | `y_label` | `str` | `'y'` | Name at the top of the y axis ('' for none). |

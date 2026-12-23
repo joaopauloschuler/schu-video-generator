@@ -15,7 +15,9 @@ import numpy as np
 from vidgen.api import *
 
 from .line_chart import LineChart
-from .math_axes import ChainedTargets, LiveLabel, MathAxes, clip_segment, fill_label, label_plate, label_problem, math_axes, place_label
+from .math_axes import (
+    ChainedTargets, LiveLabel, MathAxes, clip_segment, computed_places, fill_label, label_plate, label_problem, math_axes, place_label, stops_on_line, written_places,
+)
 from .plane_geometry import PlaneFigure, PlaneGeometry, PlotMark, PlotPoint, PlotVector, check_figure, geometry_range, mark_numbers
 
 #: Names given to functions written without one, in order.
@@ -93,8 +95,8 @@ class PlotDot(SceneParams):
     """Dot colour."""
     tangent_color: ThemeColor = "accent"
     """Tangent colour."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of the numbers in its label."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written, {y} and {slope} 1, or 2 when they end there, or up to 4 so that none reads as a false 0."""
 
     @field_validator("label")
     @classmethod
@@ -402,7 +404,8 @@ class FunctionPlot(NarratedScene):
                   p.function_of(spec.under, ""), self._area_color(spec, color_of[p.function_of(spec.under, "")]), size, obstacles)
             for spec in p.areas
         ]
-        dots = [_Dot(self, axes, spec, expressions[p.function_of(spec.on, "")], p.function_of(spec.on, ""), size, obstacles) for spec in p.dots]
+        dots = [_Dot(self, axes, spec, f"dot{k}", expressions[p.function_of(spec.on, "")], p.function_of(spec.on, ""), size, obstacles)
+                for k, spec in enumerate(p.dots, start=1)]
         curve_points = [c.get_all_points() for c in curves if len(c)]
         avoid = np.vstack([*curve_points, axes.line_points()] if p.axes else [*curve_points, np.zeros((0, 3))])
         geometry = PlaneGeometry(self, axes, p, size, obstacles, avoid, len(names))
@@ -647,7 +650,8 @@ class _Dot:
     """A dot on a curve with its live value label, guides and tangent; :meth:`place` moves them."""
 
     def __init__(
-        self, scene: FunctionPlot, axes: MathAxes, spec: PlotDot, expr: MathExpression, name: str, size: float, obstacles: list[tuple[float, float, float, float]]
+        self, scene: FunctionPlot, axes: MathAxes, spec: PlotDot, target: str, expr: MathExpression, name: str, size: float,
+        obstacles: list[tuple[float, float, float, float]],
     ) -> None:
         self.scene, self.axes, self.spec, self.expr, self.name, self.size = scene, axes, spec, expr, name, size
         self.obstacles = obstacles
@@ -661,6 +665,7 @@ class _Dot:
         self.tangent = Line(ORIGIN, RIGHT, color=theme.color(spec.tangent_color), stroke_width=4).set_z_index(1) if spec.tangent else None
         self.group = VGroup(*([self.guides] if self.guides is not None else []), self.dot, *([self.label] if self.template else []))
         self.x = spec.x
+        self.decimals = spec.decimals if spec.decimals is not None else self._places(stops_on_line(scene, [target], spec.x))
         self.driver = self.dot
         self.placed = False
         self.place(spec.x)
@@ -687,6 +692,15 @@ class _Dot:
             parts.append(Create(self.tangent))
         return LaggedStart(*parts, lag_ratio=0.3)
 
+    def _slope(self, x: float) -> float:
+        lo, hi = self.axes.x_range
+        return float(self.expr.slope(x, 1e-5 * (hi - lo)))
+
+    def _places(self, stops: list[float]) -> dict[str, int]:
+        """The decimal places of each label field, the same all along its way: what the values
+        where the dot rests need."""
+        return {"x": written_places(stops), "y": computed_places(self.expr.at(x) for x in stops), "slope": computed_places(self._slope(x) for x in stops)}
+
     def place(self, x: float) -> None:
         """Move the dot to ``x`` on its curve; the label, guides and tangent follow."""
         y = self.expr.at(x)
@@ -696,7 +710,7 @@ class _Dot:
         axes = self.axes
         point = axes.point(x, y)
         self.dot.move_to(point)
-        slope = self.expr.slope(x, 1e-5 * (axes.x_range[1] - axes.x_range[0]))
+        slope = self._slope(x)
         ux, uy = axes.units
         direction = np.array([ux, (slope if np.isfinite(slope) else 0.0) * uy, 0.0])
         direction /= np.linalg.norm(direction)
@@ -713,7 +727,7 @@ class _Dot:
                     new.set_stroke(opacity=old.get_stroke_opacity())
                 old.become(new)
         if self.template:
-            self._label(fill_label(self.template, {"x": float(x), "y": float(y), "slope": float(slope), "name": self.name}, self.spec.decimals), point, direction)
+            self._label(fill_label(self.template, {"x": float(x), "y": float(y), "slope": slope, "name": self.name}, self.decimals), point, direction)
 
     @property
     def shown_text(self) -> str | None:

@@ -13,14 +13,14 @@ import pytest
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, render
+from test_actions import beat_total, laid_out, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.config import VideoConfig
 from vidgen.project import Project
 from vidgen.regions import Region
-from vidgen.scenes.math_axes import tick_labels, ticks_within
+from vidgen.scenes.math_axes import computed_places, tick_labels, ticks_within, written_places
 from vidgen.scenes.function_plot import auto_y_range, clip_segment, curve_runs, fill_label, label_problem
 from vidgen.mathexpr import parse_expression, pretty_expression, split_definition
 from vidgen.terms import term_conflicts
@@ -246,3 +246,27 @@ def test_lint_reads_a_typographic_minus_as_a_small_glyph() -> None:
     from vidgen.lint.layout_rules import cap_height
 
     assert cap_height({"kind": "text", "text": "−3", "font_px": 10.0}) == cap_height({"kind": "text", "text": "-3", "font_px": 10.0})
+
+
+# ----- decimals of moving labels --------------------------------------------------------------------
+
+
+def test_places_of_written_and_computed_numbers() -> None:
+    assert [written_places([v]) for v in (2, 0.25, -0.375, 0.3333, 1 / 3)] == [1, 2, 3, 4, 4]
+    assert written_places([1, 0.25]) == 2                                  # one count for every stop
+    assert [computed_places([v]) for v in (2.0, 0.25, 0.04, 0.0013, 2.71828, 0.125)] == [1, 2, 2, 3, 1, 1]
+    assert [computed_places([v]) for v in (0.0, 1.2e-16, 1e-7, float("nan"), float("inf"))] == [1] * 5
+    assert fill_label("({x}, {y}, {y:.3f})", {"x": 1.5, "y": 2.25}, {"x": 1, "y": 2}) == "(1.5, 2.25, 2.250)"
+
+
+def test_a_dots_label_shows_the_decimals_its_stops_need(make_project) -> None:
+    beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "dot1", "to": 0.5}, {"trace": "dot2", "to": 0.5}]}]
+    dots = [{"x": 2, "label": "{x} {y} {slope}"}, {"x": 2, "label": "{x} {y}", "decimals": 1}, {"x": 0.2}, {"x": np.pi, "on": "g", "label": "{y}"}]
+    project = load(make_project, [plot_scene(beats, functions=["x^2", "sin(x)"], x_range=[-1, 4], dots=dots)])
+    scene = laid_out(project, "p")
+    moving, explicit, still, zero = scene.dots
+    assert moving.shown_text == "2.0 4.00 4.0" and explicit.shown_text == "2.0 4.0"
+    assert still.shown_text == "f(0.2) = 0.04" and zero.shown_text == "0.0"
+    for dot in (moving, explicit):
+        dot.place(0.5)
+    assert moving.shown_text == "0.5 0.25 1.0" and explicit.shown_text == "0.5 0.2"

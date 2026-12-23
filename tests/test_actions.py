@@ -335,6 +335,17 @@ def render(project: Project, scene_id: str, media: Path, size: tuple[int, int] =
         return scene
 
 
+def laid_out(project: Project, scene_id: str) -> Any:
+    """One scene with its items built and placed, nothing played."""
+    spec = project.scene(scene_id)
+    theme = extensions.activate(project)
+    scene = registry.get(spec.type).cls(spec, project, theme)
+    scene.reveal = lambda *args, **kwargs: None
+    scene.finish = lambda: None
+    scene.construct()
+    return scene
+
+
 def beat_total(scene: Any) -> float:
     """The beats' length as the video plan counts it: each beat's ``d + pad`` in whole frames
     (Step 191: a scene keeps to it; half a frame rounds to even)."""

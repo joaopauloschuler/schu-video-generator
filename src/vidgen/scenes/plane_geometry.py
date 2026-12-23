@@ -4,6 +4,7 @@ coordinates. :class:`PlaneFigure` (no manim) resolves the references between the
 them for the ``trace`` action; :class:`PlaneGeometry` draws them on :class:`MathAxes` and keeps
 every item, label and mark in step when a point or vector moves."""
 
+import copy
 import re
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
@@ -12,7 +13,7 @@ import numpy as np
 
 from vidgen.api import *
 
-from .math_axes import LiveLabel, MathAxes, fill_label, label_problem, place_label
+from .math_axes import LiveLabel, MathAxes, computed_places, fill_label, label_problem, place_label, traces_item, written_places
 
 #: A position: a point's or a vector's name (a vector: its tip), ``point<N>``, ``vector<N>``, or ``[x, y]``.
 Ref = str | tuple[float, float]
@@ -54,8 +55,8 @@ class PlotPoint(SceneParams):
     """Its label: {x}, {y} and {name} are filled in as it moves ('P({x}, {y})'); default: its name; '' for none."""
     color: ThemeColor | None = None
     """Dot colour; default: the colour of the first term its label says, else text."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of the numbers in its label."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of the numbers in its label; default: what each needs where the point rests, 1 to 4."""
 
     @model_validator(mode="before")
     @classmethod
@@ -94,8 +95,8 @@ class PlotVector(SceneParams):
     """Its label: {x} and {y} (its components), {length} and {name} are filled in as it changes; default: its name; '' for none."""
     color: ThemeColor | None = None
     """Arrow colour; default: the colour of the first term its label says, else the theme palette in order (after the functions)."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of the numbers in its label."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of the numbers in its label; default: what {x} and {y} each need where the vector rests, 1 to 4; {length} 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0."""
 
     @model_validator(mode="before")
     @classmethod
@@ -146,7 +147,7 @@ class PlotMark(SceneParams):
     dashed: bool = False
     """Segment: draw it dashed."""
     decimals: int | None = Field(None, ge=0, le=4)
-    """Decimal places of the numbers in its label (default 1; 0 for an angle)."""
+    """Decimal places of the numbers in its label; default: a length 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0; an angle 0."""
 
     @model_validator(mode="after")
     def _check(self) -> "PlotMark":
@@ -185,11 +186,6 @@ class PlotMark(SceneParams):
         if self.label is not None:
             return self.label
         return "{length}" if self.kind == "dimension" else ""
-
-    @property
-    def places(self) -> int:
-        """Decimal places of its label's numbers."""
-        return self.decimals if self.decimals is not None else (0 if self.kind == "angle" else 1)
 
 
 # ----- the figure (no manim) ---------------------------------------------------------------------
@@ -325,6 +321,12 @@ class PlaneFigure:
             self.points[k] = np.asarray(state, dtype=float).copy()
         else:
             self.states[k] = np.asarray(state, dtype=float).copy()
+
+    def copy(self) -> "PlaneFigure":
+        """A figure that :meth:`move` changes without changing this one."""
+        other = copy.copy(self)
+        other.points, other.states = list(self.points), list(self.states)
+        return other
 
     def coordinates(self, marks: Sequence[PlotMark] = ()) -> np.ndarray:
         """Every position the figure draws (``(n, 2)``), for the default ranges."""
@@ -473,6 +475,7 @@ class _Item:
         self.names, self.group, self.label, self.needs = names, group, label, needs
         self.entrance: Callable[[], Animation] = lambda: FadeIn(group)
         self.template, self.color = "", ""
+        self.decimals: int | dict[str, int] = 1  # of its label, for all fields or each
         self.dot: Mobject | None = None
         self.spot: int | None = None  # the direction index of a point's label, kept while it moves
         self.arrow: Mobject | None = None
@@ -556,9 +559,45 @@ class PlaneGeometry:
             draw = GrowFromCenter if spec.kind == "brace" else Create
             item.entrance = lambda shape=shape, label=label, draw=draw: LaggedStart(draw(shape), *([FadeIn(label.group)] if label else []), lag_ratio=0.5)
             self.marks.append(item)
+        self._count_decimals()
         self.placed = False
         self.layout()
         self.placed = True
+
+    def _resting_figures(self) -> list[PlaneFigure]:
+        """The figure at the start and after each ``trace``, once with every trace lasting and
+        once with those that have an ``until`` undone before the next one."""
+        movable = [("point", k, item) for k, item in enumerate(self.points)] + [("vector", k, item) for k, item in enumerate(self.vectors)]
+        figures = [self.figure]
+        for undone in (False, True):
+            now = self.figure
+            for trace in self.scene.action_uses("trace"):
+                moved = now.copy()
+                for kind, k, item in movable:
+                    if traces_item(trace, item.names):
+                        moved.move(kind, k, now.goal(kind, k, trace.options.to, trace.options.scale))
+                figures.append(moved)
+                if not (undone and trace.config.until):
+                    now = moved
+        return figures
+
+    def _count_decimals(self) -> None:
+        """Set each label's decimal places, the same all along its way: ``decimals``, else what
+        the values where the figure rests need."""
+        figures = self._resting_figures()
+        for k, (item, spec) in enumerate(zip(self.points, self.point_specs)):
+            spots = [f.points[k] for f in figures]
+            item.decimals = spec.decimals if spec.decimals is not None else {"x": written_places(x for x, _ in spots), "y": written_places(y for _, y in spots)}
+        for k, (item, spec) in enumerate(zip(self.vectors, self.vector_specs)):
+            steps = [f.components(k) for f in figures]
+            item.decimals = spec.decimals if spec.decimals is not None else {
+                "x": written_places(x for x, _ in steps), "y": written_places(y for _, y in steps), "length": computed_places(np.hypot(x, y) for x, y in steps),
+            }
+        for item, spec in zip(self.marks, self.mark_specs):
+            if spec.decimals is not None:
+                item.decimals = spec.decimals
+            else:
+                item.decimals = 0 if spec.kind == "angle" else computed_places(f.mark_value(spec) for f in figures)
 
     def _vector_color(self, i: int, palette_from: int) -> str:
         spec = self.vector_specs[i]
@@ -640,7 +679,7 @@ class PlaneGeometry:
             spec = item.spec
             spots = [to_frame(figure.at(ref, "")) for ref in spec.refs]
             if item.label is not None:
-                item.label.show(fill_label(spec.template, {"length": figure.mark_value(spec), "angle": figure.mark_value(spec)}, spec.places))
+                item.label.show(fill_label(spec.template, {"length": figure.mark_value(spec), "angle": figure.mark_value(spec)}, item.decimals))
             label = item.label.group if item.label is not None else None
             shape = self._mark_shape(spec, spots, item.color, label, middle)
             _renew(item.shape, shape, self.placed, 1)
@@ -655,7 +694,7 @@ class PlaneGeometry:
             if item.label is None:
                 continue
             x, y = figure.points[k]
-            item.label.show(fill_label(item.template, {"x": float(x), "y": float(y), "name": self.point_specs[k].name or ""}, self.point_specs[k].decimals))
+            item.label.show(fill_label(item.template, {"x": float(x), "y": float(y), "name": self.point_specs[k].name or ""}, item.decimals))
             spot, item.spot = point_label_spot(point, point - middle, item.label.group.width, item.label.group.height, axes.plot, obstacles, avoid, item.spot)
             item.label.group.move_to(spot)
             obstacles.append(_box(item.label.group))
@@ -665,7 +704,7 @@ class PlaneGeometry:
             tail, tip = arrows[k]
             dx, dy = figure.components(k)
             item.label.show(fill_label(item.template, {"x": float(dx), "y": float(dy), "length": float(np.hypot(dx, dy)), "name": self.vector_specs[k].name or ""},
-                                       self.vector_specs[k].decimals))
+                                       item.decimals))
             obstacles.append(place_label(item.label.group, _sampled([tail, tip], 0.05), axes.plot, obstacles, avoid))
 
     def _mark_shape(self, spec: PlotMark, spots: list[np.ndarray], color: str, label: Mobject | None, middle: np.ndarray) -> VMobject:

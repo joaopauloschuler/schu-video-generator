@@ -10828,7 +10828,11 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   an area's `label` is a template whose fields are filled in as they move: a dot's `{x}`, `{y}`,
   `{slope}`, `{name}` (default `'{name}({x}) = {y}'`), an area's `{area}` (its signed size, the
   integral), `{from}`, `{to}`, `{name}`; `decimals` sets the places, or a field its own format
-  (`{y:.3f}`). The labels and the tick numbers use `label_size` (never below the readable minimum);
+  (`{y:.3f}`). Without `decimals`, each field of a dot, point or vector (and a mark's `{length}`)
+  gets one count of decimals, the same while it moves: what the values where the item rests (at
+  the start and after each `trace`) need. Coordinates and components show the decimals they
+  have, 1 to 4 (`0.375`, `1.0`); `{y}`, `{slope}` and `{length}` show 1, or 2 when the value ends
+  there (`0.25`), or up to 4 so that a small value does not read as 0 (`0.0013`). The labels and the tick numbers use `label_size` (never below the readable minimum);
   the tick numbers sit on small plates in the background colour, so they read on a shaded area
   and the grid (curves pass over the plates). A dot's label keeps clear of the labels of points,
   vectors and marks as it moves.
@@ -10914,7 +10918,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `dots[].guides` | bool | `false` | dashed lines from the dot to both axes |
 | `dots[].color` | color | `highlight` | |
 | `dots[].tangent_color` | color | `accent` | |
-| `dots[].decimals` | int 0–4 | `1` | places of the label's numbers |
+| `dots[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `areas` | list | `[]` | `{under, over, between, label, color, opacity, decimals}` |
 | `areas[].under` | str | the first function | the curve above the area |
 | `areas[].over` | str | the x axis | a curve below the area (the area between two curves) |
@@ -10927,6 +10931,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `points[].name` | str | — | `A`, `P`, `a'`: for positions, targets (`point:A`) and its label |
 | `points[].label` | str | the name | `{x}`, `{y}`, `{name}` filled in as it moves (`'P({x}, {y})'`); `''` for none |
 | `points[].color` | color | term colour, else `text` | |
+| `points[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `vectors` | list | `[]` | `[x, y]` (from the origin) or `{from, to, components, sum, name, label, color, decimals}` |
 | `vectors[].from` | position | the origin | `[x, y]`, a point's name or a vector's (its tip) |
 | `vectors[].to` | position | — | its tip: `[x, y]` or a point's name (it follows the point) |
@@ -10934,6 +10939,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `vectors[].sum` | list | — | `[a, b, ...]`: earlier vectors added tip to tail; this arrow is the resultant |
 | `vectors[].label` | str | the name | `{x}`, `{y}` (components), `{length}`, `{name}` |
 | `vectors[].color` | color | term colour, else palette | |
+| `vectors[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `marks` | list | `[]` | each one of `segment`, `brace`, `angle`, `dimension` with its positions |
 | `marks[].segment` | positions | — | `[A, B, ...]`; with `closed: true` a polygon, `dashed: true` dashed |
 | `marks[].brace` | `[A, B]` | — | a curly brace beside A-B |
@@ -10942,7 +10948,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `marks[].label` | str | `'{length}'` on a dimension, else none | `{length}` (segment, brace, dimension) or `{angle}` (degrees: `'{angle}°'`) |
 | `marks[].side` | `auto` \| `above` \| `below` \| `left` \| `right` | `auto` | brace and dimension: the side of the segment (`auto`: away from the figure's middle) |
 | `marks[].color` | color | term colour, else `text` (angle `accent`, dimension `dim`) | |
-| `marks[].decimals` | int 0–4 | `1` (`0` for an angle) | |
+| `marks[].decimals` | int 0–4 | automatic (`0` for an angle) | places of the label's number |
 | `axes` | bool | `true` | `false`: no axes, ticks or grid |
 | `x_label` | str | `x` | at the end of the x axis (`''` for none) |
 | `y_label` | str | `y` | at the top of the y axis (`''` for none) |
@@ -11018,7 +11024,9 @@ are thinned to fit) with points, intervals and jumps.
 
 - **Points**: a number or `{at, name, label, color, decimals}`; the label (default: the name)
   sits above the point, or under the numbers where a jump starts or lands; `{x}`, `{name}` are
-  filled in as it moves. Colour `highlight` unless set (or a term's).
+  filled in as it moves. `decimals` sets the places of `{x}`; default: what `at` and the `trace`
+  goals need, 1 to 4 (`0.25`, `1.0`), the same while it moves. Colour `highlight` unless set (or
+  a term's).
 - **Intervals**: interval notation as text, `"[-1, 3)"`, `"(2, inf)"`, `"(-inf, 0]"` (`∞` works
   too), or `{from, to, ends: "[)", label, color}`: a thick band on the line, a filled dot at a
   closed end, a ring at an open one, an arrow at an infinite end; overlapping intervals stack
