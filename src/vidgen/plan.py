@@ -24,7 +24,7 @@
 
 Every scene carries the reason for its type and TODOs for the agent who refines the draft;
 :mod:`vidgen.plan_yaml` writes them as ``# plan:`` / ``# TODO:`` comments. Deterministic: the
-same input and options give the same plan. No manim import.
+same input and options give the same plan. Manim is imported only to plan a table.
 """
 
 from __future__ import annotations
@@ -32,10 +32,11 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from vidgen.amounts import common_measure, headline_amount, read_measure, read_number, tidy, unit_suffix
+from vidgen.amounts import common_measure, headline_amount, plain_number, read_measure, tidy, unit_suffix
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
 from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
@@ -86,7 +87,7 @@ _MONTHS = (
     "october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
 )
 _DATE = re.compile(
-    rf"^((?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?|q[1-4]\s+\d{{4}}|\d{{4}}\s*[-–]\s*\d{{2,4}})\s*(?::|—|–|-|,)?\s*(.*)$",
+    rf"^((?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?|q[1-4]\s+\d{{4}}|\d{{4}}\s*[-–]\s*\d{{2,4}})(?![A-Za-z0-9_]|[.,]\d)\s*(?::|—|–|-|,)?\s*(.*)$",
     re.IGNORECASE,
 )
 _SLUG = re.compile(r"[^a-z0-9]+")
@@ -503,7 +504,8 @@ class _Planner:
         todos: list[str] = []
         measured = [read_measure(row[1], self.language) for row in rows] if width == 2 else []
         measures = [m for m in measured if m is not None]
-        numeric = 2 <= len(rows) <= 12 and len(measures) == len(rows)
+        columns = [_column([row[c] for row in rows], self.language) for c in range(width)]
+        numeric = 2 <= len(rows) <= 12 and len(measures) == len(rows) and columns[1] is not None
         column = common_measure(measures) if numeric else None
         if column is not None:
             currency, values, unit = column
@@ -530,8 +532,10 @@ class _Planner:
             reason = f"a table of labels and numbers ({len(rows)} rows) -> bar_chart"
             scene = PlannedScene(self.scene_id(heading, title, "chart"), "bar_chart", params, beats, reason=reason, todos=todos)
             return [scene]
-        cells = [[_cell(c, self.language) for c in row] for row in rows]
+        cells = [[row[c] if column is None else column[r] for c, column in enumerate(columns)] for r, row in enumerate(rows)]
         params = ({"title": title} if title else {}) | ({"header": header} if any(header) else {}) | {"rows": cells}
+        if None in columns:
+            params["align"] = ["right" if column is None else "auto" for column in columns]
         labels = [str(row[0]) or f"row {i + 1}" for i, row in enumerate(rows)]
         if numeric:
             todos.append("the values have units that do not convert: write them in one unit for a bar_chart")
@@ -1049,9 +1053,9 @@ def _after_side(beat: str, side: str) -> str:
 
 
 def _date_value(text: str) -> int | str:
-    """A timeline date: a year as a number, anything else as written."""
+    """A timeline date: a year as a number, anything else (also ``0800``) as written."""
     text = text.strip()
-    return int(text) if re.fullmatch(r"\d{4}", text) else text
+    return int(text) if re.fullmatch(r"[1-9]\d{3}", text) else text
 
 
 def _mentioned(labels: list[str], beat: str) -> str | None:
@@ -1118,10 +1122,23 @@ def _lexer(language: str) -> str:
     return _LEXERS.get(language, language)
 
 
-def _cell(text: str, language: str | None) -> str | int | float:
-    """A table cell: a number when it is one, else its text."""
-    value = read_number(text, language)
-    return tidy(value) if value is not None else text
+def _column(texts: Sequence[str], language: str | None) -> list[str | int | float] | None:
+    """The cells of a table column, its numbers read; ``None`` when reading them loses something
+    written (``02134``, ``3.10`` beside ``3.9``), so the column must stay text."""
+    from vidgen.layout import format_value, honest_format  # imports manim
+
+    plain = [plain_number(text, language) for text in texts]
+    cells = [text if number is None else tidy(float(number)) for text, number in zip(texts, plain)]
+    numbers = {number: cell for number, cell in zip(plain, cells) if number is not None}
+    fractions = [number.partition(".")[2] for number in numbers if "." in number]
+    if len({len(f) for f in fractions}) > 1 and any(f.endswith("0") for f in fractions):
+        return None
+    drawn = honest_format(list(numbers.values()))
+    for number, cell in numbers.items():
+        same = Decimal(number) == Decimal(format_value(cell, drawn).replace(",", ""))
+        if not same or re.match(r"\+|-?0\d", number):
+            return None
+    return cells
 
 
 def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:

@@ -18890,7 +18890,7 @@ written before it (the prose after the last block of a unit joins that block):
 |---|---|
 | a bullet list | `bullets`; `icon_grid` when every item is a short noun (≤ 3 words) with a matching icon (name, alias, a word of the name, or an exact tag: `vidgen list-icons --search`) |
 | a numbered list of 2–8 steps | `process` (more steps: numbered `bullets`) |
-| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`) | `timeline` |
+| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`; not `12000 users` or `1080p`) | `timeline` |
 | a table | `table` (one row per beat when the prose has a beat per row, else `reveal: all`); labels + one numeric column (`0.1 ms`, `81%`, `$1,200`) → `bar_chart` with its `unit` / `value_format`, and a `highlight` on the bar the last beat names |
 | a code block | `code` (≤ 15 lines; a `highlight` per beat by blank-line blocks), else `code_walkthrough` (a step per block) |
 | `$$...$$` | `equation` (one formula, or two as steps); `equation_derivation` from 3 formulas (consecutive blocks, `\\` lines or an `aligned` environment) |
@@ -18905,8 +18905,11 @@ written before it (the prose after the last block of a unit joins that block):
 (magnitudes convert: `from $900K to $1.2M`), and bare numbers and prices also need a verb such as
 "fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
 (`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
-do not convert or the currencies differ. Fenced code indented inside a list item becomes a code
-scene after the list and is never narrated.
+do not convert or the currencies differ. A column of bare numbers stays text as written, aligned
+right and never charted, when drawing it would lose a leading zero (`02134`), digits
+(`1234567890123`, `0.1234`) or the last zero of a label (`3.10` beside `3.9`); `12`, `7.5`, `3.25`
+are numbers. Fenced code indented inside a list item becomes a code scene after the list and is
+never narrated.
 
 **Narration.** Prose is cut into sentences by the rules of `--language` (abbreviations such as
 `e.g.`, `Dr.`, `Sr.`, `p.ex.`, initials and decimals do not end a sentence), sentences over 15

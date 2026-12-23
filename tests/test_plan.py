@@ -265,6 +265,29 @@ def test_dated_items_become_timeline() -> None:
     assert scene.params["events"][0]["title"] == "Sputnik reaches orbit"
 
 
+@pytest.mark.parametrize(
+    ("item", "date"),
+    [
+        ("1969: Apollo 11 lands", 1969),
+        ("July 1969 — Apollo 11 lands", "July 1969"),
+        ("1990s: the web grows", "1990s"),
+        ("2024-07: the launch", "2024-07"),
+        ("2023-05-01: the launch", "2023-05-01"),
+        ("Q1 2024: the launch", "Q1 2024"),
+        ("1914-18: the war", "1914-18"),
+        ("0800: the doors open", "0800"),
+    ],
+)
+def test_a_leading_date_is_kept_as_written(item: str, date: int | str) -> None:
+    scene = one(f"## History\n\n- {item}\n- 2025: the end comes\n", "timeline")
+    assert scene.params["events"][0]["date"] == date
+
+
+@pytest.mark.parametrize("item", ["12000 users joined at once", "1080p video for everyone", "1200.50 dollars were spent", "1200,50 euros were spent", "1200_a is a name"])
+def test_a_longer_number_is_no_date(item: str) -> None:
+    assert "timeline" not in [s.type for s in scenes_of(f"## Facts\n\n- {item}\n- 2025: the end comes\n")]
+
+
 def test_long_numbered_list_becomes_numbered_bullets() -> None:
     items = "\n".join(f"{n}. Item number {n} of the list" for n in range(1, 10))
     scene = one(f"## Many\n\n{items}\n", "bullets")
@@ -315,6 +338,61 @@ def test_mixed_units_are_charted_in_one(cells: tuple[str, str], values: list[flo
 def test_units_that_do_not_convert_stay_a_table(cells: tuple[str, str]) -> None:
     scene = one(f"## Cost\n\n| Plan | Value |\n|---|---|\n| A | {cells[0]} |\n| B | {cells[1]} |\n", "table")
     assert [str(row[1]) for row in scene.params["rows"]] == list(cells)
+
+
+@pytest.mark.parametrize(
+    ("language", "texts", "cells"),
+    [
+        ("en", ("1.50", "2.25"), [1.5, 2.25]),
+        ("en", ("1,000", "2,500"), [1000, 2500]),
+        ("pt-BR", ("1.000", "2.500"), [1000, 2500]),
+        ("pt-BR", ("1,50", "2,25"), [1.5, 2.25]),
+        ("en", ("-5", "n/a"), [-5, "n/a"]),
+        ("en", ("7", "NaN"), [7, "NaN"]),
+        ("en", ("inf", "1e999"), ["inf", "1e999"]),
+        ("en", ("1_000", "1e3"), ["1_000", "1e3"]),
+        ("en", ("3.10", "3.9"), None),
+        ("pt-BR", ("3,10", "3,9"), None),
+        ("en", ("12", "7.5"), [12, 7.5]),
+        ("en", ("1.50", "2.50"), [1.5, 2.5]),
+        ("en", ("1,000", "2.50"), [1000, 2.5]),
+        ("en", (".5", "2"), [0.5, 2]),
+        ("en", ("0.1234", "0.5"), None),
+        ("en", ("+5", "-3"), None),
+        ("en", ("02134", "10001"), None),
+        ("en", ("1234567890123", "5"), None),
+    ],
+)
+def test_table_columns_keep_their_digits(language: str, texts: tuple[str, str], cells: list[Any] | None) -> None:
+    """``cells`` is ``None`` for a column kept as written and aligned right."""
+    text = f"## Data\n\n| Name | Value | Note |\n|---|---|---|\n| A | {texts[0]} | x |\n| B | {texts[1]} | y |\n"
+    params = one(text, "table", language=language).params
+    assert [row[1] for row in params["rows"]] == (list(texts) if cells is None else cells)
+    assert params.get("align") == (["auto", "right", "auto"] if cells is None else None)
+
+
+@pytest.mark.parametrize("texts", [("02134", "10001"), ("3.10", "3.9"), ("3.10", "3.12", "3.9")])
+def test_zip_codes_and_versions_are_not_charted(texts: tuple[str, ...]) -> None:
+    rows = "".join(f"| Item {n} | {text} |\n" for n, text in enumerate(texts))
+    scene = one(f"## Data\n\n| Name | Value |\n|---|---|\n{rows}", "table")
+    assert [row[1] for row in scene.params["rows"]] == list(texts) and scene.params["align"] == ["auto", "right"]
+    assert not any("units" in todo for todo in scene.todos)
+
+
+@pytest.mark.parametrize(
+    ("texts", "values"), [(("1.50", "2.25"), [1.5, 2.25]), (("12", "7.5", "3.25"), [12, 7.5, 3.25]), (("$1,200", "$900"), [1200, 900]), (("45 ms", "7.5 ms"), [45, 7.5]), (("81%", "9%"), [81, 9])]
+)
+def test_quantities_are_still_charted(texts: tuple[str, ...], values: list[float]) -> None:
+    rows = "".join(f"| Item {n} | {text} |\n" for n, text in enumerate(texts))
+    scene = one(f"## Data\n\n| Name | Value |\n|---|---|\n{rows}", "bar_chart")
+    assert scene.params["values"] == values
+
+
+def test_nan_and_infinity_are_written_as_text() -> None:
+    text = "## Data\n\n| Name | Loss | Note |\n|---|---|---|\n| A | NaN | x |\n| B | inf | y |\n"
+    config = yaml.safe_load(plan_yaml(make_plan(parse_outline(text))))
+    rows = next(s for s in config["scenes"] if s["type"] == "table")["params"]["rows"]
+    assert [row[1] for row in rows] == ["NaN", "inf"]
 
 
 def test_money_column_gets_a_value_format() -> None:

@@ -106,18 +106,22 @@ class Headline:
     end: int
 
 
-def read_number(text: str, language: str | None) -> float | None:
-    """``text`` as a number, with the language's decimal mark (``3,5`` in Portuguese)."""
+def plain_number(text: str, language: str | None) -> str | None:
+    """The number ``text`` in plain digits, without thousands separators and with a decimal point
+    (``1.234,50`` in Portuguese -> ``1234.50``); ``None`` for other text (``1e3``, ``NaN``)."""
     text = text.strip()
     if primary_language(language) in ("pt", "es", "fr", "de", "it"):
         if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?|\d+(,\d+)?", text):
             text = text.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?|\d+(\.\d+)?", text):
         text = text.replace(",", "")
-    try:
-        return float(text)
-    except ValueError:
-        return None
+    return text if re.fullmatch(r"[-+]?(\d+\.?\d*|\.\d+)", text) else None
+
+
+def read_number(text: str, language: str | None) -> float | None:
+    """``text`` as a number, with the language's decimal mark (``3,5`` in Portuguese)."""
+    plain = plain_number(text, language)
+    return None if plain is None else float(plain)
 
 
 def tidy(value: float) -> int | float:
