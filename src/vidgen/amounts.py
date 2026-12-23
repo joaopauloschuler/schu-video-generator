@@ -212,7 +212,7 @@ def _tells_change(lead: str, joiner: str, old: Amount, new: Amount) -> bool:
     if old.year and (new.year or not new.bare) or old.currency != new.currency or old.unit not in ("", new.unit):
         return False
     if new.currency and min(old.value, new.value) < 0:
-        return False  # a stat cannot write the minus of one money value before its currency
+        return False  # plan writes the minus in the stat's prefix, which both values share
     clause = re.split(r"[,;:.()]|\b(?:and|e|und)\b", lead.rstrip(" ,"))[-1]
     near = [w.lower() for w in re.findall(r"[^\W\d_]+", clause)[-4:]]
     verb = any(

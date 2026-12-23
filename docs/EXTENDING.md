@@ -525,6 +525,7 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
   `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
   0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
+  `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
 
 **Graphs.** `layered_layout(nodes, edges, direction="LR", layer_gap=1.0, node_gap=0.5,

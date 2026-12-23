@@ -544,14 +544,25 @@ def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, 
     return max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2]))
 
 
+#: A currency sign (``$``, ``R$``, ``US$``) at the start of a text, then a minus and a number.
+_CURRENCY_THEN_MINUS = re.compile(r"^((?:[A-Z]{1,3})?[$€£¥₹]\s?)([-−])(?=[\d.])")
+
+
+def minus_first(text: str) -> str:
+    """``text`` with the minus of a leading amount of money before its currency sign
+    (``"$-5"`` -> ``"-$5"``, ``"R$−5"`` -> ``"−R$5"``); any other text unchanged."""
+    return _CURRENCY_THEN_MINUS.sub(r"\2\1", text)
+
+
 def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     """Format a number for a label: ``fmt`` (``str.format`` pattern, default ``"{:,.0f}"``)
     then ``unit`` appended verbatim (``format_value(0.5, "{:.0%}")`` -> ``"50%"``,
     ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``).
-    A negative value that rounds to zero is written without its minus sign."""
+    A minus goes before a currency sign in ``fmt`` (:func:`minus_first`); a negative value that rounds
+    to zero is written without its minus sign."""
     pattern = fmt or "{:,.0f}"
     try:
-        text = pattern.format(value)
+        text = minus_first(pattern.format(value))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
     rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all

@@ -172,10 +172,15 @@ class Stat(NarratedScene):
         p = self.params
         return format_number(value, self.decimals, p.thousands, p.decimal_mark)
 
+    def amount(self, value: float) -> str:
+        """``value`` with the prefix and suffix, a minus before a currency sign (``−$1,200k``)."""
+        p = self.params
+        return minus_first(f"{p.prefix}{self.number(value)}") + p.suffix
+
     def written(self, value: float) -> str:
         """``value`` as a line of text: prefix, number, suffix and unit (``$1,200 users``)."""
         p = self.params
-        return f"{p.prefix}{self.number(value)}{p.suffix}" + (f" {p.unit}" if p.unit else "")
+        return self.amount(value) + (f" {p.unit}" if p.unit else "")
 
     def start_value(self) -> float:
         """Where the count starts."""
@@ -213,7 +218,7 @@ class Stat(NarratedScene):
     def value_line(self, value: float, size: float) -> VGroup:
         """The number line for ``value``: ``VGroup(text, unit?)``, the unit on the text's baseline."""
         p = self.params
-        main = self.text(f"{p.prefix}{self.number(value)}{p.suffix}", size=size, color=p.color, weight=BOLD, role="heading")
+        main = self.text(self.amount(value), size=size, color=p.color, weight=BOLD, role="heading")
         line = VGroup(main)
         if p.unit:
             unit = self.text(p.unit, size=size * self.unit_ratio, color=p.color, weight=BOLD, role="heading")

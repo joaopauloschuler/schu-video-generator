@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import yaml
+from manim import Text
 
 from conftest import minimal_config
 from test_builtin_scenes import cls_of, expected_duration, render_scene
@@ -105,6 +106,25 @@ def test_stat_writes_no_false_value(params: dict[str, Any], written: tuple[str, 
     assert (stat.written(stat.params.value), stat.written(stat.params.comparison.value)) == written
     text, _, direction = stat.change()
     assert (text, direction) == change
+
+
+@pytest.mark.parametrize(
+    ("params", "written"),
+    [
+        ({"prefix": "$"}, f"{MINUS}$1,200"),
+        ({"prefix": "$", "suffix": "k", "unit": "a year"}, f"{MINUS}$1,200k a year"),
+        ({"prefix": "T = "}, f"T = {MINUS}1,200"),
+    ],
+)
+def test_stat_writes_the_minus_before_a_currency(params: dict[str, Any], written: str) -> None:
+    stat = stat_of({"value": -1200, "comparison": -1200, **params})
+    assert stat.written(stat.params.comparison.value) == written
+
+
+def test_stat_draws_the_minus_before_a_currency() -> None:
+    stat = stat_of({"value": -1200, "prefix": "$", "suffix": "k"})
+    stat.text = lambda text, **_: Text(text)
+    assert stat.value_line(-1200, 40)[0].original_text == f"{MINUS}$1,200k"
 
 
 def test_stat_writes_no_false_whole_number() -> None:

@@ -19,6 +19,7 @@ from vidgen.layout import (
     format_value,
     honest_format,
     measure_text,
+    minus_first,
     nice_ticks,
     normalize_text,
     shrink_to_fit,
@@ -355,6 +356,13 @@ def test_auto_format(values: list[float], fmt: str) -> None:
         (0.5, "{:.0%}", "", "50%"),
         (3, "{:,.2f}", "%", "3.00%"),
         (-4.25, auto_format([-4.25]), "", "-4.25"),
+        (-5, "${:,.0f}", "", "-$5"),
+        (-1200, "R${:,.0f}", "", "-R$1,200"),
+        (-0.4, "${:,.0f}", "", "$0"),
+        (5, "${:,.0f}", "k", "$5k"),
+        (-5, "T = {:.0f}", "", "T = -5"),
+        (-5, "EUR {:.0f}", "", "EUR -5"),
+        (-5, "{:.0f}", " €", "-5 €"),
     ],
 )
 def test_format_value(value: float, fmt: str | None, unit: str, text: str) -> None:
@@ -415,6 +423,14 @@ def test_format_value_never_writes_negative_zero() -> None:
     assert format_value(-0.0001, "{:.1%}", " x") == "0.0% x"
     assert format_value(-0.0, "{:.2f}") == "0.00"
     assert format_value(float("-inf")) == "-inf"
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [("$−5", "−$5"), ("US$-.5", "-US$.5"), ("€ -5", "-€ 5"), ("−$5", "−$5"), ("$5-6", "$5-6"), ("$-", "$-"), ("a $-5", "a $-5")],
+)
+def test_minus_first(text: str, written: str) -> None:
+    assert minus_first(text) == written
 
 
 def test_format_value_bad_pattern() -> None:

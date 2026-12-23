@@ -11488,7 +11488,7 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `value` | float | required | the number shown |
 | `label` | str | `""` | what the number is, under it |
 | `context` | str | `""` | smaller line at the bottom (period, population, source) |
-| `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`) |
+| `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`); a minus goes before a currency sign (`−$5`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
 | `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality |
 | `thousands` | str | `","` | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |

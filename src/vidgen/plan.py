@@ -1127,7 +1127,7 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
         return None
     amount = found.amount
     params: dict[str, Any] = {"value": amount.value}
-    if amount.currency:  # a stat writes the minus after its prefix: "$−5"
+    if amount.currency:  # the minus is part of the prefix, the value positive: "−$" and 5
         params = {"prefix": ("−" if amount.value < 0 else "") + amount.currency, "value": abs(amount.value)}
     if amount.scale or amount.unit:
         params["suffix"] = amount.scale + amount.unit
