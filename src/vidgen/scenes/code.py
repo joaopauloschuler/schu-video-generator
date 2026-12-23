@@ -10,6 +10,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from .drawable import drawable_text, warn_placeholders
+
 LineSpec = int | str | list[int]
 
 
@@ -406,13 +408,14 @@ class CodeListing(NarratedScene):
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
         text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
-        text = text.rstrip("\n")
+        text, placeholders = drawable_text(text)
+        warn_placeholders(self.spec.id, [("code", placeholders)])
         body = self.safe_area
         title = None
         if p.title:
             title = chart_title(p.title, size="heading", area=self.safe_area)   # header band, 1.3x in a vertical frame
             body = body.below(title, gap=0.45)
-        listing, groups = self._fit_listing(text.expandtabs(4).split("\n"), lexer_name(p.language, p.path), body)
+        listing, groups = self._fit_listing(text.rstrip("\n").expandtabs(4).split("\n"), lexer_name(p.language, p.path), body)
         place(listing, body, fit="none", align="center")
         wrapped = len(groups) != len(listing.code_lines)
 
@@ -526,7 +529,7 @@ class CodeListing(NarratedScene):
             for rows_lexed, lines in zip(lexed, versions):
                 rows, rows_of = wrap_runs(rows_lexed, columns) if columns else (rows_lexed, [[i] for i in range(len(lines))])
                 shown = ["".join(t for t, _ in row) for row in rows]
-                listings.append((self._listing(shown, rows, size, numbered=numbered), shown))
+                listings.append((self._listing(shown, rows, size, rows_of, numbered=numbered), shown))
                 groups.append(rows_of)
                 longest = max(longest, max(len(line) for line in shown))
             by_width = body.width / max(listing.width for listing, _ in listings)
@@ -543,11 +546,12 @@ class CodeListing(NarratedScene):
             out.append(listing.scale(scale))
         return out, groups
 
-    def _listing(self, shown: list[str], rows: list[list[Run]], size: float, *, numbered: bool | None = None) -> Code:
-        """The listing of the (wrapped) lines ``shown``, coloured by their lexed ``rows``."""
+    def _listing(self, shown: list[str], rows: list[list[Run]], size: float, groups: list[list[int]], *, numbered: bool | None = None) -> Code:
+        """The listing of the (wrapped) lines ``shown``, coloured by their lexed ``rows``;
+        ``groups``: per original line, the indices of its lines in ``shown``."""
         style = self.params.style or self.theme.code_style
         with text_canvas(shown, size):
-            listing = self._code("\n".join(shown), style, size, numbered=numbered)
+            listing = build_code(self.spec.id, lambda text: self._code(text, style, size, numbered=numbered), shown, groups)
         paint_code(listing.code_lines, rows, style)
         return listing
 
@@ -567,6 +571,24 @@ class CodeListing(NarratedScene):
             },
             paragraph_config={"font": self._font, "font_size": size},
         )
+
+
+def build_code(scene_id: str, build: Callable[[str], Code], shown: list[str], groups: list[list[int]], first: int = 1) -> Code:
+    """``build`` of the lines ``shown``. When Manim cannot draw them, a :class:`VidgenError` names
+    the first line at fault by its original number (``groups`` as in :func:`wrap_runs`, from ``first``)."""
+    try:
+        return build("\n".join(shown))
+    except ValueError:
+        for number, group in enumerate(groups, first):
+            for line in (shown[row] for row in group if shown[row].strip()):
+                try:
+                    build(line)
+                except ValueError as error:
+                    raise VidgenError(
+                        f"scene '{scene_id}': line {number} of the listing cannot be drawn with one glyph per character "
+                        f"(joined scripts such as Arabic or Devanagari cannot): {line.strip()!r}"
+                    ) from error
+        raise
 
 
 def renumber(scene: NarratedScene, listing: Code, groups: list[list[int]], size: float, font: str, first: int = 1) -> None:

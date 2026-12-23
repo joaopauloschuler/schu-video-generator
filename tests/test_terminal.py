@@ -18,7 +18,7 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.project import Project
-from vidgen.scenes.terminal import CURSOR_OPACITY, _text_lines, session_pages
+from vidgen.scenes.terminal import CURSOR_OPACITY, _shown_placeholders, _text_lines, session_pages
 from vidgen.theme import Theme
 
 FPS = 5
@@ -86,10 +86,15 @@ def test_a_running_program_has_no_prompt_after_it_and_a_command_may_take_lines()
      ("abc\b\bX", ["aXc"]),
      ("abcdef\r\tX", ["abcdXf"]),   # a tab moves over what is there
      ("a\x00\x07b\u2028c", ["abc"]),
+     ("✅ 👨‍💻 e\u0301|\n⏳ 19%\r✅ ok", ["✓ □ é|", "✓ ok%"]),   # an emoji is one cell
      ("a  b \n\n\tc\n ab\td\n\n", ["a  b", "", "    c", " ab d"])],   # plain text: tabs, blank lines
 )
 def test_lines_are_the_terminals_final_text(text: str, lines: list[str]) -> None:
     assert _text_lines(text) == lines
+
+
+def test_only_emoji_that_still_show_are_placeholders() -> None:
+    assert _shown_placeholders("\x1b]0;🚀\x07hi\n⏳ 9%\r\x1b[Kok\n🎉\n") == [(3, "🎉")]
 
 
 def test_captured_output_gives_clean_rows_targets_and_reveal_steps() -> None:
@@ -156,6 +161,17 @@ def terminal_scene(beats: list[dict[str, Any]], steps: list[Any] = STEPS, **para
 
 def window_texts(scene: Any) -> list[str]:
     return [m.lines_text.original_text for m in scene._frame.submobjects if isinstance(m, Paragraph)]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_emoji_in_the_prompt_and_the_output_keep_one_cell_each(make_project, media: Path) -> None:
+    steps = [{"command": "echo 🚀 ok", "output": "✅ 🚀 e\u0301"}]
+    scene = render(load(make_project, [terminal_scene([{"text": "we run it now"}], steps, prompt="👨‍💻")]), "t", media)
+    assert window_texts(scene) == ["□", "echo □ ok", "✓ □ é", "□"]
+    assert all(s.cells for s in scene._all_segments())   # typing and the cursor follow the glyphs
+    end = scene._segments[("end", 0, 0)][0].text
+    assert scene._cursor.get_center()[0] - end.get_center()[0] == pytest.approx(2 * scene._metrics(0)[0], rel=0.1)
 
 
 def show_plays(scene: Any, beat: str) -> list[Any]:

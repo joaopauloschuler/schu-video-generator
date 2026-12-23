@@ -25,6 +25,7 @@ from .code import (
     style_names,
     text_canvas,
 )
+from .drawable import PLACEHOLDER, drawable_text, warn_placeholders
 from .pie import window as during
 
 #: Seconds of the parts of a step: the window coming in, a ``clear``, the pause between a prompt
@@ -97,11 +98,18 @@ def _screen_line(line: str) -> str:
 def _text_lines(text: str) -> list[str]:
     """The lines of a command or an output as drawn: each as a terminal shows it in the end
     (:func:`_screen_line`), trailing spaces and blank lines dropped (a blank last row breaks
-    Manim's ``Code``); none when nothing shows."""
-    lines = [_screen_line(line) for line in re.sub(r"\r+\n", "\n", text).split("\n")]
+    Manim's ``Code``); none when nothing shows. Emoji are drawn as :func:`drawable_text` says."""
+    lines = [_screen_line(line) for line in re.sub(r"\r+\n", "\n", drawable_text(text)[0]).split("\n")]
     while lines and not lines[-1]:
         lines.pop()
     return lines
+
+
+def _shown_placeholders(text: str) -> list[tuple[int, str]]:
+    """The placeholders of a command or an output on lines that still show one in the end (not
+    those in a window title or in progress that was overwritten)."""
+    lines = _text_lines(text)
+    return [(n, emoji) for n, emoji in drawable_text(text)[1] if n <= len(lines) and PLACEHOLDER in lines[n - 1]]
 
 
 class TerminalStep(SceneParams):
@@ -373,13 +381,18 @@ class Terminal(CodeListing):
     @staticmethod
     def _pane_lines(pane: TerminalCode, project: Any = None) -> list[str]:
         """The lines of the code beside the terminal (none when its file cannot be read here)."""
-        text = pane.code
-        if text is None:
-            try:
-                text = (project or current_project()).asset(pane.path).read_text(encoding="utf-8")
-            except (VidgenError, OSError, UnicodeDecodeError):
-                return []
-        return text.rstrip("\n").expandtabs(4).split("\n")
+        text = Terminal._pane_text(pane, project)
+        return drawable_text(text)[0].rstrip("\n").expandtabs(4).split("\n") if text is not None else []
+
+    @staticmethod
+    def _pane_text(pane: TerminalCode, project: Any = None) -> str | None:
+        """The code beside the terminal as written (``None`` when its file cannot be read here)."""
+        if pane.code is not None:
+            return pane.code
+        try:
+            return (project or current_project()).asset(pane.path).read_text(encoding="utf-8")
+        except (VidgenError, OSError, UnicodeDecodeError):
+            return None
 
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
@@ -407,7 +420,9 @@ class Terminal(CodeListing):
         if p.title:
             title = chart_title(p.title, size="heading", area=self.safe_area)   # header band, 1.3x in a vertical frame
             body = body.below(title, gap=0.45)
-        rows = session_pages(p.steps, p.prompt, p.language)
+        self._prompt = drawable_text(p.prompt)[0]
+        self._warn_placeholders()
+        rows = session_pages(p.steps, self._prompt, p.language)
         pane_lines = type(self)._pane_lines(p.code, self.project) if p.code is not None else []
         layouts = [False, True] if pane_lines and not self.is_portrait else [bool(pane_lines)]
         stacked, pages, groups, pane, pane_rows = max((self._fit(body, rows, pane_lines, s) for s in layouts), key=lambda fit: fit[1][0].fit_scale)
@@ -433,6 +448,18 @@ class Terminal(CodeListing):
             run_time = _run_time(d, len(plan[i]), cap)
             self.play_steps(d, [self._own_step(k, run_time) for k in plan[i]], fraction=FRACTION, cap=cap)
         self.finish()
+
+    def _warn_placeholders(self) -> None:
+        """The scene's one warning about emoji drawn as :data:`PLACEHOLDER`."""
+        p = self.params
+        fields = [("prompt", drawable_text(p.prompt)[1])]
+        if p.code is not None:
+            fields.append(("code", drawable_text(self._pane_text(p.code, self.project) or "")[1]))
+        fields += [
+            (f"steps[{k}].{name}", _shown_placeholders(text))
+            for k, step in enumerate(p.steps) for name, text in (("command", step.command), ("output", step.output)) if text is not None
+        ]
+        warn_placeholders(self.spec.id, fields)
 
     def _fit(self, body: Region, rows: list[list[SessionRow]], pane_lines: list[str], stacked: bool) -> tuple[bool, list[Code], list[list[list[int]]], Code | None, list[list[int]]]:
         """The pages and the code fitted to their regions (one font size for both): ``stacked``,
@@ -473,7 +500,7 @@ class Terminal(CodeListing):
         from pygments.token import Text
 
         shown = ["M" * columns] * height
-        window = self._listing(shown, [[(line, Text)] for line in shown], float(self.theme.size(self.params.size)), numbered=False)
+        window = self._listing(shown, [[(line, Text)] for line in shown], float(self.theme.size(self.params.size)), [[row] for row in range(height)], numbered=False)
         window.scale(pages[0].fit_scale)
         window.remove(window.code_lines)
         return window
@@ -512,7 +539,7 @@ class Terminal(CodeListing):
                 for piece, r in enumerate(physical):
                     text = shown[r]
                     start = row.typed_from if piece == 0 else len(text) - len(text.lstrip())
-                    parts = [(("prompt", row.step, 0), 0, len(p.prompt))] if row.kind == "command" and piece == 0 and row.typed_from else []
+                    parts = [(("prompt", row.step, 0), 0, len(self._prompt))] if row.kind == "command" and piece == 0 and row.typed_from else []
                     parts.append(((row.kind, row.step, row.line), start, len(text)))
                     for key, a, b in parts:
                         segment = self._segment(n, r, text, a, b)
@@ -796,7 +823,7 @@ class Terminal(CodeListing):
             plan.shows.append((plan.seconds, [g for s in segments for g in s.glyphs]))
             plan.segments += segments
             page, rows = self._where("end", k, 0)
-            plan.moves.append((plan.seconds, self._cell(page, rows[0], len(self.params.prompt) + 1 if self.params.prompt else 0)))
+            plan.moves.append((plan.seconds, self._cell(page, rows[0], len(self._prompt) + 1 if self._prompt else 0)))
 
     def _show_prompt(self, plan: _Schedule, k: int) -> None:
         segments = self._segments.get(("prompt", k, 0), [])

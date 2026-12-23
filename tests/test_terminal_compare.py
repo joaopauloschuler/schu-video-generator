@@ -43,6 +43,13 @@ def test_control_characters_do_not_reach_pango() -> None:
     assert rows[-1].left == r"a   b\r\x00\x1b[0m"
 
 
+def test_emoji_take_one_column_and_are_compared_as_written() -> None:
+    params = _params({"command": "👨‍💻", "stdout": "✅ e\u0301\u200b"}, {"command": "👨‍💻", "stdout": "✓ é"})
+    params.left.prompt = "🎉 "
+    rows = _wrapped(params.compare()[0], params, 40)
+    assert [(r.left, r.right, r.differs) for r in rows] == [("□ □", "$ □", False), (r"✓ é\u200b", "✓ é", True)]
+
+
 @pytest.mark.parametrize(("exit_code", "expected", "detail"), [
     (None, None, "Exit unknown"), (0, None, "Exit 0"), (1, None, "Exit 1 (nonzero)"),
     (1, 1, "Exit 1 (expected)"), (0, 1, "Exit 0 (unexpected) · expected 1"), (None, 1, "Exit unknown · expected 1"),

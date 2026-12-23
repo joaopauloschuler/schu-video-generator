@@ -11000,6 +11000,11 @@ at spaces and punctuation, and a word is cut only when it is longer than a line.
 line: where `size` would leave fewer (a vertical frame, especially with the `large` type scale),
 the listing is set smaller instead, down to the readable minimum (`lint` `min_font`), and wraps
 there. For code longer than the frame holds, use [`code_walkthrough`](#code_walkthrough).
+
+Emoji are drawn as one character each. A status emoji becomes a similar symbol (✅ ✓, ❌ ✗, ⭐ ★,
+⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1); any other emoji (🎉, 👨‍💻, a flag) becomes □, and the render logs a warning
+that names it and its line. Symbols such as ⚠ and ✔ stay. Zero-width characters are left out.
+
 [Action targets](#beat-actions): `title`, `listing` (the window), `line<N>` (an original line,
 1-based, with its number; all its pieces when wrapped) and `lines:<a-b>` (lines a to b,
 `lines:3-5`). The scene's own `highlight` steps set line opacities, overriding a `dim` action on
@@ -11040,7 +11045,7 @@ token within an edited line), so you write only the versions: what both versions
 lines grow in from their left end, new tokens of an edited line fade in, removed lines and
 tokens fade out, and the window resizes. A line that is only re-indented (wrapped in a new
 `for`) or moved elsewhere glides too. With more versions than beats they are spread evenly;
-extra beats hold.
+extra beats hold. Emoji are [drawn as in `code`](#code).
 
 - **On a word**: `{reveal: version2, at: "@cache"}` in a beat morphs to version 2 as the
   narrator says "cache" ([Actions on a spoken word](#actions-on-a-spoken-word)); a version an
@@ -11106,7 +11111,8 @@ smoothly so the step's `lines` are in view (centred, or left where they are when
 show), the other lines dim and a band marks the selected ones; the step's `note` appears beside
 the lines or below the window, and `focus` moves the camera in on them. A step without `lines`
 keeps the previous lines and view (e.g. a second note on the same lines); `lines: all` removes the
-highlight. With more steps than beats they are spread evenly; extra beats hold.
+highlight. With more steps than beats they are spread evenly; extra beats hold. Emoji are
+[drawn as in `code`](#code); `/✅/` still finds the line as written.
 
 **Lines** are written as in [`code`](#code) — `12`, `"3-7"`, `"1, 5-6"`, `[3, 4]` — or by content:
 `"/def train/"` is the first line the regular expression matches (Python syntax, searched within
@@ -11205,6 +11211,7 @@ With more steps than beats they are spread evenly; extra beats hold. The look is
 scenes': the theme's window, font and Pygments style; the commands are coloured by `language`
 (a Pygments lexer, `bash` by default; `pycon` for a Python prompt), the output by the style's
 colour for program output (or the step's `output_color`), the prompt by `prompt_color`.
+Emoji are [drawn as in `code`](#code).
 
 - **Steps**: `{command, output, clear, output_color}`, or a string (a command alone). A step with
   only an `output` is a program still running and printing (no prompt before it); the prompt
@@ -11281,6 +11288,8 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
 Replay two saved sessions in sync. The scene types each command and highlights differing
 lines. It never runs a command. Give `left` (A) and `right` (B) a nonblank `label` each and
 supply each session independently with either `steps` or `path`. You can mix the two forms.
+Emoji are [drawn as in `code`](#code), but zero-width characters show as escapes (`\u200b`); the
+comparison reads the text as written.
 
 ```yaml
 - id: inventory

@@ -164,7 +164,8 @@ def test_builtins_use_only_the_public_api(module: str) -> None:
     """Built-ins are the proof that the extension API suffices: no private vidgen imports."""
     source = (Path(__file__).resolve().parents[1] / "src/vidgen/scenes" / module).read_text(encoding="utf-8")
     imports = [line for line in source.splitlines() if line.startswith(("import ", "from "))]
-    assert [line for line in imports if "vidgen" in line] == ["from vidgen.api import *"]
+    # a helper module may import nothing from vidgen; ``from ..`` would be a private import too
+    assert {line for line in imports if "vidgen" in line or line.startswith("from ..")} <= {"from vidgen.api import *"}
 
 
 @pytest.mark.parametrize("name", BUILTINS)

@@ -17,6 +17,7 @@ from .code import (
     NUMBER_GAP,
     TARGET_COLUMNS,
     Run,
+    build_code,
     lex_code,
     lexer_name,
     line_centers,
@@ -29,6 +30,7 @@ from .code import (
     text_canvas,
     wrap_runs,
 )
+from .drawable import drawable_text, warn_placeholders
 from .pie import window as during
 
 log = logging.getLogger("vidgen.scenes")
@@ -397,8 +399,10 @@ class CodeWalkthrough(NarratedScene):
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
         text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
+        picks = p.selections(text)   # on the text as written: /✅/ still matches
+        text, placeholders = drawable_text(text)
         source, first = p.source(text)
-        picks = p.selections(text)
+        warn_placeholders(self.spec.id, [("code", [found for found in placeholders if first <= found[0] < first + len(source)])])
         body = self.safe_area
         title = None
         if p.title:
@@ -493,9 +497,10 @@ class CodeWalkthrough(NarratedScene):
         rows_lexed, groups = wrap_runs(lexed, columns) if columns else (lexed, [[i] for i in range(len(source))])
         shown = ["".join(t for t, _ in row) for row in rows_lexed]
         style = p.style or self.theme.code_style
-        with text_canvas(shown, size):
-            listing = Code(
-                code_string="\n".join(shown),
+
+        def build(text: str) -> Code:
+            return Code(
+                code_string=text,
                 language="text",  # coloured by paint_code: Manim would lex the wrapped pieces apart
                 formatter_style=style,
                 add_line_numbers=p.line_numbers,
@@ -503,6 +508,9 @@ class CodeWalkthrough(NarratedScene):
                 background="rectangle",
                 paragraph_config={"font": font, "font_size": size},
             )
+
+        with text_canvas(shown, size):
+            listing = build_code(self.spec.id, build, shown, groups, first)
         paint_code(listing.code_lines, rows_lexed, style)
         wrapped = len(shown) != len(source)
         if wrapped and p.line_numbers:

@@ -8,6 +8,7 @@ from typing import Any
 from vidgen.api import *
 
 from .code import mono_metrics, readable_band, text_canvas
+from .drawable import drawable_text, warn_placeholders
 from .terminal_transcript import ComparisonParams, StepComparison, TranscriptSource
 
 
@@ -28,6 +29,7 @@ def _wrapped(step: StepComparison, params: ComparisonParams, columns: int) -> li
         if row.field == "command":
             prefix = source.prompt if row.number == 1 else source.continuation or ""
             text = prefix + text
+        text, _ = drawable_text(text, keep_format=True)
         # Show control characters literally, without passing a NUL or a carriage return to Pango.
         line = text.removesuffix("\n").expandtabs(4)
         line = "".join(c if c.isprintable() else repr(c)[1:-1] for c in line)
@@ -125,6 +127,7 @@ class TerminalCompare(NarratedScene):
             steps = self.params.compare(self.project)
         except VidgenError as error:
             raise VidgenError(f"scene '{self.spec.id}': {error}") from None
+        self._warn_placeholders(steps)
         self._layout()
         self._history = VGroup()
         self._status = VGroup()
@@ -141,6 +144,18 @@ class TerminalCompare(NarratedScene):
                 start, end = (round(j * frames / len(indices)) for j in (k, k + 1))
                 self._play_step(steps[index], len(steps), end - start, index == indices[-1])
         self.finish()
+
+    def _warn_placeholders(self, steps: list[StepComparison]) -> None:
+        """The scene's one warning about emoji drawn as a placeholder."""
+        fields = []
+        for side in ("left", "right"):
+            source = getattr(self.params, side)
+            fields += [(f"{side}.{name}", drawable_text(getattr(source, name) or "")[1]) for name in ("prompt", "continuation")]
+            for step in steps:
+                for row in step.rows:
+                    placeholders = drawable_text(getattr(row, side) or "")[1]
+                    fields.append((f"{side} step {step.number} {row.field}", [(row.number, emoji) for _, emoji in placeholders]))
+        warn_placeholders(self.spec.id, fields)
 
     def _layout(self) -> None:
         body = self.safe_area

@@ -20,6 +20,7 @@ from .code import (
     readable_band,
     style_names,
 )
+from .drawable import drawable_text, warn_placeholders
 from .pie import window as during
 
 #: Two lines whose tokens agree at least this much (``difflib`` ratio) are one line edited, not
@@ -295,7 +296,9 @@ class CodeMorph(CodeListing):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        versions = [_lines(text) for text in type(self)._texts(p, self.project) or []]
+        drawn = [drawable_text(text) for text in type(self)._texts(p, self.project) or []]
+        warn_placeholders(self.spec.id, [(f"versions[{k}]", placeholders) for k, (_, placeholders) in enumerate(drawn)])
+        versions = [_lines(text) for text, _ in drawn]
         first_path = next((v.path for v in p.versions if v.path is not None), None)
         body = self.safe_area
         title = None

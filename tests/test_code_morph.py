@@ -17,6 +17,7 @@ from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.scenes.code_morph import code_tokens, diff_code
+from vidgen.scenes.drawable import drawable_text
 from vidgen.theme import Theme
 
 FPS = 5
@@ -59,6 +60,12 @@ def test_an_edited_line_keeps_its_shared_tokens() -> None:
     # "def", "fib", "(", "n" keep glyphs 0-7 in place; ")" (8) and ":" (9) find the ones after "int"
     assert kept[:8] == [(k, k) for k in range(8)]
     assert (8, 12) in kept and (9, 18) in kept
+
+
+def test_an_emoji_counts_as_one_glyph() -> None:
+    old, new = ([drawable_text(line)[0]] for line in ("say(👨‍💻, x)", "say(👨‍💻, ✅, x)"))
+    diff = diff_code(old, new)
+    assert [(a, b) for _, a, _, b in diff.glyphs] == [(k, k) for k in range(6)] + [(6, 8), (7, 9)]
 
 
 def test_added_removed_and_reindented_lines() -> None:
