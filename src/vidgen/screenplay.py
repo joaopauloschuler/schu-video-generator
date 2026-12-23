@@ -951,7 +951,6 @@ class ScreenplayProject:
 #: The generated project's defaults (front matter keys win).
 DEFAULTS: dict[str, Any] = {
     "format": {"width": 1920, "height": 1080, "fps": 30},
-    "preview": {"width": 854, "height": 480, "fps": 15},
     "theme": {"preset": "soft_pastel"},
     "voice": {"provider": "kokoro", "voice": "bf_emma", "speed": 0.85},
     "narration": {"pad": 0.7},

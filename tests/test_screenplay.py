@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from vidgen import cli
+from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.screenplay import (
@@ -312,3 +313,9 @@ def test_sample_screenplay_round_trip(tmp_path: Path, capsys: pytest.CaptureFixt
     assert {"gesture": "bram", "to": "shake_head"} in [{k: v for k, v in a.items() if k != "at"} for a in yard["yard_b3"]]
     assert cli.main(["screenplay", str(SAMPLE), "--out", str(out)]) == 1                           # not empty: --force
     assert "--force" in capsys.readouterr().err
+
+
+def test_a_vertical_format_in_the_front_matter_gets_a_vertical_preview() -> None:
+    text = PLAY.replace("title: Lantern Night\n", "title: Lantern Night\nformat: {width: 1080, height: 1920}\n", 1)
+    preview = parse_config(screenplay_project(parse_screenplay(text)).config).preview
+    assert (preview.width, preview.height) == (480, 854)

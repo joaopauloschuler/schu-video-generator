@@ -16317,7 +16317,7 @@ GUS (glad): There it is! [jumps] I left my song in that crate.
   ElevenLabs every character keeps the base `voice_id` and a `# TODO:` says to set one, naming
   each character's voice kind.
   A character who speaks or is named by a direction in a scene is on that scene's stage.
-- **Defaults**: 1920x1080 (preview 854x480), `theme: {preset: soft_pastel}`, the Kokoro narrator
+- **Defaults**: 1920x1080 (the preview follows `format`), `theme: {preset: soft_pastel}`, the Kokoro narrator
   `bf_emma` at speed 0.85, `narration: {pad: 0.7}`, `auto_direct: true`; front matter keys win.
 - **`--cast FILE`**: an [include file](#shared-casts-and-sets-include-and-sets) of a series
   (`characters`, `voices`, `sets`). The project `include:`s it (its path from the project folder)
