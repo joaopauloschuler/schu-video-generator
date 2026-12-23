@@ -317,10 +317,10 @@ class Heatmap(NarratedScene):
         cell_format = p.cell_format()
         if p.show_values is False:
             return cell_format, None
-        for fmt in dict.fromkeys([cell_format, p.value_format or auto_format(p.known())]):
+        for fmt in (cell_format, p.value_format or auto_format(p.known())):   # may differ only in powers of ten
             size = self._fitting_size(fmt, width, height, floor)
             if size is not None:
-                if fmt != cell_format:
+                if fmt is not cell_format:
                     log.warning("scene '%s': the heatmap's cells are too small for all decimals: some values are rounded to a zero or whole number they are not; use fewer cells, or set value_format (\"%s\" keeps these numbers)", self.spec.id, fmt)
                 return fmt, size
         if p.show_values:

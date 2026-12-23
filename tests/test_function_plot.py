@@ -134,6 +134,7 @@ def test_curve_runs_split_at_asymptotes_and_end_on_the_edge() -> None:
         (2000, 2020, 5, "2000 2005 2010 2015 2020"),
         (0, 1, 5, "0 0.25 0.5 0.75 1"),
         (-1e6, 1e6, 6, "−1M −0.5M 0 0.5M 1M"),
+        (1e-10, 1.4e-10, 3, "10⁻¹⁰ 1.2 × 10⁻¹⁰ 1.4 × 10⁻¹⁰"),
     ],
 )
 def test_tick_labels_read_as_their_ticks(lo: float, hi: float, count: int, texts: str) -> None:

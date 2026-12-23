@@ -19,9 +19,11 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen.charts import value_axis
 from vidgen.cli import check_project
+from vidgen.layout import format_value, honest_format
 from vidgen.project import Project
 from vidgen.scenes.bar_chart import BarChart
 from vidgen.scenes.chart_changes import needs_rescale, state_axes
+from vidgen.scenes.line_chart import _cursor_format
 from vidgen.theme import Theme
 
 FPS = 5
@@ -143,6 +145,15 @@ def test_trace_checks_on_a_line_chart(target: str, options: dict[str, Any], x: l
         assert found == []
     else:
         assert any(problem in m for m in found), found
+
+
+@pytest.mark.parametrize(
+    ("value", "given", "text"),
+    [(0.00003, [0.00003, 0.5], "3 × 10⁻⁵"), (0.00002, [0, 0.5], "0.0"), (0.25, [0, 0.5], "0.2"), (0.00002, [0.00001, 0.00003], "2 × 10⁻⁵")],
+)
+def test_a_cursor_writes_powers_of_ten_only_where_they_do_not_flicker(value: float, given: list[float], text: str) -> None:
+    fmt = honest_format([0.00003, 0.5])   # shared with a larger line
+    assert format_value(value, _cursor_format(value, fmt, given)) == text
 
 
 def test_unknown_change_and_trace_on_a_bar_chart_are_refused(make_project) -> None:

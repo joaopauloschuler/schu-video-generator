@@ -358,6 +358,7 @@ def test_units_that_do_not_convert_stay_a_table(cells: tuple[str, str]) -> None:
         ("en", ("1,000", "2.50"), [1000, 2.5]),
         ("en", (".5", "2"), [0.5, 2]),
         ("en", ("0.1234", "0.5"), None),
+        ("en", ("0.00003", "0.01"), None),
         ("en", ("+5", "-3"), None),
         ("en", ("02134", "10001"), None),
         ("en", ("1234567890123", "5"), None),

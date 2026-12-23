@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 537** (the last completed step is 536). Each step raises this number in its commit.
+**Next step number: 538** (the last completed step is 537). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -396,6 +396,13 @@ Bugs / correctness
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
 - [ ] Translations of blocks shared through a YAML anchor: `apply_translations` in `translation.py` copies with `deepcopy`, which keeps shared lists shared, so the second scene shows the first scene's translation and its own is reported as `stale`; copy every place separately
 - [ ] `vidgen tts` with two providers: `run_tts` checks credentials only for the first beat to be voiced, so a missing second key is reported after the first provider's beats were generated (and paid for); check every provider first
+- [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
+- [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
+- [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
+- [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
+- [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
+- [ ] `vidgen validate` hides scene problems until every structural error is fixed
+- [ ] `vidgen validate` estimates the duration from word count even when all the audio exists
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`

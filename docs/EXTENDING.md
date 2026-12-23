@@ -524,7 +524,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
   `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
-  0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
+  0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
+  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
   `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
 - `refuse_changed_number(value, where="")` — for a `mode="before"` validator of a param that takes

@@ -20,7 +20,7 @@ from manim import NORMAL, Group, Mobject, Paragraph, RoundedRectangle, Text, con
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
-from vidgen.plotcore.numbers import minus_first
+from vidgen.plotcore.numbers import MINUS, minus_first, sci_number
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
@@ -533,16 +533,27 @@ def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str
     return f"{{:,.{needed_decimals(values, max_decimals)}f}}"
 
 
+class _HonestFormat(str):
+    """An automatic pattern of :func:`honest_format`: :func:`format_value` writes a value that it
+    would print as zero as a power of ten, unless it is only float noise (at most ``noise``)."""
+
+    noise: float = 0.0
+
+
 def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, years: bool = False) -> str:
     """:func:`auto_format` for value labels: up to 4 decimals where fewer would write a false
     zero, a false whole number or two different values alike (``[99.999, 5]`` ->
     ``"{:,.3f}"``). ``unlabelled``: other values of the chart, which count for
     :func:`auto_format` only, since no label can mislead about them.
+    With this pattern :func:`format_value` writes a value too small for its decimals as a power
+    of ten (``3 × 10⁻⁵``); ``str(pattern)`` is the plain pattern, which writes it as zero.
     ``years``: values that read as years (:func:`reads_as_years`) have no thousands separator."""
     if years and reads_as_years(values):
         return "{:.0f}"
     honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
-    return max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2]))
+    pattern = _HonestFormat(max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2])))
+    pattern.noise = 1e-15 * max((abs(float(v)) for v in [*values, *unlabelled]), default=0.0)
+    return pattern
 
 
 def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
@@ -550,16 +561,24 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     then ``unit`` appended verbatim (``format_value(0.5, "{:.0%}")`` -> ``"50%"``,
     ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``).
     A minus goes before a currency sign in ``fmt`` (:func:`minus_first`); a negative value that rounds
-    to zero is written without its minus sign."""
+    to zero is written without its minus sign, or with a pattern of :func:`honest_format` as a
+    power of ten."""
     pattern = fmt or "{:,.0f}"
     try:
         text = minus_first(pattern.format(value))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
-    rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all
+    rounds_to_zero = reads_as_zero(text)
+    if rounds_to_zero and isinstance(fmt, _HonestFormat) and abs(value) > fmt.noise:
+        return sci_number(float(f"{value:.3g}")).replace(MINUS, "-") + unit
     if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
     return text + unit
+
+
+def reads_as_zero(text: str) -> bool:
+    """Whether a written number says zero (``0``, ``-0.00``; ``-inf`` has no digit at all)."""
+    return "0" in text and not re.search("[1-9]", text)
 
 
 def reads_as_years(values: Sequence[float], whole: bool = True) -> bool:

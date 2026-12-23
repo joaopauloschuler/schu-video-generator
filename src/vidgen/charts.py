@@ -31,7 +31,7 @@ from vidgen.helpers import resolve_color, styled
 from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.plotcore.figure import label_stride
-from vidgen.plotcore.numbers import exponent_of, sci_number
+from vidgen.plotcore.numbers import MINUS, exponent_of, sci_number
 from vidgen.regions import Region, orientation, place, readable_size, region
 from vidgen.runtime import current_theme
 from vidgen.theme import Theme
@@ -108,7 +108,8 @@ def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *
     :func:`short_number`; else with one shared number of decimals
     (:func:`~vidgen.layout.auto_format`; more where a label would be noticeably off its tick:
     ``0.025``, not ``0.03``), switching to ``k``/``M``/``B`` suffixes from 10 000 on. Close
-    ticks that would share a label are written in full (``20,001``). ``unit`` is appended to
+    ticks that would share a label are written in full (``20,001``), and ticks too small for 10
+    decimals as powers of ten (``2 × 10⁻¹¹``). ``unit`` is appended to
     each. ``years``: linear ticks without ``fmt`` or ``unit`` that all lie in 1000..2100 have no
     thousands separator (``2015``)."""
     if fmt:
@@ -134,13 +135,13 @@ def _linear_texts(ticks: Sequence[float]) -> list[str]:
 
     texts = written(auto_format(scaled))
     if len(set(texts)) < len(set(ticks)):
-        return _full_texts(ticks) or texts
+        return _full_texts(ticks) or _power_texts(ticks) or texts
     if needed_decimals(scaled, 6) == 3:   # 0.125 is not 0.12, however wide the gap
         return written("{:,.3f}")
     tolerance = _label_tolerance(scaled)
     if any(abs(float(t.removesuffix(suffix).replace(",", "")) - s) > tolerance for t, s in zip(texts, scaled)):
         decimals = _faithful_decimals(scaled)
-        return texts if decimals is None else written(f"{{:,.{decimals}f}}")
+        return (_power_texts(ticks) or texts) if decimals is None else written(f"{{:,.{decimals}f}}")
     return texts
 
 
@@ -161,6 +162,12 @@ def _full_texts(ticks: Sequence[float]) -> list[str] | None:
     """Plain numbers with :func:`_faithful_decimals`; ``None`` if there are none."""
     decimals = _faithful_decimals(ticks)
     return None if decimals is None else [format_value(t, f"{{:,.{decimals}f}}") for t in ticks]
+
+
+def _power_texts(ticks: Sequence[float]) -> list[str] | None:
+    """Every tick as a power of ten (``1.2 × 10⁻¹⁰``); ``None`` if two would share a label."""
+    texts = [sci_number(t).replace(MINUS, "-") for t in ticks]
+    return texts if len(set(texts)) == len(set(ticks)) else None
 
 
 class LinearFit(NamedTuple):

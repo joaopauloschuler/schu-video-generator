@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from vidgen.api import *
+from vidgen.plotcore.numbers import TIMES
 
 #: Opacity of the plate behind a live label (the theme background colour).
 PLATE_OPACITY = 0.8
@@ -161,7 +162,8 @@ def tick_labels(ticks: Sequence[float], label: Callable[[str], Mobject]) -> dict
     writes them together, but without trailing zeros (``0.5``, ``5k``) and with a typographic minus."""
 
     def written(text: str) -> str:
-        return (re.sub(r"\.?0+(\D*)$", r"\1", text) if "." in text else text).replace("-", "−")
+        decimal = "." in text and TIMES not in text   # the 0 of "1.2 × 10⁻¹⁰" is not a trailing one
+        return (re.sub(r"\.?0+(\D*)$", r"\1", text) if decimal else text).replace("-", "−")
 
     return {t: label(written(text)) for t, text in zip(ticks, tick_texts(ticks, years=True))}
 

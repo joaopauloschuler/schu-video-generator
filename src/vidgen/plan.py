@@ -1133,7 +1133,7 @@ def _column(texts: Sequence[str], language: str | None) -> list[str | int | floa
     fractions = [number.partition(".")[2] for number in numbers if "." in number]
     if len({len(f) for f in fractions}) > 1 and any(f.endswith("0") for f in fractions):
         return None
-    drawn = honest_format(list(numbers.values()))
+    drawn = str(honest_format(list(numbers.values())))  # as decimals: a power of ten is not what was written
     for number, cell in numbers.items():
         same = Decimal(number) == Decimal(format_value(cell, drawn).replace(",", ""))
         if not same or re.match(r"\+|-?0\d", number):

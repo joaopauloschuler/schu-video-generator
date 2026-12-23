@@ -25,6 +25,7 @@ from vidgen.config import ThemeConfig
 from vidgen.errors import VidgenError
 from vidgen.lint.color import contrast_ratio, hex_rgb
 from vidgen.presets import BUILTIN_PRESETS
+from vidgen.layout import format_value
 from vidgen.project import Project
 from vidgen.regions import readable_size
 from vidgen.render.worker import frame_size
@@ -228,7 +229,7 @@ def test_heatmap_params() -> None:
         ([0.004, 1], ["0.004", "1.000"]),            # not 0.00
         ([-0.004, 7.9996], ["-0.0040", "7.9996"]),
         ([0.1234, 0.1229], ["0.12", "0.12"]),        # alike, but neither reads as a false number
-        ([0.00001, 1], ["0", "1"]),                  # 4 decimals would not help
+        ([0.00001, 1], ["10⁻⁵", "1"]),               # 4 decimals would not help
         ([1, 0.1 + 0.2], ["1.0", "0.3"]),
         ([0.0004, 0.0012], ["0.0004", "0.0012"]),
     ],
@@ -237,6 +238,26 @@ def test_heatmap_cells_show_no_false_zero_or_whole_number(values: list[float], t
     p = heatmap(values=[values], rows=None, columns=None)
     assert [p.number(v) for v in values] == texts
     assert heatmap(values=[values], rows=None, columns=None, value_format="{:.1f}").number(0.996) == "1.0"
+
+
+@pytest.mark.parametrize(("letters", "text"), [(8, "3 × 10⁻⁵"), (4, "0.0"), (2, None)])
+def test_heatmap_drops_powers_of_ten_before_it_hides_values(
+    letters: int, text: str | None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    scene, size = _measuring_scene(heatmap(values=[[0.00003, 0.5]], rows=None, columns=None), monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        cell_format, fitting = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
+    assert (None if fitting is None else format_value(0.00003, cell_format)) == text
+    assert ("some values are rounded" in caplog.text) == (text == "0.0")
+
+
+def _measuring_scene(p: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, float]:
+    """A heatmap scene only for measuring (a letter is as wide as its size) and its value size."""
+    cls = cls_of("heatmap")
+    scene = object.__new__(cls)
+    scene.params, scene.theme, scene.spec = p, Theme(), SimpleNamespace(id="h")
+    monkeypatch.setattr(cls, "text", lambda self, text, size: SimpleNamespace(width=len(text) * size, height=size))
+    return scene, float(scene.theme.size(p.value_size))
 
 
 @pytest.mark.parametrize(
@@ -256,12 +277,7 @@ def test_heatmap_cells_show_no_false_zero_or_whole_number(values: list[float], t
 def test_heatmap_drops_decimals_before_it_hides_values(
     changes: dict[str, Any], letters: int, text: str | None, message: str | None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    cls = cls_of("heatmap")
-    p = heatmap(values=[[0.996, 0.5]], rows=None, columns=None, **changes)
-    scene = object.__new__(cls)   # only the measuring: a letter is as wide as its size
-    scene.params, scene.theme, scene.spec = p, Theme(), SimpleNamespace(id="h")
-    monkeypatch.setattr(cls, "text", lambda self, text, size: SimpleNamespace(width=len(text) * size, height=size))
-    size = float(scene.theme.size(p.value_size))
+    scene, size = _measuring_scene(heatmap(values=[[0.996, 0.5]], rows=None, columns=None, **changes), monkeypatch)
     with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
         cell_format, fitting = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
     assert (None if fitting is None else cell_format.format(0.996)) == text

@@ -14,6 +14,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import reads_as_zero
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .math_axes import LiveLabel, Moved
@@ -602,12 +603,22 @@ def _overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def _cursor_format(value: float, fmt: str, given: Sequence[float]) -> str:
+    """The format of a cursor's ``value`` on a line with the ``given`` values: a value between
+    them that passes near zero reads ``0.0``, not a flickering power of ten, unless every given
+    value is that small."""
+    plain = str(fmt)
+    all_tiny = all(reads_as_zero(format_value(v, plain)) for v in given)
+    return fmt if value in given or all_tiny else plain
+
+
 class _Cursor:
     """A dot on series ``i`` of a line chart with the line's value above it, which the ``trace``
     action sweeps along the line (its ``state`` is its x; on categories, 0 is the first)."""
 
     def __init__(self, chart: LineChart, i: int) -> None:
         self.chart, self.i = chart, i
+        self.given = [v for state in chart.params.states() for v in _known(state[i])]
         self.dot = Dot(radius=0.1, color=chart._colors[i]).set_stroke(chart.theme.background, width=3).set_z_index(4)
         self.live = LiveLabel(chart, chart._label_size, 4)
         self.driver = VGroup(self.dot, self.live.group)
@@ -637,7 +648,8 @@ class _Cursor:
         fx = float(np.interp(self.x, chart._xs, points[:, 0]))
         fy = float(np.interp(self.x, chart._xs, points[:, 1]))
         self.dot.move_to([fx, fy, 0])
-        self.live.show(format_value(float(np.interp(self.x, chart._xs, values)), chart._fmt, chart.params.unit))
+        value = float(np.interp(self.x, chart._xs, values))
+        self.live.show(format_value(value, _cursor_format(value, chart._fmt, self.given), chart.params.unit))
         label = self.live.group
         y = fy + 0.22 + label.height / 2
         if y + label.height / 2 > chart._plot.y1 + 0.1:
