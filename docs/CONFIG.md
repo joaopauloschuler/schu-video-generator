@@ -18923,6 +18923,8 @@ longer one becomes a scene of its own before the block.
 "So", "Basically"...), filler words ("really", "just"...) and, when still too long, articles;
 keeps the part before a `:` (or after a generic lead such as `Step 2:`) and the main clause after
 a leading "On a miss, ..."; and never ends on a word that leans on the next ("Store result with").
+Inline Markdown and HTML tags are removed, but the text of an inline code span is not read as
+either: `` `<video>` `` gives `<video>` and `` `__init__` `` gives `__init__`.
 
 **TODOs** name what a draft cannot know: placeholder beats, narration that repeats the items on
 screen, icon choices, a stat's context and which direction is good, a chart's source caption, a

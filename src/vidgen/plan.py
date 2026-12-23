@@ -79,7 +79,8 @@ _PROS = re.compile(r"^(pros?|advantages?|benefits?|strengths?|good|prós|vantage
 _CONS = re.compile(r"^(cons?|disadvantages?|drawbacks?|weaknesses?|bad|risks?|contras|desvantagens|riscos|pontos fracos)\b", re.IGNORECASE)
 _ARROW = re.compile(r"\s*(?:->|→|=>|⟶|-->)\s*")
 _LEAD = re.compile(r"^(.{1,48}?)\s*(?::|—|–|\s-)\s+(.+)$")
-_BOLD_LEAD = re.compile(r"^\*\*(.+?)\*\*[:.]?\s*(.*)$")
+#: A bold lead; a ``**`` inside one of its code spans does not end it.
+_BOLD_LEAD = re.compile(r"^\*\*(?P<lead>(?:(?P<ticks>`+)(?!`)(?:(?!(?P=ticks)).)+(?P=ticks)|[^`\n])+?)\*\*[:.]?\s*(?P<description>.*)$")
 _MONTHS = (
     "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|"
     "october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
@@ -241,15 +242,18 @@ class _Planner:
         return [p for t in texts for s in split_sentences(plain(t).text, self.language) for p in split_long(s, self.language)]
 
     def short(self, text: str, limit: int) -> str:
-        """``text`` (inline Markdown removed) compressed to ``limit`` words (never empty)."""
-        clean = plain(text).text
-        return compress(clean, limit, self.language) or " ".join(clean.split()[:limit]) or "TODO"
+        """``text`` (already without inline Markdown) compressed to ``limit`` words (never empty)."""
+        return compress(text, limit, self.language) or " ".join(text.split()[:limit]) or "TODO"
+
+    def short_markdown(self, markdown: str, limit: int) -> str:
+        """:meth:`short` for text as the outline writes it (its inline Markdown removed)."""
+        return self.short(plain(markdown).text, limit)
 
     def keywords(self, text: str) -> set[str]:
-        """Content-word stems of ``text`` (first 5 letters of words of 3+ letters, not leaning
+        """Content-word stems of plain ``text`` (first 5 letters of words of 3+ letters, not leaning
         words): what a beat and a label share when the beat talks about the label."""
         out = set()
-        for raw in re.findall(r"[\wÀ-ÿ]+", plain(text).text.lower()):
+        for raw in re.findall(r"[\wÀ-ÿ]+", text.lower()):
             if len(raw) >= 3 and raw not in self.leaning:
                 out.add(raw[:5])
         return out
@@ -409,7 +413,8 @@ class _Planner:
         if any(item.children for item in block.items):
             todos.append("nested list items were left out: fold them into the narration or a scene of their own")
         step_texts = [_step_sentence(lead, desc, text) for (lead, desc), text in zip(leads, raw)]
-        spoken = [plain(lead or text).text.rstrip(".:;!") for (lead, _), text in zip(leads, raw)]   # a placeholder's words
+        names = [lead or whole for lead, whole in leads]
+        spoken = [name.rstrip(".:;!") for name in names]   # a placeholder's words
         dates = [_DATE.match(plain(t).text) for t in raw]
         if 2 <= len(raw) <= 10 and all(d is not None and d[2] for d in dates):
             events = []
@@ -421,22 +426,21 @@ class _Planner:
             reason = f"{len(raw)} dated items -> timeline"
             return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after)
         if block.ordered and 2 <= len(raw) <= 8:
-            labels = [self.short(lead or text, LABEL_WORDS) for (lead, _), text in zip(leads, raw)]
+            labels = [self.short(name, LABEL_WORDS) for name in names]
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
             return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken)
-        nouns = [plain(lead or text).text.rstrip(".:;!") for (lead, _), text in zip(leads, raw)]
-        if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in nouns):
-            icons = self.icons_for(nouns)
+        if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in spoken):
+            icons = self.icons_for(spoken)
             if icons is not None:
-                items = [{"icon": icon, "label": noun} for icon, noun in zip(icons, nouns)]
+                items = [{"icon": icon, "label": noun} for icon, noun in zip(icons, spoken)]
                 params = ({"heading": title} if title else {}) | {"items": items}
-                choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, nouns))
+                choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, spoken))
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
-                return self.stepped("icon_grid", params, nouns, step_texts, prose, heading, reason, todos, cue.after)
-        labels = [self.short(lead or text, ITEM_WORDS) for (lead, _), text in zip(leads, raw)]
+                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after)
+        labels = [self.short(name, ITEM_WORDS) for name in names]
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
             params["numbered"] = True
@@ -600,7 +604,7 @@ class _Planner:
         """An image: copied into ``assets/`` when the file exists, else a ``generate:`` prompt."""
         block = cue.block
         assert isinstance(block, Image)
-        caption = self.short(block.title or block.alt, ITEM_WORDS) if (block.title or block.alt) else ""
+        caption = self.short_markdown(block.title or block.alt, ITEM_WORDS) if (block.title or block.alt) else ""
         params: dict[str, Any] = {}
         todos: list[str] = []
         source = self._image_source(block.path)
@@ -608,7 +612,7 @@ class _Planner:
             params["path"] = self._asset(source)
             reason = "an image -> image (copied into assets/)"
         else:
-            prompt = plain(block.alt or block.title or cue.label or heading).text or "an illustration"
+            prompt = plain(block.alt or block.title).text or cue.label or heading or "an illustration"
             params["generate"] = prompt
             todos.append(f"picture '{block.path}' not found: put the file in assets/ and set `path`, or refine the prompt and run `vidgen imagegen`")
             reason = "an image whose file is missing -> image with a generate: prompt"
@@ -695,7 +699,8 @@ class _Planner:
             if tone:
                 column["tone"] = tone
             tones.append(tone)
-            column["points"] = [self.short(_lead(item.text)[0] or item.text, 4) for item in block.items[:MAX_POINTS]]
+            leads = [_lead(item.text) for item in block.items[:MAX_POINTS]]
+            column["points"] = [self.short(lead or whole, 4) for lead, whole in leads]
             columns.append(column)
         params: dict[str, Any] = {"heading": self.short(heading, HEADING_WORDS)} if heading else {}
         params["columns"] = columns
@@ -995,10 +1000,11 @@ def _is_label(text: str) -> bool:
 
 def _lead(text: str) -> tuple[str, str]:
     """``("Label", "description")`` of an item written ``**Label** description`` or ``Label:
-    description`` (a lead of at most 5 words); ``("", text)`` otherwise."""
+    description`` (a lead of at most 5 words); ``("", text)`` otherwise. Both parts come back
+    without inline Markdown."""
     bold = _BOLD_LEAD.match(text.strip())
-    if bold is not None and bold[2]:
-        return plain(bold[1]).text.rstrip(":."), plain(bold[2]).text
+    if bold is not None and bold["description"]:
+        return plain(bold["lead"]).text.rstrip(":."), plain(bold["description"]).text
     clean = plain(text).text
     match = _LEAD.match(clean)
     if match is not None and words(match[1]) <= 5 and words(match[2]) >= 2:
@@ -1023,9 +1029,8 @@ def _items_sentence(heading: str, points: list[str]) -> str:
 
 
 def _sides(heading: str) -> tuple[str, str] | None:
-    """The two sides of an "A vs B" (or "A or B?") heading."""
-    text = plain(heading).text.strip()
-    match = _VS.match(text) or _CHOICE.match(text)
+    """The two sides of an "A vs B" (or "A or B?") heading (without inline Markdown)."""
+    match = _VS.match(heading) or _CHOICE.match(heading)
     if match is None:
         return None
     a, b = match[1].strip(), match[2].strip()

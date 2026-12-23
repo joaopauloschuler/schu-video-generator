@@ -374,29 +374,45 @@ _EMPHASIS = (
 )
 
 
-def plain(text: str) -> Inline:
-    """``text`` without inline Markdown: link texts kept (targets collected in ``links``), code
-    spans and emphasis unwrapped, inline images replaced by their alt text, HTML tags removed,
-    whitespace collapsed. Bare URLs stay in the text and are collected too."""
+def _link_targets(text: str) -> list[str]:
+    """The targets of the links and autolinks in ``text``, then its bare web addresses (those
+    inside code spans too)."""
     links: list[str] = []
 
-    def link(match: re.Match[str]) -> str:
-        links.append(match[2])
-        return match[1]
-
-    def autolink(match: re.Match[str]) -> str:
-        links.append(match[1])
+    def collect(match: re.Match[str], target: int) -> str:
+        links.append(match[target])
         return match[1]
 
     out = _CODE_SPAN.sub(lambda m: m[2].strip(), text)
-    out = _INLINE_IMAGE.sub(lambda m: m[1], out)
-    out = _LINK.sub(link, out)
-    out = _AUTOLINK.sub(autolink, out)
+    out = _INLINE_IMAGE.sub(r"\1", out)
+    out = _LINK.sub(lambda m: collect(m, 2), out)
+    out = _AUTOLINK.sub(lambda m: collect(m, 1), out)
     bare = [u.rstrip(".,;:!?") for u in _URL.findall(out)]
     bare += [d.rstrip(".,;:!?") for d in _DOMAIN.findall(_URL.sub(" ", out))]
     links.extend(u for u in bare if u not in links)
+    return links
+
+
+def plain(text: str) -> Inline:
+    """``text`` without inline Markdown: link texts kept (targets collected in ``links``), emphasis
+    unwrapped, inline images replaced by their alt text, HTML tags removed, whitespace collapsed.
+    The content of a code span stays as written (`` `<video>` `` -> ``<video>``), so call this once:
+    a second call would read that content as Markdown. Bare URLs stay in the text and are collected
+    too."""
+    unused = (c for c in map(chr, range(0xF0000, 0xFFFFE)) if c not in text)  # private-use characters
+    code: dict[str, str] = {}
+
+    def hide(match: re.Match[str]) -> str:
+        placeholder = next(unused)
+        code[placeholder] = match[2].strip()
+        return placeholder
+
+    out = _CODE_SPAN.sub(hide, text)
+    for pattern in (_INLINE_IMAGE, _LINK, _AUTOLINK):
+        out = pattern.sub(r"\1", out)
     out = _HTML_TAG.sub("", out)
     for pattern in _EMPHASIS:
-        out = pattern.sub(lambda m: m[1], out)
+        out = pattern.sub(r"\1", out)
     out = out.replace("\\*", "*").replace("\\_", "_").replace("\\#", "#")
-    return Inline(" ".join(out.split()), links)
+    out = out.translate(str.maketrans(code))
+    return Inline(" ".join(out.split()), _link_targets(text))

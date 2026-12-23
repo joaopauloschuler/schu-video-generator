@@ -128,6 +128,33 @@ def test_plain_removes_inline_markdown_and_collects_links() -> None:
 # ----- sentences, beats, compression ------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("markdown", "text"),
+    [
+        ("Use `<video>` tag", "Use <video> tag"),
+        ("`__init__` runs", "__init__ runs"),
+        ("`List<String>`", "List<String>"),
+        ("**`x_y`**", "x_y"),
+        ("*`*args`* and _`_a_`_", "*args and _a_"),
+        ("`` a `<b>` c ``", "a `<b>` c"),
+        ("`\\*` and \\*", "\\* and *"),
+        ("![the `<img>` tag](a.png) shown", "the <img> tag shown"),
+        ("`[x](y)`", "[x](y)"),
+        ("<b>x</b>, __x__ and snake_case_name", "x, x and snake_case_name"),
+        ("\U000f0000 `<a>` \U000f0001", "\U000f0000 <a> \U000f0001"),  # private-use characters of the author's own
+    ],
+)
+def test_plain_keeps_code_spans_as_written(markdown: str, text: str) -> None:
+    assert plain(markdown).text == text
+
+
+def test_plain_collects_links_around_and_inside_code() -> None:
+    linked = plain("[`<a>`](http://x.y)")
+    assert (linked.text, linked.links) == ("<a>", ["http://x.y"])
+    assert plain("`curl https://x.org/a`").links == ["https://x.org/a"]
+    assert plain("`[x](https://x.org/a)` <https://y.org>").links == ["https://x.org/a", "https://y.org"]
+
+
 def test_sentences_english() -> None:
     text = "Dr. Smith measured 3.5 ms, e.g. in tests. It works! J. R. R. Tolkien wrote it. The U.S. Army agreed. Done?"
     assert split_sentences(text) == ["Dr. Smith measured 3.5 ms, e.g. in tests.", "It works!", "J. R. R. Tolkien wrote it.", "The U.S. Army agreed.", "Done?"]
@@ -494,6 +521,75 @@ def test_prose_without_cues() -> None:
 
 
 # ----- structure ----------------------------------------------------------------------------------------
+
+
+CODE_OUTLINE = """# The `<video>` element
+
+## `__init__` and `List<String>`
+
+- `<video>` plays a clip
+- **`__init__`** runs when the object is made
+- `List<String>`: holds the names of the clips
+- **`**kwargs`** collects the other named arguments
+
+## Sizes of `<video>`
+
+| tag | size |
+|---|---|
+| `<video>` | 3 |
+| `List<String>` | 5 |
+
+## Methods
+
+| name | returns |
+|---|---|
+| `__init__` | `List<String>` |
+
+## Playback
+
+Use the `<video>` tag for every clip on the page. Python calls `__init__` before any other method runs.
+
+## `<video>` vs `<audio>`
+
+The `<video>` tag shows moving pictures. The `<audio>` tag only plays recorded sound.
+
+## Picture
+
+![a `<video>` player](missing.png)
+
+## Flow
+
+`<video>` -> `__init__`
+"""
+
+
+def test_inline_code_reaches_every_scene_as_written() -> None:
+    plan = plan_of(CODE_OUTLINE)
+    title, bullets, chart, table, prose, versus, picture, flow = plan.scenes
+    assert title.params["title"] == "The <video> element"
+    assert bullets.params == {
+        "heading": "__init__ and List<String>",
+        "items": ["<video> plays a clip", "__init__", "List<String>", "**kwargs"],
+    }
+    assert bullets.beats[1:] == [
+        "Runs when the object is made.",
+        "Holds the names of the clips.",
+        "Collects the other named arguments.",
+    ]
+    assert (chart.type, chart.params["title"]) == ("bar_chart", "Sizes of <video>")
+    assert chart.params["labels"] == ["<video>", "List<String>"]
+    assert table.params["rows"] == [["__init__", "List<String>"]]
+    assert prose.beats == [
+        "Use the <video> tag for every clip on the page.",
+        "Python calls __init__ before any other method runs.",
+    ]
+    assert prose.params["items"][0].startswith("Use <video> tag")
+    assert "__init__" in prose.params["items"][1]
+    assert [c["heading"] for c in versus.params["columns"]] == ["<video>", "<audio>"]
+    assert versus.beats[0] == "The <video> tag shows moving pictures."
+    assert picture.params["generate"] == "a <video> player"
+    assert [n["label"] for n in flow.params["nodes"]] == ["<video>", "__init__"]
+    assert yaml.safe_load(plan_yaml(plan))["scenes"] == plan_config(plan)["scenes"]
 
 
 def test_title_subtitle_and_hook() -> None:
