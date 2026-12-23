@@ -14,7 +14,6 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.introspect import intersection_box
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts
 from .math_axes import LiveLabel, Moved
@@ -492,7 +491,7 @@ class LineChart(ChangingChart, NarratedScene):
             box = _box(note, 0.04)
             on_lines = sum(int(np.sum((path[:, 0] > box[0]) & (path[:, 0] < box[2]) & (path[:, 1] > box[1]) & (path[:, 1] < box[3]))) for path in lines)
             others = [m for m in [*notes, legend] if m is not None and m is not note]
-            return sum(intersection_box(box, _box(m)) is not None for m in others), on_lines
+            return sum(_overlaps(box, _box(m)) for m in others), on_lines
 
         for note, (x, y, _) in zip(notes, ends):
             if x > plot.x1 - 1e-6:
@@ -523,6 +522,10 @@ def _stacked(ys: list[float], gap: float, low: float, high: float) -> list[float
 def _box(mob: Mobject, pad: float = 0.0) -> tuple[float, float, float, float]:
     """A mobject's bounding box ``(x0, y0, x1, y1)`` grown by ``pad``."""
     return (mob.get_left()[0] - pad, mob.get_bottom()[1] - pad, mob.get_right()[0] + pad, mob.get_top()[1] + pad)
+
+
+def _overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 class _Cursor:
