@@ -16,7 +16,6 @@ import numpy as np
 from manim import VGroup, VMobject
 
 from vidgen.api import *
-from vidgen.text_units import has_rtl
 
 DIGITS = "0123456789"
 #: A capital on each side isolates a glyph or a pair when measuring (its left edge is a fixed
@@ -105,8 +104,6 @@ class LiveText:
         """The text laid out with its digits as 0 and, per character, the index of its glyph
         (-1: a space); ``None`` when glyphs and characters do not pair up (right-to-left letters:
         the glyphs are in another order)."""
-        if has_rtl(s):
-            return None
         key = "".join("0" if c in DIGITS else c for c in s)
         if key not in self._shapes:
             if len(self._shapes) >= CACHE_LIMIT:
@@ -119,7 +116,7 @@ class LiveText:
                 else:
                     index.append(k)
                     k += 1
-            self._shapes[key] = (m, index) if k == len(m.submobjects) else None
+            self._shapes[key] = (m, index) if k == len(m.submobjects) and not getattr(m, "glyphs_in_visual_order", False) else None
         return self._shapes[key]
 
     def text(self, s: str) -> VGroup:

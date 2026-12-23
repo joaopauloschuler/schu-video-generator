@@ -17,7 +17,6 @@ from statistics import median
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.text_units import has_rtl
 
 log = logging.getLogger("vidgen.overlays")
 
@@ -102,7 +101,7 @@ def _glyph_chars(mob: Mobject, line: str) -> str | None:
     submobject per character (spaces included) in newer versions and per visible character in
     older ones; anything else (ligatures) gives ``None``, and so does a line with right-to-left
     letters, whose glyphs are not in the order of its characters."""
-    if has_rtl(line):
+    if getattr(mob, "glyphs_in_visual_order", False):
         return None
     visible = line.replace(" ", "")
     return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
@@ -369,7 +368,7 @@ class Captions(Overlay):
         for k, (mob, line) in enumerate(zip(mobs, lines)):
             mob.move_to(ORIGIN)
             base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, _glyph_chars(mob, line) or "") if ch in BASELINE_CHARS and len(g.points)]
-            if has_rtl(line):   # most letters stand on the baseline
+            if getattr(mob, "glyphs_in_visual_order", False):   # most letters stand on the baseline
                 base = [median([g.get_bottom()[1] for g in mob.submobjects if len(g.points)] or [0.0])]
             mob.shift(UP * (-k * pitch - (min(base) if base else mob.get_bottom()[1])))
         block = VGroup(*mobs)

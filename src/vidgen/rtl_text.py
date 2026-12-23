@@ -27,6 +27,9 @@ class RtlText(Text):
     """``Text`` for a string with right-to-left letters, read from the right if ``reads_rtl``
     (default: decided by its letters). Ligatures are always on: Arabic letters join."""
 
+    #: The glyphs come from left to right as drawn, so they do not pair up with the characters.
+    glyphs_in_visual_order = True
+
     def __init__(self, text: str, *, reads_rtl: bool | None = None, disable_ligatures: bool = False, **kwargs: Any) -> None:
         self.reads_rtl = reads_right_to_left(text) if reads_rtl is None else reads_rtl
         super().__init__(text, disable_ligatures=False, **kwargs)
