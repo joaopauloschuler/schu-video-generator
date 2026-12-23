@@ -51,6 +51,10 @@ From the author guide (`vidgen guide scenes`):
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: series i is drawn at beat i; all: every series in beat 1. |
 | `changes` | `list[dict[str, list[float]] \| list[float]]` |  | Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}. |
 | `rescale` | `bool` | `True` | At a change the y axis rescales when the new values leave it or span less than half of it (y_min / y_max stay fixed); false: one y axis covering every change. |
+| `reference_lines` | `list[ReferenceLine]` |  | Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and the y axis covers it. |
+| `reference_lines.value` | `float` | required | The value the line marks; it is part of the chart's scale. |
+| `reference_lines.label` | `str` | required | Its name, e.g. target; the value is written after it. |
+| `reference_lines.color` | `color` | `'text'` | Color of the line and its label. |
 | `annotate` | `bool` | `True` | Label the end of each line with its name and value. |
 | `dots` | `bool \| None` |  | Markers at the data points; default: when there are at most 12 points. |
 | `caption` | `str` |  | Note under the chart (e.g. the data source). |
@@ -62,7 +66,7 @@ From the author guide (`vidgen guide scenes`):
 
 ## Targets
 
-`title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `change<N>`
+`title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `change<N>`
 
 ## Beats
 

@@ -15,10 +15,17 @@ import numpy as np
 
 from vidgen.api import *
 
-from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts
+from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .math_axes import LiveLabel, Moved
 from .pie import window
-from .reference_lines import stacked
+from .reference_lines import ReferenceLine, check_reference_lines, reference_label, reference_names, stacked
+
+#: Widest reference line label, as a share of the body's width.
+LINE_LABEL_SHARE = 0.25
+
+#: Space between two labels stacked right of the plot, and the same with reference lines: their
+#: labels may wrap, and two labels must stand further apart than the text lines of one.
+NOTE_GAP, LINE_NOTE_GAP = 0.16, 0.4
 
 
 class Series(SceneParams):
@@ -76,20 +83,23 @@ class LineChart(ChangingChart, NarratedScene):
 
     Action targets: ``title``, ``axes``, ``series<N>`` (1-based), ``series:<name>`` (a line with
     its markers and end label), ``point:<name>@<x>`` (one data point, e.g. ``point:sparse@8``;
-    ``x`` as its tick label reads) and ``change<N>`` (the lines; revealing it plays change N).
+    ``x`` as its tick label reads), ``line<N>`` and ``line:<label>`` (a reference line with its
+    label) and ``change<N>`` (the lines; revealing it plays change N).
     """
 
     outro = 0.5
-    target_patterns = ("title", "axes", "series<N>", "series:<name>", "point:<name>@<x>", "change<N>")
+    target_patterns = ("title", "axes", "series<N>", "series:<name>", "point:<name>@<x>", "line<N>", "line:<label>", "change<N>")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``title`` (if any), ``axes``, then per series ``series<N>``, ``series:<name>`` and its
-        ``point:<name>@<x>``, then ``change<N>`` per change."""
+        ``point:<name>@<x>``, ``line<N>`` and ``line:<label>`` per reference line, then
+        ``change<N>`` per change."""
         names = (["title"] if params.title else []) + ["axes"]
         xs = cls.x_texts(params)
         for i, s in enumerate(params.series_list(), start=1):
             names += [f"series{i}", f"series:{s.name}"] + [f"point:{s.name}@{x}" for x, v in zip(xs, s.values) if v is not None]
+        names += reference_names(params.reference_lines)
         return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
 
     @classmethod
@@ -170,6 +180,8 @@ class LineChart(ChangingChart, NarratedScene):
         """Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}."""
         rescale: bool = True
         """At a change the y axis rescales when the new values leave it or span less than half of it (y_min / y_max stay fixed); false: one y axis covering every change."""
+        reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=3)
+        """Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and the y axis covers it."""
         annotate: bool = True
         """Label the end of each line with its name and value."""
         dots: bool | None = None
@@ -220,6 +232,12 @@ class LineChart(ChangingChart, NarratedScene):
                 raise ValueError("numeric x values must be strictly increasing")
             if self.y_min is not None and self.y_max is not None and self.y_max <= self.y_min:
                 raise ValueError("y_max must be greater than y_min")
+            check_reference_lines(self.reference_lines)
+            for i, line in enumerate(self.reference_lines):
+                if self.y_min is not None and line.value < self.y_min:
+                    raise ValueError(f"reference_lines[{i}]: {line.value:g} is below y_min ({self.y_min:g}); lower y_min or leave it out")
+                if self.y_max is not None and line.value > self.y_max:
+                    raise ValueError(f"reference_lines[{i}]: {line.value:g} is above y_max ({self.y_max:g}); raise y_max or leave it out")
             return self
 
         def states(self) -> list[list[list[float | None]]]:
@@ -280,17 +298,19 @@ class LineChart(ChangingChart, NarratedScene):
         if p.annotate and max(n.width for notes in state_notes for n in notes) > body.width * 0.34:
             self._named, show_legend = False, True
             state_notes = [self._notes_for(state) for state in states]
-        note_w = max((n.width for notes in state_notes for n in notes), default=0.0)
+        reference_values = [line.value for line in p.reference_lines]
+        labels = [reference_label(line, p.value_format, p.unit, size, body.width * LINE_LABEL_SHARE, "left") for line in p.reference_lines]
+        note_w = max((n.width for notes in [*state_notes, labels] for n in notes), default=0.0)
 
         x_cats = all(isinstance(v, str) for v in p.x)
         xs = [float(i) for i in range(len(p.x))] if x_cats else [float(v) for v in p.x]
         x_axis = ChartAxis(xs[0], xs[-1], tuple(xs), tuple(self.x_texts(p)), title=p.x_label)
-        right = note_w + 0.25 if p.annotate else 0.1
+        right = note_w + 0.25 if p.annotate or labels else 0.1
 
         def y_axis(values: list[float]) -> ChartAxis:
             return value_axis(values, lo=p.y_min, hi=p.y_max, max_ticks=5 if self.is_portrait else 6, fmt=p.value_format, unit=p.unit, title=p.y_label)
 
-        y_axes = state_axes([[v for values in state for v in _known(values)] for state in states], y_axis, p.rescale)
+        y_axes = state_axes([[v for values in state for v in _known(values)] + reference_values for state in states], y_axis, p.rescale)
         distinct = list({id(a): a for a in y_axes}.values())
         # axes that replace each other share one plot: room for the widest tick labels of all
         tick_width = max(self.text(t, size=size).width for a in distinct for t in a.labels) if len(distinct) > 1 else 0.0
@@ -305,6 +325,10 @@ class LineChart(ChangingChart, NarratedScene):
             """Points along every series' line (without its gaps)."""
             return [np.vstack([sample_path(pts[run]) for run in stretches]) for pts, stretches in zip(points, runs)]
 
+        def reference_paths(ax: ChartAxes) -> list[np.ndarray]:
+            """Points along every reference line."""
+            return [sample_path([np.array([x, ax.y_pos(v), 0.0]) for x in (ax.plot.x0, ax.plot.x1)]) for v in reference_values]
+
         def layout(top: float = 0.0) -> list[ChartAxes]:
             built = {id(a): chart_axes(body, x_axis, a, size=size, right=right, top=top, tick_width=tick_width) for a in distinct}
             return [built[id(a)] for a in y_axes]
@@ -312,7 +336,7 @@ class LineChart(ChangingChart, NarratedScene):
         every_axes = layout()
         legend = None
         if show_legend:
-            lines_at = [path for ax, state in zip(every_axes, states) for path in line_paths(frame_points(ax, state))]
+            lines_at = [path for ax, state in zip(every_axes, states) for path in line_paths(frame_points(ax, state)) + reference_paths(ax)]
             legend, spot = auto_legend([(s.name, c, "line") for s, c in zip(series, colors)], every_axes[0].plot, np.vstack(lines_at), body.width, size=size)
             if spot is None:  # every corner has data: above the plot
                 every_axes = layout(top=legend.height + 0.3)
@@ -323,12 +347,18 @@ class LineChart(ChangingChart, NarratedScene):
         plot = axes.plot
         self._xs, self._categories, self._plot, self._grid = xs, x_cats, plot, grid
         self._state_axes, self._axes_now = every_axes, axes
-        # per state, per series: the frame points, and where the end label stands (its left, its y)
+        # per state: every series' frame points, and where each end label and each reference
+        # line's label stands (its left, its y)
         self._points = [frame_points(ax, state) for ax, state in zip(every_axes, states)]
-        self._spots = []
-        for k, notes in enumerate(state_notes):
-            self._place_notes(notes, [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)], plot, line_paths(self._points[k]), legend)
-            self._spots.append([np.array([n.get_left()[0], n.get_center()[1]]) for n in notes])
+        self._spots, self._reference_spots = [], []
+        state_labels = [[label.copy() for label in labels] for _ in states]
+        for k, (ax, notes, tags) in enumerate(zip(every_axes, state_notes, state_labels)):
+            ends = [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)] if notes else []
+            ends += [np.array([plot.x1, ax.y_pos(v), 0.0]) for v in reference_values]
+            self._place_notes([*notes, *tags], ends, plot, line_paths(self._points[k]) + reference_paths(ax), legend, bool(tags))
+            spots = [np.array([n.get_left()[0], n.get_center()[1]]) for n in [*notes, *tags]]
+            self._spots.append(spots[: len(notes)])
+            self._reference_spots.append(spots[len(notes) :])
 
         show_dots = p.dots if p.dots is not None else len(xs) <= 12
         lines, marks = [], []
@@ -356,11 +386,25 @@ class LineChart(ChangingChart, NarratedScene):
             return AnimationGroup(*parts, lag_ratio=0.45)
 
         def intro() -> list[Animation]:
-            return ([FadeIn(frame)] if len(frame) and not self.on_screen_parts(frame) else []) + ([FadeIn(grid)] if not self.on_screen_parts(grid) else [])
+            anims = ([FadeIn(frame)] if len(frame) and not self.on_screen_parts(frame) else []) + ([FadeIn(grid)] if not self.on_screen_parts(grid) else [])
+            for line in self._reference_lines:
+                if not waits_for_reveal(self, line.names) and not self.is_shown(line):
+                    anims += draw_reference_line(line)
+            return anims
 
+        def draw_reference_line(line: Target) -> list[Animation]:
+            dashes, label = line.mobject
+            return [Create(dashes), FadeIn(label)]
+
+        self._reference_lines: list[Target] = []
         chart = self.target("axes", grid, entrance=intro)
         if title is not None:
             self.target("title", title, entrance=intro)
+        names = reference_names(p.reference_lines)
+        for i, (spec, label) in enumerate(zip(p.reference_lines, state_labels[0])):
+            y = axes.y_pos(spec.value)
+            dashes = DashedLine([plot.x0, y, 0], [plot.x1, y, 0], dash_length=0.12, stroke_width=3, color=self.theme.color(spec.color))
+            self._reference_lines.append(self.target(names[2 * i : 2 * i + 2], VGroup(dashes, label), entrance=lambda i=i: self.entrance(chart) + draw_reference_line(self._reference_lines[i])))
         drawn = []
         self._series_of: dict[int, int] = {}
         for i, s in enumerate(series):
@@ -450,8 +494,31 @@ class LineChart(ChangingChart, NarratedScene):
             riders += [self._cursors[i].driver] if i in self._cursors else []
             anims += [Moved(m) for m in riders if self.on_screen_parts(m)]
         goal = self._state_axes[new]
+        anims += self._move_reference_lines(goal, self._reference_spots[new])
         if goal is not self._axes_now:
             anims = self._rescale(self._axes_now, goal, anims)
+        return anims
+
+    def _move_reference_lines(self, goal: ChartAxes, spots: list[np.ndarray]) -> list[Animation]:
+        """Every reference line moves to its value on the axes ``goal``, its label to its entry
+        of ``spots``; a line not on screen yet does so at once."""
+        anims: list[Animation] = []
+        for line, spec, spot in zip(self._reference_lines, self.params.reference_lines, spots):
+            dashes, label = line.mobject
+            start = np.array([dashes.get_y(), label.get_y()])
+            end = np.array([goal.y_pos(spec.value), spot[1]])
+            if np.allclose(start, end):
+                continue
+
+            def move(m: Mobject, a: float, dashes: Mobject = dashes, label: Mobject = label, start: Any = start, end: Any = end) -> None:
+                y, label_y = lerp(start, end, a)
+                dashes.set_y(y)
+                label.set_y(label_y)
+
+            if self.is_shown(line):
+                anims.append(UpdateFromAlphaFunc(line.mobject, move))
+            else:
+                move(line.mobject, 1.0)
         return anims
 
     def _rescale(self, before: ChartAxes, after: ChartAxes, anims: list[Animation]) -> list[Animation]:
@@ -475,17 +542,23 @@ class LineChart(ChangingChart, NarratedScene):
         return swap_parts(self, self._grid, drop, add, out + anims)
 
     @staticmethod
-    def _place_notes(notes: list[Mobject], ends: list[np.ndarray], plot: Region, lines: list[np.ndarray], legend: Mobject | None) -> None:
+    def _place_notes(notes: list[Mobject], ends: list[np.ndarray], plot: Region, lines: list[np.ndarray], legend: Mobject | None, with_reference_lines: bool = False) -> None:
         """Put each note right of its line end, the notes of lines ending at the same x stacked
         apart. A note of a line that ends before the last x goes above or below the line end
         instead, or left of that, when it then covers no other note or ``legend`` and
-        less of the ``lines`` (points along each line)."""
+        less of the ``lines`` (points along each line). ``with_reference_lines``: some
+        notes are labels of reference lines, which may be several text lines tall."""
         stacks: dict[float, list[int]] = {}
         for i in sorted(range(len(notes)), key=lambda i: ends[i][1]):
             stacks.setdefault(round(float(ends[i][0]), 6), []).append(i)
-        gap = max((n.height for n in notes), default=0.0) + 0.16
+        gap: float | list[float] = max((n.height for n in notes), default=0.0) + NOTE_GAP
+        low, high = plot.y0, plot.y1
         for stack in stacks.values():
-            for i, y in zip(stack, stacked([ends[i][1] for i in stack], gap, plot.y0, plot.y1)):
+            if with_reference_lines:  # labels of different heights; a tall one keeps off the title and the x ticks
+                halves = [notes[i].height / 2 for i in stack]
+                gap = [a + b + LINE_NOTE_GAP for a, b in zip(halves, halves[1:])]
+                low, high = plot.y0 + max(0.0, halves[0] - 0.2), plot.y1 - max(0.0, halves[-1] - 0.2)
+            for i, y in zip(stack, stacked([ends[i][1] for i in stack], gap, low, high)):
                 notes[i].move_to([ends[i][0] + 0.2 + notes[i].width / 2, y, 0])
 
         def covered(note: Mobject) -> tuple[int, int]:

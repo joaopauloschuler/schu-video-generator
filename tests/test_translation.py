@@ -290,7 +290,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     ],
     "image": [{"path": "x.png", "caption": "T:caption"}],
     "line_chart": [
-        {"x": ["T:jan", "T:feb"], "series": {"T:s1": [1, 2]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption"},
+        {"x": ["T:jan", "T:feb"], "series": {"T:s1": [1, 2]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
+         "reference_lines": [{"value": 1, "label": "T:line"}]},
         {"x": [1, 2], "series": [{"name": "T:named", "values": [1, 2]}]},
     ],
     "map": [

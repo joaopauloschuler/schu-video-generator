@@ -5616,11 +5616,8 @@ spoken word with `{reveal: change<N>, at: "@word"}` (that step then waits for th
 bars keep one scale over every change (the chart has no value axis to rescale), so their heights
 compare across changes; the value labels are sized for every value they will show.
 
-**Reference lines**: each of up to 3 `reference_lines` is a dashed line across the plot at a
-fixed `value` (a target, a limit), labelled with its `label` and value, right of vertical bars and
-above horizontal ones. Its value counts in the scale, so the line stays in place through every
-change. The lines appear with the axis, or on a spoken word with
-`{reveal: "line:<label>", at: "@word"}`.
+**Reference lines**: `reference_lines` draws a target or a limit across the bars, see
+[charts](#charts-common-to-all-chart-types).
 
 Like every chart, the title stands in the `header` band (1.3x in a vertical frame) and label
 sizes are theme size tokens that never go below the readable minimum (see
@@ -5711,7 +5708,8 @@ line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick 
 would collide are thinned to every second (third...) one.
 [Action targets](#beat-actions): `title`, `axes`, `series<N>` (1-based), `series:<name>` (a line with its markers
 and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads:
-`point:sparse@8`; without `dots` the point appears as a dot when an action uses it) and
+`point:sparse@8`; without `dots` the point appears as a dot when an action uses it),
+`line<N>` and `line:<label>` (a reference line with its label) and
 `change<N>` (the axes and lines; revealing it plays change N).
 
 **Values that change between beats**: `changes` lists the values the lines change to, one
@@ -5733,6 +5731,9 @@ first x.
 between two gaps shows as a dot even with `dots: false`, the end label stands at the last value,
 and a gap has no `point:` target; such a series takes no `trace`, and its chart no `changes`.
 
+**Reference lines**: `reference_lines` draws a target or a limit across the plot, see
+[charts](#charts-common-to-all-chart-types).
+
 | param | type | default | |
 |---|---|---|---|
 | `x` | list[float] \| list[str] | required | numbers (increasing) or category names |
@@ -5747,6 +5748,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values, within `y_min` / `y_max` when set; `label` is required and unique, `color` defaults to `text` |
 | `annotate` | bool | `true` | end-of-line labels |
 | `dots` | bool | auto | markers at the data points (default: up to 12 points) |
 | `changes` | list of `{name: [values]}` (or `[values]` with one series) | `[]` | values the lines change to, one entry per change; see above |
@@ -5790,6 +5792,17 @@ Lines that change (the axis rescales) and a cursor on a word:
     - text: "And after pretraining, both curves start far better."
 ```
 
+A target line that appears on a word:
+
+```yaml
+- id: coverage
+  type: line_chart
+  params: {x: [2022, 2023, 2024], series: {coverage: [31, 38, 47]}, unit: "%", reference_lines: [{value: 50, label: target, color: accent}]}
+  beats:
+    - text: "Coverage climbs, but still misses the target."
+      actions: [{reveal: "line:target", at: "@target"}]
+```
+
 ### Charts: common to all chart types
 
 `bar_chart`, `line_chart`, `scatter`, `histogram`, `pie` and `heatmap` share their frame (and
@@ -5808,6 +5821,11 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   are faint dashes at the labelled ticks.
 - **Legends** (several series) stand in a corner of the plot that covers no data, on a faint
   framed panel, as one row or stacked; when every corner has data, above the plot.
+- **Reference lines** (`bar_chart`, `line_chart`): each of up to 3 `reference_lines` is a dashed
+  line across the plot at a fixed `value` (a target, a limit), labelled with its `label` and
+  value, right of the plot (above horizontal bars). Its value counts in the scale, so the line
+  is always on the chart; when a line chart's y axis rescales, the line moves with it. The lines
+  appear with the axes, or on a spoken word with `{reveal: "line:<label>", at: "@word"}`.
 - **Colours** are theme tokens: series and slices take the palette, colour scales
   (`heatmap`) are mixed from theme colours, and text written on a filled shape (a slice, a
   cell) switches between the theme's text and background colour so it keeps 4.5:1 contrast.
@@ -17093,7 +17111,7 @@ a title card, a `transform` of a bar).
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
 | `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
-| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
+| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |

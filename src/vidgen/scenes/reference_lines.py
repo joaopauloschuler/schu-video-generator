@@ -38,18 +38,20 @@ def reference_label(line: ReferenceLine, value_format: str | None, unit: str, si
     return fit_text(f"{line.label} {value}", max_width, size=size, min_size=readable_size(), color=line.color, align=align)
 
 
-def stacked(ys: list[float], gap: float, low: float, high: float) -> list[float]:
-    """The increasing ``ys`` moved to at least ``gap`` apart (less when they do not fit) within
-    ``low`` to ``high``; values already far enough apart stay."""
+def stacked(ys: list[float], gap: float | Sequence[float], low: float, high: float) -> list[float]:
+    """The increasing ``ys`` moved to at least ``gap`` apart (one gap, or one per neighbouring
+    pair; less when they do not fit) within ``low`` to ``high``; values already far enough apart
+    stay."""
     ys = list(ys)
-    if len(ys) > 1:
-        gap = min(gap, (high - low) / (len(ys) - 1))
+    gaps = [gap] * (len(ys) - 1) if isinstance(gap, (int, float)) else list(gap)
+    if sum(gaps) > high - low:
+        gaps = [g * (high - low) / sum(gaps) for g in gaps]
     for k in range(1, len(ys)):
-        ys[k] = max(ys[k], ys[k - 1] + gap)
+        ys[k] = max(ys[k], ys[k - 1] + gaps[k - 1])
     ys[-1] = min(ys[-1], high)
     for k in range(len(ys) - 2, -1, -1):
-        ys[k] = min(ys[k], ys[k + 1] - gap)
+        ys[k] = min(ys[k], ys[k + 1] - gaps[k])
     ys[0] = max(ys[0], low)
     for k in range(1, len(ys)):
-        ys[k] = max(ys[k], ys[k - 1] + gap)
+        ys[k] = max(ys[k], ys[k - 1] + gaps[k - 1])
     return ys
