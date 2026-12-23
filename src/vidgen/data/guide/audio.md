@@ -142,7 +142,8 @@ scenes:
 walkthroughs), `bright` (launches, upbeat social), `cartoon` (playful pizzicato: cartoons,
 comic scenes), `lullaby` (music box: bedtime stories, soft endings). It is ducked under the
 voice automatically and the mix is normalised to −16 LUFS. Leave the defaults; turn it off over
-clips with their own sound (`music: false` on the scene).
+clips with their own sound (`music: false` on the scene). A song's words can show as they are sung:
+the `lyrics` overlay (`vidgen guide overlays`).
 
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others

@@ -6,7 +6,7 @@ The worker records :func:`scene_fingerprint` in the scene's timings (``render.fi
 What counts: the scene's config (type, params, beats; not ``lint_ignore``), every other config
 section except ``scenes``, ``variants``, ``lint`` and a ``cut`` (already applied to the scenes) (theme, narration, format...) but including
 ``lint.rules.min_font.min_size`` (``vidgen.regions.readable_size`` lays text out by it) and, on scenes
-that draw captions, ``lint.rules.contrast.min_ratio`` (their colours and plate keep it), the narration MP3s of the scene's
+that draw captions or lyrics, ``lint.rules.contrast.min_ratio`` (their colours and plate keep it), the narration MP3s of the scene's
 beats (size and modification time), the source of vidgen itself (with its bundled fonts and
 icons) and of
 the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time)
@@ -16,7 +16,8 @@ other scenes name, other scenes' generated pictures, and what the sounds in ``as
 The ``include:`` files are part of the config (merged into it), and so are the sets a scene uses
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
 With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
-With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``).
+With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``);
+with ``lyrics``, where the music starts and stops and the lyric files scenes name.
 On an isometric place with name tags, the labels and colours of the voices whose characters may speak there.
 With transitions, the one into the next scene (it changes how the scene ends).
 With ``carry``: what the next scene carries out of the scene (kept on screen at
@@ -49,7 +50,7 @@ import re
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig
@@ -59,6 +60,9 @@ from vidgen.music import PROJECT_MUSIC_DIR
 from vidgen.project import DEFAULT_OUTPUT_DIR, Project
 from vidgen.references import has_citations
 from vidgen.word_anchors import translated_beats
+
+if TYPE_CHECKING:
+    from vidgen.overlays import OverlayEntry
 
 #: Bumped when the fingerprint's inputs change (old renders then count as stale).
 FINGERPRINT_VERSION = 1
@@ -250,7 +254,7 @@ def _overlay_inputs(project: Project) -> Any:
     their voices, the named voices and the subtitles settings (captions' speakers), the source
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
     named voices when it is not alphabetical (a speaker's default colour is its position's; the
-    digest sorts the names);
+    digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -282,13 +286,33 @@ def _overlay_inputs(project: Project) -> Any:
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
     return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {}),
-            **({"voice_order": order} if order != sorted(order) else {})}
+            **({"voice_order": order} if order != sorted(order) else {}), **_lyrics_inputs(project)}
+
+
+def _lyrics_inputs(project: Project) -> dict[str, Any]:
+    """With a ``lyrics`` overlay: the scenes and start of the music it follows, and the files the
+    scenes' own overlays name (a crossfade draws the next scene's lyrics; the video's overlays
+    are in "config"). Nothing else of the music moves lyrics. Empty without lyrics."""
+    from vidgen.overlays import overlay_entries
+
+    if not any(_is_overlay(entry, ("lyrics",), "vidgen.scenes.lyrics", "Lyrics") for entry in overlay_entries(project)[0]):
+        return {}
+    files = _named_files(project, [s.overlays for s in project.config.scenes], set())
+    return {"lyrics_music": [[cue.start, cue.from_, cue.to] for cue in project.config.music_cues], **({"lyrics_files": files} if files else {})}
 
 
 def _is_class_or_subclass(cls: type, module: str, name: str) -> bool:
     """Whether ``cls`` is the class ``name`` of ``module`` or derives from it (told by its bases,
     so ``module`` is not imported)."""
     return any(base.__module__ == module and base.__name__ == name for base in cls.__mro__)
+
+
+def _is_overlay(entry: OverlayEntry, builtins: tuple[str, ...], module: str, cls: str) -> bool:
+    """Whether the overlay's type derives from the class ``cls`` of ``module``, as the types
+    ``builtins`` do (told by name while no type is registered)."""
+    if entry.kind is None:
+        return entry.config.type in builtins
+    return _is_class_or_subclass(entry.kind.cls, module, cls)
 
 
 def _name_tag_voices(project: Project, spec: SceneConfig, extension_source: str) -> dict[str, list[Any]]:
@@ -312,26 +336,22 @@ def _name_tag_voices(project: Project, spec: SceneConfig, extension_source: str)
 
 
 def _caption_contrast(project: Project, spec: SceneConfig) -> float | None:
-    """The contrast ratio the captions drawn in the scene's render keep (its own, and the next
-    scene's during a crossfade); ``None`` without captions or at the rule's default."""
-    from vidgen.overlays import OverlayEntry, overlay_entries
+    """The contrast ratio the captions and lyrics drawn in the scene's render keep (its own, and
+    the next scene's during a crossfade); ``None`` without any or at the rule's default."""
+    from vidgen.overlays import overlay_entries
     from vidgen.transitions import effective
 
     ratio = project.config.lint.rules.contrast.min_ratio
     if ratio == ContrastRule().min_ratio:
         return None
 
-    def is_captions(entry: OverlayEntry) -> bool:
-        if entry.kind is None:
-            return entry.config.type == "captions"
-        return _is_class_or_subclass(entry.kind.cls, "vidgen.scenes.captions", "Captions")
-
     scenes = project.config.scenes
     drawn = [spec]
     after = [s.id for s in scenes].index(spec.id) + 1
     if after < len(scenes) and effective(project.config, after).type == "crossfade":
         drawn.append(scenes[after])
-    captions = [entry for entry in overlay_entries(project)[0] if is_captions(entry)]
+    captions = [entry for entry in overlay_entries(project)[0]
+                if _is_overlay(entry, ("captions", "lyrics"), "vidgen.scenes.captions", "TimedText")]
     return ratio if any(entry.selects(scene) for entry in captions for scene in drawn) else None
 
 

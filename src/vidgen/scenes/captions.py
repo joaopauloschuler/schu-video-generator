@@ -7,15 +7,17 @@ it stored one next to the MP3, else they are estimated within the MP3's speech
 (``beat_word_times``). The overlay reads the scene's planned beats, so a caption changes
 exactly where the narration does. Where a beat overlaps the one before,
 both lines show while both sound: one line each, the earlier above (``stack_cues``). An
-interrupted line's captions end at the cut.
+interrupted line's captions end at the cut. :class:`TimedText` is the part the ``lyrics`` overlay
+shares: the look, the place and what shows when.
 """
 
 import logging
 from bisect import bisect_right
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from statistics import median
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from vidgen.api import *
 
@@ -139,38 +141,33 @@ def _mark_reach(placed: Sequence[tuple[set[int], Mobject]]) -> None:
         mob.overlay_reach = (min(b[0] for b in found), min(b[1] for b in found), max(b[2] for b in found), max(b[3] for b in found))
 
 
-@overlay("captions")
-class Captions(Overlay):
-    """The narration as captions burned into the video (off unless listed in ``overlays:``).
-
-    ``subtitles`` shows one cue at a time: up to ``max_lines`` lines on a plate, cut at natural
-    phrase boundaries exactly like the SRT, each cue from its first spoken word to the next
-    cue. ``karaoke`` (alias ``words``) shows a few big words at a time and highlights the word
-    being spoken. Captions sit at the bottom (default), the top or the centre of the safe area;
-    at the top or bottom the scenes keep clear of them unless ``reserve: false``. ``speakers``
-    tags or colours the speakers of a dialogue (``voices:``).
-    """
+class TimedText(Overlay):
+    """Base of the overlays that show a text over time (``captions``, ``lyrics``): cues of one to
+    three lines on a plate, one after another, in a band at the bottom, the top or the centre of
+    the safe area. A subclass gives the cues (:meth:`_cue_texts`) and its defaults per style."""
 
     timed = True
     layer = 10   # over the other overlays
-    #: Captions are the narration itself: they do not count as words on screen.
-    lint_skip = ("max_words",)
+    #: What its warnings call it.
+    noun: ClassVar[str] = "text"
+    #: Per ``style``: the values of the options left unset.
+    style_defaults: ClassVar[dict[str, dict[str, Any]]] = {}
+    #: Values that win over ``style_defaults`` for karaoke in a Short (``shorts:``).
+    shorts_karaoke: ClassVar[dict[str, Any]] = {}
 
     class Options(OverlayOptions):
-        style: Literal["subtitles", "karaoke"] = "subtitles"
-        """subtitles (lines of the narration) or karaoke (a few words, the spoken one highlighted; alias words)."""
+        style: str
+        """How the text is shown."""
         position: Literal["bottom", "top", "center"] = "bottom"
         """Where in the safe area: bottom, top or center (center does not reserve space: lint reports what it covers)."""
         size: ThemeSize | None = None
-        """Text size (at least the readable size); default body, karaoke title (in a Short body)."""
+        """Text size (at least the readable size); default body."""
         bold: bool | None = None
-        """Bold text; default false, karaoke true."""
+        """Bold text; default false."""
         max_lines: int | None = Field(None, ge=1, le=3)
-        """Lines per caption; default 2 (karaoke in a Short: 1)."""
-        max_words: int | None = Field(None, ge=1)
-        """Words per caption; default no limit, karaoke 3 (in a Short: a phrase of up to 5 on one line)."""
+        """Lines shown at once; default 2."""
         max_width: float | None = Field(None, gt=0, le=1)
-        """Widest a caption's text may be, as a share of the safe width; default 0.8, karaoke 0.9 (9:16: 1)."""
+        """Widest the text may be, as a share of the safe width; default 0.8 (9:16: 1)."""
         color: ThemeColor | None = None
         """Text colour; default the theme's text or background colour, whichever reads better on the plate."""
         highlight: ThemeColor = "highlight"
@@ -183,27 +180,38 @@ class Captions(Overlay):
         """Plate opacity; raised automatically until the text reaches lint's contrast ratio over anything behind it."""
         lift: float | None = Field(None, ge=0, le=0.6)
         """Bottom captions: raise them by this share of the safe height; default 0, 9:16 0.12 (phone controls); in a Short 0.03 above the app's area."""
-        speakers: Literal["off", "name", "color", "both"] | None = None
-        """Show who speaks (voices:): name (a "Label:" tag in the speaker's colour where the speaker changes), color (each speaker's words in its colour), both, off; default subtitles.speakers."""
-        genes: bool = True
-        """Gene symbols in italics (protein names stay roman): the symbols the video's cell-biology scenes declare as genes (a cell or molecule scene's gene name, a molecule's gene, a pathway's gene nodes); not where the next word makes it the protein (SERPINA1 protein)."""
 
-        @field_validator("style", mode="before")
-        @classmethod
-        def _style_alias(cls, value: Any) -> Any:
-            return "karaoke" if value == "words" else value
+    # ----- hooks for subclasses --------------------------------------------------------------
+
+    def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
+        """The scene's cues in scene time, each with the index of the text it is a part of and
+        the name of its speaker (``None``: the base voice)."""
+        raise NotImplementedError
+
+    def _speaker_palette(self, default: str, opacity: float, minimum: float) -> tuple[dict[str | None, str], float]:
+        """The speakers' colours and the plate opacity at which they read (none: no speakers)."""
+        return {}, opacity
+
+    def _gene_symbols(self) -> frozenset[str]:
+        """The gene symbols drawn in italics."""
+        return frozenset()
+
+    @property
+    def speakers(self) -> str:
+        """How speakers are shown: ``off``, ``name``, ``color`` or ``both``."""
+        return "off"
 
     # ----- settings --------------------------------------------------------------------------
 
     def _setting(self, name: str) -> Any:
         """An option, or its style's default when not given (karaoke in a Short: a phrase on one
-        line, :data:`SHORTS_KARAOKE`)."""
+        line, :attr:`shorts_karaoke`)."""
         value = getattr(self.options, name)
         if value is not None:
             return value
-        if self.karaoke and name in SHORTS_KARAOKE and self.context.project.config.shorts_zones is not None:
-            return SHORTS_KARAOKE[name]
-        return STYLE_DEFAULTS[self.options.style][name]
+        if self.karaoke and name in self.shorts_karaoke and self.context.project.config.shorts_zones is not None:
+            return self.shorts_karaoke[name]
+        return self.style_defaults[self.options.style][name]
 
     @property
     def karaoke(self) -> bool:
@@ -211,43 +219,8 @@ class Captions(Overlay):
         return self.options.style == "karaoke"
 
     def default_reserve(self) -> bool:
-        """Scenes keep clear of captions at the top or bottom (not of centred ones)."""
+        """Scenes keep clear of it at the top or bottom (not in the centre)."""
         return self.options.position != "center"
-
-    def shown_in(self, start: float, end: float) -> bool:
-        """Only on scenes with narration (silent scenes have nothing to caption, nor reserve)."""
-        return bool(self.context.scene.beats)
-
-    @property
-    def speakers(self) -> str:
-        """How speakers are shown: the option, else the project's ``subtitles.speakers``."""
-        return self.options.speakers or self.context.project.config.subtitles.speakers
-
-    def _scene_speakers(self) -> list[str | None]:
-        """The voices of the scene's beats (``None``: the base voice), first use first."""
-        names = self.context.project.voice_names()
-        return list(dict.fromkeys(names.get(beat.id) for beat in self.context.scene.beats))
-
-    def _speaker_colors(self, default: str, opacity: float, minimum: float) -> tuple[dict[str | None, str], float]:
-        """Each speaker's colour (``speaker_color``; the base voice without a colour: ``default``)
-        and the plate opacity at which they all read; a colour that cannot reach ``minimum``
-        even on an opaque plate is replaced by ``default`` (warning)."""
-        o = self.options
-        config = self.context.project.config
-        out: dict[str | None, str] = {}
-        for name in self._scene_speakers():
-            color = default if name is None and config.voice.color is None else speaker_color(config, name, current_theme())
-            if o.background is not None:
-                need = opacity
-                while plate_contrast(color, o.background, need) < minimum and need < 1:
-                    need = min(1.0, round(need + 0.05, 2))
-                if plate_contrast(color, o.background, need) < minimum:
-                    log.warning(f"captions: the colour of speaker {name or 'default'} ({color}) is hard to read on the plate {o.background}; using {default}")
-                    color = default
-                else:
-                    opacity = need
-            out[name] = resolve_color(color)
-        return out, opacity
 
     def _readable_terms(self, opacity: float) -> tuple[list[Term], float]:
         """The video's terms drawn in their colours in the captions, and the plate opacity: the
@@ -265,7 +238,7 @@ class Captions(Overlay):
             opacity = min(1.0, round(opacity + 0.05, 2))
         for term in terms:
             if term not in readable:
-                log.warning(f"captions: the term '{term.name}' ({term.color}) is hard to read on the plate {plate}; it keeps the text colour there")
+                log.warning(f"{self.noun}: the term '{term.name}' ({term.color}) is hard to read on the plate {plate}; it keeps the text colour there")
         return readable, opacity
 
     def _colors(self) -> tuple[str, str, float]:
@@ -276,7 +249,7 @@ class Captions(Overlay):
         minimum = self.context.project.config.lint.rules.contrast.min_ratio
         if o.background is None:
             color = resolve_color(o.color or "text")
-            self._speaker_color = self._speaker_colors(color, 0.0, minimum)[0] if self.speakers != "off" else {}
+            self._speaker_color = self._speaker_palette(color, 0.0, minimum)[0]
             return color, resolve_color(o.highlight), 0.0
         candidates = [o.color] if o.color else ["text", theme.background, "#FFFFFF", "#000000"]
         opacity = o.background_opacity
@@ -286,10 +259,8 @@ class Captions(Overlay):
                 break
             opacity = min(1.0, round(opacity + 0.05, 2))
         if plate_contrast(color, o.background, opacity) < minimum:
-            log.warning(f"captions: {o.color or 'the text'} does not reach a contrast of {minimum:g} on the plate {o.background}")
-        self._speaker_color = {}
-        if self.speakers != "off":
-            self._speaker_color, opacity = self._speaker_colors(color, opacity, minimum)
+            log.warning(f"{self.noun}: {o.color or 'the text'} does not reach a contrast of {minimum:g} on the plate {o.background}")
+        self._speaker_color, opacity = self._speaker_palette(color, opacity, minimum)
         highlight = color
         for option in [o.highlight, "highlight", "accent", "primary", "secondary", "tertiary"]:
             if option in theme.colors or option.startswith("#"):
@@ -297,50 +268,8 @@ class Captions(Overlay):
                     highlight = option
                     break
         if self.karaoke and highlight != o.highlight:
-            log.warning(f"captions: highlight {o.highlight} is hard to read on the plate {o.background}; using {highlight}")
+            log.warning(f"{self.noun}: highlight {o.highlight} is hard to read on the plate {o.background}; using {highlight}")
         return resolve_color(color), resolve_color(highlight), opacity
-
-    # ----- cues ------------------------------------------------------------------------------
-
-    def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
-        """The scene's cues (scene times; each shown until the next starts, the last of a beat
-        until the next beat (or its own end when the next overlaps it), the scene's last until
-        the scene ends), each with its beat's index and the name of its voice (``None``: the
-        base voice). Beats that overlap get one-line cues."""
-        scene = self.context.scene
-        widths: dict[str, float] = {}
-
-        def width(word: str) -> float:
-            if word not in widths:
-                widths[word] = timing_unit_width(word, size=size, weight=weight)
-            return widths[word]
-
-        space = width("x x") - width("xx")
-        project = self.context.project
-        audio = project.audio_dir
-        voices = project.voice_names()
-        tags = project.speaker_tags("name") if self.speakers in ("name", "both") else {}
-        language = project.config.language  # where cues break, how words are timed
-        interrupted = project.interrupted_lines()
-        out = []
-        beats = scene.beats
-        crowded = overlapping_beats([(beat.start, beat.end) for beat in beats])
-        for k, beat in enumerate(beats):
-            until = max(beats[k + 1].start, beat.end) if k + 1 < len(beats) else scene.duration
-            # The written words, timed by the audio of their spoken form (pronunciation;
-            # voice sounds).
-            spoken = project.spoken(project.beat(beat.id))
-            line_end = max(beat.end, beat.start + interrupted.get(beat.id, 0.0))
-            words = beat_word_times(audio, beat.id, beat.text, beat.start, line_end, spoken, language, units=True)
-            prefix = speaker_prefix(tags[beat.id]) if beat.id in tags else ""
-            tag_width = sum(width(w) for w in prefix.split()) + space * (len(prefix.split()) - 1) if prefix else None
-            cues = caption_cues(
-                beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
-                max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
-                prefix=prefix, prefix_width=tag_width, language=language, cut=line_end > beat.end + 1e-6,
-            )
-            out.extend((k, cue, voices.get(beat.id)) for cue in cues)
-        return out
 
     # ----- look ------------------------------------------------------------------------------
 
@@ -356,6 +285,11 @@ class Captions(Overlay):
         if o.position == "bottom" and lift:
             return Region(safe.x0, safe.y0 + lift * safe.height, safe.x1, safe.y1)
         return safe
+
+    @staticmethod
+    def _word_width(size: float, weight: str) -> Callable[[str], float]:
+        """A function giving the width of a word (:func:`timing_unit_width`), each measured once."""
+        return lru_cache(maxsize=None)(lambda word: timing_unit_width(word, size=size, weight=weight))
 
     def _lines(self, lines: Sequence[str], size: float, weight: str, colors: Sequence[str], max_width: float, pitch: float) -> list[Mobject]:
         """The lines as ``Text``s (each in its colour) centred on x = 0, their baselines
@@ -392,13 +326,16 @@ class Captions(Overlay):
         max_width = max(share * area.width - 2 * pad_x, 1.0)
         color, self._highlight, opacity = self._colors()
         self._terms, opacity = self._readable_terms(opacity)
-        self._genes = video_gene_symbols(self.context.project) if o.genes else frozenset()
+        self._genes = self._gene_symbols()
         lines_max = self._setting("max_lines")
         probe = T("Hxgy", size, color, weight)   # a line's full height, descenders included
         pitch = probe.height * (1 + LINE_GAP)
         band_h = probe.height + pitch * (lines_max - 1) + 2 * PAD_Y
         band = Rectangle(width=max_width + 2 * pad_x, height=band_h).set_fill(opacity=0).set_stroke(width=0)
         place(band, area, fit="none", align=o.position)
+        free = self.clear_area(area, band)   # empty ``clear_of`` unless it yields
+        if free is not area:
+            place(band, free, fit="none", align=o.position)
         slot = Region(*band.get_corner(DL)[:2], *band.get_corner(UR)[:2])
         self._cues: list[_Cue] = []
         group = VGroup(band)
@@ -487,3 +424,122 @@ class Captions(Overlay):
             if pop > 1:
                 chars.scale(pop)
         return cue if copy is None else copy
+
+
+@overlay("captions")
+class Captions(TimedText):
+    """The narration as captions burned into the video (off unless listed in ``overlays:``).
+
+    ``subtitles`` shows one cue at a time: up to ``max_lines`` lines on a plate, cut at natural
+    phrase boundaries exactly like the SRT, each cue from its first spoken word to the next
+    cue. ``karaoke`` (alias ``words``) shows a few big words at a time and highlights the word
+    being spoken. Captions sit at the bottom (default), the top or the centre of the safe area;
+    at the top or bottom the scenes keep clear of them unless ``reserve: false``. ``speakers``
+    tags or colours the speakers of a dialogue (``voices:``).
+    """
+
+    noun = "captions"
+    style_defaults = STYLE_DEFAULTS
+    shorts_karaoke = SHORTS_KARAOKE
+    #: Captions are the narration itself: they do not count as words on screen.
+    lint_skip = ("max_words",)
+
+    class Options(TimedText.Options):
+        style: Literal["subtitles", "karaoke"] = "subtitles"
+        """subtitles (lines of the narration) or karaoke (a few words, the spoken one highlighted; alias words)."""
+        size: ThemeSize | None = None
+        """Text size (at least the readable size); default body, karaoke title (in a Short body)."""
+        bold: bool | None = None
+        """Bold text; default false, karaoke true."""
+        max_lines: int | None = Field(None, ge=1, le=3)
+        """Lines per caption; default 2 (karaoke in a Short: 1)."""
+        max_words: int | None = Field(None, ge=1)
+        """Words per caption; default no limit, karaoke 3 (in a Short: a phrase of up to 5 on one line)."""
+        max_width: float | None = Field(None, gt=0, le=1)
+        """Widest a caption's text may be, as a share of the safe width; default 0.8, karaoke 0.9 (9:16: 1)."""
+        speakers: Literal["off", "name", "color", "both"] | None = None
+        """Show who speaks (voices:): name (a "Label:" tag in the speaker's colour where the speaker changes), color (each speaker's words in its colour), both, off; default subtitles.speakers."""
+        genes: bool = True
+        """Gene symbols in italics (protein names stay roman): the symbols the video's cell-biology scenes declare as genes (a cell or molecule scene's gene name, a molecule's gene, a pathway's gene nodes); not where the next word makes it the protein (SERPINA1 protein)."""
+
+        @field_validator("style", mode="before")
+        @classmethod
+        def _style_alias(cls, value: Any) -> Any:
+            return "karaoke" if value == "words" else value
+
+    def shown_in(self, start: float, end: float) -> bool:
+        """Only on scenes with narration (silent scenes have nothing to caption, nor reserve)."""
+        return bool(self.context.scene.beats)
+
+    @property
+    def speakers(self) -> str:
+        """How speakers are shown: the option, else the project's ``subtitles.speakers``."""
+        return self.options.speakers or self.context.project.config.subtitles.speakers
+
+    def _gene_symbols(self) -> frozenset[str]:
+        """The video's (:func:`video_gene_symbols`), unless ``genes: false``."""
+        return video_gene_symbols(self.context.project) if self.options.genes else frozenset()
+
+    def _scene_speakers(self) -> list[str | None]:
+        """The voices of the scene's beats (``None``: the base voice), first use first."""
+        names = self.context.project.voice_names()
+        return list(dict.fromkeys(names.get(beat.id) for beat in self.context.scene.beats))
+
+    def _speaker_palette(self, default: str, opacity: float, minimum: float) -> tuple[dict[str | None, str], float]:
+        """Each speaker's colour (``speaker_color``; the base voice without a colour: ``default``)
+        and the plate opacity at which they all read; a colour that cannot reach ``minimum``
+        even on an opaque plate is replaced by ``default`` (warning)."""
+        if self.speakers == "off":
+            return {}, opacity
+        o = self.options
+        config = self.context.project.config
+        out: dict[str | None, str] = {}
+        for name in self._scene_speakers():
+            color = default if name is None and config.voice.color is None else speaker_color(config, name, current_theme())
+            if o.background is not None:
+                need = opacity
+                while plate_contrast(color, o.background, need) < minimum and need < 1:
+                    need = min(1.0, round(need + 0.05, 2))
+                if plate_contrast(color, o.background, need) < minimum:
+                    log.warning(f"captions: the colour of speaker {name or 'default'} ({color}) is hard to read on the plate {o.background}; using {default}")
+                    color = default
+                else:
+                    opacity = need
+            out[name] = resolve_color(color)
+        return out, opacity
+
+    # ----- cues ------------------------------------------------------------------------------
+
+    def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
+        """The scene's cues (scene times; each shown until the next starts, the last of a beat
+        until the next beat (or its own end when the next overlaps it), the scene's last until
+        the scene ends), each with its beat's index and the name of its voice (``None``: the
+        base voice). Beats that overlap get one-line cues."""
+        scene = self.context.scene
+        width = self._word_width(size, weight)
+        space = width("x x") - width("xx")
+        project = self.context.project
+        audio = project.audio_dir
+        voices = project.voice_names()
+        tags = project.speaker_tags("name") if self.speakers in ("name", "both") else {}
+        language = project.config.language  # where cues break, how words are timed
+        interrupted = project.interrupted_lines()
+        out = []
+        beats = scene.beats
+        crowded = overlapping_beats([(beat.start, beat.end) for beat in beats])
+        for k, beat in enumerate(beats):
+            until = max(beats[k + 1].start, beat.end) if k + 1 < len(beats) else scene.duration
+            # The written words, timed by the audio of their spoken form (pronunciation;
+            # voice sounds).
+            spoken = project.spoken(project.beat(beat.id))
+            line_end = max(beat.end, beat.start + interrupted.get(beat.id, 0.0))
+            words = beat_word_times(audio, beat.id, beat.text, beat.start, line_end, spoken, language, units=True)
+            prefix = speaker_prefix(tags[beat.id]) if beat.id in tags else ""
+            tag_width = sum(width(w) for w in prefix.split()) + space * (len(prefix.split()) - 1) if prefix else None
+            cues = caption_cues(
+                beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
+                max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
+                prefix=prefix, prefix_width=tag_width, language=language, cut=line_end > beat.end + 1e-6,
+            )
+            out.extend((k, cue, voices.get(beat.id)) for cue in cues)
+        return out

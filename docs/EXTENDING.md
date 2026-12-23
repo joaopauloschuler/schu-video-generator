@@ -1269,7 +1269,8 @@ the screen: the scene's camera and fades never touch it. A project adds overlay 
 adds actions: a class registered with `@overlay("name")`, its `Options` (an `OverlayOptions`
 model) being the extra keys of the `overlays:` entry. The built-ins are in
 `src/vidgen/scenes/overlays.py` (`lower_third`, `watermark`), `src/vidgen/scenes/progress.py`
-(`progress_bar`, `chapter_indicator`) and `src/vidgen/scenes/captions.py` (`captions`).
+(`progress_bar`, `chapter_indicator`), `src/vidgen/scenes/captions.py` (`captions`) and
+`src/vidgen/scenes/lyrics.py` (`lyrics`).
 
 ```python
 # extensions/badge.py
@@ -1343,7 +1344,7 @@ overlays:
   area without the boxes the placed mobject comes near — place it again there, as the built-in
   `lower_third` does to move above bottom captions).
 - `default_reserve()`: whether scenes keep clear of it when the entry gives no `reserve`
-  (default `False`; the built-in `captions` say `True` at the top or bottom); `self.reserves` is
+  (default `False`; the built-in `captions` and `lyrics` say `True` at the top or bottom); `self.reserves` is
   the answer for this entry and scene.
 
 Overlays are composited into each frame as the scene renders, so stills, the layout dump

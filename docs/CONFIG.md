@@ -3996,6 +3996,8 @@ A scene's `music:` — `false` (none: it fades out over the 0.75 s before the sc
 the 0.75 s after) or `{volume: dB}` (added to the cue's volume during the scene, ramped the same
 way). Between two cues the first fades out at the end of its last scene and the next fades in.
 
+The [`lyrics`](#lyrics) overlay shows a song's words as they are sung, from an `.lrc` file.
+
 - **Mixing.** Music is applied when the scenes are joined (it is not in the scenes' renders or
   the storyboard, and changing it re-renders nothing): the narration (with clip sound), the
   sound effects and the music are summed, 48 kHz, into `build/.../padded/mix.wav` (24-bit),
@@ -17638,7 +17640,7 @@ narrator begins that word.
 ## Overlays
 
 Overlays are drawn **on top of the scenes and fixed to the screen**: a lower third introducing a
-speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration. They are listed once for the whole video and appear on every scene
+speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration, the lyrics of a song. They are listed once for the whole video and appear on every scene
 they apply to; the scene's camera moves (a [`zoom`](#beat-actions)) and its fades (the fade-out
 at a scene's end) do not touch them, and they look the same on both sides of a cut. They are
 drawn into each scene's own render, so `vidgen storyboard`, the [layout dump](#layout-dump-buildlayoutscenejson)
@@ -17680,13 +17682,13 @@ Keys every overlay entry has (any other key is an option of its type):
 
 | key | default | |
 |---|---|---|
-| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
+| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
 | `id` | the type | the name a scene's `overlays:` refers to; when several entries share a type and have no `id`, they are `<type>1`, `<type>2`, ... (ids must be unique) |
 | `scenes` | `all` | the scenes it is drawn on: `all` or a list of scene ids |
 | `exclude` | `[]` | scenes it is not drawn on |
 | `from` | the video's start | where it starts: seconds in the video, or a scene id (that scene's start) |
 | `to` | the video's end | where it ends: seconds in the video, or a scene id (that scene's end) |
-| `reserve` | the type's: `false`; `captions` at the top or bottom `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
+| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
 
 **On a scene** (`overlays:` of the scene): `false` turns every overlay off there; a mapping
 turns single ones off (`{draft: false}`) or overrides their options and `reserve` for that scene
@@ -17988,6 +17990,58 @@ variants:
 voice:
   timestamps: true                  # exact word times from ElevenLabs (vidgen tts)
 ```
+
+### `lyrics`
+
+The words of the song that plays as the video's [music](#background-music-music), each line shown
+when it is sung, drawn like the [`captions`](#captions) in the theme's font and colours. Lines show
+on silent scenes too.
+
+```yaml
+music: {source: assets/music/song.mp3, loop: false}
+overlays:
+  - {type: lyrics, file: assets/music/song.lrc}
+```
+
+**The file** is an `.lrc` file (UTF-8) with one timed line per sung line, its time counted from the
+start of the song file:
+
+```text
+[ti:Twinkle, twinkle]
+[00:12.50]Twinkle, twinkle, little star
+[00:16.00][00:48.00]How I wonder what you are
+[00:19.50]
+```
+
+- `[mm:ss]`, with one to three decimals. Several times on one line repeat it; the order of the lines
+  in the file does not matter.
+- A line shows until the next one starts. A time without text clears the screen (an instrumental
+  part); the song's last line shows for 5 s.
+- `[offset:+500]` shows every line 500 ms earlier. Other tags (`[ar:...]`, `[ti:...]`) are ignored,
+  and word times (`<00:12.90>`) are left out of the text.
+- `vidgen validate` names the line of a text without a time, a wrong time and two texts at one time.
+
+**Timing.** The lines follow the song as the mix places it: `music.start` (seconds skipped at the
+song's beginning) and `music.from` / `to` count, and so do [transitions](#transitions-transition). Changing
+them renders the scenes again; the music's volume or fades do not. The video needs exactly one music
+cue: an audio file with `loop: false` (no built-in bed, project piece, composed music or list of
+cues). A scene's `music: false` silences the song there but the song and its lyrics go on: add the
+scene to `exclude` to hide them.
+
+**Placement.** As `captions`: at the top or bottom the scenes keep clear of the lyrics; a scene
+without a sung line reserves nothing. On a scene with bottom captions, bottom lyrics sit above them.
+A `lower_third` does not make way for lyrics: put one of the two at the top.
+
+| param | default | |
+|---|---|---|
+| `file` | required | the `.lrc` file, relative to the project |
+| `style` | `lines` | one line of the song at a time |
+| `offset` | `0` | seconds the lyrics show later than the file says (negative: earlier) |
+| `position` | `bottom` | `bottom`, `top` or `center` (of the safe area) |
+| `size`, `bold` | `body`, `false` | text size (at least the readable size) and weight |
+| `max_lines`, `max_width` | `2`, `0.8` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue |
+| `color`, `background`, `background_opacity`, `lift` | as `captions` | text colour, plate and height above the bottom |
+| `highlight`, `pop` | as `captions` | for karaoke; no effect with `lines` |
 
 ## JSON Schema (`vidgen schema`)
 

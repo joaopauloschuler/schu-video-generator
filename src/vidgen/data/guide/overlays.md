@@ -1,4 +1,4 @@
-<!-- topic: overlays (also: transitions, transition, carry, continuity, captions) -->
+<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics) -->
 ## Overlays, transitions and continuity
 
 **Overlays** draw on top of every scene and stay fixed through camera moves:
@@ -28,6 +28,9 @@ scenes:
 - `lower_third` once, when a person or place first appears (5 s).
 - `watermark` small and faint, or not at all.
 - `captions` for social and muted viewing (`vidgen guide social`).
+- `lyrics` when the music is a song: `{type: lyrics, file: assets/music/song.lrc}` shows each line
+  (`[mm:ss.xx] text`, times from the start of the song) as it is sung, above the captions. It needs
+  `music: {source: assets/music/song.mp3, loop: false}`, one cue; hide it on a scene with `exclude`.
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).
