@@ -21,6 +21,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -29,7 +30,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from vidgen.config import FormatConfig, ThemeConfig, ThumbnailConfig
-from vidgen.drawable import prose_text, text_in_font
+from vidgen.drawable import symbols_left_out, text_in_font
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb
@@ -58,7 +59,7 @@ JPEG_QUALITIES: tuple[int, ...] = (92, 88, 84, 80, 75, 70, 62, 55)
 @dataclass(frozen=True)
 class ThumbnailCheck:
     """One finding about the thumbnail: ``rule`` (``min_font``, ``contrast``, ``max_words``,
-    ``fit``, ``file_size``), ``severity`` (``warning`` or ``info``) and a message."""
+    ``fit``, ``glyphs``, ``file_size``), ``severity`` (``warning`` or ``info``) and a message."""
 
     rule: str
     severity: str
@@ -422,14 +423,15 @@ def _code_points(font_path: str) -> frozenset[int] | None:
     return frozenset(characters) if characters else None
 
 
-def _drawn_text(text: str, family: str, bold: bool) -> str:
-    """``text`` as the card draws it: Pillow takes no other font for a glyph that ``family`` lacks,
-    so emoji and missing symbols are replaced or left out (:func:`vidgen.drawable.text_in_font`)."""
+def _drawn_text(text: str, family: str, bold: bool) -> tuple[str, list[str]]:
+    """``text`` as the card draws it, and what that leaves out: Pillow takes no other font for a
+    glyph that ``family`` lacks (:func:`vidgen.drawable.text_in_font`)."""
     if text.isascii():
-        return text
+        return text, []
     path = getattr(_font(family, 16, bold), "path", None)
     code_points = _code_points(path) if isinstance(path, str) else None
-    return prose_text(text) if code_points is None else text_in_font(text, code_points)
+    known = range(sys.maxunicode + 1) if code_points is None else code_points
+    return text_in_font(text, known), symbols_left_out(text, known)
 
 
 def _wrap(font: Any, text: str, width: float) -> list[str]:
@@ -502,7 +504,7 @@ def design_thumbnail(
     lines; 4 in 9:16), an accent bar, the subtitle, and the icon (on a ``surface`` disc) or image
     beside it (above it in portrait / square frames). Returns the image, what it shows and the
     checks of its text at the small size (:data:`MIN_TITLE_SMALL_PX`, :data:`MIN_TEXT_SMALL_PX`),
-    contrast (:data:`MIN_CONTRAST`), words (:data:`MAX_TITLE_WORDS`) and fit."""
+    contrast (:data:`MIN_CONTRAST`), words (:data:`MAX_TITLE_WORDS`), fit and left-out symbols."""
     theme = _design_theme(theme, spec, project.config.format)
     width, height = size
     short = min(width, height)
@@ -514,7 +516,7 @@ def design_thumbnail(
     subtitle_color = next((c for c in accents if contrast_ratio(hex_rgb(c), hex_rgb(background)) >= MIN_CONTRAST), title_color)
     bar_color = colors.get("accent", title_color)
     written_title = spec.title or project.config.title
-    title = _drawn_text(written_title, theme.font_for("heading"), True)
+    title, title_left_out = _drawn_text(written_title, theme.font_for("heading"), True)
     image = Image.new("RGB", size, background)
     draw = ImageDraw.Draw(image)
 
@@ -544,10 +546,11 @@ def design_thumbnail(
     sub_px = round(0.068 * short)
     gap = 0.045 * short
     bar_h = max(2, round(0.016 * short))
-    subtitle = None
+    subtitle, subtitle_left_out = None, []
     reserved = bar_h + 2 * gap
     if spec.subtitle is not None:
-        subtitle = _fit_text(_drawn_text(spec.subtitle, theme.font_for("body"), False), theme.font_for("body"), False, text.width, 2 * sub_px * 1.2 + 1, 2, range(sub_px, sub_px - 1, -1), 1.2)
+        subtitle_text, subtitle_left_out = _drawn_text(spec.subtitle, theme.font_for("body"), False)
+        subtitle = _fit_text(subtitle_text, theme.font_for("body"), False, text.width, 2 * sub_px * 1.2 + 1, 2, range(sub_px, sub_px - 1, -1), 1.2)
         reserved += subtitle.height
     max_lines = 3 if side else 4
     title_sizes = range(round(0.2 * short), round(0.078 * short) - 1, -2)
@@ -570,6 +573,9 @@ def design_thumbnail(
 
     factor = SMALL_LONG_SIDE / max(size)
     checks = _design_checks(title, block, subtitle, title_color, subtitle_color, background, factor)
+    for what, left_out in (("title", title_left_out), ("subtitle", subtitle_left_out)):
+        if left_out:
+            checks.append(ThumbnailCheck("glyphs", "warning", f"the {what} is drawn without {' '.join(left_out)}, which its font cannot draw; reword it"))
     source = {
         "title": written_title,
         "subtitle": spec.subtitle,

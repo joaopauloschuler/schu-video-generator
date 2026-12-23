@@ -129,18 +129,29 @@ _FONT_SYMBOL = re.compile("[\u2190-\u2bff]")
 _CLOSE_SYMBOLS = {"✔": "✓", "✖": "✗", "✘": "✗", EMOJI_PLACEHOLDER: "■"}
 
 
+def _symbol_in_font(symbol: str, code_points: Container[int]) -> str:
+    """``symbol``, or a close one, if it is in the font's ``code_points``; else :data:`_LEFT_OUT`."""
+    close = _CLOSE_SYMBOLS.get(symbol, symbol)
+    return symbol if ord(symbol) in code_points else close if ord(close) in code_points else _LEFT_OUT
+
+
 def text_in_font(text: str, code_points: Container[int]) -> str:
     """:func:`prose_text` of ``text`` for a renderer that takes no other font for a missing glyph: a
     symbol not in the font's ``code_points`` becomes a close one that is, or is left out."""
-
-    def in_font(symbol: str) -> str:
-        close = _CLOSE_SYMBOLS.get(symbol, symbol)
-        return symbol if ord(symbol) in code_points else close if ord(close) in code_points else _LEFT_OUT
-
-    drawn = _closed_gaps(_FONT_SYMBOL.sub(lambda symbol: in_font(symbol[0]), prose_text(text)))
+    drawn = _closed_gaps(_FONT_SYMBOL.sub(lambda symbol: _symbol_in_font(symbol[0], code_points), prose_text(text)))
     if drawn != EMOJI_PLACEHOLDER:
         return drawn
-    return in_font(drawn).replace(_LEFT_OUT, drawn)   # the font may lack the placeholder itself
+    return _symbol_in_font(drawn, code_points).replace(_LEFT_OUT, drawn)   # the font may lack the placeholder itself
+
+
+def symbols_left_out(text: str, code_points: Container[int]) -> list[str]:
+    """The emoji and symbols of ``text``, as written and once each, that :func:`text_in_font` leaves out."""
+    drawn_as = [(match[0], _prose_symbol(match)) for match in _EMOJI.finditer(text)]
+    drawn_as += [(symbol, symbol) for symbol in _FONT_SYMBOL.findall(_EMOJI.sub("", text))]
+    return list(dict.fromkeys(
+        written for written, symbol in drawn_as
+        if symbol is None or (_FONT_SYMBOL.match(symbol) and _symbol_in_font(symbol, code_points) == _LEFT_OUT)
+    ))
 
 
 #: Translatable texts that are spoken or go into files, not on screen (a designed thumbnail draws ``title``).

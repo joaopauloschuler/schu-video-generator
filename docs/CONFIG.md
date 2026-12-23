@@ -388,6 +388,7 @@ look at it (an AI author: open it as an image) before publishing. A designed car
 |---|---|---|
 | `min_font` | warning | the title is under 14 px (any other text under 10 px) at the small size: shorten it so it can be set larger |
 | `fit` | warning | the title does not fit even at the smallest size (about 14 px small) and was cut with `…` |
+| `glyphs` | warning | the title or subtitle has emoji or symbols that its font cannot draw; the card leaves them out |
 | `contrast` | warning | title or subtitle below 4.5:1 (WCAG AA) on the background |
 | `max_words` | info | more than 6 words in the title; two Chinese or Japanese characters count as one word (thumbnails read best with a few) |
 | `file_size` | warning | the PNG (or, with `jpeg`, the JPEG) is over YouTube's 2 MB limit |

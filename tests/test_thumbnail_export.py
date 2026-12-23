@@ -205,7 +205,16 @@ def test_a_font_that_only_pillow_reads_gets_no_glyph_check(tmp_path: Path, monke
     unreadable.write_bytes(b"not a font")
     for path in (str(unreadable), None):   # Pillow's built-in font has no path
         monkeypatch.setattr(th, "_font", lambda *_, path=path: type("Font", (), {"path": path}))
-        assert th._drawn_text("⚡ Go 🚀", "Any", True) == "↯ Go"
+        assert th._drawn_text("⚡ Go 🚀 ⇒", "Any", True) == ("↯ Go ⇒", ["🚀"])
+
+
+def test_designed_checks_name_the_symbols_left_out(make_project) -> None:
+    _, _, checks = _designed(make_project, "A ⇒ B ≤ C ⭐ ✅ ⇒ 1️⃣", "Source Serif 4", subtitle="Go 👨‍💻 → ok")
+    assert [c.message.split(",")[0] for c in checks if c.rule == "glyphs"] == [
+        "the title is drawn without ⭐ ⇒", "the subtitle is drawn without 👨‍💻",
+    ]
+    _, _, checks = _designed(make_project, "A ✔ B → C ✅", subtitle="Plain")
+    assert "glyphs" not in [c.rule for c in checks]
 
 
 def test_design_checks_count_chinese_characters() -> None:
