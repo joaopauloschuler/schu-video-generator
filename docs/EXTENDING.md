@@ -1349,6 +1349,10 @@ overlays:
   the answer for this entry and scene.
 - `close()`: releases what the overlay holds open (a clip file), after the scene's last frame.
 
+An overlay can draw a clip: `reader = ClipReader(path, (width, height), cover_crop(info.aspect,
+width / height))` (`info`: `probe_clip(path)`) fills a box of that many pixels, and
+`reader.frame(t)` is its RGBA array `t` seconds into the file. Call `reader.close()` in `close()`.
+
 Overlays are composited into each frame as the scene renders, so stills, the layout dump
 (objects with `overlay: <id>`) and `vidgen lint` (`overlay_overlap`) see them; a reserving
 entry shrinks `self.safe_area` of the scenes it is drawn on (and so `self.region(...)`), which

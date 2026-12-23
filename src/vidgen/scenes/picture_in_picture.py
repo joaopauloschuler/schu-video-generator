@@ -10,7 +10,6 @@ from PIL import Image as PILImage
 from PIL import ImageDraw
 
 from vidgen.api import *
-from vidgen.clips import ClipReader, cover_crop
 
 from .overlays import Corner
 from .video_clip import check_clip

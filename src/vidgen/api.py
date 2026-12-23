@@ -31,7 +31,7 @@ from vidgen.callouts import (  # noqa: E402
     callout_spotlight,
     label_spot,
 )
-from vidgen.clips import CLIP_SUFFIXES, ClipInfo, ClipMobject, ClipTiming, clip_audio, fit_speed, probe_clip  # noqa: E402
+from vidgen.clips import CLIP_SUFFIXES, ClipInfo, ClipMobject, ClipReader, ClipTiming, clip_audio, cover_crop, fit_speed, probe_clip  # noqa: E402
 from vidgen.cues import CaptionCue, CueStack, caption_cues, overlapping_beats, phrase_break_cost, segment_cues, stack_cues  # noqa: E402
 from vidgen.charts import (  # noqa: E402
     CHART_MARKERS,
@@ -1018,6 +1018,8 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "CLIP_SUFFIXES",
     "ClipInfo",
     "ClipMobject",
+    "ClipReader",
+    "cover_crop",
     "make_3d_clip",
     "make_web_clip",
     "WEB_GUIDE_PASSES",
