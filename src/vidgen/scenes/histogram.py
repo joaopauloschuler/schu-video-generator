@@ -105,6 +105,10 @@ class Histogram(NarratedScene):
         """Mark the mean with a dashed line and its value (in a step of its own)."""
         median: bool = False
         """Mark the median likewise."""
+        mean_label: TranslatableStr = "mean"
+        """Text before the mean's value; empty: the value alone."""
+        median_label: TranslatableStr = "median"
+        """Text before the median's value; empty: the value alone."""
         highlight: one_or_many(int | str) = Field(default_factory=list)
         """Bins emphasised in a last step: 0-based index or range ('10-20'); the others dim."""
         title: TranslatableStr = ""
@@ -350,28 +354,37 @@ class Histogram(NarratedScene):
         mean, median = p.stats()
         out: dict[str, VGroup] = {}
         placed: list[Mobject] = []
-        for key, value, color in (("mean", mean, p.mean_color), ("median", median, p.median_color)):
+        edges = p.bin_edges()
+        span = edges[-1] - edges[0]
+        for key, name, value, color in (("mean", p.mean_label, mean, p.mean_color), ("median", p.median_label, median, p.median_color)):
             if not getattr(p, key):
                 continue
             c = self.theme.color(color)
-            label = self.text(f"{key} {self._number(value)}{p.x_unit}", size=size, color=c, weight=BOLD)
+            label = self.text(f"{name} {self._number(value, span)}{p.x_unit}".strip(), size=size, color=c, weight=BOLD)
+            shrink_to_fit(label, axes.plot.width)
             x = axes.x_pos(value)
+            label_x = min(max(x, axes.plot.x0 + label.width / 2), axes.plot.x1 - label.width / 2)
             base = axes.y_title.get_top()[1] if axes.y_title is not None else axes.plot.y1   # above the y axis label
             y = base + 0.2 + label.height / 2
-            if placed and abs(placed[0].get_x() - x) < (placed[0].width + label.width) / 2 + 0.2:
+            if placed and abs(placed[0].get_x() - label_x) < (placed[0].width + label.width) / 2 + 0.2:
                 y = placed[0].get_top()[1] + 0.2 + label.height / 2
-            label.move_to([x, y, 0])
-            label.set_x(min(max(label.get_x(), axes.plot.x0 + label.width / 2), axes.plot.x1 - label.width / 2))
+            label.move_to([label_x, y, 0])
             line = DashedLine([x, axes.plot.y0, 0], [x, label.get_bottom()[1] - 0.1, 0], color=c, stroke_width=3, dash_length=0.12)
             out[key] = VGroup(line, label)
             placed.append(label)
         return out
 
     @staticmethod
-    def _number(value: float) -> str:
-        """A marker value: 2 decimals below 10, 1 below 100, else none (thousands separated)."""
+    def _number(value: float, span: float) -> str:
+        """A marker value: 2 decimals below 10, 1 below 100, else none (thousands separated);
+        more where 2 would write a false zero. ``span``: the width of the x axis, against which
+        a value is told from float noise around zero."""
+        if abs(value) < 1e-9 * span:
+            value = 0.0
         decimals = 2 if abs(value) < 10 else 1 if abs(value) < 100 else 0
-        return f"{value:,.{decimals}f}"
+        if value and round(value, decimals) == 0:
+            return short_number(value) if abs(value) < 1e-6 else format_value(value, auto_format([value]))
+        return format_value(value, f"{{:,.{decimals}f}}")
 
     # ----- steps -----------------------------------------------------------------------------
 

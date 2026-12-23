@@ -278,6 +278,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         {
             "values": [1, 2, 3, 4], "name": "T:name", "compare": {"values": [2, 3], "name": "T:name2"}, "title": "T:title",
             "x_label": "T:x", "y_label": "T:y", "x_unit": "T:u", "caption": "T:caption",
+            "mean": True, "median": True, "mean_label": "T:mean", "median_label": "T:median",
         }
     ],
     "icon_grid": [

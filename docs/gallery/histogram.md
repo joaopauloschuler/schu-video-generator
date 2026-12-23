@@ -50,6 +50,8 @@ From the author guide (`vidgen guide scenes`):
 | `percent` | `bool` | `False` | Show each bin's share of the total (%) instead of counts. |
 | `mean` | `bool` | `False` | Mark the mean with a dashed line and its value (in a step of its own). |
 | `median` | `bool` | `False` | Mark the median likewise. |
+| `mean_label` | `str` | `'mean'` | Text before the mean's value; empty: the value alone. |
+| `median_label` | `str` | `'median'` | Text before the median's value; empty: the value alone. |
 | `highlight` | `list[int \| str] \| int \| str` |  | Bins emphasised in a last step: 0-based index or range ('10-20'); the others dim. |
 | `title` | `str` |  | Chart title (in the header band at the top). (also: heading) |
 | `x_label` | `str` |  | X axis label (what was measured). |

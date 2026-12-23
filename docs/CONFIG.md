@@ -5874,6 +5874,7 @@ multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` 
 | `compare` | `{name, values \| counts, color}` | none | a second distribution over the same bins, drawn as an outline (`color` `secondary`) |
 | `percent` | bool | `false` | each bin's share of its total (%) instead of counts |
 | `mean`, `median` | bool | `false` | dashed marker with its value above the plot |
+| `mean_label`, `median_label` | str | `mean`, `median` | text before the marker's value; `""` shows the value alone |
 | `highlight` | list[int \| str] | `[]` | bins (0-based index or range `"10-20"`) for a last step |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |

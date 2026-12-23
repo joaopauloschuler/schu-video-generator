@@ -503,6 +503,17 @@ def test_histogram_params_errors(changes: dict[str, Any], message: str) -> None:
     assert message in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    ("value", "span", "text"),
+    [
+        (0, 1, "0.00"), (1e-17, 1, "0.00"), (0.0012, 0.01, "0.0012"), (-0.004, 0.01, "-0.004"), (2e-8, 1e-7, "2 × 10⁻⁸"),
+        (2, 10, "2.00"), (12.34, 100, "12.3"), (1234.5, 5000, "1,234"),
+    ],
+)
+def test_histogram_marker_values(value: float, span: float, text: str) -> None:
+    assert cls_of("histogram")._number(value, span) == text
+
+
 def test_histogram_target_names() -> None:
     cls = cls_of("histogram")
     names = cls.target_names(histogram(bin_width=25, title="T", mean=True, compare={"values": [30, 40]}))
@@ -593,7 +604,8 @@ def test_scatter_reveals_one_series_per_beat(make_project, media: Path) -> None:
 @pytest.mark.render
 @pytest.mark.slow
 def test_histogram_bars_markers_and_highlight(make_project, media: Path) -> None:
-    p = {"values": VALUES, "bin_width": 10, "mean": True, "median": True, "highlight": [2], "compare": {"values": [20, 30, 35, 45, 60]}}
+    p = {"values": VALUES, "bin_width": 10, "mean": True, "median": True, "highlight": [2], "compare": {"values": [20, 30, 35, 45, 60]},
+         "mean_label": "Arithmetischer Mittelwert", "median_label": ""}
     project = load(make_project, [{"id": "h", "type": "histogram", "params": p, "beats": n_beats(5)}])
     scene = render(project, "h", media)
     counts = scene.params.bin_counts()
@@ -605,6 +617,7 @@ def test_histogram_bars_markers_and_highlight(make_project, media: Path) -> None
     assert mean_line.get_x() == pytest.approx(axes.x_pos(float(np.mean(VALUES))), abs=1e-6)
     labels = [scene.find_targets(k)[0].mobject[1] for k in ("mean", "median")]
     assert not overlaps(labels[0], labels[1])
+    assert [m.original_text for m in labels] == ["Arithmetischer Mittelwert 36.1", "30.5"]
     assert scene._bars[2].get_fill_color().to_hex().lower() == scene.theme.color("highlight").lower()
     assert scene._bars[0].get_fill_opacity() < 0.5
     assert [t.name for t in scene.targets if not scene.is_shown(t)] == []
