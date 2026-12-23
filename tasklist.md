@@ -379,6 +379,9 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Split music and sound into their own package, with schu-video-generator depending on it
 
 ### Reach and polish
+- [ ] `vidgen narration import reading.m4a`: one recording of the author's own voice, cut at the pauses into one file per beat, with `--dry-run`, a mark on doubtful beats and `--beat` for a retake; `vidgen tts` must keep those files (register their hashes as the user's own)
+- [ ] `vidgen publish`: the upload text (title, description, chapters, references, credits, hashtags) from a `publish:` section, and a check that the video is current and the texts and thumbnail fit the platform's limits; keep `publish:` out of the render fingerprint
+- [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
@@ -391,6 +394,10 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] A cut (`cut:`, `vidgen shorts suggest --write`) does not adapt the full video's `music`: a cue whose `from` or `to` names a left-out scene makes the variant invalid, and a scene's `music: {theme}` set on a left-out scene is lost without a warning. In `apply_cut` (`cuts.py`), give each kept scene the music it has in the full video and drop cues that cover no kept scene
+- [ ] Two configs in one project folder (`video.yaml`, `teaser.yaml`) share the default output name and the scene renders in `build/`: each replaces the other's MP4, and `vidgen render --scene b` can join the other film's scene `a`. Record the config's name in the timings, refuse to reuse another config's render (`_usable_render` in `render/pipeline.py`), and have `validate` name the clash
+- [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
+- [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
 - [ ] `videogen/pictures.py` (`sendable_picture`) drops the EXIF orientation of a photo it scales down or re-encodes, so the video model gets it sideways. Turn it upright with `vidgen.pictures.open_upright`, and change the name of the cached copy (source hash and size limit only) so old copies are not reused. `videogen/inputs.py` (`make_overlay`) and `videogen/shots.py` (the `sheet:` size check) also open the picture unturned
 - [ ] An `.svg` file as the `path` of `screenshot`, the `logo` of `end_card` or the `image` of the watermark overlay or the designed thumbnail passes `vidgen validate`, then Pillow stops with `UnidentifiedImageError` (`load_image` and `design_thumbnail` read pixels only): draw it with `load_vector` where possible, else refuse it in validation
 - [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
