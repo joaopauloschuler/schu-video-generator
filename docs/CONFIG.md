@@ -5833,7 +5833,8 @@ left out keeps its point and its `point:` target. Dates must increase; one that 
 or does not exist (`2024-13`) is an error, and so are times of day. `x_spacing: even` puts dates at
 equal distances instead, in any order: use it for four-digit names that are not years (`"1080"`,
 `"2160"`). Unquoted years alone (`[2021, 2023]`) are numbers and already stand at their values.
-In a translation keep dates as they are: a translated date (`März 2024`) is a category name.
+In a translation copy the dates unchanged: one translated date (`März 2024`) makes every `x` a
+category name, at equal distances.
 
 ```yaml
 - id: users

@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import yaml
 from manim import DashedLine, Rectangle, Text, Triangle, tempconfig
 from pydantic import ValidationError
 
@@ -542,6 +543,20 @@ def test_a_cursor_counts_dates_from_one(frame: str, make_project) -> None:
     assert cursor.goal(2.5, None) == pytest.approx((scene._xs[1] + scene._xs[2]) / 2)
     cursor.place(cursor.goal(2, None))
     assert cursor.dot.get_center()[0] == pytest.approx(scene._axes_now.plot.x0 + 31 / 335 * scene._axes_now.plot.width)
+
+
+def test_dates_keep_their_true_positions_in_a_translated_chart_that_changes(frame: str, make_project) -> None:
+    params = {"x": [datetime.date.fromisoformat(x) for x in REPORTED_DATES], "series": {"users": [10, 20, 30]}, "changes": [[10, 30, 20]]}
+    scene_spec = {"id": "c", "type": "line_chart", "params": params, "beats": [{"text": "one two"}, {"text": "three"}]}
+    root = make_project(minimal_config(scenes=[scene_spec], variants={"de": {"language": "de", "translations": "de.yaml"}}))
+    entries = {'scenes.c.params.series{"users"}': {"source": "users", "text": "Nutzer"}}
+    (root / "de.yaml").write_text(yaml.safe_dump({"version": 1, "language": "de", "entries": entries}), encoding="utf-8")
+    scene = laid_out(Project.load(root, variant="de"), "c")
+    plot, dot = scene._axes_now.plot, scene.find_targets("point:Nutzer@2024-02-01")[0].mobject
+    true_x = pytest.approx(plot.x0 + 31 / 335 * plot.width)
+    assert dot.get_center()[0] == true_x and dot.get_center()[1] == pytest.approx(plot.center[1])
+    scene.play_change(0, 1)
+    assert dot.get_center()[0] == true_x and dot.get_center()[1] == pytest.approx(plot.y1)
 
 
 @pytest.mark.slow
