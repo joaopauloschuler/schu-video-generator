@@ -1049,13 +1049,12 @@ def _beat_seconds(project: Project, beat: BeatConfig) -> float:
 
 def _beat_words(project: Project, beat: BeatConfig) -> tuple[float, tuple[WordTime, ...]]:
     """A beat's narration length (its MP3's, else the word-count estimate) and its word times
-    from its start (the stored alignment, else estimated: :func:`~vidgen.speech.beat_word_times`),
+    from its start (:func:`~vidgen.word_anchors.beat_words`),
     each word as written (:attr:`~vidgen.config.BeatConfig.marked_text`)."""
-    from vidgen.speech import WordTime, beat_word_times
+    from vidgen.speech import WordTime
+    from vidgen.word_anchors import beat_words
 
-    seconds = _beat_seconds(project, beat)
-    spoken = project.spoken(beat) if beat.voice_sounds else None   # the audio also says the sounds
-    times = beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language)
+    seconds, times = beat_words(project, beat)
     marked = beat.marked_text.split()   # the words as written, *word* marks included (same count)
     if len(marked) == len(times):
         times = [WordTime(word, t.start, t.end) for word, t in zip(marked, times)]

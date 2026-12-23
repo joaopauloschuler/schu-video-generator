@@ -249,7 +249,7 @@ def talked_over(ctx: SceneContext, settings: TalkedOverRule) -> Iterator[Issue]:
         audio = ctx.audio_dir / f"{beat['id']}.mp3"
         if beat["source"] == "audio" and audio.is_file():
             follower += speech_bounds(audio)[0]
-        words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["end"], language=ctx.language)
+        words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["end"], ctx.said.get(before["id"]), ctx.language)
         hidden = talked_over_words(words, follower, before["end"])
         if not hidden:
             continue
@@ -275,7 +275,8 @@ def _cut_words(ctx: SceneContext, before: dict[str, Any], beat: dict[str, Any]) 
     if before["source"] != "audio" or not audio.is_file():
         return
     cut = before["end"]
-    words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["start"] + audio_duration(audio), language=ctx.language)
+    line_end = before["start"] + audio_duration(audio)
+    words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], line_end, ctx.said.get(before["id"]), ctx.language)
     hidden = talked_over_words(words, cut, math.inf)
     if not hidden:
         return

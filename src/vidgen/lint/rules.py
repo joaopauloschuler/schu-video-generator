@@ -18,11 +18,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from vidgen.config import LINT_RULES, RuleConfig
+
+if TYPE_CHECKING:
+    from vidgen.pronunciation import Spoken
 
 #: Severities from most to least severe (``off`` disables a rule in the config).
 SEVERITIES: tuple[str, ...] = ("error", "warning", "info")
@@ -139,7 +142,9 @@ class SceneContext:
     ``calc_*`` or ``plot_*`` rule runs), ``video_seconds`` / ``shorts_max`` the planned length of a
     Short and its ``max_seconds`` (set on the video's last scene when ``shorts_length`` runs),
     ``generated`` the ``(shot, take, model)`` of the generated takes the scene shows (filled when
-    ``generated_footage`` runs).
+    ``generated_footage`` runs), ``said`` beat id -> what the TTS gets for it with where it differs
+    from the written text (:meth:`vidgen.project.Project.spoken`), to time the written words by
+    the beat's audio (a beat not in it is timed as written).
     """
 
     scene_id: str
@@ -157,6 +162,7 @@ class SceneContext:
     video_seconds: float | None = None
     shorts_max: float | None = None
     generated: list[tuple[str, int, str]] = field(default_factory=list)
+    said: dict[str, Spoken] = field(default_factory=dict)
 
     def spoken_text(self, beat: dict[str, Any]) -> str:
         """What the narrator says for an activity-file beat."""

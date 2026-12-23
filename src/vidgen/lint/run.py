@@ -197,6 +197,7 @@ def _timing_findings(
     lint = project.config.lint
     activity = _read(scene_activity_path(project, preview, scene_id), scene_id, "activity file")
     ctx = SceneContext(scene_id, activity, project.audio_dir, project.spoken_texts(), project.config.language)
+    ctx.said = {beat.id: project.spoken(beat) for beat in project.scene(scene_id).beats}
     flags = speech_flags or {}
     ctx.speech_flags = {beat.id: flags[beat.id] for beat in project.scene(scene_id).beats if beat.id in flags}
     if "readback" in names and lint.rules.readback.severity != "off":

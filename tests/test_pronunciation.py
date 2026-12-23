@@ -161,6 +161,39 @@ def test_srt_keeps_the_written_text_timed_by_the_spoken(tmp_path: Path) -> None:
     assert second.start == pytest.approx(spoken.index("It") * 0.1)
 
 
+def _stored(project: Project, beat_id: str, start: float) -> str:
+    """A 6 s MP3 of ``beat_id`` with stored times: a character every 0.1 s from ``start``, which no
+    estimate gives; returns the spoken text."""
+    spoken = project.spoken(project.beat(beat_id)).spoken
+    mp3 = tone(project.audio_dir / f"{beat_id}.mp3", 0.0, 6.0, 0.0)
+    write_alignment(project.audio_dir, beat_id, spoken, mp3.read_bytes(), alignment_of(spoken, start=start))
+    return spoken
+
+
+def test_video_cues_use_the_stored_times_of_a_line_with_an_emotion_tag(make_project) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    text = "This is small. It saves memory on every layer of the model, which is a lot."
+    scene = narrated("a", text)
+    scene["beats"][0]["emotion"] = "sad"
+    project = Project.load(make_project(minimal_config(scenes=[scene], voice={"model_id": "eleven_v3"})))
+    spoken = _stored(project, "a_b1", 0.0)
+    assert spoken.startswith("[")
+    cues = video_cues(project, {"scenes": [{"beats": [{"id": "a_b1", "text": text, "start": 0.0, "end": 6.0}]}]})
+    assert " ".join(c.text.replace("\n", " ") for c in cues) == text
+    assert next(c for c in cues if c.text.startswith("It")).start == pytest.approx(spoken.index("It") * 0.1)
+
+
+def test_directing_uses_the_stored_times_of_the_spoken_words(make_project) -> None:
+    from vidgen.cartoon.directing import _beat_words
+
+    project = Project.load(make_project(minimal_config(scenes=[narrated("a", "K-Phi-3 is *small*.")], pronunciation=KPHI)))
+    spoken = _stored(project, "a_b1", 2.0)
+    seconds, words = _beat_words(project, project.beat("a_b1"))
+    assert seconds == pytest.approx(6.0) and [w.text for w in words] == ["K-Phi-3", "is", "*small*."]
+    assert [w.start for w in words] == pytest.approx([2.0, 2.0 + spoken.index("is") * 0.1, 2.0 + spoken.index("small") * 0.1])
+
+
 @pytest.mark.slow
 def test_karaoke_captions_highlight_the_written_word_while_it_is_said(make_project) -> None:
     project = load(make_project, [narrated("a", "K-Phi-3 is small.")], [{"type": "captions", "style": "karaoke"}], pronunciation=KPHI)
@@ -315,6 +348,24 @@ def test_lint_counts_the_spoken_words() -> None:
     said = rules({"SQL": "sequel"}).say(doc["beats"][0]["text"])
     assert list(check(SceneContext("s", doc, Path("."), {"b1": said}), model(max_rate=3.5))) == []   # 6 words / 2 s
     assert timing_rules.spoken_words(said) == 6
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_talked_over_uses_the_stored_times_of_the_spoken_words(make_project, interrupt: bool) -> None:
+    from vidgen.lint.run import _timing_findings
+    from vidgen.render.worker import scene_activity_path
+
+    project = Project.load(make_project(minimal_config(scenes=[narrated("a", "Now small K-Phi-3.", "Stop.")], pronunciation=KPHI)))
+    spoken = _stored(project, "a_b1", 0.0)
+    said_at = spoken.index("kay") * 0.1
+    follower = said_at - 0.1   # the last word is still to come (an estimate over the 6 s starts it later)
+    line = {"id": "a_b1", "start": 0.0, "end": follower if interrupt else 6.0, "busy": 0.0, "source": "audio", "text": "Now small K-Phi-3."}
+    reply = {"id": "a_b2", "start": follower, "end": 8.0, "busy": 0.0, "source": "estimate", "text": "Stop.", "overlap": 6.0 - follower, "interrupt": interrupt}
+    path = scene_activity_path(project, True, "a")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"fps": 5, "pad": 0.4, "beats": [line, reply], "plays": []}), encoding="utf-8")
+    (finding,), _ = _timing_findings(project, True, "a", 0.0, ["talked_over"], {})
+    assert '"K-Phi-3."' in finding.message and finding.value == 1 and finding.time == pytest.approx(said_at)
 
 
 def test_render_fingerprint(make_project) -> None:
