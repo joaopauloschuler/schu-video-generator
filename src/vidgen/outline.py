@@ -132,11 +132,14 @@ _DEFINITION = re.compile(
 #: (its text may hold an image). A comma between two marks belongs to the second one.
 _REFERENCE = re.compile(
     r"(?P<kept>(?P<ticks>`+).+?(?P=ticks)|^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+|^[ \t]+)"
-    r"|(?P<gap>(?:(?<=\]),)?[ \t]*)(?<!\\)(?:\[\^(?P<note>[^\[\]\s]+)\]"
+    r"|(?P<gap>(?:(?<=\]),)?(?:(?<![ \t])[ \t]+)?)(?<!\\)(?:\[\^(?P<note>[^\[\]\s]+)\]"
     r"|(?P<image>!?)\[(?P<text>(?:[^\[\]\n]|\n(?![ \t]*\n)|!\[[^\[\]]*\](?:\([^()]*\)|\[[^\[\]]*\])?)+)\](?!\()"
     r"(?P<label>\[[^\[\]]*\])?)",
     re.MULTILINE,
 )
+#: Stands for a removed mark until the brackets around it, or the dash of ``[1]-[3]``, are removed too.
+_REMOVED = "\0"
+_REMOVED_MARKS = re.compile(r"[ \t]?\(\0(?:[-–;, ]*\0)*\)|\0(?:[-–]\0)*")
 
 
 def _is_table_row(line: str) -> bool:
@@ -317,7 +320,7 @@ def _in_footnote(lines: list[str], i: int) -> bool:
     """Whether ``lines[i]``, after a footnote's lines, belongs to it too."""
     if _indent(lines[i]) >= 4 or not lines[i].strip():
         return True
-    return bool(lines[i - 1].strip()) and _indent(lines[i]) > 0 and not (
+    return bool(lines[i - 1].strip()) and not (
         _starts_block(lines, i) or _FOOTNOTE.match(lines[i]) or _DEFINITION.match(lines[i])
     )
 
@@ -355,18 +358,20 @@ def _references(lines: list[str]) -> list[str]:
         if match["kept"]:
             return match[0]
         if match["note"]:
-            return "" if match["note"] in notes or match["note"].isdecimal() else match[0]
+            return _REMOVED if match["note"] in notes or match["note"].isdecimal() else match[0]
         label = (match["label"] or "")[1:-1]
         target = targets.get(_link_label(label or match["text"]))
         if match["text"].isdecimal() and not match["image"] and match["text"] in targets:
-            return ""  # a citation: "[1]", "[1][2]"
+            return _REMOVED  # a citation: "[1]", "[1][2]"
         text = _REFERENCE.sub(inline, match["text"]) if "![" in match["text"] else match["text"]
         closing = match["label"] or "" if target is None else f"({target})"
         return f"{match['gap']}{match['image']}[{text}]{closing}"
 
     read: list[str] = []
     for verbatim, part in parts:
-        read.extend(part if verbatim else _REFERENCE.sub(inline, "\n".join(part)).split("\n"))
+        if not verbatim:
+            part = _REMOVED_MARKS.sub("", _REFERENCE.sub(inline, "\n".join(part))).split("\n")
+        read.extend(part)
     return read
 
 

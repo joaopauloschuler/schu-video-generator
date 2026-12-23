@@ -135,6 +135,7 @@ DOCS = "\n\n[1]: https://a.org/docs\n[Docs]: <b/guide.md> \"The (guide)\"\n[pic]
     [
         ("Up in 2023.[^1] Then [^n] down.", "Up in 2023. Then down."),
         ("Up[^1], [^n]; and [1], [^n] end.", "Up; and end."),
+        ("Up ([1]), down ([^1]; [^n]), see [1]–[1] and f().", "Up, down, see and f()."),
         ("See [the docs][1] now.", "See [the docs](https://a.org/docs) now."),
         ("See [the\nlong docs][1] now.", "See [the\nlong docs](https://a.org/docs) now."),
         ("See [docs][] or [DOCS].", 'See [docs](b/guide.md "The [guide]") or [DOCS](b/guide.md "The [guide]").'),
@@ -156,8 +157,8 @@ def test_references_are_resolved(markdown: str, written: str) -> None:
     assert parse_outline(markdown + DOCS) == [Paragraph(written)]
 
 
-def test_a_footnote_ends_with_its_indented_lines() -> None:
-    text = "A.[^a]\n\n[^a]: One\n  more.\n\n    ```\n    code\n    ```\n[^b]: Two.\n[r]: www.r.org\nB, see [r].\n\n[^c]: Three.\n\n  - item\n"
+def test_a_footnote_ends_with_its_paragraph_or_indented_lines() -> None:
+    text = "A.[^a]\n\n[^a]: One\n  more.\n\n    ```\n    code\n    ```\n[^b]: Two\nlines.\n[r]: www.r.org\nB, see [r].\n\n[^c]: Three.\n\n  - item\n"
     assert parse_outline(text) == [Paragraph("A."), Paragraph("B, see [r](www.r.org)."), ListBlock((ListItem("item"),))]
 
 
