@@ -5,8 +5,8 @@ rational, else a float), a dimension and its significant figures (``sig``; ``Non
 a count, a defined constant, a fraction such as 1/4). The arithmetic here checks dimensions
 (:class:`QuantityError` explains both sides) and carries significant figures by the school
 rules: a product or quotient has the fewest significant figures of its measured factors; a sum
-or difference keeps the coarsest last decimal place (its resolution); functions keep their
-argument's. Numbers are written with :func:`decimal_text` (rounded half away from zero, plain
+or difference keeps the coarsest last decimal place (its resolution); a logarithm has as many
+decimals as its argument has significant figures; other functions keep their argument's. Numbers are written with :func:`decimal_text` (rounded half away from zero, plain
 between 10⁻³ and 10⁵ when no digit before the point is uncertain, else scientific notation like
 the plot core), fractions with :func:`fraction_text`.
 """
@@ -372,8 +372,18 @@ _DIMLESS_FUNCS = {
     "sin": math.sin, "cos": math.cos, "tan": math.tan, "asin": math.asin, "acos": math.acos, "atan": math.atan,
     "sinh": math.sinh, "cosh": math.cosh, "tanh": math.tanh,
 }
+_LOGARITHMS = ("ln", "log", "log10", "log2")
 #: The functions a calculation may call.
 FUNCTIONS = ("sqrt", "abs", "min", "max", *_DIMLESS_FUNCS)
+
+
+def _log_sig(value: float, argument_sig: int | None) -> int | None:
+    """Significant figures of a logarithm: as many decimals as its argument has figures."""
+    if argument_sig is None:
+        return None
+    if value == 0:   # ln(1.00) = 0.000: the 0 before the point is written too
+        return min(MAX_SIG, argument_sig + 1)
+    return min(MAX_SIG, sig_from_resolution(value, 10.0 ** -argument_sig))
 
 
 def call(name: str, args: list[Quantity], texts: list[str]) -> Quantity:
@@ -401,7 +411,8 @@ def call(name: str, args: list[Quantity], texts: list[str]) -> Quantity:
         value = _DIMLESS_FUNCS[name](float(a.value))
     except (ValueError, OverflowError):
         raise QuantityError(f"{name}({texts[0]}) is not defined for {float(a.value):g}") from None
-    return Quantity(check_finite(value, f"{name}({texts[0]})"), DIMENSIONLESS, a.sig)
+    sig = _log_sig(value, a.sig) if name in _LOGARITHMS else a.sig
+    return Quantity(check_finite(value, f"{name}({texts[0]})"), DIMENSIONLESS, sig)
 
 
 # ----- values written by authors ----------------------------------------------------------------

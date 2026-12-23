@@ -9437,7 +9437,9 @@ be pure numbers. Square roots of exact perfect squares stay exact (√(1/2500) =
 
 **Significant figures of a result**: a product or quotient has the fewest of its measured
 factors; a sum or difference keeps the coarsest last decimal place (100.0 m − 99.9 m = 0.1 m,
-one figure); functions keep their argument's; exact inputs never limit. `sig` on a calculation
+one figure); a logarithm (`ln`, `log`, `log10`, `log2`) has as many decimals as its argument has
+figures (the pH of 5.0 × 10⁻⁸ mol/L is 7.30); other functions keep their argument's; exact inputs
+never limit. `sig` on a calculation
 overrides that (a `sig` above what the inputs give is kept, and lint flags it in a later step).
 Results are written rounded half away from zero, plainly from 10⁻³ to 10⁵ when no digit left of
 the point is uncertain, else in scientific notation (29 800 to three figures is 2.98 × 10⁴; 240

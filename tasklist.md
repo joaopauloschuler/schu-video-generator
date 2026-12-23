@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 551** (the last completed step is 550). Each step raises this number in its commit.
+**Next step number: 552** (the last completed step is 551). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -407,6 +407,9 @@ Bugs / correctness
 - [ ] `vidgen plan`: a price column of `$1.50`, `$2.50` is charted with one decimal (`$1.5`)
 - [ ] `vidgen plan`: a list item starting with a full year range (`1914-1918: war`) gets the date `1914` and the title `1918: war`
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
+- [ ] `calculation`: `exp(x)` and `10^x` of a measured exponent keep the exponent's figures; they should have as many figures as the exponent has decimals (the inverse of the logarithm rule)
+- [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
+- [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback

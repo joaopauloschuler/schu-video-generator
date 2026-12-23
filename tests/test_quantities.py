@@ -35,7 +35,7 @@ from vidgen.quantities import (
     work,
     written,
 )
-from vidgen.quantities.quantity import add, mul
+from vidgen.quantities.quantity import MAX_SIG, add, call, mul
 
 
 def S(name: str, **kw) -> SymbolInput:  # noqa: N802
@@ -335,6 +335,40 @@ def test_drug_half_life_from_k() -> None:
     r = result([S("k", value="0.173 h^-1")], [C("t_half", "ln(2)/k", unit="h", convert=["min"])])
     assert r.value.value_text() == "4.01 h" and r.conversions[0].value_text() == "2.40 × 10² min"
     assert float(r.value.quantity.value) == pytest.approx(math.log(2) / (0.173 / 3600))
+
+
+@pytest.mark.parametrize(
+    ("expr", "argument", "shown"),
+    [
+        ("-log10(x)", "5e-13", "12.3"),
+        ("-log10(x)", "5.0e-8", "7.30"),
+        ("ln(x)", "1.05", "0.049"),
+        ("ln(x)", "20.0", "2.996"),
+        ("log(x)", "20.0", "2.996"),
+        ("log10(x)", "20.0", "1.301"),
+        ("log2(x)", "20.0", "4.322"),
+        ("ln(x)", "1.00", "0.000"),
+    ],
+)
+def test_a_logarithm_has_as_many_decimals_as_its_argument_has_figures(expr: str, argument: str, shown: str) -> None:
+    assert result([S("x", value=argument)], [C("y", expr)]).value.value_text() == shown
+
+
+def test_ph_from_a_concentration() -> None:
+    r = result([S("H", value="5e-13 mol/L")], [C("pH", "-log10(H/(1 [mol/L]))")])
+    assert r.value.value_text() == "12.3"
+
+
+@pytest.mark.parametrize("name", ["ln", "log", "log10", "log2"])
+def test_logarithm_figures_at_the_limits(name: str) -> None:
+    def sig(value: float | Fraction, figures: int | None) -> int | None:
+        return call(name, [Quantity(value, sig=figures)], ["x"]).sig
+
+    assert sig(Fraction(20), None) is None and sig(Fraction(1), None) is None     # exact stays exact
+    assert sig(1.0, 3) == 4 and sig(1.0, MAX_SIG) == MAX_SIG
+    assert sig(1.001, 1) == 1                                                     # below its resolution
+    assert sig(2e30, MAX_SIG) == MAX_SIG
+    assert call("exp", [Quantity(2.0, sig=3)], ["x"]).sig == 3                    # not a logarithm
 
 
 def test_photon_energy_in_ev() -> None:
