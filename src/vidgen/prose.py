@@ -106,6 +106,18 @@ def split_sentences(text: str, language: str | None = None) -> list[str]:
     return sentences
 
 
+def sentence_spans(text: str, language: str | None = None) -> list[tuple[int, int]]:
+    """Where each sentence of :func:`split_sentences` starts and ends in ``text``."""
+    tokens = [match.span() for match in re.finditer(r"\S+", text)]
+    spans: list[tuple[int, int]] = []
+    first = 0
+    for found in split_sentences(text, language):
+        end = first + words(found)
+        spans.append((tokens[first][0], tokens[end - 1][1]))
+        first = end
+    return spans
+
+
 def split_long(sentence: str, language: str | None = None, max_words: int = MAX_WORDS, target: int = TARGET_WORDS) -> list[str]:
     """``sentence`` cut into pieces of at most ``max_words`` words at its best phrase boundaries
     (unchanged when short enough): the cut with the cheapest breaks and pieces nearest to

@@ -39,7 +39,7 @@ from vidgen.amounts import common_measure, headline_amount, read_measure, read_n
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
 from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
-from vidgen.prose import compress, merge_short, narration_beats, sentence, split_long, split_sentences, words
+from vidgen.prose import compress, merge_short, narration_beats, sentence, sentence_spans, split_long, split_sentences, words
 from vidgen.text_units import estimated_words
 
 #: Words per second used for the estimate (schu-video-generator's ``narration.words_per_second`` default).
@@ -1133,8 +1133,7 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
         params["suffix"] = amount.scale + amount.unit
     if found.before is not None:
         params["comparison"] = {"value": found.before.value, "kind": "before"}
-    after = beat[found.end :].strip(" ,.;:!?")
-    before = beat[: found.start].strip(" ,.;:!?")
+    before, after = _around(beat, found.start, found.end, language)
     subject = _subject(before, language)
     if words(after) >= 2:
         label = compress(after, ITEM_WORDS, language)
@@ -1149,6 +1148,18 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
         params["decimal_mark"] = ","
         params["thousands"] = "."
     return params
+
+
+def _around(beat: str, start: int, end: int, language: str | None) -> tuple[str, str]:
+    """The text before and after ``beat[start:end]`` in its own sentence; in the whole beat when
+    that sentence has no other words ("73%. That is the share of developers...")."""
+    spans = sentence_spans(beat, language)
+    first = max(a for a, _ in spans if a <= start)
+    last = min(b for _, b in spans if b >= end)
+    before, after = beat[first:start], beat[end:last]
+    if not re.search(r"\w", before + after):
+        before, after = beat[:start], beat[end:]
+    return before.strip(" ,.;:!?"), after.strip(" ,.;:!?")
 
 
 #: English words a sentence's subject ends before ("A cache *can* make...").

@@ -16,7 +16,7 @@ from vidgen.outline import Code, Heading, Image, ListBlock, ListItem, Math, Para
 from vidgen.plan import Plan, PlannedScene, PlanOptions, _number_text, _stat_params, make_plan
 from vidgen.plan_yaml import plan_config, plan_yaml, write_plan
 from vidgen.project import Project
-from vidgen.prose import compress, merge_short, narration_beats, split_long, split_sentences, words
+from vidgen.prose import compress, merge_short, narration_beats, sentence_spans, split_long, split_sentences, words
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "plan"
@@ -410,6 +410,30 @@ def test_stat_says_the_number_of_the_text(sentence: str, number: str, before: fl
 )
 def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
     assert _stat_params(sentence, None) is None
+
+
+@pytest.mark.parametrize(
+    ("beat", "label"),
+    [
+        ("The old model scored 60%. The new one is free.", "The old model scored"),
+        ("We shipped it. A cache makes it 40x faster.", "faster with a cache"),
+        ("Costs fell. The price fell from $120 to $45. We cheered.", "The price fell"),
+        ("Dr. Smith saw sales of $1.2 million in the U.S. last year. Good.", "in the U.S. last year"),
+        ("We shipped it.\nThe old  model\nscored 60%.\nThe new one is free.", "The old model scored"),
+        ("73%. That is the share of developers who test.", "the share of developers who test"),
+        ("The old model scored 60%.", "The old model scored"),
+    ],
+)
+def test_stat_label_comes_from_the_sentence_of_the_number(beat: str, label: str) -> None:
+    params = _stat_params(beat, None)
+    assert params is not None and params["label"] == label
+    assert params.get("comparison") == ({"value": 120, "kind": "before"} if "$120" in beat else None)
+
+
+def test_sentence_spans_point_into_the_text() -> None:
+    text = "  Dr. Smith  came.\n\nHe left at 5.  Good "
+    assert [text[a:b] for a, b in sentence_spans(text)] == ["Dr. Smith  came.", "He left at 5.", "Good"]
+    assert sentence_spans("  ") == []
 
 
 def test_portuguese_and_german_changes() -> None:
