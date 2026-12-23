@@ -391,7 +391,6 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] A fresh install breaks every picture and clip scene: pip takes Pillow 13, and Manim's `Image.fromarray(..., mode=...)` in `camera.py` stops with `ValueError: Invalid mode for data type`. Pillow 12.3 works: cap `pillow<13` in `pyproject.toml` until Manim supports 13
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be ...`, the error reads `poses.oops.mouth: key 'mouth': Input should be ...`; the message is clear, so update the test
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] OpenRouter speech that comes as PCM or WAV is lost when its conversion to MP3 fails, and the next run pays again: keep the received audio first
 - [ ] A user's MP3 swapped in while the old `audio/<beat>.hash` stays counts as `ok`, and `vidgen tts --force` can delete it: only an MP3 without a valid hash is kept in `audio/.replaced/`
@@ -408,6 +407,8 @@ Bugs / correctness
 - [ ] `vidgen plan`: a list item starting with a full year range (`1914-1918: war`) gets the date `1914` and the title `1918: war`
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
 - [ ] `calculation`: `exp(x)` and `10^x` of a measured exponent keep the exponent's figures; they should have as many figures as the exponent has decimals (the inverse of the logarithm rule)
+- [ ] `calculation`: a measured zero counts one decimal too few in a sum (`9.46 + 0.0` shows 9, not 9.5)
+- [ ] `calculation`: a function of a value too large for a float (`log10(1e400)`) raises a raw `OverflowError`, not a `VidgenError`
 - [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
 - [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
 - [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
