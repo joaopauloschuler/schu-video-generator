@@ -263,6 +263,11 @@ def test_a_part_without_sound_is_silence_of_the_exact_length(start: float, timin
     assert len(samples) == 1.5 * 48000 and not samples.any()
 
 
+def test_a_part_that_ends_just_after_the_sound_starts_has_the_exact_length(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    samples = clip_samples(sound_file(tmp_path / "part.mp4", start=1, seconds=1), ClipTiming(0, 1.01), 1.5, monkeypatch)
+    assert len(samples) == 1.5 * 48000    # sample times are rounded, not cut (one sample too many)
+
+
 def test_clip_mobject_follows_the_clock_and_shares_its_playback(clip: Path) -> None:
     fake = SimpleNamespace(renderer=SimpleNamespace(time=0.0))
     mob = ClipMobject(clip, ClipTiming(0, 4, speed=2)).fit_box(4, 4, "contain")

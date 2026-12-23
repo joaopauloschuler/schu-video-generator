@@ -250,7 +250,7 @@ def clip_audio(path: Path, out: Path, timing: ClipTiming, *, length: float, volu
         *([f"adelay={lead}S:all=1"] if lead else []),  # after atempo, which would play it early
         f"apad=whole_len={one_pass}",  # exactly one pass long, so loops stay in step with the picture
         f"atrim=end_sample={one_pass}",
-        "asetpts=N/SR/TB",  # padding of an empty part has no timestamps, and atrim=end= would never stop
+        "asetpts=round(N/SR/TB)",  # padding of an empty part has no timestamps, and atrim=end= would never stop
         f"volume={volume:.4f}",
     ]
     if timing.loop:
