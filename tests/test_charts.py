@@ -44,6 +44,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
 from vidgen.render.worker import frame_size
+from vidgen.scenes.bar_chart import LEFT_GAP, MIN_BAR_SHARE, RIGHT_GAP, widest_label
 from vidgen.scenes.histogram import aligned_edges, nice_width
 from vidgen.theme import Theme
 
@@ -657,6 +658,39 @@ def test_bar_values_stay_readable_in_portrait(make_project, media: Path) -> None
     scene = render(wide, "w", media, size=(90, 160))
     bars = [scene.find_targets(f"bar{i}")[0].mobject[0] for i in range(1, 6)]
     assert len({round(b.get_x(), 6) for b in bars}) < 5 or len({round(b.get_y(), 6) for b in bars}) == 5   # horizontal bars
+
+
+def test_widest_label_leaves_horizontal_bars_their_share() -> None:
+    for width in (3.0, 4.9, 12.0):
+        assert width - (widest_label(width, False) + RIGHT_GAP) == pytest.approx(width * MIN_BAR_SHARE)
+        assert width - (2 * widest_label(width, True) + RIGHT_GAP + LEFT_GAP) == pytest.approx(width * MIN_BAR_SHARE)
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize(
+    ("params", "split"),
+    [
+        ({"values": [24298, 12295, 5703, 5850, 1335, -458], "unit": " users"}, True),
+        ({"values": [2429800000, -2229500000, 5703, -5850, 1335, -458], "unit": "users", "highlight": 1}, False),   # one word: scaled down
+        ({"values": [-24298, -12295, -5703, -5850, -1335, -458], "unit": " users", "baseline": -100}, True),
+    ],
+)
+def test_horizontal_bars_keep_room_beside_negative_values(make_project, media: Path, params: dict[str, Any], split: bool) -> None:
+    labels = ["North America", "Western Europe", "Latin America", "Asia Pacific", "Middle East", "Africa"]
+    spec = {"id": "b", "type": "bar_chart", "params": {"labels": labels, **params}, "beats": n_beats(1)}
+    scene = render(load(make_project, [spec], **VERTICAL), "b", media, size=(90, 160))
+    baseline, safe = params.get("baseline", 0), safe_area_of((90, 160))
+    names_right = max(c.get_right()[0] for c in scene._cats)
+    span = max(r.get_right()[0] for r in scene._rects) - min(r.get_left()[0] for r in scene._rects)
+    assert span >= (safe.x1 - names_right - 0.35) * MIN_BAR_SHARE - 1e-6
+    for value, bar, label in zip(params["values"], scene._rects, scene._labels, strict=True):
+        assert (len(label) == 2) is split
+        if value >= baseline:
+            assert label.get_left()[0] > bar.get_right()[0]
+        else:
+            assert label.get_right()[0] < bar.get_left()[0]
+        assert names_right < label.get_left()[0] and label.get_right()[0] <= safe.x1 + 1e-6
 
 
 @pytest.mark.slow

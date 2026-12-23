@@ -5620,7 +5620,9 @@ sizes are theme size tokens that never go below the readable minimum (see
 [charts](#charts-common-to-all-chart-types)). Value labels keep their size where they can: one
 too wide for its bar shrinks a little, then a word unit (`" min"`) moves under the number, then
 it shrinks further; in a vertical frame the bars turn horizontal when even the readable size
-does not fit (or with more than 5 bars), unless `horizontal` is set.
+does not fit (or with more than 5 bars), unless `horizontal` is set. Value labels of horizontal
+bars shrink in the same order when the bars would get less than a quarter of the width beside
+the category labels (long labels on both sides of the axis).
 
 | param | type | default | |
 |---|---|---|---|

@@ -14,6 +14,19 @@ from .math_axes import Moved
 #: How much a bar's labels fade (at most, half way) while it moves to another slot.
 SWAP_FADE = 0.75
 
+#: Share of the width beside the category labels that horizontal bars keep at least.
+MIN_BAR_SHARE = 0.25
+
+#: Room kept beside a value label right / left of the horizontal bars.
+RIGHT_GAP, LEFT_GAP = 0.15, 0.3
+
+
+def widest_label(width: float, negative: bool) -> float:
+    """The widest value label that leaves horizontal bars ``MIN_BAR_SHARE`` of ``width``, with
+    room for one label right of the bars and, with ``negative`` bars, one left of them."""
+    room = width * (1 - MIN_BAR_SHARE) - RIGHT_GAP
+    return (room - LEFT_GAP) / 2 if negative else room
+
 
 @scene("bar_chart")
 class BarChart(ChangingChart, NarratedScene):
@@ -164,13 +177,17 @@ class BarChart(ChangingChart, NarratedScene):
         floor = readable_size()
         wanted = max(float(self.theme.size(p.value_size or ("body" if n <= 6 else "caption"))), floor)
         horizontal = p.horizontal
-        style: tuple[float, bool] | None = (wanted, False)
+        label_size = chart_label_size(p.label_size)
+        style: tuple[float, bool] | None = None
         if horizontal is not True:
-            style = self._value_style(fmt, body.width * self._plot_share() / n * 0.92, wanted, floor, every)
+            label_width = body.width * self._plot_share() / n * 0.92
+            style = self._value_style(fmt, label_width, wanted, floor, every)
             if horizontal is None:
                 horizontal = self.is_portrait and (n > 5 or style is None)
         if horizontal:
-            style = (wanted, False)
+            _, x_labels, slot_h = self._rows(body, label_size)
+            label_width = widest_label(body.x1 - x_labels, negative)
+            style = self._value_style(fmt, label_width, wanted, floor, every, slot_h - 0.15)
         value_size, split = style or (floor, False)
         label_scale = 1.0
 
@@ -180,17 +197,16 @@ class BarChart(ChangingChart, NarratedScene):
             number = self.text(format_value(v, fmt, "" if split else p.unit), size=value_size, color=color, weight=weight)
             if split:
                 unit = self.text(p.unit.strip(), size=value_size * self.unit_ratio, color=color, weight=weight)
-                return VGroup(number, unit).arrange(DOWN, buff=0.06).scale(label_scale)
+                return VGroup(number, unit).arrange(DOWN, buff=self.unit_gap).scale(label_scale)
             return number.scale(label_scale)
 
         def every_label() -> list[Mobject]:   # each bar's label at each state's value: the room they need
             return [value_label(v, i) for state in states for i, v in enumerate(state)]
 
         finals = every_label()
-        if style is None:  # nothing fits a vertical slot even at the readable size: scale down
-            label_scale = body.width * self._plot_share() / n * 0.92 / max(f.width for f in finals)
+        if style is None:  # nothing fits even at the readable size: scale down
+            label_scale = label_width / max(f.width for f in finals)
             finals = every_label()
-        label_size = chart_label_size(p.label_size)
         layout = self._horizontal if horizontal else self._vertical
         geo = layout(body, finals, negative, label_size, every)
         cats, base_line, box, place, put_cat = geo["labels"], geo["axis"], geo["box"], geo["place"], geo["cat"]
@@ -309,16 +325,20 @@ class BarChart(ChangingChart, NarratedScene):
 
     #: A unit under its number (``value_size`` too wide for a slot) is this share of the size.
     unit_ratio = 0.8
+    #: Space between the number and the unit under it.
+    unit_gap = 0.06
 
     def _plot_share(self) -> float:
         """Share of the body width vertical bars use."""
         return 1.0 if self.is_portrait else 0.9
 
-    def _value_style(self, fmt: str, width: float, size: float, floor: float, values: list[float]) -> tuple[float, bool] | None:
-        """``(size, unit below the number)`` for vertical value labels of ``values`` no wider than ``width``:
+    def _value_style(
+        self, fmt: str, width: float, size: float, floor: float, values: list[float], height: float = float("inf")
+    ) -> tuple[float, bool] | None:
+        """``(size, unit below the number)`` for value labels of ``values`` no wider than ``width``:
         the requested size (or 10 % less) on one line, else with the unit (a word, as ``' min'``)
-        under the number, then the same at smaller sizes down to ``floor``; ``None`` if nothing
-        fits."""
+        under the number if two lines fit ``height``, then the same at smaller sizes down to
+        ``floor``; ``None`` if nothing fits."""
         p = self.params
         texts = [format_value(v, fmt, p.unit) for v in values]
         numbers = [format_value(v, fmt) for v in values]
@@ -332,7 +352,9 @@ class BarChart(ChangingChart, NarratedScene):
         def fits(s: float, split: bool) -> bool:
             if not split:
                 return wide(texts, s) <= width
-            return max(wide(numbers, s), self.text(p.unit.strip(), size=s * self.unit_ratio, weight=BOLD).width) <= width
+            unit = self.text(p.unit.strip(), size=s * self.unit_ratio, weight=BOLD)
+            two_lines = self.text(numbers[0], size=s, weight=BOLD).height + self.unit_gap + unit.height
+            return max(wide(numbers, s), unit.width) <= width and two_lines <= height
 
         steps = [[size * f for f in group if size * f >= floor] for group in ((1.0, 0.9), (0.8,), (0.7, 0.6))]
         steps.append([floor])
@@ -404,21 +426,27 @@ class BarChart(ChangingChart, NarratedScene):
 
         return {"labels": cats, "axis": axis, "box": box, "place": place, "cat": cat}
 
+    def _rows(self, body: Region, label_size: float) -> tuple[list[Mobject], float, float]:
+        """The rows of horizontal bars: category labels, the x where the value labels and bars may
+        start, and a row's height."""
+        labels = self.params.labels
+        cats = [fit_text(lab, body.width * 0.3, size=label_size, min_size=readable_size(), color="text", align="right") for lab in labels]
+        tallest = max(c.height for c in cats)
+        slot_h = min(body.height / len(labels), max(self.slot_height[self.is_portrait], tallest + 0.3))
+        return cats, body.x0 + max(c.width for c in cats) + 0.35, slot_h
+
     def _horizontal(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float]) -> dict:
         """As :meth:`_vertical`, for horizontal bars (slot 0 at the top)."""
         p = self.params
         n = len(p.values)
-        cats = [fit_text(lab, body.width * 0.3, size=label_size, min_size=readable_size(), color="text", align="right") for lab in p.labels]
-        cat_w = max(c.width for c in cats)
+        cats, x_labels, slot_h = self._rows(body, label_size)
+        cat_right = body.x0 + max(c.width for c in cats)
         val_w = max(f.width for f in finals)
-        left, right = body.x0, body.x1
-        x_lo = left + cat_w + 0.35 + (val_w + 0.3 if negative else 0)
-        x_hi = right - val_w - 0.15
+        x_lo = x_labels + (val_w + LEFT_GAP if negative else 0)
+        x_hi = body.x1 - val_w - RIGHT_GAP
         lo, hi = min(p.baseline, *values), max(p.baseline, *values)
         scale = (x_hi - x_lo) / ((hi - lo) or 1.0)
-        tallest = max(c.height for c in cats)
-        plot_h = min(body.height, n * max(self.slot_height[self.is_portrait], tallest + 0.3))
-        slot_h = plot_h / n
+        plot_h = slot_h * n
         y0 = body.center[1] + plot_h / 2
 
         def x(v: float) -> float:
@@ -433,7 +461,7 @@ class BarChart(ChangingChart, NarratedScene):
             return np.array([(x(v) + x(p.baseline)) / 2, y(slot), 0]), max(abs(v - p.baseline) * scale, 1e-3), thick
 
         def cat(label: Mobject, slot: float) -> None:
-            label.move_to(np.array([left + cat_w - label.width / 2, y(slot), 0]))
+            label.move_to(np.array([cat_right - label.width / 2, y(slot), 0]))
 
         axis = Line([x(p.baseline), y0, 0], [x(p.baseline), y0 - plot_h, 0], color=self.theme.color("dim"), stroke_width=2)
 
