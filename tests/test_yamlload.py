@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,37 @@ def test_keys_safe_load_refuses_stay_yaml_errors(text: str) -> None:
         load_yaml(text)
 
 
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("title: 2025-02-30", "'2025-02-30' is not a valid timestamp; put it in quotes to keep it as text"),
+        ("2025-02-30: a", "'2025-02-30' is not a valid timestamp; put it in quotes to keep it as text"),
+        ('a: !!int "x"', "'x' is not a valid int; put it in quotes to keep it as text"),
+        ('a: !!int ""', "'' is not a valid int; put it in quotes to keep it as text"),
+        ('a: !!bool "x"', "'x' is not a valid bool; put it in quotes to keep it as text"),
+        ('a: !!timestamp "x"', "'x' is not a valid timestamp; put it in quotes to keep it as text"),
+        (r'a: "\UFFFFFFFF"', "found an escape that is not a character"),
+    ],
+)
+def test_unreadable_values_are_yaml_errors_with_a_line(text: str, problem: str) -> None:
+    with pytest.raises(yaml.MarkedYAMLError) as err:
+        load_yaml(text)
+    assert err.value.problem == problem and err.value.problem_mark.line == 0
+
+
+@pytest.mark.skipif(not getattr(sys, "get_int_max_str_digits", int)(), reason="this Python has no limit on an integer's digits")
+def test_a_huge_integer_is_a_yaml_error() -> None:
+    with pytest.raises(yaml.MarkedYAMLError) as err:
+        load_yaml("a: " + "9" * 5000)
+    assert err.value.problem == f"'{'9' * 40}...' is not a valid int; put it in quotes to keep it as text"
+    assert err.value.problem_mark.line == 0
+
+
+def test_deep_nesting_is_a_yaml_error() -> None:
+    with pytest.raises(yaml.YAMLError, match="nested too deeply"):
+        load_yaml("a: " + "[" * 1000 + "]" * 1000)
+
+
 def test_json_duplicates() -> None:
     assert load_json('{"a": {"x": 1}, "b": {"x": 2}}') == {"a": {"x": 1}, "b": {"x": 2}}
     with pytest.raises(DuplicateJsonKeyError) as err:
@@ -92,6 +124,8 @@ def test_config_files(tmp_path: Path) -> None:
     assert str(err.value) == f"video.yaml: {TITLE_LINES_1_3}"
     with pytest.raises(VidgenError, match=r"^video\.json: key 'a' is written twice"):
         read_config_file(_file(tmp_path, "video.json", '{"a": 1, "a": 2}'))
+    with pytest.raises(VidgenError, match=r"(?s)^video\.yaml: .*'2025-02-30' is not a valid timestamp.*line 1"):
+        read_config_file(_file(tmp_path, "video.yaml", "title: 2025-02-30\n"))
 
 
 def test_files_the_config_names(tmp_path: Path) -> None:

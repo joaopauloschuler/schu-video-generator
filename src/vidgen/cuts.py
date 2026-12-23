@@ -101,11 +101,17 @@ def _unknown(kind: str, name: str, known: Sequence[str]) -> str:
     return f"unknown {kind} '{name}'{hint} ({kind}s: {', '.join(known) or 'none'})"
 
 
+def _listed_beats(scene: Mapping[str, Any]) -> list[Any]:
+    """The raw scene's ``beats``; empty when they are no list (the config check reports it)."""
+    beats = scene.get("beats")
+    return beats if isinstance(beats, list) else []
+
+
 def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: list[Problem]) -> None:
     """Keep the beats ``entry.beats`` names (in place)."""
     if entry.beats is None:
         return
-    beats = [b for b in scene.get("beats") or [] if isinstance(b, Mapping)]
+    beats = [b for b in _listed_beats(scene) if isinstance(b, Mapping)]
     ids = [str(b.get("id")) for b in beats]
     if not beats:
         problems.append(Problem(f"{where}.beats", f"scene '{entry.scene}' has no beats to choose from"))
@@ -237,7 +243,7 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None) -> tuple[A
         seen[sid] = j
     beats: dict[str, dict[str, Any]] = {}
     for scene in chosen:
-        for beat in scene.get("beats") or []:
+        for beat in _listed_beats(scene):
             if isinstance(beat, Mapping):
                 if str(beat.get("id")) in beats:
                     problems.append(Problem("cut.scenes", f"beat '{beat.get('id')}' is shown twice in the cut (beat ids must be unique)"))

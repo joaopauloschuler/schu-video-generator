@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 
 from vidgen.config import CreditsConfig
-from vidgen.cuts import _moved_origins, _with_beat_ids
+from vidgen.cuts import _listed_beats, _moved_origins, _with_beat_ids
 from vidgen.errors import VidgenError
 from vidgen.includes import Origin
 from vidgen.voices import DEFAULT_VOICE
@@ -104,7 +104,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
     for scene in scenes:
         if isinstance(scene, Mapping) and isinstance(scene.get("id"), str):
             filled = _with_beat_ids(dict(scene))
-            for beat in filled.get("beats") or []:
+            for beat in _listed_beats(filled):
                 if isinstance(beat, Mapping):
                     found[str(beat.get("id"))] = (filled, dict(beat))
     for name in wanted:
@@ -138,7 +138,7 @@ def _speaking_voices(scenes: Sequence[Any]) -> tuple[list[str], bool]:
     for scene in scenes:
         if not isinstance(scene, Mapping) or scene.get("id") == COLD_OPEN_ID:   # the cast in the story's order
             continue
-        for beat in scene.get("beats") or []:
+        for beat in _listed_beats(scene):
             beat = {"text": beat} if isinstance(beat, str) else beat
             if not isinstance(beat, Mapping):
                 continue

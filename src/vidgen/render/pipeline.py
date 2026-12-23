@@ -724,10 +724,8 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
     chapters = chapter_export.joined_chapters(project.config, scenes, offset)
     combined["chapters"] = [chapter_export.chapter_json(c) for c in chapters]
     metadata = padded_dir / "metadata.txt"
-    padded_dir.mkdir(parents=True, exist_ok=True)
-    metadata.write_text(
-        chapter_export.ffmetadata(chapter_export.video_tags(project.config), chapters if project.config.chapters.metadata else ()),
-        encoding="utf-8",
+    write_text_atomic(  # never CRLF: ffmpeg would cut a tag of several lines at its first one
+        metadata, chapter_export.ffmetadata(chapter_export.video_tags(project.config), chapters if project.config.chapters.metadata else ())
     )
     mixed = padded_dir / "mix.wav"
     remove_file(mixed)

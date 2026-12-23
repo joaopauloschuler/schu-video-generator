@@ -166,6 +166,30 @@ def _joins(spec: SceneConfig) -> dict[str, list[Any]]:
     return {b.id: [b.overlap, b.interrupt] for b in spec.beats if b.overlap is not None or b.interrupt}
 
 
+def _pauses(spec: SceneConfig) -> dict[str, float]:
+    """Beat id -> ``pause`` of the beats that set one."""
+    return {b.id: b.pause for b in spec.beats if b.pause is not None}
+
+
+def _changed_outro(spec: SceneConfig) -> float | None:
+    """The scene's fade-out in seconds when its params change it from its type's own, else ``None``."""
+    from vidgen import registry
+    from vidgen.videoplan import scene_outro
+
+    entry = registry.find(spec.type)
+    if entry is None:
+        return None
+    seconds = scene_outro(spec)
+    return seconds if seconds != float(getattr(entry.cls, "outro", 0.0)) else None
+
+
+def _set_timing(spec: SceneConfig) -> dict[str, Any]:
+    """``pauses`` and ``outro`` of a scene that sets them, without the unset ones: both change its
+    planned length."""
+    pauses, outro = _pauses(spec), _changed_outro(spec)
+    return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {})}
+
+
 def _staging(project: Project, spec: Any) -> Any:
     """The scene's voice staging: each beat's pan and room, and whether its
     speakers' places pan them; ``None`` when every voice plays centred and dry."""
@@ -181,7 +205,7 @@ def _staging(project: Project, spec: Any) -> Any:
 
 def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
-    texts and MP3s, chapters), the beats' stored alignments (captions),
+    texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and the subtitles settings (captions' speakers);
     ``None`` without overlays."""
     cfg = project.config
@@ -200,6 +224,7 @@ def _overlay_inputs(project: Project) -> Any:
             "overlays": s.overlays,
             "transition": s.model_dump(mode="json")["transition"],  # crossfades move later scenes
             **({"joins": _joins(s)} if _joins(s) else {}),  # overlapping lines move later beats
+            **_set_timing(s),
             "beats": [
                 [
                     b.id, b.text, said[b.id], speakers[b.id],
@@ -222,7 +247,7 @@ def _next_scene(project: Project, scene_id: str) -> Any:
 
 def _next_transition(project: Project, scene_id: str) -> Any:
     """The transition into the scene after ``scene_id`` with what limits its length (that
-    scene's duration, beats and MP3s); a cut alone, and ``None`` for the last scene."""
+    scene's duration, beats, pauses, MP3s and fade-out); a cut alone, and ``None`` for the last scene."""
     from vidgen.transitions import effective
 
     config = project.config
@@ -236,8 +261,8 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     after = config.scenes[i + 1]
     # a crossfade's or fade's length is limited by the next scene's own length (its beats)
     beats = [[b.id, _stat(project.audio_dir / f"{b.id}.mp3"), b.text] for b in after.beats]
-    joins = _joins(after)
-    return [t.model_dump(mode="json"), after.duration, beats, joins] if joins else [t.model_dump(mode="json"), after.duration, beats]
+    optional = [part for part in (_joins(after), _set_timing(after)) if part]
+    return [t.model_dump(mode="json"), after.duration, beats, *optional]
 
 
 def scene_fingerprint(project: Project, scene_id: str) -> str:

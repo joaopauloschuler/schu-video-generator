@@ -29,7 +29,7 @@ from vidgen.lint import RULES, StillContext
 from vidgen.overlays import Overlay, avoid, overlay_entries, with_opacity
 from vidgen.project import Project
 from vidgen.regions import Region, safe_area
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.render.worker import frame_size
 from vidgen.videoplan import VideoPlan
 
@@ -219,6 +219,28 @@ def test_fingerprint_follows_other_scenes_only_with_overlays(make_project) -> No
     assert fingerprints([], "one") == fingerprints([], "one two")
     with_overlays = [{"type": "watermark", "text": "w"}]
     assert fingerprints(with_overlays, "one") != fingerprints(with_overlays, "one two")
+
+
+def test_fingerprint_follows_other_scenes_pauses_and_outro(make_project) -> None:
+    def fingerprint(after: dict[str, Any], overlays: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+        """Scene a's fingerprint, and scene b's part of its overlay inputs."""
+        p = project(make_project, [bullets("a"), after], overlays)
+        with extensions.project_session(p):
+            inputs = fingerprint_inputs(p, "a")
+            return scene_fingerprint(p, "a"), inputs["overlays"]["scenes"][1] if inputs["overlays"] else {}
+
+    def space(**params: Any) -> dict[str, Any]:
+        return {"id": "b", "type": "space", "params": params, "duration": 3}
+
+    watermark = [{"type": "watermark", "text": "w"}]
+    paused = {**bullets("b"), "beats": [{"text": WORDS, "pause": 2}, {"text": WORDS}]}
+    for before, after, key, value in ((bullets("b"), paused, "pauses", {"b_b1": 2.0}), (space(), space(fade=False), "outro", 0.0)):
+        old, old_scene = fingerprint(before, watermark)
+        new, new_scene = fingerprint(after, watermark)
+        assert old != new and new_scene[key] == value
+        assert not {"pauses", "outro"} & old_scene.keys()
+        assert fingerprint(before, [])[0] == fingerprint(after, [])[0]
+    assert "outro" not in fingerprint(space(fade=True), watermark)[1]
 
 
 # ----- registry, listing, schema --------------------------------------------------------------------

@@ -93,7 +93,9 @@ def video_tags(config: VideoConfig) -> dict[str, str]:
 
 
 def _escape(value: str) -> str:
-    """``value`` for an FFMETADATA file: ``\\``, ``=``, ``;``, ``#`` and newlines escaped."""
+    """``value`` for an FFMETADATA file: ``\\``, ``=``, ``;``, ``#`` and newlines escaped
+    (``\\r\\n`` and ``\\r`` become ``\\n``; ffmpeg cuts a value at a ``\\r``)."""
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
     for char in ("\\", "=", ";", "#", "\n"):
         value = value.replace(char, "\\" + char)
     return value

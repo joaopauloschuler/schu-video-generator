@@ -104,6 +104,13 @@ def test_cold_open(tmp_path: Path) -> None:
     assert [s.id for s in Project.load(_write(tmp_path / "d", {**DRAMA, "cold_open": []})).config.scenes] == ["shore", "s2", "river"]
 
 
+@pytest.mark.parametrize("extra", [{"cold_open": "a"}, {"credits": {"speak": True}}, {"cut": {"scenes": ["a"]}}])
+def test_beats_that_are_no_list_are_reported(tmp_path: Path, extra: dict[str, Any]) -> None:
+    scenes = [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": 5}]
+    with pytest.raises(VidgenError, match="expected a list"):
+        Project.load(_write(tmp_path, {"title": "t", "scenes": scenes, **extra}))
+
+
 def test_problems_name_the_sections_after_a_cold_open(tmp_path: Path) -> None:
     sections = [*DRAMA["sections"][:2], {**DRAMA["sections"][2], "beats": ["nine ten", {"text": "Home.", "voice": "ben", "pause": 99}]}]
     data = {**DRAMA, "sections": sections, "cold_open": ["shore_b2"], "credits": {"speak": True}}

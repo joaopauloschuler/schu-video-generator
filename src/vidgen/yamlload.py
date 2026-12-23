@@ -1,6 +1,7 @@
 """Load YAML and JSON that people write, refusing a key written twice in one mapping.
 
-PyYAML and :mod:`json` keep the last value of a repeated key and drop the others silently.
+PyYAML and :mod:`json` keep the last value of a repeated key and drop the others silently. PyYAML
+also lets plain Python errors out for some bad values; here they are ``yaml.YAMLError`` too.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
 #: How many other keys of the JSON object an error names (JSON objects have no line numbers).
 _NAMED_KEYS = 3
+#: How much of a bad value an error quotes.
+_QUOTED_CHARS = 40
 
 
 class DuplicateKeyError(yaml.composer.ComposerError):
@@ -30,7 +33,26 @@ class DuplicateJsonKeyError(ValueError):
 
 class UniqueKeyLoader(yaml.SafeLoader):
     """``yaml.SafeLoader`` that raises :class:`DuplicateKeyError` for a repeated key. A key that
-    overrides one merged in with ``<<`` is no repeat; a second ``<<`` is (PyYAML drops the first)."""
+    overrides one merged in with ``<<`` is no repeat; a second ``<<`` is (PyYAML drops the first).
+    A value or escape that cannot be read (``2025-02-30``) raises a ``yaml.YAMLError`` with its place."""
+
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
+        try:
+            return super().construct_object(node, deep=deep)
+        except (ValueError, OverflowError, KeyError, AttributeError, IndexError):
+            if not isinstance(node, yaml.ScalarNode):
+                raise
+            value = node.value if len(node.value) <= _QUOTED_CHARS else node.value[:_QUOTED_CHARS] + "..."
+            problem = f"{value!r} is not a valid {node.tag.rsplit(':', 1)[-1]}; put it in quotes to keep it as text"
+            raise yaml.constructor.ConstructorError(None, None, problem, node.start_mark) from None
+
+    def scan_flow_scalar_non_spaces(self, double: bool, start_mark: yaml.Mark) -> list[str]:
+        try:
+            return super().scan_flow_scalar_non_spaces(double, start_mark)
+        except (ValueError, OverflowError):  # \U above 10FFFF
+            raise yaml.scanner.ScannerError(
+                "while scanning a double-quoted scalar", start_mark, "found an escape that is not a character", self.get_mark()
+            ) from None
 
     def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
         # Checked here, not in construct_mapping: by then the merged keys are mixed in.
@@ -65,8 +87,15 @@ def _duplicate(first: yaml.ScalarNode, second: yaml.ScalarNode) -> DuplicateKeyE
 
 
 def load_yaml(text: str) -> Any:
-    """``yaml.safe_load`` that raises :class:`DuplicateKeyError` for a repeated key."""
-    return yaml.load(text, Loader=UniqueKeyLoader)
+    """``yaml.safe_load`` that raises :class:`DuplicateKeyError` for a repeated key and another
+    ``yaml.YAMLError`` for everything else it cannot read."""
+    loader = UniqueKeyLoader(text)
+    try:
+        return loader.get_single_data()
+    except RecursionError:
+        raise yaml.constructor.ConstructorError(None, None, "nested too deeply", loader.get_mark()) from None
+    finally:
+        loader.dispose()
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

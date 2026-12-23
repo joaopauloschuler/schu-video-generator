@@ -115,6 +115,10 @@ def test_ffmetadata_escapes_and_times() -> None:
     )
 
 
+def test_ffmetadata_has_no_carriage_returns() -> None:
+    assert ce.ffmetadata({"comment": "one\r\ntwo\rthree"}, []) == ";FFMETADATA1\ncomment=one\\\ntwo\\\nthree\n"
+
+
 # ----- YouTube -----------------------------------------------------------------------------------
 
 

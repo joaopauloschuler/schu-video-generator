@@ -23,7 +23,7 @@ from vidgen.errors import VidgenError
 from vidgen.lint.timing_rules import static_runs
 from vidgen.project import Project
 from vidgen.render.ffmpeg import crossfade_graph
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.sfx import RATE, read_wav, write_wav
 from vidgen.speech import speech_bounds
 from vidgen.transitions import ColorFade, effective, join_overlaps, requested_frames, silent_tail, write_voice_track
@@ -178,6 +178,20 @@ def test_fingerprint_follows_the_next_transition(make_project: Any) -> None:
     assert scene_fingerprint(project, "a") != before["a"]  # it now ends held, not faded
     assert scene_fingerprint(project, "b") != before["b"]
     assert scene_fingerprint(project, "card") == before["card"]
+
+
+def test_fingerprint_follows_the_next_scenes_pause(make_project: Any) -> None:
+    data = _config()
+    data["scenes"][1]["transition"] = "crossfade"
+    root = make_project(data)
+    before = Project.load(root)
+    fingerprint = scene_fingerprint(before, "a")
+    assert len(fingerprint_inputs(before, "a")["next_transition"]) == 3
+    data["scenes"][1]["beats"][0]["pause"] = 2
+    (root / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    after = Project.load(root)
+    assert fingerprint_inputs(after, "a")["next_transition"][3:] == [{"pauses": {after.scene("b").beats[0].id: 2.0}}]
+    assert scene_fingerprint(after, "a") != fingerprint
 
 
 # ----- pieces of the join and the render ---------------------------------------------------------------------
