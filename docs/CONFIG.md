@@ -675,7 +675,7 @@ variants:
 
 | key | default | |
 |---|---|---|
-| `scenes` | required | the scenes shown, in order: a scene id (the whole scene), or `{scene, beats, ...}`: `beats` a list of beat ids (shown in that order) or `{from, to}` (both included; either may be left out); any other key changes the scene in this cut: `params` merge into the scene's params (mappings key by key; `characters`, `props` and `layers` entries by name, as a [set's](#shared-casts-and-sets-include-and-sets); `{name: ben, drop: true}` leaves that one out of the cut; an empty list clears), anything else (`id`, `set`, `transition`, `music`, `overlays`, `duration`...) is merged (mappings) or replaced; `overlays: {readout: {drop: true}}` leaves one of the scene's own overlays out (one timed `at` a beat the cut leaves out). A scene may come twice with another `id`. The first scene's transition is dropped (the scene it came from is not in the cut) unless its entry gives one |
+| `scenes` | required | the scenes shown, in order: a scene id (the whole scene), or `{scene, beats, ...}`: `beats` a list of beat ids (shown in that order) or `{from, to}` (both included; either may be left out); any other key changes the scene in this cut: `params` merge into the scene's params (mappings key by key; `characters`, `props` and `layers` entries by name, as a [set's](#shared-casts-and-sets-include-and-sets); `{name: ben, drop: true}` leaves that one out of the cut; an empty list clears), anything else (`id`, `set`, `transition`, `music`, `overlays`, `duration`...) is merged (mappings) or replaced; `overlays: {readout: {drop: true}}` leaves one of the scene's own overlays out (one timed `at` a beat the cut leaves out). A scene may come twice with another `id`. The first scene's transition is dropped (the scene it came from is not in the cut), and the `carry` of a scene that does not follow the scene it follows in the full video, unless its entry gives one |
 | `beats` | `{}` | changes to the cut's beats by beat id (`shot`, `actions`, `emotion`, `voice`, `text`...): mappings merge, lists (a beat's `actions`) replace |
 | `hook` | none | a [`hook`](#hook) overlay: its text, or its options (`{text, seconds, position, size, ...}`) |
 | `end_card` | none | a card at the end: its line, with the video's `title` above it; or `{text, title, seconds: 3, type: end_card \| card, id: cut_end, params, transition}` (`card`: a [cartoon title card](#card) with the title as its text and the line as its subtitle; `params` are more of the scene's params) |
@@ -683,12 +683,26 @@ variants:
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
 characters where the kept beats need them (`params: {characters: [{name: kit, at: door}]}`), and
 give the actions that need it again (a left-out beat's `alarm: start`). An `until` naming a beat
-the cut leaves out, a first beat with `overlap` / `interrupt`, a music cue `from` / `to` a
-left-out scene are reported by `vidgen validate` with the variant's name: change them in
-`cut.beats` or give the variant its own `music`. `vidgen validate` checks every cut; a scene or
+the cut leaves out and a first beat with `overlap` / `interrupt` are reported by `vidgen validate`
+with the variant's name: change them in `cut.beats`. `vidgen validate` checks every cut; a scene or
 beat id the video does not have is reported at `cut...`. Named voices a cut leaves unused are not
 reported. Other problems of a cut's scenes are reported at their place in the cut (`scenes[0]`
 is the cut's first scene).
+
+Each kept scene keeps the music it has in the full video:
+
+- a [music cue](#background-music-music) with `from` / `to` plays over the kept scenes of its
+  range, and under the end card when the cut ends in it. Where scenes from outside its range come
+  between them, it starts again after them; a cue whose scenes are all left out is dropped;
+- a scene goes on with the [theme](#music-for-dramas-score-themes-motifs) a left-out scene
+  started, and a theme a left-out scene stopped is stopped with `music: false`;
+- the music a variant gives itself stays as written: with a `source`, `compose` or list of cues,
+  scenes get no theme from a left-out scene. `music: {volume: -5}` only changes the full video's
+  cue.
+
+A frame [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) follows its scene and beat into the
+cut. When the cut leaves them out, the variant has no thumbnail (`vidgen validate` warns); give it
+its own `thumbnail`.
 
 **Shorts.** `shorts: true` (or `{max_seconds: 60, bottom: 0.2, right: 0.15, top: 0, left: 0}`:
 shares of the frame) says the video is a vertical Short. The phone app puts its title, channel

@@ -390,7 +390,7 @@ class Project:
         where = f"{source} (variant '{variant}')"
         try:
             varied = merge_scene_pauses(deep_merge(data, override))
-            cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override)))
+            cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override), own=override))
             data, origins = expand_character_size(*expand_sets(*cut))
             config, merged, report = _translated(data, root, where, origins)
             _check_output_formats(config, where, origins)

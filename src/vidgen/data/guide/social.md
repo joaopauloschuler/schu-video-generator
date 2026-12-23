@@ -66,7 +66,7 @@ variants:
     preview: {width: 360, height: 640}
     shorts: true                          # or {max_seconds, bottom, right, top, left}
     audio: {target_lufs: -14, bitrate: 256k}   # Shorts play louder; 256k keeps the AAC's peaks down
-    music: {source: horizon, volume: -5}  # music cues naming left-out scenes: give the cut its own
+    music: {source: horizon, volume: -5}  # without it, each scene keeps its music of the full video
     overlays: [{type: captions, style: karaoke, speakers: color}]
     cut:
       scenes:

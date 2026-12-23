@@ -550,13 +550,13 @@ def validate_warnings(project: Project) -> list[str]:
     character that lacks the parts they need, front views asked of SVG characters,
     a host speaking only in its own voice without one, lines that overlap a
     line of their own voice, dubbed voices that lose their kind or merge and
-    composed music without the ``music`` extra or the SoundFont, and a Short that is not
-    vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
+    composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
+    the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
     its Chromium, ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
     emoji left out of on-screen texts, narration the voice would read literally, and a
     ``preview`` of another shape than the ``format``."""
     from vidgen.carry import carry_warnings
-    from vidgen.cuts import shorts_warnings
+    from vidgen.cuts import cut_warnings, shorts_warnings
     from vidgen.cartoon.cast import acting_warnings, character_look_warnings, character_pose_warnings, front_view_warnings, shared_voice_warnings
     from vidgen.cartoon.host import host_warnings
     from vidgen.chapter_export import chapter_warnings
@@ -599,6 +599,7 @@ def validate_warnings(project: Project) -> list[str]:
         + dub_warnings(project)
         + music_warnings(project.config)
         + piece_warnings(project.config, project.root)
+        + cut_warnings(project)
         + shorts_warnings(project)
         + install_warnings(project)
         + emoji_warnings(project)

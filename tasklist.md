@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 582** (the last completed step is 581). Each step raises this number in its commit.
+**Next step number: 583** (the last completed step is 582). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -407,7 +407,6 @@ Bugs / correctness
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
 - [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name
-- [ ] A cut (`cut:`, `vidgen shorts suggest --write`) does not adapt the full video's `music`: a cue whose `from` or `to` names a left-out scene makes the variant invalid, and a scene's `music: {theme}` set on a left-out scene is lost without a warning. In `apply_cut` (`cuts.py`), give each kept scene the music it has in the full video and drop cues that cover no kept scene
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
 - [ ] `vidgen music render calm.yaml` without `--out` replaces an existing `calm.wav` without asking, even one the author made; it needs a way to tell vidgen's own render from the author's file (or a refusal without `--force`)
@@ -466,10 +465,10 @@ Bugs / correctness
 - [ ] `vidgen plan`: a list item `1914 to 1918: war` gets the date `1914` and the title `To 1918`
 - [ ] `vidgen plan`: "A maximum of 40%" shows a plain 40%, without its limit
 - [ ] `vidgen tts`: speech kept as `audio/.takes/<hash>.wav` after a failed conversion is never removed once the beat's text changes
-- [ ] `shorts suggest --write` and hand-written `cut:` variants fail validation when a cut starts on a scene with `carry`: `apply_cut` (`cuts.py`) drops the first scene's `transition` but keeps its `carry`
 - [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
 - [ ] `vidgen export gif --output out.mp4` writes a GIF under the `.mp4` name
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
+- [ ] A cut keeps `match_previous` and `continues: true` of a `video_clip` scene whose scene before is left out, so the variant fails validation or matches the wrong clip: `apply_cut` (`cuts.py`) drops only `transition` and `carry`
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
 - [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
