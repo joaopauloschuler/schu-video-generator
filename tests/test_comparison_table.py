@@ -137,6 +137,12 @@ def test_table_texts_alignment_and_formats() -> None:
     assert one.texts() == [["1.00", "2.00"]] and one.alignment(0) == "center"
 
 
+def test_table_year_columns_have_no_thousands_separator() -> None:
+    rows = [[2015, 1200, 2015.5, 2015], [2020, 12000, 2016, 2020]]   # years, amounts, half years, a given format
+    p = cls_of("table").validate_params({"rows": rows, "number_format": [None, None, None, "{:,.0f}"]}, Theme())
+    assert p.texts() == [["2015", "1,200", "2,015.5", "2,015"], ["2020", "12,000", "2,016.0", "2,020"]]
+
+
 @pytest.mark.parametrize(
     ("params", "message"),
     [

@@ -70,7 +70,7 @@ class Table(NarratedScene):
         align: Align | list[Align] = "auto"
         """Alignment of every column or one per column: auto (numbers right, text left), left, center, right."""
         number_format: str | list[str | None] | None = None
-        """Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4 so that no number reads as a false 0 or like a different one), with thousands separators."""
+        """Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4 so that no number reads as a false 0 or like a different one), with thousands separators unless all are whole numbers from 1000 to 2100 (years)."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: header and row 1 in beat 1, then one row per beat; all: everything in beat 1."""
         zebra: bool = True
@@ -148,7 +148,7 @@ class Table(NarratedScene):
             formats: list[str | None] = self.number_format if isinstance(self.number_format, list) else [self.number_format] * n
             for c in range(n):
                 if formats[c] is None:
-                    formats[c] = honest_format([row[c] for row in self.rows if is_number(row[c])] or [0])
+                    formats[c] = honest_format([row[c] for row in self.rows if is_number(row[c])] or [0], years=True)
             return [[format_value(cell, formats[c]) if is_number(cell) else str(cell) for c, cell in enumerate(row)] for row in self.rows]
 
     #: Cell padding as multiples of the text's cap height (horizontal, vertical).

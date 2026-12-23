@@ -134,7 +134,7 @@ def tick_labels(ticks: Sequence[float], label: Callable[[str], Mobject]) -> dict
     def written(text: str) -> str:
         return (re.sub(r"\.?0+(\D*)$", r"\1", text) if "." in text else text).replace("-", "−")
 
-    return {t: label(written(text)) for t, text in zip(ticks, tick_texts(ticks))}
+    return {t: label(written(text)) for t, text in zip(ticks, tick_texts(ticks, years=True))}
 
 
 def _shaped(region: Region, x_range: tuple[float, float], y_range: tuple[float, float], aspect: str) -> Region:

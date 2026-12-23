@@ -28,7 +28,7 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks
+from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.plotcore.figure import label_stride
 from vidgen.plotcore.numbers import exponent_of, sci_number
@@ -103,18 +103,22 @@ def _strip(text: str) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False) -> list[str]:
+def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False, years: bool = False) -> list[str]:
     """Labels for ``ticks``: ``fmt`` (a ``str.format`` pattern) if given; else on a log axis
     :func:`short_number`; else with one shared number of decimals
     (:func:`~vidgen.layout.auto_format`; more where a label would be noticeably off its tick:
     ``0.025``, not ``0.03``), switching to ``k``/``M``/``B`` suffixes from 10 000 on. Close
     ticks that would share a label are written in full (``20,001``). ``unit`` is appended to
-    each."""
+    each. ``years``: linear ticks without ``fmt`` or ``unit`` that all lie in 1000..2100 have no
+    thousands separator (``2015``)."""
     if fmt:
         return [format_value(t, fmt, unit) for t in ticks]
     if log:
         return [short_number(t) + unit for t in ticks]
-    return [text + unit for text in _linear_texts(ticks)]
+    texts = _linear_texts(ticks)
+    if years and not unit and reads_as_years(ticks, whole=False):
+        return [text.replace(",", "") for text in texts]
+    return [text + unit for text in texts]
 
 
 def _linear_texts(ticks: Sequence[float]) -> list[str]:
@@ -253,10 +257,12 @@ def value_axis(
     unit: str = "",
     title: str = "",
     include_zero: bool = False,
+    years: bool = False,
 ) -> ChartAxis:
     """A numeric axis covering ``values``: round ticks from :func:`axis_ticks`, the domain
     extended to the outer ticks unless ``lo``/``hi`` fix an end (ticks outside are dropped),
-    labels from :func:`tick_texts`. ``include_zero`` keeps 0 in the domain (bars, counts)."""
+    labels from :func:`tick_texts` (with its ``years``). ``include_zero`` keeps 0 in the domain
+    (bars, counts)."""
     data = [float(v) for v in values]
     if lo is not None:
         data.append(lo)
@@ -279,7 +285,7 @@ def value_axis(
     b = hi if hi is not None else max(ticks[-1], d_hi)
     if b == a:
         b = a + 1.0
-    return ChartAxis(a, b, tuple(ticks), tuple(tick_texts(ticks, fmt, unit, log=log)), log, title)
+    return ChartAxis(a, b, tuple(ticks), tuple(tick_texts(ticks, fmt, unit, log=log, years=years)), log, title)
 
 
 def chart_label_size(size: str | float = "caption", theme: Theme | None = None) -> float:

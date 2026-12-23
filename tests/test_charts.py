@@ -178,6 +178,29 @@ def test_value_axis_labels_every_tick_as_it_is() -> None:
     assert tick_texts([0.025, 0.05], log=True) == ["0.025", "0.05"]
 
 
+@pytest.mark.parametrize(
+    ("ticks", "options", "texts"),
+    [
+        ([2010, 2015, 2020], {}, ["2010", "2015", "2020"]),
+        ([2015, 2017.5, 2020], {}, ["2015.0", "2017.5", "2020.0"]),
+        ([2015, 2015.125, 2015.25], {}, ["2015.000", "2015.125", "2015.250"]),
+        ([0, 1000, 2000], {}, ["0", "1,000", "2,000"]),
+        ([2000, 2100, 2200], {}, ["2,000", "2,100", "2,200"]),
+        ([2010, 2020], {"unit": " m"}, ["2,010 m", "2,020 m"]),
+        ([2010, 2020], {"fmt": "{:,.0f}"}, ["2,010", "2,020"]),
+        ([], {}, []),
+    ],
+)
+def test_tick_texts_of_years(ticks: list[float], options: dict[str, str], texts: list[str]) -> None:
+    assert tick_texts(ticks, years=True, **options) == texts
+
+
+def test_an_axis_reads_as_years_only_when_asked() -> None:
+    assert tick_texts([2010, 2020]) == ["2,010", "2,020"]
+    assert value_axis([2010, 2020], max_ticks=3).labels[0] == "2,010"
+    assert value_axis([2010, 2020], max_ticks=3, years=True).labels[0] == "2010"
+
+
 def test_tick_texts_small_log_ticks() -> None:
     assert tick_texts([1e-5, 1e-4, 1e-3, 1e-2], log=True) == ["0.00001", "0.0001", "0.001", "0.01"]
     assert tick_texts([1e-10, 1e-8, 1e-6], log=True) == ["10⁻¹⁰", "10⁻⁸", "0.000001"]
@@ -539,6 +562,19 @@ def test_histogram_params_errors(changes: dict[str, Any], message: str) -> None:
     with pytest.raises(Exception) as caught:
         histogram(**changes)
     assert message in str(caught.value)
+
+
+def test_histogram_over_years() -> None:
+    data = {"values": None, "counts": [1, 3, 2], "edges": [2010, 2020, 2030, 2040]}
+    p = histogram(**data, highlight=["2010-2020", "2,020-2,030"])   # both spellings name a bin
+    assert p.bin_labels() == ["2010-2020", "2020-2030", "2030-2040"]
+    assert [p.bin_index(ref) for ref in p.highlight] == [0, 1]
+    assert "bin:2010-2020" in cls_of("histogram").target_names(p)
+    for other in ({"x_unit": " m"}, {"x_format": "{:,.0f}"}, {"edges": [990, 1000, 1010, 1020]}):
+        assert not histogram(**{**data, **other}).in_years()
+        assert "," in histogram(**{**data, **other}).bin_labels()[1]
+    number = cls_of("histogram")._number
+    assert (number(2024.6, 30, years=True), number(2024.6, 30)) == ("2025", "2,025")
 
 
 @pytest.mark.parametrize(

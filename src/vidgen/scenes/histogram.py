@@ -249,9 +249,14 @@ class Histogram(NarratedScene):
                 return []
             return list(self.compare.counts) if self.compare.counts else _counts(self.compare.values, self.bin_edges())
 
+        def in_years(self) -> bool:
+            """Whether the x axis reads as years: no thousands separator in its numbers."""
+            edges = self.bin_edges()
+            return not self.x_format and not self.x_unit and tick_texts(edges, years=True) != tick_texts(edges)
+
         def edge_texts(self) -> list[str]:
             """The edges as the axis writes them (without the unit)."""
-            return tick_texts(self.bin_edges(), self.x_format)
+            return tick_texts(self.bin_edges(), self.x_format, years=self.in_years())
 
         def bin_labels(self) -> list[str]:
             """Range labels per bin: ``"10-20"``."""
@@ -259,7 +264,8 @@ class Histogram(NarratedScene):
             return [f"{a}-{b}" for a, b in zip(t, t[1:])]
 
         def bin_index(self, ref: int | str) -> int:
-            """The bin ``ref`` names: a 0-based index or a range label."""
+            """The bin ``ref`` names: a 0-based index or a range label (years also with
+            thousands separators: ``"2,010-2,020"``)."""
             labels = self.bin_labels()
             if isinstance(ref, int):
                 if 0 <= ref < len(labels):
@@ -267,6 +273,8 @@ class Histogram(NarratedScene):
                 raise ValueError(f"highlight: bin index {ref} out of range (0..{len(labels) - 1})")
             if ref in labels:
                 return labels.index(ref)
+            if self.in_years() and ref.replace(",", "") in labels:
+                return labels.index(ref.replace(",", ""))
             raise ValueError(f"highlight: {ref!r} is not a bin; bins: {', '.join(labels[:12])}{', ...' if len(labels) > 12 else ''}")
 
         def stats(self) -> tuple[float, float]:
@@ -353,7 +361,7 @@ class Histogram(NarratedScene):
             ticks = edges
         else:
             ticks = [t for t in axis_ticks(edges[0], edges[-1], 7) if edges[0] - 1e-9 <= t <= edges[-1] + 1e-9]
-        return ChartAxis(edges[0], edges[-1], tuple(ticks), tuple(tick_texts(ticks, p.x_format, p.x_unit)), title=p.x_label)
+        return ChartAxis(edges[0], edges[-1], tuple(ticks), tuple(tick_texts(ticks, p.x_format, p.x_unit, years=p.in_years())), title=p.x_label)
 
     @staticmethod
     def _step_points(axes: ChartAxes, edges: list[float], counts: list[float]) -> list[np.ndarray]:
@@ -400,7 +408,7 @@ class Histogram(NarratedScene):
         # a marker with a line is placed first, so that its line never runs through the other's label
         for key, name, value, color in sorted(shown, key=lambda m: beyond(m[2]) != 0):
             c = self.theme.color(color)
-            label = self.text(f"{name} {self._number(value, span)}{p.x_unit}".strip(), size=size, color=c, weight=BOLD)
+            label = self.text(f"{name} {self._number(value, span, years=p.in_years())}{p.x_unit}".strip(), size=size, color=c, weight=BOLD)
             side = beyond(value)
             block = VGroup(label)
             if side:
@@ -421,8 +429,9 @@ class Histogram(NarratedScene):
         return {m[0]: out[m[0]] for m in shown}
 
     @staticmethod
-    def _number(value: float, span: float) -> str:
-        """A marker value: 2 decimals below 10, 1 below 100, else none (thousands separated);
+    def _number(value: float, span: float, years: bool = False) -> str:
+        """A marker value: 2 decimals below 10, 1 below 100, else none (thousands separated, not on
+        an axis of ``years``);
         more where 2 would write a false zero. ``span``: the width of the x axis, against which
         a value is told from float noise around zero."""
         if abs(value) < 1e-9 * span:
@@ -430,7 +439,7 @@ class Histogram(NarratedScene):
         decimals = 2 if abs(value) < 10 else 1 if abs(value) < 100 else 0
         if value and round(value, decimals) == 0:
             return short_number(value) if abs(value) < 1e-6 else format_value(value, auto_format([value]))
-        return format_value(value, f"{{:,.{decimals}f}}")
+        return format_value(value, f"{{:{'' if years else ','}.{decimals}f}}")
 
     # ----- steps -----------------------------------------------------------------------------
 

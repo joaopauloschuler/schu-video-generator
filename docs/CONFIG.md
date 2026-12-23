@@ -5839,7 +5839,9 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   9:16) instead of staying small.
 - **Ticks** are round numbers (steps of 1, 2, 2.5 or 5 x 10^k; powers of ten on a log axis),
   written with the decimals they need (`0.025`, not `0.03`) and `k`/`M`/`B` from 10 000 on
-  (`20k`), unless a format is given. Close ticks are written in full so that their labels differ (`20,001`); log ticks
+  (`20k`), unless a format is given. On the axes of `scatter`, `function_plot` and `number_line`
+  and the x axis of `histogram`, numbers that all lie in 1000–2100 read as years (`2015`, not
+  `2,015`) unless the axis has a unit or a format (`"{:,.0f}"` gives the separator). Close ticks are written in full so that their labels differ (`20,001`); log ticks
   below 0.000001 are powers of ten (`10⁻⁸`). Labels that would collide are thinned. Gridlines
   are faint dashes at the labelled ticks.
 - **Legends** (several series) stand in a corner of the plot that covers no data, on a faint
@@ -11626,7 +11628,8 @@ in the tone colour), `tone` (`positive`, `negative` or `neutral`, the default) a
 
 A header and rows of cells (text or numbers), fitted to the frame, revealed row by row.
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
-column needs, up to 2, or more when every number is below 0.1, with thousands separators; set
+column needs, up to 2, or more when every number is below 0.1, with thousands separators, or
+without them when all are whole numbers from 1000 to 2100, such as years; set
 a format for a column that mixes tiny and large numbers); text columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
 header and a thin one under the last row.
@@ -11654,7 +11657,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
 | `align` | str \| list | `auto` | `auto` (numbers right, text left), `left`, `center`, `right`; one for all columns or one per column |
-| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: up to 4 decimals, so that no number reads as a false `0` or like a different one) |
+| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: up to 4 decimals, so that no number reads as a false `0` or like a different one; years without a thousands separator) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `zebra` | bool | `true` | stripe every other row |
 | `color`, `header_color`, `stripe_color`, `rule_color` | color | `text`, `primary`, `surface`, `dim` | cells; header text and its rule; stripes; the rule under the last row |

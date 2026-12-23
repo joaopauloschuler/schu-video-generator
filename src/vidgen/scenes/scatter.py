@@ -256,8 +256,8 @@ class Scatter(NarratedScene):
 
         points = [pt for s in series for pt in s.points]
         portrait = self.is_portrait
-        x_axis = value_axis([q.x for q in points], lo=p.x_min, hi=p.x_max, max_ticks=4 if portrait else 7, log=p.x_log, fmt=p.x_format, unit=p.x_unit, title=p.x_label)
-        y_axis = value_axis([q.y for q in points], lo=p.y_min, hi=p.y_max, max_ticks=8 if portrait else 6, log=p.y_log, fmt=p.y_format, unit=p.y_unit, title=p.y_label)
+        x_axis = value_axis([q.x for q in points], lo=p.x_min, hi=p.x_max, max_ticks=4 if portrait else 7, log=p.x_log, fmt=p.x_format, unit=p.x_unit, title=p.x_label, years=True)
+        y_axis = value_axis([q.y for q in points], lo=p.y_min, hi=p.y_max, max_ticks=8 if portrait else 6, log=p.y_log, fmt=p.y_format, unit=p.y_unit, title=p.y_label, years=True)
 
         def layout(top: float = 0.0) -> ChartAxes:
             return chart_axes(body, x_axis, y_axis, size=size, grid="both", lines="xy", top=top)

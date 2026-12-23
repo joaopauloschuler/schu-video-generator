@@ -526,11 +526,14 @@ def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str
     return f"{{:,.{needed_decimals(values, max_decimals)}f}}"
 
 
-def honest_format(values: Sequence[float], unlabelled: Sequence[float] = ()) -> str:
+def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, years: bool = False) -> str:
     """:func:`auto_format` for value labels: up to 4 decimals where fewer would write a false
     zero, a false whole number or two different values alike (``[99.999, 5]`` ->
     ``"{:,.3f}"``). ``unlabelled``: other values of the chart, which count for
-    :func:`auto_format` only, since no label can mislead about them."""
+    :func:`auto_format` only, since no label can mislead about them.
+    ``years``: values that read as years (:func:`reads_as_years`) have no thousands separator."""
+    if years and reads_as_years(values):
+        return "{:.0f}"
     honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
     return max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2]))
 
@@ -549,6 +552,12 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
     return text + unit
+
+
+def reads_as_years(values: Sequence[float], whole: bool = True) -> bool:
+    """Whether ``values`` are written like years, without a thousands separator: there are some,
+    all in 1000..2100 and, unless ``whole`` is ``False`` (ticks: ``2017.5``), whole numbers."""
+    return bool(values) and all(1000 <= v <= 2100 and (not whole or float(v).is_integer()) for v in values)
 
 
 def check_format(fmt: str) -> str:
