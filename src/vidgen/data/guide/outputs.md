@@ -4,7 +4,8 @@
 - **Video and subtitles**: `vidgen render` writes `output/<output>.mp4` and `<output>.srt`
   (`--preview`: `<output>_preview.mp4`; `--draft`: `<output>_draft.mp4`; `--variant NAME`: `<output>_<variant>.mp4`). The
   chapter list and thumbnail go to `output/` too; `output_dir:` (relative to the project folder)
-  or `--output-dir DIR` moves them. `build/` and `exports/` stay put.
+  or `--output-dir DIR` moves them; `export`, `subtitles` and `motion check` then read the video
+  where the last render wrote it. `build/` and `exports/` stay put.
 - **Chapters**: with `chapter` cards or `chapter:` keys the MP4 gets chapter marks and
   `<output>_chapters.txt` the YouTube list (`0:00 Intro`...); `vidgen validate` warns when
   YouTube would ignore it (fewer than 3 chapters, one under 10 s). `metadata:` adds tags. The

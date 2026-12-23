@@ -16,9 +16,12 @@ from test_web_extension_cache import film_project
 
 from vidgen import export, extensions
 from vidgen import motion_check as mc
-from vidgen.project import Project
+from vidgen.errors import VidgenError
+from vidgen.project import CONFINE_ENV, Project
 from vidgen.render.fingerprint import scene_fingerprint
-from vidgen.render.pipeline import outdated_video_note
+from vidgen.render.pipeline import _video_record, joined_video, outdated_video_note
+from vidgen.render.worker import scene_timings_path, scene_video_path
+from vidgen.videogen.inputs import film_sound
 
 
 def config(texts: dict[str, str], **overrides: Any) -> dict[str, Any]:
@@ -32,6 +35,16 @@ def joined_timings(project: Project, preview: bool = False) -> dict[str, Any]:
         scenes = [{"id": s.id, "start": float(i), "duration": 1.0, "beats": [], "fingerprint": scene_fingerprint(project, s.id)}
                   for i, s in enumerate(project.config.scenes)]
     return {"preview": preview, "duration": float(len(scenes)), "intermediate": project.config.render.intermediate, "scenes": scenes}
+
+
+def write_recorded_join(project: Project, film: str, preview: bool = False) -> Path:
+    """:func:`write_join` with the text ``film`` as the video, recorded in the timings; returns the video."""
+    write_join(project, preview)
+    video = project.output_path(preview)
+    video.write_text(film, encoding="utf-8")
+    timings = {**joined_timings(project, preview), "video": _video_record(project, video)}
+    (project.render_dir(preview) / "timings.json").write_text(json.dumps(timings), encoding="utf-8")
+    return video
 
 
 def write_join(project: Project, preview: bool = False) -> None:
@@ -69,6 +82,8 @@ def test_the_note_names_what_changed_since_the_join(make_project: Callable[..., 
         "out.mp4 is out of date: scene(s) b changed since it was joined (their inputs or vidgen itself); run vidgen render")
     variant = Project.load(root, variant="pt")
     assert str(outdated_video_note(variant, {**timings, "preview": True})).endswith("run vidgen render --preview --variant pt")
+    elsewhere = Project.load(root, output_dir=root / "my films")
+    assert str(outdated_video_note(elsewhere, timings)).endswith(f'run vidgen render --output-dir "{root / "my films"}"')
     draft = Project.load(root, draft=True)
     assert str(outdated_video_note(draft, {**timings, "preview": True})).endswith("run vidgen render --draft")
 
@@ -141,3 +156,91 @@ def test_the_commands_warn_and_go_on(
     code, doc, _ = run_json(["export", "gif", str(root), "--json"], capsys)
     assert code == 0 and ["out.mp4 is out of date: scene(s) b changed" in w["message"] for w in doc["warnings"]] == [True]
     assert ["out.mp4 is out of date: scene(s) b changed" in n for n in mc.project_source(edited, False).notes] == [True]
+
+
+def read_timings(project: Project, preview: bool = False) -> dict[str, Any]:
+    return json.loads((project.render_dir(preview) / "timings.json").read_text(encoding="utf-8"))
+
+
+def test_the_last_joined_video_is_used_wherever_it_is(make_project: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project(config(ABC))
+    project = Project.load(root)
+    old = write_recorded_join(project, "old film")
+    assert read_timings(project)["video"] == {"path": "output/out.mp4", "bytes": 8}
+    assert joined_video(project, False, read_timings(project)) == (old, None)
+    old.write_text("remuxed by hand", encoding="utf-8")   # the same path: used, with a warning
+    video, note = joined_video(project, False, read_timings(project))
+    assert video == old and note == f"{old} changed since vidgen joined it: the scene times may not fit it"
+
+    delivered = Project.load(root, output_dir=tmp_path / "deliver")
+    new = write_recorded_join(delivered, "the new film")
+    timings = read_timings(project)
+    assert Path(timings["video"]["path"]).is_absolute()
+    assert joined_video(delivered, False, timings) == (new, None)
+    assert joined_video(project, False, timings) == (new.resolve(), f"using {new.resolve()}, the video that was joined last, not {old}")
+    renamed = edit(root, config(ABC, output="renamed"))   # not at this path either
+    assert joined_video(renamed, False, timings)[0] == new.resolve()
+    edit(root, config(ABC))
+    with monkeypatch.context() as m:
+        m.setenv(CONFINE_ENV, str(root))
+        with pytest.raises(VidgenError, match="outside the allowed folder"):
+            joined_video(project, False, timings)
+
+    other = Project.load(root, output_dir=root / "output")   # the old film, asked for by its folder
+    with pytest.raises(VidgenError) as refused:
+        joined_video(other, False, timings)
+    assert str(refused.value) == (f"{other.output_path(False)} is not the video that was joined last, {new.resolve()}; "
+                                  f"run vidgen render --output-dir {root / 'output'}")
+    new.write_text("cut", encoding="utf-8")
+    with pytest.raises(VidgenError, match=r"\(changed since\); run vidgen render$"):
+        joined_video(project, False, timings)
+    new.unlink()
+    with pytest.raises(VidgenError, match=r"\(no longer there\); run vidgen render$"):
+        joined_video(project, False, timings)
+    old.write_text("the new film", encoding="utf-8")   # moved here
+    assert joined_video(project, False, timings) == (old, None) == joined_video(other, False, timings)
+
+
+def test_each_quality_and_variant_has_its_own_record(make_project: Callable[..., Path], tmp_path: Path) -> None:
+    root = make_project(config(ABC))
+    deliver = tmp_path / "deliver"
+    final = write_recorded_join(Project.load(root), "final")
+    for options, preview in (({}, True), ({"draft": True}, True), ({"variant": "pt"}, False)):
+        film = write_recorded_join(Project.load(root, output_dir=deliver, **options), "another film", preview)
+        project = Project.load(root, **options)
+        assert joined_video(project, preview, read_timings(project, preview))[0] == film.resolve()
+    assert joined_video(Project.load(root), False, read_timings(Project.load(root))) == (final, None)
+
+
+def test_every_reader_takes_the_last_joined_video(
+    make_project: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = make_project(config(ABC))
+    project = Project.load(root)
+    write_recorded_join(project, "old film")
+    new = write_recorded_join(Project.load(root, output_dir=tmp_path / "deliver"), "the new film").resolve()
+    monkeypatch.setattr(export.ff, "probe", lambda _path: SimpleNamespace(duration=3.0))
+    monkeypatch.setattr(mc, "probe", lambda _path: (160, 90, 10.0))
+    assert export.source_video(project, False)[0] == new
+    assert [r.getMessage() for r in caplog.records] == [f"using {new}, the video that was joined last, not {project.output_path(False)}"]
+    watched = mc.project_source(project, False)
+    assert watched.label == str(new) and [s.id for s in watched.scenes] == ["a", "b", "c"] and watched.notes == [caplog.records[0].getMessage()]
+    shot = SimpleNamespace(id="s", beat=SimpleNamespace(id="b1"), offset=0.5)
+    timings_file = project.render_dir(False) / "timings.json"
+    timings = json.loads(timings_file.read_text(encoding="utf-8"))
+    timings["scenes"][0]["beats"] = [{"id": "b1", "start": 1.0}]
+    timings_file.write_text(json.dumps(timings), encoding="utf-8")
+    assert film_sound(project, shot) == (new, 1.5, caplog.records[0].getMessage())
+
+    new.unlink()
+    for read in (export.source_video, mc.project_source, lambda p, q: mc.project_source(p, q, "video"), lambda p, _q: film_sound(p, shot)):
+        with pytest.raises(VidgenError, match="is not the video that was joined last"):
+            read(project, False)
+    clip = scene_video_path(project, False, "a")
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    clip.write_text("clip", encoding="utf-8")
+    clip_timings = scene_timings_path(project, False, "a")
+    clip_timings.parent.mkdir(parents=True, exist_ok=True)
+    clip_timings.write_text(json.dumps({"duration": 1.0}), encoding="utf-8")
+    clips = mc.project_source(project, False)   # auto: the scene clips instead, with the reason
+    assert clips.clips and "is not the video that was joined last" in clips.notes[0]

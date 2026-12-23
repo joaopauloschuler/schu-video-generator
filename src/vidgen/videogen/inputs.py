@@ -551,21 +551,30 @@ def layout_picture(project: Project, shot: Shot, *, render: Callable[[Project, s
     return dest
 
 
-def film_sound(project: Project, shot: Shot) -> tuple[Path, float]:
-    """The rendered film whose sound ``audio: mix`` cuts and the second of ``shot``'s part in it
-    (its beat's start in the film plus the part's offset)."""
+def film_sound(project: Project, shot: Shot) -> tuple[Path, float, str | None]:
+    """The rendered film whose sound ``audio: mix`` cuts, the second of ``shot``'s part in it (its
+    beat's start in the film plus the part's offset) and the note of :func:`~vidgen.render.pipeline.joined_video`."""
+    from vidgen.render.pipeline import joined_video
+
     film = project.output_path(False)
     timings = project.render_dir(False) / "timings.json"
-    if not film.is_file() or not timings.is_file():
-        raise VidgenError(f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `vidgen render` first")
+    not_rendered = f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `vidgen render` first"
+    if not timings.is_file():
+        raise VidgenError(not_rendered)
     try:
         doc = json.loads(timings.read_text(encoding="utf-8"))
         starts = {b["id"]: float(b["start"]) for scene in doc["scenes"] for b in scene["beats"]}
     except (OSError, ValueError, KeyError, TypeError):
         raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings.name}: run `vidgen render` again") from None
+    try:
+        film, note = joined_video(project, False, doc)
+    except VidgenError as exc:
+        raise VidgenError(f"shot {shot.id}: audio: mix: {exc}") from None
+    if not film.is_file():
+        raise VidgenError(not_rendered)
     if shot.beat.id not in starts:
         raise VidgenError(f"shot {shot.id}: audio: mix: the rendered film has no beat {shot.beat.id} (it is older than the config): run `vidgen render` again")
-    return film, starts[shot.beat.id] + shot.offset
+    return film, starts[shot.beat.id] + shot.offset, note
 
 
 def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path], out: Callable[[str], None]) -> None:
@@ -575,7 +584,9 @@ def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path],
 
     dest = project.root / INPUTS_DIR / shot.id / "audio.mp3"
     if shot.spec.audio_source == "mix":
-        film, start = film_sound(project, shot)
+        film, start, note = film_sound(project, shot)
+        if note is not None:
+            out(f"{shot.id}: {note}")
         cut_audio(ffmpeg, film, dest, start, shot.length)
         record_input(dest, mix_source(project, shot))
         written.append(dest)

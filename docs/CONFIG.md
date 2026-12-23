@@ -84,8 +84,8 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 
 `vidgen render` and `vidgen thumbnail` write the deliverables — the MP4, the SRT, the YouTube
 chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_chapters.txt`,
-`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen export`,
-and `vidgen slides` (the PDF title page's thumbnail) read them from there. Where it is:
+`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
+reads the thumbnail of the PDF title page there. Where it is:
 
 1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export` and `slides`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
@@ -100,6 +100,19 @@ output_dir: ../renders     # <project>/../renders/<output>.mp4
 The intermediate files stay in `build/` and the GIFs, clips and slide decks of `vidgen export`
 and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
+
+`build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
+relative to the project folder when the video is inside it). `vidgen export`, `vidgen subtitles`,
+`vidgen motion check` and a shot's `audio: mix` use that video:
+
+- After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
+  `--output-dir` too, and a message names it.
+- A video moved or copied to the output folder is found there by its size.
+- A video that changed in place (remuxed by hand) is used, with a warning. A change a
+  `post_render` hook makes gives no warning.
+- When the recorded video is gone or changed, or `--output-dir` names a folder with another
+  video, they stop with an error that names both files and the `vidgen render` command.
+  `motion check --source auto` watches the scene clips instead and notes the reason.
 
 ## Scenes and beats
 
@@ -407,8 +420,9 @@ vidgen export gif|clip [PROJECT] [--scene ID] [--from SECONDS] [--to SECONDS] [-
 ```
 
 Writes a part of the **rendered video** (`<output>[_<variant>][_preview].mp4` in the
-[output folder](#output-folder-output_dir---output-dir), `--output-dir DIR` to read it elsewhere, and its
-`build/.../timings.json`; render it first) as an animated GIF or an MP4 clip, by default to
+[output folder](#output-folder-output_dir---output-dir), or where the last render wrote it;
+`--output-dir DIR` reads it from `DIR`), with the times of its `build/.../timings.json`, as an
+animated GIF or an MP4 clip. Render the video first. The default file is
 `<project>/exports/<output>[_<variant>][_preview]_<scene>[_<from>-<to>s].gif|mp4` (`video` in
 place of the scene without `--scene`; `--output FILE` writes elsewhere, never over the
 rendered video itself). With `--scene`,
@@ -18664,7 +18678,8 @@ banding and nearly empty frames. It renders nothing.
 
 - **What it watches.** A video file; or a project's rendered video (`output/<name>.mp4`, the
   `_preview` / `_draft` one with `--preview` / `--draft`) with its scenes from the render's
-  `timings.json`; or, when that video is missing (or with `--source scenes`), the scene clips in
+  `timings.json`; or, when that video is missing or not the one joined last (or with
+  `--source scenes`), the scene clips in
   `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays). Nothing
   rendered: the message names the `vidgen render` command. A note names the scenes changed since
   the rendered video was joined.
@@ -19460,7 +19475,7 @@ files against each other); `ok` is false when any file or that check fails.
 | `seconds` | number | how long the check took |
 | `scenes` | list | `{id, start, end}` (seconds; empty for a plain file) |
 | `hits`, `hit_source` | int, str | how many hits and notes of the score were placed, and the score (`null`: none) |
-| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), and scenes changed since the video was joined |
+| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), scenes changed since the video was joined, and which video is used when it is not the one in the output folder |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
 | `counts` | object | `{error, warning, info}` |

@@ -1216,11 +1216,11 @@ def music_events(project: Any, starts: dict[str, float], ends: dict[str, float])
 
 def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     """A project's rendered video (with its scenes from the render's ``timings.json``), or, when
-    that is missing or ``prefer`` is ``scenes``, its rendered scene clips in order. Nothing is
-    rendered: :class:`VidgenError` naming the command when neither exists."""
+    that is missing or another film (a note says so) or ``prefer`` is ``scenes``, its rendered
+    scene clips in order. Nothing is rendered: :class:`VidgenError` naming the command when neither exists."""
     import json
 
-    from vidgen.render.pipeline import outdated_video_note
+    from vidgen.render.pipeline import joined_video, outdated_video_note
     from vidgen.render.worker import scene_timings_path, scene_video_path
 
     video = project.output_path(preview)
@@ -1228,16 +1228,27 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     quality = "draft" if project.draft else "preview" if preview else "final"
     flag = {"draft": " --draft", "preview": " --preview", "final": ""}[quality]
     notes: list[str] = []
-    if prefer in ("auto", "video") and video.is_file():
+    data: dict[str, Any] | None = None
+    usable = prefer in ("auto", "video")
+    if usable and timings_file.is_file():
+        data = json.loads(timings_file.read_text(encoding="utf-8"))
+        try:
+            video, note = joined_video(project, preview, data)
+        except VidgenError as exc:
+            if prefer == "video":
+                raise
+            usable, note = False, str(exc)
+        if note is not None:
+            notes.append(note)
+    if usable and video.is_file():
         _, _, fps = probe(video)
         scenes: list[SceneSpan] = []
         starts: dict[str, float] = {}
         ends: dict[str, float] = {}
-        if timings_file.is_file():
-            data = json.loads(timings_file.read_text(encoding="utf-8"))
+        if data is not None:
             if timings_file.stat().st_mtime + 1 < video.stat().st_mtime:
                 notes.append(f"{timings_file.name} is older than the video: scene times may be off")
-            outdated = outdated_video_note(project, data)
+            outdated = outdated_video_note(project, data, video)
             if outdated is not None:
                 notes.append(outdated)
             for s in data.get("scenes", []):
@@ -1252,6 +1263,8 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     clips = [(spec.id, scene_video_path(project, preview, spec.id)) for spec in project.config.scenes]
     found = [(sid, path) for sid, path in clips if path.is_file()]
     if not found:
+        if notes:   # why the joined video is not used
+            raise VidgenError(notes[0])
         raise VidgenError(f"{project.root}: nothing rendered at {quality} quality (no {video.name}, no scene clips in "
                           f"{project.render_dir(preview) / 'scenes'}); render it first (vidgen render {project.root}{flag}) or give a video file")
     missing = [sid for sid, path in clips if not path.is_file()]

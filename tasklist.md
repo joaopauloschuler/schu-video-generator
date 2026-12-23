@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 560** (the last completed step is 559). Each step raises this number in its commit.
+**Next step number: 561** (the last completed step is 560). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -444,7 +444,6 @@ Bugs / correctness
 - [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
 - [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`
 - [ ] `vidgen validate` does not say that a designed thumbnail's font lacks a symbol of its text (⇒ in Source Serif 4); only `vidgen thumbnail` and `vidgen render` do
-- [ ] The out-of-date video warning suggests `vidgen render` without the `--output-dir` the user gave, so following it leaves the old video in that folder
 - [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
 - [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
 - [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
