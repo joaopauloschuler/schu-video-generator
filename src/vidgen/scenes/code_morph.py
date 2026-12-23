@@ -20,7 +20,6 @@ from .code import (
     readable_band,
     style_names,
 )
-from .drawable import drawable_text, warn_placeholders
 from .pie import window as during
 
 #: Two lines whose tokens agree at least this much (``difflib`` ratio) are one line edited, not

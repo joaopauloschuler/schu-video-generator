@@ -10,7 +10,6 @@ import numpy as np
 
 from vidgen.api import *
 
-from .drawable import drawable_text, warn_placeholders
 
 LineSpec = int | str | list[int]
 

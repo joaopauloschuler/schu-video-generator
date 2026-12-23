@@ -59,6 +59,7 @@ from vidgen.charts import (  # noqa: E402
     tick_texts,
     value_axis,
 )
+from vidgen.drawable import EMOJI_PLACEHOLDER, drawable_text, prose_text, warn_placeholders  # noqa: E402
 from vidgen.errors import VidgenError  # noqa: E402
 from vidgen.geo import MAP_VIEWS, Country, MapView, equal_earth, find_country, fit_view, view_box, world_countries  # noqa: E402
 from vidgen.graph import EdgeRoute, GraphEdge, GraphLayout, GraphNode, NodePlace, layered_layout  # noqa: E402
@@ -871,6 +872,10 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "fit_text",
     "measure_text",
     "wrap_lines",
+    "EMOJI_PLACEHOLDER",
+    "drawable_text",
+    "prose_text",
+    "warn_placeholders",
     "normalize_text",
     "shrink_to_fit",
     "text_plate",

@@ -8,10 +8,15 @@ import pytest
 
 from conftest import minimal_config
 from test_actions import render
+from vidgen import drawable
+from vidgen.drawable import drawable_text, emoji_warnings, prose_text, warn_placeholders
 from vidgen.errors import VidgenError
+from vidgen.helpers import MT, T
+from vidgen.layout import fit_text, measure_text
 from vidgen.project import Project
+from vidgen.render.fingerprint import _render_input
+from vidgen.runtime import use_context
 from vidgen.scenes import code
-from vidgen.scenes.drawable import drawable_text, warn_placeholders
 
 MIXED = "✅ ❌ 🎉 👨‍💻 e\u0301"
 
@@ -90,3 +95,70 @@ def test_every_listing_scene_draws_emoji_and_warns_once(make_project, tmp_path: 
         render(project, "s", tmp_path / "media")
     [message] = [m for m in caplog.messages if "drawn as □" in m]
     assert "🎉 (" in message and "👨‍💻 (" in message
+
+
+@pytest.mark.parametrize(("text", "drawn"), [
+    ("✅ Done", "✓ Done"), ("❌", "✗"), ("⚠\ufe0f Hot", "⚠ Hot"), ("I ❤\ufe0f it", "I ❤ it"), ("1\ufe0f\u20e3 one", "1 one"),
+    ("🚀 Launch", "Launch"), ("Launch 🚀", "Launch"), ("go 🚀 now", "go now"), ("go 🚀🎉 🎉 now", "go now"), ("go🚀now", "go now"),
+    ("开始🚀发射", "开始发射"), ("Launch 🚀!", "Launch!"), ("Prêt 🚀 !", "Prêt !"), ("(🚀 go)", "(go)"), ("👨‍💻 devs  here", "devs  here"),
+    ("🚀", "□"), ("🚀 🎉", "□"), ("🚀 ✅", "✓"), ("🚀\nGo 🎉\n\nnow", "Go\n\nnow"),
+])
+def test_prose_draws_a_similar_symbol_or_leaves_the_emoji_out(text: str, drawn: str) -> None:
+    assert prose_text(text) == drawn == prose_text(drawn)
+
+
+@pytest.mark.parametrize("text", ["", "  two  spaces \n\n", "é → 日本 ❤ ✓ □ cafe\u0301", "می\u200cخواهم", "a\u200b \u00a0b"])
+def test_prose_without_emoji_is_the_same_object(text: str) -> None:
+    assert prose_text(text) is text
+
+
+def test_markup_tags_are_not_text() -> None:
+    assert prose_text("<b>🚀</b>", markup=True) == "<b>□</b>"
+    assert prose_text("<b>🚀</b>\nGo", markup=True) == "<b></b>\nGo"
+
+
+def test_the_module_is_a_render_input() -> None:
+    assert _render_input(Path(drawable.__file__))
+
+
+def load(make_project: Any, scene: dict[str, Any], **extra: Any) -> Project:
+    return Project.load(make_project(minimal_config(scenes=[{"id": "s", "duration": 1, **scene}], **extra)))
+
+
+@pytest.mark.render
+def test_text_with_emoji_draws_glyphs_and_keeps_its_highlights(make_project: Any) -> None:
+    with use_context(load(make_project, {"type": "title", "params": {"title": "x"}})):
+        for text, glyphs in (("🎉", 1), ("✅", 1), ("❤\ufe0f", 1), ("go 🚀 now", 5)):
+            assert [len(m.family_members_with_points()) for m in (T(text), MT(text), fit_text(text, 5))] == [glyphs] * 3
+        assert measure_text("go 🚀 now", 5) == measure_text("go now", 5)
+        for block in (T("go 🚀 now", t2c={"🚀 now": "#FF0000"}), fit_text("go 🚀 now", 5, highlights={"🚀 now": "#FF0000"})):
+            colors = [glyph.get_fill_color().to_hex().upper() for glyph in block.family_members_with_points()]
+            assert [color == "#FF0000" for color in colors] == [False, False, True, True, True]
+
+
+@pytest.mark.render
+@pytest.mark.slow
+@pytest.mark.parametrize(("kind", "params", "target"), [
+    ("bullets", {"items": ["Fast", "🚀"]}, "item:🚀"),
+    ("scatter", {"series": [{"name": "🎉", "points": [[1, 2], [2, 3], [3, 5]]}], "x_label": "🚀"}, "series:🎉"),
+])
+def test_a_text_of_one_emoji_builds_and_its_target_keeps_the_name(make_project: Any, tmp_path: Path, kind: str, params: dict[str, Any], target: str) -> None:
+    beats = [{"text": "One.", "actions": [{"action": "highlight", "target": target}]}]
+    render(Project.load(make_project(minimal_config(scenes=[{"id": "s", "type": kind, "params": params, "beats": beats}]))), "s", tmp_path / "media")
+
+
+def test_validate_names_the_emoji_that_are_not_drawn(make_project: Any) -> None:
+    beats = [{"id": "b", "text": "Go 🚀.", "actions": [{"action": "callout", "target": "title", "label": "✅ 🎉 yes"}]}]
+    scene = {"type": "bullets", "params": {"title": "List", "items": ["🚀", "🚀 Launch", "✅ ❤\ufe0f 1\ufe0f\u20e3 Done"]}, "chapter": "🚀 Go", "beats": beats}
+    hint = "; use `icon:` where the scene has one, or remove it"
+    assert emoji_warnings(Project.load(make_project(minimal_config(title="🎉", scenes=[{"id": "s", **scene}])))) == [
+        f"scenes.s.params.items[0]: 🚀 cannot be drawn (shown as □){hint}",
+        f"scenes.s.params.items[1]: 🚀 cannot be drawn (left out){hint}",
+        f"scenes.s.beats.b.actions[0].label: 🎉 cannot be drawn (left out){hint}",
+    ]
+
+
+def test_validate_leaves_out_the_texts_of_a_web_page(make_project: Any) -> None:
+    objects = [{"id": "o", "type": "label", "text": "🚀 one"}]
+    [message] = emoji_warnings(load(make_project, {"type": "3d", "params": {"title": "🚀 Go", "objects": objects}}))
+    assert message.startswith("scenes.s.params.title: 🚀")

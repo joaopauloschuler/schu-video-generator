@@ -165,6 +165,15 @@ the beat before has ended, and `interrupt: true` (default `false`) cuts that lin
 ElevenLabs: an audio tag or voice settings; OpenRouter: an instruction), see [voices with
 feeling](#voices-with-feeling-emotion). A beat's `cite` (default `[]`) names the scene's references it cites (ids or 1-based places): while it plays, the citation shows only their numbers, see [references](#references-and-figure-credits-references-figure_credit-citations).
 
+### Emoji in on-screen text
+
+vidgen draws no emoji. In titles, labels, captions and other text, a status emoji becomes a similar
+symbol (✅ ✓, ❌ ✗, ⭐ ★, ⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1) and symbols such as ⚠, ✔ and ❤ stay. Any other emoji
+(🚀, 👨‍💻, a flag) is left out with its spaces, `🚀 Launch` drawing "Launch"; a text of nothing else is
+drawn as □. `vidgen validate` warns about these: use an [icon](#icons) where the scene takes one.
+[Code and terminal text](#code) keep one character per emoji. The page of a `web`, `3d` or `space`
+scene draws emoji itself.
+
 ## Chapters
 
 A video can be divided into chapters. A chapter starts at every [`chapter`](#chapter) scene (its
@@ -11106,9 +11115,8 @@ line: where `size` would leave fewer (a vertical frame, especially with the `lar
 the listing is set smaller instead, down to the readable minimum (`lint` `min_font`), and wraps
 there. For code longer than the frame holds, use [`code_walkthrough`](#code_walkthrough).
 
-Emoji are drawn as one character each. A status emoji becomes a similar symbol (✅ ✓, ❌ ✗, ⭐ ★,
-⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1); any other emoji (🎉, 👨‍💻, a flag) becomes □, and the render logs a warning
-that names it and its line. Symbols such as ⚠ and ✔ stay. Zero-width characters are left out.
+Emoji are drawn as one character each: a status emoji as [in other text](#emoji-in-on-screen-text),
+any other emoji (🎉, 👨‍💻, a flag) as □, and the render logs a warning that names it and its line. Zero-width characters are left out.
 
 [Action targets](#beat-actions): `title`, `listing` (the window), `line<N>` (an original line,
 1-based, with its number; all its pieces when wrapped) and `lines:<a-b>` (lines a to b,

@@ -379,6 +379,19 @@ def test_api_exports() -> None:
         assert name in api.__all__ and name in api.VIDGEN_NAMES and getattr(api, name).__doc__
 
 
+def test_a_caption_line_with_an_emoji_left_out_keeps_its_gene_symbols_italic(make_project) -> None:
+    """Its words are not told apart: as many glyphs as the line has visible characters would mislead."""
+    from vidgen.scenes.captions import _glyph_map
+
+    project = load(make_project, [narrated("a", "The *TP53* gene.")], [{"type": "captions"}])
+    (cap,) = built(project, "a")
+    cap._genes = frozenset({"TP53"})   # type: ignore[attr-defined]
+    with_emoji, plain = cap._lines(["Go 🚀 TP53", "Go TP53"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    assert with_emoji.width == pytest.approx(plain.width)
+    assert _glyph_map(with_emoji, "Go 🚀 TP53", ["Go", "🚀", "TP53"]) is None
+    assert _glyph_map(plain, "Go TP53", ["Go", "TP53"]) == [[0, 1], [3, 4, 5, 6]]
+
+
 def test_a_hebrew_caption_line(make_project) -> None:
     """Built though Manim's ``Text`` refuses it, its words not told apart, its letters on the baseline."""
     from vidgen.scenes.captions import _glyph_map

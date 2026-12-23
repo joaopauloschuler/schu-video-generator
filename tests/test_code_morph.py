@@ -17,7 +17,7 @@ from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.scenes.code_morph import code_tokens, diff_code
-from vidgen.scenes.drawable import drawable_text
+from vidgen.drawable import drawable_text
 from vidgen.theme import Theme
 
 FPS = 5

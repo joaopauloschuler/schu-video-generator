@@ -100,9 +100,9 @@ class _Cue:
 def _glyph_chars(mob: Mobject, line: str) -> str | None:
     """The characters of ``line`` that ``mob``'s submobjects draw, one each. Manim keeps a
     submobject per character (spaces included) in newer versions and per visible character in
-    older ones; anything else (ligatures) gives ``None``, and so does a line with right-to-left
-    letters, whose glyphs are not in the order of its characters."""
-    if getattr(mob, "glyphs_in_visual_order", False):
+    older ones; anything else (ligatures, an emoji left out) gives ``None``, and so does a line with
+    right-to-left letters, whose glyphs are not in the order of its characters."""
+    if getattr(mob, "glyphs_in_visual_order", False) or len(prose_text(line)) != len(line):
         return None
     visible = line.replace(" ", "")
     return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
@@ -363,7 +363,7 @@ class Captions(Overlay):
         with using_terms(self._terms):
             mobs = []
             for line, color in zip(lines, colors):
-                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(line, self._genes)} if self._genes else {}
+                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(prose_text(line), self._genes)} if self._genes else {}
                 mobs.append(T(line, size, color, weight, disable_ligatures=True, **({"t2s": italic} if italic else {})))
         if self.options.background is None:
             for mob in mobs:

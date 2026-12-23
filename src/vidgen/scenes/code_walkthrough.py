@@ -30,7 +30,6 @@ from .code import (
     text_canvas,
     wrap_runs,
 )
-from .drawable import drawable_text, warn_placeholders
 from .pie import window as during
 
 log = logging.getLogger("vidgen.scenes")

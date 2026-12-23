@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
 
 from manim import NORMAL, Group, Mobject, Paragraph, RoundedRectangle, Text, config
 
+from vidgen.drawable import prose_text
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
@@ -64,7 +65,7 @@ def _highlight_ranges(normalized: str, highlights: Mapping[str, Any]) -> dict[st
     t2c: dict[str, Any] = {}
     flat = normalized.replace("\n", " ")
     for needle, color in highlights.items():
-        needle = normalize_text(needle).replace("\n", " ")
+        needle = normalize_text(prose_text(needle)).replace("\n", " ")
         if not needle:
             continue
         start = flat.find(needle)
@@ -171,7 +172,8 @@ def fit_text(
     bracket); if the block is taller than ``max_height`` the font size is reduced (re-wrapping each
     time) down to ``min_size`` (default: 60% of ``size``), after which the block is scaled down to fit.
     ``align`` is ``"center"``, ``"left"`` or ``"right"``. ``highlights`` maps substrings to
-    colors (theme tokens or hex); every occurrence is colored, also across line breaks.
+    colors (theme tokens or hex); every occurrence is colored, also across line breaks. Emoji are
+    drawn as :func:`vidgen.drawable.prose_text` says.
     ``line_spacing`` is Manim's ``Paragraph`` setting (it scales with the font size; Manim's
     own default -1 sets lines almost touching). With ``squeeze > 1``, text that fits on one line
     at up to ``squeeze * max_width`` is scaled down instead of wrapped (good for links).
@@ -216,7 +218,7 @@ def fit_text_sized(
     theme = theme or current_theme()
     font_size = float(theme.size(size))
     floor = float(theme.size(min_size)) if min_size is not None else font_size * 0.6
-    normalized = normalize_text(text)
+    normalized = normalize_text(prose_text(text))
     if not normalized:
         raise VidgenError("fit_text: text is empty")
     kwargs: dict[str, Any] = {
@@ -417,7 +419,7 @@ def measure_text(
     ``Paragraph``."""
     theme = theme or current_theme()
     font_size = float(theme.size(size))
-    normalized = normalize_text(text)
+    normalized = normalize_text(prose_text(text))
     if not normalized:
         raise VidgenError("measure_text: text is empty")
     family = font or (theme.font_for(role) if role else theme.font)

@@ -13,6 +13,7 @@ from typing import Any, TypeVar
 import numpy as np
 from manim import NORMAL, Animation, Dot, Group, Line, MarkupText, Mobject, Text, ValueTracker, VGroup, VMobject, always_redraw
 
+from vidgen.drawable import prose_text
 from vidgen.fonts import register_bundled_fonts
 from vidgen.rtl_text import RtlText
 from vidgen.runtime import current_theme
@@ -49,7 +50,14 @@ def styled(
     The font is ``font`` if given, else the theme's family for the font ``role`` (``heading``,
     ``quote``, ``code``...; :meth:`Theme.font_for`), else the theme font. A ``Text`` draws the
     video's terms in their colours (:func:`vidgen.terms.active_terms`; an explicit ``t2c`` wins
-    where both colour a letter) unless ``terms=False`` (text on a coloured plate)."""
+    where both colour a letter) unless ``terms=False`` (text on a coloured plate). Emoji are drawn as
+    :func:`vidgen.drawable.prose_text` says; ``"[a:b]"`` keys of ``t2c`` and the like count the drawn text."""
+    drawn = prose_text(s, markup=cls is MarkupText)
+    if drawn != s:
+        s = drawn
+        for name in ("t2c", "t2f", "t2g", "t2s", "t2w"):
+            if kwargs.get(name):
+                kwargs[name] = {prose_text(part): value for part, value in kwargs[name].items()}
     if not kwargs.get("font"):
         kwargs["font"] = theme.font_for(role) if role else theme.font
     concepts = active_terms() if terms and cls is Text else ()

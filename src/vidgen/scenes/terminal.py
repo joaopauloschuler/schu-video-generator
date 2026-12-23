@@ -25,7 +25,6 @@ from .code import (
     style_names,
     text_canvas,
 )
-from .drawable import PLACEHOLDER, drawable_text, warn_placeholders
 from .pie import window as during
 
 #: Seconds of the parts of a step: the window coming in, a ``clear``, the pause between a prompt
@@ -109,7 +108,7 @@ def _shown_placeholders(text: str) -> list[tuple[int, str]]:
     """The placeholders of a command or an output on lines that still show one in the end (not
     those in a window title or in progress that was overwritten)."""
     lines = _text_lines(text)
-    return [(n, emoji) for n, emoji in drawable_text(text)[1] if n <= len(lines) and PLACEHOLDER in lines[n - 1]]
+    return [(n, emoji) for n, emoji in drawable_text(text)[1] if n <= len(lines) and EMOJI_PLACEHOLDER in lines[n - 1]]
 
 
 class TerminalStep(SceneParams):

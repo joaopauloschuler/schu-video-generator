@@ -8,7 +8,6 @@ from typing import Any
 from vidgen.api import *
 
 from .code import mono_metrics, readable_band, text_canvas
-from .drawable import drawable_text, warn_placeholders
 from .terminal_transcript import ComparisonParams, StepComparison, TranscriptSource
 
 

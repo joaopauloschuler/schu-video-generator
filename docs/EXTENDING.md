@@ -522,6 +522,10 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   measure a little narrower (x0.97) and check the built result.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
+- `prose_text(text)` — `text` with its [emoji](CONFIG.md#emoji-in-on-screen-text) as symbols or left out;
+  `T`, `MT` and `fit_text` apply it, a direct `Text(...)` needs it. `drawable_text(text)` keeps one
+  character per emoji for listings and returns the `EMOJI_PLACEHOLDER`s, which
+  `warn_placeholders(scene_id, fields)` logs.
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
   `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
   0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
