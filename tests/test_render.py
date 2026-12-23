@@ -314,9 +314,29 @@ def test_stale_scenes_and_their_warning(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(pipeline, "current_render", current)
     assert pipeline.stale_scenes(project, True, ["four", "lines", "one"], True, 2, ("depth",)) == ["one", "four"]
     assert calls == [(True, sid, True, 2, ("depth",)) for sid in ("one", "lines", "four")]
-    assert pipeline.stale_join_note([]) is None
-    note = pipeline.stale_join_note(["one", "four"])
+    assert pipeline.stale_join_note([], ["lines"]) is None
+    note = pipeline.stale_join_note(["one", "four"], ["lines"])
     assert note is not None and "out-of-date renders of scene(s) one, four" in note and "without --scene" in note
+
+
+@pytest.mark.slow   # loads the scene types (no scene is rendered)
+def test_a_scene_a_hook_left_out_is_named_without_scene_advice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                              caplog: pytest.LogCaptureFixture) -> None:
+    root = four_scenes(tmp_path / "p")
+    write_files(root, {"extensions/skip.py": 'from vidgen.api import *\n\n@hook("pre_render")\ndef skip(ctx):\n    ctx.data["scenes"].remove("three")\n'})
+    project = Project.load(root)
+    for sid in ("one", "lines", "three", "four"):
+        fake_render(project, False, sid)
+
+    def stop(*_args: Any) -> None:
+        raise VidgenError("stopped at the join")
+
+    monkeypatch.setattr(pipeline, "_render_scenes", lambda _project, _preview, ids, *_args: pipeline.SceneRuns(rendered=list(ids)))
+    monkeypatch.setattr(pipeline, "join_scenes", stop)
+    with pytest.raises(VidgenError, match="stopped at the join"):
+        render_project(project)
+    (warning,) = [r.getMessage() for r in caplog.records if "out-of-date" in r.getMessage()]
+    assert "scene(s) three:" in warning and "pre_render hook" in warning and "--scene" not in warning
 
 
 @pytest.mark.slow   # loads the scene types (no scene is rendered)

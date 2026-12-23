@@ -939,14 +939,16 @@ def stale_scenes(
     ]
 
 
-def stale_join_note(stale: list[str]) -> str | None:
-    """The warning for a video joined from out-of-date renders of ``stale``; ``None`` when there are none."""
+def stale_join_note(stale: list[str], selected: list[str]) -> str | None:
+    """The warning for a video joined from out-of-date renders of ``stale``; ``None`` when there are
+    none. ``selected``: the ``--scene`` ids (none: only a hook, or a file changed meanwhile, leaves
+    a stale render)."""
     if not stale:
         return None
-    return (
-        f"reused out-of-date renders of scene(s) {', '.join(stale)} (their inputs changed since); "
-        "run the same command without --scene to render them again"
-    )
+    reused = f"reused out-of-date renders of scene(s) {', '.join(stale)}"
+    if selected:
+        return f"{reused} (their inputs changed since); run the same command without --scene to render them again"
+    return f"{reused}: a pre_render hook left them out, or a file they use changed during this run (then run the same command again)"
 
 
 def render_project(
@@ -1044,7 +1046,7 @@ def render_project(
             )
         reused = [sid for sid in known if sid not in runs.rendered]
         stale = stale_scenes(project, preview, reused, no_audio, frames, guide_passes)
-        stale_note = stale_join_note(stale)
+        stale_note = stale_join_note(stale, selected)
         if stale_note is not None:
             log.warning("%s", stale_note)
         print("joining scenes", flush=True)
