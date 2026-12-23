@@ -899,6 +899,14 @@ def test_a_removed_stale_translation_returns_stale() -> None:
     assert stats.stale == [item_key(0)] and stats.moved == [item_key(1), item_key(2)]
 
 
+def test_a_stale_translation_that_moves_counts_as_stale() -> None:
+    old = translated_file(THREE_ITEMS)
+    old.entries[item_key(0)] = TranslationEntry(source="One!", hash=source_hash("One!"), text="Um", stale=True, old_source="One")
+    doc, stats = merge_texts(old, {item_key(0): "New", item_key(1): "One!", item_key(2): "Two", item_key(3): "Three"})
+    assert doc.entries[item_key(1)] == old.entries[item_key(0)]
+    assert stats.stale == [item_key(1)] and stats.moved == [item_key(2), item_key(3)] and stats.translated == 2
+
+
 def test_removed_translations_of_one_source() -> None:
     def removed(n: int, text: str) -> RemovedTranslation:
         return RemovedTranslation(key=item_key(n), source="One", hash=source_hash("One"), text=text)
@@ -911,6 +919,10 @@ def test_removed_translations_of_one_source() -> None:
     # each key takes its own translation before an earlier item can
     doc, _ = merge_texts(TranslationFile(removed=[removed(1, "Um"), removed(3, "Uma")]), {item_key(0): "One", item_key(1): "One"})
     assert [doc.entries[item_key(n)].text for n in (0, 1)] == ["Uma", "Um"] and not doc.removed
+
+
+def test_an_emptied_removed_list_loads() -> None:
+    assert TranslationFile.model_validate(yaml.safe_load("entries: {a: x}\nremoved:\n")).removed == []
 
 
 def test_removed_keys_are_checked() -> None:

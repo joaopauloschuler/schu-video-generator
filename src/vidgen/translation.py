@@ -387,6 +387,11 @@ class TranslationFile(BaseModel):
             return {k: {"text": v} if isinstance(v, str) or v is None else v for k, v in value.items()}
         return value
 
+    @field_validator("removed", mode="before")
+    @classmethod
+    def _emptied_removed(cls, value: Any) -> Any:
+        return [] if value is None else value   # every item deleted by hand, the `removed:` line left
+
     @model_validator(mode="after")
     def _keys(self) -> TranslationFile:
         bad = []
@@ -864,8 +869,8 @@ def _renamed(value: str, source: str, text: str) -> str | None:
 @dataclass
 class MergeStats:
     """What :func:`merge_template` did: keys ``untranslated`` (listed without a translation),
-    ``kept`` (translation still current), ``stale`` (source changed: text kept and marked),
-    ``moved`` (a translation found under another key of the scene, or in ``removed``, with the
+    ``kept`` (translation still current), ``stale`` (source changed: text kept and marked,
+    also under a new key), ``moved`` (a current translation found under another key of the scene, or in ``removed``, with the
     same source), ``obsolete`` (translated keys gone from the config, kept and marked),
     ``removed`` (keys of every translation in the file's ``removed`` list), ``dropped``
     (untranslated keys gone)."""
@@ -931,7 +936,8 @@ def merge_template(
             continue
         candidates = [k for k in pool.get((_group(item.key), digests[item.key]), []) if k not in used]
         if candidates:
-            found[item.key] = ("moved", old[candidates[0]])
+            entry = old[candidates[0]]
+            found[item.key] = ("stale" if entry.stale else "moved", entry)
             used.add(candidates[0])
     removed = [entry for entry in existing.removed if entry.translated] if existing is not None else []
     for same_key in (True, False):   # 3. a removed translation of the same source, its own key first

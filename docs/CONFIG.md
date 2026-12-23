@@ -19609,7 +19609,7 @@ on a failed scene are as for `vidgen render --json`.
 | `linked` | bool | the config's `translations:` names this file |
 | `texts` | int | translatable texts listed |
 | `translated` | int | texts with a current translation |
-| `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |
+| `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; a current translation found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |
 | `references` | int | places in the file's `references` |
 
 ### `vidgen readback --json`
