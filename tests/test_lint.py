@@ -18,9 +18,9 @@ from test_json_output import documented, run_json
 from test_render import write_project
 from vidgen import config as config_module
 from vidgen.cli import main
-from vidgen.config import LINT_RULES, LintConfig, LintRules, parse_config
+from vidgen.config import LINT_RULES, FormatConfig, LintConfig, LintRules, parse_config
 from vidgen.errors import VidgenError
-from vidgen.lint import RULES, StillContext, lint_project
+from vidgen.lint import RULES, LintResult, StillContext, lint_project
 from vidgen.lint.color import blend, contrast_ratio, hex_rgb
 from vidgen.lint.layout_rules import cap_height
 from vidgen.project import Project
@@ -471,6 +471,21 @@ def test_lint_warns_about_the_theme_contrast(faked: Path, capsys: pytest.Capture
     (faked / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     assert main(["lint"]) == 0
     assert "theme contrast" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("preview", "options", "warns"),
+    [((854, 480), [], True), ((854, 480), ["--final"], False), ((480, 854), [], False), ((360, 640), [], False), (None, [], False)],
+)
+def test_lint_warns_about_a_preview_of_another_shape(make_project, monkeypatch, capsys, preview, options, warns) -> None:
+    config = minimal_config(format={"width": 1080, "height": 1920})
+    if preview is not None:
+        config["preview"] = {"width": preview[0], "height": preview[1]}
+    root = make_project(config)
+    result = LintResult(FormatConfig(), preview=not options, fail_on="error", rules=[], scenes=[])
+    monkeypatch.setattr("vidgen.lint.lint_project", lambda *args, **kwargs: result)
+    assert main(["lint", str(root), *options]) == 0   # no finding, no effect on the exit code
+    assert ("another shape than format 1080x1920" in capsys.readouterr().err) == warns
 
 
 def test_same_text_in_copies_of_a_component_is_one_finding(make_project) -> None:

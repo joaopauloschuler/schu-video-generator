@@ -115,8 +115,8 @@ speaks later than the voice file, up to about 0.9 s in our runs, so keep lines s
 - A beat needs text, and a shot's length is that text's voice plus the beat's `pause:`. A silent
   shot therefore has placeholder text: set `audio: none` and `line: false` on it, or the placeholder
   goes into the prompt as a spoken line.
-- A portrait project needs its own `preview: {width: 480, height: 854, fps: 24}`: the default preview
-  is landscape at 15 fps.
+- The default preview follows the format's shape but runs at 15 fps: set `preview: {fps: 24}` to see the
+  takes at 24 fps.
 - A `video_clip` scene fades in and spends its last 0.5 s fading out. For takes that must join with a
   plain cut, set `fade: false` on each `video_clip` (with `transition: cut`, the default): the clip is on
   screen from the first frame and the scene ends with its last narrated frame, so no fade or black

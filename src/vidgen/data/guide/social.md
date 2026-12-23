@@ -7,7 +7,6 @@ A 9:16 variant renders the same config for phones:
 variants:
   social:
     format: {width: 1080, height: 1920}
-    preview: {width: 480, height: 854}
     overlays: [{type: captions, style: karaoke}]
 scenes:
   - id: hook

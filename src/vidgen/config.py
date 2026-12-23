@@ -93,8 +93,63 @@ def _even_pixels(value: int) -> int:
     return value
 
 
-def _preview_format() -> FormatConfig:
-    return FormatConfig(width=854, height=480, fps=15)
+#: A preview's shorter side in pixels and its frame rate when ``preview:`` does not set them.
+PREVIEW_SHORT_SIDE = 480
+PREVIEW_FPS = 15
+#: How far the shapes of ``preview`` and ``format`` may differ (ratio of the aspect ratios) without a warning.
+PREVIEW_SHAPE_TOLERANCE = 1.05
+
+
+class PreviewConfig(FormatConfig):
+    """Resolution and frame rate of a preview (`vidgen render --preview`); unset keys follow the video's format."""
+
+    width: PositiveInt = Field(default=854, json_schema_extra=_EVEN)
+    """Width in pixels (even); unset: from height at the format's shape, or 480 pixels on the shorter side when height is unset too (854x480 for 16:9, 480x854 for 9:16; never larger than the format)."""
+    height: PositiveInt = Field(default=480, json_schema_extra=_EVEN)
+    """Height in pixels (even); unset: from width at the format's shape, or as width says when both are unset."""
+    fps: PositiveInt = PREVIEW_FPS
+    """Frames per second; unset: 15 (the format's when lower)."""
+
+
+def _nearest_even(pixels: float) -> int:
+    return max(2, 2 * round(pixels / 2))
+
+
+def _scaled_size(video: FormatConfig, short_side: int) -> tuple[int, int]:
+    """Width and height at ``video``'s shape with ``short_side`` pixels on the shorter side (even sizes, never larger than ``video``)."""
+    video_short, video_long = sorted((video.width, video.height))
+    short = min(short_side, video_short)
+    long_side = _nearest_even(short * video_long / video_short)
+    return (long_side, short) if video.width >= video.height else (short, long_side)
+
+
+def _filled_preview(preview: FormatConfig, video: FormatConfig) -> PreviewConfig:
+    """``preview`` with the keys it does not set taken from ``video``'s shape and frame rate; they
+    stay unset in ``model_fields_set``, so filling again (another format) derives them anew."""
+    given = set(preview.model_fields_set)
+    width, height = preview.width, preview.height
+    if not given & {"width", "height"}:
+        width, height = _scaled_size(video, PREVIEW_SHORT_SIDE)
+    elif "width" not in given:
+        width = _nearest_even(height * video.width / video.height)
+    elif "height" not in given:
+        height = _nearest_even(width * video.height / video.width)
+    fps = preview.fps if "fps" in given else min(PREVIEW_FPS, video.fps)
+    return PreviewConfig.model_construct(_fields_set=given, width=width, height=height, fps=fps)
+
+
+def preview_warnings(config: VideoConfig) -> list[str]:
+    """A warning when ``preview`` has another shape than ``format`` (over 5 %): previews and lint
+    then lay out a frame the final video does not have."""
+    video, preview = config.format, config.preview
+    ratio = (preview.width * video.height) / (preview.height * video.width)
+    if max(ratio, 1 / ratio) <= PREVIEW_SHAPE_TOLERANCE:
+        return []
+    return [
+        f"preview is {preview.width}x{preview.height}, another shape than format {video.width}x{video.height}: previews and lint "
+        "show a layout the final video does not have; remove `preview` (it then follows the format), or set it to the format's "
+        "shape (in the variant, when the variant sets `format`)"
+    ]
 
 
 #: A draft's shorter side in pixels and its frame rate when ``draft:`` does not set them.
@@ -132,9 +187,7 @@ def draft_format(video: FormatConfig, draft: DraftConfig | None = None) -> Forma
     fps = draft.fps if draft.fps is not None else min(DRAFT_FPS, video.fps)
     if draft.width is not None and draft.height is not None:
         return FormatConfig(width=draft.width, height=draft.height, fps=fps)
-    short = min(DRAFT_SHORT_SIDE, video.width, video.height)
-    long_side = 2 * int(short * max(video.width, video.height) / min(video.width, video.height) / 2)
-    width, height = (long_side, short) if video.width >= video.height else (short, long_side)
+    width, height = _scaled_size(video, DRAFT_SHORT_SIDE)
     return FormatConfig(width=width, height=height, fps=fps)
 
 
@@ -4133,8 +4186,8 @@ class VideoConfig(_Strict):
     """Folder of the rendered MP4, SRT, chapter list and thumbnail: relative to the project folder, or absolute; default: output."""
     format: FormatConfig = Field(default_factory=FormatConfig)
     """Final render resolution and frame rate."""
-    preview: FormatConfig = Field(default_factory=_preview_format)
-    """Resolution and frame rate of `vidgen render --preview`."""
+    preview: PreviewConfig = Field(default_factory=PreviewConfig)
+    """Resolution and frame rate of `vidgen render --preview`; unset keys follow the format: 480 pixels on the shorter side at its shape, 15 fps."""
     draft: DraftConfig | None = None
     """Resolution and frame rate of `vidgen render --draft` (fast drafts without decoration); default: 240 pixels on the shorter side at the format's shape, 8 fps."""
     render: RenderConfig = Field(default_factory=RenderConfig)
@@ -4324,6 +4377,12 @@ class VideoConfig(_Strict):
                 raise ValueError(f"{seen[key]!r} and {term!r} are the same term (case and spaces are ignored)")
             seen[key] = term
         return value
+
+    @model_validator(mode="after")
+    def _fill_preview(self) -> VideoConfig:
+        # Not `self.preview = ...`: that would mark a preview the config does not have as set.
+        self.__dict__["preview"] = _filled_preview(self.preview, self.format)
+        return self
 
     @model_validator(mode="after")
     def _check_unique_ids(self) -> VideoConfig:

@@ -4,12 +4,10 @@ title: __TITLE__
 # output: my_video          # basename of the output files; default: the folder name
 
 format: {width: 1920, height: 1080, fps: 30}
-preview: {width: 854, height: 480, fps: 15}
 
 # variants:                 # named overrides, deep-merged onto this config
 #   vertical:
 #     format: {width: 1080, height: 1920}
-#     preview: {width: 480, height: 854}
 
 theme:
   preset: dark_tech               # `vidgen list-themes` shows all (light_academic, warm_editorial, ...)

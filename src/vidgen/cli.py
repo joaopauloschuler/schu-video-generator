@@ -23,6 +23,7 @@ from pydantic import ValidationError
 
 from vidgen import __version__, jsonout
 from vidgen.colab import via_arg
+from vidgen.config import preview_warnings
 from vidgen.describe import describe_params
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
@@ -548,7 +549,8 @@ def validate_warnings(project: Project) -> list[str]:
     composed music without the ``music`` extra or the SoundFont, and a Short that is not
     vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
     its Chromium, ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
-    emoji left out of on-screen texts, and narration the voice would read literally."""
+    emoji left out of on-screen texts, narration the voice would read literally, and a
+    ``preview`` of another shape than the ``format``."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import shorts_warnings
     from vidgen.cartoon.cast import acting_warnings, character_look_warnings, character_pose_warnings, front_view_warnings, shared_voice_warnings
@@ -569,7 +571,8 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.voices import voice_warnings
 
     return (
-        theme_warnings(project)
+        preview_warnings(project.config)
+        + theme_warnings(project)
         + font_warnings(project.root)
         + pronunciation_warnings(project)
         + narration_text_warnings(project)
@@ -1559,6 +1562,9 @@ def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
     project = Project.load(args.project, variant=variant)
     if (not args.rule or "contrast" in args.rule) and project.config.lint.rules.contrast.severity != "off":
         for message in theme_warnings(project):  # the theme itself, as `vidgen validate` does
+            logging.getLogger("vidgen").warning(message)
+    if not args.final:
+        for message in preview_warnings(project.config):
             logging.getLogger("vidgen").warning(message)
     result = lint_project(
         project,

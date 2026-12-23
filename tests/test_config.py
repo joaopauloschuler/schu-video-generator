@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from conftest import minimal_config
 from vidgen import extensions, registry
-from vidgen.config import BeatConfig, parse_config
+from vidgen.config import BeatConfig, PreviewConfig, VideoConfig, parse_config, preview_warnings
 from vidgen.errors import VidgenError
 from vidgen.validation import format_location, validation_error_lines
 from vidgen.yamlload import load_yaml
@@ -291,3 +291,77 @@ def test_param_errors_say_what_was_given_and_the_fix(scene_type: str, params: di
     with pytest.raises(ValidationError) as info:
         model.model_validate(params)
     assert expected in "\n".join(validation_error_lines(info.value, ("params",), model))
+
+
+# ----- the preview follows the format -----------------------------------------------------------------
+
+
+def preview_of(config: VideoConfig) -> tuple[int, int, int]:
+    return config.preview.width, config.preview.height, config.preview.fps
+
+
+@pytest.mark.parametrize(
+    ("video", "preview", "expected"),
+    [
+        ({}, None, (854, 480, 15)),
+        ({"width": 1280, "height": 720}, None, (854, 480, 15)),
+        ({"width": 1080, "height": 1920}, None, (480, 854, 15)),
+        ({"width": 1080, "height": 1080}, None, (480, 480, 15)),
+        ({"width": 1080, "height": 1350}, None, (480, 600, 15)),
+        ({"width": 160, "height": 90, "fps": 5}, None, (160, 90, 5)),   # never larger or faster than the format
+        ({}, {}, (854, 480, 15)),
+        ({"width": 1080, "height": 1920}, {"fps": 24}, (480, 854, 24)),
+        ({}, {"width": 640, "height": 360}, (640, 360, 15)),
+        ({}, {"width": 640}, (640, 360, 15)),
+        ({"width": 1080, "height": 1920}, {"width": 360}, (360, 640, 15)),
+        ({"width": 1080, "height": 1920}, {"height": 854}, (480, 854, 15)),
+        ({"width": 1080, "height": 1920}, {"width": 854, "height": 480, "fps": 15}, (854, 480, 15)),   # what is given wins
+        ({"width": 160, "height": 90, "fps": 5}, {"width": 640, "height": 360, "fps": 30}, (640, 360, 30)),
+    ],
+)
+def test_unset_preview_keys_follow_the_format(video: dict[str, int], preview: dict[str, int] | None, expected: tuple[int, int, int]) -> None:
+    config = parse_config(minimal_config(format=video, **({} if preview is None else {"preview": preview})))
+    assert preview_of(config) == expected
+    assert config.preview.model_fields_set == set(preview or {}) and ("preview" in config.model_fields_set) == (preview is not None)
+
+
+def test_a_derived_preview_is_derived_again_for_another_format() -> None:
+    config = parse_config(minimal_config(preview={"fps": 24}))
+    vertical = {"width": 1080, "height": 1920}
+    dumped = config.model_dump(mode="json", exclude_unset=True)
+    assert dumped["preview"] == {"fps": 24}
+    assert preview_of(parse_config({**dumped, "format": vertical})) == (480, 854, 24)
+    again = VideoConfig(title="T", scenes=config.scenes, format=vertical, preview=config.preview)
+    assert preview_of(again) == (480, 854, 24) and preview_of(config) == (854, 480, 24)
+
+
+def test_an_invalid_format_is_the_only_problem_reported() -> None:
+    with pytest.raises(VidgenError) as err:
+        parse_config(minimal_config(format={"width": 1081, "height": 1920}, preview={"fps": 24}))
+    assert [p.location for p in err.value.problems] == ["format.width"]
+
+
+def test_preview_schema_has_the_defaults_of_a_16_9_video() -> None:
+    fields = PreviewConfig.model_json_schema()["properties"]
+    assert {name: field["default"] for name, field in fields.items()} == {"width": 854, "height": 480, "fps": 15}
+    assert fields["width"]["multipleOf"] == 2
+
+
+@pytest.mark.parametrize(
+    ("video", "preview", "warns"),
+    [
+        ((1080, 1920), (854, 480), True),
+        ((1920, 1080), (480, 854), True),
+        ((1080, 1080), (854, 480), True),
+        ((1080, 1920), (480, 854), False),
+        ((1080, 1920), (360, 640), False),
+        ((1920, 1080), (768, 448), False),    # 4 % off
+    ],
+)
+def test_a_preview_of_another_shape_is_warned_about(video: tuple[int, int], preview: tuple[int, int], warns: bool) -> None:
+    (width, height), (preview_width, preview_height) = video, preview
+    config = parse_config(minimal_config(format={"width": width, "height": height}, preview={"width": preview_width, "height": preview_height}))
+    warnings = preview_warnings(config)
+    assert len(warnings) == warns
+    if warns:
+        assert f"{preview_width}x{preview_height}" in warnings[0] and f"{width}x{height}" in warnings[0] and "remove `preview`" in warnings[0]

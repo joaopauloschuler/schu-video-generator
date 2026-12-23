@@ -32,7 +32,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `output` | folder name | base name of the output files: `<output>.mp4`, `<output>.srt`, `<output>_chapters.txt`, `<output>_thumbnail.png`, `<output>_preview.mp4`, `<output>_draft.mp4`, `<output>_<variant>.mp4`, all in the [output folder](#output-folder-output_dir---output-dir); no path separators |
 | `output_dir` | `output` | the [output folder](#output-folder-output_dir---output-dir) of those files: relative to the project folder, or absolute |
 | `format` | `{width: 1920, height: 1080, fps: 30}` | final render (`vidgen render`) |
-| `preview` | `{width: 854, height: 480, fps: 15}` | `vidgen render --preview` |
+| `preview` | `{width: 854, height: 480, fps: 15}` for 16:9 | `vidgen render --preview`; keys you leave out follow `format`'s shape and frame rate, see [format and preview](#format-and-preview) |
 | `draft` | 240 px on the shorter side, 8 fps | `vidgen render --draft`: `{width, height, fps}`, each optional; see [drafts](#drafts-vidgen-render---draft) |
 | `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render) |
 | `variants` | `{}` | named overrides, see [variants](#variants) |
@@ -553,10 +553,23 @@ The same slides as a PDF, by default `exports/<output>[_<variant>][_preview]_sli
 
 ## Format and preview
 
-`format` and `preview` have the same keys: `width` (default 1920 / 854), `height` (1080 / 480)
-and `fps` (30 / 15), all positive integers; `width` and `height` must be even (H.264). Any
+`format` and `preview` have the same keys: `width`, `height` and `fps`, all positive integers;
+`width` and `height` must be even (H.264). `format` defaults to 1920x1080 at 30 fps. Any
 aspect ratio works: the shorter side of the frame is always 8 Manim units, so 9:16 gives a frame
 8 units wide and 14.22 high.
+
+Each `preview` key you leave out follows `format` (a variant's `format` in that variant), so most
+projects need no `preview`:
+
+- **Neither `width` nor `height`**: 480 pixels on the shorter side at the format's shape (854x480
+  for 16:9, 480x854 for 9:16, 480x480 for 1:1), never larger than `format`.
+- **One of them**: the other comes from the format's shape (`{width: 360}` for 9:16 is 360x640).
+- **No `fps`**: 15, or `format`'s when lower.
+
+Sizes you give always win. When `preview`'s aspect ratio differs from `format`'s by more than 5 %
+(a landscape base `preview` under a 9:16 variant), `vidgen validate` and `vidgen lint` (without
+`--final`) warn, because previews and lint then show a layout the final video does not have:
+remove `preview`, or set it in the variant.
 
 ### Drafts (`vidgen render --draft`)
 
@@ -604,7 +617,6 @@ every variant.
 variants:
   vertical:                                   # vidgen render --variant vertical
     format: {width: 1080, height: 1920}       #   -> <output>_vertical.mp4
-    preview: {width: 480, height: 854}
   spanish:
     language: es                              # see "Languages and translations"
     translations: translations/spanish.yaml   # beat and on-screen texts: own audio folder audio/spanish/
@@ -18185,6 +18197,9 @@ with `--fail-on never` it is 0 whatever is found (and 1 only if the command itse
 [Theme presets](#theme-presets)) and prints pairs below WCAG AA as `warning: theme contrast:
 ...` (JSON: `warnings`). They are not findings and never fail the command; they are skipped
 with `--rule` other than `contrast` and when `lint.rules.contrast.severity` is `off`.
+
+**Preview shape.** Without `--final`, `vidgen lint` also warns when `preview` has another shape than
+`format` (see [Format and preview](#format-and-preview)); this is not a finding either.
 
 **Rules.** Sizes are fractions of the frame's **shorter side** (the height of a landscape
 video, the width of a vertical one), so the same thresholds hold for the 480p preview and the

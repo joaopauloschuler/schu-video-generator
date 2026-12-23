@@ -198,8 +198,10 @@ def _section_sources(data: Any, variant: str | None) -> list[int | str] | None:
 
 
 def _dump(config: VideoConfig) -> dict[str, Any]:
-    """A raw mapping of ``config`` (for a project built from a validated config alone)."""
-    return config.model_dump(mode="json", by_alias=True, exclude_none=True)
+    """A raw mapping of ``config`` (for a project built from a validated config alone); its
+    ``preview`` has only the keys the config sets, so the others still follow a variant's format."""
+    data = config.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return {**data, "preview": config.preview.model_dump(mode="json", exclude_unset=True)}
 
 
 def _parsed(data: Any, where: str, origins: Mapping[str, Origin]) -> VideoConfig:

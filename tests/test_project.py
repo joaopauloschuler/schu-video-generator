@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from conftest import minimal_config
-from vidgen.cli import variant_path_warnings
+from vidgen.cli import main, variant_path_warnings
+from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project, deep_merge
 
@@ -227,3 +228,31 @@ def test_estimated_duration(make_project) -> None:
     data["scenes"].append({"id": "pause", "type": "title", "duration": 3})
     # words: 2 + 2 + 4 = 8 -> 4 s, pads 3 * 0.5, silent scene 3 s
     assert Project.load(make_project(data)).estimated_duration() == pytest.approx(8.5)
+
+
+VERTICAL = {"vertical": {"format": {"width": 1080, "height": 1920}}}
+
+
+@pytest.mark.parametrize(
+    ("base_preview", "expected"),
+    [(None, (480, 854, 15)), ({"fps": 24}, (480, 854, 24)), ({"width": 854, "height": 480, "fps": 15}, (854, 480, 15))],
+)
+def test_a_format_only_variant_shapes_its_preview(make_project, base_preview, expected) -> None:
+    root = make_project(minimal_config(variants=VERTICAL, **({"preview": base_preview} if base_preview else {})))
+    fmt = Project.load(root, variant="vertical").render_format(True)
+    assert (fmt.width, fmt.height, fmt.fps) == expected
+
+
+def test_source_data_of_a_config_has_no_derived_preview(make_project) -> None:
+    base = Project.load(make_project(minimal_config(variants=VERTICAL)), variant="vertical").base_project
+    varied = parse_config(deep_merge(base.source_data, VERTICAL["vertical"]))
+    assert base.source_data["preview"] == {} and (varied.preview.width, varied.preview.height) == (480, 854)
+
+
+def test_validate_warns_about_the_variant_whose_preview_has_another_shape(make_project, capsys) -> None:
+    root = make_project(minimal_config(preview={"width": 854, "height": 480}, variants=VERTICAL))
+    assert main(["validate", str(root)]) == 0
+    [warning] = [line for line in capsys.readouterr().err.splitlines() if "another shape" in line]
+    assert warning.startswith("warning: [vertical] preview is 854x480, another shape than format 1080x1920")
+    assert main(["validate", str(make_project(minimal_config(variants=VERTICAL), folder="plain"))]) == 0
+    assert "another shape" not in capsys.readouterr().err
