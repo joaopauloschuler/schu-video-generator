@@ -169,17 +169,18 @@ def reading_words(text: str, letters_only: bool = False) -> float:
     ``letters_only`` leaves out words and runs without a letter (``1.5``, ``–``)."""
     total = 0.0
     for word in text.split():
-        if letters_only and not _has_letter(word):
+        if letters_only and not has_letter(word):
             continue
         length = 1.0
         if CJK_LETTER.search(word) and not HANGUL_CHAR.search(word):
             han, kana, others = spoken_parts(word)
-            length = (han + kana) / 2 + sum(1 for run in others if not letters_only or _has_letter(run))
+            length = (han + kana) / 2 + sum(1 for run in others if not letters_only or has_letter(run))
         total += length
     return total
 
 
-def _has_letter(text: str) -> bool:
+def has_letter(text: str) -> bool:
+    """Whether ``text`` has a letter of any script."""
     return any(char.isalpha() for char in text)
 
 

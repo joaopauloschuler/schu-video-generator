@@ -53,6 +53,7 @@ from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, Validat
 
 from vidgen.config import ACTION_KEYS, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, VidgenError
+from vidgen.text_units import has_letter
 from vidgen.validation import validation_problems
 
 if TYPE_CHECKING:
@@ -1047,6 +1048,48 @@ def write_template(project: Project, language: str | None = None, output: Path |
 def _few(keys: Sequence[str]) -> str:
     shown = ", ".join(keys[:_SHOWN])
     return shown + (f" and {len(keys) - _SHOWN} more" if len(keys) > _SHOWN else "")
+
+
+def has_own_translations(project: Project) -> bool:
+    """Whether a variant names a translation file that is not the base config's."""
+    return project.source_config.translations not in (None, project.base_config.translations)
+
+
+def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[str]]:
+    """The ids of the variant's beats that show the source text: ``(untranslated, stale)``. A beat
+    the base does not have and a text without letters have nothing to translate."""
+    report = variant.translation if has_own_translations(variant) else None   # the base's own file translates nothing for the variant
+    base_texts = {beat.id: beat.text for _, beat in base.beats()}
+    untranslated, stale = [], []
+    for scene, beat in variant.beats():
+        if beat.id not in base_texts or not has_letter(beat.text):
+            continue
+        key = f"scenes.{scene.id}.beats.{beat.id}.text"
+        if report is not None and key in report.stale:
+            stale.append(beat.id)
+        elif beat.text == base_texts[beat.id] and (report is None or key not in report.applied):
+            untranslated.append(beat.id)
+    return untranslated, stale
+
+
+def untranslated_warnings(project: Project) -> list[str]:
+    """A variant in another language than the base config whose beats still have the source text:
+    they are spoken as they are."""
+    from vidgen.languages import primary_language
+    from vidgen.project import Project
+
+    language, source_language = project.config.language, project.base_config.language or "en"
+    if project.variant is None or primary_language(language) == primary_language(source_language):
+        return []
+    untranslated, stale = source_text_beats(Project(project.root, project.config_file, project.base_config, None), project)
+    count = len(untranslated) + len(stale)
+    if not count:
+        return []
+    return [
+        f"{count} of {sum(1 for _ in project.beats())} beats still have the source text ({source_language}) although this variant is in "
+        f"{language or 'en'}; translate them (`vidgen translate-template --variant {project.variant}`), "
+        f"or set the base config's `language:` if the texts are already in {primary_language(language)}"
+    ]
 
 
 def translation_warnings(project: Project) -> list[str]:

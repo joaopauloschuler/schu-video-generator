@@ -18,8 +18,9 @@ from vidgen.export import source_video
 from vidgen.fileio import write_text_atomic
 from vidgen.project import Project
 from vidgen.subtitles import cues_from_timings, format_srt
+from vidgen.text_units import has_letter
 from vidgen.transcripts import format_vtt
-from vidgen.translation import _few
+from vidgen.translation import _few, source_text_beats
 
 log = logging.getLogger("vidgen.subtitles")
 
@@ -59,21 +60,6 @@ def _difference(wanted: list[str], found: list[str]) -> str:
     return "; ".join(parts) or "another order"
 
 
-def _source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[str]]:
-    """The ids of the beats that show the source text: ``(untranslated, stale)``."""
-    own_file = variant.source_config.translations != base.source_config.translations
-    report = variant.translation if own_file else None   # the base's own file translates nothing for the variant
-    base_texts = {beat.id: beat.text for _, beat in base.beats()}
-    untranslated, stale = [], []
-    for scene, beat in variant.beats():
-        key = f"scenes.{scene.id}.beats.{beat.id}.text"
-        if report is not None and key in report.stale:
-            stale.append(beat.id)
-        elif beat.text.strip() and beat.text == base_texts[beat.id] and (report is None or key not in report.applied):
-            untranslated.append(beat.id)
-    return untranslated, stale
-
-
 def write_translated_subtitles(base: Project, variant: Project, preview: bool = False) -> SubtitlesResult:
     """Write the SRT and WebVTT files of ``variant``'s language for the rendered video of
     ``base`` (the same project without a variant). Raises :class:`VidgenError`, before writing
@@ -97,9 +83,10 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
             f"variant '{name}' has other scenes or beats than {video.name} ({_difference(places, _places(variant))}), "
             f"so its texts do not fit that video; it needs its own render: `vidgen render --variant {name}`"
         )
-    untranslated, stale = _source_text_beats(base, variant)
+    untranslated, stale = source_text_beats(base, variant)
     texts = {beat.id: beat.text for _, beat in variant.beats()}
-    if not any(text.strip() and beat_id not in untranslated and beat_id not in stale for beat_id, text in texts.items()):
+    kept = {*untranslated, *stale, *(b.id for _, b in base.beats() if b.text == texts[b.id] and not has_letter(b.text))}
+    if not any(text.strip() and beat_id not in kept for beat_id, text in texts.items()):
         raise VidgenError(f"variant '{name}' translates no beat; {template_hint} lists the texts to translate")
 
     spoken_texts = {beat["id"]: beat["text"] for scene in timings["scenes"] for beat in scene["beats"]}

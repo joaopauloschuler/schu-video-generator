@@ -3409,9 +3409,11 @@ one dropped. It prints `texts: 73 (54 translated, 19 to translate); 4 references
 stale translations, entries that name nothing in the config, names kept in the source language
 because their translations clash, places that name a translated text
 but are not in `references` (run the command again), a file whose `language` differs from the
-video's, a missing file, and base pronunciation entries a variant in another language keeps. It
-prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`; `validate --json` has
-`language` and `translations` (top level and per variant).
+video's, a missing file, beats that still have the source text in a variant in another language
+without a translation file of its own (counted), and base pronunciation entries a variant in
+another language keeps. It prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`;
+`validate --json` has `language` and `translations` (top level and per variant). `vidgen tts` and
+`vidgen render` warn too, before they start, when beats of a variant in another language still have the source text.
 
 Known limits: translations change texts that exist in the config (a default such as a stat's
 `decimal_mark` cannot be added by a translation file; set it in the scene); number formats

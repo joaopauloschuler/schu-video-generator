@@ -41,6 +41,7 @@ from vidgen.translation import (
     project_texts,
     read_text,
     source_hash,
+    untranslated_warnings,
 )
 from vidgen.tts.elevenlabs import ElevenLabsProvider
 from vidgen.voices import resolve_voice
@@ -866,3 +867,103 @@ def test_tts_voices_translated_beats_into_the_variant_folder(make_project, api: 
     pt = root / "audio" / "pt"
     assert sorted(p.name for p in pt.glob("*.mp3")) == ["bars_b1.mp3", "flow_b1.mp3", "trend_b1.mp3"]
     assert tts.format_audio_summary(tts.audio_status(project)) == "3 ok, 0 stale, 0 missing"
+
+
+# ----- a variant in another language that still speaks the source text ----------------------------
+
+PT_KEYS = ("scenes.intro.beats.intro_b1.text", "scenes.intro.beats.intro_b2.text", "scenes.main.beats.custom.text")
+
+
+def source_text_warning(count: int, total: int = 3) -> str:
+    return (
+        f"{count} of {total} beats still have the source text (en) although this variant is in pt-BR; translate them "
+        "(`vidgen translate-template --variant pt`), or set the base config's `language:` if the texts are already in pt"
+    )
+
+
+def pt_project(make_project, entries: dict[str, Any] | None = None, base: dict[str, Any] | None = None, **variant: Any) -> Path:
+    """The minimal project (3 beats) with a ``pt`` variant; ``entries``: its translation file's."""
+    if entries is not None:
+        variant["translations"] = "pt.yaml"
+    root = make_project(minimal_config(**(base or {}), variants={"pt": {"language": "pt-BR", **variant}}))
+    if entries is not None:
+        write_yaml(root / "pt.yaml", {"version": 1, "language": "pt-BR", "entries": entries})
+    return root
+
+
+def test_validate_counts_source_text_beats_only_without_an_own_translation_file(make_project) -> None:
+    def warnings(root: Path) -> tuple[list[str], list[str]]:
+        project = Project.load(root, variant="pt")
+        return untranslated_warnings(project), [w for w in validate_warnings(project) if "source text" in w]
+
+    assert warnings(pt_project(make_project)) == ([source_text_warning(3)], [source_text_warning(3)])
+    stale = {"source": "Old.", "hash": source_hash("Old."), "text": "Velho."}
+    counted, shown = warnings(pt_project(make_project, {PT_KEYS[0]: "Olá.", PT_KEYS[1]: stale}))
+    assert counted == [source_text_warning(2)] and shown and source_text_warning(2) not in shown
+
+
+def test_validate_shows_only_the_file_warning_of_an_own_translation_file(make_project) -> None:
+    missing = Project.load(pt_project(make_project, translations="none.yaml"), variant="pt")
+    assert untranslated_warnings(missing) == [source_text_warning(3)]
+    [shown] = [w for w in validate_warnings(missing) if "source text" in w]
+    assert "the file does not exist" in shown
+    partly = Project.load(pt_project(make_project, {PT_KEYS[0]: "Olá."}), variant="pt")
+    assert untranslated_warnings(partly) == [source_text_warning(2)]
+    assert source_text_warning(2) not in validate_warnings(partly)
+
+
+def test_no_source_text_warning_when_nothing_is_left_to_translate(make_project) -> None:
+    scenes = minimal_config()["scenes"]
+    for beat in (beat for scene in scenes for beat in scene["beats"]):
+        beat["text"] = "Olá."
+    variants: list[dict[str, Any]] = [
+        {"entries": dict.fromkeys(PT_KEYS, "Olá.")},
+        {"scenes": scenes},
+        {"language": "en-GB"},
+        {"base": {"language": "en"}, "language": "en-GB"},
+        {"language": None, "format": {"width": 1280, "height": 720}},
+    ]
+    for variant in variants:   # each overwrites the project before it
+        root = pt_project(make_project, **variant)
+        assert untranslated_warnings(Project.load(root, variant="pt")) == [], variant
+    assert untranslated_warnings(Project.load(root)) == []
+
+
+def test_source_text_beats_skip_added_beats_and_texts_without_letters(make_project) -> None:
+    scenes = minimal_config()["scenes"]
+    scenes[0]["beats"][1]["text"] = "2024."
+    longer = [{**scenes[0], "beats": [*scenes[0]["beats"], {"id": "added", "text": "Mais."}]}, scenes[1]]
+    project = Project.load(pt_project(make_project, base={"scenes": scenes}, scenes=longer), variant="pt")
+    assert untranslated_warnings(project) == [source_text_warning(2, total=4)]
+
+
+def test_tts_warns_before_the_first_request(make_project, api: FakeAPI, capsys, monkeypatch) -> None:  # noqa: F811
+    root = pt_project(make_project, {PT_KEYS[0]: "Olá."})
+    assert run(root, "--variant", "pt", "--dry-run", "--json", "--beat", "intro_b1") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert source_text_warning(2) in [w["message"] for w in doc["warnings"]] and not api.requests
+
+    requests_at_warning: list[int] = []
+
+    def warned(project: Project) -> list[str]:
+        requests_at_warning.append(len(api.requests))
+        return untranslated_warnings(project)
+
+    monkeypatch.setattr("vidgen.translation.untranslated_warnings", warned)
+    assert run(root, "--variant", "pt", "--beat", "intro_b1") == 0
+    assert capsys.readouterr().err.count(source_text_warning(2)) == 1
+    assert requests_at_warning == [0] and len(api.requests) == 1
+
+
+@pytest.mark.parametrize(("option", "target"), [([], "vidgen.render.pipeline.render_project"), (["--audio-only"], "vidgen.audio_only.render_audio")])
+def test_render_warns_before_it_starts(make_project, monkeypatch, capsys, option: list[str], target: str) -> None:
+    def stop(*args: Any, **kwargs: Any) -> None:
+        raise VidgenError("render reached")
+
+    monkeypatch.setattr(target, stop)
+    root = pt_project(make_project)
+    assert main(["render", str(root), "--variant", "pt", *option]) == 1
+    err = capsys.readouterr().err
+    assert err.count(source_text_warning(3)) == 1 and err.index("source text") < err.index("render reached")
+    assert main(["render", str(root), *option]) == 1
+    assert "source text" not in capsys.readouterr().err

@@ -210,6 +210,8 @@ def test_tts_dry_run_for_every_language_as_json(make_project, capsys: pytest.Cap
     voices = [{b["beat"]: b["provider_voice"] for b in d["beats"]} for d in doc["languages"]]
     assert voices[0] == {"s_b1": "bf_emma", "s_b2": "af_heart", "s_b3": "bm_fable", "s_b4": "am_fenrir"}
     assert voices[1] == {"s_b1": "pf_dora", "s_b2": "pf_dora", "s_b3": "pm_alex", "s_b4": "pm_alex"}
+    [untranslated] = [w["message"] for w in doc["warnings"] if "source text" in w["message"]]   # of the pt variant alone
+    assert untranslated.startswith("2 of 4 beats still have the source text (en) although this variant is in pt-BR")
 
 
 # ----- on-screen texts and the example ------------------------------------------------------------

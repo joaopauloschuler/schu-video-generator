@@ -190,3 +190,13 @@ def test_command_and_json_document(rendered: Callable[..., Path], capsys: pytest
     documented(*doc)
     assert main(["subtitles", str(root), "--variant", "pt"]) == 0
     assert "subtitles [pt-BR]: 3 cues for out.mp4" in capsys.readouterr().out
+
+
+def test_a_beat_without_letters_is_no_translation(rendered: Callable[..., Path]) -> None:
+    data = config()
+    data["scenes"][0]["beats"][1]["text"] = "2024."
+    root = rendered(data, {})
+    with pytest.raises(VidgenError, match="translates no beat"):
+        subtitles(root)
+    write_translations(root, {"intro_b1": PT["intro_b1"]})
+    assert subtitles(root).untranslated == ["custom"]

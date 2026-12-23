@@ -560,7 +560,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.overlap import overlap_warnings
     from vidgen.browser.chromium import install_warnings
     from vidgen.transitions import transition_warnings
-    from vidgen.translation import language_warnings, translation_warnings
+    from vidgen.translation import has_own_translations, language_warnings, translation_warnings, untranslated_warnings
     from vidgen.tts import tts_warnings
     from vidgen.voices import voice_warnings
 
@@ -574,6 +574,7 @@ def validate_warnings(project: Project) -> list[str]:
         + carry_warnings(project.config)
         + chapter_warnings(project)
         + translation_warnings(project)
+        + ([] if has_own_translations(project) else untranslated_warnings(project))   # its own file: warned about above
         + language_warnings(project)
         + imagegen_warnings(project)
         + character_look_warnings(project.config, project.root)
@@ -799,12 +800,21 @@ def cmd_tts(args: argparse.Namespace) -> CommandResult:
     return each_language(args, "tts", lambda variant: _tts(args, variant))
 
 
+def _log_untranslated(project: Project) -> None:
+    """Warn, before anything is voiced or rendered, that a language variant speaks the source text."""
+    from vidgen.translation import untranslated_warnings
+
+    for message in untranslated_warnings(project):
+        logging.getLogger("vidgen").warning(message)
+
+
 def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen import extensions
     from vidgen.tts.run import run_tts
 
     started = time.monotonic()
     project = Project.load(args.project, variant=variant)
+    _log_untranslated(project)
     with extensions.project_session(project):
         plan = run_tts(project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice)
     if args.json:
@@ -869,6 +879,7 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     frames = args.frames_per_beat or (1 if args.frames else 0)
     started = time.monotonic()
     project = Project.load(args.project, variant=variant, output_dir=args.output_dir, draft=args.draft)
+    _log_untranslated(project)
     if args.audio_only or project.config.audio_only:
         return _render_audio(args, project, started)
     if args.intermediate is not None:   # the command line wins over render: in the config
