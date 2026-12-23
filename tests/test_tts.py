@@ -441,6 +441,202 @@ def test_orphans_reported_not_deleted(make_project, api: FakeAPI, capsys: pytest
     assert (root / "audio" / "old_beat.mp3").exists()
 
 
+# ----- recordings of beats whose id changed -----------------------------------------------------
+
+LINES = ("One.", "Two.", "Three.")
+
+
+def lines_config(*texts: str, scene: str = "talk", **overrides: Any) -> dict[str, Any]:
+    scenes = [{"id": scene, "type": "text_card", "params": {"text": "Hi"}, "beats": [{"text": text} for text in texts]}]
+    return minimal_config(scenes=scenes, **overrides)
+
+
+def recorded(root: Path, **load: Any) -> list[bytes]:
+    """The beats' MP3s in video order; every beat must have current audio."""
+    project = Project.load(root, **load)
+    assert {status.state for status in tts.audio_status(project)} == {"ok"}
+    return [status.mp3.read_bytes() for status in tts.audio_status(project)]
+
+
+def says(*texts: str) -> list[bytes]:
+    return [f"MP3:{text}".encode() for text in texts]
+
+
+def test_inserted_beat_is_the_only_one_voiced(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    make_project(lines_config("New.", *LINES))
+    capsys.readouterr()
+    assert run(root, "--dry-run", "--json") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert [(b["beat"], b["action"], b["characters"]) for b in doc["beats"]] == [
+        ("talk_b1", "generate", 4), ("talk_b2", "copy", 0), ("talk_b3", "copy", 0), ("talk_b4", "copy", 0)]
+    assert doc["characters"] == 4 and Path(doc["beats"][1]["source"]).name == "talk_b1.mp3"
+    assert not (root / "audio" / ".moving").exists()   # a dry run writes nothing
+    run(root)
+    assert api.texts()[3:] == ["New."] and recorded(root) == says("New.", *LINES)
+    assert "copied talk_b2.mp3 from audio/talk_b1.mp3" in capsys.readouterr().out
+    assert not (root / "audio" / ".moving").exists()
+
+
+def test_moved_beats_need_no_request(make_project, api: FakeAPI, monkeypatch) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    make_project(lines_config("Two.", "One.", "Three."))   # swapped
+    assert run(root) == 0 and recorded(root) == says("Two.", "One.", "Three.")
+    make_project(lines_config("One.", "Three."))   # deleted
+    assert run(root) == 0 and recorded(root) == says("One.", "Three.")
+    make_project(lines_config("One.", "Three.", scene="speech"))   # renamed scene
+    assert run(root) == 0 and recorded(root) == says("One.", "Three.")
+    assert (root / "audio" / "talk_b1.mp3").read_bytes() == b"MP3:One."   # the old files stay
+    assert len(api.requests) == 3
+
+
+def test_repeated_lines_keep_their_own_takes(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("Yes.", "Two.", "Yes."))
+    api.responses = [b"first yes", b"two"]
+    run(root, "--beat", "talk_b1", "--beat", "talk_b2")
+    api.responses = [b"second yes"]
+    run(root, "--beat", "talk_b3", "--force")
+    make_project(lines_config("New.", "Yes.", "Two.", "Yes."))
+    run(root)
+    assert recorded(root) == [b"MP3:New.", b"first yes", b"two", b"second yes"] and len(api.requests) == 4
+
+
+def test_no_interruption_loses_a_moving_recording(make_project, api: FakeAPI, monkeypatch) -> None:
+    """Killed before or after any write or delete, a run leaves every line's recording: the next
+    run asks at most for the new line."""
+    from vidgen.tts import cache
+    from vidgen.tts import run as tts_run
+
+    class Killed(BaseException):
+        pass
+
+    steps = {"left": 0}
+
+    def killing(real: Any) -> Any:
+        def step(*args: Any) -> None:
+            if steps["left"] == 0:
+                raise Killed
+            steps["left"] -= 1
+            real(*args)
+            if steps["left"] == 0:
+                raise Killed
+            steps["left"] -= 1
+
+        return step
+
+    old, new = ("One.", "Two."), ("Two.", "New.", "One.")
+    kills = 0
+    while True:
+        root = make_project(lines_config(*old), folder=f"p{kills}")
+        project = Project.load(root)
+        tts_run.run_tts(project, out=lambda line: None)
+        make_project(lines_config(*new), folder=f"p{kills}")
+        project = Project.load(root)
+        steps["left"] = kills
+        with monkeypatch.context() as patch:
+            for module in (cache, tts_run):
+                for name in ("atomic_write", "remove_file"):
+                    patch.setattr(module, name, killing(getattr(module, name)))
+            try:
+                tts_run.run_tts(project, out=lambda line: None)
+                killed = False
+            except Killed:
+                killed = True
+        api.requests.clear()
+        tts_run.run_tts(project, out=lambda line: None)
+        assert set(api.texts()) <= {"New."}, f"killed at step {kills}"
+        assert recorded(root) == says(*new) and not (project.audio_dir / ".moving").exists()
+        api.requests.clear()
+        kills += 1
+        if not killed:
+            break
+    assert kills > 40   # before and after each write and delete
+
+
+def test_failed_request_midway_keeps_moving_recordings(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    make_project(lines_config("New.", "One.", "Newer.", "Two.", "Three."))
+    api.responses = [b"MP3:New.", http_error(401, "quota")]
+    assert run(root) == 1
+    assert (root / "audio" / "talk_b1.mp3").read_bytes() == b"MP3:New."
+    assert run(root) == 0
+    assert api.texts()[3:] == ["New.", "Newer.", "Newer."] and recorded(root) == says("New.", "One.", "Newer.", "Two.", "Three.")
+
+
+@pytest.mark.parametrize("options", [(), ("--force",)])
+def test_voicing_one_beat_keeps_the_recordings_other_beats_need(make_project, api: FakeAPI, options: tuple[str, ...]) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    make_project(lines_config("New.", *LINES))
+    for beat in ("talk_b1", "talk_b2"):
+        run(root, "--beat", beat)
+    run(root, "--beat", "talk_b1", *options)
+    run(root)
+    assert api.texts()[3:] == ["New."] * (1 + len(options)) and recorded(root) == says("New.", *LINES)
+    assert not (root / "audio" / ".moving").exists()
+
+
+def test_force_voices_moved_beats_but_a_failed_force_keeps_them(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    make_project(lines_config("New.", *LINES))
+    api.responses = [b"MP3:New.", http_error(401, "quota")]
+    assert run(root, "--force") == 1
+    run(root)
+    assert api.texts()[3:] == ["New.", "One."] and recorded(root) == says("New.", *LINES)
+    make_project(lines_config(*LINES))
+    run(root, "--force")
+    assert api.texts()[5:] == list(LINES) and recorded(root) == says(*LINES)
+
+
+def test_changed_voice_is_voiced_and_timings_move_along(make_project) -> None:
+    from vidgen.speech import read_alignment
+    from vidgen.tts.run import run_tts
+
+    class Timed(ElevenLabsProvider):
+        timings_included = True
+        said: list[str] = []
+
+        def synthesize_timed(self, text: str, previous: str | None = None, following: str | None = None) -> tuple[bytes, dict[str, Any]]:
+            self.said.append(text)
+            times = [float(i) for i in range(len(text))]
+            timings = {"characters": list(text), "character_start_times_seconds": times, "character_end_times_seconds": times}
+            return text.encode(), timings
+
+    root = make_project(lines_config(*LINES))
+    run_tts(Project.load(root), provider=Timed(VoiceConfig()), out=lambda line: None)
+    make_project(lines_config("New.", *LINES))
+    run_tts(Project.load(root), provider=Timed(VoiceConfig()), out=lambda line: None)
+    assert Timed.said == [*LINES, "New."]
+    stored = read_alignment(root / "audio", "talk_b4", "Three.")
+    assert stored is not None and "".join(stored["characters"]) == "Three."
+    make_project(lines_config("Newer.", "New.", *LINES))
+    run_tts(Project.load(root), provider=Timed(VoiceConfig(voice_id="other")), out=lambda line: None)
+    assert Timed.said[4:] == ["Newer.", "New.", *LINES]
+
+
+def test_cold_open_and_moved_beats(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    make_project(lines_config("New.", *LINES, cold_open=["talk_b1", "talk_b3"]))   # New., Two.
+    run(root)
+    assert api.texts()[3:] == ["New."] and recorded(root) == says("New.", "Two.", "New.", *LINES)
+
+
+def test_variant_copies_moved_beats_from_the_base_folder(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config(*LINES))
+    run(root)
+    inserted = lines_config("New.", *LINES)["scenes"]
+    make_project(lines_config(*LINES, variants={"longer": {"scenes": inserted}}))
+    run(root, "--variant", "longer")
+    assert api.texts()[3:] == ["New."] and recorded(root, variant="longer") == says("New.", *LINES)
+    assert recorded(root) == says(*LINES)
+
+
 # ----- audio status / validate ------------------------------------------------------------------
 
 

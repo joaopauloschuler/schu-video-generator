@@ -2341,6 +2341,14 @@ one beat regenerates only that beat: the neighbours' text is sent for intonation
 of the hash, and neither is `context`. Hash files written by the original kphi3 script are
 accepted while `output_format` and `settings` keep their defaults.
 
+**Moved lines.** A beat without current audio whose text and voice are already recorded under
+another beat id (beats inserted, deleted or reordered, a scene renamed) gets a copy of that
+recording: no request, no cost, no API key. The files of ids no longer used stay. During a run,
+recordings that are about to be overwritten and still needed are kept in `audio/.moving/`; after an
+interrupted run, or one with `--beat` or `--voice`, that folder may hold the only copy of a
+recording: do not delete it, a later run uses it and clears it. A new beat with the text and voice
+of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a separate take.
+
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its

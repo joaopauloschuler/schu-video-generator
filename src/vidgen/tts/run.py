@@ -7,7 +7,8 @@ by its own voice (``voices:``).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,7 +22,16 @@ from vidgen.imagegen import PriceQuote
 from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
 from vidgen.tts import TTSProvider, beat_providers
-from vidgen.tts.cache import atomic_write, hash_path, is_up_to_date, mp3_path, orphaned_audio
+from vidgen.tts.cache import (
+    atomic_write,
+    clear_staging,
+    find_recordings,
+    hash_path,
+    is_up_to_date,
+    mp3_path,
+    orphaned_audio,
+    stage_recording,
+)
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 
 
@@ -29,9 +39,9 @@ from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 class TTSPlan:
     """What ``vidgen tts`` will do.
 
-    ``todo``: beats to generate, in video order. ``reuse``: beat id -> base ``audio/`` MP3 to copy
-    instead of calling the API (a variant with its own audio folder whose beat and voice are
-    unchanged). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
+    ``todo``: beats to generate, in video order. ``reuse``: beat id -> stored MP3 to copy
+    instead of calling the API (the same text in the same voice, recorded under another beat id
+    or in the base ``audio/``). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
     -> the text sent to the TTS (the beat's text with its pronunciation applied).
     ``voices``: beat id -> the name of the voice that says it (``None``: the base voice).
     ``builtin``: beat id -> the built-in pronunciation entries that changed its spoken text
@@ -41,6 +51,11 @@ class TTSPlan:
     audio_dir: Path
     todo: list[BeatConfig] = field(default_factory=list)
     reuse: dict[str, Path] = field(default_factory=dict)
+    #: Beat id -> its stored recording, for every beat of the project without current audio:
+    #: also those this run does not voice, or voices again (``force``).
+    recordings: dict[str, Path] = field(default_factory=dict)
+    #: Cold-open copy -> the beat of this folder it is copied from once that one is current.
+    cold_open: dict[str, str] = field(default_factory=dict)
     up_to_date: list[str] = field(default_factory=list)
     spoken: dict[str, str] = field(default_factory=dict)
     voices: dict[str, str | None] = field(default_factory=dict)
@@ -140,7 +155,7 @@ def plan_tts(
     plan = TTSPlan(project.audio_dir, spoken=project.spoken_texts(), voices=project.voice_names(), builtin=project.builtin_changes())
     plan.beat_voices = {beat.id: project.beat_voice(beat.id) for beat in known}
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
-    base_dir = project.root / "audio"
+    plan.recordings = _find_recordings(project, plan, providers)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
             continue
@@ -149,49 +164,76 @@ def plan_tts(
             plan.up_to_date.append(beat.id)
             continue
         plan.todo.append(beat)
-        if not force and base_dir != plan.audio_dir and is_up_to_date(beat_provider, base_dir, beat.id, plan.say(beat)):
-            plan.reuse[beat.id] = mp3_path(base_dir, beat.id)
+        if not force and beat.id in plan.recordings:
+            plan.reuse[beat.id] = plan.recordings[beat.id]
     _reuse_cold_open(project, plan, providers)
     return plan
 
 
-def _reuse_cold_open(project: Project, plan: TTSPlan, providers: dict[str, TTSProvider]) -> None:
-    """A cold open's copied line (``cold_open_<id>``) is copied from its source
-    beat's MP3 in the same folder when both say the same text in the same voice (equal hashes):
-    the source's current audio, or what this run voices for it (:func:`_sources_first`)."""
+def _cold_open_copies(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, str]:
+    """Cold-open copy (``cold_open_<id>``) -> its source beat, when both say the same text in the
+    same voice (equal hashes)."""
     from vidgen.delivery import cold_open_sources
 
+    def key(beat_id: str) -> str:
+        return providers[beat_id].cache_key(plan.spoken[beat_id])
+
+    return {copy_id: source_id for copy_id, source_id in cold_open_sources(project).items() if key(copy_id) == key(source_id)}
+
+
+def _find_recordings(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, Path]:
+    """:func:`~vidgen.tts.cache.find_recordings` for the project; a cold-open copy gets the
+    recording of its source beat."""
+    copies = _cold_open_copies(project, plan, providers)
+    texts = {beat_id: text for beat_id, text in plan.spoken.items() if beat_id not in copies}
+    found = find_recordings(providers, texts, plan.audio_dir, project.root / "audio")
+    return found | {copy_id: found[source_id] for copy_id, source_id in copies.items() if source_id in found}
+
+
+def _reuse_cold_open(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
+    """A cold open's copied line without a recording of its own is copied from its source beat in
+    the same folder: its current audio, or what this run voices for it (:func:`_sources_first`)."""
     todo = {beat.id for beat in plan.todo}
-    for copy_id, source_id in cold_open_sources(project).items():
+    for copy_id, source_id in _cold_open_copies(project, plan, providers).items():
         if copy_id not in todo or copy_id in plan.reuse:
-            continue
-        if providers[copy_id].cache_key(plan.spoken[copy_id]) != providers[source_id].cache_key(plan.spoken[source_id]):
             continue
         if source_id in todo or is_up_to_date(providers[source_id], plan.audio_dir, source_id, plan.spoken[source_id]):
             plan.reuse[copy_id] = mp3_path(plan.audio_dir, source_id)
+            plan.cold_open[copy_id] = source_id
 
 
 def _sources_first(plan: TTSPlan) -> None:
-    """Order ``plan.todo`` so a beat copied from another beat of this folder comes after it."""
+    """Order ``plan.todo`` so a cold-open copy comes after the beat it is copied from."""
     position = {beat.id: i for i, beat in enumerate(plan.todo)}
 
     def key(item: tuple[int, BeatConfig]) -> tuple[int, int]:
         i, beat = item
-        source = plan.reuse.get(beat.id)
-        after = position.get(source.stem, -1) if source is not None and source.parent == plan.audio_dir else -1
+        after = position.get(plan.cold_open.get(beat.id, ""), -1)
         return (max(i, after), 1 if after > i else 0)
 
     plan.todo = [beat for _, beat in sorted(enumerate(plan.todo), key=key)]
 
 
-def _copy_source(plan: TTSPlan, beat: BeatConfig, providers: dict[str, TTSProvider]) -> Path | None:
-    """The MP3 to copy for ``beat``: its planned source, unless that is a beat of this folder
-    whose audio is not current now (a hook skipped it, or it failed): then ``None``, voice it."""
+def _stage_moves(plan: TTSPlan) -> dict[str, Path]:
+    """Copy every recording a beat needs (also a beat this run does not voice) and this run
+    overwrites to the staging folder, before the first write; returns beat id -> that copy."""
+    overwritten = {f"{beat.id}.mp3".casefold() for beat in plan.todo}   # ids differing in case share a file on Windows
+    return {
+        beat_id: stage_recording(source)
+        for beat_id, source in plan.recordings.items()
+        if source.parent == plan.audio_dir and source.name.casefold() in overwritten
+    }
+
+
+def _copy_source(plan: TTSPlan, beat: BeatConfig, provider: TTSProvider, staged: Mapping[str, Path]) -> Path | None:
+    """The MP3 to copy for ``beat``: its planned source (the staged copy of a recording), or
+    ``None`` (voice it) when that does not say the beat's text in its voice now (a hook skipped
+    the source of a cold-open copy)."""
     source = plan.reuse.get(beat.id)
-    if source is not None and source.parent == plan.audio_dir:
-        source_id = source.stem
-        if source_id not in providers or not is_up_to_date(providers[source_id], plan.audio_dir, source_id, plan.spoken.get(source_id, "")):
-            return None
+    if source is not None and beat.id not in plan.cold_open:
+        source = staged.get(beat.id, source)
+    if source is None or not is_up_to_date(provider, source.parent, source.stem, plan.say(beat)):
+        return None
     return source
 
 
@@ -486,12 +528,16 @@ def run_tts(
 
     context = context_texts(project, {beat.id: plan.say(beat) for _, beat in project.beats()})
     lip_sync = bool(project.config.characters)  # viseme tracks only for a video with characters
+    try:
+        staged = _stage_moves(plan)
+    except OSError as exc:
+        raise VidgenError(f"cannot keep the recordings that move to other beats: {exc} (nothing was changed)") from None
     generated: list[str] = []
     total = len(plan.todo)
     for n, beat in enumerate(plan.todo, start=1):
         text = plan.say(beat)
         try:
-            source = _copy_source(plan, beat, providers)
+            source = _copy_source(plan, beat, providers[beat.id], staged)
             alignment: dict[str, Any] | None = None
             if source is not None:
                 audio = source.read_bytes()
@@ -499,7 +545,7 @@ def run_tts(
                 if stored is not None:
                     keys = ("characters", "character_start_times_seconds", "character_end_times_seconds")
                     alignment = dict(zip(keys, (stored["characters"], stored["starts"], stored["ends"])))
-                action = f"copied {beat.id}.mp3 from {_relative(source, project.root)}"
+                action = f"copied {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}"
             else:
                 previous, following = context[beat.id]
                 beat_provider = providers[beat.id]
@@ -523,6 +569,8 @@ def run_tts(
         generated.append(beat.id)
         out(f"[{n}/{total}] {action}")
 
+    with suppress(VidgenError, OSError):   # a locked file: a later run clears it
+        clear_staging(providers, plan.spoken, plan.audio_dir, _find_recordings(project, plan, providers).values())
     if lip_sync:
         _store_missing_visemes(project, plan, out)
     hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)

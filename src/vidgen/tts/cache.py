@@ -5,14 +5,15 @@ Nothing here needs an API key or the network.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_bytes_atomic
+from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.project import Project
 
 if TYPE_CHECKING:
@@ -20,6 +21,10 @@ if TYPE_CHECKING:
 
 AudioState = Literal["ok", "stale", "missing"]
 STATES: tuple[AudioState, ...] = ("ok", "stale", "missing")
+
+#: Folder in an audio folder that holds copies of recordings while ``vidgen tts`` moves them to
+#: other beat ids. After an interrupted run it may hold the only copy of a recording.
+STAGING_DIR = ".moving"
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,78 @@ def is_up_to_date(provider: TTSProvider, audio_dir: Path, beat_id: str, text: st
     spoken text, see :meth:`vidgen.project.Project.spoken_texts`)."""
     stored = read_hash(hash_path(audio_dir, beat_id))
     return mp3_path(audio_dir, beat_id).is_file() and stored is not None and provider.matches(text, stored)
+
+
+def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, base_dir: Path) -> dict[str, Path]:
+    """Beat id -> a stored MP3, under any id, that says its text in its voice, for each beat of
+    ``texts`` (beat id -> spoken text, in video order) whose own audio in ``audio_dir`` is not
+    current. Looks in ``audio_dir``, its :data:`STAGING_DIR` and ``base_dir``; prefers the beat's
+    own id (in ``base_dir``), then a recording no other beat uses, in video order."""
+    current = {beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text)}
+    if len(current) == len(texts):
+        return {}
+    order = {beat_id: i for i, beat_id in enumerate(texts)}
+
+    def position(mp3: Path) -> tuple[int, int, str]:
+        return order.get(mp3.stem, len(order)), len(mp3.stem), mp3.stem   # b2 before b10
+
+    stored: list[tuple[Path, str]] = []
+    for folder in dict.fromkeys((audio_dir, audio_dir / STAGING_DIR, base_dir)):
+        for mp3 in sorted(folder.glob("*.mp3"), key=position):
+            stored_hash = read_hash(hash_path(folder, mp3.stem))
+            if stored_hash:
+                stored.append((mp3, stored_hash))
+    used = {mp3_path(audio_dir, beat_id) for beat_id in current}
+    found: dict[str, Path] = {}
+    for beat_id, text in texts.items():
+        if beat_id in current:
+            continue
+        matching = [mp3 for mp3, stored_hash in stored if providers[beat_id].matches(text, stored_hash)]
+        if matching:
+            found[beat_id] = min(matching, key=lambda mp3: (mp3.stem != beat_id, mp3 in used))
+            used.add(found[beat_id])
+    return found
+
+
+def _sidecars(folder: Path, name: str) -> tuple[Path, Path]:
+    """The alignment and viseme files of ``<folder>/<name>.mp3``."""
+    from vidgen.cartoon.visemes import visemes_path
+    from vidgen.speech import alignment_path
+
+    return alignment_path(folder, name), visemes_path(folder, name)
+
+
+def stage_recording(mp3: Path) -> Path:
+    """Copy a recording (MP3, timings, hash) to the :data:`STAGING_DIR` beside it; returns the
+    copy. Its name comes from its content, so it never replaces a different recording."""
+    audio, stored_hash = mp3.read_bytes(), read_hash(hash_path(mp3.parent, mp3.stem)) or ""
+    name = hashlib.sha1(stored_hash.encode("utf-8") + audio).hexdigest()
+    folder = mp3.parent / STAGING_DIR
+    atomic_write(mp3_path(folder, name), audio)
+    for source, target in zip(_sidecars(mp3.parent, mp3.stem), _sidecars(folder, name)):
+        if source.is_file():
+            atomic_write(target, source.read_bytes())
+    atomic_write(hash_path(folder, name), stored_hash.encode("utf-8"))   # last: marks a whole copy
+    return mp3_path(folder, name)
+
+
+def clear_staging(providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, needed: Iterable[Path]) -> None:
+    """Delete the copies in :data:`STAGING_DIR` that are incomplete, or not ``needed`` and spoken
+    by a beat's current audio; any other copy may be the only one and stays. Removes the folder
+    when empty."""
+    folder = audio_dir / STAGING_DIR
+    if not folder.is_dir():
+        return
+    keep = set(needed)
+    current = [beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text)]
+    for mp3 in sorted(folder.glob("*.mp3")):
+        stored_hash = read_hash(hash_path(folder, mp3.stem))
+        if mp3 in keep or (stored_hash and not any(providers[b].matches(texts[b], stored_hash) for b in current)):
+            continue
+        for path in (hash_path(folder, mp3.stem), *_sidecars(folder, mp3.stem), mp3):
+            remove_file(path)
+    if not any(folder.iterdir()):
+        folder.rmdir()
 
 
 def audio_status(project: Project, provider: TTSProvider | None = None) -> list[BeatAudioStatus]:
