@@ -81,6 +81,7 @@ MODELS: list[type[BaseModel]] = [
     config.ThumbnailConfig,
     translation.TranslationFile,
     translation.TranslationEntry,
+    translation.RemovedTranslation,
 ]
 
 

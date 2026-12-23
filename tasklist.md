@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 550** (the last completed step is 549). Each step raises this number in its commit.
+**Next step number: 551** (the last completed step is 550). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -448,6 +448,9 @@ Quality (what an agent's video looks like)
 - [ ] 9:16 stills: `code_walkthrough` listing small (a 5-line file wraps a line), `image` `fit: contain` leaves bands, a `world` map view spanning most longitudes is a strip (Step 57)
 - [ ] `reserve` is per whole scene: several reserving overlays + captions shrink content until `min_font` fires (Step 48)
 - [ ] A frame thumbnail's text is not measured (`min_font` / `contrast` at 320x180 from a `--frames` render or lint stills) (Step 50)
+- [ ] `translate-template`: translating the label of a `diagram` or `iso_diagram` node written as a shorthand or without a label renames the action target (`node:Data` -> `node:Dados`) while the id stays, so the variant fails validation (`_scene_texts` in `translation.py`)
+- [ ] `shorts suggest`: two files both written by the command (`shorts.yaml` and a second `--out`) reuse `short1`, and the variants merge
+- [ ] ElevenLabs `output_format: pcm_*`, `ulaw_*` or `alaw_*` stores headerless audio as MP3 (paid for, reported ok, unreadable at render): refuse these at config load
 - [ ] Locale: number formats, `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
 - [ ] A storyboard / lint view of the frames around each transition and carry (Steps 47–48)
 - [ ] Cartoon lint: a speaker wholly out of view (the camera still on a flying prop, a pan not yet back) is not reported; no `depth` in the layout dump (characters at different depths overlap like same-depth ones); boxes, not pixels, decide what hides a face; keyed moves and jumps count as standing (Steps 84, 88)

@@ -1051,6 +1051,7 @@ def translate_template_document(project: Project, result: TemplateResult, warnin
         stale=s.stale,
         moved=s.moved,
         obsolete=s.obsolete,
+        removed=s.removed,
         dropped=s.dropped,
         references=result.references,
     )

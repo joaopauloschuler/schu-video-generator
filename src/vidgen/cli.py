@@ -883,7 +883,7 @@ def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
     print(f"translations: {result.path}")
     print(f"language:     {result.language or 'not set (give --language, e.g. --language pt-BR)'}")
     parts = [f"{s.translated} translated", f"{len(s.untranslated)} to translate"]
-    for name, keys in (("stale", s.stale), ("moved", s.moved), ("obsolete", s.obsolete), ("dropped", s.dropped)):
+    for name, keys in (("stale", s.stale), ("moved", s.moved), ("obsolete", s.obsolete), ("removed", s.removed), ("dropped", s.dropped)):
         if keys:
             parts.append(f"{len(keys)} {name}")
     print(f"texts:        {result.total} ({', '.join(parts)}); {result.references} references")

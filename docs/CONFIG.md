@@ -3401,6 +3401,7 @@ references:
 | `language` / `source_language` | none | the translation's / the source's language (`--language` / `--lang`, else the variant's `language`) |
 | `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete}`, or the translation alone (`key: text`, no staleness check) |
 | `references` | `{}` | places that name a translated text (an action target `bar:<label>`, a `highlight` by label) → that text's key; written by the command |
+| `removed` | `[]` | translations whose key now holds another text: a list of `{key, source, hash, text, stale, old_source}`; not used, kept in case the source text returns to the scene; written by the command, only when there are any |
 
 | entry key | | |
 |---|---|---|
@@ -3446,7 +3447,9 @@ Project scene types mark their own params with `TranslatableStr` / `TextRef`
 source is unchanged; a changed source keeps the old text with `stale: true` and `old_source` (not
 used until checked); a text that moved (an item inserted before it) is found again by its hash
 in the same scene; a translated key that is gone is kept with `obsolete: true`, an untranslated
-one dropped. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
+one dropped. When another text took the key of a translation that is no longer used (a beat or
+list item before it was deleted), the translation goes to the `removed` list; it returns when the same
+source text is in that scene again. Delete the items you do not need. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
 
 **`vidgen validate`** warns (it does not fail) about texts left in the source language (listed),
 stale translations, entries that name nothing in the config, names kept in the source language
@@ -19606,7 +19609,7 @@ on a failed scene are as for `vidgen render --json`.
 | `linked` | bool | the config's `translations:` names this file |
 | `texts` | int | translatable texts listed |
 | `translated` | int | texts with a current translation |
-| `untranslated`, `stale`, `moved`, `obsolete`, `dropped` | list | keys: listed without a translation; translated but the source changed; found again under a new key; translated but gone from the config (kept); untranslated and gone (removed) |
+| `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |
 | `references` | int | places in the file's `references` |
 
 ### `vidgen readback --json`
