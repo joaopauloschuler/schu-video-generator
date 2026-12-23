@@ -390,6 +390,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails with pydantic 2.14, which writes a wrong dict key as `mouth: key 'mouth': ...` instead of `mouth.[key]: ...`; accept both
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the guide's scene chooser (`scenes.md`) has the value `null` in backticks in the `line_chart` row's params, which the test takes for a param
 - [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
 - [ ] `vidgen plan`: a price column of `$1.50`, `$2.50` is charted with one decimal (`$1.5`)
