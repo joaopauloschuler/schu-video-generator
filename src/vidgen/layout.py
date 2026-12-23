@@ -424,6 +424,17 @@ def measure_text(
     return TextMeasure(lines, widest, metrics.height(len(lines), font_size), fits)
 
 
+def timing_unit_width(unit: str, *, size: str | float = "body", weight: str = NORMAL) -> float:
+    """Width (Manim units) that one of a text's :func:`~vidgen.text_units.timing_units` takes in a
+    line of the theme's font, for the ``widths`` of :func:`~vidgen.cues.caption_cues`: its ink,
+    and with Chinese or Japanese characters its advance, as no space separates it from the next."""
+
+    def ink(text: str) -> float:
+        return measure_text(text, math.inf, size=size, weight=weight).width
+
+    return ink(f"一{unit}一") - ink("一一") if CJK_CHAR.search(unit) else ink(unit)
+
+
 # ----- beats ---------------------------------------------------------------------------------
 
 

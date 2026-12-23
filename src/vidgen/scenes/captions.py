@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.text_units import CJK_CHAR
 
 log = logging.getLogger("vidgen.overlays")
 
@@ -305,12 +304,9 @@ class Captions(Overlay):
         scene = self.context.scene
         widths: dict[str, float] = {}
 
-        def ink(text: str) -> float:
-            return measure_text(text, 1e6, size=size, weight=weight).width
-
         def width(word: str) -> float:
-            if word not in widths:   # beside another character, a Chinese or Japanese one takes more than its ink
-                widths[word] = ink(f"一{word}一") - ink("一一") if CJK_CHAR.search(word) else ink(word)
+            if word not in widths:
+                widths[word] = timing_unit_width(word, size=size, weight=weight)
             return widths[word]
 
         space = width("x x") - width("xx")

@@ -80,6 +80,7 @@ from vidgen.layout import (  # noqa: E402
     require_latex,
     shrink_to_fit,
     text_plate,
+    timing_unit_width,
     wrap_lines,
 )
 from vidgen.regions import (  # noqa: E402
@@ -942,6 +943,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "syllables",
     "map_word_times",
     "timing_units",
+    "timing_unit_width",
     "WordAnchor",
     "is_word_anchor",
     "locate_word_anchor",
