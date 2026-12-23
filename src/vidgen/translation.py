@@ -1079,7 +1079,8 @@ def translation_warnings(project: Project) -> list[str]:
     if report.stale:
         out.append(
             f"{where}: {len(report.stale)} translations are not used because their source text changed (stale): "
-            f"{_few(report.stale)}; check them, then delete their `stale: true` (`vidgen translate-template` marks them)"
+            f"{_few(report.stale)}; run `vidgen translate-template` (it moves texts whose place changed and marks the rest), "
+            "then check those and delete their `stale: true`"
         )
     if report.unknown:
         out.append(

@@ -104,6 +104,32 @@ def test_cold_open(tmp_path: Path) -> None:
     assert [s.id for s in Project.load(_write(tmp_path / "d", {**DRAMA, "cold_open": []})).config.scenes] == ["shore", "s2", "river"]
 
 
+def _paused_scene(beats: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": beats}
+
+
+def test_a_cold_open_does_not_count_pause_items(tmp_path: Path) -> None:
+    paused = [_paused_scene([{"text": "one"}, {"pause": 1}, {"text": "two"}, {"text": "three"}])]
+    other = [{**_paused_scene([{"text": "other"}]), "id": "z"}]
+    opening = {"cold_open": ["a_b3"]}
+    base = Project.load(_write(tmp_path / "base", {"title": "t", "scenes": paused, **opening}))
+    varied = Project.load(_write(tmp_path / "varied", {"title": "t", "scenes": other, "variants": {"v": {"scenes": paused, **opening}}}), variant="v")
+    for project in (base, varied):
+        assert [b.text for b in project.config.scenes[0].beats] == ["three"]
+        assert [(b.id, b.pause) for b in project.config.scenes[1].beats] == [("a_b1", 1), ("a_b2", None), ("a_b3", None)]
+
+
+@pytest.mark.parametrize("extra", [{}, {"cold_open": "a"}, {"variants": {"v": {"cut": {"scenes": ["a"]}}}}])
+@pytest.mark.parametrize("beats, message", [
+    ([{"pause": 1}, {"text": "one"}], r"scenes\[0\]: beats\[0\]: a pause item adds silence after the beat before it"),
+    ([{"text": "one"}, {}, {"pause": 1}], r"scenes\[0\]\.beats\[1\]\.text: Field required"),
+])
+def test_a_pause_item_without_a_beat_before_it_is_reported(tmp_path: Path, extra: dict[str, Any], beats: list[dict[str, Any]], message: str) -> None:
+    root = _write(tmp_path, {"title": "t", "scenes": [_paused_scene(beats)], **extra})
+    with pytest.raises(VidgenError, match=message):
+        Project.load(root, variant="v" if "variants" in extra else None)
+
+
 @pytest.mark.parametrize("extra", [{"cold_open": "a"}, {"credits": {"speak": True}}, {"cut": {"scenes": ["a"]}}])
 def test_beats_that_are_no_list_are_reported(tmp_path: Path, extra: dict[str, Any]) -> None:
     scenes = [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": 5}]

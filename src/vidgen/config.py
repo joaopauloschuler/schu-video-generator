@@ -3881,6 +3881,26 @@ def merge_pause_items(beats: list[Any]) -> list[Any]:
     return merged
 
 
+def merge_scene_pauses(data: Any) -> Any:
+    """A raw config with :func:`merge_pause_items` applied to every scene's beats, so that code
+    numbering raw beats counts only real beats. ``data`` itself is not changed. A scene whose
+    pauses cannot be merged stays as it is: :class:`SceneConfig` reports it."""
+    if not isinstance(data, dict) or not isinstance(data.get("scenes"), list):
+        return data
+    return {**data, "scenes": [_with_pauses_merged(scene) for scene in data["scenes"]]}
+
+
+def _with_pauses_merged(scene: Any) -> Any:
+    beats = scene.get("beats") if isinstance(scene, dict) else None
+    # An empty beat (an error) would become a pause item itself, which a second merge would swallow.
+    if not isinstance(beats, list) or {} in beats:
+        return scene
+    try:
+        return {**scene, "beats": merge_pause_items(beats)}
+    except ValueError:
+        return scene
+
+
 class SceneConfig(_Strict):
     """A scene: a registered scene ``type`` plus its params and narrated beats.
 

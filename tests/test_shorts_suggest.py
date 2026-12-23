@@ -14,7 +14,7 @@ from vidgen import cli
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.shorts_suggest import (
-    TEASER_SECONDS, Window, _with_include, candidate_windows, ending_beats, hook_line, pick_windows,
+    TEASER_SECONDS, Window, _raw_actions, _with_include, candidate_windows, ending_beats, hook_line, pick_windows,
     score_window, shorten, suggest_shorts, timed_beats, write_suggestions,
 )
 from vidgen.videoplan import VideoPlan
@@ -92,6 +92,14 @@ def test_beats_are_timed_from_the_plan(tmp_path: Path) -> None:
     assert {b.run for b in beats} == {1}   # one run of narrated scenes (the cards are outside it)
     assert outros["stage"] >= 0
     assert ending_beats(beats) >= {"morning_b2"}
+
+
+def test_raw_actions_after_a_pause_item(tmp_path: Path) -> None:
+    config = _config()
+    config["scenes"][2]["beats"].insert(1, {"pause": 1})
+    project = Project.load(_project(tmp_path, config))
+    beats = [b for b in timed_beats(project)[0] if b.scene == "mill"]
+    assert [_raw_actions(project, b) for b in beats] == [[{"walk_to": "mira", "to": 0.6}], [], [], [], [], [{"run_to": "teo", "to": 0.9}]]
 
 
 def test_windows_lie_between_min_and_max(tmp_path: Path) -> None:

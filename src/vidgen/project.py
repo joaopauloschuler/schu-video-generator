@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, draft_format, parse_config
+from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, draft_format, merge_scene_pauses, parse_config
 from vidgen.cuts import apply_cut
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
@@ -314,6 +314,7 @@ class Project:
         root = config_file.parent
         source = config_file.name
         data = expand_sections(included.data, source)   # an audio-only project's sections
+        data = merge_scene_pauses(data)   # before anything numbers the beats
         _confine(data, root, source)
         base_data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
         base, base_source, base_report = _translated(base_data, root, source, base_origins)
@@ -325,7 +326,8 @@ class Project:
         override = base.variants[variant]
         where = f"{source} (variant '{variant}')"
         try:
-            cut = apply_delivery(*apply_cut(deep_merge(data, override), after_variant(included.origins, data, override)))
+            varied = merge_scene_pauses(deep_merge(data, override))
+            cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override)))
             data, origins = expand_character_size(*expand_sets(*cut))
             config, merged, report = _translated(data, root, where, origins)
         except VidgenError as exc:

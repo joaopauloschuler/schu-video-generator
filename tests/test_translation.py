@@ -759,6 +759,28 @@ def test_translate_template_writes_and_merges(make_project, capsys: pytest.Captu
     assert load_doc(path) == doc
 
 
+def test_translations_do_not_count_pause_items(make_project) -> None:
+    beats = [{"text": "one"}, {"pause": 1}, {"text": "two"}, {"text": "three"}]
+    root, _ = translated_project(make_project, {}, minimal_config(scenes=[{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": beats}]))
+    path = root / "translations" / "pt.yaml"
+
+    def key(n: int) -> str:
+        return f"scenes.a.beats.a_b{n}.text"
+
+    assert [k for k in load_doc(path).entries if ".beats." in k] == [key(1), key(2), key(3)]
+    # a file whose keys counted the pause item as beat 2
+    texts = {1: ("one", "um"), 3: ("two", "dois"), 4: ("three", "três")}
+    write_yaml(path, {"language": "pt-BR", "entries": {key(n): {"source": s, "hash": source_hash(s), "text": t} for n, (s, t) in texts.items()}})
+    project = Project.load(root, variant="pt")
+    assert [b.text for b in project.config.scenes[0].beats] == ["um", "two", "three"]
+    assert project.translation is not None and project.translation.stale == [key(3)] and project.translation.unknown == [key(4)]
+    assert any("(it moves texts whose place changed and marks the rest)" in w for w in validate_warnings(project))
+    assert main(["translate-template", str(root), "--variant", "pt"]) == 0
+    project = Project.load(root, variant="pt")
+    assert [b.text for b in project.config.scenes[0].beats] == ["um", "dois", "três"]
+    assert project.translation is not None and not project.translation.stale and not project.translation.unknown
+
+
 def test_merge_template_unit() -> None:
     from vidgen.translation import TextItem
 

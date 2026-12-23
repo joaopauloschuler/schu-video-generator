@@ -134,6 +134,16 @@ def test_a_variant_cut_shares_the_audio(make_project: Any) -> None:
     assert info.value.problems[0].variant == "short" and info.value.problems[0].location == "cut.scenes[0]"
 
 
+def test_a_cut_does_not_count_pause_items(make_project: Any) -> None:
+    beats = [{"text": "one"}, {"pause": 1}, {"text": "two"}, {"text": "three"}]
+    data = {"title": "t", "scenes": [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": beats}]}
+    cuts = {"whole": {"scenes": ["a"]}, "second": {"scenes": [{"scene": "a", "beats": ["a_b2"]}]}}
+    root = make_project({**data, "variants": {name: {"cut": cut} for name, cut in cuts.items()}})
+    shown = {name: [(b.id, b.text, b.pause) for b in Project.load(root, variant=name).config.scenes[0].beats] for name in cuts}
+    assert shown["whole"] == [("a_b1", "one", 1), ("a_b2", "two", None), ("a_b3", "three", None)]
+    assert shown["second"] == [("a_b2", "two", None)]
+
+
 def test_a_cut_drops_a_scene_overlay() -> None:
     story = _story()
     story["scenes"][1]["overlays"] = {"label": {"type": "lower_third", "at": "park_b1", "title": "Ana"}, "watermark": False}

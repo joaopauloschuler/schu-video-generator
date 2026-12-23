@@ -4958,7 +4958,8 @@ A section (`id`, `title`, `voice`, `room`, `music`, `sfx`, `ambience`, `beats`) 
 title (a video render is a plain slideshow); its beats are ordinary beats. A pause section takes
 `sfx`, `music`, `ambience` and `room`. A beat's `pause: S` (or a
 `- pause: S` item after it, in any scene) is the silence after its line, instead of
-`narration.pad` in a video or the gap below in audio. `vidgen schema` knows `sections`, and
+`narration.pad` in a video or the gap below in audio. A pause item has no id and is not counted in
+the default beat ids `<scene>_b<n>`. `vidgen schema` knows `sections`, and
 problems name them (`sections[1].beats[0].voice`, `sections[2].pause`).
 
 `pacing` times an audio-only render (seconds; the defaults):
