@@ -20,9 +20,10 @@ from manim import NORMAL, Group, Mobject, Paragraph, RoundedRectangle, Text, con
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
+from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
-from vidgen.text_units import CJK, CJK_CHAR, COMBINING, split_word
+from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, split_word
 from vidgen.theme import Theme
 
 # ----- text wrapping -------------------------------------------------------------------------
@@ -274,7 +275,11 @@ def _paragraph(lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Pa
     """``Paragraph(*lines)``, built again without ligatures when the font draws some (e.g. "fi"
     in a serif heading font): Manim splits the glyphs into lines by counting characters, so one
     glyph for two letters would move a letter onto the next line ("fibrosis i / n a family"; Inter
-    joins "->" and "=>"). One line, and lines without ligatures, are built exactly as before."""
+    joins "->" and "=>"). One line, and lines without ligatures, are built exactly as before.
+    Lines with right-to-left letters are an :class:`RtlParagraph`."""
+    if any(has_rtl(line) for line in lines):
+        _, pitch = _line_metrics(kwargs["font"], kwargs["weight"], kwargs["slant"], kwargs["line_spacing"])
+        return RtlParagraph(*lines, pitch=pitch * font_size / _REF_SIZE, font_size=font_size, **kwargs)
     block = Paragraph(*lines, font_size=font_size, **kwargs)
     letters = sum(1 for line in lines for ch in line if not ch.isspace())
     if len(lines) > 1 and len(block.lines_text.chars) != letters:
@@ -298,7 +303,8 @@ _REF_SIZE = 48.0
 @lru_cache(maxsize=4096)
 def _ink_width(word: str, font: str, weight: str, slant: str) -> float:
     """Width of ``word`` at the reference size (cached across scenes)."""
-    return float(Text(word, font=font, font_size=_REF_SIZE, weight=weight, slant=slant).width)
+    cls = RtlText if has_rtl(word) else Text
+    return float(cls(word, font=font, font_size=_REF_SIZE, weight=weight, slant=slant).width)
 
 
 def _unit_width(text: str, font: str, weight: str, slant: str) -> float:

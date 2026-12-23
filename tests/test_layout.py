@@ -6,10 +6,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from manim import Square, tempconfig
+from manim import Paragraph, Square, Text, tempconfig
 
 from vidgen import layout
 from vidgen.errors import VidgenError
+from vidgen.helpers import T
 from vidgen.layout import (
     auto_format,
     check_format,
@@ -23,6 +24,7 @@ from vidgen.layout import (
     shrink_to_fit,
     wrap_lines,
 )
+from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.text_units import split_word
 from vidgen.theme import Theme
 
@@ -216,6 +218,52 @@ def test_fit_text_keeps_letters_on_their_line_with_ligatures(text_media: None) -
         assert max(g.get_y() for g in drawn) - min(g.get_y() for g in drawn) < 0.5 * lowest
     plain = fit_text("Cystic fibrosis in a family", 4.0, 3.0, size=48, weight="BOLD", theme=Theme(), balance=True)
     assert not plain.consider_spaces_as_chars and sum(len(line) for line in plain) == len("Cysticfibrosisinafamily")
+
+
+def test_right_to_left_text_keeps_every_glyph(text_media: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vidgen.runtime._theme", Theme())
+    for text in ("שלום", "العربية"):
+        drawn = T(text)
+        assert len(drawn) == len(text) and all(glyph.has_points() for glyph in drawn)
+        assert drawn.original_text == text
+    assert len(T("אבג", disable_ligatures=True)) == 3
+    assert len(T("a < b & אב")) == 6
+    assert type(T("Hello")) is Text and type(fit_text("Hello", 5.0, theme=Theme())) is Paragraph
+
+
+def test_right_to_left_paragraph(text_media: None) -> None:
+    text = "הגרדיאנט יורד לאט צעד אחר צעד עד שהוא מגיע לתחתית העמק"
+    block = fit_text(text, 4.0, size=32, theme=Theme())
+    lines = block.lines_text.original_text.split("\n")
+    assert len(lines) > 1 and " ".join(lines) == text and block.width <= 4.0 + 1e-6
+    assert [len(row) for row in block] == [len(line.replace(" ", "")) for line in lines]
+    assert all(above.get_bottom()[1] > below.get_top()[1] for above, below in zip(block, block[1:]))
+
+
+def test_right_to_left_line_is_coloured_and_read_from_the_right(text_media: None) -> None:
+    red = "#FF0000"
+    for text, needle, count in (("מודל GPT", "GPT", 3), ("מודל טוב.", ".", 1)):
+        (row,) = fit_text(text, 20.0, highlights={needle: red}, theme=Theme())
+        is_red = [glyph.get_color().to_hex().upper() == red for glyph in row]
+        assert is_red.count(True) == count
+        assert max(g.get_x() for g, on in zip(row, is_red) if on) < min(g.get_x() for g, on in zip(row, is_red) if not on)
+
+
+@pytest.mark.parametrize("align", ["left", "center", "right"])
+def test_right_to_left_paragraph_places_lines_like_manim(text_media: None, align: str) -> None:
+    lines, size = ("Hop on", "a much longer line", "end"), 30.0
+    settings = {"font": Theme().font, "weight": "NORMAL", "slant": "NORMAL", "line_spacing": 0.7}
+    _, pitch = layout._line_metrics(**settings)
+    ours = RtlParagraph(*lines, pitch=pitch * size / layout._REF_SIZE, font_size=size, alignment=align, **settings)
+    manims = Paragraph(*lines, font_size=size, alignment=align, **settings)
+    for row, expected in zip(ours, manims, strict=True):
+        assert len(row) == len(expected) and row.get_center() == pytest.approx(expected.get_center(), abs=0.005)
+        assert row.width == pytest.approx(expected.width, abs=0.005)
+
+
+def test_right_to_left_text_does_not_share_manims_cached_drawing(text_media: None) -> None:
+    ours, manims = RtlText("שלום"), Text("שלום")
+    assert ours._text2hash("#FFFFFF") != manims._text2hash("#FFFFFF")
 
 
 def test_fit_text_empty_is_an_error(text_media: None) -> None:

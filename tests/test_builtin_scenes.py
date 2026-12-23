@@ -424,6 +424,20 @@ def test_builtin_renders(render_project: Project, shared_media: Path, scene_id: 
 
 
 @pytest.mark.render
+@pytest.mark.parametrize(
+    ("scene_type", "params"),
+    [
+        ("icon_grid", {"heading": "יתרונות", "items": [{"icon": "rocket", "label": "מהיר"}, {"icon": "brain", "label": "חכם מאוד"}]}),
+        ("bullets", {"heading": "בינה מלאכותית", "items": ["מודל GPT-4 מהיר ומדויק.", "שלום"]}),
+    ],
+)
+def test_hebrew_labels_render(scene_type: str, params: dict[str, Any], make_project: Any, shared_media: Path) -> None:
+    scene = {"id": "s", "type": scene_type, "params": params, "beats": [{"text": "שלום."}]}
+    drawn, _, _ = render_scene(Project.load(make_project(minimal_config(scenes=[scene]))), "s", shared_media, 160, 90)
+    assert len(drawn.beat_log) == 1
+
+
+@pytest.mark.render
 def test_image_missing_at_render_is_a_clear_error(render_project: Project, shared_media: Path, tmp_path: Path) -> None:
     import yaml
 

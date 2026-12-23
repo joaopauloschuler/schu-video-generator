@@ -922,6 +922,9 @@ Any installed font works too: write its family name (`font: Segoe UI`). A bundle
 also installed system-wide is fine (either copy is used; they are the same font).
 Chinese and Japanese text wraps between characters, never before closing punctuation or after an
 opening bracket; its glyphs come from an installed font (the bundled families have none).
+Hebrew, Arabic and other right-to-left text is drawn in reading order, coloured words included,
+also from an installed font. A text with at least as many right-to-left letters as others runs
+from the right. Layouts stay left to right: bullets stand at the left, columns keep their order.
 
 **The project's own fonts (`fonts/`, Step 338).** vidgen uses every `.ttf`, `.otf` and `.woff`
 file under the project's `fonts/` folder (sub-folders too) for the whole video, with no
@@ -17660,7 +17663,8 @@ watched without sound). Off unless listed. Two styles:
 
 - `subtitles` (default): one or two lines at a time on a plate, like the SRT.
 - `karaoke` (alias `words`): a few big bold words at a time, the word being spoken in the
-  `highlight` colour with a small scale pop — the look of vertical / social videos.
+  `highlight` colour with a small scale pop — the look of vertical / social videos. A line with
+  Hebrew or Arabic shows without marking the spoken word or colouring the speaker's tag.
 
 **Cues.** Each beat's text is cut into cues at natural phrase boundaries, the same way as the SRT
 (which now uses the same cutting, with widths in characters): breaks go after a sentence, then

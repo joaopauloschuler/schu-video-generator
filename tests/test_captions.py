@@ -379,6 +379,19 @@ def test_api_exports() -> None:
         assert name in api.__all__ and name in api.VIDGEN_NAMES and getattr(api, name).__doc__
 
 
+def test_a_hebrew_caption_line(make_project) -> None:
+    """Built though Manim's ``Text`` refuses it, its words not told apart, its letters on the baseline."""
+    from vidgen.scenes.captions import _glyph_map
+
+    line = "מודל GPT-4 לומד, מהר."
+    project = load(make_project, [narrated("a", line)], [{"type": "captions", "style": "karaoke", "max_words": 4}], language="he")
+    (cap,) = built(project, "a")
+    hebrew, latin = cap._lines([line, "Hxn"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    assert len(hebrew) == len(line.replace(" ", "")) and _glyph_map(hebrew, line, line.split()) is None
+    assert latin[0].get_bottom()[1] == pytest.approx(-1.0, abs=0.01)
+    assert sum(abs(glyph.get_bottom()[1]) < 0.02 for glyph in hebrew) > len(hebrew) / 2
+
+
 # ----- ElevenLabs with timestamps (mocked) ----------------------------------------------------------
 
 

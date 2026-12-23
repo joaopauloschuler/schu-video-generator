@@ -14,8 +14,10 @@ import numpy as np
 from manim import NORMAL, Animation, Dot, Group, Line, MarkupText, Mobject, Text, ValueTracker, VGroup, VMobject, always_redraw
 
 from vidgen.fonts import register_bundled_fonts
+from vidgen.rtl_text import RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
+from vidgen.text_units import has_rtl
 from vidgen.theme import Theme
 
 register_bundled_fonts()  # Pango only sees fonts registered before the first text is laid out
@@ -55,6 +57,8 @@ def styled(
         colored = term_t2c(s, concepts, kwargs.get("t2c"))
         if colored:
             kwargs["t2c"] = {**colored, **(kwargs.get("t2c") or {})}
+    if cls is Text and has_rtl(s):
+        cls = RtlText
     return cls(s, font_size=theme.size(size), color=resolve_color(color, theme), weight=weight, **kwargs)
 
 

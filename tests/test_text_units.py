@@ -19,7 +19,7 @@ from vidgen.pronunciation import Pronunciation, compile_rule
 from vidgen.scenes.captions import Captions, _Cue, _glyph_map
 from vidgen.speech import WordTime, beat_word_times, map_word_times, pause_after, syllables, write_alignment
 from vidgen.subtitles import beat_cues, cues_from_timings, format_srt
-from vidgen.text_units import estimated_words, reading_words, timing_units, word_spans
+from vidgen.text_units import estimated_words, has_rtl, reading_words, reads_right_to_left, timing_units, word_spans
 
 CHINESE = "心脏每天跳动大约十万次，把血液送到全身。你跑步时，它会加快节奏，给肌肉带去更多氧气！为什么它从不疲倦？答案在于心肌细胞里的线粒体。"
 CLOSING = "，。！？、」』）"
@@ -230,6 +230,21 @@ def test_glyphs_of_the_pieces_of_a_line() -> None:
     assert _glyph_map(drawn(13), line, pieces) == [[0, 1, 2, 3], [5], [7, 8, 9], [10], [11, 12]]
     assert _glyph_map(drawn(11), line, pieces) == [[0, 1, 2, 3], [4], [5, 6, 7], [8], [9, 10]]   # spaces not drawn
     assert _glyph_map(drawn(12), line, pieces) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "rtl", "from_the_right"),
+    [
+        ("GPT-4 הוא מודל גדול", True, True),
+        ("العربية", True, True),
+        ("The word שלום means peace", True, False),
+        ("Hello, 25%", False, False),
+        ("我们训练模型。", False, False),
+        ("", False, False),
+    ],
+)
+def test_direction_of_a_text(text: str, rtl: bool, from_the_right: bool) -> None:
+    assert (has_rtl(text), reads_right_to_left(text)) == (rtl, from_the_right)
 
 
 def test_long_chinese_text_is_cut_quickly() -> None:

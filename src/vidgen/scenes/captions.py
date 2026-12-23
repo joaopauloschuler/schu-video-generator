@@ -13,9 +13,11 @@ import logging
 from bisect import bisect_right
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
+from statistics import median
 from typing import Any, Literal
 
 from vidgen.api import *
+from vidgen.text_units import has_rtl
 
 log = logging.getLogger("vidgen.overlays")
 
@@ -98,7 +100,10 @@ class _Cue:
 def _glyph_chars(mob: Mobject, line: str) -> str | None:
     """The characters of ``line`` that ``mob``'s submobjects draw, one each. Manim keeps a
     submobject per character (spaces included) in newer versions and per visible character in
-    older ones; anything else (ligatures) gives ``None``."""
+    older ones; anything else (ligatures) gives ``None``, and so does a line with right-to-left
+    letters, whose glyphs are not in the order of its characters."""
+    if has_rtl(line):
+        return None
     visible = line.replace(" ", "")
     return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
 
@@ -364,6 +369,8 @@ class Captions(Overlay):
         for k, (mob, line) in enumerate(zip(mobs, lines)):
             mob.move_to(ORIGIN)
             base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, _glyph_chars(mob, line) or "") if ch in BASELINE_CHARS and len(g.points)]
+            if has_rtl(line):   # most letters stand on the baseline
+                base = [median([g.get_bottom()[1] for g in mob.submobjects if len(g.points)] or [0.0])]
             mob.shift(UP * (-k * pitch - (min(base) if base else mob.get_bottom()[1])))
         block = VGroup(*mobs)
         if block.width > max_width:   # one word wider than the caption: shrink it all

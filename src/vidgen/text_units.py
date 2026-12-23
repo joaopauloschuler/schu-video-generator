@@ -20,6 +20,9 @@ CJK = (
 )
 COMBINING = "\u3099\u309a\ufe00-\ufe0f\U000e0100-\U000e01ef"
 CJK_CHAR = re.compile(f"[{CJK}]")
+#: A character of a script written from right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko, their
+#: presentation forms, the right-to-left blocks beyond U+FFFF.
+RTL_CHAR = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\U00010800-\U00010fff\U0001e800-\U0001efff]")
 _OPENING = r"（「『【〈《〔［｛“‘(\[{"
 _CLOSING = (
     r"、。，．！？：；）」』】〉》〕］｝”’…,.!?:;)\]}・々ー\u3000"
@@ -66,6 +69,18 @@ def whole_word_pattern(term: str) -> str:
 
     before, after = letter_kind(term[:1]), letter_kind(term[-1:])
     return (f"(?<!{before})" if before else "") + re.escape(term) + (f"(?!{after})" if after else "")
+
+
+def has_rtl(text: str) -> bool:
+    """Whether ``text`` has a letter of a script written from right to left."""
+    return RTL_CHAR.search(text) is not None
+
+
+def reads_right_to_left(text: str) -> bool:
+    """Whether a line of ``text`` runs from right to left: at least as many right-to-left letters
+    as others (``GPT-4 הוא מודל גדול``; not an English sentence quoting a Hebrew word)."""
+    letters = [char for char in text if char.isalpha()]
+    return 2 * len(RTL_CHAR.findall("".join(letters))) >= len(letters) and has_rtl(text)
 
 
 def split_word(word: str) -> list[str]:
