@@ -287,11 +287,9 @@ def _uses_template(play: ThemePlay) -> bool:
 def variant_score(path: Path, play: ThemePlay) -> MusicScore:
     """The score at ``path`` as ``play`` varies it: another tempo, its pitched tracks transposed,
     only some tracks (a kept track that ducked under a left-out one no longer ducks)."""
-    import yaml
+    from vidgen.studio.score_file import parse_music_score, read_score_data
 
-    from vidgen.studio.score_file import parse_music_score
-
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = read_score_data(path)
     if play.tempo is not None and isinstance(data, dict):
         data = {**data, "tempo": play.tempo}
     score = parse_music_score(data, str(path))

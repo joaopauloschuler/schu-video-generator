@@ -57,6 +57,7 @@ from vidgen.cartoon.stage import MARKS, mark_x
 from vidgen.emotions import EMOTION_WORDS, manner_emotion
 from vidgen.errors import VidgenError
 from vidgen.voicesounds import is_voice_sound, take_out_sounds
+from vidgen.yamlload import DuplicateKeyError, load_yaml
 
 #: Gradients (top to bottom) for ``background: <word>``.
 SKIES: dict[str, list[str]] = {
@@ -270,7 +271,10 @@ def _front_matter(lines: list[str]) -> tuple[dict[str, Any], int]:
     if end is None:
         raise VidgenError("line 1: front matter starts with --- but has no closing --- line")
     try:
-        data = yaml.safe_load("\n".join(lines[1:end])) or {}
+        # The empty first line stands for the opening ---, so errors name the file's own lines.
+        data = load_yaml("\n".join(["", *lines[1:end]])) or {}
+    except DuplicateKeyError as exc:
+        raise VidgenError(f"front matter: {exc}") from None
     except yaml.YAMLError as exc:
         raise VidgenError(f"front matter is not valid YAML: {exc}") from None
     if not isinstance(data, dict):

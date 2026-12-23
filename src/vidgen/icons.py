@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.yamlload import DuplicateJsonKeyError, load_json
 
 #: Folder of the vendored icons (package data) and its manifest.
 ICONS_DIR = Path(__file__).resolve().parent / "data" / "icons"
@@ -125,7 +126,9 @@ def _project_manifest(folder: Path) -> dict[str, dict[str, Any]]:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = load_json(path.read_text(encoding="utf-8-sig"))
+    except DuplicateJsonKeyError as exc:
+        raise VidgenError(f"{where}: {exc}") from None
     except (OSError, ValueError) as exc:
         raise VidgenError(f"{where}: cannot read icon manifest: {exc}") from None
     entries = data.get("icons") if isinstance(data, dict) else None

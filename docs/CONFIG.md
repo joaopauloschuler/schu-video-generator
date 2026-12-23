@@ -6,7 +6,9 @@ pacing, which scene type, good vs bad examples) is the author guide: a short ent
 
 A project is a folder with one config file: `video.yaml` (or `video.yml` / `video.json`), UTF-8.
 Unknown keys are an error everywhere except inside `params`, `theme.colors`, `theme.sizes` and
-the bodies of `variants`, so typos are caught by `vidgen validate`. Paths are relative to the
+the bodies of `variants`, so typos are caught by `vidgen validate`. A key written twice in the
+same mapping is an error too (also in included, translation, pronunciation and score files); a key
+that overrides one merged in with `<<` is fine. Paths are relative to the
 project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-and-beats),
 [format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variants](#variants), [theme](#theme), [voice](#voice-voice),
 [narration](#narration-narration), [narration audio](#narration-audio-elevenlabs),

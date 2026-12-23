@@ -34,6 +34,7 @@ from vidgen.translation import TranslationReport, apply_translations, read_trans
 from vidgen.word_anchors import pin_translated_anchors, retime_project_anchors
 from vidgen.voices import audio_fields, beat_voice_names, resolve_voice, speaker_tags
 from vidgen.voicesounds import is_tagged_voice, voiced_spoken
+from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
 
 CONFIG_NAMES: tuple[str, ...] = ("video.yaml", "video.yml", "video.json")
 #: Folder of the deliverables (MP4, SRT, chapter list, thumbnail) without ``output_dir:`` or ``--output-dir``.
@@ -81,8 +82,10 @@ def read_config_file(path: Path) -> Any:
         raise VidgenError(f"{path.name}: cannot read file: {exc}") from None
     try:
         if path.suffix.lower() == ".json":
-            return json.loads(text)
-        return yaml.safe_load(text)
+            return load_json(text)
+        return load_yaml(text)
+    except (DuplicateKeyError, DuplicateJsonKeyError) as exc:
+        raise VidgenError(f"{path.name}: {exc}") from None
     except json.JSONDecodeError as exc:
         raise VidgenError(f"{path.name}: invalid JSON at line {exc.lineno}: {exc.msg}") from None
     except yaml.YAMLError as exc:
