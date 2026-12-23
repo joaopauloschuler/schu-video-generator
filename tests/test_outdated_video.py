@@ -47,6 +47,15 @@ def edit(root: Path, data: dict[str, Any]) -> Project:
 
 
 ABC = {"a": "A", "b": "B", "c": "C"}
+FADER = """from vidgen.api import NarratedScene, scene
+
+
+@scene("fader")
+class Fader(NarratedScene):
+    @classmethod
+    def outro_seconds(cls, params):
+        return float(params["fade"])
+"""
 
 
 def test_the_note_names_what_changed_since_the_join(make_project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,6 +109,10 @@ def test_no_note_when_the_scenes_cannot_be_compared(make_project: Callable[..., 
     (root / "extensions").mkdir()
     (root / "extensions" / "broken.py").write_text("import no_such_module\n", encoding="utf-8")
     assert outdated_video_note(Project.load(root), timings) is None
+
+    (root / "extensions" / "broken.py").write_text(FADER, encoding="utf-8")
+    faders = [{"id": sid, "type": "fader", "params": {}, "duration": 1} for sid in ABC]   # no `fade`: its code raises KeyError
+    assert outdated_video_note(edit(root, config(ABC, scenes=faders, transition="crossfade")), timings) is None
 
 
 def test_the_commands_warn_and_go_on(

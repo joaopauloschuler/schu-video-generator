@@ -980,7 +980,7 @@ def outdated_video_note(project: Project, timings: dict[str, Any]) -> str | None
     try:
         with extensions.project_session(as_joined):  # its scene types: one built on Web has more inputs
             changed = [sid for sid in ids if sid in joined and scene_fingerprint(as_joined, sid) != joined[sid]]
-    except (VidgenError, OSError):  # the comparison only warns: never fail the command for it
+    except Exception:  # noqa: BLE001 - it runs the project's extensions, and only warns: never fail the command for it
         return None
     added = [sid for sid in ids if sid not in joined]
     removed = [sid for sid in joined if sid not in ids]
