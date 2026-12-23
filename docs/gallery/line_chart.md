@@ -4,7 +4,7 @@
 
 **Use it for:** change over time, trends.
 
-`reveal: per_beat` (default): series *i* is drawn at beat *i* (the axes appear with the first one; spread evenly when there are more series than beats). `all`: every series is drawn in the first beat. Each series ends with a `name value` label. Each of `changes` is a step of its own: the lines morph to its values and the y axis rescales when they leave it or would look flat (`rescale`), or on a word with `{reveal: change<N>, at: "@word"}`. `{trace: series<N>, to: x}` sweeps a cursor dot with the line's value along it.
+`reveal: per_beat` (default): series *i* is drawn at beat *i* (the axes appear with the first one; spread evenly when there are more series than beats). `all`: every series is drawn in the first beat. Each series ends with a `name value` label. Each of `changes` is a step of its own: the lines morph to its values and the y axis rescales when they leave it or would look flat (`rescale`), or on a word with `{reveal: change<N>, at: "@word"}`. `{trace: series<N>, to: x}` sweeps a cursor dot with the line's value along it. A missing value (null) is a gap in its line, without a point target.
 
 Last beat, 16:9 and 9:16:
 
@@ -37,9 +37,9 @@ From the author guide (`vidgen guide scenes`):
 |---|---|---|---|
 | `title` | `str` |  | Chart title (in the header band at the top). (also: heading) |
 | `x` | `list[float] \| list[str]` | required | X values: increasing numbers, or category names. |
-| `series` | `dict[str, list[float]] \| list[Series]` | required | {name: [values]} or a list of {name, values, color}; one value per x. |
+| `series` | `dict[str, list[float \| None]] \| list[Series]` | required | {name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there). |
 | `series.name` | `str` | required | Series name (end label / legend). |
-| `series.values` | `list[float]` | required | One value per x. |
+| `series.values` | `list[float \| None]` | required | One value per x; null for a missing one (the line has a gap there). |
 | `series.color` | `color \| None` |  | Line color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position. |
 | `x_label` | `str` |  | X axis label. |
 | `y_label` | `str` |  | Y axis label. |
