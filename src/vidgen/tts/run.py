@@ -33,6 +33,7 @@ from vidgen.tts.cache import (
     hash_path,
     is_up_to_date,
     keep_take,
+    keep_unknown_recording,
     mp3_path,
     orphaned_audio,
     prune_takes,
@@ -68,6 +69,8 @@ class TTSPlan:
     recordings: dict[str, Path] = field(default_factory=dict)
     #: Cold-open copy -> the beat of this folder it is copied from once that one is current.
     cold_open: dict[str, str] = field(default_factory=dict)
+    #: Beat id -> the copy kept of the MP3 without a valid hash that the new audio replaces.
+    keeps: dict[str, Path] = field(default_factory=dict)
     up_to_date: list[str] = field(default_factory=list)
     spoken: dict[str, str] = field(default_factory=dict)
     voices: dict[str, str | None] = field(default_factory=dict)
@@ -437,6 +440,10 @@ def _builtin_note(plan: TTSPlan, beat_id: str, template: str) -> str:
     return template.format(", ".join(terms)) if terms else ""
 
 
+def _kept_text(project: Project, beat_id: str, kept: Path) -> str:
+    return f"the old {beat_id}.mp3 (no valid .hash: it may be your own recording) as {_relative(kept, project.root)}"
+
+
 def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> None:
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
@@ -455,6 +462,9 @@ def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> Non
         if emotion is not None:
             note += f", {emotion.name}"
         out(f"would generate {beat.id}.mp3 ({note})")
+        if (kept := keep_unknown_recording(plan.audio_dir, beat.id, dry_run=True)) is not None:
+            plan.keeps[beat.id] = kept
+            out(f"    would keep {_kept_text(project, beat.id, kept)}")
         if plan.say(beat) != beat.text:
             out(f"    says: {plan.say(beat)}{_builtin_note(plan, beat.id, '  (built-in: {})')}")
     out(
@@ -598,6 +608,9 @@ def run_tts(
         beat_provider = providers[beat.id]
         try:
             keep_take(plan.audio_dir, beat.id)
+            if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
+                plan.keeps[beat.id] = kept
+                out(f"kept {_kept_text(project, beat.id, kept)}")
             source = _copy_source(plan, beat, beat_provider, staged)
             if source is not None:
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)

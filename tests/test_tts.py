@@ -771,6 +771,79 @@ def test_every_provider_is_checked_before_the_first_request(make_project, api: F
     assert "second key missing" in capsys.readouterr().err and api.requests == []
 
 
+# ----- a recording without a hash is kept -----------------------------------------------------------
+
+
+def put_recording(root: Path, audio: bytes, stored_hash: str | None = None) -> Path:
+    """Write ``audio`` as the first beat's MP3, as a user would; returns where a run keeps it."""
+    folder = root / "audio"
+    folder.mkdir(exist_ok=True)
+    (folder / "talk_b1.mp3").write_bytes(audio)
+    (folder / "talk_b1.hash").unlink(missing_ok=True)
+    if stored_hash is not None:
+        (folder / "talk_b1.hash").write_text(stored_hash, encoding="utf-8")
+    return folder / ".replaced" / f"talk_b1-{hashlib.sha1(audio).hexdigest()[:12]}.mp3"
+
+
+@pytest.mark.parametrize("stored_hash", [None, "", "not a hash"])
+@pytest.mark.parametrize("options", [(), ("--force",)])
+def test_a_recording_without_a_valid_hash_is_kept(make_project, api: FakeAPI, capsys, stored_hash, options) -> None:
+    root = make_project(lines_config("A."))
+    kept = put_recording(root, b"\xff\x00 mine", stored_hash)
+    assert run(root, *options) == 0 and recorded(root) == says("A.")
+    assert kept.read_bytes() == b"\xff\x00 mine"
+    assert (kept.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    assert f"audio/.replaced/{kept.name}" in capsys.readouterr().out
+
+
+def test_each_different_recording_is_kept_once(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    kept = [put_recording(root, audio) for audio in (b"one", b"two", b"one") if run(root) == 0]
+    run(root)
+    assert sorted(p.read_bytes() for p in kept[0].parent.glob("*.mp3")) == [b"one", b"two"]
+    assert kept[0].read_bytes() == b"one" and kept[1].read_bytes() == b"two"
+
+
+def test_a_recording_is_kept_when_stored_audio_replaces_it(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "A."))
+    run(root)
+    kept = put_recording(root, b"mine")
+    assert run(root) == 0 and recorded(root) == says("A.", "A.")
+    assert kept.read_bytes() == b"mine" and len(api.requests) == 2   # a copy of the other beat, no request
+
+
+def test_a_dry_run_says_what_it_would_keep_and_writes_nothing(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    kept = put_recording(root, b"mine")
+    assert run(root, "--dry-run") == 0
+    assert "would keep the old talk_b1.mp3" in (out := capsys.readouterr().out) and f"audio/.replaced/{kept.name}" in out
+    documents = []
+    for options in (("--dry-run", "--json"), ("--json",)):
+        assert not kept.parent.exists()
+        assert run(root, *options) == 0
+        documents.append([b["keeps"] for b in json.loads(capsys.readouterr().out)["beats"]])
+    assert documents == [[kept.as_posix(), None]] * 2 and kept.read_bytes() == b"mine"
+
+
+def test_a_failed_request_leaves_the_recording_and_its_copy(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    kept = put_recording(root, b"mine")
+    api.responses = [http_error(401, "{}")]
+    assert run(root) == 1
+    assert kept.read_bytes() == (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
+    assert kept.name in capsys.readouterr().out   # printed before the request
+
+
+def test_no_request_when_a_recording_cannot_be_kept(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    (root / "audio" / ".replaced").write_text("a file, not a folder", encoding="utf-8")
+    assert run(root) == 1
+    err = capsys.readouterr().err
+    assert "beat 'talk_b1': cannot keep a copy of" in err and "Traceback" not in err
+    assert api.requests == [] and (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
+
+
 # ----- audio status / validate ------------------------------------------------------------------
 
 

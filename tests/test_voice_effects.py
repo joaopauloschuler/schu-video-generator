@@ -181,6 +181,7 @@ def test_a_failed_effect_after_force_still_replaces_the_take(make_project, api: 
     assert run(root, "--force") == 1
     effects["effect"] = None
     assert run(root) == 0 and recorded(root) == [b"hall(good)"] and len(api.requests) == 2
+    assert not (root / "audio" / ".replaced").exists()   # hall(rejected) lost its hash, but is a kept take
 
 
 def test_force_drops_dry_speech_with_an_older_hash(make_project, api: FakeAPI, effects) -> None:   # noqa: F811

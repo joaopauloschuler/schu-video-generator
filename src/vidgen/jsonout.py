@@ -360,7 +360,8 @@ def tts_document(
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
     ``generate`` (with a ``source`` and 0 characters: the voice's effect on stored speech) or
     ``copy`` of a stored recording, its voice, characters billed and the
-    spoken text when pronunciation changed it (and the built-in entries that did), provider, model and provider voice, Kokoro's
+    spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
+    a replaced MP3 without a valid hash (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
     in a dry run) and up to date, and the orphaned MP3s."""
@@ -403,6 +404,7 @@ def tts_document(
                 "says": says if says != beat.text else None,
                 "builtin_pronunciation": list(plan.builtin.get(beat.id, ())),
                 "source": None if source is None else _path(source),
+                "keeps": _path(plan.keeps[beat.id]) if beat.id in plan.keeps else None,
             }
         )
     def voice_id(voice: Any) -> str | None:   # an ElevenLabs voice id only means something there

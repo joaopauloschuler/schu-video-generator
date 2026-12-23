@@ -32,6 +32,10 @@ TAKES_DIR = ".takes"
 #: ``vidgen tts`` deletes the oldest takes above this size of one :data:`TAKES_DIR`.
 TAKES_MAX_BYTES = 200 * 1024 * 1024
 
+#: Folder in an audio folder that keeps replaced MP3s without a valid hash, which may be the
+#: user's own recordings (``<beat>-<sha1[:12]>.mp3``). Never searched for reuse, never pruned.
+REPLACED_DIR = ".replaced"
+
 
 @dataclass(frozen=True)
 class BeatAudioStatus:
@@ -145,27 +149,53 @@ def stage_recording(mp3: Path) -> Path:
     return _copy_recording(mp3, mp3.parent / STAGING_DIR, name, audio, stored_hash)
 
 
-def _takes_folder(audio_dir: Path) -> Path:
-    """``<audio_dir>/.takes``, made with a ``.gitignore`` that keeps it out of git."""
-    folder = audio_dir / TAKES_DIR
+def _git_ignored_folder(audio_dir: Path, name: str) -> Path:
+    """``<audio_dir>/<name>``, made with a ``.gitignore`` that keeps it out of git."""
+    folder = audio_dir / name
     if not (folder / ".gitignore").is_file():
         atomic_write(folder / ".gitignore", b"*\n")
     return folder
 
 
+def _valid_hash(audio_dir: Path, beat_id: str) -> str | None:
+    """The beat's stored hash, or ``None`` when it is missing, empty or not a hash."""
+    stored_hash = read_hash(hash_path(audio_dir, beat_id))
+    return stored_hash if stored_hash and stored_hash.isalnum() else None
+
+
 def keep_take(audio_dir: Path, beat_id: str) -> None:
-    """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a hash
-    is not kept: nothing says what it speaks)."""
-    mp3, stored_hash = mp3_path(audio_dir, beat_id), read_hash(hash_path(audio_dir, beat_id))
-    if stored_hash and stored_hash.isalnum() and mp3.is_file():
-        _copy_recording(mp3, _takes_folder(audio_dir), stored_hash, mp3.read_bytes(), stored_hash)
+    """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a valid
+    hash goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
+    mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
+    if stored_hash and mp3.is_file():
+        _copy_recording(mp3, _git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
+
+
+def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
+    """Copy the beat's MP3 without a valid hash, about to be replaced, to :data:`REPLACED_DIR`;
+    returns the copy (``dry_run``: writes nothing), or ``None`` when there is no such MP3 or
+    :data:`TAKES_DIR` holds the same audio (a failed ``--force`` removes the hash)."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    if not mp3.is_file() or _valid_hash(audio_dir, beat_id):
+        return None
+    try:
+        audio = mp3.read_bytes()
+        takes = (audio_dir / TAKES_DIR).glob("*.mp3")
+        if any(take.stat().st_size == len(audio) and take.read_bytes() == audio for take in takes):
+            return None
+        copy = audio_dir / REPLACED_DIR / f"{beat_id}-{hashlib.sha1(audio).hexdigest()[:12]}.mp3"
+        if not dry_run and not (copy.is_file() and copy.read_bytes() == audio):
+            atomic_write(_git_ignored_folder(audio_dir, REPLACED_DIR) / copy.name, audio)
+    except (VidgenError, OSError) as exc:
+        raise VidgenError(f"cannot keep a copy of {mp3}, which may be your own recording, so it was not replaced: {exc}") from None
+    return copy
 
 
 def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Mapping[str, Any] | None) -> None:
     """Keep ``audio``, just synthesised for ``text`` with the hash ``key``, in :data:`TAKES_DIR`."""
     from vidgen.speech import write_alignment
 
-    folder = _takes_folder(audio_dir)
+    folder = _git_ignored_folder(audio_dir, TAKES_DIR)
     atomic_write(mp3_path(folder, key), audio)
     write_alignment(folder, key, text, audio, alignment)
     atomic_write(hash_path(folder, key), key.encode("utf-8"))
