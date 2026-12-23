@@ -390,6 +390,13 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] Curve labels: `mathexpr.pretty_expression` drops a bracket when an exponent only starts with a number (`x^(1/3)` is drawn `x¹/3)`, `e^(2x)` as `e²x)`) and joins `2^3^2` into `2³²`; superscript only a bare integer or a fully bracketed one
+- [ ] Unquoted `10:30`, `16:9` and `02134` in `table` cells and `timeline` dates are shown as 630, 969 and 1116 (YAML 1.1 numbers) without a message; refuse them with a hint to quote, as text-only fields do
+- [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
+- [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
+- [ ] `vidgen export` and `vidgen motion check` use an out-of-date joined video without a warning after a scene is edited; record the joined scenes' fingerprints in `timings.json` and compare
+- [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
+- [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
 - [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
 - [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
 - [ ] MCP: large documents (a long video's `lint` / `storyboard` JSON, `schema full=true`) are not trimmed and can exceed a client's tool-output limit (Step 59) — page or summarise them
