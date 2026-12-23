@@ -197,18 +197,21 @@ class Stat(NarratedScene):
     @property
     def power(self) -> int | None:
         """The power of ten the value (also while counting) is written with; None: a plain number."""
-        value = self.params.value
-        return _power(value) if self._needs_powers and 0 < abs(value) < plotcore.numbers.PLAIN_MIN else None
+        value, comparison = self.params.value, self.params.comparison
+        if not self._needs_powers or value == 0:
+            return None
+        needed = not _is_close(value, 6) or (comparison is not None and self.shares_power)
+        return _power(value) if needed else None
 
     @property
     def shares_power(self) -> bool:
-        """Whether the comparison value is written like the value: with its decimals and, for a
-        power of ten, that power (when their powers are at most one apart)."""
+        """Whether the comparison value is written like the value: both plain, or both with one
+        power of ten (when their own powers are at most one apart)."""
         assert self.params.comparison is not None
-        other = self.params.comparison.value
-        if self.power is None:
-            return not self._needs_powers or _is_close(other, 6)
-        return other != 0 and abs(_power(other) - self.power) <= 1
+        value, other = self._written_values
+        if not self._needs_powers:
+            return True
+        return value != 0 and other != 0 and abs(_power(other) - _power(value)) <= 1
 
     @property
     def decimals(self) -> int:

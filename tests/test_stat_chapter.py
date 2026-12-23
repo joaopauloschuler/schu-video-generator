@@ -152,6 +152,13 @@ def test_stat_writes_very_small_values_as_powers_of_ten(params: dict[str, Any], 
     assert stat.written(stat.params.value) == written
 
 
+def test_stat_writes_a_plain_value_plainly_beside_a_far_smaller_one() -> None:
+    stat = stat_of({"value": 0.0005, "comparison": 3e-9})
+    assert (stat.written(0.0005), stat.comparison_text(), stat.change()[0]) == ("0.0005", "3 × 10⁻⁹", "+0.0005")
+    near = stat_of({"value": 1e-5, "comparison": 2.5e-6})   # one power of ten for both
+    assert (near.written(1e-5), near.comparison_text()) == ("1.00 × 10⁻⁵", "0.25 × 10⁻⁵")
+
+
 def test_stat_counts_with_one_power_of_ten() -> None:
     stat = stat_of({"value": 1.6e-19})
     assert [stat.number(v) for v in (0.0, 0.8e-19)] == ["0.0 × 10⁻¹⁹", "0.8 × 10⁻¹⁹"]
