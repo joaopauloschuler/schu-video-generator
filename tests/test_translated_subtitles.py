@@ -136,7 +136,7 @@ def test_a_base_with_other_beats_than_the_video_must_be_rendered_again(rendered:
     data = config()
     data["scenes"][1]["beats"].append({"id": "added", "text": "New."})
     root = rendered(data)
-    with pytest.raises(VidgenError, match=r"out_preview.mp4 .*missing: main.added.*`vidgen render --preview` again"):
+    with pytest.raises(VidgenError, match=r"out_preview.mp4 .*missing: main.added.*`vidgen render --preview` again .*never narrates"):
         subtitles(root, preview=True)
     data["scenes"] = config()["scenes"][::-1]
     (root / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")

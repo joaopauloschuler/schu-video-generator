@@ -90,7 +90,7 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
     if places != _video_places(timings):
         raise VidgenError(
             f"{video.name} has other scenes or beats than the config ({_difference(places, _video_places(timings))}); "
-            f"run `vidgen render{' --preview' if preview else ''}` again"
+            f"run `vidgen render{' --preview' if preview else ''}` again (and remove a beat that its custom scene never narrates)"
         )
     if places != _places(variant):
         raise VidgenError(
