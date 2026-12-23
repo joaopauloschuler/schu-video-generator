@@ -408,6 +408,7 @@ Bugs / correctness
 - [ ] `vidgen plan`: a list item starting with a full year range (`1914-1918: war`) gets the date `1914` and the title `1918: war`
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
 - [ ] `calculation`: `exp(x)` and `10^x` of a measured exponent keep the exponent's figures; they should have as many figures as the exponent has decimals (the inverse of the logarithm rule)
+- [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
 - [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
 - [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions

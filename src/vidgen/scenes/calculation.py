@@ -130,7 +130,7 @@ class CalcStep(SceneParams):
     convert: str | list[str] = []
     """Units to convert the result into, shown as a last step (km/s, [eV, J])."""
     sig: int | None = None
-    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place)."""
+    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place; logarithms: as many decimals as the argument has figures)."""
     format: Literal["auto", "decimal", "sci", "fraction", "percent"] = "auto"
     """How the result is written: auto (an exact fraction as a fraction and its decimal, else decimals or scientific notation), decimal, sci, fraction, percent."""
     tex: str = ""

@@ -6,9 +6,10 @@ a count, a defined constant, a fraction such as 1/4). The arithmetic here checks
 (:class:`QuantityError` explains both sides) and carries significant figures by the school
 rules: a product or quotient has the fewest significant figures of its measured factors; a sum
 or difference keeps the coarsest last decimal place (its resolution); a logarithm has as many
-decimals as its argument has significant figures; other functions keep their argument's. Numbers are written with :func:`decimal_text` (rounded half away from zero, plain
-between 10⁻³ and 10⁵ when no digit before the point is uncertain, else scientific notation like
-the plot core), fractions with :func:`fraction_text`.
+decimals as its argument has significant figures; other functions keep their argument's.
+Numbers are written with :func:`decimal_text` (rounded half away from zero, plain between 10⁻³
+and 10⁵ when no digit before the point is uncertain, else scientific notation like the plot
+core), fractions with :func:`fraction_text`.
 """
 
 from __future__ import annotations
