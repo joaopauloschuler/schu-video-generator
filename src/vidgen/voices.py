@@ -79,6 +79,11 @@ NAMED_VOICE_KEYS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Starts of the ElevenLabs output formats without a header: stored as ``audio/<beat>.mp3``, no
+#: program could tell what they are.
+HEADERLESS_FORMATS = ("pcm_", "ulaw_", "alaw_")
+
+
 def _owners(key: str, base: str) -> str:
     """``an OpenRouter or Kokoro`` / ``an ElevenLabs``: the other providers using ``key``."""
     names = [PROVIDER_NAMES[p] for p, keys in PROVIDER_VOICE_KEYS.items() if p != base and key in keys]
@@ -119,6 +124,24 @@ def voice_provider_problems(config: VideoConfig) -> list[Problem]:
             except ValueError as exc:
                 problems.append(Problem(f"voices.{name}.voice", str(exc)))
     return problems + _dub_problems(config)
+
+
+def output_format_problems(config: VideoConfig) -> list[Problem]:
+    """``output_format`` values of an ElevenLabs video whose audio has no header
+    (:data:`HEADERLESS_FORMATS`). Checked only for the variant that is loaded, not for the base
+    config under it: another provider ignores the key."""
+    if config.voice.provider != "elevenlabs":
+        return []
+    formats = [("voice", config.voice.output_format), *((f"voices.{name}", entry.output_format) for name, entry in config.voices.items())]
+    return [
+        Problem(
+            f"{where}.output_format",
+            f"{output_format} is raw audio without a header: it would be stored as an MP3 file that nothing can read; "
+            "use an mp3_ format, e.g. mp3_44100_128",
+        )
+        for where, output_format in formats
+        if output_format is not None and output_format.lower().startswith(HEADERLESS_FORMATS)
+    ]
 
 
 def _dub_problems(config: VideoConfig) -> list[Problem]:

@@ -298,16 +298,49 @@ def test_split_into_chapter_files(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert code == (0 if result.check.ok else 1) and doc["ok"] == result.check.ok
     assert [Path(f["file"]).name for f in doc["files"]] == ["ferry_01_the_shore.mp3", "ferry_02_the_river.mp3"] and "files_check" in doc
     assert [c["preset"] for c in doc["files"][1]["checks"]] == ["drama", "mono"]
+    # the river chapter is renamed: its old file goes, a file the user added to the playlist stays
+    assert [e["bytes"] for e in entries] == [p.stat().st_size for p in result.files]
+    (out / "ferry_03_bonus.mp3").write_bytes(b"mine")
+    result.output.write_text(result.output.read_text(encoding="utf-8") + "ferry_03_bonus.mp3\n", encoding="utf-8")
+    video = project.root / "video.yaml"
+    data = yaml.safe_load(video.read_text(encoding="utf-8"))
+    next(s for s in data["sections"] if s.get("title") == "The River")["title"] = "The Sea"
+    video.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    render_audio(Project.load(project.root))
+    assert sorted(p.name for p in out.glob("*.mp3")) == ["ferry_01_the_shore.mp3", "ferry_02_the_sea.mp3", "ferry_03_bonus.mp3"]
 
 
-def test_playlist_removes_files_it_no_longer_lists(tmp_path: Path) -> None:
-    for name in ("a_01.mp3", "a_02.mp3", "a_03.mp3", "mine.mp3"):
+def _playlist_entries(folder: Path, *names: str) -> list[tuple[Path, str, float]]:
+    return [(folder / name, name, 1.0) for name in names]
+
+
+def test_playlist_removes_recorded_files_it_no_longer_lists(tmp_path: Path) -> None:
+    for name in ("a_01.mp3", "a_02.mp3", "a_03.mp3", "a_04.mp3", "a_05.mp3", "mine.mp3", "unlisted.mp3"):
         (tmp_path / name).write_bytes(b"x")
     playlist = tmp_path / "a.m3u"
-    delivery.write_playlist(playlist, "T", [(tmp_path / "a_01.mp3", "T - One", 10.2), (tmp_path / "a_02.mp3", "T - Two", 5.0), (tmp_path / "a_03.mp3", "T - 3", 1.0)])
-    delivery.write_playlist(playlist, "T", [(tmp_path / "a_01.mp3", "T - One", 10.2), (tmp_path / "a_02.mp3", "T - Two", 5.0)])
+    delivery.write_playlist(playlist, "T", _playlist_entries(tmp_path, "a_01.mp3", "a_02.mp3", "a_03.mp3", "a_04.mp3", "a_05.mp3"), {})
+    playlist.write_text(playlist.read_text(encoding="utf-8") + "mine.mp3\n", encoding="utf-8")
+    recorded = {"a_01.mp3": 1, "a_02.mp3": 1, "a_03.mp3": 1, "a_04.mp3": None, "a_05.mp3": 2, "unlisted.mp3": 1}   # a_05: changed since
+    delivery.write_playlist(playlist, "T", [(tmp_path / "a_01.mp3", "T - One", 10.2), (tmp_path / "a_02.mp3", "T - Two", 5.0)], recorded)
     assert playlist.read_text(encoding="utf-8") == "#EXTM3U\n#PLAYLIST:T\n#EXTINF:11,T - One\na_01.mp3\n#EXTINF:5,T - Two\na_02.mp3\n"
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.m3u", "a_01.mp3", "a_02.mp3", "mine.mp3"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.m3u", "a_01.mp3", "a_02.mp3", "a_05.mp3", "mine.mp3", "unlisted.mp3"]
+
+
+def test_playlist_record_is_the_last_split_render_beside_it(tmp_path: Path) -> None:
+    project = Project.load(_write(tmp_path / "rec", {**DRAMA, "audio_output": {"split": "chapters"}}))
+    timings = project.render_dir(False) / "audio" / "timings.json"
+
+    def recorded(text: str) -> dict[str, int | None]:
+        timings.parent.mkdir(parents=True, exist_ok=True)
+        timings.write_text(text, encoding="utf-8")
+        return delivery.recorded_parts(project, False)
+
+    assert delivery.recorded_parts(project, False) == {}   # the build folder was deleted
+    assert recorded("{broken") == {} and recorded("{}") == {}
+    files = [{"file": "ferry_01.wav", "bytes": 7}, {"file": "ferry_02.wav"}]
+    assert recorded(json.dumps({"audio_output": {"playlist": "ferry.m3u", "files": files}})) == {"ferry_01.wav": 7, "ferry_02.wav": None}
+    for path, count in (("output/ferry.m3u", 2), ("../elsewhere/ferry.m3u", 0)):
+        assert len(recorded(json.dumps({"audio_output": {"playlist_path": path, "files": files}}))) == count
 
 
 @pytest.mark.slow

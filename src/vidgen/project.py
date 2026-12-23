@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, draft_format, merge_scene_pauses, parse_config
+from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, _invalid_config, draft_format, merge_scene_pauses, parse_config
 from vidgen.cuts import apply_cut
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
@@ -32,7 +32,7 @@ from vidgen.pronunciation import Pronunciation, PronunciationValue, Spoken, buil
 from vidgen.sections import expand_sections, section_error, section_problems
 from vidgen.translation import TranslationReport, apply_translations, read_translation_file
 from vidgen.word_anchors import pin_translated_anchors, retime_project_anchors
-from vidgen.voices import audio_fields, beat_voice_names, resolve_voice, speaker_tags
+from vidgen.voices import audio_fields, beat_voice_names, output_format_problems, resolve_voice, speaker_tags
 from vidgen.voicesounds import is_tagged_voice, voiced_spoken
 from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
 
@@ -209,6 +209,13 @@ def _parsed(data: Any, where: str, origins: Mapping[str, Origin]) -> VideoConfig
         raise attributed_error(exc, origins) from None
 
 
+def _check_output_formats(config: VideoConfig, where: str, origins: Mapping[str, Origin]) -> None:
+    """Raise for :func:`vidgen.voices.output_format_problems` of the ``config`` being loaded."""
+    problems = output_format_problems(config)
+    if problems:
+        raise attributed_error(_invalid_config(where, problems), origins)
+
+
 def _translated(
     data: dict[str, Any], root: Path, where: str, origins: Mapping[str, Origin]
 ) -> tuple[VideoConfig, tuple[dict[str, Any], VideoConfig], TranslationReport | None]:
@@ -349,6 +356,7 @@ class Project:
         base_data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
         base, base_source, base_report = _translated(base_data, root, source, base_origins)
         if variant is None:
+            _check_output_formats(base, source, base_origins)
             return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins)
         if variant not in base.variants:
             known = ", ".join(sorted(base.variants)) or "(none defined)"
@@ -360,6 +368,7 @@ class Project:
             cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override)))
             data, origins = expand_character_size(*expand_sets(*cut))
             config, merged, report = _translated(data, root, where, origins)
+            _check_output_formats(config, where, origins)
         except VidgenError as exc:
             raise VidgenError(str(exc), problems=[p.in_variant(variant) for p in exc.problems]) from None
         return cls(root, config_file, config, variant, base, merged, report, included, origins)

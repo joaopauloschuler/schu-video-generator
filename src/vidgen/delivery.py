@@ -387,16 +387,33 @@ def _tags(project: Project, part: Part, count: int) -> dict[str, str]:
     return {**tags, "title": f"{title}: {clean_title(part.title)}" if clean_title(part.title) != title else title, "track": f"{part.index}/{count}"}
 
 
-def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, float]]) -> None:
+def recorded_parts(project: Project, preview: bool) -> dict[str, int | None]:
+    """The parts the last split render wrote beside this playlist, from its ``timings.json``:
+    file name -> size in bytes (``None`` when the record has none). Empty without a readable
+    record, or when that render wrote its playlist elsewhere (``--output-dir``)."""
+    try:
+        timings = json.loads(_timings_file(project, preview).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    record = timings.get("audio_output", {})
+    playlist = record.get("playlist_path")
+    if playlist is not None and (project.root / playlist).resolve() != playlist_path(project, preview).resolve():
+        return {}
+    return {entry["file"]: entry.get("bytes") for entry in record.get("files", [])}
+
+
+def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, float]], recorded: Mapping[str, int | None]) -> None:
     """An extended M3U (UTF-8) of ``entries`` (file, title, seconds), the files named relative
-    to the playlist; a file the playlist listed before and lists no more is removed."""
+    to the playlist. A file the playlist listed before and lists no more is removed when it is
+    one of ``recorded`` (:func:`recorded_parts`) and still has its recorded size."""
     from vidgen.fileio import remove_file, write_text_atomic
 
     names = [f.name for f, _, _ in entries]
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith("#") and "/" not in line and "\\" not in line and line not in names:
-                remove_file(path.parent / line)
+            dropped = path.parent / line
+            if line in recorded and line not in names and dropped.is_file() and recorded[line] in (None, dropped.stat().st_size):
+                remove_file(dropped)
     lines = ["#EXTM3U", f"#PLAYLIST:{title}"]
     for file, name, seconds in entries:
         lines += [f"#EXTINF:{math.ceil(seconds)},{name}", file.name]
@@ -446,7 +463,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     playlist = playlist_path(project, preview)
     title = project.config.title
     write_playlist(playlist, title, [(path, f"{title} - {clean_title(part.title)}" if clean_title(part.title) != title else title, part.end - part.start)
-                                     for part, path in files])
+                                     for part, path in files], recorded_parts(project, preview))
     return WrittenParts(files, playlist, transcripts)
 
 
@@ -484,10 +501,14 @@ class RenderedFile:
     title: str
 
 
+def _timings_file(project: Project, preview: bool) -> Path:
+    return project.render_dir(preview) / "audio" / "timings.json"
+
+
 def rendered_files(project: Project, preview: bool) -> tuple[list[RenderedFile], dict[str, Any] | None]:
     """The files of ``project``'s last audio-only render (the parts of a split one, else the
     file) and its ``timings.json`` (``None`` when there is none)."""
-    timings_file = project.render_dir(preview) / "audio" / "timings.json"
+    timings_file = _timings_file(project, preview)
     timings = json.loads(timings_file.read_text(encoding="utf-8")) if timings_file.is_file() else None
     written = (timings or {}).get("audio_output", {}).get("files")
     whole = project.audio_path(preview)

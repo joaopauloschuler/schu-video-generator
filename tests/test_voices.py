@@ -96,6 +96,28 @@ def test_unknown_names_and_the_reserved_default() -> None:
         parse_config(minimal_config(voices={"ana": {"voiceid": "x"}}))
 
 
+@pytest.mark.parametrize("output_format", ["pcm_24000", "ulaw_8000", "alaw_8000"])
+def test_headerless_elevenlabs_formats_are_refused(make_project, output_format: str) -> None:
+    data = minimal_config(voice={"output_format": output_format}, voices={"ana": {"output_format": output_format}, "ben": {"voice_id": "b"}})
+    root = make_project(data)
+    with pytest.raises(VidgenError) as info:
+        Project.load(root)
+    assert [p.location for p in info.value.problems] == ["voice.output_format", "voices.ana.output_format"]
+    assert "mp3_44100_128" in info.value.problems[0].message
+
+
+def test_headerless_format_is_ignored_where_elevenlabs_does_not_speak(make_project) -> None:
+    root = make_project(minimal_config(voice={"output_format": "pcm_24000"}, variants={"local": {"voice": {"provider": "kokoro"}}}))
+    assert Project.load(root, variant="local").voice().provider == "kokoro"
+    with pytest.raises(VidgenError, match="pcm_24000 is raw audio"):
+        Project.load(root)
+    variants = {"raw": {"voice": {"output_format": "ulaw_8000"}}}
+    root = make_project(minimal_config(variants=variants), folder="variant")
+    Project.load(root)
+    with pytest.raises(VidgenError, match="variant 'raw'.*(\n.*)*ulaw_8000 is raw audio"):
+        Project.load(root, variant="raw")
+
+
 @pytest.mark.slow
 def test_validate_checks_colours_and_warns_about_unused_voices(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     data = dialogue()

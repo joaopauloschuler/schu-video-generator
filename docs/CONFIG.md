@@ -1187,7 +1187,7 @@ voice:
   provider: elevenlabs              # elevenlabs (default), openrouter or kokoro: see "Narration providers"
   voice_id: nPczCjzI2devNBz1zQrb    # ElevenLabs voice id
   model_id: eleven_multilingual_v2
-  output_format: mp3_44100_128      # ElevenLabs output_format query parameter
+  output_format: mp3_44100_128      # ElevenLabs output_format query parameter (not pcm_*, ulaw_*, alaw_*)
   settings:                         # sent as voice_settings
     stability: 0.55                 # 0..1
     similarity_boost: 0.75          # 0..1
@@ -1213,8 +1213,8 @@ voice:
 All keys are optional; the values shown are the defaults. Unknown keys are an error. Changing
 `voice_id`, `model_id`, `output_format` or `settings` re-voices every beat of this voice on the
 next `vidgen tts`; `label` and `color` only name the speaker and `pan` places it in the mix (they
-change no audio file). `context`
-sends the neighbouring beats only when they have the same voice (see
+change no audio file). An `output_format` of raw audio (`pcm_*`, `ulaw_*`, `alaw_*`) is an error
+in an ElevenLabs video: it has no header, and narration is stored as MP3 files. `context` sends the neighbouring beats only when they have the same voice (see
 [multiple voices](#multiple-voices-voices)).
 
 `timestamps: true` makes `vidgen tts` use ElevenLabs' *with-timestamps* endpoint (same voice,
@@ -5321,15 +5321,16 @@ credits: {speak: true, lines: ["Music by the studio."]}
   note the dialogue checks; `vidgen audio check PROJECT` reads the render's `timings.json`.
 - **`audio_output.split: chapters`**: one file per chapter (a section with a `title`, a scene with
   a `chapter`): `<output>_01_<title>.<format>`, `_02_...`, each normalised to the preset on its
-  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; files it listed before and no
-  longer does are removed), and each file's `_transcript.txt`, `.srt`, `.vtt` at its own times
-  (no `_chapters.txt`). What comes before the first chapter (a cold open) is in the first file.
+  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; a part of the last render that
+  it no longer lists is removed; files you added or changed stay), and each file's
+  `_transcript.txt`, `.srt`, `.vtt` at its own times (no `_chapters.txt`). What comes before the
+  first chapter (a cold open) is in the first file.
   A file starts `pacing.lead_in` before its chapter's first line (at most half-way back into the
   silence before it) with a 0.3 s fade, and ends with a fade of up to 2 s after its last line.
   The check measures every file and then the files against each other: loudness within 1 LU,
-  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist, files:
-  [{file, title, start, end, check, stereo}], files_check, check}`; `mix.parts` has each file's
-  gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
+  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist,
+  playlist_path, files: [{file, bytes, title, start, end, check, stereo}], files_check, check}`;
+  `mix.parts` has each file's gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
 - **`credits: {speak: true}`**: a closing scene (section) `credits` read by the narrator (`voice`:
   another): the title (`title`), "Starring Bella as Mara and Adam as Jonas." (every named voice
   that speaks, in order, by its `label`; `voiced_by: {mara: Ana Lima, narrator: Jo}` names the
@@ -19426,7 +19427,7 @@ check with [staging](#stereo-staging-and-rooms-pan-room) set, else `null`), `cha
 `scenes` (`{id, type, start, duration, beats}`). Split into chapter files
 ([`split`](#delivering-an-audio-drama-split-credits-cold_open)): `outputs.audio` is the `.m3u`,
 the transcripts are `transcript_txt_01`, ..., `check` holds every file's items (`01 loudness`)
-and the files', and `files` lists `{file, title, start, end, check, stereo}`.
+and the files', and `files` lists `{file, bytes, title, start, end, check, stereo}`.
 
 ### `vidgen audio --json`
 
