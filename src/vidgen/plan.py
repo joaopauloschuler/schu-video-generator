@@ -301,24 +301,30 @@ class _Planner:
         as they are (extra ones hold the last step); placeholders for steps without a beat (the
         step's ``filler`` sentence, else its ``spoken`` text, the item before it was cut into a
         label, else its label, as a sentence). The steps' own sentences keep the prose before and
-        after the cue around them. ``items``: the steps are list items, so prose replaces their own
-        sentences only when it names each one, and no placeholder is filled from ``after``."""
+        after the cue around them. ``items``: the steps are list items, so when one has its own
+        sentence, prose replaces them only when the sentences on one side of the list name each
+        item, and no placeholder is filled from ``after``."""
         k = len(labels)
         own_sentences = bool(step_texts) and all(step_texts)
+        ahead = sentences[: len(sentences) - len(after)]
+        before, outro = merge_short(ahead), merge_short(list(after))
+        told = items and any(step_texts)
+        if told and all(self._match(labels, side) is None for side in (ahead, list(after))):
+            beats, todos = self._step_beats(labels, step_texts, spoken=spoken)
+            return before, beats, outro, todos
         for prose, tail in ((sentences, list(after)), (merge_short(sentences), merge_short(list(after)))):
-            if len(prose) == k and not (items and own_sentences and self._match(labels, prose) is None):
+            if len(prose) == k and not (told and self._match(labels, prose) is None):
                 return [], list(prose), [], []
-            if len(tail) == k and len(prose) > k and not (own_sentences and self._match(labels, tail) is None):
+            if len(tail) == k and len(prose) > k and not ((told or own_sentences) and self._match(labels, tail) is None):
                 return merge_short(prose[: len(prose) - k]), tail, [], []
         starts = None if filler else self._match(labels, sentences)  # made-up labels share no words
         if starts is not None:
             bounds = [*starts, len(sentences)]
             joined = [" ".join(sentences[a:b]) for a, b in zip(bounds, bounds[1:])]
             return merge_short(sentences[: starts[0]]), joined, [], []
-        before, outro = merge_short(sentences[: len(sentences) - len(after)]), merge_short(list(after))
         if own_sentences:
-            todo = "the narration repeats the items on screen: say why each one matters instead"
-            return before, [t for t in step_texts if t], outro, [todo]
+            beats, todos = self._step_beats(labels, step_texts)
+            return before, beats, outro, todos
         prose = merge_short(sentences)
         if len(prose) > k:
             todos = []
@@ -329,22 +335,37 @@ class _Planner:
             prose = before
         else:
             outro = []
-        beats = list(prose)
-        todos = []
+        beats, todos = self._step_beats(labels, step_texts, len(prose), filler, spoken)
+        return [], prose + beats, outro, todos
+
+    def _step_beats(
+        self,
+        labels: list[str],
+        step_texts: list[str | None],
+        start: int = 0,
+        filler: list[str] | None = None,
+        spoken: list[str] | None = None,
+    ) -> tuple[list[str], list[str]]:
+        """``(beats, todos)`` for the steps from ``start`` on: each one's own sentence, else a
+        placeholder (see :meth:`fit`)."""
+        beats: list[str] = []
         placeholders: list[int] = []
-        for i in range(len(prose), k):
+        for i in range(start, len(labels)):
             own = step_texts[i] if i < len(step_texts) else None
             if own:
                 beats.append(own)
             else:
                 beats.append(filler[i] if filler else sentence(spoken[i] if spoken else labels[i]))
                 placeholders.append(i + 1)
+        todos: list[str] = []
         if placeholders:
             which = f"beat {placeholders[0]} is a placeholder" if len(placeholders) == 1 else f"beats {_ranges(placeholders)} are placeholders"
             todos.append(f"{which} ({'generic' if filler else 'repeating the label'}): write what the viewer should hear")
-        if any(step_texts[i] for i in range(len(prose), min(k, len(step_texts)))):
+        if start == 0 and beats and not placeholders:
+            todos.append("the narration repeats the items on screen: say why each one matters instead")
+        elif len(placeholders) < len(beats):
             todos.append("some beats read their item aloud: say why it matters instead")
-        return [], beats, outro, todos
+        return beats, todos
 
     def _match(self, labels: list[str], prose: list[str]) -> list[int] | None:
         """For each label in order, the first later beat sharing a content word with it; ``None``

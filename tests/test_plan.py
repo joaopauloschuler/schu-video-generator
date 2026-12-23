@@ -810,6 +810,19 @@ def test_sentences_naming_each_item_still_replace_its_own() -> None:
         assert section_beats(text) == told
 
 
+def test_names_spread_over_both_sides_of_a_list_do_not_replace_its_sentences() -> None:
+    before, after = "Everybody asks about speed first.", "Cost comes up later. Trust comes up when it is gone."
+    said = section_beats(f"{before}\n\n{LISTS['icon_grid']}\n{after}\n")
+    assert " ".join(said) == " ".join([before, *SPOKEN["icon_grid"], after])
+
+
+@pytest.mark.parametrize("closing", ["Check it all before you climb.", " ".join(UNRELATED)])
+def test_own_sentences_are_spoken_beside_an_item_without_one(closing: str) -> None:
+    gear = "- **Helmet**: protects the head from falling stones\n- Gloves\n- **Boots**: keep the feet dry and stable\n"
+    own = ["Protects the head from falling stones.", "Gloves.", "Keep the feet dry and stable."]
+    assert " ".join(section_beats(f"You need three things.\n\n{gear}\n{closing}\n")) == " ".join(["You need three things.", *own, closing])
+
+
 def test_nouns_with_a_closing_sentence_keep_their_order() -> None:
     nouns = "- Speed\n- Cost\n- Security\n"
     assert section_beats(f"{nouns}\nThese three add up quickly.\n") == ["Speed.", "Cost.", "Security.", "These three add up quickly."]
