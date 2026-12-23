@@ -14,6 +14,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.introspect import intersection_box
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts
 from .math_axes import LiveLabel, Moved
@@ -300,13 +301,18 @@ class LineChart(ChangingChart, NarratedScene):
             """Every series' points (a missing value: a nan row)."""
             return [np.array([ax.point(xv, math.nan if yv is None else yv) for xv, yv in zip(xs, values)]) for values in state]
 
+        def line_paths(points: list[np.ndarray]) -> list[np.ndarray]:
+            """Points along every series' line (without its gaps)."""
+            return [np.vstack([sample_path(pts[run]) for run in stretches]) for pts, stretches in zip(points, runs)]
+
         def layout(top: float = 0.0) -> list[ChartAxes]:
             built = {id(a): chart_axes(body, x_axis, a, size=size, right=right, top=top, tick_width=tick_width) for a in distinct}
             return [built[id(a)] for a in y_axes]
 
         every_axes = layout()
+        legend = None
         if show_legend:
-            lines_at = [sample_path(pts[run]) for ax, state in zip(every_axes, states) for pts, stretches in zip(frame_points(ax, state), runs) for run in stretches]
+            lines_at = [path for ax, state in zip(every_axes, states) for path in line_paths(frame_points(ax, state))]
             legend, spot = auto_legend([(s.name, c, "line") for s, c in zip(series, colors)], every_axes[0].plot, np.vstack(lines_at), body.width, size=size)
             if spot is None:  # every corner has data: above the plot
                 every_axes = layout(top=legend.height + 0.3)
@@ -321,7 +327,7 @@ class LineChart(ChangingChart, NarratedScene):
         self._points = [frame_points(ax, state) for ax, state in zip(every_axes, states)]
         self._spots = []
         for k, notes in enumerate(state_notes):
-            self._place_notes(notes, [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)], plot.y0, plot.y1)
+            self._place_notes(notes, [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)], plot, line_paths(self._points[k]), legend)
             self._spots.append([np.array([n.get_left()[0], n.get_center()[1]]) for n in notes])
 
         show_dots = p.dots if p.dots is not None else len(xs) <= 12
@@ -469,22 +475,54 @@ class LineChart(ChangingChart, NarratedScene):
         return swap_parts(self, self._grid, drop, add, out + anims)
 
     @staticmethod
-    def _place_notes(notes: list[VGroup], ends: list[np.ndarray], low: float, high: float) -> None:
-        """Put each note right of its line end, nudged apart vertically so none overlap."""
-        if not notes:
-            return
-        order = sorted(range(len(notes)), key=lambda i: ends[i][1])
-        ys = [ends[i][1] for i in order]
-        gap = max(n.height for n in notes) + 0.16
-        for k in range(1, len(ys)):
-            ys[k] = max(ys[k], ys[k - 1] + gap)
-        overflow = ys[-1] - high
-        if overflow > 0:
-            ys = [y - overflow for y in ys]
-        for k in range(len(ys) - 2, -1, -1):
-            ys[k] = min(ys[k], ys[k + 1] - gap)
-        for k, i in enumerate(order):
-            notes[i].move_to([ends[i][0] + 0.2 + notes[i].width / 2, max(ys[k], low), 0])
+    def _place_notes(notes: list[Mobject], ends: list[np.ndarray], plot: Region, lines: list[np.ndarray], legend: Mobject | None) -> None:
+        """Put each note right of its line end, the notes of lines ending at the same x stacked
+        apart. A note of a line that ends before the last x goes above or below the line end
+        instead, or left of that, when it then covers no other note or ``legend`` and
+        less of the ``lines`` (points along each line)."""
+        stacks: dict[float, list[int]] = {}
+        for i in sorted(range(len(notes)), key=lambda i: ends[i][1]):
+            stacks.setdefault(round(float(ends[i][0]), 6), []).append(i)
+        gap = max((n.height for n in notes), default=0.0) + 0.16
+        for stack in stacks.values():
+            for i, y in zip(stack, _stacked([ends[i][1] for i in stack], gap, plot.y0, plot.y1)):
+                notes[i].move_to([ends[i][0] + 0.2 + notes[i].width / 2, y, 0])
+
+        def covered(note: Mobject) -> tuple[int, int]:
+            box = _box(note, 0.04)
+            on_lines = sum(int(np.sum((path[:, 0] > box[0]) & (path[:, 0] < box[2]) & (path[:, 1] > box[1]) & (path[:, 1] < box[3]))) for path in lines)
+            others = [m for m in [*notes, legend] if m is not None and m is not note]
+            return sum(intersection_box(box, _box(m)) is not None for m in others), on_lines
+
+        for note, (x, y, _) in zip(notes, ends):
+            if x > plot.x1 - 1e-6:
+                continue
+            dx, dy = note.width / 2, 0.12 + note.height / 2
+            spots = [np.array([x + side * dx, y + up * dy, 0.0]) for side in (1, -1) for up in (1, -1)]
+            inside = [q for q in spots if q[0] - note.width / 2 >= plot.x0 and plot.y0 <= q[1] <= plot.y1]
+            note.move_to(min([note.get_center(), *inside], key=lambda q: covered(note.move_to(q))))
+
+
+def _stacked(ys: list[float], gap: float, low: float, high: float) -> list[float]:
+    """The increasing ``ys`` moved to at least ``gap`` apart (less when they do not fit) within
+    ``low`` to ``high``; values already far enough apart stay."""
+    ys = list(ys)
+    if len(ys) > 1:
+        gap = min(gap, (high - low) / (len(ys) - 1))
+    for k in range(1, len(ys)):
+        ys[k] = max(ys[k], ys[k - 1] + gap)
+    ys[-1] = min(ys[-1], high)
+    for k in range(len(ys) - 2, -1, -1):
+        ys[k] = min(ys[k], ys[k + 1] - gap)
+    ys[0] = max(ys[0], low)
+    for k in range(1, len(ys)):
+        ys[k] = max(ys[k], ys[k - 1] + gap)
+    return ys
+
+
+def _box(mob: Mobject, pad: float = 0.0) -> tuple[float, float, float, float]:
+    """A mobject's bounding box ``(x0, y0, x1, y1)`` grown by ``pad``."""
+    return (mob.get_left()[0] - pad, mob.get_bottom()[1] - pad, mob.get_right()[0] + pad, mob.get_top()[1] + pad)
 
 
 class _Cursor:

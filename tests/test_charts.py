@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from manim import Text, tempconfig
+from manim import Rectangle, Text, tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config
@@ -770,6 +770,47 @@ def test_line_chart_draws_gaps(make_project, media: Path) -> None:
     for i, last in enumerate([5, 7, 4]):
         assert scene._notes[i].get_left()[0] == pytest.approx(scene._marks[i][last].get_center()[0] + 0.2, abs=1e-6)
     assert [note[1].original_text for note in scene._notes] == ["3.0", "2.5", "6.0"]
+
+
+# ----- line_chart: where the end labels stand -------------------------------------------------------------
+
+
+def end_labels(lines: list[list[tuple[float, float]]], legend: Rectangle | None = None) -> list[tuple[float, float]]:
+    """The centres of 1 x 0.3 end labels of ``lines`` in a plot from (-5, -3) to (5, 4)."""
+    notes = [Rectangle(width=1.0, height=0.3) for _ in lines]
+    paths = [np.array([[x, y, 0.0] for x, y in line]) for line in lines]
+    cls_of("line_chart")._place_notes(notes, [path[-1] for path in paths], Region(-5, -3, 5, 4), [sample_path(path) for path in paths], legend)
+    return [(round(float(n.get_x()), 6), round(float(n.get_y()), 6)) for n in notes]
+
+
+@pytest.mark.parametrize(
+    ("ends", "placed"),
+    [([4.0, 3.95, 3.9, 0.0], [4.0, 3.54, 3.08, 0.0]),         # crowded at the top: only the crowded ones move
+     ([3.0, 2.9, -2.9, -3.0], [3.36, 2.9, -2.54, -3.0]),      # crowded at the bottom: still apart
+     ([-2.8, -2.95, -3.0], [-2.08, -2.54, -3.0]),
+     ([2.0, -1.0, 0.5], [2.0, -1.0, 0.5])],
+)
+def test_line_chart_end_labels_stay_at_their_lines(ends: list[float], placed: list[float]) -> None:
+    centres = end_labels([[(-5, y), (5, y)] for y in ends])
+    assert centres == [(5.7, pytest.approx(y)) for y in placed]
+
+
+def test_line_chart_end_labels_that_do_not_fit_share_the_plot_height() -> None:
+    ys = [y for _, y in end_labels([[(-5, 0.0), (5, 0.1 * i)] for i in range(22)])]
+    assert np.diff(ys) == pytest.approx(7 / 21, abs=1e-5) and (ys[0], ys[-1]) == (-3, 4)
+
+
+def test_line_chart_label_of_a_line_that_ends_early_avoids_the_others() -> None:
+    early = [(-5.0, 0.0), (0.0, 0.0)]
+    right, above, below, above_left = (0.7, 0.0), (0.5, 0.27), (0.5, -0.27), (-0.5, 0.27)
+    assert end_labels([early, [(-5, 2), (5, 2)]])[0] == right                         # nothing in the way
+    assert end_labels([early, [(-5, -0.9), (5, 1.1)]])[0] == below                     # a rising line passes above
+    assert end_labels([early, [(-5, 0.9), (5, -1.1)]])[0] == above                     # a falling one below
+    assert end_labels([early, [(0.5, -3), (0.5, 4)]])[0] == above_left                 # one crosses all of the right
+    assert end_labels([early, [(0.9, -3), (0.9, 4)], [(-5, 0.27), (0, 0.27), (0, 4)], [(-5, -0.27), (0, -0.27), (0, -4)]])[0] == right  # least covered
+    legend = Rectangle(width=2, height=0.4).move_to([1.2, -0.15, 0])
+    assert end_labels([early], legend)[0] == above
+    assert end_labels([early, [(-5, 0.1), (0, 0.1)]]) == [right, (0.7, 0.46)]          # ending together: stacked
 
 
 # ----- docs example --------------------------------------------------------------------------------------

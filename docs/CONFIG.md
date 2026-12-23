@@ -5685,7 +5685,8 @@ Bars that change and re-sort, the last change on a word:
 ### `line_chart`
 
 Steps: one per series (`reveal: per_beat`, default; the axes come with the first) or all
-series in beat 1 (`all`), then one per entry of `changes`. Each line ends with a `name value` label; when those labels would be
+series in beat 1 (`all`), then one per entry of `changes`. Each line ends with a `name value` label
+(for a line that ends before the last x, where it covers the least of the lines and labels); when those labels would be
 too wide (e.g. in portrait) the names move to a legend, placed in a corner of the plot that no
 line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick labels that
 would collide are thinned to every second (third...) one.
