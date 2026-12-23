@@ -23,12 +23,6 @@ MEASURED_WIDTH = 0.96
 BADGE_PER_POINT = 0.027
 
 
-def counts_down(pause: float | None, rest: float) -> bool:
-    """Whether the silence after a beat is thinking time: a written ``pause`` of which at least
-    :data:`MIN_COUNTDOWN` is left (``rest``: 0 when the next beat overlaps this one)."""
-    return pause is not None and rest >= MIN_COUNTDOWN - 1e-9
-
-
 def _measured(text: str, width: float, **font: Any) -> Any:
     """Size of ``text`` as :func:`_drawn` draws it in ``width`` (a ``TextMeasure``)."""
     return measure_text(text, width * MEASURED_WIDTH, **font)
@@ -42,7 +36,8 @@ def _drawn(text: str, width: float, color: str, align: str = "center", **font: A
 
 class _Plan(NamedTuple):
     """A layout with the option cards in ``rows x cols`` (see ``Quiz._plan``): ``factor`` scales
-    every requested text size, ``size`` is the options' font size at it."""
+    every requested text size, ``size`` is the options' font size at it, ``seen_size`` the size
+    they end up at when a layout that does not fit is scaled down, ``lines`` the longest option's."""
 
     rows: int
     cols: int
@@ -54,6 +49,8 @@ class _Plan(NamedTuple):
     text_w: float
     text_h: float
     size: float
+    seen_size: float
+    lines: int
     fits: bool
 
 
@@ -212,8 +209,7 @@ class Quiz(NarratedScene):
             if i == last:
                 if ring is not None:
                     self.remove(ring.clear_updaters())
-                if any(action.until == self.beats[last].id for beat in self.beats for action in beat.actions):
-                    self.wait_seconds(1 / config.frame_rate)   # play what ends here first: undone later it would undo the answer's colour
+                self.wait_seconds(1 / config.frame_rate)   # actions that end here (until:) are undone first, not over the answer's colours
                 steps: list[Callable[[], list[Animation]]] = [self._answer(cards, options, p.answer_index())]
                 if why is not None:
                     steps.append(lambda: self.entrance(why))
@@ -221,8 +217,10 @@ class Quiz(NarratedScene):
         self.finish()
 
     def _counts_down(self) -> bool:
-        """Whether the beat before the last ends in thinking time (:func:`counts_down`)."""
-        return counts_down(self.beats[-2].pause, self.beat_window(len(self.beats) - 2).rest)
+        """Whether the beat before the last ends in thinking time: a written ``pause`` of which at
+        least :data:`MIN_COUNTDOWN` is left (nothing is, when the last beat overlaps it)."""
+        before = self.beats[-2]
+        return before.pause is not None and self.beat_window(before).rest >= MIN_COUNTDOWN - 1e-9
 
     # ----- layout --------------------------------------------------------------------------------
 
@@ -233,9 +231,12 @@ class Quiz(NarratedScene):
         p = self.params
         area = self.safe_area
         n = len(p.options)
-        shapes = [(n, 1)] if self.is_portrait else [(1, n), ((n + 1) // 2, 2)]
-        # the largest text wins, then one row
-        plan = max((self._plan(area, thinking, rows, cols) for rows, cols in shapes), key=lambda pl: (pl.fits, round(pl.size, 3), -pl.rows))
+        grid = ((n + 1) // 2, 2)
+        shapes = [(n, 1, False)] if self.is_portrait else [(1, n, True), (*grid, False), (*grid, True), (n, 1, False)]
+        plans = [self._plan(area, thinking, *shape) for shape in shapes]
+        largest = max(plan.seen_size for plan in plans)
+        # of the layouts with about the largest text, the one with the shortest options, then the larger text, then fewer rows
+        plan = min((plan for plan in plans if plan.seen_size >= 0.85 * largest), key=lambda pl: (pl.lines, -round(pl.seen_size, 3), pl.rows))
         question = _drawn(p.question, area.width, p.question_color, **self._question_font(plan.factor))
         explanation = None
         if p.explanation:
@@ -288,15 +289,14 @@ class Quiz(NarratedScene):
         """Font size of the badge letters beside option text of font ``size``."""
         return max(size * 0.85, readable_size() * 1.15)
 
-    def _plan(self, area: Region, thinking: bool, rows: int, cols: int) -> _Plan:
+    def _plan(self, area: Region, thinking: bool, rows: int, cols: int, tiles: bool) -> _Plan:
         """The layout with the cards in ``rows x cols`` at the largest factor (from :attr:`growth`
-        down to the readable minimum) at which everything fits ``area``. The cards are tiles (the
-        badge over the text) in one row of a wide frame, else bars (the badge left of the text,
-        a place for the check mark right of it)."""
+        down to the readable minimum) at which everything fits ``area``. The cards are ``tiles`` (the
+        badge over the text) or bars (the badge left of the text, a place for the check mark right
+        of it)."""
         p = self.params
-        tiles = rows == 1
         width = (area.width - (cols - 1) * self.card_gap) / cols
-        card_w = min(width, self.max_card_width) if tiles else width
+        card_w = min(width, self.max_card_width) if rows == 1 else width
         factor = self.growth
         while True:
             size = self._points(p.size, factor)
@@ -315,7 +315,9 @@ class Quiz(NarratedScene):
             smallest = all(self._points(s, factor) == self._points(s, 0.0) for s in (p.size, p.question_size, p.explanation_size))
             if fits or smallest:
                 roomier = card_h + min(max(spare, 0.0) / 2 / rows, card_h * 0.2)
-                return _Plan(rows, cols, tiles, factor, card_w, roomier, badge, text_w, text_h, size, fits)
+                scale = min(1.0, area.height / (area.height - spare), *(text_w * MEASURED_WIDTH / text.width for text in texts))
+                lines = max(len(text.lines) for text in texts)
+                return _Plan(rows, cols, tiles, factor, card_w, roomier, badge, text_w, text_h, size, size * scale, lines, fits)
             factor *= 0.96
 
     def _option(self, index: int, plan: _Plan) -> _Option:

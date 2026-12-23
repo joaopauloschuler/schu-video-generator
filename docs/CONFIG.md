@@ -12132,10 +12132,10 @@ countdown without a `pause`, or when the last beat overlaps the one before.
 too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
 quotes: `answer: "3"`; a bare `answer: 3` is an error there.
 
-**Layout.** Question on top; the options are cards with badges A–D, stacked in 9:16, in one row or
-2 x 2 in 16:9, whichever keeps the text larger; the countdown and then the explanation stand under
-them. All texts share one factor, from 1.3x the requested sizes down to the readable minimum, and
-nothing moves during the scene.
+**Layout.** Question on top; the options are cards with badges A–D: stacked in 9:16; in 16:9 and 1:1
+in one row, 2 x 2 or stacked, whichever keeps the text large and in few lines. The countdown and then
+the explanation stand under them. All texts share one factor, from 1.3x the requested sizes down to
+the readable minimum, and nothing moves during the scene.
 
 **Thumbnail.** `thumbnail: {scene: check}` uses the scene's last beat, which shows the answer; write
 `thumbnail: {scene: check, beat: 1}` to show the open question.

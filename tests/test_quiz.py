@@ -23,7 +23,7 @@ from vidgen.theme import Theme
 from vidgen.translation import TranslationEntry, TranslationFile, apply_translations, project_texts, source_hash
 
 #: Nothing is drawn at these sizes; in a tiny frame Pango would break long lines on its own.
-WIDE, TALL = (1920, 1080), (1080, 1920)
+WIDE, TALL, SQUARE = (1920, 1080), (1080, 1920), (1080, 1080)
 PLANETS = {"question": "Which planet is hottest?", "options": ["Mercury", "Venus", "Mars"], "answer": 2, "explanation": "Its CO2 traps heat"}
 LONG = ["The metal really is at a lower temperature than the wood", "Wood makes its own heat from the moisture stored inside",
         "Metal carries the heat of your hand away much faster", "The surface of the metal reflects the warmth of the room"]
@@ -123,6 +123,16 @@ def test_a_countdown_needs_a_pause_of_a_second(thinking: dict[str, Any], answeri
         assert built(load(make_project, [{**first, **thinking}, {**last, **answering}]))._counts_down() is expected
 
 
+@pytest.mark.parametrize(
+    ("size", "options", "rows"),
+    [(WIDE, PLANETS["options"], 1), pytest.param(WIDE, LONG, 2, marks=pytest.mark.slow), (SQUARE, ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], 2), (TALL, PLANETS["options"], 3)],
+)
+def test_cards_stand_where_their_text_is_large_in_few_lines(size: tuple[int, int], options: list[str], rows: int, make_project, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with frame(size, tmp_path):
+        drawn = built(load(make_project, beats(None, None), options=options))._layout(True)[1]
+    assert len({round(o.card.get_top()[1], 3) for o in drawn}) == rows and not caplog.records
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("size", [WIDE, TALL])
 @pytest.mark.parametrize("options", [LONG[:2], LONG])
@@ -139,8 +149,6 @@ def test_long_options_stay_readable_inside_the_safe_area(size: tuple[int, int], 
         assert text.get_top()[1] < disc.get_bottom()[1] or text.get_left()[0] > disc.get_right()[0]
     assert all(m.height >= smallest * 0.95 for m in letters)
     assert question.get_bottom()[1] > drawn[0].card.get_top()[1] and drawn[-1].card.get_bottom()[1] > place_under.get_top()[1]
-    rows = {round(o.card.get_top()[1], 3) for o in drawn}
-    assert len(rows) == len(options) if size == TALL else len(rows) <= len(options) // 2
 
 
 # ----- rendering ------------------------------------------------------------------------------------------
