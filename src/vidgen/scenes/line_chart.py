@@ -232,6 +232,11 @@ class LineChart(ChangingChart, NarratedScene):
                 raise ValueError("numeric x values must be strictly increasing")
             if self.y_min is not None and self.y_max is not None and self.y_max <= self.y_min:
                 raise ValueError("y_max must be greater than y_min")
+            for s in series:
+                self._check_in_axis(f"series {s.name!r}", s.values)
+            for k, change in enumerate(self.changes):
+                for name, values in ({names[0]: change} if isinstance(change, list) else change).items():
+                    self._check_in_axis(f"changes[{k}].{name}", values)
             check_reference_lines(self.reference_lines)
             for i, line in enumerate(self.reference_lines):
                 if self.y_min is not None and line.value < self.y_min:
@@ -239,6 +244,16 @@ class LineChart(ChangingChart, NarratedScene):
                 if self.y_max is not None and line.value > self.y_max:
                     raise ValueError(f"reference_lines[{i}]: {line.value:g} is above y_max ({self.y_max:g}); raise y_max or leave it out")
             return self
+
+        def _check_in_axis(self, where: str, values: Sequence[float | None]) -> None:
+            """Refuse a value past ``y_min`` / ``y_max``: it would be drawn outside the plot."""
+            for n, v in enumerate(values, start=1):
+                if v is None:
+                    continue
+                if self.y_min is not None and v < self.y_min:
+                    raise ValueError(f"{where} value {n} ({v:g}) is below y_min ({self.y_min:g}); lower y_min or leave it out")
+                if self.y_max is not None and v > self.y_max:
+                    raise ValueError(f"{where} value {n} ({v:g}) is above y_max ({self.y_max:g}); raise y_max or leave it out")
 
         def states(self) -> list[list[list[float | None]]]:
             """Every state's values, per series: the series', then each change's (a series a

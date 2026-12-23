@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from manim import Rectangle, Text, tempconfig
+from manim import DashedLine, Rectangle, Text, Triangle, tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config
@@ -457,6 +457,20 @@ def test_only_open_ends_may_be_infinite() -> None:
             model.model_validate(bad)
 
 
+# ----- line_chart: params ------------------------------------------------------------------------------
+
+
+def test_line_chart_refuses_a_value_outside_the_given_axis() -> None:
+    def chart(values: list[float | None], **bounds: float) -> Any:
+        return cls_of("line_chart").validate_params({"x": [1, 2, 3], "series": {"A": values}, **bounds}, Theme())
+
+    assert chart([0, None, 100], y_min=0, y_max=100)      # on the bounds, and a missing value
+    with pytest.raises(ValidationError, match=r"series 'A' value 3 \(120\) is above y_max \(100\); raise y_max or leave it out"):
+        chart([1, None, 120], y_max=100)
+    with pytest.raises(ValidationError, match=r"series 'A' value 1 \(-2\) is below y_min \(0\); lower y_min or leave it out"):
+        chart([-2, 1, 3], y_min=0)
+
+
 # ----- histogram: params -------------------------------------------------------------------------------
 
 
@@ -533,6 +547,65 @@ def test_histogram_params_errors(changes: dict[str, Any], message: str) -> None:
 )
 def test_histogram_marker_values(value: float, span: float, text: str) -> None:
     assert cls_of("histogram")._number(value, span) == text
+
+
+def test_histogram_counts_the_values_its_bins_leave_out() -> None:
+    assert histogram().left_out() == 0
+    assert histogram(bin_width=10, bin_range=[20, 60]).left_out() == len([v for v in VALUES if not 20 <= v <= 60])
+    past = histogram(values=[1, 25, 34, 36], bin_width=20, bin_range=[0, 30])   # the bins reach 40
+    assert (past.bin_edges()[-1], past.left_out()) == (40, 0)
+    assert histogram(values=None, counts=[1, 2], edges=[0, 1, 2]).left_out() == 0
+    assert histogram(bin_width=10, bin_range=[20, 60], compare={"values": [1, 30, 60, 61]}).compare_left_out() == 2
+
+
+@pytest.mark.parametrize(
+    ("changes", "warnings"),
+    [
+        ({}, []),
+        ({"values": [1, 2, 300]}, ["histogram 'T': 1 of 3 values lie outside the bins (0 to 100) and are not drawn"]),
+        ({"values": [1, 2, 300], "mean": True, "percent": True},
+         ["histogram 'T': 1 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean counts them; percentages are of the values drawn"]),
+        ({"values": [1, 2, 300], "mean": True, "median": True, "title": ""},
+         ["histogram: 1 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean and median count them"]),
+        ({"mean": True, "compare": {"name": "B", "values": [-1, 5]}}, ["histogram 'T': 1 of 2 values of compare 'B' lie outside the bins (0 to 100) and are not drawn"]),
+    ],
+)
+def test_histogram_warns_about_values_outside_the_bins(changes: dict[str, Any], warnings: list[str], make_project, caplog: pytest.LogCaptureFixture) -> None:
+    params = {"title": "T", "values": [1, 2, 3], "bin_width": 50, "bin_range": [0, 100], **changes}
+    project = load(make_project, [{"id": "h", "type": "histogram", "params": params, "duration": 1}])
+    assert cls_of("histogram").validate_project(histogram(**params), project) == []
+    assert [r.getMessage() for r in caplog.records if r.name == "vidgen.scenes.histogram"] == warnings
+
+
+@pytest.mark.parametrize(
+    ("values", "side"),
+    [([50, 60, 9000], 1), ([50, 60, -9000], -1), ([0, 100, 200], 0)],   # a mean on the last edge keeps its line
+)
+def test_histogram_mean_beyond_the_bins_points_outward(values: list[float], side: int, frame: str) -> None:
+    cls = cls_of("histogram")
+    chart = cls.__new__(cls)
+    chart.theme = Theme()
+    chart.params = histogram(values=values, bin_width=20, bin_range=[0, 100], mean=True)
+    plot = Region(-3, -1, 3, 1) if frame == "landscape" else Region(-1.5, -1, 1.5, 1)
+    axes = chart_axes(plot, ChartAxis(0, 100, (0, 100), ("0", "100")), value_axis([0, 2]), size=20)
+    mark, label = chart._markers(axes, 20)["mean"]
+    assert isinstance(mark, Triangle if side else DashedLine)
+    if side:
+        tip = max(mark.get_vertices(), key=lambda v: side * v[0])
+        assert tip[1] == pytest.approx(mark.get_y())                      # one corner alone on the outer side
+        assert side * (mark.get_x() - label.get_x()) > label.width / 2
+        assert tip[0] == pytest.approx(axes.plot.x1 if side > 0 else axes.plot.x0)
+
+
+def test_histogram_median_line_stays_below_the_label_of_a_mean_beyond_the_bins(frame: str) -> None:
+    cls = cls_of("histogram")
+    chart = cls.__new__(cls)
+    chart.theme = Theme()
+    chart.params = histogram(values=[1, 2, 3, -900], bin_width=20, bin_range=[0, 100], mean=True, median=True)
+    axes = chart_axes(Region(-1.5, -1, 1.5, 1), ChartAxis(0, 100, (0, 100), ("0", "100")), value_axis([0, 2]), size=20)
+    markers = chart._markers(axes, 20)
+    assert list(markers) == ["mean", "median"]
+    assert markers["mean"].get_bottom()[1] > markers["median"].get_top()[1]
 
 
 def test_histogram_target_names() -> None:

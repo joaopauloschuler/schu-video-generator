@@ -93,6 +93,11 @@ def stat_of(params: dict[str, Any]) -> Any:
         ({"value": 0.125, "decimals": 2, "comparison": 0.121}, ("0.12", "0.12"), ("+0.00", 1)),
         ({"value": 10003, "comparison": {"value": 10000, "delta": "percent"}}, ("10,003", "10,000"), ("+0.03%", 1)),
         ({"value": 119, "comparison": {"value": 100, "delta": "percent"}}, ("119", "100"), ("+19%", 1)),
+        ({"value": 73, "suffix": "%", "comparison": 44}, ("73%", "44%"), ("+29 pp", 1)),
+        ({"value": 44, "unit": "%", "comparison": {"value": 73, "points_unit": "p.p."}}, ("44 %", "73 %"), (f"{MINUS}29 p.p.", -1)),
+        ({"value": 73, "suffix": "%", "comparison": 73}, ("73%", "73%"), ("0 pp", 0)),
+        ({"value": 75, "suffix": "%", "comparison": {"value": 50, "delta": "percent"}}, ("75%", "50%"), ("+50%", 1)),
+        ({"value": 12, "unit": "ms", "comparison": 18}, ("12 ms", "18 ms"), (f"{MINUS}6 ms", -1)),
     ],
 )
 def test_stat_writes_no_false_value(params: dict[str, Any], written: tuple[str, str], change: tuple[str, int]) -> None:

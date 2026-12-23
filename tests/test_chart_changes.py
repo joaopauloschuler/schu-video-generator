@@ -96,12 +96,18 @@ def test_line_states_keep_series_a_change_leaves_out() -> None:
     [([[1, 2, 3, 4]], "changes[0] is a list of values, but the chart has 2 series: write {name: [values]}"),
      ([{"los": [1, 2, 3, 4]}], "changes[0]: 'los' is not a series (series: loss, acc)"),
      ([{"loss": [1, 2]}], "changes[0].loss has 2 values but x has 4"),
-     ([{}], "changes[0] is empty")],
+     ([{}], "changes[0] is empty"),
+     ([{"loss": [5, 1, 1, 1]}, {"acc": [1, 2, 9, 1]}], "changes[1].acc value 3 (9) is above y_max (5); raise y_max or leave it out")],
 )
 def test_line_change_checks(changes: list[Any], message: str) -> None:
     with pytest.raises(ValidationError) as info:
-        params("line_chart", **{**LINES, "changes": changes})
+        params("line_chart", **{**LINES, "changes": changes, "y_max": 5})
     assert message in str(info.value)
+
+
+def test_a_change_given_as_a_list_is_checked_against_the_axis() -> None:
+    with pytest.raises(ValidationError, match=r"changes\[0\]\.s value 1 \(-3\) is below y_min \(0\); lower y_min or leave it out"):
+        params("line_chart", x=[1, 2], series={"s": [1, 2]}, changes=[[-3, 4]], y_min=0)
 
 
 def test_the_y_axis_rescales_when_values_leave_it_or_would_look_flat() -> None:

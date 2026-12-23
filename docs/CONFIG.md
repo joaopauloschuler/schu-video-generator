@@ -5748,7 +5748,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `title_size`, `title_color` | size, color | `heading`, `text` | |
 | `label_size` | size | `caption` | tick and axis labels, end labels, legend |
 | `x_label`, `y_label` | str | `""` | |
-| `y_min`, `y_max` | float | from the data | |
+| `y_min`, `y_max` | float | from the data | axis ends (values outside, also in `changes`, are an error) |
 | `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need; end labels to up to 4, so that none reads as a false `0` or like a different value) |
 | `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
@@ -5910,12 +5910,12 @@ multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` 
 | `values` | list[float] | — | raw data (or `counts` + `edges`) |
 | `bins` | int \| `auto` \| `sturges` \| `sqrt` \| `fd` | `auto` | equal bins over the range, or a rule (numpy's; `fd` = Freedman-Diaconis) with round widths; at most 60 bins |
 | `bin_width` | float | none | width; edges on its multiples (or from `bin_range`'s start) |
-| `bin_range` | [low, high] | the data's | values outside are left out |
+| `bin_range` | [low, high] | the data's | values outside are not drawn: a warning says how many |
 | `counts`, `edges` | list[float] | — | counts per bin and the `len(counts) + 1` increasing edges, instead of `values` |
 | `name` | str | `""` | legend name (shown with `compare`; default `data`) |
 | `compare` | `{name, values \| counts, color}` | none | a second distribution over the same bins, drawn as an outline (`color` `secondary`) |
 | `percent` | bool | `false` | each bin's share of its total (%) instead of counts |
-| `mean`, `median` | bool | `false` | dashed marker with its value above the plot |
+| `mean`, `median` | bool | `false` | dashed marker with its value above the plot; `values` outside the bins count too, and a marker beyond the bins is a triangle by its label instead of a line |
 | `mean_label`, `median_label` | str | `mean`, `median` | text before the marker's value; `""` shows the value alone |
 | `highlight` | list[int \| str] | `[]` | bins (0-based index or range `"10-20"`) for a last step |
 | `title`, `caption` | str | `""` | |
@@ -11469,7 +11469,7 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `size` | size | 3x `title` | number size (shrunk to fit) |
 | `label_size`, `context_size`, `comparison_size` | size | `subtitle`, `caption`, `body` | |
 
-**Comparison** (`comparison: {value, label, kind, word, delta, better}`): a row under the label
+**Comparison** (`comparison: {value, label, kind, word, delta, points_unit, better}`): a row under the label
 with the change in a chip (an arrow and the delta, coloured by whether the change is good) and
 the words `vs 12% last year`.
 
@@ -11479,7 +11479,8 @@ the words `vs 12% last year`.
 | `label` | `""` | words after it (`"last year"`, `"in 4K"`) |
 | `kind` | `versus` | `versus`: "vs 12%"; `before`: a before → after change, the number counts from this value ("from 12%") |
 | `word` | `vs` / `from` | the word before the other value (`""` for none; translate it in a language variant) |
-| `delta` | `difference` | the chip shows the `difference` (`+19%`, with prefix/suffix/unit), the `percent` change (`+158%`; needs a non-zero value) or `none` (no chip) |
+| `delta` | `difference` | the chip shows the `difference` (`+19 ms`, with prefix/suffix/unit; between percentages in percentage points: `+29 pp`), the `percent` change (`+158%`; needs a non-zero value) or `none` (no chip) |
+| `points_unit` | `pp` | the unit of a difference between percentages (translate it in a language variant) |
 | `better` | `higher` | which direction is good: `higher`, `lower` (costs, latency), `neither` (always neutral) |
 
 ```yaml
@@ -11489,7 +11490,7 @@ the words `vs 12% last year`.
     value: 73
     suffix: "%"
     label: "of developers use AI coding tools"
-    comparison: {value: 44, label: "in 2023"}     # chip "▲ +29%" in good_color, "vs 44% in 2023"
+    comparison: {value: 44, label: "in 2023"}     # chip "▲ +29 pp" in good_color, "vs 44% in 2023"
     context: "Survey of 12,000 developers, 2025"
   beats:
     - text: "Seventy-three percent of developers now use AI coding tools."

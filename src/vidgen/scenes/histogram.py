@@ -1,5 +1,6 @@
 """``histogram``: a distribution as bars over value bins, from raw values or given counts."""
 
+import logging
 import math
 from typing import Any, Literal
 
@@ -8,6 +9,8 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import dim_to
+
+log = logging.getLogger("vidgen.scenes.histogram")
 
 #: Most bins a histogram draws.
 MAX_BINS = 60
@@ -32,6 +35,11 @@ def aligned_edges(lo: float, hi: float, width: float, start: float | None = None
 
 def _counts(values: list[float], edges: list[float]) -> list[float]:
     return [float(c) for c in np.histogram(np.asarray(values, dtype=float), bins=np.asarray(edges, dtype=float))[0]]
+
+
+def _outside(values: list[float], edges: list[float]) -> int:
+    """How many ``values`` fall into no bin."""
+    return len(values) - int(sum(_counts(values, edges)))
 
 
 class HistogramCompare(SceneParams):
@@ -81,6 +89,22 @@ class Histogram(NarratedScene):
         for i, label in enumerate(params.bin_labels(), start=1):
             names += [f"bin{i}", f"bin:{label}"]
         return names + [n for n in ("compare", "mean", "median") if getattr(params, n)]
+
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns about values the bins leave out."""
+        problems = super().validate_project(params, project)
+        name = f"histogram '{params.title}'" if params.title else "histogram"
+        edges = params.edge_texts()
+        where = f"lie outside the bins ({edges[0]} to {edges[-1]}) and are not drawn"
+        shares = "; percentages are of the values drawn" if params.percent else ""
+        if n := params.left_out():
+            marked = [key for key in ("mean", "median") if getattr(params, key)]
+            counted = f"; the {' and '.join(marked)} count{'s' if len(marked) == 1 else ''} them" if marked else ""
+            log.warning(f"{name}: {n} of {len(params.values)} values {where}{counted}{shares}")
+        if n := params.compare_left_out():
+            log.warning(f"{name}: {n} of {len(params.compare.values)} values of compare '{params.compare.name or 'compare'}' {where}{shares}")
+        return problems
 
     class Params(SceneParams):
         values: list[float] = Field(default_factory=list)
@@ -207,6 +231,14 @@ class Histogram(NarratedScene):
         def bin_counts(self) -> list[float]:
             """Count per bin (values outside the bins are left out)."""
             return list(self.counts) if self.counts else _counts(self.values, self.bin_edges())
+
+        def left_out(self) -> int:
+            """How many ``values`` lie outside the bins (0 with ``counts``)."""
+            return _outside(self.values, self.bin_edges())
+
+        def compare_left_out(self) -> int:
+            """How many values of ``compare`` lie outside the bins (0 without it, or with its ``counts``)."""
+            return _outside(self.compare.values, self.bin_edges()) if self.compare is not None else 0
 
         def compare_counts(self) -> list[float]:
             """Count per bin of ``compare`` (empty without it)."""
@@ -349,30 +381,41 @@ class Histogram(NarratedScene):
 
     def _markers(self, axes: ChartAxes, size: float) -> dict[str, VGroup]:
         """``mean`` / ``median``: a dashed line up from the axis and its labelled value above
-        the plot (the second label one line higher when the two would touch)."""
+        the plot (the second label one line higher when the two would touch). A value beyond the
+        bins has no line: a triangle on its label's outer side points to where it lies."""
         p = self.params
         mean, median = p.stats()
         out: dict[str, VGroup] = {}
         placed: list[Mobject] = []
         edges = p.bin_edges()
         span = edges[-1] - edges[0]
-        for key, name, value, color in (("mean", p.mean_label, mean, p.mean_color), ("median", p.median_label, median, p.median_color)):
-            if not getattr(p, key):
-                continue
+
+        def beyond(value: float) -> int:
+            return 1 if value > edges[-1] + 1e-9 * span else -1 if value < edges[0] - 1e-9 * span else 0
+
+        shown = [m for m in (("mean", p.mean_label, mean, p.mean_color), ("median", p.median_label, median, p.median_color)) if getattr(p, m[0])]
+        # a marker with a line is placed first, so that its line never runs through the other's label
+        for key, name, value, color in sorted(shown, key=lambda m: beyond(m[2]) != 0):
             c = self.theme.color(color)
             label = self.text(f"{name} {self._number(value, span)}{p.x_unit}".strip(), size=size, color=c, weight=BOLD)
-            shrink_to_fit(label, axes.plot.width)
+            side = beyond(value)
+            block = VGroup(label)
+            if side:
+                cap = self.text("H", size=size).height
+                arrow = Triangle().set_fill(c, opacity=1).set_stroke(width=0).scale_to_fit_height(cap * 0.85).rotate(-side * PI / 2)
+                block.add(arrow.next_to(label, RIGHT * side, buff=cap * 0.45))
+            shrink_to_fit(block, axes.plot.width)
             x = axes.x_pos(value)
-            label_x = min(max(x, axes.plot.x0 + label.width / 2), axes.plot.x1 - label.width / 2)
+            block_x = min(max(x, axes.plot.x0 + block.width / 2), axes.plot.x1 - block.width / 2)
             base = axes.y_title.get_top()[1] if axes.y_title is not None else axes.plot.y1   # above the y axis label
             y = base + 0.2 + label.height / 2
-            if placed and abs(placed[0].get_x() - label_x) < (placed[0].width + label.width) / 2 + 0.2:
+            if placed and abs(placed[0].get_x() - block_x) < (placed[0].width + block.width) / 2 + 0.2:
                 y = placed[0].get_top()[1] + 0.2 + label.height / 2
-            label.move_to([label_x, y, 0])
-            line = DashedLine([x, axes.plot.y0, 0], [x, label.get_bottom()[1] - 0.1, 0], color=c, stroke_width=3, dash_length=0.12)
-            out[key] = VGroup(line, label)
-            placed.append(label)
-        return out
+            block.move_to([block_x, y, 0])
+            mark = arrow if side else DashedLine([x, axes.plot.y0, 0], [x, label.get_bottom()[1] - 0.1, 0], color=c, stroke_width=3, dash_length=0.12)
+            out[key] = VGroup(mark, label)
+            placed.append(block)
+        return {m[0]: out[m[0]] for m in shown}
 
     @staticmethod
     def _number(value: float, span: float) -> str:

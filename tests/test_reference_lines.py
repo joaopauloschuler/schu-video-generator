@@ -72,9 +72,9 @@ def test_a_line_chart_names_its_lines_before_the_changes() -> None:
 def test_a_line_outside_a_fixed_y_axis_is_refused() -> None:
     assert line_params(reference_lines=[TARGET, {"value": 5, "label": "floor"}], y_min=5, y_max=50)
     with pytest.raises(ValidationError, match=r"reference_lines\[0\]: 50 is above y_max \(40\); raise y_max or leave it out"):
-        line_params(reference_lines=[TARGET], y_max=40)
+        line_params(series={"unit": [20, 30, 40]}, reference_lines=[TARGET], y_max=40)
     with pytest.raises(ValidationError, match=r"reference_lines\[0\]: 50 is below y_min \(60\); lower y_min or leave it out"):
-        line_params(reference_lines=[TARGET], y_min=60)
+        line_params(series={"unit": [60, 70, 80]}, reference_lines=[TARGET], y_min=60)
 
 
 def test_branching_takes_reference_lines() -> None:

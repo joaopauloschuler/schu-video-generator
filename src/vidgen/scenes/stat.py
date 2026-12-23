@@ -34,7 +34,9 @@ class StatComparison(SceneParams):
     word: TranslatableStr | None = None
     """Word before the other value; default 'vs' (versus) or 'from' (before); '' for none."""
     delta: Literal["difference", "percent", "none"] = "difference"
-    """The change shown in a coloured chip with an arrow: the difference (+19%), the percent change (+158%), or none."""
+    """The change shown in a coloured chip with an arrow: the difference (+19 ms; between percentages in points: +29 pp), the percent change (+158%), or none."""
+    points_unit: TranslatableStr = Field(default="pp", min_length=1)
+    """Unit of a difference between percentages (percentage points), after a space."""
     better: Literal["higher", "lower", "neither"] = "higher"
     """Which direction is good: colours the chip with good_color / bad_color (neither: neutral_color)."""
 
@@ -97,7 +99,7 @@ class Stat(NarratedScene):
         count_from: float | None = None
         """Where the count starts; default 0, or the comparison value with kind: before."""
         comparison: StatComparison | None = None
-        """Optional value to compare with: a number or {value, label, kind, word, delta, better}."""
+        """Optional value to compare with: a number or {value, label, kind, word, delta, points_unit, better}."""
         icon: IconName | None = None
         """Optional icon above the number."""
         icon_color: ThemeColor = "primary"
@@ -198,8 +200,10 @@ class Stat(NarratedScene):
             fewest = 0 if pct >= 10 else 1
             decimals = next((d for d in range(fewest, 7) if round(pct, d) != 0), fewest)
             text = format_number(pct, decimals, p.thousands, p.decimal_mark) + "%"
+        elif (p.suffix + p.unit).strip() == "%":
+            text = f"{p.prefix}{self.number(abs(diff))} {c.points_unit}"
         else:
-            text = f"{p.prefix}{self.number(abs(diff))}{p.suffix}" + (f" {p.unit}" if p.unit else "")
+            text = self.written(abs(diff))
         good = {"higher": direction, "lower": -direction, "neither": 0}[c.better]
         color = p.good_color if good > 0 else p.bad_color if good < 0 else p.neutral_color
         return sign + text, color, direction
