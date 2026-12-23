@@ -56,6 +56,56 @@ def test_highlight_ranges_cover_every_occurrence_across_breaks() -> None:
     assert t2c == {"[0:2]": "#FF0000", "[6:8]": "#FF0000", "[4:8]": "#00FF00"}
 
 
+@pytest.mark.parametrize(
+    ("word", "pieces"),
+    [
+        ("don’t…(“stop”),", ["don’t…(“stop”),"]),   # no CJK character: one piece
+        ("使用GPU训练3.5倍", ["使", "用", "GPU", "训", "练", "3.5", "倍"]),
+        ("（注）です。」と", ["（注）", "で", "す。」", "と"]),
+        ("ちょっとデータ", ["ちょっ", "と", "デー", "タ"]),
+        ("他说“你好”，AI,走", ["他", "说", "“你", "好”，", "AI,", "走"]),
+        ("GPU，CPU（A）", ["GPU，", "CPU", "（A）"]),
+        ('说"你好"', ['说"你', '好"']),
+        ("か\u3099き（", ["か\u3099", "き（"]),
+        ("한국어텍스트", ["한국어텍스트"]),
+        ("ภาษาไทย", ["ภาษาไทย"]),
+    ],
+)
+def test_split_word_breaks_beside_cjk_characters_only(word: str, pieces: list[str]) -> None:
+    assert layout._split_word(word) == pieces
+
+
+def test_highlight_slices_move_past_breaks_inside_cjk_text() -> None:
+    normalized = "春夏秋冬 ab\n東西"
+    added = layout._inserted_breaks(normalized, ["春", "夏秋", "冬", "ab", "東西"])
+    assert added == [1, 3]   # the space and the explicit break are replaced, not added to
+    slices = {"[0:1]": "before", "[1:3]": "between", "[2:4]": "across", "[8:10]": "after"}
+    assert layout._moved_slices(slices, added) == {"[0:1]": "before", "[2:4]": "between", "[3:6]": "across", "[10:12]": "after"}
+
+
+@pytest.fixture
+def unit_widths(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every character is 1 wide at the reference size, so wraps can be pinned without a font."""
+    monkeypatch.setattr(layout, "_ink_width", lambda text, *_: float(len(text)))
+    monkeypatch.setattr(layout, "_line_metrics", lambda *_: (1.0, 1.5))
+
+
+@pytest.mark.parametrize(
+    ("text", "width", "lines"),
+    [
+        ("one two three four", 9, ["one two", "three", "four"]),
+        ("a “b” (c), d…\ne f", 7, ["a “b”", "(c), d…", "e f"]),
+        ("tiny supercalifragilistic word", 5, ["tiny", "supercalifragilistic", "word"]),
+        ("日本語の文。次の文", 5, ["日本語の", "文。次の文"]),
+        ("使用 GPU 训练", 6, ["使用 GPU", "训练"]),
+        ("春夏秋", 0.5, ["春", "夏", "秋"]),
+    ],
+)
+def test_wrap_at_measured_widths(unit_widths: None, text: str, width: float, lines: list[str]) -> None:
+    measured = measure_text(text, width, size=layout._REF_SIZE, theme=Theme())
+    assert measured.lines == lines and measured.width == max(len(line) for line in lines)
+
+
 # ----- fitting (builds Text, no rendering) ---------------------------------------------------------
 
 
@@ -125,6 +175,17 @@ def test_fit_text_highlight_colors_glyphs(text_media: None) -> None:
     block = fit_text("plain red plain", 20.0, highlights={"red": "#FF0000"}, theme=Theme())
     colors = [g.get_color().to_hex().upper() for g in block[0]]
     assert colors.count("#FF0000") == 3
+
+
+def test_fit_text_wraps_japanese_and_colors_across_a_break(text_media: None) -> None:
+    text = "日本語の文章は単語の間に空白がないので、文字と文字の間で行を折り返す必要があります。"
+    block, size = layout.fit_text_sized(text, 5.0, size=32, highlights={text[5:30]: "#FF0000"}, theme=Theme())
+    assert len(block) > 2 and block.width <= 5.0 + 1e-6 and size > 32 * 0.95
+    # The slice Manim colours, not the glyphs: without a Japanese font a character is several shapes.
+    (key,) = block.lines_text.t2c
+    start, end = map(int, key[1:-1].split(":"))
+    colored = block.lines_text.original_text[start:end]
+    assert "\n" in colored and colored.replace("\n", "") == text[5:30]
 
 
 @pytest.mark.slow

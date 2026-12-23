@@ -31,8 +31,8 @@ def normalize_text(text: str) -> str:
     """Collapse runs of spaces/tabs to one space and strip each line; drop blank lines.
 
     Explicit line breaks (``\\n``) are kept. :func:`fit_text` wraps the normalized text, so
-    character indices into it stay valid after wrapping (wrapping only turns spaces into
-    ``\\n``).
+    character indices into it stay valid after wrapping at a space (the space becomes ``\\n``).
+    A break inside Chinese or Japanese text adds a ``\\n``, so later indices move by one.
     """
     lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.split("\n"))
     return "\n".join(line for line in lines if line)
@@ -69,6 +69,89 @@ def _highlight_ranges(normalized: str, highlights: Mapping[str, Any]) -> dict[st
             t2c[f"[{start}:{start + len(needle)}]"] = color
             start = flat.find(needle, start + len(needle))
     return t2c
+
+
+# Han, kana, CJK punctuation and full-width forms: a line may break beside these (not beside Hangul).
+_CJK = (
+    "\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff9f\uffe0-\uffe6"
+    "\U00020000-\U0003ffff"
+)
+_COMBINING = "\u3099\u309a\ufe00-\ufe0f\U000e0100-\U000e01ef"
+_OPENING = r"（「『【〈《〔［｛“‘(\[{"
+_CLOSING = (
+    r"、。，．！？：；）」』】〉》〕］｝”’…,.!?:;)\]}・々ー\u3000"
+    r"ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff" + _COMBINING
+)
+_STRAIGHT_QUOTES = "\"'"  # they open and close alike: no break beside them
+_CJK_CHAR = re.compile(f"[{_CJK}]")
+# One character (group 1) with the opening marks before it and the closing marks after it.
+_CLUSTER = re.compile(f"[{_OPENING}]*([^{_OPENING}{_CLOSING}])?[{_CLOSING}]*")
+# Characters measured by the advance of a CJK character, in a unit that has CJK characters.
+_CJK_ADVANCE = re.compile(f"[{_CJK}“”‘’…]")
+
+
+class _Unit(NamedTuple):
+    """A piece of text that is never broken across lines."""
+
+    text: str
+    spaced: bool
+    """Whether a space comes before it (unless it starts a line)."""
+
+
+def _split_word(word: str) -> list[str]:
+    """``word`` (no spaces) cut at every place a line may break: beside a CJK character, but not
+    before closing punctuation, after an opening bracket or beside a straight quote."""
+    if not _CJK_CHAR.search(word):
+        return [word]
+    pieces: list[str] = []
+    after_cjk = False
+    for match in _CLUSTER.finditer(word):
+        cluster, base = match[0], match[1] or ""
+        if not cluster:
+            continue
+        beside_cjk = after_cjk or _CJK_CHAR.search(cluster[0] + base)
+        beside_quote = cluster[0] in _STRAIGHT_QUOTES or (pieces and pieces[-1][-1] in _STRAIGHT_QUOTES)
+        if not pieces or (base and beside_cjk and not beside_quote):
+            pieces.append(cluster)
+        else:
+            pieces[-1] += cluster
+        after_cjk = bool(_CJK_CHAR.search(base + cluster[-1]))
+    return pieces
+
+
+def _split_units(line: str) -> list[_Unit]:
+    """The units of one line of normalized text, in order."""
+    return [
+        _Unit(piece, spaced=i > 0 and k == 0)
+        for i, word in enumerate(line.split(" "))
+        for k, piece in enumerate(_split_word(word))
+    ]
+
+
+def _inserted_breaks(normalized: str, lines: Sequence[str]) -> list[int]:
+    """Indices into ``normalized`` where wrapping it into ``lines`` added a ``\\n`` instead of
+    turning a space into one."""
+    added: list[int] = []
+    position = 0
+    for line in lines[:-1]:
+        position += len(line)
+        if normalized[position] in " \n":
+            position += 1
+        else:
+            added.append(position)
+    return added
+
+
+def _moved_slices(t2c: Mapping[str, Any], added: Sequence[int]) -> dict[str, Any]:
+    """``t2c`` with its ``"[a:b]"`` slices moved past the ``\\n`` characters ``added`` before the
+    given indices; a slice across one covers it."""
+    moved: dict[str, Any] = {}
+    for key, color in t2c.items():
+        start, end = (int(index) for index in key[1:-1].split(":"))
+        start += sum(1 for index in added if index <= start)
+        end += sum(1 for index in added if index < end)
+        moved[f"[{start}:{end}]"] = color
+    return moved
 
 
 def shrink_to_fit(m: Mobject, max_width: float | None = None, max_height: float | None = None) -> Mobject:
@@ -116,9 +199,10 @@ def fit_text(
 ) -> Paragraph:
     """Text in the theme font, word-wrapped to ``max_width`` and fitted into ``max_height``.
 
-    Starts at ``size`` (theme token or points). Lines are wrapped by measured width; if the
-    block is taller than ``max_height`` the font size is reduced (re-wrapping each time) down
-    to ``min_size`` (default: 60% of ``size``), after which the block is scaled down to fit.
+    Starts at ``size`` (theme token or points). Lines are wrapped by measured width, at spaces and
+    beside Chinese or Japanese characters (not before closing punctuation or after an opening
+    bracket); if the block is taller than ``max_height`` the font size is reduced (re-wrapping each
+    time) down to ``min_size`` (default: 60% of ``size``), after which the block is scaled down to fit.
     ``align`` is ``"center"``, ``"left"`` or ``"right"``. ``highlights`` maps substrings to
     colors (theme tokens or hex); every occurrence is colored, also across line breaks.
     ``line_spacing`` is Manim's ``Paragraph`` setting (it scales with the font size; Manim's
@@ -202,14 +286,23 @@ def fit_text_sized(
     if balance and len(lines) > 1:
         target = metrics.balanced(font_size, max_width, len(lines))
         lines = metrics.wrap(font_size, target)
-    block = _paragraph(lines, font_size, kwargs)
+    block = _wrapped(normalized, lines, font_size, kwargs)
     for _ in range(3):
-        if block.width <= max_width * 1.001 or len(lines) == len(normalized.split()):
+        if block.width <= max_width * 1.001 or len(lines) == metrics.unit_count:
             break
         target *= max_width / block.width * 0.98
         lines = metrics.wrap(font_size, target)
-        block = _paragraph(lines, font_size, kwargs)
+        block = _wrapped(normalized, lines, font_size, kwargs)
     return _shrunk(block, font_size, max_width, max_height)
+
+
+def _wrapped(normalized: str, lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Paragraph:
+    """:func:`_paragraph` of ``normalized`` wrapped into ``lines``; the ``t2c`` slices in
+    ``kwargs`` index ``normalized``."""
+    added = _inserted_breaks(normalized, lines)
+    if added and kwargs.get("t2c"):
+        kwargs = {**kwargs, "t2c": _moved_slices(kwargs["t2c"], added)}
+    return _paragraph(lines, font_size, kwargs)
 
 
 def _paragraph(lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Paragraph:
@@ -243,6 +336,17 @@ def _ink_width(word: str, font: str, weight: str, slant: str) -> float:
     return float(Text(word, font=font, font_size=_REF_SIZE, weight=weight, slant=slant).width)
 
 
+def _unit_width(text: str, font: str, weight: str, slant: str) -> float:
+    """Width of one unit at the reference size. CJK characters count with their advance: their
+    ink is narrower, and a line of them would come out too wide."""
+    if not _CJK_CHAR.search(text):
+        return _ink_width(text, font, weight, slant)
+    text = re.sub(f"[{_COMBINING}]", "", text)
+    advance = _ink_width("一一", font, weight, slant) - _ink_width("一", font, weight, slant)
+    others = [run for run in _CJK_ADVANCE.split(text) if run]
+    return advance * len(_CJK_ADVANCE.findall(text)) + sum(_ink_width(run, font, weight, slant) for run in others)
+
+
 @lru_cache(maxsize=64)
 def _line_metrics(font: str, weight: str, slant: str, line_spacing: float) -> tuple[float, float]:
     """(line height, line pitch) at the reference size."""
@@ -251,28 +355,30 @@ def _line_metrics(font: str, weight: str, slant: str, line_spacing: float) -> tu
 
 
 class _Metrics:
-    """Measured word widths of one text, for wrapping at any font size without building it."""
+    """Measured unit widths of one text, for wrapping at any font size without building it."""
 
     def __init__(self, normalized: str, font: str, weight: str, slant: str, line_spacing: float) -> None:
-        self.paragraphs = [p.split(" ") for p in normalized.split("\n")]
-        self.widths = {w: _ink_width(w, font, weight, slant) for p in self.paragraphs for w in p}
+        self.paragraphs = [_split_units(p) for p in normalized.split("\n")]
+        self.unit_count = sum(len(p) for p in self.paragraphs)
+        self.widths = {u.text: _unit_width(u.text, font, weight, slant) for p in self.paragraphs for u in p}
         self.space = _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
         self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
 
     def wrap(self, size: float, max_width: float) -> list[str]:
-        """Greedy word wrap at ``size`` points into lines at most ``max_width`` wide."""
+        """Greedy wrap at ``size`` points into lines at most ``max_width`` wide."""
         limit = max_width * _REF_SIZE / size
         lines: list[str] = []
-        for words in self.paragraphs:
-            line, width = [words[0]], self.widths[words[0]]
-            for w in words[1:]:
-                if width + self.space + self.widths[w] <= limit:
-                    line.append(w)
-                    width += self.space + self.widths[w]
+        for units in self.paragraphs:
+            line, width = units[0].text, self.widths[units[0].text]
+            for text, spaced in units[1:]:
+                gap = self.space if spaced else 0.0
+                if width + gap + self.widths[text] <= limit:
+                    line += f" {text}" if spaced else text
+                    width += gap + self.widths[text]
                 else:
-                    lines.append(" ".join(line))
-                    line, width = [w], self.widths[w]
-            lines.append(" ".join(line))
+                    lines.append(line)
+                    line, width = text, self.widths[text]
+            lines.append(line)
         return lines
 
     def height(self, n_lines: int, size: float) -> float:
@@ -281,8 +387,8 @@ class _Metrics:
 
     def width(self, line: str, size: float) -> float:
         """Estimated width of one wrapped ``line`` at ``size`` points."""
-        words = line.split(" ")
-        return (sum(self.widths[w] for w in words) + self.space * (len(words) - 1)) * size / _REF_SIZE
+        units = _split_units(line)
+        return (sum(self.widths[u.text] for u in units) + self.space * line.count(" ")) * size / _REF_SIZE
 
     def balanced(self, size: float, max_width: float, n_lines: int) -> float:
         """The narrowest width (down to half of ``max_width``) at which the text still wraps
@@ -307,7 +413,7 @@ class TextMeasure(NamedTuple):
     height: float
     """Height of the block (Manim units)."""
     fits: bool
-    """False when a word is wider than the width (``fit_text`` would scale the block down)."""
+    """False when a word (or an unbreakable piece of CJK text) is wider than the width (``fit_text`` would scale the block down)."""
 
 
 def measure_text(
@@ -324,7 +430,7 @@ def measure_text(
     role: str | None = None,
 ) -> TextMeasure:
     """How :func:`fit_text` (same arguments, no ``max_height``) would wrap ``text`` at ``size``,
-    estimated from measured word widths without building the text: cheap enough to try many
+    estimated from measured widths without building the text: cheap enough to try many
     sizes or widths when planning a layout. Estimates are within a few percent of the built
     ``Paragraph``."""
     theme = theme or current_theme()
@@ -338,8 +444,8 @@ def measure_text(
     if balance and len(lines) > 1:
         lines = metrics.wrap(font_size, metrics.balanced(font_size, max_width, len(lines)))
     widest = max(metrics.width(line, font_size) for line in lines)
-    longest_word = max(metrics.widths.values()) * font_size / _REF_SIZE
-    return TextMeasure(lines, widest, metrics.height(len(lines), font_size), longest_word <= max_width * 1.001)
+    widest_unit = max(metrics.widths.values()) * font_size / _REF_SIZE
+    return TextMeasure(lines, widest, metrics.height(len(lines), font_size), widest_unit <= max_width * 1.001)
 
 
 # ----- beats ---------------------------------------------------------------------------------

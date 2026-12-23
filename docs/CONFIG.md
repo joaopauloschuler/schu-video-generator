@@ -918,6 +918,8 @@ Bold, Italic), **Source Serif 4** (serif; Regular, Bold, Italic) and **JetBrains
 (monospace without coding ligatures, so code shows the characters as typed; Regular, Bold).
 Any installed font works too: write its family name (`font: Segoe UI`). A bundled family that is
 also installed system-wide is fine (either copy is used; they are the same font).
+Chinese and Japanese text wraps between characters, never before closing punctuation or after an
+opening bracket; its glyphs come from an installed font (the bundled families have none).
 
 **The project's own fonts (`fonts/`, Step 338).** vidgen uses every `.ttf`, `.otf` and `.woff`
 file under the project's `fonts/` folder (sub-folders too) for the whole video, with no
