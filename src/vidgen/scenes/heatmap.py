@@ -22,11 +22,6 @@ MAX_CELL = 2.2
 _REF = re.compile(r"^(?:cell(\d+)\.(\d+)|row(\d+)|col(\d+)|row:(.+)|col:(.+))$")
 
 
-def _decimals(number_format: str) -> int:
-    """The decimals of a ``"{:,.2f}"`` pattern, as :func:`auto_format` returns."""
-    return int(number_format.removeprefix("{:,.").removesuffix("f}"))
-
-
 @scene("heatmap")
 class Heatmap(NarratedScene):
     """``reveal: all`` (default) brings the labels and the legend, and the cells in a wave from
@@ -85,7 +80,7 @@ class Heatmap(NarratedScene):
         show_values: bool | None = None
         """Write each value in its cell; default: when the cells are large enough for readable text."""
         value_format: str | None = None
-        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 so that none reads as a false 0 or whole number."""
+        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 if they fit, so that none reads as a false 0 or whole number."""
         unit: TranslatableStr = ""
         """Appended to cell values and legend ticks."""
         legend: bool = True
@@ -185,7 +180,7 @@ class Heatmap(NarratedScene):
             return [(r, c) for r in range(n_rows)]
 
         def number(self, value: float) -> str:
-            """A value as written in a cell."""
+            """A value as written in a cell with room for it."""
             return format_value(value, self.cell_format(), self.unit)
 
         def cell_format(self) -> str:
@@ -294,9 +289,7 @@ class Heatmap(NarratedScene):
         p = self.params
         g = self._grid
         gap = min(0.05, 0.06 * min(cell_w, cell_h))
-        cell_format = p.cell_format()
-        strings = [[None if v is None else format_value(float(v), cell_format, p.unit) for v in row] for row in p.values]
-        size = self._value_size(cell_format, cell_w - gap, cell_h - gap, floor)
+        cell_format, size = self._values_look(cell_w - gap, cell_h - gap, floor)
         cells: list[list[VMobject]] = []
         texts: list[list[Mobject | None]] = []
         for r, row in enumerate(p.values):
@@ -311,30 +304,28 @@ class Heatmap(NarratedScene):
                     rect.set_fill(self._scale(float(v)), opacity=1).set_stroke(width=0)
                 cells[r].append(rect)
                 text = None
-                if size is not None and strings[r][c] is not None:
-                    text = self.text(strings[r][c], size=size, color=text_color_on(self._scale(float(v)))).move_to(center)
+                if size is not None and v is not None:
+                    text = self.text(format_value(float(v), cell_format, p.unit), size=size, color=text_color_on(self._scale(float(v)))).move_to(center)
                 texts[r].append(text)
         return cells, texts
 
-    def _value_size(self, cell_format: str, width: float, height: float, floor: float) -> float | None:
-        """The largest size at which every value fits its cell, or ``None`` (values hidden). It
-        warns when ``show_values`` is true, or when only the decimals ``cell_format`` adds to
-        :func:`auto_format` hide the values; it names a ``value_format`` that fits."""
+    def _values_look(self, width: float, height: float, floor: float) -> tuple[str, float | None]:
+        """The format of the cell values and the largest size at which they all fit, ``None`` to
+        hide them. Where the decimals of ``cell_format`` do not fit but those of
+        :func:`auto_format` do, the values are shown with these and a warning."""
         p = self.params
+        cell_format = p.cell_format()
         if p.show_values is False:
-            return None
-        size = self._fitting_size(cell_format, width, height, floor)
-        if size is not None:
-            return size
-        fitting = None
-        if p.value_format is None:
-            fewest = 1 if p.show_values else _decimals(auto_format(p.known()))
-            fewer = (f"{{:,.{n}f}}" for n in range(_decimals(cell_format) - 1, fewest - 1, -1))
-            fitting = next((fmt for fmt in fewer if self._fitting_size(fmt, width, height, floor) is not None), None)
-        if p.show_values or fitting:
-            hint = f'value_format: "{fitting}" would fit; ' if fitting else ""
-            log.warning("scene '%s': the heatmap's cells are too small for readable values; they are hidden (%sshow_values: false silences this)", self.spec.id, hint)
-        return None
+            return cell_format, None
+        for fmt in dict.fromkeys([cell_format, p.value_format or auto_format(p.known())]):
+            size = self._fitting_size(fmt, width, height, floor)
+            if size is not None:
+                if fmt != cell_format:
+                    log.warning("scene '%s': the heatmap's cells are too small for all decimals: some values are rounded to a zero or whole number they are not; use fewer cells, or set value_format (\"%s\" keeps these numbers)", self.spec.id, fmt)
+                return fmt, size
+        if p.show_values:
+            log.warning("scene '%s': the heatmap's cells are too small for readable values; they are hidden (show_values: false silences this)", self.spec.id)
+        return cell_format, None
 
     def _fitting_size(self, cell_format: str, width: float, height: float, floor: float) -> float | None:
         """The largest size (``value_size`` down to the readable minimum) at which every value
