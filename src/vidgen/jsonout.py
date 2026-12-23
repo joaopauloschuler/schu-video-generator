@@ -885,6 +885,7 @@ def render_document(
             "id": scene["id"],
             "type": scene["type"],
             "status": "rendered" if scene["id"] in result.rendered else "reused",
+            **({"stale": True} if scene["id"] in result.stale else {}),
             "start": scene["start"],
             "duration": scene["duration"],
             "render_seconds": result.render_seconds.get(scene["id"]),

@@ -398,7 +398,8 @@ Writes a part of the **rendered video** (`<output>[_<variant>][_preview].mp4` in
 [output folder](#output-folder-output_dir---output-dir), `--output-dir DIR` to read it elsewhere, and its
 `build/.../timings.json`; render it first) as an animated GIF or an MP4 clip, by default to
 `<project>/exports/<output>[_<variant>][_preview]_<scene>[_<from>-<to>s].gif|mp4` (`video` in
-place of the scene without `--scene`; `--output FILE` writes elsewhere). With `--scene`,
+place of the scene without `--scene`; `--output FILE` writes elsewhere, never over the
+rendered video itself). With `--scene`,
 `--from` / `--to` are seconds from the scene's start (default: the whole scene, kept within it,
 including a transition out of it); without it they are times in the video (default: all of it).
 
@@ -18519,7 +18520,8 @@ whose render is missing, was made at another format or without the narration it 
 is stale, and joins them with the current renders of the others (`render --json` lists each
 scene's `status`: `rendered` or `reused`). So `vidgen render --preview` after a storyboard or a
 lint of the preview only joins the video, and keeps their stills. `--force` renders every scene
-again; `--scene ID` renders those scenes whatever their state.
+again; `--scene ID` renders those scenes whatever their state and joins the existing renders of the
+others, also out-of-date ones: a warning then names them.
 
 ## Motion check (`vidgen motion check`)
 
@@ -19256,7 +19258,7 @@ difference between two palette colours).
 | `mix` | object \| null | the measured loudness of the video's audio (`null` with `--no-audio`): `{mixed, normalized, target_lufs, true_peak_limit, gain_db, integrated_lufs, true_peak_dbtp, limited_db, music}` — `mixed`: schu-video-generator wrote the mix (music or normalisation; else FFmpeg joined narration and effects as before), `normalized` / `target_lufs` / `gain_db` the normalisation, `integrated_lufs` (LUFS) and `true_peak_dbtp` (dBTP) measured on the final mix, `limited_db` the limiter's deepest gain reduction (0: never engaged), `music` the cues `{source, kind (bed\|score\|file\|composed), from, to, start, end, volume, duck}`; see [loudness](#loudness-of-the-final-mix-audio) |
 | `chapters` | list | the chapters as written into the MP4 and the YouTube list (empty without chapters): `{title, number, scene, start, end, index, count, card, intro}` — `number` as written (`null`: none), `scene` the scene it starts at, `start` / `end` seconds in the video, `index` its position in this list (1-based) of `count`, `card` whether it starts with a `chapter` card, `intro` whether it is the chapter added at 0:00 before the first one; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `disk` | object | the build folder after the join, in bytes: `{build, frames_clips, free, removed}` (its size, of it in `web` / `3d` frames clips, free on its disk, frames clips deleted in this run; [intermediate files and disk](#intermediate-files-and-disk-render)) |
-| `scenes` | list | config order: `{id, type, status, start, duration, render_seconds, beats}`; `status` is `rendered` or `reused` (an existing render was joined, see `--scene`), `render_seconds` the worker's wall time (`null` when reused), `start`/`duration` in the video, `beats` lists `{id, start, end}` (absolute; `end` excludes `narration.pad`) |
+| `scenes` | list | config order: `{id, type, status, start, duration, render_seconds, beats}`; `status` is `rendered` or `reused` (an existing render was joined, see `--scene`), `stale: true` is added to a reused scene whose render is out of date (absent otherwise), `render_seconds` the worker's wall time (`null` when reused), `start`/`duration` in the video, `beats` lists `{id, start, end}` (absolute; `end` excludes `narration.pad`) |
 
 `warnings` includes those printed by scene code during rendering (e.g. beats a scene never
 narrated), with their `scene`, and YouTube's chapter rules the list breaks (`chapters: ...`). On failure, `error.details` is `{failed, rendered}`: `failed`

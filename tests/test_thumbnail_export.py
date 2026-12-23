@@ -255,6 +255,31 @@ def test_next_try_lowers_fps_then_width() -> None:
     assert fps == ex.MIN_GIF_FPS and width < 480
 
 
+@pytest.mark.parametrize("kind", ["gif", "clip"])
+def test_export_never_writes_over_its_source(kind: str, make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project.load(make_project(minimal_config(output="out")))
+    folder = project.root / "videos"
+    folder.mkdir()
+    extension = "gif" if kind == "gif" else "mp4"
+    video, partial = folder / "out.mp4", folder / f"clip.partial.{extension}"
+    link = folder / "link.mp4"
+    for file in (video, partial):
+        file.write_bytes(b"source")
+    link.hardlink_to(video)
+    timings = {**_video_timings(), "format": {"width": 160, "height": 90, "fps": 10}}
+    export = ex.export_gif if kind == "gif" else ex.export_clip
+    monkeypatch.setattr(ex, "keyframe_times", lambda _video: [0.0])
+    monkeypatch.setattr(ex.ff, "run_ffmpeg", lambda *_args: pytest.fail("ffmpeg was run"))
+    monkeypatch.chdir(folder)
+    cases = [(video, video), (video, Path("..") / "videos" / "out.mp4"), (video, link), (partial, folder / f"clip.{extension}")]
+    for source, output in cases:
+        monkeypatch.setattr(ex, "source_video", lambda _project, _preview, source=source: (source, timings))
+        with pytest.raises(VidgenError, match="choose another --output") as error:
+            export(project, output=output)
+        assert str(source) in str(error.value) and source.read_bytes() == b"source"
+    assert sorted(f.name for f in folder.iterdir()) == sorted([video.name, partial.name, link.name])
+
+
 def test_export_without_a_render(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config())
     assert main(["export", "gif", str(root), "--scene", "intro"]) == 1

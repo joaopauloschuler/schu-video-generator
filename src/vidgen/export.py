@@ -113,6 +113,14 @@ def default_path(project: Project, preview: bool, kind: str, scene: str | None, 
     return project.exports_dir / f"{name}.{'gif' if kind == 'gif' else 'mp4'}"
 
 
+def _refuse_source(path: Path, tmp: Path, video: Path) -> None:
+    """A :class:`VidgenError` when writing ``path`` (through ``tmp``) would overwrite ``video``."""
+    for target in (path, tmp):
+        # samefile: hard links, and another letter case on Windows
+        if target.resolve() == video.resolve() or (target.exists() and target.samefile(video)):
+            raise VidgenError(f"exporting to {path} would overwrite {video}, the video it is made from; choose another --output")
+
+
 def next_try(width: int, fps: float, size: int, budget: float) -> tuple[int, float]:
     """Width and frame rate for the next GIF encode when ``size`` bytes exceed ``budget``: a
     GIF's size grows about with ``width² x fps``, so the needed factor (with 10 % room) is
@@ -194,8 +202,9 @@ def export_gif(
     if width < 16 or fps <= 0:
         raise VidgenError("--width must be at least 16 px and --fps positive")
     path = output or default_path(project, preview, "gif", scene, start, end)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.stem}.partial.gif")
+    _refuse_source(path, tmp, video)
+    path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = ff.find_ffmpeg()
     attempts: list[dict[str, Any]] = []
     while True:
@@ -264,8 +273,9 @@ def export_clip(
         tolerance = 0.5 / fmt["fps"]
         keyframe = next((k for k in keyframe_times(video) if abs(k - first) <= tolerance), None)
     path = output or default_path(project, preview, "clip", scene, start, end)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.stem}.partial.mp4")
+    _refuse_source(path, tmp, video)
+    path.parent.mkdir(parents=True, exist_ok=True)
     if keyframe is not None:
         method, first = "copy", round(keyframe, 6)
         # the sound is decoded from a second, sample-accurate seek (copied AAC packets would start

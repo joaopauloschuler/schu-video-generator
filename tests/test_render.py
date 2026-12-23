@@ -303,6 +303,22 @@ def test_scene_option_renders_that_scene_and_the_scenes_never_rendered(tmp_path:
     assert plan(final, False, ["lines"], frames=1) == every
 
 
+def test_stale_scenes_and_their_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project.load(four_scenes(tmp_path / "p"))
+    calls: list[tuple[Any, ...]] = []
+
+    def current(_project: Project, *args: Any) -> bool:
+        calls.append(args)
+        return args[1] == "lines"
+
+    monkeypatch.setattr(pipeline, "current_render", current)
+    assert pipeline.stale_scenes(project, True, ["four", "lines", "one"], True, 2, ("depth",)) == ["one", "four"]
+    assert calls == [(True, sid, True, 2, ("depth",)) for sid in ("one", "lines", "four")]
+    assert pipeline.stale_join_note([]) is None
+    note = pipeline.stale_join_note(["one", "four"])
+    assert note is not None and "out-of-date renders of scene(s) one, four" in note and "without --scene" in note
+
+
 @pytest.mark.slow   # loads the scene types (no scene is rendered)
 def test_render_with_scene_plans_only_that_scene_and_says_what_else(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                                     capsys: pytest.CaptureFixture[str]) -> None:

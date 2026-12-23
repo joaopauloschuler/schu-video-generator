@@ -123,8 +123,9 @@ install; `vidgen validate` warns when it is missing.
   scaled down; split it into two scenes or shorten the texts.
 - *Preview timing is wrong*: until `vidgen tts`, beats are timed from word counts; numbers and
   acronyms take longer to say. Re-check pacing after the real audio.
-- *`vidgen render --scene ID` re-joins the other scenes as they are*: render the scene before a
-  new transition or carry too.
+- *`vidgen render --scene ID` re-joins the other scenes as they are*: a warning names those whose
+  render is out of date; run it without `--scene` to render them. Render the scene before a new
+  transition or carry too.
 - *`vidgen render --scene ID` rendered every scene*: the video is joined from every scene, so a
   scene with no render yet at that quality and variant (`--preview`, `--draft` and each
   `--variant` keep their own renders) is rendered too; a line `--scene ID: also rendering ...`

@@ -65,6 +65,7 @@ TAIL_LINES = 60
 class RenderResult:
     """What :func:`render_project` produced.
 
+    ``stale``: the ``reused`` scenes whose render is out of date (:func:`stale_scenes`).
     ``timings`` is the content of ``timings_file``; ``render_seconds`` the wall time of each
     scene rendered in this run; ``warnings`` the ``(scene_id, message)`` warnings printed by
     the workers of this run, in config order. ``frames_index`` is ``build/.../frames/index.json``
@@ -84,6 +85,7 @@ class RenderResult:
     duration: float
     rendered: list[str] = field(default_factory=list)
     reused: list[str] = field(default_factory=list)
+    stale: list[str] = field(default_factory=list)
     timings: dict[str, Any] = field(default_factory=dict)
     render_seconds: dict[str, float] = field(default_factory=dict)
     warnings: list[tuple[str, str]] = field(default_factory=list)
@@ -927,6 +929,26 @@ def also_rendered_note(project: Project, preview: bool, selected: list[str], to_
     )
 
 
+def stale_scenes(
+    project: Project, preview: bool, scene_ids: list[str], no_audio: bool = False, frames: int = 0, guide_passes: tuple[str, ...] = ()
+) -> list[str]:
+    """The scenes of ``scene_ids`` whose render is not current (:func:`current_render`), in config order."""
+    return [
+        s.id for s in project.config.scenes
+        if s.id in scene_ids and not current_render(project, preview, s.id, no_audio, frames, guide_passes)
+    ]
+
+
+def stale_join_note(stale: list[str]) -> str | None:
+    """The warning for a video joined from out-of-date renders of ``stale``; ``None`` when there are none."""
+    if not stale:
+        return None
+    return (
+        f"reused out-of-date renders of scene(s) {', '.join(stale)} (their inputs changed since); "
+        "run the same command without --scene to render them again"
+    )
+
+
 def render_project(
     project: Project,
     preview: bool = False,
@@ -945,7 +967,7 @@ def render_project(
     it depends on changed — the render fingerprint) are reused; ``force`` renders
     every scene (and draws a ``web`` scene's frames again). ``scenes``: render these ids and reuse existing renders of the others, current
     or not (scenes without a usable render, e.g. never rendered or rendered at another format,
-    are rendered too).
+    are rendered too); a warning names the reused renders that are not current.
     ``keep_going``: render the remaining scenes after a failure; the video is then not joined and
     a :class:`VidgenError` listing the failed scenes is raised at the end.
     ``frames``: also save that many PNG stills per beat of every scene (1: the end of each beat)
@@ -1020,6 +1042,11 @@ def render_project(
                 "run the same command again to go on",
                 details={"rendered": runs.rendered, "remaining": later, "render_seconds": runs.seconds},
             )
+        reused = [sid for sid in known if sid not in runs.rendered]
+        stale = stale_scenes(project, preview, reused, no_audio, frames, guide_passes)
+        stale_note = stale_join_note(stale)
+        if stale_note is not None:
+            log.warning("%s", stale_note)
         print("joining scenes", flush=True)
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
         if not project.config.render.keep_intermediates:   # every scene's render is current now
@@ -1051,7 +1078,8 @@ def render_project(
             timings_file=timings_file,
             duration=timings["duration"],
             rendered=runs.rendered,
-            reused=[sid for sid in known if sid not in runs.rendered],
+            reused=reused,
+            stale=stale,
             timings=timings,
             render_seconds=runs.seconds,
             warnings=runs.warnings,

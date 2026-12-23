@@ -19,6 +19,7 @@ from vidgen import __version__, cli, jsonout
 from vidgen.cli import check_project, main, project_problems
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
+from vidgen.render.pipeline import RenderResult
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_MD = (ROOT / "docs" / "CONFIG.md").read_text(encoding="utf-8")
@@ -377,6 +378,18 @@ def render_project_dir(tmp_path: Path) -> Callable[[list[dict[str, Any]]], Path]
         return root
 
     return make
+
+
+def test_render_document_marks_stale_scenes(make_project) -> None:
+    project = Project.load(make_project(ONE_SCENE))
+    scenes = [{"id": sid, "type": "text_card", "start": 0.0, "duration": 1.0, "beats": []} for sid in ("a", "b", "c")]
+    timings = {"audio": True, "format": {"width": 96, "height": 54, "fps": 5}, "scenes": scenes}
+    out = project.root / "out.mp4"
+    result = RenderResult(out, out, out, 3.0, rendered=["c"], reused=["a", "b"], stale=["b"], timings=timings)
+    doc = jsonout.render_document(project, result, False, 1.0)
+    assert [(s["status"], s.get("stale")) for s in doc["scenes"]] == [("reused", None), ("reused", True), ("rendered", None)]
+    assert "stale" not in doc["scenes"][0]
+    documented("stale")
 
 
 @pytest.mark.render
