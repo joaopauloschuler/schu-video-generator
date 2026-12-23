@@ -1,7 +1,8 @@
 """``code``: a syntax-highlighted listing (Manim's ``Code``) with per-beat line highlights."""
 
+import logging
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import Any
@@ -10,8 +11,21 @@ import numpy as np
 
 from vidgen.api import *
 
+log = logging.getLogger("vidgen.scenes")
 
 LineSpec = int | str | list[int]
+
+
+def warn_placeholders(scene_id: str, fields: Iterable[tuple[str, list[tuple[int, str]]]]) -> None:
+    """Log one warning naming each placeholder's emoji and where it is; ``fields``: the config
+    field and the placeholders :func:`drawable_text` found in it."""
+    places: dict[str, list[str]] = {}
+    for field, placeholders in fields:
+        for line, emoji in dict.fromkeys(placeholders):
+            places.setdefault(emoji, []).append(f"{field} line {line}")
+    if places:
+        found = "; ".join(f"{emoji} ({', '.join(where)})" for emoji, where in places.items())
+        log.warning("scene '%s': drawn as □, as a listing cannot show it: %s", scene_id, found)
 
 
 def parse_line_spec(spec: LineSpec) -> list[int]:

@@ -98,30 +98,30 @@ class _Cue:
 
 
 def _glyph_chars(mob: Mobject, line: str) -> str | None:
-    """The characters of ``line`` that ``mob``'s submobjects draw, one each. Manim keeps a
-    submobject per character (spaces included) in newer versions and per visible character in
-    older ones; anything else (ligatures, an emoji left out) gives ``None``, and so does a line with
-    right-to-left letters, whose glyphs are not in the order of its characters."""
-    if getattr(mob, "glyphs_in_visual_order", False) or len(prose_text(line)) != len(line):
+    """The characters of ``line``, as :func:`prose_text` has it drawn, that ``mob``'s submobjects
+    draw, one each. Manim keeps a submobject per character (spaces included) in newer versions and
+    per visible character in older ones; anything else (ligatures) gives ``None``, and so does a line
+    with right-to-left letters, whose glyphs are not in the order of its characters."""
+    if getattr(mob, "glyphs_in_visual_order", False):
         return None
+    line = prose_text(line)
     visible = line.replace(" ", "")
     return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
 
 
 def _glyph_map(mob: Mobject, line: str, pieces: Sequence[str]) -> list[list[int]] | None:
     """For each of the ``pieces`` that make up ``line`` (its words, or characters without spaces
-    between them), the indices of its glyphs among ``mob``'s submobjects (``None``: they cannot
-    be told apart, :func:`_glyph_chars`)."""
+    between them), the indices of its glyphs among ``mob``'s submobjects, none for an emoji left out
+    (``None``: they cannot be told apart, :func:`_glyph_chars`)."""
     chars = _glyph_chars(mob, line)
     if chars is None:
         return None
-    out: list[list[int]] = []
-    k = 0
-    for piece in pieces:
-        k = chars.index(piece, k)   # past a space
-        out.append(list(range(k, k + len(piece))))
-        k += len(piece)
-    return out
+    drawn = ["".join(prose_text(f"x {piece}").split())[1:] for piece in pieces]   # beside a letter: an emoji leaves nothing
+    visible = [k for k, char in enumerate(chars) if not char.isspace()]
+    if "".join(drawn) != "".join(chars[k] for k in visible):
+        return None
+    glyphs = iter(visible)
+    return [[next(glyphs) for _ in text] for text in drawn]
 
 
 def _mark_reach(placed: Sequence[tuple[set[int], Mobject]]) -> None:
@@ -449,7 +449,7 @@ class Captions(Overlay):
             found = _glyph_map(lines[first + k], line, pieces)
             if k == 0 and tag_words and found is not None:   # the "Label:" tag in the speaker's colour
                 VGroup(*(lines[first].submobjects[i] for g in found[:tag_words] for i in g)).set_fill(tag_color)
-            entries: list[tuple[int, list[int]] | None] = [(first + k, g) for g in found] if found is not None else [None] * len(pieces)
+            entries: list[tuple[int, list[int]] | None] = [(first + k, g) if g else None for g in found] if found is not None else [None] * len(pieces)
             glyphs.extend(entries[tag_words:] if k == 0 else entries)   # the tag is not a spoken word
         spoken = [(w.start, g) for w, g in zip(cue.words, glyphs) if syllables(w.text) > 0]
         return _Part([start for start, _ in spoken], [g for _, g in spoken])

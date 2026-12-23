@@ -19,6 +19,7 @@ from .code import (
     parse_line_spec,
     readable_band,
     style_names,
+    warn_placeholders,
 )
 from .pie import window as during
 

@@ -4,18 +4,14 @@ character (:func:`drawable_text`), and is left out of other text (:func:`prose_t
 
 from __future__ import annotations
 
-import logging
 import re
 import unicodedata
-from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from vidgen.text_units import CJK_CHAR
 
 if TYPE_CHECKING:
     from vidgen.project import Project
-
-log = logging.getLogger("vidgen.scenes")
 
 #: Drawn in place of an emoji that has no similar symbol.
 EMOJI_PLACEHOLDER = "□"
@@ -26,11 +22,12 @@ SYMBOLS = {
     **dict.fromkeys("🟥🟧🟨🟩🟦🟪🟫⬛", "■"), "⬜": "□",
 }
 
-#: Characters below U+10000 that are emoji without a variation selector (Unicode ``Emoji_Presentation``).
+#: Characters below U+10000 that are emoji without a variation selector (Unicode ``Emoji_Presentation``;
+#: Pango counts those that take a skin tone, such as U+270C, too).
 _BMP_EMOJI = (
     "\u231a\u231b\u23e9-\u23ec\u23f0\u23f3\u25fd\u25fe\u2614\u2615\u2648-\u2653\u267f\u2693\u26a1\u26aa\u26ab\u26bd\u26be\u26c4\u26c5"
     "\u26ce\u26d4\u26ea\u26f2\u26f3\u26f5\u26fa\u26fd\u2705\u270a\u270b\u2728\u274c\u274e\u2753-\u2755\u2757\u2795-\u2797\u27b0\u27bf"
-    "\u2b1b\u2b1c\u2b50\u2b55"
+    "\u2b1b\u2b1c\u2b50\u2b55\u261d\u26f9\u270c\u270d"
 )
 #: The emoji blocks from U+1F000 up (not the ornamental, alchemical and arrow blocks between them).
 _HIGH_EMOJI = "\U0001f000-\U0001f02f\U0001f0a0-\U0001f64f\U0001f680-\U0001f6ff\U0001f7e0-\U0001f7ff\U0001f900-\U0001f9ff\U0001fa70-\U0001faff"
@@ -66,6 +63,10 @@ def drawable_text(text: str, *, keep_format: bool = False) -> tuple[str, list[tu
 
 
 _SELECTOR = re.compile("[\ufe0e\ufe0f]")
+#: Tiles, playing cards and enclosed letters among the emoji blocks: text fonts draw them.
+_NOT_EMOJI = re.compile(
+    "[\U0001f000-\U0001f003\U0001f005-\U0001f0ce\U0001f0d0-\U0001f16f\U0001f172-\U0001f17d\U0001f180-\U0001f18d\U0001f18f\U0001f190]"
+)
 #: Stands for an emoji left out, until the spaces around it are tidied.
 _LEFT_OUT = "\0"
 _GAP = re.compile(f"\\s*(?:{_LEFT_OUT}\\s*)+")
@@ -75,6 +76,11 @@ _TAG = re.compile("<[^>]*>")
 def _symbol(emoji: re.Match[str]) -> str | None:
     """The character drawn for an :data:`_EMOJI` match (a keycap's key, a similar symbol), if any."""
     return emoji[1] or SYMBOLS.get(emoji[0].rstrip("\ufe0e\ufe0f"))
+
+
+def _prose_symbol(emoji: re.Match[str]) -> str | None:
+    """What :func:`prose_text` draws for an :data:`_EMOJI` match; ``None``: it is left out."""
+    return emoji[0] if _NOT_EMOJI.match(emoji[0]) else _symbol(emoji)
 
 
 def _closed_gap(gap: re.Match[str]) -> str:
@@ -97,7 +103,7 @@ def prose_text(text: str, *, markup: bool = False) -> str:
     tags are not text and whose lines all stay."""
     if text.isascii() or not (_EMOJI.search(text) or _SELECTOR.search(text)):
         return text
-    text = _SELECTOR.sub("", _EMOJI.sub(lambda emoji: _symbol(emoji) or _LEFT_OUT, text))
+    text = _SELECTOR.sub("", _EMOJI.sub(lambda emoji: _prose_symbol(emoji) or _LEFT_OUT, text))
     if _LEFT_OUT not in text:
         return text
     shown = _TAG.sub("", text) if markup else text
@@ -143,20 +149,8 @@ def emoji_warnings(project: Project) -> list[str]:
         if _NOT_DRAWN.fullmatch(item.key) or (page is not None and page[1] in in_browser):
             continue
         text = translated.get(item.key, ("", item.source))[1]
-        emoji = list(dict.fromkeys(match[0] for match in _EMOJI.finditer(text) if _symbol(match) is None))
+        emoji = list(dict.fromkeys(match[0] for match in _EMOJI.finditer(text) if _prose_symbol(match) is None))
         if emoji:
             drawn = f"shown as {EMOJI_PLACEHOLDER}" if prose_text(text) == EMOJI_PLACEHOLDER else "left out"
             out.append(f"{item.key}: {' '.join(emoji)} cannot be drawn ({drawn}); use `icon:` where the scene has one, or remove it")
     return out
-
-
-def warn_placeholders(scene_id: str, fields: Iterable[tuple[str, list[tuple[int, str]]]]) -> None:
-    """Log one warning naming each placeholder's emoji and where it is; ``fields``: the config
-    field and the placeholders :func:`drawable_text` found in it."""
-    places: dict[str, list[str]] = {}
-    for field, placeholders in fields:
-        for line, emoji in dict.fromkeys(placeholders):
-            places.setdefault(emoji, []).append(f"{field} line {line}")
-    if places:
-        found = "; ".join(f"{emoji} ({', '.join(where)})" for emoji, where in places.items())
-        log.warning("scene '%s': drawn as %s, as a listing cannot show it: %s", scene_id, EMOJI_PLACEHOLDER, found)

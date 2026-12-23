@@ -9,7 +9,7 @@ import pytest
 from conftest import minimal_config
 from test_actions import render
 from vidgen import drawable
-from vidgen.drawable import drawable_text, emoji_warnings, prose_text, warn_placeholders
+from vidgen.drawable import drawable_text, emoji_warnings, prose_text
 from vidgen.errors import VidgenError
 from vidgen.helpers import MT, T
 from vidgen.layout import fit_text, measure_text
@@ -51,9 +51,9 @@ def test_ascii_is_unchanged_and_keep_format_keeps_zero_width_characters() -> Non
 
 def test_one_warning_names_every_placeholder_and_its_places(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, "vidgen.scenes"):
-        warn_placeholders("s", [("code", [])])
+        code.warn_placeholders("s", [("code", [])])
         assert not caplog.records
-        warn_placeholders("s", [("prompt", [(1, "🎉")]), ("steps[2].output", [(3, "🚀"), (3, "🚀"), (4, "🎉")])])
+        code.warn_placeholders("s", [("prompt", [(1, "🎉")]), ("steps[2].output", [(3, "🚀"), (3, "🚀"), (4, "🎉")])])
     [message] = caplog.messages
     assert "scene 's'" in message and "🎉 (prompt line 1, steps[2].output line 4); 🚀 (steps[2].output line 3)" in message
 
@@ -101,7 +101,7 @@ def test_every_listing_scene_draws_emoji_and_warns_once(make_project, tmp_path: 
     ("✅ Done", "✓ Done"), ("❌", "✗"), ("⚠\ufe0f Hot", "⚠ Hot"), ("I ❤\ufe0f it", "I ❤ it"), ("1\ufe0f\u20e3 one", "1 one"),
     ("🚀 Launch", "Launch"), ("Launch 🚀", "Launch"), ("go 🚀 now", "go now"), ("go 🚀🎉 🎉 now", "go now"), ("go🚀now", "go now"),
     ("开始🚀发射", "开始发射"), ("Launch 🚀!", "Launch!"), ("Prêt 🚀 !", "Prêt !"), ("(🚀 go)", "(go)"), ("👨‍💻 devs  here", "devs  here"),
-    ("🚀", "□"), ("🚀 🎉", "□"), ("🚀 ✅", "✓"), ("🚀\nGo 🎉\n\nnow", "Go\n\nnow"),
+    ("🚀", "□"), ("🚀 🎉", "□"), ("🚀 ✅", "✓"), ("✌\ufe0f Hi", "Hi"), ("🂡 ace \U0001f130 🚀", "🂡 ace \U0001f130"), ("🚀\nGo 🎉\n\nnow", "Go\n\nnow"),
 ])
 def test_prose_draws_a_similar_symbol_or_leaves_the_emoji_out(text: str, drawn: str) -> None:
     assert prose_text(text) == drawn == prose_text(drawn)

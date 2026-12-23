@@ -28,6 +28,7 @@ from .code import (
     size_for_columns,
     style_names,
     text_canvas,
+    warn_placeholders,
     wrap_runs,
 )
 from .pie import window as during

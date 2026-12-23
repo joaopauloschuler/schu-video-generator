@@ -7,7 +7,7 @@ from typing import Any
 
 from vidgen.api import *
 
-from .code import mono_metrics, readable_band, text_canvas
+from .code import mono_metrics, readable_band, text_canvas, warn_placeholders
 from .terminal_transcript import ComparisonParams, StepComparison, TranscriptSource
 
 

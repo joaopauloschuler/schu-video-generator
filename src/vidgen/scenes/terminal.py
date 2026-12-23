@@ -24,6 +24,7 @@ from .code import (
     readable_band,
     style_names,
     text_canvas,
+    warn_placeholders,
 )
 from .pie import window as during
 
@@ -108,7 +109,7 @@ def _shown_placeholders(text: str) -> list[tuple[int, str]]:
     """The placeholders of a command or an output on lines that still show one in the end (not
     those in a window title or in progress that was overwritten)."""
     lines = _text_lines(text)
-    return [(n, emoji) for n, emoji in drawable_text(text)[1] if n <= len(lines) and EMOJI_PLACEHOLDER in lines[n - 1]]
+    return [(n, emoji) for n, emoji in drawable_text(text)[1] if n <= len(lines) and drawable_text(emoji)[0] in lines[n - 1]]
 
 
 class TerminalStep(SceneParams):

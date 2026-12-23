@@ -168,7 +168,7 @@ feeling](#voices-with-feeling-emotion). A beat's `cite` (default `[]`) names the
 ### Emoji in on-screen text
 
 vidgen draws no emoji. In titles, labels, captions and other text, a status emoji becomes a similar
-symbol (✅ ✓, ❌ ✗, ⭐ ★, ⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1) and symbols such as ⚠, ✔ and ❤ stay. Any other emoji
+symbol (✅ ✓, ❌ ✗, ⭐ ★, ⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1) and symbols such as ⚠, ✔, ❤ and 🂡 stay. Any other emoji
 (🚀, 👨‍💻, a flag) is left out with its spaces, `🚀 Launch` drawing "Launch"; a text of nothing else is
 drawn as □. `vidgen validate` warns about these: use an [icon](#icons) where the scene takes one.
 [Code and terminal text](#code) keep one character per emoji. The page of a `web`, `3d` or `space`
