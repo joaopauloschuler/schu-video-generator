@@ -605,6 +605,21 @@ class Project:
         stem = self.output_name + (f"_{self.variant}" if self.variant else "")
         return self.output_dir / f"{stem}_animatic.mp4"
 
+    def written_paths(self) -> dict[Path, str]:
+        """The videos and build folders this project's renders write (final, preview, draft, the
+        animatic; also :meth:`without_overlays` and :meth:`without_takes`), each with the render
+        that writes it."""
+        draft = self._copy(self.config)
+        draft.draft = True
+        renders = (("final render", self, False), ("preview render", self, True), ("draft render", draft, False))
+        paths = {project.output_path(preview): name for name, project, preview in renders}
+        paths[self.animatic_path()] = "animatic"
+        for name, project, preview in renders:
+            paths[project.render_dir(preview)] = name
+            paths[project.without_overlays().render_dir(preview)] = f"{name} without overlays"
+            paths[project.without_takes().render_dir(preview)] = f"{name} without generated takes"
+        return paths
+
     def export_stem(self, preview: bool = False) -> str:
         """Start of the names of ``vidgen export`` files: ``<output>[_<variant>][_preview|_draft]``."""
         return self._output_stem(preview)

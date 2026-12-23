@@ -610,7 +610,7 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
     combined timings and the audio tracks, written into ``padded_dir``.
 
     Each scene's audio (Manim's WAV, or silence for silent scenes and ``no_audio``) is padded to
-    the exact length of its video. Lengths are measured from the rendered videos; the sample
+    the exact length of its video (``padded/scenes/<id>.wav``). Lengths are measured from the rendered videos; the sample
     count of each scene is taken from the cumulative time, so rounding never accumulates.
 
     The scenes' sound effects (their timings' ``sfx``, scene times) are placed at video times on
@@ -654,7 +654,7 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
             shifted.append(f"'{spec.id}' starts at {offset:.2f} s, planned {drawn['start']:.2f} s")
         samples = round((offset + duration) * ff.AUDIO_RATE) - round(offset * ff.AUDIO_RATE)
         wav = scene_audio_path(project, preview, spec.id)
-        audio = padded_dir / f"{spec.id}.wav"
+        audio = padded_dir / "scenes" / f"{spec.id}.wav"  # apart from voice.wav, sfx.wav and mix.wav
         ff.pad_audio(ffmpeg, wav if wav.is_file() and not no_audio else None, audio, samples)
         scene_sfx = [sfx.SfxEvent.from_json(e).shifted(offset) for e in timings.get("sfx", [])]
         events += scene_sfx

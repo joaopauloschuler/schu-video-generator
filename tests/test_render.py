@@ -174,7 +174,7 @@ def test_full_render_outputs(main_project: Path) -> None:
     assert timings["scenes"][1]["duration"] == pytest.approx(1.0, abs=FRAME)
     # build layout
     build = main_project / "build" / "final"
-    assert sorted(p.name for p in (build / "padded").glob("*.wav")) == ["quiet.wav", "s1.wav", "s3.wav"]
+    assert sorted(p.name for p in (build / "padded" / "scenes").glob("*.wav")) == ["quiet.wav", "s1.wav", "s3.wav"]
     assert not (build / "scenes" / "quiet.wav").exists()  # silent scene: Manim wrote no audio
 
 

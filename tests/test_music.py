@@ -13,6 +13,7 @@ import shutil
 import wave
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import av
@@ -26,6 +27,7 @@ from vidgen.cli import main, project_problems
 from vidgen.config import AudioConfig, DuckConfig, MusicCue, SceneMusic, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
+from vidgen.render import pipeline
 from vidgen.sfx import RATE, read_wav, write_wav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -414,6 +416,26 @@ def _silent_scenes(root: Path, seconds: list[float], **extra: Any) -> tuple[Proj
     return Project.load(root), timings, wavs
 
 
+def test_scenes_named_like_the_audio_tracks_keep_their_own_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = ["sfx", "voice", "mix"]
+    scenes = [{"id": i, "type": "title", "params": {"title": "x"}, "duration": 1} for i in ids]
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump({"title": "t", "scenes": scenes}), encoding="utf-8")
+    monkeypatch.setattr(pipeline, "_scene_renders", lambda project, preview: [(tmp_path / f"{i}.mp4", {"beats": []}, 1.0) for i in ids])
+    padded: list[Path] = []
+    monkeypatch.setattr(pipeline.ff, "pad_audio", lambda ffmpeg, src, dst, samples: padded.append(dst))
+    mixed: list[tuple[list[Path], Path]] = []
+
+    def mix_audio(project: Project, timings: dict[str, Any], voices: list[Path], sfx: Path | None, out: Path) -> SimpleNamespace:
+        mixed.append((voices, out))
+        return SimpleNamespace(to_json=dict)
+
+    monkeypatch.setattr(pipeline.mix, "mix_audio", mix_audio)
+    work = tmp_path / "padded"
+    parts = pipeline.prepare_join(Project.load(tmp_path), True, False, "ffmpeg", work)
+    assert parts.audios == padded == [work / "scenes" / f"{i}.wav" for i in ids]
+    assert mixed == [(padded, work / "mix.wav")]
+
+
 @pytest.mark.slow
 def test_music_only_video_is_normalised(tmp_path: Path) -> None:
     project, timings, wavs = _silent_scenes(tmp_path, [4.0, 5.0], music={"source": "pulse", "fade_in": 0.5}, audio={"target_lufs": -14})
@@ -665,7 +687,7 @@ def test_music_ducks_under_the_narration(music_project: tuple[Path, dict[str, An
     quiet = timings["scenes"][2]
     assert not track.read(round(quiet["start"] * RATE), round((quiet["start"] + quiet["duration"]) * RATE)).any()
     # in the mix, the music under speech is ~20 dB under the voice
-    voice = mix.WavTrack([root / "build/preview/padded" / f"{s['id']}.wav" for s in timings["scenes"]])
+    voice = mix.WavTrack([root / "build/preview/padded/scenes" / f"{s['id']}.wav" for s in timings["scenes"]])
     assert -24 < _db(_rms(track.read(a, b)) / _rms(voice.read(a, b))) < -16
 
 
@@ -676,7 +698,7 @@ def test_mix_is_the_sum_where_the_limiter_rests(music_project: tuple[Path, dict[
     project = Project.load(root)
     timings = _timings(root)
     padded = root / "build/preview/padded"
-    voice = mix.WavTrack([padded / f"{s['id']}.wav" for s in timings["scenes"]])
+    voice = mix.WavTrack([padded / "scenes" / f"{s['id']}.wav" for s in timings["scenes"]])
     effects = mix.WavTrack([padded / "sfx.wav"])
     music_track = mix.MusicTrack(mix.plan_music(project, timings, voice.length))
     mixed = _read_24(padded / "mix.wav")

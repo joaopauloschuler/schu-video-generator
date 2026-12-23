@@ -210,6 +210,27 @@ def test_duplicate_beat_ids_across_scenes() -> None:
     assert "Value error" not in str(info.value)
 
 
+def test_scene_ids_that_differ_only_in_case() -> None:
+    data = minimal_config()
+    data["scenes"][1]["id"] = "Intro"
+    with pytest.raises(VidgenError, match=r"scene ids 'intro' and 'Intro' \(scenes\[0\] and scenes\[1\]\) differ only in letter case"):
+        parse_config(data)
+
+
+def test_beat_ids_that_differ_only_in_case() -> None:
+    data = minimal_config()
+    data["scenes"][1]["beats"][0]["id"] = "Intro_B2"   # beside the generated intro_b2
+    with pytest.raises(VidgenError) as info:
+        parse_config(data)
+    assert "beat ids 'intro_b2' and 'Intro_B2' (scenes[0].beats[1] and scenes[1].beats[0]) differ only in letter case" in str(info.value)
+
+
+def test_a_beat_may_have_its_scenes_id() -> None:
+    data = minimal_config()
+    data["scenes"][1]["beats"][0]["id"] = "Main"
+    assert parse_config(data).scenes[1].beats[0].id == "Main"
+
+
 def test_silent_scene_needs_duration() -> None:
     data = minimal_config()
     data["scenes"].append({"id": "pause", "type": "title"})

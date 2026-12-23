@@ -604,6 +604,32 @@ def log_validate_warnings(project: Project, variants: dict[str, Project | None])
             for message in validate_warnings(variant):
                 if message not in base:
                     log.warning("[%s] %s", name, message)
+    for message in variant_path_warnings(project, variants):
+        log.warning(message)
+
+
+def variant_path_warnings(project: Project, variants: dict[str, Project | None]) -> list[str]:
+    """One warning for each pair of the video and its loaded ``variants`` whose renders write the
+    same video or build folder (letter case ignored, as Windows and macOS do)."""
+    warnings: list[str] = []
+    seen: list[tuple[str | None, dict[str, tuple[Path, str]]]] = []
+    for name, loaded in ((None, project), *variants.items()):
+        if loaded is None:
+            continue
+        written = {str(path).casefold(): (path, render) for path, render in loaded.written_paths().items()}
+        for other, others in seen:
+            shared = next((key for key in written if key in others), None)
+            if shared is None:
+                continue
+            path, (other_path, render) = written[shared][0], others[shared]
+            shown = path.relative_to(project.root).as_posix() if path.is_relative_to(project.root) else str(path)
+            warnings.append(
+                f"variant '{name}' writes {shown}, which the {render} of {'the video' if other is None else f'variant {other!r}'} also writes"
+                + ("" if path == other_path else " (Windows and macOS ignore letter case)")
+                + (": rename the variant" if other is None else ": rename one of the variants")
+            )
+        seen.append((name, written))
+    return warnings
 
 
 def _invalid_project(project: Project, problems: list[Problem]) -> VidgenError:

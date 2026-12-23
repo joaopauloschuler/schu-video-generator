@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import minimal_config
+from vidgen.cli import variant_path_warnings
 from vidgen.errors import VidgenError
 from vidgen.project import Project, deep_merge
 
@@ -115,6 +116,27 @@ def test_output_paths(make_project) -> None:
     assert v.srt_path(preview=True) == o / "clip_vertical_preview.srt"
     assert p.chapters_path() == o / "clip_chapters.txt"
     assert v.thumbnail_path(True, ".jpg") == o / "clip_vertical_preview_thumbnail.jpg"
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["preview"], "variant 'preview' writes output/clip_preview.mp4, which the preview render of the video also writes: rename the variant"),
+        (["draft"], "variant 'draft' writes output/clip_draft.mp4, which the draft render of the video also writes: rename the variant"),
+        (["animatic"], "variant 'animatic' writes output/clip_animatic.mp4, which the animatic of the video also writes: rename the variant"),
+        (["bare"], "variant 'bare' writes build/final_bare, which the final render without overlays of the video also writes: rename the variant"),
+        (["source"], "variant 'source' writes build/final_source, which the final render without generated takes of the video also writes: rename the variant"),
+        (["en", "en_preview"], "variant 'en_preview' writes output/clip_en_preview.mp4, which the preview render of variant 'en' also writes: rename one of the variants"),
+        (["en", "EN"], "variant 'EN' writes output/clip_EN.mp4, which the final render of variant 'en' also writes (Windows and macOS ignore letter case): rename one of the variants"),
+        (["chapters", "thumbnail", "fr"], None),
+    ],
+)
+def test_variants_that_write_the_files_of_another_render(make_project, names: list[str], expected: str | None) -> None:
+    root = make_project(minimal_config(output="clip", variants={name: {} for name in names}))
+    project = Project.load(root)
+    variants = {name: Project.load(root, variant=name) for name in names}
+    assert variant_path_warnings(project, {**variants, "broken": None}) == ([expected] if expected else [])
+    assert not project.draft
 
 
 def test_output_dir_from_config_is_relative_to_the_project(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

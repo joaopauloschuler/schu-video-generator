@@ -105,12 +105,12 @@ the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allow
 
 ```yaml
 scenes:
-  - id: intro                 # required, unique; letters, digits and _ only
+  - id: intro                 # required, unique (also ignoring letter case); letters, digits and _ only
     type: title               # a built-in or extension scene type (`vidgen list-scenes`)
     params: {title: "Hello"}  # checked against the type's params (tables below)
     beats:                    # what the narrator says, in order
       - text: "Welcome."      # required, non-empty
-        id: intro_b1          # optional; default <scene id>_b<n> (1-based); unique in the video
+        id: intro_b1          # optional; default <scene id>_b<n> (1-based); unique in the video (also ignoring letter case)
       - text: "Let's start."
         actions: []           # optional per-beat actions on the scene's targets (see "Beat actions")
   - id: pause
@@ -589,6 +589,10 @@ Renders of a variant go to `build/<final|preview>_<variant>/`. Audio sharing rul
 [narration audio](#narration-audio-elevenlabs). A variant that shows only some scenes and beats
 (a Short, a teaser) is easier written as a [`cut`](#cuts-and-shorts-cut-shorts) than as a new
 `scenes` list.
+
+`vidgen validate` warns about a variant whose files another render also writes: `preview`, `draft`,
+`animatic`, `bare` or `source`, such a suffix after another variant's name (`en_preview` beside
+`en`), or two names that differ only in letter case.
 
 ### Cuts and Shorts (`cut`, `shorts`)
 

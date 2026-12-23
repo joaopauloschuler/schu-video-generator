@@ -4107,6 +4107,14 @@ class RenderConfig(_Strict):
     """false: delete a web or 3d scene's frames clip once the scene's own clip is written, and every scene's after the join (the scene clips, records and the joined video stay); the next render of a changed scene draws its frames again; `vidgen render --clean-intermediates`."""
 
 
+def _case_clash(kind: str, first: str, second: str, first_place: str, second_place: str) -> str:
+    """The message for two ids that name the same files where letter case is ignored."""
+    return (
+        f"{kind} ids '{first}' and '{second}' ({first_place} and {second_place}) differ only in letter case: "
+        "Windows and macOS keep both in one file; rename one"
+    )
+
+
 class VideoConfig(_Strict):
     """The whole ``video.yaml``."""
 
@@ -4313,21 +4321,27 @@ class VideoConfig(_Strict):
     @model_validator(mode="after")
     def _check_unique_ids(self) -> VideoConfig:
         scene_seen: dict[str, int] = {}
-        beat_seen: dict[str, str] = {}
+        scene_names: dict[str, str] = {}  # casefolded id: the id
+        beat_seen: dict[str, tuple[str, str]] = {}  # casefolded id: the id, its place
         for i, scene in enumerate(self.scenes):
             if scene.id in scene_seen:
                 raise ValueError(
                     f"duplicate scene id '{scene.id}' (scenes[{scene_seen[scene.id]}] and scenes[{i}])"
                 )
+            other = scene_names.setdefault(scene.id.casefold(), scene.id)
+            if other != scene.id:
+                raise ValueError(_case_clash("scene", other, scene.id, f"scenes[{scene_seen[other]}]", f"scenes[{i}]"))
             scene_seen[scene.id] = i
             for j, beat in enumerate(scene.beats):
                 where = f"scenes[{i}].beats[{j}]"
-                if beat.id in beat_seen:
+                other, place = beat_seen.setdefault(beat.id.casefold(), (beat.id, where))
+                if other != beat.id:
+                    raise ValueError(_case_clash("beat", other, beat.id, place, where))
+                if place != where:
                     raise ValueError(
-                        f"duplicate beat id '{beat.id}' ({beat_seen[beat.id]} and {where}); "
+                        f"duplicate beat id '{beat.id}' ({place} and {where}); "
                         "beat ids must be unique across the whole video"
                     )
-                beat_seen[beat.id] = where
         from vidgen.chapters import chapter_problems
 
         problems = chapter_problems(self.scenes) + self._music_problems(scene_seen) + self._subject_problems(scene_seen)
