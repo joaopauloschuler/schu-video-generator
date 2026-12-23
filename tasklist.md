@@ -394,6 +394,8 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
+- [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name
 - [ ] A cut (`cut:`, `vidgen shorts suggest --write`) does not adapt the full video's `music`: a cue whose `from` or `to` names a left-out scene makes the variant invalid, and a scene's `music: {theme}` set on a left-out scene is lost without a warning. In `apply_cut` (`cuts.py`), give each kept scene the music it has in the full video and drop cues that cover no kept scene
 - [ ] Two configs in one project folder (`video.yaml`, `teaser.yaml`) share the default output name and the scene renders in `build/`: each replaces the other's MP4, and `vidgen render --scene b` can join the other film's scene `a`. Record the config's name in the timings, refuse to reuse another config's render (`_usable_render` in `render/pipeline.py`), and have `validate` name the clash
@@ -437,13 +439,11 @@ Bugs / correctness
 - [ ] A `video_clip` file whose timestamps do not start at 0 (a cut made with `ffmpeg -copyts`) freezes at first, loses its ending, and its sound runs ahead of the picture; an MKV is also measured too long. `ClipReader` and `probe_clip` (`clips.py`) should count from the container's start time
 - [ ] `number_line`: the labels of nearby points (1.4142 and 1.5708) are drawn on top of each other (lint reports it); stagger them as `lift_clear` does for jump labels
 - [ ] `mass_spectrum` with `seed: {}` stops `vidgen validate` with a raw Python error instead of a clear message
-- [ ] `test_own_pose_config_errors` (`tests/test_cartoon_poses.py`) fails with pydantic 2.14, which words a wrong dictionary key as `mouth: key 'mouth': ...` instead of `mouth.[key]: ...`; accept both
 - [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken
 - [ ] `vidgen plan`: a sentence made from a list item capitalises a brand name ("iPhone" becomes "IPhone.")
 - [ ] `vidgen plan`: footnote and link definitions inside a blockquote, or indented four or more spaces in a list, are still spoken; code fences and task lists inside a blockquote are read as text
 - [ ] `vidgen plan`: Pandoc `^[inline note]` and `[@key]`, and Obsidian `[[Page]]`, stay in the voice and on screen
 - [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
 - [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
 - [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
