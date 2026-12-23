@@ -706,8 +706,8 @@ to six words, else a line from its situation. The report lists rank, window, bea
 score parts and hook, then notes (what left-out beats did before a mid-scene start). `--teaser`
 adds about 15 s of the best short lines across the film, ending on a title card.
 
-`--write` writes the variants `short1`, `short2`... (`teaser`; names the config already uses are
-skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
+`--write` writes the variants `short1`, `short2`... (`teaser`; names that the config
+or your include files already use are skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
 to the config). `--write` again replaces `shorts.yaml`, your edits too. A file that changes is first
 copied to `NAME.bak`, then `.bak2`, `.bak3`...; no backup is ever replaced, and an identical
 `shorts.yaml` is left as it is. `--out` refuses the config and any existing file whose first line

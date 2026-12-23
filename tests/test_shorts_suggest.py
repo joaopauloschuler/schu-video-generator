@@ -291,6 +291,26 @@ def test_own_variant_names_are_kept(tmp_path: Path) -> None:
     assert [s.name for s in found.shorts] == ["short2", "short3"]
 
 
+def test_variant_names_of_the_authors_include_files_are_kept(tmp_path: Path) -> None:
+    folder = _project(tmp_path, {"include": "./shorts.yaml", **_config()})
+    (folder / "shorts.yaml").write_text("variants:\n  short1: {title: Mine}\n", encoding="utf-8")
+    found = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    assert [s.name for s in found.shorts] == ["short2"]
+    write_suggestions(Project.load(folder), found, "more.yaml")
+    again = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    assert [s.name for s in again.shorts] == ["short2"]   # the file written here does not take names
+
+
+def test_an_include_written_with_a_dot_is_not_added_again(tmp_path: Path) -> None:
+    folder = _project(tmp_path)
+    found = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    write_suggestions(Project.load(folder), found)
+    config = folder / "video.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace("[shorts.yaml]", "[./shorts.yaml]"), encoding="utf-8")
+    again = write_suggestions(Project.load(folder), found)
+    assert not again.config_changed and again.backups == ()
+
+
 @pytest.mark.parametrize(("text", "expected"), [
     ("title: x\n", "include: [shorts.yaml]\ntitle: x\n"),
     ("# c\ninclude: cast.yaml   # cast\ntitle: x\n", '# c\ninclude: ["cast.yaml", "shorts.yaml"]\ntitle: x\n'),

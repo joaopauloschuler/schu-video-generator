@@ -636,10 +636,14 @@ def _free_names(own: set[str], count: int, teaser: bool) -> tuple[list[str], str
 
 
 def own_variant_names(project: Project) -> set[str]:
-    """The variants the project's config file itself defines (not those of its include files)."""
-    data = read_config_file(project.config_file)
-    variants = data.get("variants") if isinstance(data, Mapping) else None
-    return set(variants) if isinstance(variants, Mapping) else set()
+    """The variants the author defined: in the config and its include files, not in a shorts file written here."""
+    names: set[str] = set()
+    for path in (project.config_file, *project.included_files):
+        data = read_config_file(path)
+        variants = data.get("variants") if isinstance(data, Mapping) else None
+        if isinstance(variants, Mapping) and not path.read_text(encoding="utf-8-sig").startswith(WRITTEN_BY):
+            names.update(variants)
+    return names
 
 
 def suggest_shorts(project: Project, count: int = 3, min_seconds: float = MIN_SECONDS, max_seconds: float = MAX_SECONDS, *,
@@ -831,7 +835,7 @@ def _replaceable_text(target: Path, config_file: Path) -> str | None:
     if not text.startswith(WRITTEN_BY):
         raise VidgenError(
             f"{target} was not written by `vidgen shorts suggest` (its first line does not start with \"{WRITTEN_BY}\"), "
-            "so it is not replaced; give another file name with --out, e.g. --out suggested_shorts.yaml"
+            "so it is not replaced; rename it (also in the config's include:), or give another name with --out, e.g. --out suggested_shorts.yaml"
         )
     return text
 
@@ -851,7 +855,7 @@ def write_suggestions(project: Project, suggestions: Suggestions, file_name: str
     current = data.get("include") if isinstance(data, Mapping) else None
     names = [current] if isinstance(current, str) else list(current or [])
     wanted = {"include": [*names, file_name], **{k: v for k, v in data.items() if k != "include"}}
-    changed = None if file_name in names else _with_include(config_file.read_text(encoding="utf-8-sig"), data, file_name)
+    changed = None if any(Path(name) == Path(file_name) for name in names) else _with_include(config_file.read_text(encoding="utf-8-sig"), data, file_name)
     if changed is not None and (config_file.suffix.lower() == ".json" or _loads(changed) != wanted):
         # JSON, or YAML written in flow style: the whole config written again (the backup keeps the original)
         changed = json.dumps(wanted, indent=2, ensure_ascii=False) + "\n" if config_file.suffix.lower() == ".json" else yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
