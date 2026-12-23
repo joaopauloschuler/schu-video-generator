@@ -35,7 +35,7 @@ import re
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,7 @@ import yaml
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project
+from vidgen.registry import SceneType
 from vidgen.render.fingerprint import strings_in
 
 #: Pictures and the clip the guide's snippets use (package data).
@@ -489,6 +490,22 @@ def chooser_uses() -> dict[str, str]:
     return uses
 
 
+def scene_type_purpose(entry: SceneType, uses: dict[str, str]) -> str:
+    """What a scene type is for, on one line: its :func:`chooser_uses` text for a built-in, the first
+    sentence of its own docstring for a project's type (an override without one: the built-in's)."""
+    chooser = uses.get(entry.name, "") if entry.builtin or entry.overrides is not None else ""
+    own = _use_from_doc(entry.name)
+    return (chooser or own) if entry.builtin else (own or chooser)
+
+
+def scene_type_example(name: str, project: Project | None) -> str | None:
+    """The YAML example of the registered scene type ``name`` (:func:`gallery_types`; another name of
+    a type gets that type's sample under its own name), or ``None``."""
+    types = {t.name: t for t in gallery_types(project)}
+    sample = types[types[name].alias_of or name].sample
+    return None if sample is None else _renamed_sample(sample, name).yaml
+
+
 def sample_asset(scene_type: str, rel: str) -> Path:
     """The shipped file standing in for a snippet's ``assets/...`` path: the landscape picture
     for ``image``, the app screenshot for other pictures, the screen recording for videos; for a
@@ -521,6 +538,14 @@ def project_samples(project: Project) -> dict[str, Sample]:
 # ----- the types -------------------------------------------------------------------------------
 
 
+def _renamed_sample(sample: Sample, name: str) -> Sample:
+    """``sample`` written for ``name``, another name of its scene type."""
+    if sample.type == name:
+        return sample
+    text = sample.yaml.replace(f"type: {sample.type}", f"type: {name}")
+    return replace(sample, type=name, config={**sample.config, "type": name}, yaml=text)
+
+
 def gallery_types(project: Project | None) -> list[GalleryType]:
     """Every registered scene type (built-ins and, with ``project``, its extensions; the current
     registry), in index order: the guide's groups, then the project's types, then others. A name
@@ -544,9 +569,8 @@ def gallery_types(project: Project | None) -> list[GalleryType]:
         sample = next((guide[n] for n in names if n in guide), None) if entry.builtin or entry.overrides is not None else None
         if sample is None:
             sample = next((own[n] for n in names if n in own), None)
-        if sample is not None and sample.type != entry.name:  # the snippet of another name of it
-            text = sample.yaml.replace(f"type: {sample.type}", f"type: {entry.name}")
-            sample = Sample(entry.name, {**sample.config, "type": entry.name}, text, sample.group, sample.origin, sample.characters)
+        if sample is not None:
+            sample = _renamed_sample(sample, entry.name)
         types.append(GalleryType(entry.name, None, sample, web))
     groups = list(dict.fromkeys(s.group for s in guide.values()))
     order = {g: i for i, g in enumerate(groups)}

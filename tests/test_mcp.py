@@ -277,6 +277,32 @@ def error_text(result: Any) -> str:
     return "\n".join(texts(result))
 
 
+def test_list_scenes_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: Any, cwd: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(list(args))
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        for arguments in ({}, {"search": "one number"}, {"type": "stat"}, {"full": True}):
+            await server.call_tool("list_scenes", arguments)
+        for conflict in ({"search": "x", "type": "stat"}, {"type": "stat", "full": True}, {"search": "x", "full": True}):
+            with pytest.raises(Exception, match="only one of search, type and full"):
+                await server.call_tool("list_scenes", conflict)
+
+    anyio.run(body)
+    assert [args[1:-1] for args in ran] == [["--brief"], ["--search=one number"], ["--type=stat"], []]
+
+
 @pytest.mark.slow
 def test_server_tools_guide_and_resources(tmp_path: Path) -> None:
     async def body(client: Any) -> None:

@@ -2,7 +2,8 @@
 docs, and the action targets of each scene type.
 
 Used by ``vidgen list-scenes`` for both the human listing (:func:`describe_params`) and the
-``--json`` output (:func:`scene_type_json`, :func:`action_type_json`).
+``--json`` output (:func:`scene_type_json`, :func:`action_type_json`), and for its short form
+(:func:`brief_scene_types`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 from pydantic import AliasChoices, BaseModel
 from pydantic_core import to_jsonable_python
 
+from vidgen import registry
 from vidgen.config import BeatConfig
 from vidgen.registry import ActionType, OverlayType, SceneType
 
@@ -217,6 +219,23 @@ def scene_type_json(entry: SceneType) -> dict[str, Any]:
         "params": None if model is None else params_json(model),
         "targets": list(entry.cls.target_patterns),
     }
+
+
+def brief_scene_types(search: str | None = None) -> list[dict[str, Any]]:
+    """``{name, origin, purpose}`` of every scene type, or of those with every word of ``search`` in
+    their name, purpose or doc (any case): matches in the name first, then the purpose, then the doc."""
+    from vidgen.gallery import chooser_uses, scene_type_purpose
+
+    uses = chooser_uses()
+    words = (search or "").lower().split()
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    for entry in registry.all():
+        purpose = scene_type_purpose(entry, uses)
+        texts = [text.lower() for text in (entry.name, purpose, scene_doc(entry) or "")]
+        places = [next((i for i, text in enumerate(texts) if word in text), None) for word in words]
+        if None not in places:
+            ranked.append((sum(places), {"name": entry.name, "origin": entry.origin, "purpose": purpose}))
+    return [item for _, item in sorted(ranked, key=lambda r: r[0])]
 
 
 def action_doc(entry: ActionType) -> str | None:

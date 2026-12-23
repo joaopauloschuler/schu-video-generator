@@ -1,8 +1,8 @@
 <!-- topic: actions (also: targets, callouts, highlight, zoom) -->
 ## Pointing at things: beat actions and callouts
 
-A beat can act on named **targets** of its scene while it is spoken: `vidgen list-scenes`
-prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<series>@<x>`...), and
+A beat can act on named **targets** of its scene while it is spoken: `vidgen list-scenes
+--type NAME` prints a type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<series>@<x>`...), and
 `vidgen validate` lists the valid names when one is wrong.
 
 | action | use it to | restraint |

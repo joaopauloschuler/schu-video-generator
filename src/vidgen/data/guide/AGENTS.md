@@ -131,8 +131,10 @@ tools. The details of every step: `vidgen guide workflow`.
 
 ## Which scene type
 
-`vidgen list-scenes` lists every scene type with its params; `vidgen schema --scene stat` gives
-one type's JSON Schema. `vidgen guide scenes` is the chooser ("you want to show -> type -> key
+`vidgen list-scenes --search WORDS` finds a scene type by what you want to show (`--brief`: all of
+them, one line each); then `vidgen list-scenes --type stat` prints that type's params, targets and a
+YAML example (`vidgen schema --scene stat`: its JSON Schema). Without options `list-scenes` prints
+everything, which is very long. `vidgen guide scenes` is the chooser ("you want to show -> type -> key
 params") with a YAML snippet for every type; `vidgen gallery` renders every type (the repository's
 `docs/gallery/README.md` shows them). For a one-off picture no type draws, write a `web` scene
 (`vidgen guide web`) before writing a Python scene type (`docs/EXTENDING.md`).
@@ -206,7 +208,7 @@ prompt means and where to stop.
 - `docs/CONFIG.md` (repository) is the reference of every key. It is far too long to read: list
   its sections with `grep -n "^## \|^### " docs/CONFIG.md` and search it for a key
   (`grep -n "lint_ignore" docs/CONFIG.md`), then read only that section.
-- `vidgen schema --scene TYPE` gives one scene type's params; `vidgen list-scenes`,
+- `vidgen schema --scene TYPE` gives one scene type's params; `vidgen list-scenes --brief`,
   `vidgen list-icons --search growth`, `vidgen list-themes`, `vidgen list-sfx` and
   `vidgen list-music` list what exists.
 - `vidgen validate --json` names the wrong key and usually the fix (did-you-mean names, the

@@ -511,6 +511,36 @@ def list_scenes_document(project: Project | None, warnings: Iterable[Mapping[str
     )
 
 
+#: What ``vidgen list-scenes --search`` says when no scene type matches.
+NO_SCENE_TYPE_HINT = "no scene type matches every word; try fewer or other words, or --brief for all of them"
+
+
+def brief_scenes_document(project: Project | None, search: str | None) -> dict[str, Any]:
+    """The ``vidgen list-scenes --brief`` / ``--search`` JSON document: names and purposes only."""
+    from vidgen.describe import brief_scene_types
+
+    found = brief_scene_types(search)
+    return envelope(
+        "list-scenes",
+        True,
+        project=None if project is None else _path(project.root),
+        search=search,
+        scene_types=found,
+        hint=None if found else NO_SCENE_TYPE_HINT,
+    )
+
+
+def scene_type_document(project: Project | None, name: str) -> dict[str, Any]:
+    """The ``vidgen list-scenes --type NAME`` JSON document: that type's full entry and its YAML
+    ``example``."""
+    from vidgen import registry
+    from vidgen.describe import scene_type_json
+    from vidgen.gallery import scene_type_example
+
+    entry = {**scene_type_json(registry.get(name)), "example": scene_type_example(name, project)}
+    return envelope("list-scenes", True, project=None if project is None else _path(project.root), scene_types=[entry])
+
+
 # ----- list-themes -------------------------------------------------------------------------------
 
 

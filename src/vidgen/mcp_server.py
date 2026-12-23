@@ -69,8 +69,9 @@ Shorts cut from a finished video as variants) -> `validate` -> `storyboard` (loo
 returns) -> `lint` -> fix -> repeat; then `tts` with dry_run=true (free), and only after the user \
 agreed to the cost `tts` with dry_run=false and confirm_cost=true (voice.provider kokoro is local and \
 free: no confirm_cost); then `render`. `schema` with \
-scene=TYPE gives one scene type's params as JSON Schema, `list_scenes` / `list_icons` / \
-`list_themes` / `list_sfx` / `list_music` what exists, `character_sheet` a cartoon character's \
+scene=TYPE gives one scene type's params as JSON Schema, `list_scenes` with search=WORDS finds a scene type for what you \
+want to show and with type=NAME gives its params, targets and a YAML example; `list_icons` / \
+`list_themes` / `list_sfx` / `list_music` list what exists, `character_sheet` a cartoon character's \
 poses, expressions and mouth shapes, `direct` what auto_direct adds to a cartoon's beats, `still` single frames of a web \
 scene's page at exact times without rendering it; \
 `music_template` / `music_patches` / `music_render` / `music_check` write and check original music as score files \
@@ -596,9 +597,20 @@ def build_server(root: Path) -> Any:
 
     # ----- listing ---------------------------------------------------------------------------------
 
-    @tool("Every scene type (built-in and the project's) with its params, beats, targets; beat actions and overlays.", read_only)
-    async def list_scenes(ctx: Context, project: OptionalProject = None) -> Any:
-        return answer(await call(ctx, args_of(["list-scenes"], [str(where(project))] if project else [])))
+    @tool("Scene types (built-in and the project's), by default each one's name and purpose. search=WORDS finds the "
+          "types for what you want to show; then type=NAME gives one type's params, beats, targets and a YAML example. "
+          "full=true: every type with its params, plus the beat actions and overlays (about 800 KB).", read_only)
+    async def list_scenes(
+        ctx: Context,
+        project: OptionalProject = None,
+        search: Annotated[str | None, Field(description="words the type's name, purpose or description must all contain")] = None,
+        type: Annotated[str | None, Field(description="only this scene type, in full, with a YAML example")] = None,
+        full: Annotated[bool, Field(description="every type with its params, the beat actions and overlays (very large)")] = False,
+    ) -> Any:
+        if sum((search is not None, type is not None, full)) > 1:
+            raise ToolError("give only one of search, type and full")
+        options = {"brief": search is None and type is None and not full, "search": search, "type": type}
+        return answer(await call(ctx, args_of(["list-scenes"], [str(where(project))] if project else [], options)))
 
     @tool("Icons (built-in and the project's assets/icons) by search words or category; sheet=true also returns "
           "a picture of them, labelled.", read_only)

@@ -26,6 +26,7 @@ from vidgen.colab import via_arg
 from vidgen.describe import describe_params
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
+from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
 from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
 from vidgen.theme import Theme
@@ -1577,10 +1578,8 @@ def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
     return 1 if result.failed else 0
 
 
-def _print_scene_types() -> None:
-    from vidgen import registry
-
-    entries = registry.all()
+def _print_scene_entries(entries: Sequence[SceneType]) -> None:
+    """Print each scene type with its origin, beats, params and targets."""
     width = max((len(e.name) for e in entries), default=0)
     for entry in entries:
         marker = "  (overrides builtin)" if entry.overrides is not None else ""
@@ -1594,6 +1593,36 @@ def _print_scene_types() -> None:
             print(f"    {line}")
         if entry.cls.target_patterns:
             print(f"    targets: {', '.join(entry.cls.target_patterns)}")
+
+
+def _print_scene_type(name: str, project: Project | None) -> None:
+    """Print one scene type in full with its YAML example."""
+    from vidgen import registry
+    from vidgen.gallery import scene_type_example
+
+    _print_scene_entries([registry.get(name)])
+    example = scene_type_example(name, project)
+    print()
+    print("example: none (no scene of this type in video.yaml)" if example is None else f"example:\n{example.rstrip()}")
+
+
+def _print_brief_scene_types(search: str | None) -> None:
+    """Print one line per scene type: its name and what it is for."""
+    from vidgen.describe import brief_scene_types
+
+    found = brief_scene_types(search)
+    width = max((len(t["name"]) for t in found), default=0)
+    for t in found:
+        print(f"{t['name']:<{width}}  {t['purpose']}".rstrip())
+    if not found:
+        print(jsonout.NO_SCENE_TYPE_HINT)
+
+
+def _print_scene_types() -> None:
+    """Print every scene type, beat action and overlay type with its params."""
+    from vidgen import registry
+
+    _print_scene_entries(registry.all())
     actions = registry.all_actions()
     if actions:
         print()
@@ -1641,8 +1670,22 @@ def scene_types_session(path: str, lenient: bool = False) -> Iterator[tuple[Proj
 
 
 def cmd_list_scenes(args: argparse.Namespace) -> CommandResult:
-    """Print every scene type (built-ins and the project's extensions) with its params."""
+    """Print the scene types (built-ins and the project's extensions): every one with its params,
+    a short list (``--brief``, ``--search``) or one in full with an example (``--type``)."""
+    brief = args.brief or args.search is not None
+    if args.type is not None and brief:
+        raise VidgenError("--type shows one scene type in full; use it without --brief and --search")
     with scene_types_session(args.project) as (project, _):
+        if args.type is not None:
+            if args.json:
+                return jsonout.scene_type_document(project, args.type)
+            _print_scene_type(args.type, project)
+            return 0
+        if brief:
+            if args.json:
+                return jsonout.brief_scenes_document(project, args.search)
+            _print_brief_scene_types(args.search)
+            return 0
         if args.json:
             return jsonout.list_scenes_document(project)
         _print_scene_types()
@@ -2835,6 +2878,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list-scenes", help="list available scene types")
     project_arg(p)
+    p.add_argument("--brief", action="store_true", help="one line per type: its name and what it is for")
+    p.add_argument("--search", metavar="WORDS", help="as --brief, only types with every word of WORDS (quote several) in their name, purpose or description")
+    p.add_argument("--type", metavar="NAME", help="only this type, in full, with a YAML example")
     p.set_defaults(func=cmd_list_scenes)
 
     p = sub.add_parser("list-themes", help="list theme presets (built-in and the project's) and type scales")

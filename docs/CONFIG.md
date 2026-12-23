@@ -18977,7 +18977,8 @@ The server calls itself `schu-video-generator`; configuration snippets (server k
 
 **Tools** (each returns the command's `--json` document below as JSON text; `ok` false comes
 back as a tool error with the same text): `guide`, `init`, `plan` (`input_path`, or the outline as
-`markdown_text`), `validate`, `schema`, `list_scenes`, `list_icons`, `list_themes`, `list_sfx`,
+`markdown_text`), `validate`, `schema`, `list_scenes` (names and purposes; or one of `search`, `type`, `full`: true for
+the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
 `out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
 list), `music_patches`, `music_render` (`score`: a path or a project piece's or bed's name, `out`
@@ -19157,6 +19158,19 @@ values are target names, e.g. `["into"]`); `options` (fields like `params`; `[]`
 Each overlay type: `name`, `origin`, `builtin`, `overrides_builtin`, `doc` (as above); `layer`
 (drawing order among overlays); `lint_skip` (lint rules not applied to its objects, e.g.
 `["contrast"]`); `options` (fields like `params`).
+
+The whole document is over 1 MB. These options give shorter ones, without `actions` and `overlays`:
+
+- `--brief`: each of `scene_types` is only `{name, origin, purpose}`. `purpose` is one line on what
+  the type is for: a built-in's row in `vidgen guide scenes`, or the first sentence of a project
+  type's docstring (`""` without one).
+- `--search WORDS`: the same for the types whose name, purpose or docstring contain every word
+  (any case, parts of words too); matches in the name come first, then in the purpose, then in the
+  docstring. Both have `search` (the words, or `null`) and `hint` (what to try when nothing
+  matches, which is not an error; else `null`).
+- `--type NAME`: `scene_types` holds that one type with all its keys and `example`: YAML text to
+  start from (a list with one scene, or `characters:` and `scenes:` for a type that needs both), or
+  `null` for a project type that `video.yaml` does not use. Not together with `--brief` or `--search`.
 
 ### `vidgen list-themes --json`
 

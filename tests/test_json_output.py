@@ -231,6 +231,7 @@ def test_list_scenes_json_builtins(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             assert f["doc"], f"{t['name']}.{f['name']} has no docstring"
             assert all(g["doc"] for n in f["nested"] for g in n["fields"]), t["name"]
     documented(*doc, *bullets, *fields["items"], *nested)
+    assert list(doc) == [*ENVELOPE, "project", "scene_types", "actions", "overlays"] and "example" not in bullets
 
 
 LIST_EXT = """
@@ -268,6 +269,87 @@ def test_list_scenes_json_project(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert free["doc"] is None  # neither the class nor its module has a docstring
     assert (card["overrides_builtin"], card["doc"]) == (True, "My own card.")
     assert any("overrides the built-in" in w["message"] for w in doc["warnings"])
+
+
+def test_list_scenes_brief_and_search(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from vidgen import registry
+
+    monkeypatch.chdir(tmp_path)
+    code = main(["list-scenes", "--brief", "--json"])
+    out = capsys.readouterr().out
+    doc = json.loads(out)
+    assert code == 0 and len(out) < 20_000
+    assert not {"actions", "overlays"} & set(doc) and doc["search"] is None and doc["hint"] is None
+    types = {t["name"]: t for t in doc["scene_types"]}
+    assert list(types) == [e.name for e in registry.all() if e.builtin]
+    assert all(set(t) == {"name", "origin", "purpose"} and t["purpose"] for t in types.values())
+    assert types["stat"] == {"name": "stat", "origin": "builtin", "purpose": "one number that matters"}
+    documented("search", "hint", "purpose", "example")
+
+    _, doc, _ = run_json(["list-scenes", "--search", "CHART", "--json"], capsys)
+    found = [t["name"] for t in doc["scene_types"]]
+    assert found[:3] == ["bar_chart", "flowchart", "line_chart"] and len(found) < len(types)   # names before purposes and docs
+    _, doc, _ = run_json(["list-scenes", "--search", "values compare", "--json"], capsys)
+    assert doc["scene_types"][0]["name"] == "table"                                # every word, in any order
+    code, doc, _ = run_json(["list-scenes", "--search", "chart qqqq", "--json"], capsys)
+    assert code == 0 and doc["scene_types"] == [] and doc["hint"] == jsonout.NO_SCENE_TYPE_HINT
+
+    assert main(["list-scenes", "--search", "one number"]) == 0
+    assert re.search(r"^stat +one number that matters$", capsys.readouterr().out, re.M)
+    assert main(["list-scenes", "--search", "qqqq"]) == 0
+    assert capsys.readouterr().out.strip() == jsonout.NO_SCENE_TYPE_HINT
+
+
+def test_list_scenes_search_ranks_name_purpose_doc(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path / "p"
+    ext = "from vidgen.api import *\n" + "".join(
+        f"@scene({name!r})\nclass {cls}(NarratedScene):\n    {doc!r}\n"
+        for name, cls, doc in (("aa", "A", "First. Then a wombat."), ("bb", "B", "Shows a Wombat. More."), ("wombat", "C", "An animal."))
+    )
+    write_files(root, {"extensions/mine.py": ext})
+    (root / "video.yaml").write_text(yaml.safe_dump(ONE_SCENE), encoding="utf-8")
+    _, doc, _ = run_json(["list-scenes", str(root), "--search", "wombat", "--json"], capsys)
+    assert [(t["name"], t["purpose"]) for t in doc["scene_types"]] == [("wombat", "An animal"), ("bb", "Shows a Wombat"), ("aa", "First")]
+
+
+@pytest.mark.slow
+def test_list_scenes_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.chdir(tmp_path)
+    code, doc, _ = run_json(["list-scenes", "--type", "stat", "--json"], capsys)
+    (stat,) = doc["scene_types"]
+    assert code == 0 and "actions" not in doc and "value" in {f["name"] for f in stat["params"]} and stat["targets"]
+    (example,) = yaml.safe_load(stat["example"])
+    assert example["type"] == "stat" and "value" in example["params"]
+    _, doc, _ = run_json(["list-scenes", "--type", "flowchart", "--json"], capsys)   # another name of diagram
+    assert yaml.safe_load(doc["scene_types"][0]["example"])[0]["type"] == "flowchart"
+    assert main(["list-scenes", "--type", "stat"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("stat  builtin\n") and yaml.safe_load(out.split("\nexample:\n")[1]) == [example]
+
+
+def test_list_scenes_type_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.chdir(tmp_path)
+    code, doc, _ = run_json(["list-scenes", "--type", "stats", "--json"], capsys)
+    assert code == 1 and "did you mean 'stat'" in doc["error"]["message"]
+    for other in (["--brief"], ["--search", "x"]):
+        code, doc, _ = run_json(["list-scenes", "--type", "stat", *other, "--json"], capsys)
+        assert code == 1 and "without --brief and --search" in doc["error"]["message"]
+
+
+@pytest.mark.slow
+def test_list_scenes_brief_and_type_of_a_project(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path / "p"
+    override = "\n@scene('quote', override=True)\nclass Q(NarratedScene):\n    pass\n"
+    write_files(root, {"extensions/mine.py": LIST_EXT + override})
+    config = {"title": "T", "scenes": [{"id": "a", "type": "pair", "params": {"n": 4}, "beats": [{"text": "x"}, {"text": "y"}]}]}
+    (root / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    _, doc, _ = run_json(["list-scenes", str(root), "--brief", "--json"], capsys)
+    purposes = {t["name"]: t["purpose"] for t in doc["scene_types"]}
+    assert (purposes["free"], purposes["text_card"], purposes["quote"]) == ("", "My own card", "a quotation")
+    _, doc, _ = run_json(["list-scenes", str(root), "--type", "pair", "--json"], capsys)
+    assert yaml.safe_load(doc["scene_types"][0]["example"])[0]["params"] == {"n": 4}
+    _, doc, _ = run_json(["list-scenes", str(root), "--type", "free", "--json"], capsys)
+    assert doc["scene_types"][0]["params"] is None and doc["scene_types"][0]["example"] is None
 
 
 def test_list_scenes_human_output_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

@@ -57,6 +57,7 @@ scenes:
 ```
 
 Reference for every key: `docs/CONFIG.md` in the schu-video-generator repository; from the command line:
-`vidgen list-scenes` (types, params, targets), `vidgen schema --scene stat` (a type's JSON
-Schema), `vidgen list-icons --search growth`, `vidgen list-themes --swatches themes.png`.
+`vidgen list-scenes --brief` (the types), `vidgen list-scenes --type stat` (one type's params,
+targets, example), `vidgen schema --scene stat` (its JSON Schema), `vidgen list-icons --search
+growth`, `vidgen list-themes --swatches themes.png`.
 
