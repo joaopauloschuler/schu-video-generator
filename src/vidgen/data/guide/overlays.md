@@ -36,8 +36,9 @@ scenes:
   estimated.
 - `picture_in_picture` for a presenter's face or a sign-language interpreter over the scenes:
   `{type: picture_in_picture, clips: {intro: assets/face_intro.mp4}}`, one clip per scene id, as long
-  as its scene. It is muted, starts with the scene and sits above the captions; `corner`, `size`,
-  `shape: rounded` (with `aspect`), `after: hold` (keep the last frame of a clip that is too short).
+  as its scene (`duration` in `build/final/timings/intro.json` after a render). It is muted,
+  starts with the scene and sits above the captions; `corner`, `size`, `shape: rounded` (with
+  `aspect`), `after: hold` (keep the last frame of a clip that is too short).
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

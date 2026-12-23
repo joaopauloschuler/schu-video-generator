@@ -96,6 +96,14 @@ def test_the_clip_plays_from_its_scenes_start(make_project: Any, clip: bytes, af
     assert drawn.shown(1.9) == (9, opacity) and overlay.settled(state) == (opacity == 1) == (after == "hold")
 
 
+@pytest.mark.parametrize("seconds", [1.9, 2.0, 2.2])
+def test_a_clip_about_as_long_as_its_scene_stays_to_the_end(make_project: Any, clip: bytes, seconds: float) -> None:
+    """No fade at the cut: the next scene's clip starts at once."""
+    drawn = Drawn(pip_project(make_project, clip, [pip()], [silent("a"), silent("b", seconds)]), "b")
+    last = seconds - 1 / FPS
+    assert drawn.shown(last) == (min(int(last * 5 + 1e-9), 9), 1.0)
+
+
 def test_a_scene_without_a_clip_shows_and_reserves_nothing(make_project: Any, clip: bytes) -> None:
     project = pip_project(make_project, clip, [pip()])
     assert Drawn(project, "a").overlays == {}
@@ -128,7 +136,8 @@ def test_shapes(make_project: Any, clip: bytes) -> None:
     assert np.abs(alpha - alpha[::-1, ::-1]).max() <= 2
     rounded = Drawn(pip_project(make_project, clip, [pip(border=0, shape="rounded", aspect=1.5, size=0.4)]), "b").picture(0.0)
     assert rounded.shape[:2] == (72, 108)
-    assert rounded[0, 0, 3] == 0 and rounded[0, 54, 3] == rounded[36, 0, 3] == rounded[4, 4, 3] == 255
+    assert rounded[0, 0, 3] == 0 and rounded[4, 4, 3] == 255
+    assert rounded[0, 54, 3] == rounded[-1, 54, 3] == rounded[36, 0, 3] == rounded[36, -1, 3] == 255
 
 
 @pytest.mark.parametrize(("size", "extra"), [(WIDE, {}), (TALL, {}), (TALL, {"shorts": True})])
@@ -221,6 +230,7 @@ def test_a_changed_clip_makes_the_render_stale(make_project: Any, clip: bytes, o
 def test_only_the_picture_moves_in_a_render(make_project: Any, clip: bytes, tmp_path: Path) -> None:
     project = pip_project(make_project, clip, [pip()], [silent("b", 2.0)])
     scene = render(project, "b", tmp_path / "media", size=(160, 90))
+    assert scene.overlay_layer.overlays[0]._reader._container is None
     frames = scene.frames_seen
     assert len(frames) == 2 * FPS
     changed = np.abs(frames[12][..., :3].astype(int) - frames[8][..., :3].astype(int)).max(axis=2) > 2   # the card stands still

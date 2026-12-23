@@ -52,7 +52,7 @@ class PictureInPicture(Overlay):
         border_color: ThemeColor = "primary"
         """Border colour."""
         after: Literal["hide", "hold"] = "hide"
-        """When a clip ends before its scene: hide (it fades out) or hold (its last frame stays)."""
+        """When a clip ends more than 0.3 s before its scene: hide (it fades out) or hold (its last frame stays)."""
 
         @model_validator(mode="after")
         def _circle_is_round(self) -> "PictureInPicture.Options":
@@ -84,12 +84,13 @@ class PictureInPicture(Overlay):
         return path, probe_clip(path)
 
     def window(self) -> tuple[float, float]:
-        """From the scene's start to the clip's end (``hold``: without an end); empty on a scene
-        without a clip."""
-        start = self.context.scene.start
+        """From the scene's start to the clip's end, without an end when its last frame stays:
+        ``hold``, or no time left to fade before the scene ends. Empty on a scene without a clip."""
+        scene = self.context.scene
         if self._clip is None:
-            return start, start
-        return start, math.inf if self.options.after == "hold" else start + self._clip[1].duration
+            return scene.start, scene.start
+        end = scene.start + self._clip[1].duration
+        return scene.start, math.inf if self.options.after == "hold" or end > scene.cut - FADE else end
 
     def default_reserve(self) -> bool:
         """Scenes keep clear of it."""

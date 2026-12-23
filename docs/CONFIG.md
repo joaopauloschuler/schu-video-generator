@@ -18091,15 +18091,16 @@ overlays:
 ```
 
 **Timing.** A scene's clip starts when the scene starts and is cut where the scene ends. When the clip
-ends first, it fades out over its last 0.3 s (`after: hide`) or its last frame stays (`after: hold`).
+ends first, it fades out over its last 0.3 s (`after: hide`) or its last frame stays (`after: hold`; also
+with `hide` when the scene ends less than 0.3 s later, so that the picture does not blink at the cut).
 Record it as long as the scene: `vidgen render` writes each scene's `duration` to
 `build/<quality>/timings/<scene>.json`. A scene without a clip shows nothing. The clip's own sound is
 never played: the narration carries the voice.
 
 **Placement.** In a corner of the safe area (in a [Short](#cuts-and-shorts-cut-shorts) out of the
 parts the app covers), above bottom captions. The scenes with a clip keep clear of it; with
-`reserve: false` they use the whole frame and it lies over them. A `lower_third` and `lyrics` do not
-make way for it: put them in another corner or edge. The clip fills the shape, centred: what does not
+`reserve: false` they use the whole frame and it lies over them. A `lower_third`, `lyrics` and a `watermark`
+do not make way for it: put them in another corner or edge. The clip fills the shape, centred: what does not
 fit is cut from both sides.
 
 **Files.** The types a [`video_clip`](#video_clip) scene takes. Changing any clip of the list renders all
