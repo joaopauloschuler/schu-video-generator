@@ -55,7 +55,7 @@ ENV_FILE = CONTENT / "vidgen.env"
 RUN_DIR = ".vidgen-remote"
 WANT = RUN_DIR + "/want.json"
 RESULT = "result.tar"
-ALWAYS_SKIPPED = ("__pycache__", ".git", RUN_DIR)
+ALWAYS_SKIPPED = ("__pycache__", ".git", ".takes", RUN_DIR)
 LOG_CHUNK = 64_000
 OUT_LIMIT = 4_000_000
 # Runs the command with stdout and stderr in files, then writes its exit code (argv: out log rc cmd...).

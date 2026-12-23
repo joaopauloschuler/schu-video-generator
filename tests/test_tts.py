@@ -377,8 +377,8 @@ def test_failed_write_leaves_no_hash(make_project, api: FakeAPI, monkeypatch, ca
     assert "disk full" in capsys.readouterr().err
     audio = root / "audio"
     assert (audio / "intro_b1.mp3").read_bytes() == b"MP3:Hello there."  # old audio intact
-    assert not (audio / "intro_b1.hash").exists()
-    assert not list(audio.glob(".*"))
+    assert api.texts() == ["Hello there."]   # nothing was paid for: the old recording could not be kept
+    assert not list(audio.rglob(".*.tmp"))
     monkeypatch.undo()
     assert tts.audio_status(Project.load(root))[0].state == "stale"
 
@@ -647,6 +647,128 @@ def test_variant_copies_moved_beats_from_the_base_folder(make_project, api: Fake
     run(root, "--variant", "longer")
     assert api.texts()[3:] == ["New."] and recorded(root, variant="longer") == says("New.", *LINES)
     assert recorded(root) == says(*LINES)
+
+
+# ----- paid narration is never bought twice --------------------------------------------------------
+
+
+def say(root: Path, text: str, *args: str) -> list[bytes]:
+    """Set the first beat's text, run ``vidgen tts`` and return the recordings."""
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text=text))
+    assert run(root, *args) == 0
+    return recorded(root)
+
+
+def test_going_back_to_an_earlier_text_needs_no_request(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    for text in ("A.", "B.", "A.", "B."):
+        assert say(root, text) == says(text)
+    assert api.texts() == ["A.", "B."]
+    assert (root / "audio" / ".takes" / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="A."))
+    capsys.readouterr()
+    assert run(root, "--dry-run", "--json") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert (doc["beats"][0]["action"], doc["characters"], doc["estimated_cost"], doc["unknown_cost"]) == ("copy", 0, 0, 0)
+
+
+def test_timings_survive_going_back(make_project, api: FakeAPI) -> None:
+    import base64
+
+    from vidgen.speech import read_alignment
+
+    def timed(text: str) -> bytes:
+        times = [float(i) for i in range(len(text))]
+        alignment = {"characters": list(text), "character_start_times_seconds": times, "character_end_times_seconds": times}
+        return json.dumps({"audio_base64": base64.b64encode(text.encode()).decode(), "alignment": alignment}).encode()
+
+    root = make_project(lines_config("A.", voice={"timestamps": True}))
+    api.responses = [timed("A."), timed("B.")]
+    for text in ("A.", "B.", "A."):
+        say(root, text)
+    stored = read_alignment(root / "audio", "talk_b1", "A.")
+    assert stored is not None and stored["characters"] == ["A", "."] and len(api.requests) == 2
+
+
+def test_a_take_rejected_with_force_never_comes_back(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    api.responses = [b"rejected", b"b", b"good"]
+    for text in ("A.", "B.", "A."):   # "rejected" is now also a kept take
+        say(root, text)
+    assert say(root, "A.", "--force") == [b"good"]
+    assert say(root, "B.") == [b"b"] and say(root, "A.") == [b"good"]
+    assert len(api.requests) == 3
+
+
+@pytest.mark.parametrize("renamed", [True, False])
+def test_a_rejected_take_in_another_file_never_comes_back(make_project, api: FakeAPI, renamed: bool) -> None:
+    """The replaced take is still in the file of a beat id no longer used, or in the base folder."""
+    root = make_project(lines_config("A."))
+    api.responses = [b"rejected"]
+    run(root)
+    options: tuple[str, ...] = ()
+
+    def text(line: str) -> None:
+        if renamed:
+            make_project(lines_config(line, scene="speech"))
+        else:
+            scenes = lines_config(line, "Only here.")["scenes"]
+            make_project(lines_config("A.", variants={"other": {"scenes": scenes}}))
+
+    if not renamed:
+        options = ("--variant", "other")
+    first = "speech_b1" if renamed else "talk_b1"
+    text("A.")
+    run(root, *options)
+    api.responses = [b"good"]
+    run(root, *options, "--beat", first, "--force")
+    text("B.")
+    run(root, *options)
+    text("A.")
+    count = len(api.requests)
+    run(root, *options)
+    assert recorded(root, variant=None if renamed else "other")[0] == b"good" and len(api.requests) == count
+
+
+def test_a_repeated_line_keeps_its_takes_after_an_edit(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("Yes.", "Yes."))
+    api.responses = [b"first", b"second"]
+    run(root)
+    say(root, "No.")
+    assert say(root, "Yes.") == [b"first", b"second"]
+    make_project(lines_config("New.", "Yes.", "Yes."))
+    run(root)
+    assert recorded(root) == [b"MP3:New.", b"second", b"first"] and len(api.requests) == 4   # neither take is lost
+
+
+def test_the_oldest_takes_go_above_the_limit(make_project, api: FakeAPI, monkeypatch) -> None:
+    import os
+
+    from vidgen.tts import cache
+
+    root = make_project(lines_config("A."))
+    takes = root / "audio" / ".takes"
+    for age, text in enumerate(("A.", "B.", "C."), start=1):
+        say(root, text)
+        for mp3 in takes.glob("*.mp3"):
+            if mp3.read_bytes() == b"MP3:A.":
+                os.utime(mp3, (age, age))
+    assert len(list(takes.glob("*.mp3"))) == 2
+    monkeypatch.setattr(cache, "TAKES_MAX_BYTES", 12)   # two takes of 6 bytes
+    say(root, "D.")
+    assert sorted(mp3.read_bytes() for mp3 in takes.glob("*.mp3")) == says("B.", "C.")
+    assert len(list(takes.glob("*.hash"))) == 2
+
+
+def test_every_provider_is_checked_before_the_first_request(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    class NotReady(ElevenLabsProvider):
+        def check_credentials(self) -> None:
+            raise VidgenError("second key missing")
+
+    root = make_project(lines_config("A.", "B."))
+    monkeypatch.setattr("vidgen.tts.run.beat_providers", lambda project: {"talk_b1": provider(), "talk_b2": NotReady(VoiceConfig())})
+    assert run(root) == 1
+    assert "second key missing" in capsys.readouterr().err and api.requests == []
 
 
 # ----- audio status / validate ------------------------------------------------------------------

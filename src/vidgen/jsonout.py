@@ -358,7 +358,8 @@ def tts_document(
     project: Project, plan: TTSPlan, dry_run: bool, force: bool, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
-    ``generate`` or ``copy`` of a stored recording, its voice, characters billed and the
+    ``generate`` (with a ``source`` and 0 characters: the voice's effect on stored speech) or
+    ``copy`` of a stored recording, its voice, characters billed and the
     spoken text when pronunciation changed it (and the built-in entries that did), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
@@ -387,7 +388,7 @@ def tts_document(
     scenes = {beat.id: scene.id for scene, beat in project.beats()}
     beats = []
     for beat in plan.todo:
-        source = plan.reuse.get(beat.id)
+        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id)
         says = plan.say(beat)
         cost = plan.beat_cost(beat)
         beats.append(
@@ -396,7 +397,7 @@ def tts_document(
                 "beat": beat.id,
                 "voice": plan.voice_of(beat),
                 **engine(plan.engine(beat)),
-                "action": "copy" if source is not None else "generate",
+                "action": "copy" if beat.id in plan.reuse else "generate",
                 "characters": 0 if source is not None else len(says),
                 "estimated_cost": None if cost is None else round(cost, 6),
                 "says": says if says != beat.text else None,

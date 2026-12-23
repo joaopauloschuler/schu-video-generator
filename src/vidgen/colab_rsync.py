@@ -29,8 +29,8 @@ from dataclasses import dataclass, field
 from vidgen.colab import ColabError, CommandResult, last_line
 from vidgen.colab_ssh import LOGIN, SSH_FAILED, SshLink
 
-#: Folders skipped at any depth, both ways (``.vidgen-remote`` holds each side's own run files).
-ALWAYS_SKIPPED: tuple[str, ...] = ("__pycache__", ".git", ".vidgen-remote")
+#: Folders skipped at any depth, both ways (``.takes``: old narration takes; ``.vidgen-remote`` holds each side's own run files).
+ALWAYS_SKIPPED: tuple[str, ...] = ("__pycache__", ".git", ".takes", ".vidgen-remote")
 #: Folders of each ``build/<render folder>/`` that do not come back (big, rebuilt by a render).
 BUILD_CACHES: tuple[str, ...] = ("scenes", "web", "frames", "media", "padded", "three_d", "audio")
 #: Folders right in ``build/`` that do not come back (the music cache: rendered sound).

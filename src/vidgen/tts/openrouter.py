@@ -529,6 +529,14 @@ class OpenRouterTTSProvider:
         """Raise :class:`VidgenError` with setup instructions if ``OPENROUTER_API_KEY`` is unset."""
         read_api_key("tts")
 
+    def check_ffmpeg(self) -> None:
+        """Raise :class:`VidgenError` when a request is known to need ffmpeg afterwards (a model
+        that returns PCM, an emotion applied to the audio) and it is missing."""
+        from vidgen.render.ffmpeg import find_ffmpeg
+
+        if self._ffmpeg is None and (self._pcm or (self.emotion is not None and not self.takes_instructions)):
+            find_ffmpeg()
+
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
         """MP3 bytes for ``text`` (neighbours are not sent: the API has no context fields), with
         the emotion applied to the audio on a model without instructions (:func:`with_prosody`).

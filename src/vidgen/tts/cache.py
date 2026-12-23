@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
@@ -25,6 +25,12 @@ STATES: tuple[AudioState, ...] = ("ok", "stale", "missing")
 #: Folder in an audio folder that holds copies of recordings while ``vidgen tts`` moves them to
 #: other beat ids. After an interrupted run it may hold the only copy of a recording.
 STAGING_DIR = ".moving"
+
+#: Folder in an audio folder that keeps replaced recordings and the dry speech of voices with an
+#: effect (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
+TAKES_DIR = ".takes"
+#: ``vidgen tts`` deletes the oldest takes above this size of one :data:`TAKES_DIR`.
+TAKES_MAX_BYTES = 200 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -72,8 +78,10 @@ def is_up_to_date(provider: TTSProvider, audio_dir: Path, beat_id: str, text: st
 def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, base_dir: Path) -> dict[str, Path]:
     """Beat id -> a stored MP3, under any id, that says its text in its voice, for each beat of
     ``texts`` (beat id -> spoken text, in video order) whose own audio in ``audio_dir`` is not
-    current. Looks in ``audio_dir``, its :data:`STAGING_DIR` and ``base_dir``; prefers the beat's
-    own id (in ``base_dir``), then a recording no other beat uses, in video order."""
+    current. Looks in ``audio_dir``, its :data:`STAGING_DIR`, ``base_dir`` and the
+    :data:`TAKES_DIR` of both; prefers the beat's own id (in ``base_dir``), then a recording no
+    other beat uses, in video order. A take kept in ``audio_dir`` goes before ``base_dir`` and
+    before files no beat uses: those may hold the take that ``--force`` replaced."""
     current = {beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text)}
     if len(current) == len(texts):
         return {}
@@ -83,11 +91,12 @@ def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, st
         return order.get(mp3.stem, len(order)), len(mp3.stem), mp3.stem   # b2 before b10
 
     stored: list[tuple[Path, str]] = []
-    for folder in dict.fromkeys((audio_dir, audio_dir / STAGING_DIR, base_dir)):
+    for folder in dict.fromkeys((audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR, base_dir, base_dir / TAKES_DIR)):
         for mp3 in sorted(folder.glob("*.mp3"), key=position):
             stored_hash = read_hash(hash_path(folder, mp3.stem))
             if stored_hash:
                 stored.append((mp3, stored_hash))
+    stored.sort(key=lambda item: item[0].parent == audio_dir and item[0].stem not in order)
     used = {mp3_path(audio_dir, beat_id) for beat_id in current}
     staged = [mp3 for mp3, _ in stored if mp3.parent.name == STAGING_DIR]
     if staged:   # a copy that already reached its beat counts as used: another take of the line goes first
@@ -99,7 +108,8 @@ def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, st
             continue
         matching = [mp3 for mp3, stored_hash in stored if providers[beat_id].matches(text, stored_hash)]
         if matching:
-            found[beat_id] = min(matching, key=lambda mp3: (mp3.stem != beat_id, mp3 in used))
+            has_take = any(mp3.parent == audio_dir / TAKES_DIR for mp3 in matching)
+            found[beat_id] = min(matching, key=lambda mp3: (has_take or mp3.stem != beat_id, mp3 in used))
             used.add(found[beat_id])
     return found
 
@@ -112,18 +122,74 @@ def _sidecars(folder: Path, name: str) -> tuple[Path, Path]:
     return alignment_path(folder, name), visemes_path(folder, name)
 
 
-def stage_recording(mp3: Path) -> Path:
-    """Copy a recording (MP3, timings, hash) to the :data:`STAGING_DIR` beside it; returns the
-    copy. Its name comes from its content, so it never replaces a different recording."""
-    audio, stored_hash = mp3.read_bytes(), read_hash(hash_path(mp3.parent, mp3.stem)) or ""
-    name = hashlib.sha1(stored_hash.encode("utf-8") + audio).hexdigest()
-    folder = mp3.parent / STAGING_DIR
+def _copy_recording(mp3: Path, folder: Path, name: str, audio: bytes, stored_hash: str) -> Path:
+    """Write ``audio`` (``mp3``'s bytes), its timings, visemes and hash as ``<folder>/<name>``."""
     atomic_write(mp3_path(folder, name), audio)
     for source, target in zip(_sidecars(mp3.parent, mp3.stem), _sidecars(folder, name)):
         if source.is_file():
             atomic_write(target, source.read_bytes())
     atomic_write(hash_path(folder, name), stored_hash.encode("utf-8"))   # last: marks a whole copy
     return mp3_path(folder, name)
+
+
+def _remove_recording(folder: Path, name: str) -> None:
+    for path in (hash_path(folder, name), *_sidecars(folder, name), mp3_path(folder, name)):
+        remove_file(path)
+
+
+def stage_recording(mp3: Path) -> Path:
+    """Copy a recording (MP3, timings, hash) to the :data:`STAGING_DIR` beside it; returns the
+    copy. Its name comes from its content, so it never replaces a different recording."""
+    audio, stored_hash = mp3.read_bytes(), read_hash(hash_path(mp3.parent, mp3.stem)) or ""
+    name = hashlib.sha1(stored_hash.encode("utf-8") + audio).hexdigest()
+    return _copy_recording(mp3, mp3.parent / STAGING_DIR, name, audio, stored_hash)
+
+
+def _takes_folder(audio_dir: Path) -> Path:
+    """``<audio_dir>/.takes``, made with a ``.gitignore`` that keeps it out of git."""
+    folder = audio_dir / TAKES_DIR
+    if not (folder / ".gitignore").is_file():
+        atomic_write(folder / ".gitignore", b"*\n")
+    return folder
+
+
+def keep_take(audio_dir: Path, beat_id: str) -> None:
+    """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a hash
+    is not kept: nothing says what it speaks)."""
+    mp3, stored_hash = mp3_path(audio_dir, beat_id), read_hash(hash_path(audio_dir, beat_id))
+    if stored_hash and stored_hash.isalnum() and mp3.is_file():
+        _copy_recording(mp3, _takes_folder(audio_dir), stored_hash, mp3.read_bytes(), stored_hash)
+
+
+def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Mapping[str, Any] | None) -> None:
+    """Keep ``audio``, just synthesised for ``text`` with the hash ``key``, in :data:`TAKES_DIR`."""
+    from vidgen.speech import write_alignment
+
+    folder = _takes_folder(audio_dir)
+    atomic_write(mp3_path(folder, key), audio)
+    write_alignment(folder, key, text, audio, alignment)
+    atomic_write(hash_path(folder, key), key.encode("utf-8"))
+
+
+def drop_takes(provider: TTSProvider, audio_dir: Path, text: str) -> None:
+    """Delete the kept takes that say ``text`` in the provider's voice (``--force`` rejected them)."""
+    folder = audio_dir / TAKES_DIR
+    for path in sorted(folder.glob("*.hash")):
+        stored_hash = read_hash(path)
+        if stored_hash and provider.matches(text, stored_hash):
+            _remove_recording(folder, path.stem)
+
+
+def prune_takes(audio_dir: Path) -> None:
+    """Delete the oldest takes while the folder's MP3s exceed :data:`TAKES_MAX_BYTES`."""
+    folder = audio_dir / TAKES_DIR
+    stats = {mp3.stem: mp3.stat() for mp3 in folder.glob("*.mp3")}
+    size = sum(stat.st_size for stat in stats.values())
+    for name in sorted(stats, key=lambda name: stats[name].st_mtime_ns):
+        if size <= TAKES_MAX_BYTES:
+            return
+        _remove_recording(folder, name)
+        size -= stats[name].st_size
 
 
 def clear_staging(providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, needed: Iterable[Path]) -> None:
@@ -139,8 +205,7 @@ def clear_staging(providers: Mapping[str, TTSProvider], texts: Mapping[str, str]
         stored_hash = read_hash(hash_path(folder, mp3.stem))
         if mp3 in keep or (stored_hash and not any(providers[b].matches(texts[b], stored_hash) for b in current)):
             continue
-        for path in (hash_path(folder, mp3.stem), *_sidecars(folder, mp3.stem), mp3):
-            remove_file(path)
+        _remove_recording(folder, mp3.stem)
     if not any(folder.iterdir()):
         folder.rmdir()
 

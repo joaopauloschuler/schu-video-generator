@@ -25,15 +25,21 @@ from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
 from vidgen.tts import TTSProvider, beat_providers
 from vidgen.tts.cache import (
+    TAKES_DIR,
     atomic_write,
     clear_staging,
+    drop_takes,
     find_recordings,
     hash_path,
     is_up_to_date,
+    keep_take,
     mp3_path,
     orphaned_audio,
+    prune_takes,
     stage_recording,
+    write_take,
 )
+from vidgen.tts.effects import EffectProvider
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 
 log = logging.getLogger(__name__)
@@ -55,6 +61,8 @@ class TTSPlan:
     audio_dir: Path
     todo: list[BeatConfig] = field(default_factory=list)
     reuse: dict[str, Path] = field(default_factory=dict)
+    #: Beat id -> the stored dry speech its voice's effect is applied to, without a request.
+    dry: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> its stored recording, for every beat of the project without current audio:
     #: also those this run does not voice, or voices again (``force``).
     recordings: dict[str, Path] = field(default_factory=dict)
@@ -90,14 +98,15 @@ class TTSPlan:
         return self.beat_voices.get(beat.id) or VoiceConfig()
 
     def synthesised(self) -> list[BeatConfig]:
-        """The beats a real run sends to the provider (copies excluded)."""
-        return [beat for beat in self.todo if beat.id not in self.reuse]
+        """The beats a real run sends to the provider (copies and beats with stored dry
+        speech excluded)."""
+        return [beat for beat in self.todo if beat.id not in self.reuse and beat.id not in self.dry]
 
     def beat_cost(self, beat: BeatConfig) -> float | None:
-        """Estimated US dollars of ``beat``: 0 for a copy and for Kokoro (local), OpenRouter's
+        """Estimated US dollars of ``beat``: 0 for a copy, stored dry speech and Kokoro (local), OpenRouter's
         price per character x its characters, ``None`` when unknown (ElevenLabs bills a plan's
         quota)."""
-        if beat.id in self.reuse:
+        if beat.id in self.reuse or beat.id in self.dry:
             return 0.0
         voice = self.engine(beat)
         if voice.provider == "kokoro":
@@ -119,14 +128,12 @@ class TTSPlan:
     @property
     def characters(self) -> int:
         """Characters that will be sent for synthesis (what ElevenLabs bills; context excluded)."""
-        return sum(len(self.say(beat)) for beat in self.todo if beat.id not in self.reuse)
+        return sum(len(self.say(beat)) for beat in self.synthesised())
 
     def characters_by_voice(self) -> dict[str, tuple[int, int]]:
         """Voice name -> (beats to synthesise, their characters), in order of first use."""
         out: dict[str, tuple[int, int]] = {}
-        for beat in self.todo:
-            if beat.id in self.reuse:
-                continue
+        for beat in self.synthesised():
             beats, chars = out.get(self.voice_of(beat), (0, 0))
             out[self.voice_of(beat)] = (beats + 1, chars + len(self.say(beat)))
         return out
@@ -170,8 +177,27 @@ def plan_tts(
         plan.todo.append(beat)
         if not force and beat.id in plan.recordings:
             plan.reuse[beat.id] = plan.recordings[beat.id]
+    if not force:
+        dry = _find_dry_speech(project, plan, providers, [beat.id for beat in plan.todo])
+        # A kept take with an effect may come from dry speech --force replaced: apply the effect again.
+        plan.reuse = {k: v for k, v in plan.reuse.items() if k not in dry or v.parent.name != TAKES_DIR}
     _reuse_cold_open(project, plan, providers)
+    if not force:
+        plan.dry = {k: v for k, v in dry.items() if k not in plan.reuse}
     return plan
+
+
+def _find_dry_speech(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: Iterable[str]) -> dict[str, Path]:
+    """Beat id -> a stored recording of its text in its voice without the effect, for the beats
+    of ``beat_ids`` whose voice has an effect and a paid provider."""
+    inner: dict[str, TTSProvider] = {}
+    for beat_id in beat_ids:
+        provider = providers[beat_id]
+        if isinstance(provider, EffectProvider) and provider.keeps_dry_speech:
+            inner[beat_id] = provider.inner
+    texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
+    own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
+    return own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")
 
 
 def _cold_open_copies(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, str]:
@@ -261,6 +287,7 @@ def _apply_pre_tts(project: Project, plan: TTSPlan, force: bool, dry_run: bool) 
     selected = set(chosen)
     plan.todo = [beat for beat in by_id.values() if beat.id in selected]
     plan.reuse = {k: v for k, v in plan.reuse.items() if k in selected}
+    plan.dry = {k: v for k, v in plan.dry.items() if k in selected}
     plan.up_to_date = [b for b in plan.up_to_date if b not in selected]
 
 
@@ -371,7 +398,7 @@ def estimate_text(plan: TTSPlan) -> str:
     if beats and all(plan.engine(b).provider == "kokoro" for b in beats):
         return KOKORO_PRICE_NOTE
     known = len(beats) - unknown
-    text = f"estimated {_money(total)}" if known else "price unknown"
+    text = f"estimated {_money(total)}" if known or not beats else "price unknown"
     if unknown and known:
         text += f" + {unknown} beat(s) of unknown price"
     return text + (f" ({plan.price_note})" if plan.price_note else "")
@@ -417,8 +444,10 @@ def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> Non
     for beat in plan.todo:
         source = plan.reuse.get(beat.id)
         note = f"copy from {_relative(source, project.root)}" if source else f"{len(plan.say(beat))} chars"
+        if beat.id in plan.dry:
+            note = f"effect on {_relative(plan.dry[beat.id], project.root)}, no request"
         cost = plan.beat_cost(beat)
-        if routed and not source:
+        if routed and not source and beat.id not in plan.dry:
             note += f", ~{_money(cost)}" if cost is not None else ", price unknown"
         if named:
             note += f", voice {plan.voice_of(beat)}"
@@ -446,8 +475,8 @@ def _dry_run(project: Project, plan: TTSPlan, out: Callable[[str], None]) -> Non
 
 
 def _store_visemes(project: Project, audio_dir: Path, beat_id: str, text: str, audio: bytes, source: Path | None, provider: TTSProvider) -> None:
-    """Store the viseme track of a beat just written to ``audio_dir``: a copied beat's stored
-    track when it has one, else built from Kokoro's phonemes of this synthesis or the text."""
+    """Store the viseme track of a beat just written to ``audio_dir``: the stored track of the
+    recording it was made from (``source``) when it has one, else built from Kokoro's phonemes of this synthesis or the text."""
     from vidgen.cartoon.visemes import read_visemes, write_beat_visemes, write_visemes
 
     if source is not None:
@@ -478,6 +507,32 @@ def _store_missing_visemes(project: Project, plan: TTSPlan, out: Callable[[str],
         written += 1
     if written:
         out(f"wrote viseme tracks (lip sync) for {written} beat(s) already voiced")
+
+
+def _stored_alignment(source: Path, text: str) -> dict[str, Any] | None:
+    """The timings stored with the recording ``source``, as a provider returns them."""
+    stored = read_alignment(source.parent, source.stem, text)
+    if stored is None:
+        return None
+    keys = ("characters", "character_start_times_seconds", "character_end_times_seconds")
+    return dict(zip(keys, (stored["characters"], stored["starts"], stored["ends"])))
+
+
+def _speak(provider: TTSProvider, timestamps: bool, text: str, context: tuple[str | None, str | None]) -> tuple[bytes, dict[str, Any] | None]:
+    """Synthesise ``text``: the audio, and its timings when wanted or free."""
+    wanted = timestamps or getattr(provider, "timings_included", False)
+    timed = getattr(provider, "synthesize_timed", None) if wanted else None
+    return timed(text, *context) if timed is not None else (provider.synthesize(text, *context), None)
+
+
+def _check_before_paying(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
+    """Fail before the first request if a key, or the ffmpeg a beat needs afterwards, is missing."""
+    for provider in {id(p): p for p in (providers[beat.id] for beat in plan.synthesised())}.values():
+        provider.check_credentials()
+    for beat in plan.todo:
+        check_ffmpeg = getattr(providers[beat.id], "check_ffmpeg", None)
+        if check_ffmpeg is not None and beat.id not in plan.reuse:
+            check_ffmpeg()
 
 
 def run_tts(
@@ -516,9 +571,7 @@ def run_tts(
         return plan
 
     providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
-    if plan.characters:
-        # fail before the first request if the key is missing
-        providers[next(b.id for b in plan.todo if b.id not in plan.reuse)].check_credentials()
+    _check_before_paying(plan, providers)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
         price_tts(plan, lookup=lookup)  # a model OpenRouter does not have: refused before paying
         if plan.problems:
@@ -542,33 +595,36 @@ def run_tts(
     total = len(plan.todo)
     for n, beat in enumerate(plan.todo, start=1):
         text = plan.say(beat)
+        beat_provider = providers[beat.id]
         try:
-            source = _copy_source(plan, beat, providers[beat.id], staged)
-            alignment: dict[str, Any] | None = None
+            keep_take(plan.audio_dir, beat.id)
+            source = _copy_source(plan, beat, beat_provider, staged)
             if source is not None:
-                audio = source.read_bytes()
-                stored = read_alignment(source.parent, source.stem, text)
-                if stored is not None:
-                    keys = ("characters", "character_start_times_seconds", "character_end_times_seconds")
-                    alignment = dict(zip(keys, (stored["characters"], stored["starts"], stored["ends"])))
+                audio, alignment = source.read_bytes(), _stored_alignment(source, text)
                 action = f"copied {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}"
+            elif beat.id in plan.dry:
+                # Looked up again: this run may have replaced the planned file (and kept its take).
+                source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
+                audio, alignment = beat_provider.apply(source.read_bytes()), _stored_alignment(source, text)   # type: ignore[attr-defined]
+                action = f"generated {beat.id}.mp3 (effect on stored speech, no request)"
             else:
-                previous, following = context[beat.id]
-                beat_provider = providers[beat.id]
-                wanted = project.beat_voice(beat.id).timestamps or getattr(beat_provider, "timings_included", False)
-                timed = getattr(beat_provider, "synthesize_timed", None) if wanted else None
-                if timed is not None:
-                    audio, alignment = timed(text, previous, following)
+                timestamps = project.beat_voice(beat.id).timestamps
+                if isinstance(beat_provider, EffectProvider) and beat_provider.keeps_dry_speech:
+                    speech, alignment = _speak(beat_provider.inner, timestamps, text, context[beat.id])
+                    write_take(plan.audio_dir, beat_provider.inner.cache_key(text), text, speech, alignment)   # paid: kept before the effect can fail
+                    audio = beat_provider.apply(speech)
                 else:
-                    audio = beat_provider.synthesize(text, previous, following)
+                    audio, alignment = _speak(beat_provider, timestamps, text, context[beat.id])
                 action = f"generated {beat.id}.mp3 ({len(text)} chars{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
             if lip_sync:
-                _store_visemes(project, plan.audio_dir, beat.id, text, audio, source, providers[beat.id])
-            atomic_write(hash_path(plan.audio_dir, beat.id), providers[beat.id].cache_key(text).encode("utf-8"))
+                _store_visemes(project, plan.audio_dir, beat.id, text, audio, source, beat_provider)
+            atomic_write(hash_path(plan.audio_dir, beat.id), beat_provider.cache_key(text).encode("utf-8"))
+            if force:
+                drop_takes(beat_provider, plan.audio_dir, text)
         except (VidgenError, OSError) as exc:
             done = f"{len(generated)} of {total} done before the error; run again to continue"
             raise VidgenError(f"beat '{beat.id}': {exc}\n({done})") from None
@@ -577,6 +633,8 @@ def run_tts(
 
     with suppress(VidgenError, OSError):   # a locked file: a later run clears it
         clear_staging(providers, plan.spoken, plan.audio_dir, _find_recordings(project, plan, providers).values())
+    with suppress(VidgenError, OSError):
+        prune_takes(plan.audio_dir)
     if lip_sync:
         _store_missing_visemes(project, plan, out)
     hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)

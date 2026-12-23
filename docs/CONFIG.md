@@ -1643,10 +1643,13 @@ voices:
   `hall` and `chorus` add a short tail after the last word for the reflections to ring out
   (0.35 s, 0.9 s, 0.1 s), and the beat is that much longer.
 - **Audio hash**: a voice without an `effect` keeps every hash; with one, the effect is part of
-  its beats' hash, so changing it re-voices only that voice's beats (a variant with another effect
+  its beats' hash, so changing it makes only that voice's beats again (a variant with another effect
   gets its own audio folder). Like `emotion`, a named voice does not inherit the base voice's
   `effect`. `vidgen tts --dry-run` names it (`voice guard (kokoro am_onyx ..., effect chorus+hall
   (pitch -3))`).
+- **Cost**: with a paid provider the speech without the effect is kept in `audio/.takes/`, so
+  adding or changing an `effect` needs ffmpeg but no request, and speech whose effect failed is
+  not paid for again. `--force` always asks for new speech.
 - **With `emotion`**: an emotion shapes how the line is spoken; the effect is applied after it.
   Both may be given.
 
@@ -2370,6 +2373,12 @@ interrupted run, or one with `--beat` or `--voice`, that folder may hold the onl
 recording: do not delete it, a later run uses it and clears it (the copy of a line no longer in
 the script stays). A new beat with the text and voice
 of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a separate take.
+
+**Replaced recordings.** `vidgen tts` keeps each recording it replaces in `audio/.takes/` (one per
+text and voice, the newest), so going back to an earlier text or voice needs no request. A
+recording replaced with `--force` is deleted once the new one is written and does not come back.
+The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
+first. Deleting it only means paying again for a text you go back to.
 
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
@@ -19711,7 +19720,7 @@ message says how many beats were done (their MP3s are kept: run again to continu
 | `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect to that stored speech (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
