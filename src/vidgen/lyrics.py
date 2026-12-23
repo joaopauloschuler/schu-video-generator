@@ -12,6 +12,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from vidgen.errors import VidgenError
@@ -221,3 +222,51 @@ def lyric_cues(lines: Sequence[LyricLine], plan: VideoPlan, cue: MusicCue, offse
         if line.text and start < window_end and end > window_start:
             out.append(LyricCue(line, start, end))
     return out
+
+
+class SongLyrics:
+    """The words of the song that plays as the video's music, from the ``.lrc`` file ``file`` (a
+    path relative to the project), in the times of the video ``plan`` (an overlay's
+    ``self.context.plan``), ``offset`` seconds later than the file says. For an overlay that shows
+    them its own way; reading ``window`` or ``lines`` raises :class:`VidgenError` for what
+    :meth:`problems` reports."""
+
+    def __init__(self, project: Project, file: str, plan: VideoPlan, offset: float = 0.0) -> None:
+        self.project = project
+        self.file = file
+        self.plan = plan
+        self.offset = offset
+
+    @staticmethod
+    def problems(project: Project, file: str) -> list[str]:
+        """What keeps the lyrics from showing, for an overlay's ``validate_project``: a missing or
+        wrong file (``"file: ..."``), or music that is not one audio file with ``loop: false``."""
+        found = []
+        try:
+            parse_lrc(project.asset_text(file), file)
+        except VidgenError as exc:
+            found.append(f"file: {exc}")
+        try:
+            lyrics_music(project)
+        except VidgenError as exc:
+            found.append(str(exc))
+        return found
+
+    @property
+    def window(self) -> tuple[float, float]:
+        """The video seconds (start, end) of the scenes the music plays over."""
+        return song_window(self.plan, lyrics_music(self.project))
+
+    @cached_property
+    def lines(self) -> list[LyricCue]:
+        """The lines sung in the video, in order: each with ``line.text`` and its ``start`` and
+        ``end`` in video seconds (they may lie outside ``window``)."""
+        lines = parse_lrc(self.project.asset_text(self.file), self.file)
+        return lyric_cues(lines, self.plan, lyrics_music(self.project), self.offset)
+
+    def word_times(self, sung: LyricCue) -> list[WordTime]:
+        """When each of the ``timing_units`` of one of the ``lines`` is sung, in video seconds: from
+        the file's word times, else estimated. A word lasts until the next one starts."""
+        shift = sung.start - sung.line.start   # song seconds -> video seconds
+        words = word_times(sung.line, sung.end - shift, self.project.config.language)
+        return [WordTime(word.text, word.start + shift, word.end + shift) for word in words]

@@ -15,6 +15,7 @@ from manim import ManimColor, tempconfig
 from conftest import minimal_config, write_files
 from test_overlays import FPS, NARRATION, render
 from vidgen import extensions, mix
+from vidgen.api import SongLyrics
 from vidgen.errors import VidgenError
 from vidgen.lyrics import LyricLine, lyric_cues, lyrics_music, parse_lrc, song_window, word_times
 from vidgen.overlays import Overlay, build_overlays, mobject_region, scene_overlays
@@ -323,6 +324,17 @@ def test_karaoke_renders_the_highlight(make_project: Any, tmp_path: Path) -> Non
     states = [scene.overlay_layer.states(k)[0] for k in range(len(scene.frames_seen))]
     assert states == [(0, (0,))] * FPS + [(0, (1,))] * FPS
     assert (scene.frames_seen[0] != scene.frames_seen[-1]).any()
+
+
+def test_song_lyrics_gives_an_extension_the_lines_and_words_in_video_time(make_project: Any) -> None:
+    project = song_project(make_project, [silent("a"), silent("b", 4.0)], lrc="[00:01.00]<00:01.00>Shine <00:02.00>on<00:03.00>",
+                           music={**SONG, "from": "b", "start": 0.5})
+    with extensions.project_session(project):
+        song = SongLyrics(project, "song.lrc", VideoPlan(project, FPS), 0.25)
+        [line] = song.lines
+        assert SongLyrics.problems(project, "song.lrc") == [] and song.window == pytest.approx((2.0, 6.0))
+        assert (line.line.text, line.start) == ("Shine on", pytest.approx(2.75))
+        assert [(w.text, pytest.approx(w.start), pytest.approx(w.end)) for w in song.word_times(line)] == [("Shine", 2.75, 3.75), ("on", 3.75, 4.75)]
 
 
 # ----- validation ------------------------------------------------------------------------------------

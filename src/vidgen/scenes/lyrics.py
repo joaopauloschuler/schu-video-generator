@@ -5,7 +5,6 @@ from functools import cached_property
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.lyrics import LyricCue, lyric_cues, lyrics_music, parse_lrc, song_window, word_times
 
 from .captions import TimedText, _Part
 
@@ -43,52 +42,38 @@ class Lyrics(TimedText):
     @classmethod
     def validate_project(cls, options: Any, project: Any, scenes: Sequence[str]) -> list[str]:
         """The file must exist and parse, and the music be a song the lines can follow."""
-        problems = []
-        try:
-            parse_lrc(project.asset_text(options.file), options.file)
-        except VidgenError as exc:
-            problems.append(f"file: {exc}")
-        try:
-            lyrics_music(project)
-        except VidgenError as exc:
-            problems.append(str(exc))
-        return problems
+        return SongLyrics.problems(project, options.file)
 
     @cached_property
-    def _sung(self) -> list[LyricCue]:
-        """The lines sung in the video, in video time."""
-        project = self.context.project
-        lines = parse_lrc(project.asset_text(self.options.file), self.options.file)
-        return lyric_cues(lines, self.context.plan, lyrics_music(project), self.options.offset)
+    def _song(self) -> SongLyrics:
+        """The song's lines and words in video time."""
+        return SongLyrics(self.context.project, self.options.file, self.context.plan, self.options.offset)
 
     def window(self) -> tuple[float, float]:
         """While the song's scenes last."""
-        return song_window(self.context.plan, lyrics_music(self.context.project))
+        return self._song.window
 
     def shown_in(self, start: float, end: float) -> bool:
         """Only where a line is sung (an instrumental scene reserves nothing)."""
-        return any(cue.start < end and cue.end > start for cue in self._sung)
+        return any(cue.start < end and cue.end > start for cue in self._song.lines)
 
     def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
         """The lines sung during the scene, also those begun before it; a line too long for
         ``max_lines`` is cut into several cues."""
         scene = self.context.scene
-        language = self.context.project.config.language
         width = self._word_width(size, weight)
         out: list[tuple[int, CaptionCue, str | None]] = []
-        for k, sung in enumerate(self._sung):
+        for k, sung in enumerate(self._song.lines):
             if sung.start >= scene.end or sung.end <= scene.start:
                 continue
             text = sung.line.text
             words = None
             if self.karaoke:
-                shift = sung.start - scene.start - sung.line.start   # song seconds -> scene seconds
-                sung_words = word_times(sung.line, sung.line.start + sung.end - sung.start, language)
-                words = [WordTime(word.text, word.start + shift, word.end + shift) for word in sung_words]
+                words = [WordTime(word.text, word.start - scene.start, word.end - scene.start) for word in self._song.word_times(sung)]
             cues = caption_cues(
                 text, sung.start - scene.start, sung.end - scene.start, words=words, widths=[width(w) for w in timing_units(text)],
                 space=width("x x") - width("xx"), max_width=max_width, max_lines=self._setting("max_lines"),
-                language=language,
+                language=self.context.project.config.language,
             )
             out.extend((k, cue, None) for cue in cues)
         return out

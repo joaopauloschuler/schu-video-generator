@@ -1427,6 +1427,13 @@ scene that shows the narration its own way):
   speaker tag) starts the first cue, glued to the first word, and is not one of its `words`. `cut=True`: the line is
   cut off at `end` (times of the whole line: pass `beat_word_times` the end from
   `project.interrupted_lines()`, beat id → full length in seconds), so later cues are left out.
+- **Song lyrics** (docs/CONFIG.md `lyrics`): `SongLyrics(project, file, plan, offset=0)` (`plan`:
+  `self.context.plan`) reads an `.lrc` file for an overlay of your own. Its `window` is the video
+  time `(start, end)` of the scenes the music plays over, its `lines` have `line.text`, `start` and
+  `end` (video seconds), and `word_times(line)` gives a `WordTime` in video seconds per item of
+  `timing_units(line.line.text)`. `SongLyrics.problems(project, file)` is the list for
+  `validate_project`. When `music.start`, `from` or `to` changes, schu-video-generator renders the scenes
+  again only for the built-in `lyrics`; for your own overlay use `vidgen render --force`.
 - **Language** (docs/CONFIG.md "Languages and translations"): pass `language=
   project.config.language` to `caption_cues`, `segment_cues`, `phrase_break_cost`,
   `beat_word_times`, `estimate_word_times` and `syllables(word, language)` to cut and time a
