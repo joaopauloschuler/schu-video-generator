@@ -150,6 +150,27 @@ def test_name_tag_voices_make_only_the_places_where_they_may_speak_stale(make_pr
         assert {s.id for s in project.config.scenes if "name_tags" in fingerprint_inputs(project, s.id)} == ana_speaks | {"ben"}
 
 
+@pytest.mark.parametrize("body", [
+    "from vidgen.api import Action, action\n\n\n@action('shout')\nclass Shout(Action):\n    def apply(self, scene, targets):\n        scene.speak(targets[0].mobject)\n        return []\n",
+    "from vidgen.api import action\nfrom vidgen.scenes.acting import Say\n\n\n@action('shout')\nclass Shout(Say):\n    pass\n",
+])
+def test_an_extension_that_makes_characters_speak_may_show_any_name_tag(make_project: Any, tmp_path: Path, body: str) -> None:
+    write_files(tmp_path, {"proj/extensions/shout.py": body})
+    config = {"scenes": [iso_scene("narrated", {"actions": [{"action": "shout", "target": "ana"}]})], "extensions": ["extensions"],
+              "voices": {"va": {"voice_id": "1", "label": "Ana"}}, "characters": [{"name": "ana", "voice": "va"}, {"name": "ben"}]}
+    assert stale_after(make_project, config, {**config, "voices": {"va": {"voice_id": "1", "label": "Dr. Ana"}}}) == {"narrated"}
+
+
+def test_the_order_of_voices_counts_where_overlays_may_colour_speakers(make_project: Any) -> None:
+    """A speaker's default colour, and with it the opacity of the captions' plate, is its position's."""
+    voices = {name: {"voice_id": name} for name in ("ana", "ben")}
+    scenes = [{"id": "talk", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": "Hello there.", "voice": "ana"}]}]
+    swapped = dict(reversed(voices.items()))
+    coloured = {"scenes": scenes, "overlays": [{"type": "captions", "speakers": "color"}]}
+    assert stale_after(make_project, {**coloured, "voices": voices}, {**coloured, "voices": swapped}) == {"talk"}
+    assert stale_after(make_project, {"scenes": scenes, "voices": voices}, {"scenes": scenes, "voices": swapped}) == set()
+
+
 def test_caption_contrast_makes_only_scenes_that_draw_captions_stale(make_project: Any, tmp_path: Path) -> None:
     write_files(tmp_path, {"proj/extensions/loud.py": "from vidgen.api import overlay\nfrom vidgen.scenes.captions import Captions\n\n\n@overlay('loud')\nclass Loud(Captions):\n    pass\n"})
 

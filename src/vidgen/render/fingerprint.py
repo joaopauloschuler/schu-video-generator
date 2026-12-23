@@ -143,6 +143,12 @@ def _reads_music_files(extension_source: str) -> bool:
     return "music" in extension_source.lower()
 
 
+def _makes_characters_speak(extension_source: str) -> bool:
+    """Whether an extension may make a character speak whatever its voice (its source has the
+    scene's method ``speak`` or the ``Say`` action, as words)."""
+    return re.search(r"\b(speak|Say)\b", extension_source) is not None
+
+
 def _stat(path: Path) -> list[int] | None:
     try:
         st = path.stat()
@@ -242,7 +248,9 @@ def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and the subtitles settings (captions' speakers), the source
-    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`);
+    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
+    named voices when it is not alphabetical (a speaker's default colour is its position's; the
+    digest sorts the names);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -272,7 +280,9 @@ def _overlay_inputs(project: Project) -> Any:
         for s in cfg.scenes
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
-    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {})}
+    order = list(cfg.voices)
+    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {}),
+            **({"voice_order": order} if order != sorted(order) else {})}
 
 
 def _is_class_or_subclass(cls: type, module: str, name: str) -> bool:
@@ -281,10 +291,10 @@ def _is_class_or_subclass(cls: type, module: str, name: str) -> bool:
     return any(base.__module__ == module and base.__name__ == name for base in cls.__mro__)
 
 
-def _name_tag_voices(project: Project, spec: SceneConfig) -> dict[str, list[Any]]:
+def _name_tag_voices(project: Project, spec: SceneConfig, extension_source: str) -> dict[str, list[Any]]:
     """What the name tags of an isometric place show of each voice that a character may speak in
     during the scene: its label, and its colour or (its default colour) its position in ``voices:``.
-    A ``say`` action may let any character speak."""
+    A ``say`` action or an extension (:func:`_makes_characters_speak`) may let any character speak."""
     from vidgen import registry
     from vidgen.cartoon.cast import beat_voice
 
@@ -295,7 +305,7 @@ def _name_tag_voices(project: Project, spec: SceneConfig) -> dict[str, list[Any]
         return {}
     config = project.config
     spoken = {character.voice for character in config.characters}
-    if not any(act.action == "say" for beat in spec.beats for act in beat.actions):
+    if not _makes_characters_speak(extension_source) and not any(act.action == "say" for beat in spec.beats for act in beat.actions):
         spoken &= {beat_voice(spec, beat) for beat in spec.beats}
     return {name: [voice.label, index if voice.color is None else voice.color]
             for index, (name, voice) in enumerate(config.voices.items()) if name in spoken}
@@ -548,7 +558,7 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
     if sounds:
         # [laugh] marks are taken out of the text but make sounds, faces and mouths
         data["voice_sounds"] = sounds
-    name_tags = _name_tag_voices(project, spec)
+    name_tags = _name_tag_voices(project, spec, extension_source)
     if name_tags:
         data["name_tags"] = name_tags
     caption_contrast = _caption_contrast(project, spec)
