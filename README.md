@@ -762,7 +762,7 @@ remaining rendering tests. No test needs network or keys.
 
 ## Features
 
-- **Config-only videos** with twenty-eight built-in scene types, in landscape and vertical
+- **Config-only videos** with ready-made scene types, in landscape and vertical
   formats (one config renders both):
   - text and structure: `title`, `chapter` (section divider), `bullets`, `icon_grid`,
     `comparison` (A vs B), `quiz` (question, thinking time with a countdown, answer), `table`, `timeline`, `quote`, `text_card`, `end_card`;
