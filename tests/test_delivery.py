@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -324,6 +325,15 @@ def test_playlist_removes_recorded_files_it_no_longer_lists(tmp_path: Path) -> N
     delivery.write_playlist(playlist, "T", [(tmp_path / "a_01.mp3", "T - One", 10.2), (tmp_path / "a_02.mp3", "T - Two", 5.0)], recorded)
     assert playlist.read_text(encoding="utf-8") == "#EXTM3U\n#PLAYLIST:T\n#EXTINF:11,T - One\na_01.mp3\n#EXTINF:5,T - Two\na_02.mp3\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.m3u", "a_01.mp3", "a_02.mp3", "a_05.mp3", "mine.mp3", "unlisted.mp3"]
+
+
+def test_playlist_keeps_a_part_it_lists_in_another_letter_case(tmp_path: Path) -> None:
+    (tmp_path / "Ferry_01.mp3").write_bytes(b"x")
+    delivery.write_playlist(tmp_path / "ferry.m3u", "T", _playlist_entries(tmp_path, "Ferry_01.mp3"), {})
+    if not (tmp_path / "ferry_01.mp3").exists():
+        os.link(tmp_path / "Ferry_01.mp3", tmp_path / "ferry_01.mp3")   # two names of one file, as Windows sees them
+    delivery.write_playlist(tmp_path / "ferry.m3u", "T", _playlist_entries(tmp_path, "ferry_01.mp3"), {"Ferry_01.mp3": 1})
+    assert (tmp_path / "Ferry_01.mp3").is_file()
 
 
 def test_playlist_record_is_the_last_split_render_beside_it(tmp_path: Path) -> None:

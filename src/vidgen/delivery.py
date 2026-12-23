@@ -405,14 +405,17 @@ def recorded_parts(project: Project, preview: bool) -> dict[str, int | None]:
 def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, float]], recorded: Mapping[str, int | None]) -> None:
     """An extended M3U (UTF-8) of ``entries`` (file, title, seconds), the files named relative
     to the playlist. A file the playlist listed before and lists no more is removed when it is
-    one of ``recorded`` (:func:`recorded_parts`) and still has its recorded size."""
+    one of ``recorded`` (:func:`recorded_parts`), still has its recorded size and is no file of
+    ``entries`` under another name (a changed letter case of ``output`` on Windows)."""
     from vidgen.fileio import remove_file, write_text_atomic
 
     names = [f.name for f, _, _ in entries]
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             dropped = path.parent / line
-            if line in recorded and line not in names and dropped.is_file() and recorded[line] in (None, dropped.stat().st_size):
+            if line not in recorded or line in names or not dropped.is_file() or recorded[line] not in (None, dropped.stat().st_size):
+                continue
+            if not any(dropped.samefile(file) for file, _, _ in entries):
                 remove_file(dropped)
     lines = ["#EXTM3U", f"#PLAYLIST:{title}"]
     for file, name, seconds in entries:

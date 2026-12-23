@@ -18,6 +18,7 @@ from vidgen.cli import main, project_problems, validate_warnings
 from vidgen.config import parse_config
 from vidgen.cues import caption_cues
 from vidgen.errors import VidgenError
+from vidgen.imagegen.run import used_keys
 from vidgen.project import Project
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.runtime import current_theme
@@ -108,7 +109,12 @@ def test_headerless_elevenlabs_formats_are_refused(make_project, output_format: 
 
 def test_headerless_format_is_ignored_where_elevenlabs_does_not_speak(make_project) -> None:
     root = make_project(minimal_config(voice={"output_format": "pcm_24000"}, variants={"local": {"voice": {"provider": "kokoro"}}}))
-    assert Project.load(root, variant="local").voice().provider == "kokoro"
+    local = Project.load(root, variant="local")
+    assert local.voice().provider == "kokoro"
+    local.audio_dir.mkdir(parents=True)
+    (local.audio_dir / "gone.mp3").write_bytes(b"x")
+    assert [p.name for p in tts.orphaned_audio(local)] == ["gone.mp3"]   # what `vidgen tts` looks at after voicing
+    assert used_keys(local) == set()   # what `vidgen imagegen` looks at
     with pytest.raises(VidgenError, match="pcm_24000 is raw audio"):
         Project.load(root)
     variants = {"raw": {"voice": {"output_format": "ulaw_8000"}}}

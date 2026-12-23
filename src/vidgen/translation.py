@@ -1116,12 +1116,11 @@ def untranslated_warnings(project: Project) -> list[str]:
     """A variant in another language than the base config whose beats still have the source text:
     they are spoken as they are."""
     from vidgen.languages import primary_language
-    from vidgen.project import Project
 
     language, source_language = project.config.language, project.base_config.language or "en"
     if project.variant is None or primary_language(language) == primary_language(source_language):
         return []
-    untranslated, stale = source_text_beats(Project(project.root, project.config_file, project.base_config, None), project)
+    untranslated, stale = source_text_beats(project.base_project, project)
     count = len(untranslated) + len(stale)
     if not count:
         return []

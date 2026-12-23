@@ -358,7 +358,7 @@ def format_audio_summary(statuses: Iterable[BeatAudioStatus]) -> str:
 def _beat_ids_using(audio_dir: Path, project: Project) -> set[str]:
     """Beat ids of the base config and of every variant whose audio lives in ``audio_dir``."""
     ids: set[str] = set()
-    base = project if project.variant is None else Project.load(project.config_file)
+    base = project.base_project
     candidates = [base]
     for name in base.config.variants:
         try:

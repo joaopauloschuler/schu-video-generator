@@ -107,7 +107,7 @@ def price_plan(plan: ImagegenPlan, *, lookup: Callable[[list[str]], dict[str, An
 def used_keys(project: Project) -> set[str]:
     """Keys of the pictures the base config and every variant use (variants that do not load
     are skipped: `vidgen validate` reports them)."""
-    base = project if project.variant is None else Project.load(project.config_file)
+    base = project.base_project
     keys = {i.request.key for i in scene_images(base)}
     for name in base.config.variants:
         try:

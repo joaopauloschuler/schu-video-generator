@@ -393,6 +393,12 @@ class Project:
         source.takes_shown = False
         return source
 
+    @property
+    def base_project(self) -> Project:
+        """This project without its variant (itself when it has none), from the config already
+        read: loading the base anew refuses what only the variant puts right (its ``output_format``)."""
+        return self if self.variant is None else Project(self.root, self.config_file, self.base_config, None)
+
     def _copy(self, config: VideoConfig) -> Project:
         """A copy of this project (its flags and folders) with ``config``."""
         copy = Project(self.root, self.config_file, config, self.variant, self.base_config, (self.source_data, self.source_config), self.translation)
@@ -446,7 +452,7 @@ class Project:
         return self._own_audio
 
     def _audio_differs(self) -> bool:
-        base = Project(self.root, self.config_file, self.base_config, None)
+        base = self.base_project
         if self._differs_from(base):
             return True
         if {beat.id for _, beat in self.beats()} <= {beat.id for _, beat in base.beats()}:
