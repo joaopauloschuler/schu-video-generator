@@ -26,7 +26,7 @@ from vidgen.project import Project
 from vidgen.pronunciation import Pronunciation, compile_rule
 from vidgen.readback import audio_digest, cache_path, compare_beat, report_lines, run_readback, write_cached
 from vidgen.render import fingerprint
-from vidgen.speech_flags import WordFlag, flag_words
+from vidgen.speech_flags import WordFlag, beat_flags, flag_words
 from vidgen.stt import Transcript, TranscriptWord, stt_settings
 from vidgen.stt.faster_whisper import SAMPLE_RATE, FasterWhisperProvider, load_audio
 
@@ -123,6 +123,29 @@ def test_without_probabilities_or_times() -> None:
     assert flags_of("The box hums.", no_probabilities) == []  # ElevenLabs: no probabilities, only pauses and differences
     (flag,) = flags_of("The box hums.", Transcript("The fox hums."))
     assert summary([flag]) == [("fox", "box", "doubtful", ["mismatch"])] and flag.start is None
+
+
+def test_chinese_words_heard_keep_their_times() -> None:
+    transcript = heard(("模型", 0.0, 0.4, 0.3), ("越来越少。", 0.4, 1.2, 0.9), ("它门越来越强小", 1.9, 3.0, 0.9))
+    flags = flags_of("模型越来越小。它们越来越强大", transcript)
+    assert summary(flags) == [
+        ("模型", "模型", "unclear", ["low_probability"]),
+        ("越来越少", "小", "doubtful", ["mismatch"]),
+        ("它门越来越强小", "们", "doubtful", ["mismatch"]),   # both differences of one word heard
+        ("它门越来越强小", "大", "doubtful", ["mismatch"]),   # the 0.7 s pause after "。" is expected
+    ]
+    assert [(f.start, f.end) for f in flags] == [(0.0, 0.4), (0.4, 1.2), (1.9, 3.0), (1.9, 3.0)]
+    assert flags[0].suggestion.startswith('listen to "模型"') and "respell" not in flags[0].suggestion
+
+
+def test_pause_at_a_voice_sound_in_chinese(make_project) -> None:
+    config = minimal_config(language="zh")
+    config["scenes"][0]["beats"] = [{"id": "b", "text": "我们都知道 [laugh] 它很快"}]
+    project = Project.load(make_project(config))
+    beat, transcript = project.beat("b"), heard(("我们都知道", 0.0, 1.0, 0.9), ("它很快", 2.0, 3.0, 0.9))
+    result = compare_beat("s", "b", project.pronounced(beat), transcript, "zh")
+    assert beat_flags(project, result, SETTINGS) == []
+    assert summary(flag_words(result, project.pronounced(beat), SETTINGS)) == [("它很快", "它很快", "unclear", ["gap"])]
 
 
 def test_not_a_render_input() -> None:

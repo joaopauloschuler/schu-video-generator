@@ -6,7 +6,8 @@ differences in *speech*: case, punctuation, accents (``você`` = ``voce``), hyph
 (``one-by-one`` = ``one by one``), numbers (``2.58`` = ``two point five eight``, ``77%`` =
 ``seventy seven percent``; English and Portuguese number words, digits kept for other
 languages), symbols (``&`` = ``and``) and spelled-out acronyms (``G.P.U.`` = ``G P U`` =
-``GPU``).
+``GPU``). Chinese and Japanese are written without spaces: each Han or kana character is a token,
+katakana as hiragana (``ネコ`` = ``ねこ``).
 
 Every normalised token remembers the index of the word it came from (:class:`Token.source`),
 so a difference can be reported in terms of the original words. No manim import.
@@ -20,6 +21,7 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from vidgen.languages import primary_language
+from vidgen.text_units import CJK_LETTER
 
 
 class Token(NamedTuple):
@@ -205,6 +207,11 @@ _PIECE = re.compile(
     r"(?P<number>[$€£]?\d+(?:[.,]\d+)*(?:st|nd|rd|th)?%?)|(?P<word>[^\W\d_]+(?:'[^\W\d_]+)*)|(?P<symbol>[&+=×%@])",
     re.IGNORECASE,
 )
+# a Han or kana character, or the run of others between two
+_CJK_OR_RUN = re.compile(f"{CJK_LETTER.pattern}|(?:(?!{CJK_LETTER.pattern}).)+")
+_HALF_WIDTH_KANA = re.compile("[\uff66-\uff9f]+")
+#: Katakana -> hiragana (the voicing marks stay: ``ガ`` -> ``が``).
+_HIRAGANA = {code: code - 0x60 for code in (*range(0x30A1, 0x30F7), 0x30FD, 0x30FE)}
 
 
 def fold(word: str) -> str:
@@ -221,6 +228,7 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
     symbols = _SYMBOL_WORDS.get(code, _SYMBOL_WORDS["en"])
     currency = _PT_CURRENCY if code == "pt" else _CURRENCY
     word = unicodedata.normalize("NFC", word).translate(_APOSTROPHES)
+    word = _HALF_WIDTH_KANA.sub(lambda m: unicodedata.normalize("NFKC", m[0]), word)
     core = word.strip(".,;:!?\"'()[]{}…“”«»¿¡")
     if len(core) > 1 and core[0] in "-−" and core[1].isdigit():   # a transcript's "-3": minus three
         return [(_MINUS.get(code, "minus"), False), *_word_tokens(core[1:], language)]
@@ -241,9 +249,13 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
                     words.append(currency[m.group("cur")])
                 out += [(fold(w), False) for w in words]
             elif match.group("word"):
-                text = match.group("word")
-                letter = len(text) == 1 and (text.isupper() or piece[match.end() : match.end() + 1] == ".")
-                out.append((fold(text.replace("'", "")), letter))
+                text = match.group("word").replace("'", "")
+                for run in _CJK_OR_RUN.findall(text):
+                    if CJK_LETTER.match(run):
+                        out.append((run.translate(_HIRAGANA), False))
+                        continue
+                    dotted = run == text and piece[match.end() : match.end() + 1] == "."
+                    out.append((fold(run), len(run) == 1 and (run.isupper() or dotted)))
             else:
                 out += [(fold(w), False) for w in symbols[match.group("symbol")]]
     return out

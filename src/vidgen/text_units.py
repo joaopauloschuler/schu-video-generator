@@ -21,7 +21,7 @@ CJK_CHAR = re.compile(f"[{CJK}]")
 _OPENING = r"（「『【〈《〔［｛“‘(\[{"
 _CLOSING = (
     r"、。，．！？：；）」』】〉》〕］｝”’…,.!?:;)\]}・々ー\u3000"
-    r"ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff" + COMBINING
+    r"ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff\uff9e\uff9f" + COMBINING
 )
 _STRAIGHT_QUOTES = "\"'"  # they open and close alike: no break beside them
 # One character (group 1) with the opening marks before it and the closing marks after it.
@@ -29,6 +29,8 @@ _CLUSTER = re.compile(f"[{_OPENING}]*([^{_OPENING}{_CLOSING}])?[{_CLOSING}]*")
 
 _HAN = "\u3005-\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
 _KANA = "\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9d"
+#: A character of Chinese or Japanese speech: Han or kana, no punctuation.
+CJK_LETTER = re.compile(f"[{_HAN}{_KANA}]")
 _HAN_CHAR = re.compile(f"[{_HAN}]")
 _KANA_CHAR = re.compile(f"[{_KANA}]")
 _HANGUL = re.compile("[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")

@@ -2513,6 +2513,12 @@ written words. A difference that disappears when the words are joined (`overpara
 `over parameterized`, `KPhi3`) or when the STT wrote the term as written (`K-Phi-3` heard in a beat
 that says "kay fye three") is not counted.
 
+**Chinese and Japanese** are compared by character, so the word error rate is per character
+(words in Latin letters and numbers count as one). Katakana equals hiragana (`ネコ` = `ねこ`), and
+the fixes propose a pronunciation entry only for a Latin term or number, or to respell an entry
+you already have. Some differences in writing still count: simplified and traditional characters,
+numbers in digits and in characters (`2024`, `二零二四`), a Japanese word in kanji and in kana.
+
 **Word error rate** (WER) of a beat = (substitutions + deletions + insertions) / words of its
 spoken text. A beat is **flagged** when its WER is above `max_wer`. STT is not perfect: a WER of
 a few percent on good audio is normal, and a single difference can be the transcriber's, not the

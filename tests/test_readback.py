@@ -27,7 +27,7 @@ from vidgen.config import ReadbackRule, parse_config
 from vidgen.errors import VidgenError
 from vidgen.lint import RULES, SceneContext, lint_project
 from vidgen.project import Project
-from vidgen.pronunciation import Pronunciation, compile_rule
+from vidgen.pronunciation import Pronunciation, PronunciationEntry, compile_rule
 from vidgen.readback import align, cached_readback, compare_beat, hard_term, run_readback, word_error_rate
 from vidgen.render import fingerprint
 from vidgen.stt import Transcript, TranscriptWord, get_stt_provider, stt_settings
@@ -162,6 +162,38 @@ def test_portuguese_accents_and_names() -> None:
 def test_hard_terms() -> None:
     words = "So the NVIDIA GPU of Microsoft's LaMini, João and Phi-3 at 1.57. Then I said".split()
     assert [w for i, w in enumerate(words) if hard_term(words, i)] == ["NVIDIA", "GPU", "Microsoft's", "LaMini,", "João", "Phi-3", "1.57."]
+
+
+CHINESE = "模型越来越小。但是它们越来越强大，大家喜欢用"   # 20 characters
+
+
+def test_chinese_and_japanese_tokens() -> None:
+    assert normalize_text("GPU很快，有3个。", "zh") == ["gpu", "很", "快", "有", "3", "个"]
+    assert normalize_text("ネコ", "ja") == normalize_text("ﾈｺ", "ja") == normalize_text("ねこ", "ja") == ["ね", "こ"]
+    assert normalize_text("ガク", "ja") == normalize_text("ｶﾞｸ", "ja") == ["が", "く"] != normalize_text("かく", "ja")
+
+
+def test_chinese_is_compared_by_character() -> None:
+    assert compare(CHINESE, "模型 越来越小 但是它们，越来越强大。大家喜欢用", language="zh").errors == 0
+    result = compare(CHINESE, CHINESE.replace("小", "少"), language="zh")
+    assert result.wer == pytest.approx(1 / 20)
+    (edit,) = result.edits
+    assert (edit.written, edit.heard, edit.said, edit.term) == ("小", "少", None, None)
+    assert edit.suggestion.startswith("heard differently")
+    (edit,) = compare(CHINESE, CHINESE.replace("它们越", "他门月"), language="zh").edits
+    assert (edit.expected, edit.heard, edit.written, edit.errors) == ("它们越", "他门月", "它们越", 3)
+    (edit,) = compare("我们用NVIDIA的芯片", "我们用英伟的芯片", language="zh").edits
+    assert (edit.written, edit.term) == ("NVIDIA", "NVIDIA")
+
+
+def test_a_chinese_entry_is_blamed_only_for_its_characters() -> None:
+    pron = Pronunciation([compile_rule("行业", PronunciationEntry(say="航叶", whole_word=False), 0)])
+    text = "这个行业很好，大家喜欢。"
+    assert compare(text, "这个行业很好大家喜欢", pron, "zh").errors == 0   # the STT wrote the term as written
+    (edit,) = compare(text, "这个行业很好大加喜欢", pron, "zh").edits
+    assert (edit.written, edit.term) == ("家", None)
+    (edit,) = compare(text, "这个形状很好大家喜欢", pron, "zh").edits
+    assert (edit.written, edit.said, edit.heard, edit.term, edit.entry) == ("行业", "航叶", "形状", "行业", True)
 
 
 # ----- STT settings and providers ----------------------------------------------------------------
