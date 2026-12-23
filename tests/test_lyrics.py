@@ -316,6 +316,12 @@ def test_karaoke_shows_whole_lines_in_a_short(make_project: Any) -> None:
     assert [overlay._setting(name) for name in ("size", "bold", "max_lines", "max_width")] == ["body", True, 2, 0.9]  # type: ignore[attr-defined]
 
 
+def test_a_line_with_an_arrow_shows_without_a_highlight(make_project: Any) -> None:
+    project = song_project(make_project, [silent("a")], [KARAOKE], "[00:00.50]<00:00.50>A <00:01.00>-> <00:01.50>B<00:02.00>")
+    overlay = built(project, "a")["lyrics"][0]
+    assert text_at(overlay, 1.6) == "A -> B" and lit_at(overlay, 1.6) == ""
+
+
 @pytest.mark.slow
 @pytest.mark.render
 def test_karaoke_renders_the_highlight(make_project: Any, tmp_path: Path) -> None:

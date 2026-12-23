@@ -387,8 +387,8 @@ def test_a_caption_line_with_an_emoji_left_out_keeps_its_gene_symbols_italic_and
     cap._genes = frozenset({"TP53"})   # type: ignore[attr-defined]
     with_emoji, plain = cap._lines(["Go 🚀 TP53", "Go TP53"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
     assert with_emoji.width == pytest.approx(plain.width)
-    assert _glyph_map(with_emoji, "Go 🚀 TP53", ["Go", "🚀", "TP53"]) == [[0, 1], [], [3, 4, 5, 6]]
-    assert _glyph_map(plain, "Go TP53", ["Go", "TP53"]) == [[0, 1], [3, 4, 5, 6]]
+    assert _glyph_map(with_emoji, "Go 🚀 TP53", ["Go", "🚀", "TP53"]) == [[0, 1], [], [2, 3, 4, 5]]
+    assert _glyph_map(plain, "Go TP53", ["Go", "TP53"]) == [[0, 1], [2, 3, 4, 5]]
 
 
 def test_karaoke_highlights_the_words_beside_an_emoji_left_out(make_project) -> None:
@@ -413,6 +413,56 @@ def test_a_hebrew_caption_line(make_project) -> None:
     assert len(hebrew) == len(line.replace(" ", "")) and _glyph_map(hebrew, line, line.split()) is None
     assert latin[0].get_bottom()[1] == pytest.approx(-1.0, abs=0.01)
     assert sum(abs(glyph.get_bottom()[1]) < 0.02 for glyph in hebrew) > len(hebrew) / 2
+
+
+# ----- text whose letters join, accents apart, long words ------------------------------------------
+
+
+def line_glyphs(cap: Any, line: str, max_width: float = 50.0) -> tuple[Any, list[list[int]] | None]:
+    """``line`` as the overlay draws it, and the glyphs of each of its words."""
+    from vidgen.scenes.captions import _glyph_map
+
+    (mob,) = cap._lines([line], 24, "NORMAL", ["#FFFFFF"], max_width, 1.0)
+    return mob, _glyph_map(mob, line, line.split())
+
+
+def test_caption_lines_whose_letters_join_or_have_accents_apart(make_project) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Card.")], [{"type": "captions"}]), "a", size=(640, 360))
+    plain, words = line_glyphs(cap, "A to B")
+    assert words == [[0], [1, 2], [3]]
+    arrow, words = line_glyphs(cap, "A -> B")
+    assert words is None and arrow.family_members_with_points()
+    assert arrow.get_bottom()[1] == pytest.approx(plain.get_bottom()[1], abs=0.02)   # both on the baseline
+    composed, words = line_glyphs(cap, "Le café était")
+    apart, words_apart = line_glyphs(cap, unicodedata.normalize("NFD", "Le café était"))
+    assert words_apart == words is not None and apart.width == pytest.approx(composed.width)
+    thai, words = line_glyphs(cap, "น้ำ ดำ")   # more glyphs than letters: none is lost
+    assert words is None and len(thai) > len("น้ำดำ")
+
+
+def test_a_font_with_ligatures_keeps_the_words_of_a_caption_line_apart(make_project) -> None:
+    project = load(make_project, [narrated("a", "Card.")], [{"type": "captions"}], theme={"font": "DejaVu Serif"})
+    (cap,) = built(project, "a")
+    assert line_glyphs(cap, "office")[1] == [[0, 1, 2, 3, 4, 5]]
+
+
+def test_a_word_wider_than_the_picture_is_shrunk_with_all_its_letters(make_project) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Card.")], [{"type": "captions"}]), "a", size=(180, 320))
+    for letter in "xW":
+        word, letters = line_glyphs(cap, letter * 70, max_width=3.0)
+        assert letters == [list(range(70))] and len(word.family_members_with_points()) == 70
+        assert word.width == pytest.approx(3.0)
+        assert word[69].width == pytest.approx(word[0].width, rel=0.01)
+
+
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_hindi_captions_show_without_a_highlight(make_project, style: str) -> None:
+    text = "नमस्ते दुनिया, यह एक परीक्षण है।"
+    project = load(make_project, [narrated("a", text)], [{"type": "captions", "style": style}], language="hi")
+    (cap,) = built(project, "a")
+    states = {state for t in np.arange(0, 5, 0.1) if (state := cap.state(t)) is not None}
+    assert states and all(cap.pose(cap.built, state).family_members_with_points() for state in states)   # type: ignore[attr-defined]
+    assert project.scene("a").beats[0].text == text
 
 
 # ----- ElevenLabs with timestamps (mocked) ----------------------------------------------------------

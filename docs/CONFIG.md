@@ -17923,7 +17923,8 @@ watched without sound). Off unless listed. Two styles:
 - `subtitles` (default): one or two lines at a time on a plate, like the SRT.
 - `karaoke` (alias `words`): a few big bold words at a time, the word being spoken in the
   `highlight` colour with a small scale pop — the look of vertical / social videos. A line with
-  Hebrew or Arabic shows without marking the spoken word or colouring the speaker's tag.
+  Hebrew or Arabic, or with letters that the font joins (Hindi, `->`), shows without marking the
+  spoken word or colouring the speaker's tag.
 
 **Cues.** Each beat's text is cut into cues at natural phrase boundaries, the same way as the SRT
 (which now uses the same cutting, with widths in characters): breaks go after a sentence, then
@@ -17961,7 +17962,7 @@ a warning).
 | `bold` | `false`; karaoke `true` | |
 | `max_lines` | `2` (karaoke in a Short `1`) | lines per caption (1-3) |
 | `max_words` | none; karaoke `3` (in a Short `5`) | words per caption, two Chinese or Japanese characters counting as one (in a [Short](#cuts-and-shorts-cut-shorts) karaoke shows a phrase of about three to five words on one line) |
-| `max_width` | `0.8`; karaoke `0.9` | widest the text may be, share of the safe width (9:16: `1`) |
+| `max_width` | `0.8`; karaoke `0.9` | widest the text may be, share of the safe width (9:16: `1`); a caption with a wider word is shrunk to it |
 | `color` | auto | text colour; default the theme's `text` or background colour, whichever reads better on the plate |
 | `highlight` | `highlight` | karaoke: the word being spoken |
 | `pop` | `1.12` | karaoke: scale of the word being spoken (`1`: none); limited so it never touches its neighbours |
@@ -18035,7 +18036,8 @@ last word the time it ends:
   word, so an instrumental part after the line does not slow the highlight down.
 - Word times are only as exact as the file: without them, a line with long held notes drifts.
 - A time inside a word (`twin<00:12.80>kle`) does not split it. Chinese and Japanese lines light
-  one character at a time; lines with Hebrew or Arabic show without a highlight.
+  one character at a time; lines with Hebrew or Arabic, or with letters that the font joins (Hindi,
+  `->`), show without a highlight.
 - No word is lit before the first one starts or after the last one ends. A line ends where the next
   one starts, also when its word times go on. If the song's last line has no word times and lasts
   over 5 s, add a later line with its end and no text (`[01:30.00]`).
@@ -18058,7 +18060,7 @@ A `lower_third` does not make way for lyrics: put one of the two at the top.
 | `offset` | `0` | seconds the lyrics show later than the file says (negative: earlier) |
 | `position` | `bottom` | `bottom`, `top` or `center` (of the safe area) |
 | `size`, `bold` | `body`, `false`; karaoke `body`, `true` | text size (at least the readable size) and weight |
-| `max_lines`, `max_width` | `2`, `0.8`; karaoke `2`, `0.9` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue |
+| `max_lines`, `max_width` | `2`, `0.8`; karaoke `2`, `0.9` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue; a line with a wider word is shrunk |
 | `color`, `background`, `background_opacity`, `lift` | as `captions` | text colour, plate and height above the bottom |
 | `highlight`, `pop` | as `captions` | karaoke: colour and scale of the word being sung; no effect with `lines` |
 

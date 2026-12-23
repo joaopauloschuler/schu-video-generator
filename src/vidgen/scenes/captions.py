@@ -12,6 +12,7 @@ shares: the look, the place and what shows when.
 """
 
 import logging
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
@@ -34,6 +35,9 @@ LINE_GAP = 0.3
 #: Karaoke: the spoken word grows by at most this share of a space on each side (0.45 left
 #: words nearly touching in 9:16, Step 48; 0.25 keeps half the gap).
 POP_ROOM = 0.25
+#: Pixels per character and unit of font size that a ``Text`` takes at most in Manim's drawing of it
+#: (1.25 em, wider than a bold W).
+MAX_CHAR_PX = 1.25 * (4 / 3) / 4.8
 #: Characters standing on the baseline (no descender), used to line up baselines.
 BASELINE_CHARS = set("abcdefhiklmnorstuvwxzABCDEFGHIKLMNOPRSTUVWXYZ0123456789")
 
@@ -99,16 +103,37 @@ class _Cue:
     parts: list[_Part]
 
 
+def _drawn(line: str) -> str:
+    """``line`` as the picture shows it: :func:`prose_text`, a letter and its accent as one character."""
+    return unicodedata.normalize("NFC", prose_text(line))
+
+
+def _line_text(line: str, size: float, color: str, weight: str, **kwargs: Any) -> Text:
+    """``line`` (:func:`_drawn`) as a ``Text`` with all its glyphs: one per character where the font
+    can draw it so, else (``->`` as an arrow, Hindi) as its letters join."""
+    # Manim's drawing is as wide as the picture and leaves out glyphs past its edge: a long line is drawn smaller, then enlarged
+    room = max(config.pixel_width - 2 * START_X, 1)
+    fit = min(1.0, room / (max(len(line), 1) * size * MAX_CHAR_PX))
+    mob = T(line, size * fit, color, weight, **kwargs)
+    if len(mob.submobjects) < len("".join(line.split())) and not getattr(mob, "glyphs_in_visual_order", False):
+        try:
+            mob = T(line, size * fit, color, weight, disable_ligatures=True, **kwargs)
+        except ValueError:   # Manim refuses fewer glyphs than characters
+            pass
+    return mob.scale(1 / fit) if fit < 1 else mob
+
+
 def _glyph_chars(mob: Mobject, line: str) -> str | None:
-    """The characters of ``line``, as :func:`prose_text` has it drawn, that ``mob``'s submobjects
-    draw, one each. Manim keeps a submobject per character (spaces included) in newer versions and
-    per visible character in older ones; anything else (ligatures) gives ``None``, and so does a line
-    with right-to-left letters, whose glyphs are not in the order of its characters."""
+    """The characters of ``line``, as :func:`_drawn`, that ``mob``'s submobjects draw, one each.
+    Manim keeps a submobject per visible character, and without ligatures also one per space in newer
+    versions; any other number (joined letters) gives ``None``, and so does a line with right-to-left
+    letters, whose glyphs are not in the order of its characters."""
     if getattr(mob, "glyphs_in_visual_order", False):
         return None
-    line = prose_text(line)
-    visible = line.replace(" ", "")
-    return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
+    line = _drawn(line)
+    visible = "".join(line.split())
+    choices = (line, visible) if getattr(mob, "disable_ligatures", True) else (visible,)
+    return next((chars for chars in choices if len(chars) == len(mob.submobjects)), None)
 
 
 def _glyph_map(mob: Mobject, line: str, pieces: Sequence[str]) -> list[list[int]] | None:
@@ -118,7 +143,7 @@ def _glyph_map(mob: Mobject, line: str, pieces: Sequence[str]) -> list[list[int]
     chars = _glyph_chars(mob, line)
     if chars is None:
         return None
-    drawn = ["".join(prose_text(f"x {piece}").split())[1:] for piece in pieces]   # beside a letter: an emoji leaves nothing
+    drawn = ["".join(_drawn(f"x {piece}").split())[1:] for piece in pieces]   # beside a letter: an emoji leaves nothing
     visible = [k for k, char in enumerate(chars) if not char.isspace()]
     if "".join(drawn) != "".join(chars[k] for k in visible):
         return None
@@ -297,15 +322,16 @@ class TimedText(Overlay):
         with using_terms(self._terms):
             mobs = []
             for line, color in zip(lines, colors):
-                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(prose_text(line), self._genes)} if self._genes else {}
-                mobs.append(T(line, size, color, weight, disable_ligatures=True, **({"t2s": italic} if italic else {})))
+                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(_drawn(line), self._genes)} if self._genes else {}
+                mobs.append(_line_text(_drawn(line), size, color, weight, **({"t2s": italic} if italic else {})))
         if self.options.background is None:
             for mob in mobs:
                 mob.set_stroke(current_theme().background, width=max(size / 8, 2), background=True)
         for k, (mob, line) in enumerate(zip(mobs, lines)):
             mob.move_to(ORIGIN)
-            base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, _glyph_chars(mob, line) or "") if ch in BASELINE_CHARS and len(g.points)]
-            if getattr(mob, "glyphs_in_visual_order", False):   # most letters stand on the baseline
+            chars = _glyph_chars(mob, line)
+            base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, chars or "") if ch in BASELINE_CHARS and len(g.points)]
+            if chars is None:   # most letters stand on the baseline
                 base = [median([g.get_bottom()[1] for g in mob.submobjects if len(g.points)] or [0.0])]
             mob.shift(UP * (-k * pitch - (min(base) if base else mob.get_bottom()[1])))
         block = VGroup(*mobs)

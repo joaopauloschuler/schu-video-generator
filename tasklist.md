@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 581** (the last completed step is 580). Each step raises this number in its commit.
+**Next step number: 582** (the last completed step is 581). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -440,7 +440,6 @@ Bugs / correctness
 - [ ] `vidgen render --max-scenes N` never finishes with `--force`, or with more than N `--scene` ids: every run renders the same first N scenes (`scenes_to_render`, `render/pipeline.py`), although the message says to run the same command again. Name the remaining ids in the next command, also for the MCP `render` tool
 - [ ] `vidgen export gif teaser.yaml` cuts from the video of the other config in the folder when that one was joined last: `build/final/timings.json` is shared. It only warns, and its advice ("run vidgen render") leaves out the config's name. Use the record in `build/outputs.json`
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
-- [ ] Captions and lyrics stop the build with manim's `ValueError` ("rendered fewer glyph(s)") on Devanagari text, and on a single word of about 70 letters in a narrow 9:16 frame (`TimedText`, `scenes/captions.py`)
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
 - [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
