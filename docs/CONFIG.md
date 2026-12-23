@@ -5622,7 +5622,8 @@ too wide for its bar shrinks a little, then a word unit (`" min"`) moves under t
 it shrinks further; in a vertical frame the bars turn horizontal when even the readable size
 does not fit (or with more than 5 bars), unless `horizontal` is set. Value labels of horizontal
 bars shrink in the same order when the bars would get less than a quarter of the width beside
-the category labels (long labels on both sides of the axis).
+the category labels (long labels on both sides of the axis); before they go below the readable
+size, each side of the axis reserves only the width of its own labels.
 
 | param | type | default | |
 |---|---|---|---|

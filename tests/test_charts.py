@@ -44,7 +44,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
 from vidgen.render.worker import frame_size
-from vidgen.scenes.bar_chart import LEFT_GAP, MIN_BAR_SHARE, RIGHT_GAP, widest_label
+from vidgen.scenes.bar_chart import LEFT_GAP, MIN_BAR_SHARE, RIGHT_GAP, side_widths, widest_label
 from vidgen.scenes.histogram import aligned_edges, nice_width
 from vidgen.theme import Theme
 
@@ -664,6 +664,26 @@ def test_widest_label_leaves_horizontal_bars_their_share() -> None:
     for width in (3.0, 4.9, 12.0):
         assert width - (widest_label(width, False) + RIGHT_GAP) == pytest.approx(width * MIN_BAR_SHARE)
         assert width - (2 * widest_label(width, True) + RIGHT_GAP + LEFT_GAP) == pytest.approx(width * MIN_BAR_SHARE)
+
+
+def test_side_widths_take_the_widest_label_of_each_side() -> None:
+    assert side_widths([2.0, 1.0, 1.5], [9, -1, -5], 0) == (1.5, 2.0)
+    assert side_widths([2.0, 1.0], [-9, -1], 0) == (2.0, 0.0)
+    assert side_widths([2.0, 1.0], [5, 9], 5) == (0.0, 2.0)
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize("smallest", [-458000, -24298000])
+def test_long_values_on_one_side_stay_readable(make_project, media: Path, smallest: int) -> None:
+    sign = 1 if smallest == -458000 else -1
+    values = [sign * 24298000, sign * 5703000, smallest]
+    params = {"labels": ["North America", "Asia Pacific", "Africa"], "values": values, "value_format": "${:,.0f}", "horizontal": True}
+    project = load(make_project, [{"id": "b", "type": "bar_chart", "params": params, "beats": n_beats(1)}], **VERTICAL)
+    scene = render(project, "b", media, size=(90, 160))
+    with tempconfig({"frame_width": frame_size(90, 160)[0], "frame_height": frame_size(90, 160)[1]}):
+        runtime.set_context(project)
+        assert min(label.font_size for label in scene._labels) >= readable_size() * 0.99
 
 
 @pytest.mark.slow

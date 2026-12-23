@@ -28,6 +28,13 @@ def widest_label(width: float, negative: bool) -> float:
     return (room - LEFT_GAP) / 2 if negative else room
 
 
+def side_widths(widths: list[float], values: list[float], baseline: float) -> tuple[float, float]:
+    """The widest value label left and right of horizontal bars (0 for a side without labels)."""
+    left = max((w for w, v in zip(widths, values, strict=True) if v < baseline), default=0.0)
+    right = max((w for w, v in zip(widths, values, strict=True) if v >= baseline), default=0.0)
+    return left, right
+
+
 @scene("bar_chart")
 class BarChart(ChangingChart, NarratedScene):
     """``horizontal`` defaults to vertical bars, or horizontal ones in a portrait frame with more
@@ -205,7 +212,11 @@ class BarChart(ChangingChart, NarratedScene):
 
         finals = every_label()
         if style is None:  # nothing fits even at the readable size: scale down
-            label_scale = label_width / max(f.width for f in finals)
+            widths = [f.width for f in finals]
+            label_scale = label_width / max(widths)
+            if horizontal:  # the two sides share the room, so a short side leaves more to the other
+                room = label_width * (2 if negative else 1)
+                label_scale = min(1.0, room / sum(side_widths(widths, every, p.baseline)))
             finals = every_label()
         layout = self._horizontal if horizontal else self._vertical
         geo = layout(body, finals, negative, label_size, every)
@@ -441,9 +452,12 @@ class BarChart(ChangingChart, NarratedScene):
         n = len(p.values)
         cats, x_labels, slot_h = self._rows(body, label_size)
         cat_right = body.x0 + max(c.width for c in cats)
-        val_w = max(f.width for f in finals)
-        x_lo = x_labels + (val_w + LEFT_GAP if negative else 0)
-        x_hi = body.x1 - val_w - RIGHT_GAP
+        widths = [f.width for f in finals]
+        left = right = max(widths)
+        if right > widest_label(body.x1 - x_labels, negative) + 1e-6:
+            left, right = side_widths(widths, values, p.baseline)
+        x_lo = x_labels + (left + LEFT_GAP if negative else 0)
+        x_hi = body.x1 - right - RIGHT_GAP
         lo, hi = min(p.baseline, *values), max(p.baseline, *values)
         scale = (x_hi - x_lo) / ((hi - lo) or 1.0)
         plot_h = slot_h * n
