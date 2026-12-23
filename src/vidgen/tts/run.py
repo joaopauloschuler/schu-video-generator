@@ -41,6 +41,7 @@ from vidgen.tts.cache import (
     orphaned_audio,
     prune_takes,
     read_hash,
+    read_written,
     record_written,
     stage_recording,
     write_take,
@@ -572,7 +573,9 @@ def _speak(provider: TTSProvider, timestamps: bool, text: str, context: tuple[st
 
 
 def _check_before_paying(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
-    """Fail before the first request if a key, or the ffmpeg a beat needs afterwards, is missing."""
+    """Fail before the first request if a key, or the ffmpeg a beat needs afterwards, is missing,
+    or the record of written MP3s cannot be read."""
+    read_written(plan.audio_dir)
     for provider in {id(p): p for p in (providers[beat.id] for beat in plan.synthesised())}.values():
         provider.check_credentials()
     for beat in plan.todo:

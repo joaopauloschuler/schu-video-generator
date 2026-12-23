@@ -170,12 +170,16 @@ def _valid_hash(audio_dir: Path, beat_id: str) -> str | None:
     return stored_hash if stored_hash and stored_hash.isalnum() else None
 
 
-def _read_written(audio_dir: Path) -> dict[str, list[str]]:
-    """The :data:`WRITTEN_FILE` of ``audio_dir``; empty when it is missing or damaged."""
+def read_written(audio_dir: Path) -> dict[str, list[str]]:
+    """The :data:`WRITTEN_FILE` of ``audio_dir``; empty when it is missing or damaged. One that
+    cannot be read now (locked) raises: taken as empty, the next write would lose its digests."""
+    path = audio_dir / WRITTEN_FILE
     try:
-        record = json.loads((audio_dir / WRITTEN_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
         return {}
+    except OSError as exc:
+        raise VidgenError(f"cannot read {path} ({exc.strerror or exc}); close any program that has it open and try again") from None
     if not isinstance(record, dict):
         return {}
     return {key: digests for key, digests in record.items() if isinstance(digests, list) and all(isinstance(d, str) for d in digests)}
@@ -186,7 +190,7 @@ def _write_written(audio_dir: Path, record: Mapping[str, list[str]]) -> None:
 
 
 def _add_written(audio_dir: Path, stored_hash: str, digests: Iterable[str]) -> None:
-    record = _read_written(audio_dir)
+    record = read_written(audio_dir)
     known = record.get(stored_hash, [])
     new = [digest for digest in digests if digest not in known]
     if new:
@@ -205,17 +209,17 @@ def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
     recognisable, and one of unknown origin adds nothing."""
     folder = source.parent.parent if source.parent.name in (STAGING_DIR, TAKES_DIR) else source.parent
     source_hash = read_hash(hash_path(source.parent, source.stem)) or ""
-    _add_written(audio_dir, stored_hash, _read_written(folder).get(source_hash, []))
+    _add_written(audio_dir, stored_hash, read_written(folder).get(source_hash, []))
 
 
 def drop_written(audio_dir: Path) -> None:
     """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR` or its
-    :data:`TAKES_DIR` has any more."""
-    record = _read_written(audio_dir)
+    :data:`TAKES_DIR` has any more; none while a hash file cannot be read (locked)."""
+    record = read_written(audio_dir)
     folders = (audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR)
     stored = {read_hash(path) for folder in folders for path in folder.glob("*.hash")}
     kept = {key: digests for key, digests in record.items() if key in stored}
-    if kept != record:
+    if kept != record and None not in stored:
         _write_written(audio_dir, kept)
 
 
@@ -223,7 +227,7 @@ def is_foreign(audio_dir: Path, beat_id: str) -> bool:
     """True if the beat's MP3 has a valid hash that :data:`WRITTEN_FILE` lists, but is not an MP3
     vidgen wrote for it: someone replaced the file and left the hash."""
     mp3 = mp3_path(audio_dir, beat_id)
-    digests = _read_written(audio_dir).get(_valid_hash(audio_dir, beat_id) or "")
+    digests = read_written(audio_dir).get(_valid_hash(audio_dir, beat_id) or "")
     return digests is not None and mp3.is_file() and audio_digest(mp3.read_bytes()) not in digests
 
 

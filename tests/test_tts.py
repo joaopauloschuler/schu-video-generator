@@ -911,6 +911,34 @@ def test_without_a_usable_record_a_valid_hash_is_trusted(make_project, api: Fake
     assert list(json.loads(written.read_text(encoding="utf-8")).values()) == [[hashlib.sha1(b"MP3:A.").hexdigest()]]
 
 
+def test_a_locked_record_stops_the_run_before_any_request(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept, requests, read_text = swap_in(root), len(api.requests), Path.read_text
+
+    def locked(path: Path, *args: Any, **kwargs: Any) -> str:
+        if path.name == ".written.json":
+            raise PermissionError(13, "Permission denied")
+        return read_text(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", locked)
+        assert run(root, "--force") == 1
+    assert "cannot read" in capsys.readouterr().err and len(api.requests) == requests
+    assert recorded(root) == [b"mine"]
+    assert run(root, "--force") == 0 and kept.read_bytes() == b"mine"
+
+
+def test_the_record_forgets_nothing_while_a_hash_is_unreadable(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    written = root / "audio" / ".written.json"
+    before = written.read_bytes()
+    (root / "audio" / "talk_b2.hash").write_bytes(b"\xff")
+    tts.cache.drop_written(root / "audio")
+    assert written.read_bytes() == before
+
+
 def test_two_takes_of_one_text_are_both_vidgens(make_project, api: FakeAPI) -> None:
     root = make_project(lines_config("Yes.", "Yes."))
     api.responses = [b"first", b"second"]
