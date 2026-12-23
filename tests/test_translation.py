@@ -379,7 +379,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     "stat": [
         {
             "value": 12, "label": "T:label", "context": "T:context", "prefix": "T:p", "suffix": "T:s", "unit": "T:u",
-            "thousands": "T:", "decimal_mark": ",", "comparison": {"value": 10, "label": "T:cmp", "word": "T:word"},
+            "thousands": "T:", "decimal_mark": ",", "comparison": {"points_unit": "T:points", "value": 10, "label": "T:cmp", "word": "T:word"},
         }
     ],
     "table": [{"rows": [["T:a", 1], ["T:b", 2.5]], "header": ["T:h1", "T:h2"], "title": "T:title", "caption": "T:caption"}],
