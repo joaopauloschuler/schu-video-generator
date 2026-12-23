@@ -421,6 +421,7 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
         ("Dr. Smith saw sales of $1.2 million in the U.S. last year. Good.", "in the U.S. last year"),
         ("We shipped it.\nThe old  model\nscored 60%.\nThe new one is free.", "The old model scored"),
         ("73%. That is the share of developers who test.", "the share of developers who test"),
+        ("It is 73%. That is the share of developers who test.", "the share of developers who test"),
         ("The old model scored 60%.", "The old model scored"),
     ],
 )
@@ -428,6 +429,11 @@ def test_stat_label_comes_from_the_sentence_of_the_number(beat: str, label: str)
     params = _stat_params(beat, None)
     assert params is not None and params["label"] == label
     assert params.get("comparison") == ({"value": 120, "kind": "before"} if "$120" in beat else None)
+
+
+def test_stat_label_skips_a_portuguese_sentence_that_says_nothing() -> None:
+    params = _stat_params("É 73%. Essa é a parcela dos desenvolvedores.", "pt-BR")
+    assert params is not None and "parcela dos desenvolvedores" in params["label"]
 
 
 def test_sentence_spans_point_into_the_text() -> None:

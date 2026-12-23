@@ -1152,12 +1152,14 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
 
 def _around(beat: str, start: int, end: int, language: str | None) -> tuple[str, str]:
     """The text before and after ``beat[start:end]`` in its own sentence; in the whole beat when
-    that sentence has no other words ("73%. That is the share of developers...")."""
+    that sentence says nothing else ("It is 73%. That is the share of developers...")."""
+    from vidgen.lint.narration_rule import content_stems, words_of
+
     spans = sentence_spans(beat, language)
     first = max(a for a, _ in spans if a <= start)
     last = min(b for _, b in spans if b >= end)
     before, after = beat[first:start], beat[end:last]
-    if not re.search(r"\w", before + after):
+    if not content_stems(words_of(f"{before} {after}"), language):
         before, after = beat[:start], beat[end:]
     return before.strip(" ,.;:!?"), after.strip(" ,.;:!?")
 
