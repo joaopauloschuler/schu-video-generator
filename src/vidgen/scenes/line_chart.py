@@ -246,14 +246,16 @@ class LineChart(ChangingChart, NarratedScene):
             return self
 
         def _check_in_axis(self, where: str, values: Sequence[float | None]) -> None:
-            """Refuse a value past ``y_min`` / ``y_max``: it would be drawn outside the plot."""
+            """Refuse a value past ``y_min`` / ``y_max`` (by more than float noise): it would be
+            drawn outside the plot."""
+            noise = 1e-9 * max((abs(v) for v in values if v is not None), default=0.0)
             for n, v in enumerate(values, start=1):
                 if v is None:
                     continue
-                if self.y_min is not None and v < self.y_min:
-                    raise ValueError(f"{where} value {n} ({v:g}) is below y_min ({self.y_min:g}); lower y_min or leave it out")
-                if self.y_max is not None and v > self.y_max:
-                    raise ValueError(f"{where} value {n} ({v:g}) is above y_max ({self.y_max:g}); raise y_max or leave it out")
+                if self.y_min is not None and v < self.y_min - noise:
+                    raise ValueError(f"{where} value {n} ({v:.15g}) is below y_min ({self.y_min:.15g}); lower y_min or leave it out")
+                if self.y_max is not None and v > self.y_max + noise:
+                    raise ValueError(f"{where} value {n} ({v:.15g}) is above y_max ({self.y_max:.15g}); raise y_max or leave it out")
 
         def states(self) -> list[list[list[float | None]]]:
             """Every state's values, per series: the series', then each change's (a series a

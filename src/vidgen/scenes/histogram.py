@@ -96,14 +96,17 @@ class Histogram(NarratedScene):
         problems = super().validate_project(params, project)
         name = f"histogram '{params.title}'" if params.title else "histogram"
         edges = params.edge_texts()
-        where = f"lie outside the bins ({edges[0]} to {edges[-1]}) and are not drawn"
+
+        def lie(n: int) -> str:
+            return f"{'lies' if n == 1 else 'lie'} outside the bins ({edges[0]} to {edges[-1]}) and {'is' if n == 1 else 'are'} not drawn"
+
         shares = "; percentages are of the values drawn" if params.percent else ""
         if n := params.left_out():
             marked = [key for key in ("mean", "median") if getattr(params, key)]
-            counted = f"; the {' and '.join(marked)} count{'s' if len(marked) == 1 else ''} them" if marked else ""
-            log.warning(f"{name}: {n} of {len(params.values)} values {where}{counted}{shares}")
+            counted = f"; the {' and '.join(marked)} count{'s' if len(marked) == 1 else ''} {'it' if n == 1 else 'them'}" if marked else ""
+            log.warning(f"{name}: {n} of {len(params.values)} values {lie(n)}{counted}{shares}")
         if n := params.compare_left_out():
-            log.warning(f"{name}: {n} of {len(params.compare.values)} values of compare '{params.compare.name or 'compare'}' {where}{shares}")
+            log.warning(f"{name}: {n} of {len(params.compare.values)} values of compare '{params.compare.name or 'compare'}' {lie(n)}{shares}")
         return problems
 
     class Params(SceneParams):

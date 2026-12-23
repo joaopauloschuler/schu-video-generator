@@ -38,7 +38,7 @@ from vidgen.charts import (
     tick_texts,
     value_axis,
 )
-from vidgen.cli import project_problems
+from vidgen.cli import main, project_problems
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
@@ -465,10 +465,13 @@ def test_line_chart_refuses_a_value_outside_the_given_axis() -> None:
         return cls_of("line_chart").validate_params({"x": [1, 2, 3], "series": {"A": values}, **bounds}, Theme())
 
     assert chart([0, None, 100], y_min=0, y_max=100)      # on the bounds, and a missing value
+    assert chart([-1e-17, 0.2, 0.1 + 0.2], y_min=0, y_max=0.3)      # float noise
     with pytest.raises(ValidationError, match=r"series 'A' value 3 \(120\) is above y_max \(100\); raise y_max or leave it out"):
         chart([1, None, 120], y_max=100)
     with pytest.raises(ValidationError, match=r"series 'A' value 1 \(-2\) is below y_min \(0\); lower y_min or leave it out"):
         chart([-2, 1, 3], y_min=0)
+    with pytest.raises(ValidationError, match=r"\(1000001\) is above y_max \(1000000\)"):
+        chart([1, 2, 1000001], y_max=1000000)
 
 
 # ----- histogram: params -------------------------------------------------------------------------------
@@ -562,12 +565,12 @@ def test_histogram_counts_the_values_its_bins_leave_out() -> None:
     ("changes", "warnings"),
     [
         ({}, []),
-        ({"values": [1, 2, 300]}, ["histogram 'T': 1 of 3 values lie outside the bins (0 to 100) and are not drawn"]),
+        ({"values": [1, 200, 300]}, ["histogram 'T': 2 of 3 values lie outside the bins (0 to 100) and are not drawn"]),
         ({"values": [1, 2, 300], "mean": True, "percent": True},
-         ["histogram 'T': 1 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean counts them; percentages are of the values drawn"]),
-        ({"values": [1, 2, 300], "mean": True, "median": True, "title": ""},
-         ["histogram: 1 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean and median count them"]),
-        ({"mean": True, "compare": {"name": "B", "values": [-1, 5]}}, ["histogram 'T': 1 of 2 values of compare 'B' lie outside the bins (0 to 100) and are not drawn"]),
+         ["histogram 'T': 1 of 3 values lies outside the bins (0 to 100) and is not drawn; the mean counts it; percentages are of the values drawn"]),
+        ({"values": [1, 200, 300], "mean": True, "median": True, "title": ""},
+         ["histogram: 2 of 3 values lie outside the bins (0 to 100) and are not drawn; the mean and median count them"]),
+        ({"mean": True, "compare": {"name": "B", "values": [-1, 5]}}, ["histogram 'T': 1 of 2 values of compare 'B' lies outside the bins (0 to 100) and is not drawn"]),
     ],
 )
 def test_histogram_warns_about_values_outside_the_bins(changes: dict[str, Any], warnings: list[str], make_project, caplog: pytest.LogCaptureFixture) -> None:
@@ -575,6 +578,15 @@ def test_histogram_warns_about_values_outside_the_bins(changes: dict[str, Any], 
     project = load(make_project, [{"id": "h", "type": "histogram", "params": params, "duration": 1}])
     assert cls_of("histogram").validate_project(histogram(**params), project) == []
     assert [r.getMessage() for r in caplog.records if r.name == "vidgen.scenes.histogram"] == warnings
+
+
+def test_a_scene_kept_by_variants_warns_once(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    config = minimal_config(
+        scenes=[{"id": "h", "type": "histogram", "params": {"values": [1, 2, 300], "bin_width": 50, "bin_range": [0, 100]}, "duration": 1}],
+        variants={"vertical": {"format": {"width": 90, "height": 160}}, "slow": {"format": {"fps": 5}}},
+    )
+    assert main(["validate", str(make_project(config))]) == 0
+    assert capsys.readouterr().err.count("1 of 3 values lies outside the bins") == 1
 
 
 @pytest.mark.parametrize(

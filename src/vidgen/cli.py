@@ -456,14 +456,41 @@ def _project_checks(entry: Any, params: Any, project: Project) -> list[str]:
     return result
 
 
+@contextmanager
+def _each_warning_once() -> Iterator[None]:
+    """Print a log warning only the first time: a scene's check logs the same one again for
+    every variant that keeps the scene."""
+
+    def unseen() -> Callable[[logging.LogRecord], bool]:
+        seen: set[str] = set()
+
+        def keep(record: logging.LogRecord) -> bool:
+            message = record.getMessage()
+            new = message not in seen
+            seen.add(message)
+            return new
+
+        return keep
+
+    filters = [(handler, unseen()) for handler in logging.getLogger("vidgen").handlers]
+    for handler, keep in filters:
+        handler.addFilter(keep)
+    try:
+        yield
+    finally:
+        for handler, keep in filters:
+            handler.removeFilter(keep)
+
+
+@_each_warning_once()
 def validate_all(
     project: Project, keep_going: bool = False
 ) -> tuple[list[Problem], dict[str, Project | None]]:
     """Check ``project`` and every variant; returns the problems and the loaded variants.
 
-    Problems of a variant that equal the base config's are not repeated. A variant whose
-    config does not load raises its :class:`VidgenError`, or with ``keep_going`` adds its
-    problems and maps the variant to ``None``.
+    Problems and logged warnings of a variant that equal the base config's are not repeated.
+    A variant whose config does not load raises its :class:`VidgenError`, or with
+    ``keep_going`` adds its problems and maps the variant to ``None``.
     """
     base = project_problems(project)
     problems = list(base)
