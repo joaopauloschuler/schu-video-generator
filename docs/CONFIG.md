@@ -11500,11 +11500,11 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `context` | str | `""` | smaller line at the bottom (period, population, source) |
 | `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`); a minus goes before a currency sign (`−$5`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
-| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality |
+| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as a power of ten (`1.6 × 10⁻¹⁹`), which the count keeps; with `decimals` given, never |
 | `thousands` | str | `","` | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
 | `decimal_mark` | str | `"."` | `"."` or `","` (e.g. `thousands: "."`, `decimal_mark: ","` for German) |
 | `count` | bool | `true` | count up in beat 1; `false`: the number fades in |
-| `count_from` | float | `0` | where the count starts; with a `kind: before` comparison, its value |
+| `count_from` | float | `0` | where the count starts; with a `kind: before` comparison, its value; a number written as a power of ten fades in when this is over 1000 times it |
 | `comparison` | number \| mapping | none | a value to compare with (below); a plain number is `{value: N}` |
 | `icon` | icon | none | above the number |
 | `icon_color`, `color`, `label_color`, `context_color`, `comparison_color` | color | `primary`, `primary`, `text`, `dim`, `dim` | `color` is the number's (prefix, suffix and unit too) |
@@ -11518,7 +11518,7 @@ the words `vs 12% last year`.
 
 | key | default | |
 |---|---|---|
-| `value` | required | the other value, written with the same prefix, suffix, unit and decimals |
+| `value` | required | the other value, written with the same prefix, suffix, unit and decimals (a power of ten of its own when the two are far apart) |
 | `label` | `""` | words after it (`"last year"`, `"in 4K"`) |
 | `kind` | `versus` | `versus`: "vs 12%"; `before`: a before → after change, the number counts from this value ("from 12%") |
 | `word` | `vs` / `from` | the word before the other value (`""` for none; translate it in a language variant) |

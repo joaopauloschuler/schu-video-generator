@@ -132,6 +132,67 @@ def test_stat_writes_no_false_whole_number() -> None:
     assert stat.written(stat.params.value) == "99.999%"
 
 
+@pytest.mark.parametrize(
+    ("params", "written"),
+    [
+        ({"value": 1.6e-19, "unit": "C"}, "1.6 × 10⁻¹⁹ C"),
+        ({"value": 1.6e-19, "decimal_mark": ",", "thousands": "."}, "1,6 × 10⁻¹⁹"),
+        ({"value": -5e-7}, f"{MINUS}5 × 10⁻⁷"),
+        ({"value": 9.99999999e-10}, "1 × 10⁻⁹"),
+        ({"value": 5e-324}, "5 × 10⁻³²⁴"),
+        ({"value": 2.5e-6}, "2.5 × 10⁻⁶"),    # 6 decimals would write 0.000003
+        ({"value": 1e-6}, "0.000001"),
+        ({"value": 0.00016}, "0.00016"),
+        ({"value": 0.015}, "0.015"),
+        ({"value": 1.6e-19, "decimals": 2}, "0.00"),
+    ],
+)
+def test_stat_writes_very_small_values_as_powers_of_ten(params: dict[str, Any], written: str) -> None:
+    stat = stat_of(params)
+    assert stat.written(stat.params.value) == written
+
+
+def test_stat_counts_with_one_power_of_ten() -> None:
+    stat = stat_of({"value": 1.6e-19})
+    assert [stat.number(v) for v in (0.0, 0.8e-19)] == ["0.0 × 10⁻¹⁹", "0.8 × 10⁻¹⁹"]
+
+
+@pytest.mark.parametrize(
+    ("value", "comparison", "written", "change"),
+    [
+        (3e-9, 2e-9, "2 × 10⁻⁹", ("+1 × 10⁻⁹", 1)),
+        (3e-9, {"value": 2e-9, "delta": "percent"}, "2 × 10⁻⁹", ("+50%", 1)),
+        (3e-9, 3e-9, "3 × 10⁻⁹", ("0 × 10⁻⁹", 0)),
+        (3e-9, 2e-12, "2 × 10⁻¹²", ("+2.998 × 10⁻⁹", 1)),    # too far apart for one power of ten
+        (3e-9, 0.5, "0.5", (f"{MINUS}0.5", -1)),
+        (3e-9, 0, "0", ("+3 × 10⁻⁹", 1)),
+        (0, 3e-9, "3 × 10⁻⁹", (f"{MINUS}3 × 10⁻⁹", -1)),
+        (0.5, 1e-9, "1 × 10⁻⁹", ("+0.5", 1)),
+        (3e-6, 2.5e-6, "2.5 × 10⁻⁶", ("+0.5 × 10⁻⁶", 1)),
+        (3e-6, 2e-6, "0.000002", ("+0.000001", 1)),
+    ],
+)
+def test_stat_compares_very_small_values(value: float, comparison: Any, written: str, change: tuple[str, int]) -> None:
+    stat = stat_of({"value": value, "comparison": comparison})
+    assert stat.comparison_text() == written
+    text, _, direction = stat.change()
+    assert (text, direction) == change
+
+
+def test_stat_does_not_count_down_to_a_very_small_value_from_far_above() -> None:
+    assert not stat_of({"value": 1e-9, "count_from": 5}).counts()
+    assert stat_of({"value": 1e-9, "count_from": 5e-7}).counts()
+    assert stat_of({"value": 0.001, "count_from": 5}).counts()
+
+
+def test_stat_unit_stands_on_the_baseline_of_the_power_of_ten() -> None:
+    stat = stat_of({"value": 5e-19, "unit": "H"})
+    stat.text = lambda text, size, **_: Text(text, font="Inter", font_size=size)
+    number, unit = stat.value_line(5e-19, 300)
+    assert number.width > 3 * number.height   # large text is not wrapped at its spaces
+    assert unit.get_bottom()[1] == pytest.approx(number[2].get_bottom()[1], abs=0.03)   # the 1 of 10
+
+
 # ----- params ------------------------------------------------------------------------------------
 
 
@@ -212,6 +273,7 @@ STATS: dict[str, dict[str, Any]] = {
     "unit": {"value": 12.5, "unit": "ms", "label": "median latency", "thousands": " ", "decimal_mark": ",", "comparison": 18},
     "long": {"value": 98765432.1, "decimals": 1, "unit": "requests", "label": "served in the first month of a deliberately long label that wraps",
              "comparison": {"value": 98765432.1, "delta": "difference", "label": "the same as before, a long comparison line"}},
+    "tiny": {"value": 1.6e-19, "unit": "C", "label": "charge of an electron", "comparison": {"value": 3.2e-19, "label": "for two electrons, a long comparison"}},
     "fade": {"value": 42, "count": False, "label": "no count"},
 }
 CHAPTERS: dict[str, dict[str, Any]] = {

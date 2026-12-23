@@ -1,5 +1,7 @@
 """``stat``: one big number that counts up, with a label, a context line and a comparison."""
 
+from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any, Literal
 
 import numpy as np
@@ -7,6 +9,8 @@ import numpy as np
 from vidgen.api import *
 
 MINUS = "−"
+#: Between a mantissa and its power of ten.
+TIMES = f" {plotcore.TIMES} "
 
 
 def format_number(value: float, decimals: int, thousands: str = ",", decimal_mark: str = ".") -> str:
@@ -18,6 +22,32 @@ def format_number(value: float, decimals: int, thousands: str = ",", decimal_mar
         value = 0.0
     text = text.replace(",", "\0").replace(".", decimal_mark).replace("\0", thousands)
     return (MINUS if value < 0 else "") + text
+
+
+def _unbroken(text: str) -> str:
+    """``text`` with no-break spaces: Pango wraps a long line of large text at its spaces."""
+    return text.replace(" ", "\u00a0")
+
+
+def _is_close(value: float, decimals: int) -> bool:
+    """Whether ``value`` written with ``decimals`` decimals is at most 5% off."""
+    return abs(round(value, decimals) - value) <= 0.05 * abs(value)
+
+
+def _mantissa(value: float, power: int | None) -> float:
+    """``value`` in units of 10^``power`` (``None``: ``value`` itself), without float noise."""
+    return value if power is None else float(Decimal(str(float(value))).scaleb(-power))
+
+
+def _power(value: float) -> int:
+    """The power of ten that leaves ``value`` a mantissa from 1 to 10 (7 digits: 9.99999999 is 10)."""
+    return plotcore.exponent_of(float(f"{value:.7g}"))
+
+
+def _close_decimals(values: Sequence[float], difference: float | None = None) -> int:
+    """:func:`honest_decimals`, or more (up to 6) until every value is close to what is written."""
+    fewest = honest_decimals(values, difference)
+    return next((d for d in range(fewest, 7) if all(_is_close(v, d) for v in values)), fewest)
 
 
 class StatComparison(SceneParams):
@@ -89,7 +119,8 @@ class Stat(NarratedScene):
         """After the number, smaller, on its baseline (e.g. 'ms', 'users')."""
         decimals: int | None = Field(default=None, ge=0, le=6)
         """Decimals shown (also while counting); default: what value and comparison need,
-        up to 2, or up to 6 when 2 would show a false zero, whole number or equality."""
+        up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over
+        5% off. A number that 6 decimals cannot show is written as 1.6 × 10⁻¹⁹ (never when this is set)."""
         thousands: TranslatableStr = Field(default=",", max_length=2)
         """Thousands separator: ',', '.', ' ', \"'\" or '' for none."""
         decimal_mark: TranslatableStr = Field(default=".", min_length=1, max_length=1)
@@ -147,40 +178,89 @@ class Stat(NarratedScene):
     icon_height = 1.1
     #: Share of the count spent fading the number in.
     fade_share = 0.25
+    #: A very small value fades in when its count would start at over this many times the value.
+    longest_count = 1000.0
 
     # ----- formatting ----------------------------------------------------------------------------
 
     @property
+    def _written_values(self) -> list[float]:
+        """The value and, when there is one, the comparison value."""
+        p = self.params
+        return [p.value] if p.comparison is None else [p.value, p.comparison.value]
+
+    @property
+    def _needs_powers(self) -> bool:
+        """Whether 6 decimals, the most ever shown, cannot show the value or the comparison value."""
+        return self.params.decimals is None and not all(_is_close(v, 6) for v in self._written_values)
+
+    @property
+    def power(self) -> int | None:
+        """The power of ten the value (also while counting) is written with; None: a plain number."""
+        value = self.params.value
+        return _power(value) if self._needs_powers and 0 < abs(value) < plotcore.numbers.PLAIN_MIN else None
+
+    @property
+    def shares_power(self) -> bool:
+        """Whether the comparison value is written like the value: with its decimals and, for a
+        power of ten, that power (when their powers are at most one apart)."""
+        assert self.params.comparison is not None
+        other = self.params.comparison.value
+        if self.power is None:
+            return not self._needs_powers or _is_close(other, 6)
+        return other != 0 and abs(_power(other) - self.power) <= 1
+
+    @property
     def decimals(self) -> int:
-        """Decimals of every number shown (given, or what the values need)."""
+        """Decimals of every number shown (given, or what the values, or their mantissas, need)."""
         p = self.params
         if p.decimals is not None:
             return p.decimals
         c = p.comparison
-        if c is None:
-            return honest_decimals([p.value])
-        return honest_decimals([p.value, c.value], self.difference() if c.delta == "difference" else None)
+        if c is None or not self.shares_power:
+            return _close_decimals([_mantissa(p.value, self.power)])
+        difference = _mantissa(self.difference(), self.power) if c.delta == "difference" else None
+        return _close_decimals([_mantissa(v, self.power) for v in (p.value, c.value)], difference)
+
+    @property
+    def _exact_decimals(self) -> int:
+        """Decimals beyond which a difference is float noise: 6 (the most ever shown), and more
+        when both numbers are very small."""
+        largest = max(abs(v) for v in self._written_values)
+        return 6 - _power(largest) if self._needs_powers and largest < plotcore.numbers.PLAIN_MIN else 6
 
     def difference(self) -> float:
-        """The value minus the comparison value, both to 6 decimals (the most ever shown)."""
+        """The value minus the comparison value, without float noise."""
         p = self.params
         assert p.comparison is not None
-        return round(round(p.value, 6) - round(p.comparison.value, 6), 6)
+        exact = self._exact_decimals
+        return round(round(p.value, exact) - round(p.comparison.value, exact), exact)
 
-    def number(self, value: float) -> str:
-        """``value`` formatted with the scene's decimals and separators (no prefix/suffix)."""
+    def number(self, value: float, *, alone: bool = False) -> str:
+        """``value`` formatted with the scene's decimals, power of ten and separators (no
+        prefix/suffix); ``alone``: with the decimals and power of ten ``value`` itself needs."""
         p = self.params
-        return format_number(value, self.decimals, p.thousands, p.decimal_mark)
+        power, decimals = self.power, self.decimals
+        if alone:
+            power = None if _is_close(value, 6) else _power(value)
+            decimals = _close_decimals([_mantissa(value, power)])
+        text = format_number(_mantissa(value, power), decimals, p.thousands, p.decimal_mark)
+        return text if power is None else text + TIMES + plotcore.power_of_ten(power)
 
-    def amount(self, value: float) -> str:
+    def amount(self, value: float, *, alone: bool = False) -> str:
         """``value`` with the prefix and suffix, a minus before a currency sign (``−$1,200k``)."""
         p = self.params
-        return minus_first(f"{p.prefix}{self.number(value)}") + p.suffix
+        return minus_first(f"{p.prefix}{self.number(value, alone=alone)}") + p.suffix
 
-    def written(self, value: float) -> str:
+    def written(self, value: float, *, alone: bool = False) -> str:
         """``value`` as a line of text: prefix, number, suffix and unit (``$1,200 users``)."""
         p = self.params
-        return self.amount(value) + (f" {p.unit}" if p.unit else "")
+        return self.amount(value, alone=alone) + (f" {p.unit}" if p.unit else "")
+
+    def comparison_text(self) -> str:
+        """The comparison value as a line of text."""
+        assert self.params.comparison is not None
+        return self.written(self.params.comparison.value, alone=not self.shares_power)
 
     def start_value(self) -> float:
         """Where the count starts."""
@@ -191,13 +271,19 @@ class Stat(NarratedScene):
             return p.comparison.value
         return 0.0
 
+    def counts(self) -> bool:
+        """Whether the number counts up: asked for, and not from far above a very small value
+        (the count would be a long row of digits)."""
+        p = self.params
+        return p.count and (self.power is None or abs(self.start_value()) <= self.longest_count * abs(p.value))
+
     def change(self) -> tuple[str, str, int]:
         """``(delta text, colour token, direction)`` of the comparison chip; direction is
         1 (up), -1 (down) or 0."""
         p = self.params
         c = p.comparison
         assert c is not None
-        diff = self.difference() if c.delta == "difference" else round(p.value - c.value, 9)
+        diff = self.difference() if c.delta == "difference" else round(p.value - c.value, self._exact_decimals + 3)
         direction = (diff > 0) - (diff < 0)
         sign = "+" if direction > 0 else MINUS if direction < 0 else ""
         if c.delta == "percent":
@@ -206,9 +292,9 @@ class Stat(NarratedScene):
             decimals = next((d for d in range(fewest, 7) if round(pct, d) != 0), fewest)
             text = format_number(pct, decimals, p.thousands, p.decimal_mark) + "%"
         elif (p.suffix + p.unit).strip() == "%":
-            text = f"{p.prefix}{self.number(abs(diff))} {c.points_unit}"
+            text = f"{p.prefix}{self.number(abs(diff), alone=not self.shares_power)} {c.points_unit}"
         else:
-            text = self.written(abs(diff))
+            text = self.written(abs(diff), alone=not self.shares_power)
         good = {"higher": direction, "lower": -direction, "neither": 0}[c.better]
         color = p.good_color if good > 0 else p.bad_color if good < 0 else p.neutral_color
         return sign + text, color, direction
@@ -218,14 +304,23 @@ class Stat(NarratedScene):
     def value_line(self, value: float, size: float) -> VGroup:
         """The number line for ``value``: ``VGroup(text, unit?)``, the unit on the text's baseline."""
         p = self.params
-        main = self.text(self.amount(value), size=size, color=p.color, weight=BOLD, role="heading")
+        main = self.text(_unbroken(self.amount(value)), size=size, color=p.color, weight=BOLD, role="heading")
         line = VGroup(main)
         if p.unit:
             unit = self.text(p.unit, size=size * self.unit_ratio, color=p.color, weight=BOLD, role="heading")
             unit.next_to(main, RIGHT, buff=size * 0.004)
-            unit.shift(UP * (_baseline(main) - _baseline(unit)))
+            unit.shift(UP * (_baseline(self._on_baseline(main)) - _baseline(unit)))
             line.add(unit)
         return line
+
+    def _on_baseline(self, main: Mobject) -> Mobject:
+        """The part of the number's text that gives its baseline: the ``10`` of a power of ten
+        (most of ``5 × 10⁻¹⁹`` stands above the baseline), else all of it."""
+        if self.power is None:
+            return main
+        before, _, _ = main.original_text.rpartition(_unbroken(TIMES))
+        first = len("".join(before.split())) + 1   # Text draws no glyph for a space
+        return VGroup(*main[first:first + 2])
 
     def comparison_row(self, width: float) -> VGroup:
         """The change chip (arrow and delta in a pill) and the 'vs 12% last year' text, side by
@@ -253,7 +348,8 @@ class Stat(NarratedScene):
             pill.set_fill(self.theme.color("surface"), opacity=1).set_stroke(color, width=2.5, opacity=0.7).move_to(chip)
             row.add(VGroup(pill, *chip))
         word = c.word if c.word is not None else ("vs" if c.kind == "versus" else "from")
-        words = " ".join(w for w in (word, self.written(c.value), c.label) if w)
+        words = " ".join(w for w in (word, self.comparison_text(), c.label) if w)
+        words = words.replace(TIMES, _unbroken(TIMES))   # the number stays on one line
         row.add(fit_text(words, width, size=p.comparison_size, color=p.comparison_color))
         row.arrange(RIGHT, buff=0.3)
         if row.width > width:
@@ -265,7 +361,7 @@ class Stat(NarratedScene):
         area = self.safe_area
         width = area.width * (1.0 if self.is_portrait else 0.86)
         wanted = float(self.theme.size(p.size)) if p.size is not None else self.value_scale * float(self.theme.size("title"))
-        start = self.start_value() if p.count else p.value
+        start = self.start_value() if self.counts() else p.value
         widest = max((self.value_line(v, wanted) for v in (start, p.value)), key=lambda m: m.width)
         size = wanted * min(1.0, area.width * 0.92 / widest.width, area.height * 0.42 / widest.height)
         value = self.value_line(p.value, size)

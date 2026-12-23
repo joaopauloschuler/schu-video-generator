@@ -86,6 +86,7 @@ adds a last step that marks one thing and dims the rest, so give it its own beat
 scenes have a `duration` instead of beats (show each chapter card for about 3.5 s, `duration: 3.5`, so viewers can read the number
 and title). Every header-band type
 accepts `heading` and `title` alike.
+A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
 Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.
