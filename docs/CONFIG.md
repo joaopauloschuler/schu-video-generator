@@ -6591,6 +6591,9 @@ An `.svg` file or `generate: {format: svg}` is a [vector picture](#vector-svg-pi
 sanitised, then drawn as shapes (`draw`, `recolor`, `simplify` below; the layout dump and lint
 see it as one object of kind `vector`).
 [Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it).
+Changing a picture under `assets/` re-renders the scenes whose params or beats name it, and `web`,
+`space` and `3d` scenes. It re-renders every scene when no scene names it, when a setting of the
+whole video or a scene's `overlays:` names it, or when the project has extension code.
 
 | param | type | default | |
 |---|---|---|---|
@@ -18551,7 +18554,8 @@ if its stills are missing, were taken at another `--per-beat` count or format, o
 each render records a fingerprint of what the scene depends on (its config entry, the other
 config sections except `scenes`/`variants`/`lint`, the sound and output sections and `title`,
 `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
-extension code, the files under `assets/` except `assets/music/`, files the scene or the video's
+extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
+`assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
 settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
 `build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
 every scene's beats, MP3s and type, which place the scene in the video; the transition into the

@@ -9,7 +9,9 @@ section except ``scenes``, ``variants``, ``lint`` and a ``cut`` (already applied
 beats (size and modification time), the source of vidgen itself (with its bundled fonts and
 icons) and of
 the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time)
-except ``assets/music``, whose files count for the scenes that name them.
+except ``assets/music``, whose files count for the scenes that name them, and, without extension
+code, those that cannot reach the scene (:mod:`vidgen.render.asset_use`): pictures and clips only
+other scenes name, other scenes' generated pictures, and what the sounds in ``assets/sfx`` contain.
 The ``include:`` files are part of the config (merged into it), and so are the sets a scene uses
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
 With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
@@ -67,7 +69,7 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py",
-        "render/fingerprint.py", "render/pipeline.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
+        "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py",
@@ -430,6 +432,14 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
     untracked_assets = [assets / "generated_video"]
     if not _reads_music_files(extension_source):
         untracked_assets.append(project.root / PROJECT_MUSIC_DIR)
+    asset_files = {path.relative_to(assets).as_posix(): path for path in _files(assets)
+                   if not any(path.is_relative_to(folder) for folder in untracked_assets)}
+    from vidgen.extensions import discover
+    from vidgen.render.asset_use import unused_assets
+
+    # asked of the loader, not of extension_source, which misses packages behind a symbolic link
+    extended = any(discover(folder) for folder in project.extension_dirs if folder.is_dir())
+    unused = set() if extended else unused_assets(project, spec, asset_files)
     data: dict[str, Any] = {
         "fingerprint": FINGERPRINT_VERSION,
         "vidgen": __version__,
@@ -443,8 +453,9 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
                                                        "beats": {"__all__": {*JOIN_KEYS, "music_pause", "cite", "ambience", "motif", "generated_shot"}}}),
         "audio": {beat.id: _stat(project.audio_dir / f"{beat.id}.mp3") for beat in spec.beats},
         "extensions": [_contents_digest(_files(folder, ".py"), folder) for folder in project.extension_dirs],
-        "assets": {path.relative_to(assets).as_posix(): _stat(path) for path in _files(assets)
-                   if not any(path.is_relative_to(folder) for folder in untracked_assets)},
+        # a scene asks which sounds sfx/ has (a file replaces a built-in sound), so their names count
+        "assets": {rel: None if rel in unused else _stat(path) for rel, path in asset_files.items()
+                   if rel not in unused or rel.startswith("sfx/")},
         "overlays": _overlay_inputs(project),
         # the transition out of the scene changes its end: held instead of faded, faded to a
         # colour, or held longer
