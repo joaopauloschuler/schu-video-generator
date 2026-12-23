@@ -198,16 +198,15 @@ def theme_pieces(config: VideoConfig, scenes: Sequence[tuple[float, float]], tot
 
 def motif_time(project: Project, beat: BeatConfig, start: float, at: float | str) -> float:
     """When a motif at ``at`` of a beat whose line starts at ``start`` begins: ``start``, ``end``
-    (its speech ends), a word (:func:`vidgen.sound_design.word_offset`) or a fraction of its speech."""
+    (its speech ends), a word or a fraction of its speech (:func:`vidgen.sound_design.word_offset`)."""
     from vidgen.sound_design import word_offset
     from vidgen.word_anchors import beat_words
 
     if at == "start":
         return start
-    if isinstance(at, str) and at != "end":
-        return start + word_offset(project, beat, at)
-    seconds, _ = beat_words(project, beat)
-    return start + (seconds if at == "end" else float(at) * seconds)
+    if at == "end":
+        return start + beat_words(project, beat)[0]
+    return start + word_offset(project, beat, at)
 
 
 def motif_pieces(project: Project, timings: Mapping[str, Any]) -> list[ThemePiece]:

@@ -24,7 +24,7 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen.text_units import CJK_LETTER, timing_units
@@ -246,36 +246,58 @@ def retime_project_anchors(project: Project) -> None:
             time_beat_anchors(beat, times, seconds)
 
 
+def translated_beats(project: Project) -> dict[str, BeatConfig]:
+    """The source beat of every beat whose text the project's ``translations:`` replaced, by id."""
+    source = {beat.id: beat for scene in project.source_config.scenes for beat in scene.beats}
+    return {beat.id: source[beat.id] for _, beat in project.beats() if beat.id in source and source[beat.id].text != beat.text}
+
+
+def _source_fraction(anchor: WordAnchor, index: int, beat: BeatConfig, config: VideoConfig) -> float:
+    """The estimated fraction of a source ``beat`` of ``config`` where its word at ``index`` starts, moved by the anchor's offset."""
+    seconds = beat.estimated_duration(config.narration.words_per_second)
+    return anchor_fraction(anchor, index, estimated_times(beat.text, seconds, config.language), seconds)
+
+
 def locate_word_anchor(project: Project, scene_id: str, anchor: WordAnchor, beats: Sequence[tuple[str, float | None]]) -> tuple[str, float]:
     """Where a word anchor (an overlay's ``at``, say) is in a scene: ``(beat id, seconds from
     that beat's start)``. ``beats`` are the scene's beats with their narration seconds (``None``: the MP3's,
     else the estimate); the anchor's beat,
-    else the first that says the words (``#N`` counts over the scene). ``ValueError`` when no beat says them."""
-    seen = 0
-    pool = [b for b in beats if anchor.beat is None or b[0] == anchor.beat]
-    if not pool:
+    else the first that says the words (``#N`` counts over the scene). Words only the source texts of
+    translated beats say keep their moment there, as a fraction of the line. ``ValueError`` when no beat says them."""
+    narration = {b: seconds for b, seconds in beats if anchor.beat is None or b == anchor.beat}
+    if not narration:
         raise ValueError(f"at: scene '{scene_id}' has no beat '{anchor.beat}' (beats: {', '.join(b for b, _ in beats) or 'none'})")
-    for beat_id, seconds in pool:
-        beat = project.beat(beat_id)
-        found = _matches(anchor, timing_units(beat.text))
-        if seen + len(found) >= anchor.occurrence:
-            index = found[anchor.occurrence - seen - 1]
-            seconds, times = beat_words(project, beat, seconds, units=True)
-            start = times[index].start if index < len(times) else 0.0
-            return beat_id, min(max(start + anchor.offset, 0.0), seconds)
-        seen += len(found)
-    words = [w for beat_id, _ in pool for w in timing_units(project.beat(beat_id).text)]
+    own = {beat_id: project.beat(beat_id) for beat_id in narration}
+    said = _matches_in_beats(anchor, own.values())
+    sources: dict[str, BeatConfig] = {}
+    found = said
+    if len(said) < anchor.occurrence:
+        sources = {beat_id: beat for beat_id, beat in translated_beats(project).items() if beat_id in own}
+        found = _matches_in_beats(anchor, {**own, **sources}.values()) if sources else said
+    if len(found) >= anchor.occurrence:
+        beat_id, index = found[anchor.occurrence - 1]
+        seconds, times = beat_words(project, own[beat_id], narration[beat_id], units=True)
+        if beat_id in sources:
+            return beat_id, _source_fraction(anchor, index, sources[beat_id], project.source_config) * seconds
+        start = times[index].start if index < len(times) else 0.0
+        return beat_id, min(max(start + anchor.offset, 0.0), seconds)
     where = f"beat '{anchor.beat}'" if anchor.beat else f"scene '{scene_id}'"
-    said = f'"{" ".join(anchor.words)}"'
-    if seen:
-        raise ValueError(f"at: {where} says {said} {'once' if seen == 1 else f'{seen} times'}, so there is no #{anchor.occurrence}")
-    raise ValueError(f"at: {where} does not say {said} ({nearby_words(anchor, words)})")
+    quoted = f'"{" ".join(anchor.words)}"'
+    if said:
+        raise ValueError(f"at: {where} says {quoted} {'once' if len(said) == 1 else f'{len(said)} times'}, so there is no #{anchor.occurrence}")
+    words = [w for beat in own.values() for w in timing_units(beat.text)]
+    raise ValueError(f"at: {where} does not say {quoted} ({nearby_words(anchor, words)})")
+
+
+def _matches_in_beats(anchor: WordAnchor, beats: Iterable[BeatConfig]) -> list[tuple[str, int]]:
+    """``(beat id, index of the word)`` of every time the ``beats`` say the anchor's words, in order."""
+    return [(beat.id, index) for beat in beats for index in _matches(anchor, timing_units(beat.text))]
 
 
 def pin_translated_anchors(translated: dict[str, Any], source: dict[str, Any], config: VideoConfig) -> None:
     """In the raw ``translated`` config (``translations:`` applied to ``source``), replace each
-    word anchor of a beat whose text was translated by the fraction it has in the source
-    ``config`` (the translated text says other words; the moment stays where it was)."""
+    word anchor of a beat whose text was translated (its actions, sting, motif and ambience changes)
+    by the fraction it has in the source ``config`` (the translated text says other words; the moment stays where it was)."""
     pairs = zip(_list(translated.get("scenes")), _list(source.get("scenes")), config.scenes)
     for raw_scene, src_scene, scene in pairs:
         for raw_beat, src_beat, beat in zip(_list(_get(raw_scene, "beats")), _list(_get(src_scene, "beats")), scene.beats):
@@ -284,6 +306,23 @@ def pin_translated_anchors(translated: dict[str, Any], source: dict[str, Any], c
             for raw_action, action in zip(_list(raw_beat.get("actions")), beat.actions):
                 if isinstance(raw_action, dict) and is_word_anchor(raw_action.get("at")):
                     raw_action["at"] = round(action.fraction, 4)
+            for key in ("sting", "motif", "ambience"):
+                cue = raw_beat.get(key)
+                if isinstance(cue, list):
+                    raw_beat[key] = [_pinned_cue(change, beat, config) for change in cue]
+                elif cue is not None:
+                    raw_beat[key] = _pinned_cue(cue, beat, config)
+
+
+def _pinned_cue(cue: Any, beat: BeatConfig, config: VideoConfig) -> Any:
+    """A raw sting, motif or ambience change with its word anchor as a fraction of the source ``beat``.
+    A copy: a YAML alias may share the mapping with other beats."""
+    at = _get(cue, "at")
+    if not is_word_anchor(at):
+        return cue
+    anchor = parse_word_anchor(at)
+    index = find_words(anchor, timing_units(beat.text), beat.id)
+    return {**cue, "at": round(_source_fraction(anchor, index, beat, config), 4)}
 
 
 def _get(node: Any, key: str) -> Any:

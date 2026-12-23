@@ -3656,7 +3656,7 @@ beats:
 | key | default | |
 |---|---|---|
 | `kind` | required | `reveal` (`sting_reveal`: a "ta-da" chord), `comic` (`sting_comic`: ba-dum-tss) or `sad` (`sting_sad`: a sad trombone); a plain string is the kind |
-| `at` | `start` for `reveal`, `end` for `comic` and `sad` | `start`: as the beat starts; `end`: when its narration ends, in the pause after the line (the beat's `narration.pad`); a word the line says (`"@ticket"`, `"@ticket+0.2s"`): on it (a reveal on the word that reveals) |
+| `at` | `start` for `reveal`, `end` for `comic` and `sad` | `start`: as the beat starts; `end`: when its narration ends, in the pause after the line (the beat's `narration.pad`); a word the line says (`"@ticket"`, `"@ticket+0.2s"`): on it (a reveal on the word that reveals); or a fraction of the line (`0.5`) |
 | `gain` | `0` | dB, -60 to 12, like a sound effect's |
 
 Stings go on the sound-effect track (any scene type) and duck under the narration like the
@@ -17373,7 +17373,8 @@ narrator begins that word.
   `scenes[0].beats[1]: actions: callout item2 at '@downn': beat 'steps_b2' does not say "downn"
   (words like it: down)`, or `says "gradient" 2 times, so there is no #3`.
 - **Translations**: a beat whose text a `translations:` file replaces says other words, so its
-  actions keep the moment the source text's word has (as a fraction of the beat).
+  actions, sting, motif and ambience changes keep the moment the source text's word has (as a
+  fraction of the beat). An overlay's `at` does too, unless a translated text of its scene says the word.
 - **Checked by lint**: [`vidgen lint`](#lint-vidgen-lint)'s `said_before_shown` rule warns when
   the narration names a label on screen (a node, a callout, a stage) more than 1.5 s before it
   appears; the usual fix is a `reveal` (or the `callout`) on that word.

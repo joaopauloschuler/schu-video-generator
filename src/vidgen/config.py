@@ -2420,8 +2420,8 @@ class StingCue(_Strict):
 
     kind: StingKind
     """reveal (a "ta-da" chord), comic (ba-dum-tss) or sad (wah wah wah waaah)."""
-    at: Literal["start", "end"] | Annotated[str, Field(pattern=r"^\s*@")] | None = None
-    """start: as the beat starts; end: when its narration ends, in the pause after the line; a word the line says ("@door", "@door+0.2s"): on it; default start for reveal, end for comic and sad."""
+    at: Annotated[float, Field(ge=0, lt=1)] | Literal["start", "end"] | Annotated[str, Field(pattern=r"^\s*@")] | None = None
+    """start: as the beat starts; end: when its narration ends, in the pause after the line; a word the line says ("@door", "@door+0.2s"): on it; or a fraction of the line; default start for reveal, end for comic and sad."""
     gain: float = Field(default=0.0, ge=-60, le=12)
     """Level change in dB (0: about 7 dB under the narration before ducking)."""
 
@@ -2434,9 +2434,9 @@ class StingCue(_Strict):
         return value
 
     @property
-    def placed_at(self) -> str:
+    def placed_at(self) -> float | str:
         """``at``, or the kind's default (reveal: start; comic, sad: end); a word anchor (``@door``) as written."""
-        return self.at or ("start" if self.kind == "reveal" else "end")
+        return self.at if self.at is not None else ("start" if self.kind == "reveal" else "end")
 
 
 def _sting(value: str | StingCue) -> StingCue:

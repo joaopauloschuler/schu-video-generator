@@ -13,16 +13,19 @@ import pytest
 import yaml
 
 from conftest import minimal_config
+from vidgen.audio_only import _sting_time
 from vidgen.cli import main, project_problems
 from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
+from vidgen.render.fingerprint import _overlay_inputs
 from vidgen.sound_design import word_offset
 from vidgen.speech import beat_word_times, estimate_word_times, write_alignment
 from vidgen.text_units import timing_units
 from vidgen.word_anchors import (
     MAX_FRACTION,
     WordAnchor,
+    beat_words,
     find_words,
     locate_word_anchor,
     parse_word_anchor,
@@ -357,13 +360,69 @@ def test_translated_beat_keeps_the_source_moment(make_project) -> None:
 
 
 def test_pin_translated_anchors_only_where_the_text_changed() -> None:
-    raw = minimal_config(scenes=[bullets_scene([{"reveal": "item2", "at": "@gradient"}]), {**bullets_scene([{"reveal": "item1", "at": "@way"}]), "id": "t"}])
+    first = bullets_scene([{"reveal": "item2", "at": "@gradient"}])
+    second = {**bullets_scene([{"reveal": "item1", "at": "@way"}]), "id": "t"}
+    cues = {"sting": {"kind": "reveal", "at": "@gradient"}, "motif": {"theme": "calm", "at": "@gradient"}}
+    first["beats"][0].update(cues, ambience=[{"start": "rain", "at": "@gradient"}, {"stop": "rain", "at": "end"}])
+    first["beats"].append({"text": "The gradient falls.", "sting": "reveal", "ambience": {"start": "rain", "at": "@falls"}})
+    second["beats"][0].update(cues, ambience={"start": "rain", "at": "@way"})
+    raw = minimal_config(scenes=[first, second])
     config = parse_config(raw)
-    translated = yaml.safe_load(yaml.safe_dump(raw))
-    translated["scenes"][0]["beats"][0]["text"] = "Outro texto."
+    translated = yaml.safe_load(yaml.safe_dump(raw))   # its aliases share the two scenes' cues
+    changed, plain, kept = [b for scene in translated["scenes"] for b in scene["beats"]]
+    changed["text"] = plain["text"] = "Outro texto."
     pin_translated_anchors(translated, raw, config)
     assert translated["scenes"][0]["beats"][0]["actions"][0]["at"] == round(config.scenes[0].beats[0].actions[0].at, 4)
     assert translated["scenes"][1]["beats"][0]["actions"][0]["at"] == "@way"
+    moment = changed["actions"][0]["at"]
+    assert (changed["sting"]["at"], changed["motif"]["at"], [c["at"] for c in changed["ambience"]]) == (moment, moment, [moment, "end"])
+    assert plain["sting"] == "reveal" and 0 < plain["ambience"]["at"] < 1
+    assert (kept["sting"]["at"], kept["motif"]["at"], kept["ambience"]["at"]) == ("@gradient", "@gradient", "@way")
+
+
+def test_translated_variant_keeps_cues_and_overlays_on_the_source_moment(make_project) -> None:
+    line = {"text": "The gradient falls slowly today.", "sting": {"kind": "reveal", "at": "@gradient"},
+            "motif": {"theme": "calm", "at": "@gradient"}, "ambience": {"start": "rain", "at": "@gradient"}}
+    scene = {"id": "s", "type": "text_card", "params": {"text": "Hi"}, "beats": [{"text": "Hello there."}, line],
+             "overlays": {"guest": {"type": "lower_third", "name": "Ada", "at": "s_b2@falls"}}}
+    data = minimal_config(language="en", scenes=[scene], variants={"de": {"language": "de", "translations": "de.yaml"}},
+                          overlays=[{"type": "lower_third", "name": "Ada", "at": "@gradient"}, {"type": "hud", "at": "@gradient"}])
+    root = make_project(data)
+    assert main(["translate-template", str(root), "--variant", "de", "--output", str(root / "de.yaml")]) == 0
+    doc = yaml.safe_load((root / "de.yaml").read_text(encoding="utf-8"))
+    (key,) = [k for k in doc["entries"] if k.endswith("s_b2.text")]
+    doc["entries"][key]["text"] = "Das Gefälle sinkt heute langsam."
+    (root / "de.yaml").write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+
+    base, variant = Project.load(root), Project.load(root, variant="de")
+    assert project_problems(base) == [] and project_problems(variant) == []
+    said = base.beat("s_b2")
+    assert said.sting is not None and said.sting.at == "@gradient" and said.motif is not None and said.motif.at == "@gradient"
+    pinned = variant.beat("s_b2")
+    assert pinned.sting is not None and pinned.motif is not None and isinstance(pinned.sting.at, float) and 0 < pinned.sting.at < 1
+    assert pinned.motif.at == pinned.ambience_changes[0].at == pinned.sting.at
+    beats: list[tuple[str, float | None]] = [("s_b1", 1.0), ("s_b2", 10.0)]
+    assert locate_word_anchor(variant, "s", parse_word_anchor("@gradient"), beats) == ("s_b2", pytest.approx(pinned.sting.at * 10, abs=1e-3))
+    assert word_offset(variant, pinned, 0.5) == pytest.approx(pinned.estimated_duration(variant.config.narration.words_per_second) / 2)
+    # a word of the translated text, or of a beat left as it is, has its own time
+    assert locate_word_anchor(variant, "s", parse_word_anchor("@Gefälle"), beats)[1] != pytest.approx(pinned.sting.at * 10, abs=1e-3)
+    _, hello = beat_words(variant, variant.beat("s_b1"), 1.0, units=True)
+    assert locate_word_anchor(variant, "s", parse_word_anchor("@there"), beats) == ("s_b1", hello[1].start)
+    with pytest.raises(ValueError, match=r"^at: scene 's' does not say \"gradiant\" \(its words: Hello, there, Das, Gefälle"):
+        locate_word_anchor(variant, "s", parse_word_anchor("@gradiant"), beats)
+    # the source text moves the overlay, so it is an input of the translated render
+    assert _overlay_inputs(variant)["sources"] == {"s_b2": said.text} and "sources" not in _overlay_inputs(base)
+
+
+def test_sting_at_a_fraction_of_the_line(make_project) -> None:
+    project = Project.load(make_project(minimal_config()))
+    for at in (0, 0.5):
+        line = beat([], sting={"kind": "sad", "at": at})
+        length = line.estimated_duration(project.config.narration.words_per_second)
+        project.config.scenes[0].beats[0] = line
+        assert _sting_time(project, line, 3.0, 9.0, 0.6) == pytest.approx(3.0 + at * length)
+    with pytest.raises(ValueError, match="less than 1"):
+        beat([], sting={"kind": "sad", "at": 1})
 
 
 # ----- lower_third --------------------------------------------------------------------------------------

@@ -246,7 +246,7 @@ def _ends_with_sting(beat: BeatConfig) -> bool:
 
 def _sting_time(project: Project, beat: BeatConfig, start: float, heard: float, before: float) -> float:
     """When a beat's sting sounds: ``before`` seconds ahead of its line starting at ``start``, as
-    it ends (``heard`` seconds later) or on a word it says."""
+    it ends (``heard`` seconds later), on a word it says or at a fraction of it."""
     at = beat.sting.placed_at if beat.sting is not None else "start"
     if at == "end":
         return start + heard

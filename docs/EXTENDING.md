@@ -1375,7 +1375,8 @@ scene that shows the narration its own way):
   with an example on bad syntax), and `locate_word_anchor(project, scene_id, anchor, beats) ->
   (beat_id, seconds)` finds it in a scene's beats (`beats`: `(id, narration seconds or None)`,
   e.g. from `self.context.scene.beats` as `(b.id, b.end - b.start)`; a `ValueError` naming the
-  beat and the words like it when no beat says it), timed as the captions are.
+  beat and the words like it when no beat says it), timed as the captions are; a word only the
+  source text of a translated beat says keeps its moment there, as a fraction of the line.
 - **One colour per concept** (docs/CONFIG.md "One colour per concept"): text a scene builds with
   `T`, `fit_text` or `readable_text` draws the video's `terms:` in their colours by itself (an
   explicit `t2c` / `highlights` wins where both colour a letter); pass `terms=False` for text on

@@ -864,7 +864,7 @@ class NarratedScene(MovingCameraScene):
             at = b.sting.placed_at
             if at in ("start", "end"):
                 self.sting(b.sting, start + (window.heard if at == "end" else 0.0))
-            else:   # on a word the line says
+            else:   # on a word the line says, or at a fraction of it
                 from vidgen.sound_design import word_offset
 
                 self.sting(b.sting, start + word_offset(self.project, b, at))

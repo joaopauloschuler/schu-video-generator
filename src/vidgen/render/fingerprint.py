@@ -54,6 +54,7 @@ from vidgen.includes import project_relative
 from vidgen.music import PROJECT_MUSIC_DIR
 from vidgen.project import DEFAULT_OUTPUT_DIR, Project
 from vidgen.references import has_citations
+from vidgen.word_anchors import translated_beats
 
 #: Bumped when the fingerprint's inputs change (old renders then count as stale).
 FINGERPRINT_VERSION = 1
@@ -236,7 +237,8 @@ def _staging(project: Project, spec: Any) -> Any:
 def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
-    their voices, the named voices and the subtitles settings (captions' speakers);
+    their voices, the named voices and the subtitles settings (captions' speakers), the source
+    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -265,7 +267,8 @@ def _overlay_inputs(project: Project) -> Any:
         }
         for s in cfg.scenes
     ]
-    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"})}
+    sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
+    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {})}
 
 
 def _next_scene(project: Project, scene_id: str) -> Any:
