@@ -14,7 +14,6 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import reads_as_zero
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .math_axes import LiveLabel, Moved
@@ -608,7 +607,7 @@ def _cursor_format(value: float, fmt: str, given: Sequence[float]) -> str:
     them that passes near zero reads ``0.0``, not a flickering power of ten, unless every given
     value is that small."""
     plain = str(fmt)
-    all_tiny = all(reads_as_zero(format_value(v, plain)) for v in given)
+    all_tiny = not any(re.search("[1-9]", format_value(v, plain)) for v in given)
     return fmt if value in given or all_tiny else plain
 
 

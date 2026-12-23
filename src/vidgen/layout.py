@@ -574,17 +574,12 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
         text = minus_first(pattern.format(value))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
-    rounds_to_zero = reads_as_zero(text)
+    rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all
     if rounds_to_zero and value != 0 and isinstance(fmt, _HonestFormat) and not fmt.is_noise(value):
         return sci_number(float(f"{value:.3g}")).replace(MINUS, "-") + unit
     if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
     return text + unit
-
-
-def reads_as_zero(text: str) -> bool:
-    """Whether a written number says zero (``0``, ``-0.00``; ``-inf`` has no digit at all)."""
-    return "0" in text and not re.search("[1-9]", text)
 
 
 def reads_as_years(values: Sequence[float], whole: bool = True) -> bool:
