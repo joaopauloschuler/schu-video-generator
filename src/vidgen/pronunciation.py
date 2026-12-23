@@ -35,7 +35,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from vidgen.config import PronunciationEntry, PronunciationMap, PronunciationValue, validation_problems
 from vidgen.errors import Problem, VidgenError
-from vidgen.text_units import word_spans
+from vidgen.text_units import WORD_END, WORD_START, whole_word_pattern, word_spans
 
 if TYPE_CHECKING:
     from vidgen.config import VideoConfig, VoiceConfig
@@ -67,11 +67,9 @@ def compile_rule(term: str, value: str | PronunciationEntry, index: int = 0, bui
     if entry.regex:
         body = f"(?:{term})"
         if entry.whole_word:
-            body = rf"(?<!\w){body}(?!\w)"
+            body = f"{WORD_START}{body}{WORD_END}"
     else:
-        body = re.escape(term)
-        if entry.whole_word:
-            body = (r"(?<!\w)" if re.match(r"\w", term) else "") + body + (r"(?!\w)" if re.search(r"\w$", term) else "")
+        body = whole_word_pattern(term) if entry.whole_word else re.escape(term)
     try:
         pattern = re.compile(body, flags)
     except re.error as exc:

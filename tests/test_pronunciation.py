@@ -63,6 +63,39 @@ def test_regex_entries_and_one_pass() -> None:
 
 
 @pytest.mark.parametrize(
+    ("entries", "text", "spoken"),
+    [
+        ({"GPU": "G"}, "使用GPU很快，GPU、GPU는 GPUのGPU", "使用G很快，G、G는 GのG"),
+        ({"GPU": "G"}, "GPUs很 GPU3很 很_GPU 는GPUs", "GPUs很 GPU3很 很_GPU 는GPUs"),
+        ({"重庆": "崇庆"}, "我在重庆工作", "我在崇庆工作"),
+        ({"データ": "D"}, "このデータを", "このDを"),
+        ({"行": "形"}, "银行不行", "银形不形"),
+        ({"行": "形", "银行": "银行"}, "银行不行", "银行不形"),   # the longer entry protects its word
+        ({"이": "I", "서울": "S"}, "이것 이 서울은 서울", "이것 I 서울은 S"),
+        ({"서울": PronunciationEntry(say="S", whole_word=False)}, "서울은", "S은"),
+        ({"gpu": PronunciationEntry(say="G", case_sensitive=False)}, "用GPU和Gpu는 GPUs", "用G和G는 GPUs"),
+        ({r"v(\d+)": PronunciationEntry(say=r"version \1", regex=True)}, "用v3很快 v4는 av5很 v6b", "用version 3很快 version 4는 av5很 v6b"),
+        ({"C++": "C plus"}, "用C++写 aC++", "用C plus写 aC++"),
+    ],
+)
+def test_whole_words_beside_chinese_japanese_and_korean(entries: dict[str, Any], text: str, spoken: str) -> None:
+    assert rules(entries).say(text) == spoken
+
+
+@pytest.mark.parametrize("term", ["K-Phi-3", "GPU", "é", "C++", ".md", "New York"])
+@pytest.mark.parametrize("is_regex", [False, True])
+def test_whole_words_in_latin_text_need_a_non_word_character(term: str, is_regex: bool) -> None:
+    import re
+
+    text = "K-Phi-3's GPU, GPUs _GPU GPU_ 3GPU (GPU) “GPU” ΩGPU GPUд é été caf\u00e9 é. C++ C++x aC++ a.md .md New York's New Yorker"
+    start = r"(?<!\w)" if is_regex or re.match(r"\w", term) else ""
+    end = r"(?!\w)" if is_regex or re.search(r"\w$", term) else ""
+    expected = [m.span() for m in re.finditer(start + re.escape(term) + end, text)]
+    rule = compile_rule(re.escape(term) if is_regex else term, PronunciationEntry(say="x", regex=is_regex))
+    assert expected and [m.span() for m in rule.pattern.finditer(text)] == expected
+
+
+@pytest.mark.parametrize(
     ("entries", "message"),
     [
         ({r"v(\d": {"say": "x", "regex": True}}, "not a valid regular expression"),

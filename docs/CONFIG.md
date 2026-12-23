@@ -2367,7 +2367,7 @@ pronunciation_file: pronunciation.yaml  # optional: more entries in a file (or a
 |---|---|---|
 | `say` | required | the spoken form sent instead of the term; with `regex: true`, `\1` / `\g<name>` insert a group |
 | `case_sensitive` | `true` | match the term's capitals exactly (`false`: any case) |
-| `whole_word` | `true` | match only where no letter, digit or `_` is right before or after the term (`K-Phi-3's` matches `K-Phi-3`, `GPUs` does not match `GPU`) |
+| `whole_word` | `true` | match only where no letter, digit or `_` is right before or after the term (`K-Phi-3's` matches `K-Phi-3`, `GPUs` does not match `GPU`). Chinese and Japanese characters are no obstacle: `GPU` matches in `使用GPU很快`, `重庆` in `我在重庆工作`, but also `行` in `银行`: add the longer word as its own entry (`银行: 银行`), it wins. In Korean, `GPU` matches in `GPU는`, but `서울` in `서울은` needs `whole_word: false` |
 | `regex` | `false` | the term is a Python regular expression, not plain text |
 | `language` | none (every language) | only in videos of this [language](#languages-and-translations) (or list of languages): `en` matches `en-US` and a video without `language`, `pt` matches `pt-BR` and `pt-PT`, `pt-BR` only `pt-BR` |
 

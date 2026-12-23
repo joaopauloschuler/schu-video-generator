@@ -33,13 +33,35 @@ _KANA = "\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66
 CJK_LETTER = re.compile(f"[{_HAN}{_KANA}]")
 _HAN_CHAR = re.compile(f"[{_HAN}]")
 _KANA_CHAR = re.compile(f"[{_KANA}]")
-_HANGUL = re.compile("[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")
+_HANGUL_RANGES = "\u1100-\u11ff\u3130-\u318f\uac00-\ud7af"
+_HANGUL = re.compile(f"[{_HANGUL_RANGES}]")
 _OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
+
+# (?-i:...): these scripts have no case, and re.IGNORECASE makes such large sets slow to compile.
+_HANGUL_LETTER = f"(?-i:[{_HANGUL_RANGES}])"
+_CJK_OR_HANGUL = f"(?-i:[{_HAN}{_KANA}{_HANGUL_RANGES}])"
+_OTHER_LETTER = rf"(?-i:[^\W{_HAN}{_KANA}{_HANGUL_RANGES}])"
+#: Regex source of the place where a whole word may start / end: no letter, digit or ``_`` before /
+#: after it, except beside a Han or kana character and between Hangul and another script.
+WORD_START = f"(?!(?<={_OTHER_LETTER})(?!{_CJK_OR_HANGUL})|(?<={_HANGUL_LETTER})(?={_HANGUL_LETTER}))"
+WORD_END = f"(?!(?={_OTHER_LETTER})(?<!{_CJK_OR_HANGUL})|(?<={_HANGUL_LETTER})(?={_HANGUL_LETTER}))"
 
 #: Spoken length of a Han and of a kana character, in words of a language with spaces: at 2.6 words
 #: per second about 4.7 Han or 7.4 kana characters per second.
 HAN_WORDS = 0.55
 KANA_WORDS = 0.35
+
+
+def whole_word_pattern(term: str) -> str:
+    """Regex source that finds ``term`` as a whole word: ``GPU`` in ``使用GPU很快`` and ``GPU는``,
+    not in ``GPUs``; ``이`` not in ``이것``. Like :data:`WORD_START` and :data:`WORD_END` around it,
+    reduced to what its first and last characters leave to check (punctuation there: nothing)."""
+
+    def letter_kind(char: str) -> str | None:
+        return next((kind for kind in (_OTHER_LETTER, _HANGUL_LETTER) if re.match(kind, char)), None)
+
+    before, after = letter_kind(term[:1]), letter_kind(term[-1:])
+    return (f"(?<!{before})" if before else "") + re.escape(term) + (f"(?!{after})" if after else "")
 
 
 def split_word(word: str) -> list[str]:
