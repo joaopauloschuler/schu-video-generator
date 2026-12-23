@@ -37,7 +37,7 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "translate-template", "slides", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "translate-template", "slides", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
     "generate", "motion", "parts", "space-page",
 )
@@ -1486,6 +1486,20 @@ def cmd_export(args: argparse.Namespace) -> CommandResult:
     if len(result.attempts) > 1:
         tries = ", ".join(f"{a['width']} px {a['fps']:g} fps {a['bytes'] / 1e6:.2f} MB" for a in result.attempts)
         print(f"budget {result.max_mb:g} MB: {tries}")
+    return 0
+
+
+def cmd_subtitles(args: argparse.Namespace) -> CommandResult:
+    """Write a language variant's translated subtitles for the base video."""
+    from vidgen.translated_subtitles import write_translated_subtitles
+
+    base = Project.load(args.project, output_dir=args.output_dir)
+    result = write_translated_subtitles(base, Project.load(args.project, variant=args.variant), args.preview)
+    if args.json:
+        return jsonout.subtitles_document(base, args.variant, result, args.preview)
+    print(f"subtitles [{result.language}]: {result.cues} cues for {result.source.name}")
+    print(f"srt: {result.srt}")
+    print(f"vtt: {result.vtt}")
     return 0
 
 
@@ -3226,6 +3240,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4")
     output_dir_arg(p)
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
+    project_arg(p)
+    p.add_argument("--variant", required=True, metavar="NAME", help="the variant whose language and beat texts to use")
+    p.add_argument("--preview", action="store_true", help="for the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_subtitles)
 
     p = sub.add_parser("gallery", help="render every scene type's sample (16:9 and 9:16) into a Markdown gallery with stills, GIFs and YAML")
     p.add_argument("project", nargs="?", default=None, help="also show this project's own scene types, in its theme (default: the project in . if any)")

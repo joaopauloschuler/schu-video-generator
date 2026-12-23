@@ -1063,6 +1063,15 @@ def build_server(root: Path) -> Any:
         }
         return answer(await call(ctx, args_of(["export", kind], [str(where(project))], options), heavy=True))
 
+    @tool("Write a language variant's translated subtitles (SRT and WebVTT) for the rendered base video (render first).", writes)
+    async def subtitles(
+        ctx: Context,
+        variant: Annotated[str, Field(description="the variant whose language and beat texts to use (e.g. pt)")],
+        project: Project = ".",
+        preview: Annotated[bool, Field(description="for the preview render")] = True,
+    ) -> Any:
+        return answer(await call(ctx, args_of(["subtitles"], [str(where(project))], {"variant": variant, "preview": preview})))
+
     @tool("Render scene types' samples (from the guide's snippets) and return their stills: what each type looks "
           "like at 16:9 and 9:16. Give types (a full run renders all ~28 types: minutes).", writes)
     async def gallery(

@@ -3409,6 +3409,15 @@ label, `lint_ignore` patterns and `point:<series>@<label>` targets naming a tran
 label are not followed; Chinese and Japanese cues may break inside a word (words are not
 recognised there).
 
+**Translated subtitles.** `vidgen subtitles [PROJECT] --variant pt [--preview] [--output-dir DIR]
+[--json]` writes the variant's beat texts as subtitles of the rendered **base** video, so a
+translation needs no narration or render of its own: `<output>[_preview].<language>.srt` and
+`.vtt` beside the video (`out.pt-BR.srt`; many players load a file named that way). Each beat's
+cues stay within the beat's time in the video; inside it the words are timed by estimate. The variant needs a
+`language:` of its own and the video's scenes and beats (a Short or a re-cut variant needs its own
+render). Beats that show the source text and beats edited since the render are listed as warnings.
+Captions burned into the video stay in its language.
+
 ### Dubbing (`dub`, `--all-languages`)
 
 A cartoon (or any video with `voices:`) in another language is the same variant: a `language:`
@@ -18912,7 +18921,7 @@ default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` gi
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `imagegen`, `readback`, `slides`,
-`thumbnail`, `export`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
+`thumbnail`, `export`, `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
 `force`), `shorts_suggest` (`vidgen shorts suggest`: `project`, `count`, `min_seconds`,
@@ -18976,7 +18985,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen export`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -18991,7 +19000,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `export`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -19434,6 +19443,19 @@ on a failed scene are as for `vidgen render --json`.
 | `max_mb`, `within_budget` | float \| null, bool \| null | the GIF's budget and whether it was met (`null` without `--max-mb`) |
 | `attempts` | list | with `--max-mb`: every GIF encode `{width, fps, bytes}` in order |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen subtitles --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str | |
+| `preview` | bool | for the preview render |
+| `srt`, `vtt` | str | the files written |
+| `source` | str | the rendered base video they are for |
+| `language` | str | the variant's language |
+| `cues` | int | subtitles in each file |
+| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed |
+| `outdated` | list | ids of beats whose text changed since the video was rendered |
 
 ### `vidgen slides --json`
 

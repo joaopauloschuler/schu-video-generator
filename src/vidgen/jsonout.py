@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from vidgen.slides import SlidesResult
     from vidgen.slides_pdf import PdfResult
     from vidgen.thumbnail import ThumbnailResult
+    from vidgen.translated_subtitles import SubtitlesResult
     from vidgen.translation import TemplateResult
     from vidgen.render.pipeline import RenderResult
     from vidgen.audio_only import AudioRenderResult
@@ -1066,6 +1067,29 @@ def export_document(
         within_budget=result.within_budget,
         attempts=result.attempts,
         elapsed=round(elapsed, 3),
+    )
+
+
+def subtitles_document(
+    project: Project, variant: str, result: SubtitlesResult, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, Any]:
+    """The ``vidgen subtitles --json`` document: the files, the video they are for and the ids of
+    the beats without a current translation or changed since the render."""
+    return envelope(
+        "subtitles",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=variant,
+        preview=preview,
+        srt=_path(result.srt),
+        vtt=_path(result.vtt),
+        source=_path(result.source),
+        language=result.language,
+        cues=result.cues,
+        untranslated=result.untranslated,
+        stale=result.stale,
+        outdated=result.outdated,
     )
 
 

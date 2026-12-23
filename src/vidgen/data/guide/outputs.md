@@ -85,6 +85,9 @@ scenes:
   translations run longer), `vidgen validate` (lists what is still untranslated),
   `vidgen tts --variant pt` (voices only translated beats), then storyboard and lint the
   variant: longer text can overflow where the source fit.
+- **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
+  `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
+  Captions burned into the video stay in the source language.
 - **Dubbing a cartoon**: the same variant. With Kokoro every speaker gets a voice of the
   language of the same kind automatically (`vidgen validate` prints `dub [pt]: ...` and warns
   when two speakers end up with one voice); name one with `dub: {pt: pm_alex}` on that voice in
