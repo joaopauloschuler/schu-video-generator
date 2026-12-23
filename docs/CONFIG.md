@@ -19034,7 +19034,7 @@ included; other paths are refused. The files a project's config names (a scene's
 `logo`, a watermark, thumbnail, stage or layer `image`, a plot's `data`, `music` and its `source`,
 `score.themes`, a style sheet's `references`, a shot's `refs`, `sheet`, `first_frame` and `sheet_background`,
 `pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, `soundfont`, a character's `look.svg`, a
-stage prop's `svg`, a Kokoro `voice` file ending in `.pt`, in every variant, set and included
+stage prop's `svg`, a Kokoro `voice` or `dub` file ending in `.pt`, in every variant, set and included
 file, translated texts included; and the `include:` files themselves, also those of `screenplay`'s `cast`) must be inside
 the root too: a config naming
 `../other/file.png` or an absolute path elsewhere does not load in the server's commands

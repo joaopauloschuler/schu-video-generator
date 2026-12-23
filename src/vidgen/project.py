@@ -109,6 +109,8 @@ THEMES_KEY = "themes"
 #: ``af_bella,own.pt``) whose parts ending in ``.pt`` are voice files Kokoro reads from the
 #: current folder.
 VOICE_FILE_KEY = "voice"
+#: Config key of a mapping whose own string values are such voices: a voice's ``dub`` (language -> voice).
+DUB_KEY = "dub"
 
 
 def _is_outside(path: Path, confine: Path) -> bool:
@@ -129,7 +131,7 @@ def require_confined(path: Path) -> None:
 
 def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
     """Config locations whose file (a :data:`PATH_KEYS` value or an item of its list, or a string
-    in a :data:`THEMES_KEY` mapping, relative to ``root``, or a ``.pt`` part of a ``voice``,
+    in a :data:`THEMES_KEY` mapping, relative to ``root``, or a ``.pt`` part of a ``voice`` or ``dub`` voice,
     relative to ``root`` and to the current folder) resolves outside ``confine`` — through an absolute path, ``..`` or a link. Values that are not paths (a
     quote's ``source`` text, a music bed's name, a voice name) resolve inside and pass."""
     confine = confine.resolve()
@@ -139,20 +141,27 @@ def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
         if _is_outside(base / value, confine):
             problems.append(f"{where}: {value!r} is outside the allowed folder {confine}")
 
+    def check_voice(value: str, where: str) -> None:
+        for part in voice_parts(value):
+            if part.endswith(".pt"):
+                check(part, where)
+                check(part, where, Path.cwd())
+
     def walk(node: Any, where: str, strings_are_paths: bool = False) -> None:
         """Check ``node``; ``strings_are_paths``: also the strings directly in it."""
         if isinstance(node, Mapping):
             for key, value in node.items():
                 here = f"{where}.{key}" if where else str(key)
                 if key == VOICE_FILE_KEY and isinstance(value, str):
-                    for part in voice_parts(value):
-                        if part.endswith(".pt"):
-                            check(part, here)
-                            check(part, here, Path.cwd())
+                    check_voice(value, here)
                 elif isinstance(value, str):
                     if key in PATH_KEYS or strings_are_paths:
                         check(value, here)
                 else:
+                    if key == DUB_KEY and isinstance(value, Mapping):
+                        for language, voice in value.items():
+                            if isinstance(voice, str):
+                                check_voice(voice, f"{here}.{language}")
                     walk(value, here, key == THEMES_KEY if isinstance(value, Mapping) else key in PATH_KEYS)
         elif isinstance(node, list):
             for k, value in enumerate(node):

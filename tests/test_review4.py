@@ -235,6 +235,13 @@ def test_every_file_key_is_confined(tmp_path: Path, config: Callable[[str], dict
         assert confinement_problems(config(inside), root, tmp_path / "videos") == []
 
 
+def test_a_dub_voice_file_is_confined(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    data = {"voice": {"dub": {"pt": "pf_dora+../own.pt:0.3", "es": "ef_dora", "fr": "voices/own.pt"}}, "voices": {"ana": {"dub": {"pt": {"voice": "../own.pt"}}}}}
+    problems = confinement_problems(data, tmp_path, tmp_path)
+    assert [p.split(": ")[0] for p in problems] == ["voice.dub.pt", "voices.ana.dub.pt.voice"]
+
+
 def test_texts_that_look_like_paths_are_not_confined(tmp_path: Path) -> None:
     data = {"title": "/etc", "scenes": [{"id": "s", "params": {"lines": ["../x"], "data": {"route": "/clock"}}, "beats": [{"text": "/usr holds programs."}]}]}
     assert confinement_problems(data, tmp_path, tmp_path) == []
