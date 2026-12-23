@@ -125,6 +125,115 @@ def test_plain_removes_inline_markdown_and_collects_links() -> None:
     assert result.links == ["https://x.org/a", "https://y.org", "https://z.org/b"]
 
 
+# ----- footnotes, reference links, checkboxes, entities -----------------------------------------------
+
+DOCS = "\n\n[1]: https://a.org/docs\n[Docs]: <b/guide.md> \"The (guide)\"\n[pic]: img/p.png\n[wiki]: https://w.org/Foo_(bar)\n[^n]: A note.\n"
+
+
+@pytest.mark.parametrize(
+    ("markdown", "written"),
+    [
+        ("Up in 2023.[^1] Then [^n] down.", "Up in 2023. Then down."),
+        ("Up[^1], [^n]; and [1], [^n] end.", "Up; and end."),
+        ("See [the docs][1] now.", "See [the docs](https://a.org/docs) now."),
+        ("See [the\nlong docs][1] now.", "See [the\nlong docs](https://a.org/docs) now."),
+        ("See [docs][] or [DOCS].", 'See [docs](b/guide.md "The [guide]") or [DOCS](b/guide.md "The [guide]").'),
+        ("Read [Foo][wiki].", "Read [Foo](https://w.org/Foo_%28bar%29)."),
+        ("So ![a pic][pic] and [![a pic][pic]][1].", "So ![a pic](img/p.png) and [![a pic](img/p.png)](https://a.org/docs)."),
+        ("Shown before [1] and [1][1].", "Shown before and."),
+        ("A [1](https://b.org) link.", "A [1](https://b.org) link."),
+        ("The [a][b], [x], [^a-z] and [2] stay.", "The [a][b], [x], [^a-z] and [2] stay."),
+        ("Code `[^1] [t][1]` and `` [1] ` `` stays.", "Code `[^1] [t][1]` and `` [1] ` `` stays."),
+        (r"An escaped \[1] stays.", r"An escaped \[1] stays."),
+        ("[Host]: Hello.", "[Host]: Hello."),
+        ("[Score]: 4/5", "[Score]: 4/5"),
+        ("[Host]: See https://x.org for it", "[Host]: See https://x.org for it"),
+        ("[//]: # (a comment)\nText.", "Text."),
+        ("[Kyiv](/kiv/) is big.", "[Kyiv](/kiv/) is big."),
+    ],
+)
+def test_references_are_resolved(markdown: str, written: str) -> None:
+    assert parse_outline(markdown + DOCS) == [Paragraph(written)]
+
+
+def test_a_footnote_ends_with_its_indented_lines() -> None:
+    text = "A.[^a]\n\n[^a]: One\n  more.\n\n    ```\n    code\n    ```\n[^b]: Two.\n[r]: www.r.org\nB, see [r].\n\n[^c]: Three.\n\n  - item\n"
+    assert parse_outline(text) == [Paragraph("A."), Paragraph("B, see [r](www.r.org)."), ListBlock((ListItem("item"),))]
+
+
+def test_references_leave_code_comments_and_maths_alone() -> None:
+    code = "[1]: https://x.org\nx[^1] = [t][1]"
+    listed = "- ```\n  y = [t][1]\n  ```\n- Next [t][1]"
+    text = f"```\n{code}\n```\n\n<!-- ```\n[1]: https://no.org -->\n\n$$\nx[^2]\n$$\n\n{listed}\n\n[1]: https://a.org\n"
+    assert parse_outline(text) == [
+        Code(code), Math(("x[^2]",)), ListBlock((ListItem("Next [t](https://a.org)"),)), Code("y = [t][1]")]
+
+
+def test_an_image_by_reference_and_a_list_of_sources() -> None:
+    text = '![The lab][lab]\n\n- [^1]\n- [^1] Kept words\n\n[lab]: lab.png "Our lab"\n'
+    assert parse_outline(text) == [Image("The lab", "lab.png", "Our lab"), ListBlock((ListItem("Kept words"),))]
+
+
+def test_checkboxes_are_removed() -> None:
+    text = "- [x] Pay\n  - [ ] Rent\n  - [X] Water\n- [ ] Ship\n- [ ]\n- [x](https://a.org) link\n- [y] other\n"
+    items = (ListItem("Pay", ("Rent", "Water")), ListItem("Ship"), ListItem("[x](https://a.org) link"), ListItem("[y] other"))
+    assert parse_outline(text) == [ListBlock(items)]
+
+
+def test_plain_text_scripts_keep_brackets() -> None:
+    text = "- [x] Pay[^1]\n\nSee [t][1] now, please.\n\n[1]: https://a.org"
+    assert parse_outline(text, plain=True)[:2] == [ListBlock((ListItem("[x] Pay[^1]"),)), Paragraph("See [t][1] now, please.")]
+    assert "[1]: https://a.org" in parse_outline(text, plain=True)[2].text
+
+
+@pytest.mark.parametrize(
+    ("markdown", "text"),
+    [
+        ("AT&amp;T, AT&T and R&#38;D&#x21;", "AT&T, AT&T and R&D!"),
+        ("5&nbsp;ms &mdash; fast", "5 ms — fast"),
+        ("&copy 2023, &nosuch; and &notit;", "&copy 2023, &nosuch; and &notit;"),
+        ("Use &lt;b&gt; <b>and</b> `&lt;`", "Use <b> and &lt;"),
+        ("&amp;lt; and &#42;x&#42;", "&lt; and *x*"),
+    ],
+)
+def test_plain_decodes_entities(markdown: str, text: str) -> None:
+    assert plain(markdown).text == text
+
+
+def test_links_have_their_entities_decoded() -> None:
+    assert plain("[a](https://a.org/?x=1&amp;y=2) https://b.org/?x&amp;y").links == ["https://a.org/?x=1&y=2", "https://b.org/?x&y"]
+
+
+def test_markdown_leftovers_reach_neither_voice_nor_screen() -> None:
+    text = """---
+title: Front matter
+---
+
+# Doc
+
+## Facts
+
+AT&amp;T grew by 20% in 2023.[^1] See [the docs][1] for the whole story of the company.
+
+- [x] Pay the bills on time every month
+- [ ] Ship the product to all users
+
+[^1]: Annual report, page 4.
+[1]: https://example.com/docs
+"""
+    scenes = scenes_of(text)
+    said = " ".join(beat for scene in scenes for beat in scene.beats)
+    assert "AT&T grew by 20% in 2023. See the docs for the whole story of the company." in said
+    assert "Pay the bills on time every month. Ship the product to all users." in said
+    shown = said + json.dumps([scene.params for scene in scenes])
+    assert not any(leftover in shown for leftover in ("[^", "[x]", "[ ]", "][", "&amp;", "Annual report", "example.com"))
+
+
+def test_a_reference_link_reaches_the_end_card() -> None:
+    scene = one("# T\n\n## Part\n\nWe looked at it for a while.\n\n## Summary\n\nRead [the docs][d] today.\n\n[d]: https://a.org/docs\n", "end_card")
+    assert "a.org/docs" in json.dumps(scene.params)
+
+
 # ----- sentences, beats, compression ------------------------------------------------------------------
 
 
