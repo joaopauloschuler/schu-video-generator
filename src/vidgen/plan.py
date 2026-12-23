@@ -36,7 +36,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from vidgen.amounts import common_measure, headline_amount, plain_number, read_measure, tidy, unit_suffix
+from vidgen.amounts import Headline, common_measure, find_amounts, headline_amount, plain_number, read_measure, tidy, unit_suffix
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
 from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
@@ -1169,9 +1169,10 @@ def _column(texts: Sequence[str], language: str | None) -> list[str | int | floa
 
 def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     """``stat`` params for a beat with a prominent number (a percentage, a multiple, money, a
-    change "from X to Y", millions...); ``None`` when it has none."""
+    change "from X to Y", millions...); ``None`` when it has none or no label says what it is."""
     found = headline_amount(beat, language)
-    if found is None:
+    label = _stat_label(beat, found, language) if found is not None else None
+    if found is None or label is None:
         return None
     amount = found.amount
     params: dict[str, Any] = {"value": amount.value}
@@ -1186,15 +1187,6 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     decimals = max(amount.decimals, found.before.decimals if found.before is not None else 0)
     if amount.currency and not amount.scale and 0 < decimals <= 6:  # "$1.50" stays "$1.50"
         params["decimals"] = decimals
-    before, after = _around(beat, found.start, found.end, language)
-    subject = _subject(before, language)
-    if words(after) >= 2:
-        label = compress(after, ITEM_WORDS, language)
-        label = label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
-    elif after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
-        label = f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
-    else:
-        label = compress(f"{before} {after}", ITEM_WORDS + 1, language)
     if label:
         params["label"] = label
     if primary_language(language) in ("pt", "es", "fr", "de", "it"):
@@ -1203,17 +1195,161 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     return params
 
 
+#: English verbs of a change or a loss; right before a number they say what the number means.
+_CHANGE_VERBS = frozenset(
+    "fall falls fell fallen falling drop drops dropped dropping decline declines declined decrease decreases decreased "
+    "shrink shrinks shrank shrunk plunged slid sank slowed slipped dipped eased cut cuts reduced lowered "
+    "rise rises rose risen rising grow grows grew grown growing increase increases increased climb climbs climbed "
+    "jump jumps jumped raised improve improves improved expanded soared surged doubled tripled changed "
+    "lose loses lost shed sheds gain gains gained".split()
+)
+#: Verbs that take the "of" phrase after the number ("lost 25% of its people") -> how it follows that phrase.
+_TAKING_VERBS = {"lose": "lost", "loses": "lost", "lost": "lost", "shed": "shed", "sheds": "shed", "cut": "cut", "cuts": "cut",
+                 "gain": "gained", "gains": "gained", "gained": "gained"}
+_CHANGE_END = re.compile(
+    rf"""(?<![\w'’-])(?P<verb>(?P<word>{"|".join(sorted(_CHANGE_VERBS))})(?:\s+(?:up|down))?|(?:went|go|goes|gone|is|are|was|were)\s+(?:up|down))
+    (?:\s+(?:(?P<by>by)|about|around|nearly|almost|just|only|\w+ly))*$""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_CHANGE_WORD = re.compile(rf"(?<!\w)(?:{'|'.join(sorted(_CHANGE_VERBS))})(?!\w)", re.IGNORECASE)
+_STRONG_MARK = re.compile(r"[:;]\s|\s[—–-]\s")
+#: Words after the number without which the number means something else ("20% less than...").
+_MEASURED_AGAINST = re.compile(r"\bthan\b|^(?:less|more|fewer|short|below|above|under|over|a|an|per|each|every|(?!after)\w+er)\b", re.IGNORECASE)
+_EACH = re.compile(r"^(?:an?|per|every)\s+(?=(?:hour|day|week|month|quarter|year|decade)\b)", re.IGNORECASE)
+#: Limits that say where a change arrives ("fell below 20%"), unless "by" stands before them.
+_THRESHOLD = re.compile(r"(?:below|under|above)\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\s+(?:(?:in|since)\s+(?:\d{{4}}|{_MONTHS})|(?:last|this)\s+\w+)$", re.IGNORECASE)
+_DETERMINERS = frozenset("the a an my our his her their its".split())
+_VAGUE = frozenset("this that these those".split())
+
+
+def _stat_label(beat: str, found: Headline, language: str | None) -> str | None:
+    """The label of the stat of ``found``: the words around the number in its clause (``""`` when
+    the beat has no others); ``None`` when no short label says what the number means."""
+    before, after = _around(beat, found.start, found.end, language)
+    english = primary_language(language) == "en"
+    change = _CHANGE_END.search(before) if english else None
+    if change is not None and not _is_unit(after, change, found, language):
+        if _THRESHOLD.match(beat, found.start) and not change["by"]:
+            return None  # "fell below 20%" is no fall of 20%
+        aside = beat[found.end :].lstrip()[:1] in tuple(",;:—–-(")  # "fell 20%, the company said"
+        return _change_label(before[: change.start()], change, "" if aside else after, language)
+    subject = _subject(before, language)
+    if words(after) >= 2 or after and change is not None:
+        if change is not None and found.before is None:
+            return None  # "exports fell 2 million tonnes": "tonnes" alone hides the fall
+        label = compress(after, ITEM_WORDS, language)
+        return label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
+    if after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
+        return f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
+    if english and not _names_something(f"{before} {after}"):
+        return None
+    return compress(f"{before} {after}", ITEM_WORDS + 1, language)
+
+
+def _is_unit(after: str, change: re.Match[str], found: Headline, language: str | None) -> bool:
+    """Whether the words ``after`` a changed number start with its unit ("10 people", "$2 a cup"),
+    so the verb cannot stand before them; what a verb takes ("lost 3 million users") can."""
+    if not after:
+        return False
+    first, amount = after.split()[0].lower(), found.amount
+    if found.before is not None and first in ("a", "an", "per"):
+        return True
+    if amount.unit or amount.currency or (change["word"] or "").lower() in _TAKING_VERBS:
+        return False
+    return first not in language_rules(language).prepositions | {"last", "this"}
+
+
+def _change_label(lead: str, change: re.Match[str], rest: str, language: str | None) -> str | None:
+    """The label of a number right after a change verb: subject, verb and the ``rest`` of the clause
+    ("Sales fell in 2021"), or "of its people lost by the town"; ``None`` when it would mislead."""
+    rules = language_rules(language)
+    lead = _STRONG_MARK.split(lead)[-1]
+    boundaries = _boundaries(language)
+    for mark in reversed(list(boundaries.finditer(lead))):  # "prices rose and sales" -> "sales"
+        if _CHANGE_WORD.search(lead, 0, mark.start()):
+            lead = lead[mark.end() :]
+            break
+    subject = lead.strip(" ,").split()
+    while subject and subject[0].lower() in rules.conjunctions - {"if", "unless"}:
+        subject = subject[1:]
+    lower = [t.lower().strip(",") for t in subject]
+    if not subject or lower[0] in _SUBJECT_ENDS | {"if", "unless"} or {"who", "which", "that", "whose"} & set(lower[1:]):
+        return None  # no subject, a question, a condition, or part of a group ("people who lost 10%")
+    pronoun = lower[0] in rules.pronouns | _VAGUE and set(lower[1:]) <= _SUBJECT_ENDS
+    if not pronoun and set(lower) <= rules.prepositions | rules.clinging:
+        return None  # "after falling 20%"
+    rest = _STRONG_MARK.split(rest)[0]
+    limit = ITEM_WORDS + 2  # one or two words more than other labels: the subject and the verb
+    if rest.lower().startswith("of "):
+        verb = _TAKING_VERBS.get((change["word"] or "").lower())
+        while lower and lower[-1] in ("has", "have", "had"):
+            lower, subject = lower[:-1], subject[:-1]
+        unsure = {"to", *_SUBJECT_ENDS} & set(lower)  # "could lose", "is set to lose"
+        when = _WHEN.search(rest)
+        taken, time = (rest[: when.start()], when.group()) if when else (rest, "")
+        if verb is None or unsure or boundaries.search(taken) or re.match(r"of (?:the|all) time\b", taken, re.IGNORECASE):
+            return None
+        named = len(subject) == 1 or lower[0] in _DETERMINERS
+        by = "" if pronoun or not named or "," in " ".join(subject) else f" by {_lower_article(' '.join(subject))}"
+        return next((label for label in (f"{taken} {verb}{by}{time}", f"{taken} {verb}{by}", f"{taken} {verb}") if words(label) <= limit), None)
+    needed = _MEASURED_AGAINST.search(rest) is not None
+    rest = re.sub(r"^an?\s", "per ", _EACH.sub("each ", rest))
+    for mark in boundaries.finditer(rest):
+        if _CHANGE_WORD.search(rest, mark.end()):  # "while wages rose"
+            rest = rest[: mark.start()].rstrip(" ,")
+            break
+    head, comma, tail = rest.partition(", ")
+    if comma:  # "in May, the company said", but not the first name of a list
+        rest = "" if boundaries.search(tail) else head
+    if needed and not _MEASURED_AGAINST.search(rest):
+        return None
+    for tail in (rest,) if needed else (rest, ""):
+        clause = f"{' '.join(subject)} {change['verb']} {tail}".strip()
+        label = compress(clause, limit, language)
+        if (tail or not pronoun) and label.split()[-1] == clause.split()[-1].strip(".,)"):  # nothing cut at its end
+            return label
+    return None
+
+
+def _lower_article(subject: str) -> str:
+    """``subject`` inside a sentence: "the town", but "Google"."""
+    return subject[:1].lower() + subject[1:] if subject.split()[0].lower() in _DETERMINERS else subject
+
+
+def _names_something(text: str) -> bool:
+    """Whether an English label says more than a pronoun and a verb ("it saves"); true for no words."""
+    tokens = [t.lower() for t in text.split()]
+    return not tokens or tokens[0] not in language_rules("en").pronouns | _VAGUE or len(set(tokens[1:]) - _SUBJECT_ENDS) > 1
+
+
+def _boundaries(language: str | None) -> re.Pattern[str]:
+    """Where a clause may end: a mark (not one inside a number) or a conjunction."""
+    conjunctions = "|".join(sorted(map(re.escape, language_rules(language).conjunctions), key=len, reverse=True))
+    joined = rf"|(?<!\w)(?:{conjunctions})(?!\w)" if conjunctions else ""
+    return re.compile(rf"[,;:.!?](?!\S)|\s[—–-]\s{joined}", re.IGNORECASE)
+
+
 def _around(beat: str, start: int, end: int, language: str | None) -> tuple[str, str]:
     """The text before and after ``beat[start:end]`` in its own sentence; in the whole beat when
-    that sentence says nothing else ("It is 73%. That is the share of developers...")."""
+    that sentence says nothing else ("It is 73%. That is the share of developers..."). A clause
+    with another amount is left out: it is about that amount."""
     from vidgen.lint.narration_rule import content_stems, words_of
 
     spans = sentence_spans(beat, language)
     first = max(a for a, _ in spans if a <= start)
     last = min(b for _, b in spans if b >= end)
+    if not content_stems(words_of(f"{beat[first:start]} {beat[end:last]}"), language):
+        first, last = 0, len(beat)
+    others = [a for a in find_amounts(beat, language) if not a.year]
+    earlier = max((a.end for a in others if first <= a.start and a.end <= start), default=None)
+    later = min((a.start for a in others if end <= a.start and a.end <= last), default=None)
+    boundaries = _boundaries(language)
+    if earlier is not None:
+        first = max((mark.end() for mark in boundaries.finditer(beat, earlier, start)), default=first)
+    if later is not None:
+        last = min((mark.start() for mark in boundaries.finditer(beat, end, later)), default=last)
     before, after = beat[first:start], beat[end:last]
-    if not content_stems(words_of(f"{before} {after}"), language):
-        before, after = beat[:start], beat[end:]
     return before.strip(" ,.;:!?"), after.strip(" ,.;:!?")
 
 
@@ -1233,7 +1369,7 @@ def _subject(before: str, language: str | None) -> str:
     end = next((k for k, t in enumerate(tokens) if t.lower().strip(",") in _SUBJECT_ENDS), None)
     if end is None or not 1 <= end <= 4 or any(t.endswith(",") for t in tokens[:end]):
         return ""
-    if end == 1 and tokens[0].lower() in ("it", "this", "that", "they", "we", "you", "he", "she", "i"):
+    if end == 1 and tokens[0].lower() in language_rules(language).pronouns | _VAGUE:
         return ""  # "faster with it" says nothing
     return " ".join(tokens[:end])
 

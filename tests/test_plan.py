@@ -589,7 +589,7 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
         ("de", "Mindestens 40% der Nutzer zahlen.", "≥40%"),
         ("de", "Die Quote stieg von 5% auf bis zu 9%.", None),
         # negations
-        ("en", "This does not save 40%, it saves 20%.", "20%"),
+        ("en", "This does not save 40%, the new pump saves 20%.", "20%"),
         ("en", "This doesn’t save 40% of the cost.", None),
         ("en", "It never took 1.5 days or 40% of the cost.", None),
         ("en", "The price did not fall from $120 to $45.", None),
@@ -656,6 +656,70 @@ def test_stat_label_comes_from_the_sentence_of_the_number(beat: str, label: str)
     params = _stat_params(beat, None)
     assert params is not None and params["label"] == label
     assert params.get("comparison") == ({"value": 120, "kind": "before"} if "$120" in beat else None)
+
+
+@pytest.mark.parametrize(
+    ("beat", "label"),
+    [
+        ("Sales fell by 12% in 2021.", "Sales fell in 2021"),
+        ("Accuracy fell from 92% to 71% after the change.", "Accuracy fell after the change"),
+        ("Emissions are down 20% since 1990.", "Emissions are down since 1990"),
+        ("From 2019 to 2024 revenue grew 40% a year.", "From 2019 to 2024 revenue grew each year"),
+        ("Sales of the new electric cars in Europe fell by 12% in 2021.", "Sales of new electric cars in Europe fell"),
+        ("Sales fell 20%, the company said.", "Sales fell"),
+        ("The rate fell by over 20% in May.", "The rate fell in May"),
+        ("The bill fell from 120 to 15 dollars a month.", "dollars a month"),
+        # another amount, or another change, in another clause
+        ("GDP fell 3.4% in 2020 and grew 5.9% in 2021.", "GDP fell in 2020"),
+        ("Unemployment fell 2% while wages rose 5%.", "Unemployment fell"),
+        ("Unemployment fell 2% while wages rose sharply.", "Unemployment fell"),
+        ("Although prices rose, sales fell 20% in May.", "Sales fell in May"),
+        ("20% of users stayed and 30% left.", "of users stayed"),
+        ("This does not save 40%, the new pump saves 20%.", "The new pump saves"),
+        # what was lost or gained
+        ("The town lost 25% of its people.", "of its people lost by the town"),
+        ("The town has lost 25% of its people since 1990.", "of its people lost by the town"),
+        ("In 2020 the town lost 25% of its people.", "of its people lost"),
+        ("It lost 25% of its value.", "of its value lost"),
+        ("The state shed 20% of its jobs and gained 5% of its people.", "of its jobs shed by the state"),
+        ("The town of 4,000 people lost 25% of its 4,000 people.", "of its 4,000 people lost"),
+    ],
+)
+def test_stat_label_says_what_happened(beat: str, label: str) -> None:
+    params = _stat_params(beat, None)
+    assert params is not None and params["label"] == label
+
+
+@pytest.mark.parametrize(
+    "beat",
+    [
+        "This does not save 40%, it saves 20%.",
+        "It fell 20%.",
+        "Traffic grew 3x in 2020, then fell 40% in 2021.",
+        "If prices rise 10%, demand falls 5%.",
+        "The rate fell below 20% in May.",
+        "The town could lose 25% of its people.",
+        "The team lost 40% of the time.",
+        "People who lost 10% of their weight lived longer.",
+        "Exports fell 2 million tonnes in 2020.",
+        "Sales fell 20% less than every one of the analysts had expected.",
+        "The reports of the last seven years all say that the sales fell 20%.",
+    ],
+)
+def test_no_stat_when_its_label_would_mislead(beat: str) -> None:
+    assert _stat_params(beat, None) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "beat", "label"),
+    [
+        ("pt-BR", "O PIB caiu 3,4% em 2020 e cresceu 5,9% em 2021.", "em 2020"),
+        ("es", "Las ventas cayeron 20% y los costos subieron 5%.", "Las ventas cayeron"),
+    ],
+)
+def test_stat_label_leaves_out_another_amount_in_every_language(language: str, beat: str, label: str) -> None:
+    params = _stat_params(beat, language)
+    assert params is not None and params["label"] == label
 
 
 def test_stat_label_skips_a_portuguese_sentence_that_says_nothing() -> None:
