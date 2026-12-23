@@ -4,12 +4,11 @@ inline values or a CSV in the project, checked with clear messages. The scene (`
 draws what :meth:`PlotParams.resolve` returns."""
 
 import math
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
-from vidgen.scene import OpenEnd
 
 #: Data files a plot reads.
 DATA_SUFFIXES = (".csv", ".tsv", ".txt")
@@ -259,7 +258,7 @@ class PlotFit(SceneParams):
     """Starting values (needed for custom, optional otherwise): {a: 1000, tau: {value: 8, unit: d}}."""
     name: TranslatableStr = ""
     """The fit's name (legend, targets fit:<name>); default: '<model> fit'."""
-    range: tuple[OpenEnd, OpenEnd] | None = None
+    range: tuple[Annotated[float, Field(allow_inf_nan=True)], Annotated[float, Field(allow_inf_nan=True)]] | None = None
     """Fit only the points with x in [low, high]."""
     weighted: bool = True
     """Weight by the series' y errors (and use its x errors) when it has them; a histogram by √N."""
@@ -296,7 +295,7 @@ class PlotFit(SceneParams):
             raise ValueError(f"expr is for model: custom (this fit is {self.model})")
         if self.background is not None and kind not in plotcore.PEAK_KINDS:
             raise ValueError(f"background is for the peak models {', '.join(plotcore.PEAK_KINDS)}")
-        if self.range is not None and self.range[1] <= self.range[0]:
+        if self.range is not None and not self.range[0] < self.range[1]:   # also refuses NaN
             raise ValueError("range must be [low, high] with high > low")
         if self.band != "none" and kind == "poisson":
             raise ValueError("a Poisson fit is drawn as steps and has no band")

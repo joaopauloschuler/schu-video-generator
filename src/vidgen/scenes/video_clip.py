@@ -23,7 +23,6 @@ from pydantic import StrictBool
 from vidgen.api import *
 from vidgen.clip_join import MatchPrevious, match_previous_problem, opening_treatment
 from vidgen.clips import FrameTreatment, clip_timing
-from vidgen.scene import OpenEnd
 from vidgen.videoplan import VideoPlan
 
 from .screenshot import CAPTION_GAP, CalloutSpec, Screenshot
@@ -56,7 +55,7 @@ class TitleOver(SceneParams):
 
     start: float = Field(default=0.0, ge=0.0)
     """Seconds from the scene's start when it begins to fade in."""
-    end: OpenEnd = Field(gt=0.0)
+    end: float = Field(gt=0.0, allow_inf_nan=True)
     """Seconds from the scene's start when it has faded out."""
     fade: float = Field(default=0.7, ge=0.0)
     """Seconds of its fade in and of its fade out."""
