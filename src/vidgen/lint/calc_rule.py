@@ -221,7 +221,7 @@ def _check_sentence(sentence: str, quoted: str, own: list[qa.Candidate], others:
             continue
         c, matched = target
         if matched:
-            if c.result and c.sig is not None and v.sig is not None and v.sig_sure and v.sig > c.sig and v.per is None:
+            if c.result and c.value != 0 and c.sig is not None and v.sig is not None and v.sig_sure and v.sig > c.sig and v.per is None:
                 add("calc_sigfigs", f"{quoted}: {qa.said_name(v)} gives {v.sig} significant figures, but {_who(c, scene_id)} is known to "
                                     f"{c.sig} (its inputs): say {qa.in_unit_text(c.value, v.unit, c.sig)}")
             continue
