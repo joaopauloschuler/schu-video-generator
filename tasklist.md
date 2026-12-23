@@ -426,6 +426,8 @@ Bugs / correctness
 - [ ] `ClipReader` (`clips.py`) lets PyAV's `InvalidDataError` through: a clip damaged after its first frame stops the render with a traceback instead of a `VidgenError` that names the file
 - [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken
 - [ ] `vidgen plan`: a sentence made from a list item capitalises a brand name ("iPhone" becomes "IPhone.")
+- [ ] `vidgen plan`: footnote and link definitions inside a blockquote, or indented four or more spaces in a list, are still spoken; code fences and task lists inside a blockquote are read as text
+- [ ] `vidgen plan`: Pandoc `^[inline note]` and `[@key]`, and Obsidian `[[Page]]`, stay in the voice and on screen
 - [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
