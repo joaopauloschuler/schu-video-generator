@@ -167,6 +167,19 @@ def probe(path: Path) -> VideoInfo:
         raise VidgenError(f"cannot read video file {path}: {exc}") from None
 
 
+def copy_color_tags(video: Path) -> tuple[str, ...]:
+    """:data:`COLOR_TAGS` for a stream copy of ``video`` when it is H.264 without a colour matrix,
+    else nothing: a ``manim.cfg`` can choose another codec, which the filter refuses, or RGB H.264,
+    whose own tags are right. An unreadable file gets the tags: ffmpeg reports it."""
+    try:
+        with av.open(str(video)) as container:
+            codec = container.streams.video[0].codec_context
+            untagged = codec.name == "h264" and codec.colorspace == 2   # 2: unspecified
+    except (OSError, ValueError, IndexError, av.error.FFmpegError):
+        return COLOR_TAGS
+    return COLOR_TAGS if untagged else ()
+
+
 def pad_audio(ffmpeg: str, src: Path | None, dst: Path, samples: int) -> None:
     """Write ``dst``: a 48 kHz stereo PCM WAV of exactly ``samples`` samples.
 
@@ -329,7 +342,7 @@ def join(
         video_list = work_dir / "video_concat.txt"
         write_concat_list(videos, video_list)
         inputs = ["-f", "concat", "-safe", "0", "-i", str(video_list)]
-        video_map, video_codec, first_audio = "0:v:0", ["-c:v", "copy", *COLOR_TAGS], 1
+        video_map, video_codec, first_audio = "0:v:0", ["-c:v", "copy", *copy_color_tags(videos[0])], 1
     audio_inputs, audio_graph, audio_map = _audio_inputs(audio_list, first_audio, sfx, mix)
     inputs += audio_inputs
     graph += audio_graph

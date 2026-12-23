@@ -303,13 +303,13 @@ def export_clip(
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)] + (["-ss", f"{first:.6f}", "-i", str(video)] if audio else [])
         streams = ["-map", "0:v:0"] + (["-map", "1:a:0?"] if audio else ["-an"])
         codecs = ["-c:v", "copy", "-frames:v", str(round((last - first) * fmt["fps"])), "-avoid_negative_ts", "make_zero"]
+        codecs += ff.copy_color_tags(video)   # the video may be from before it was tagged
     else:
         method = "encode"
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)]
         streams = ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else ["-an"])
         filters = ([f"scale={width}:-2:flags=lanczos"] if resize else []) + ([f"fps={fps:g}"] if retime else [])
-        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p"]
-    codecs += ff.COLOR_TAGS   # a copy too: the video may be from before it was tagged
+        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p", *ff.COLOR_TAGS]
     codecs += ["-c:a", "aac", "-b:a", ff.AUDIO_BITRATE] if audio else []
     try:
         ff.run_ffmpeg(

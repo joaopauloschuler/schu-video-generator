@@ -24,12 +24,12 @@ TAGGED = {(1, 1, 6)}   # primaries, transfer, matrix
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not found on PATH")
 
 
-def _clip(path: Path, source: str, preset: str = "ultrafast") -> Path:
-    """An untagged H.264 video of ``FRAMES`` frames, as Manim writes a scene."""
+def _clip(path: Path, source: str, preset: str = "ultrafast", codec: str = "libx264", pixels: str = "yuv420p") -> Path:
+    """An untagged (H.264) video of ``FRAMES`` frames, as Manim writes a scene."""
     ff.run_ffmpeg(
         ff.find_ffmpeg(),
-        ["-f", "lavfi", "-i", f"{source}=s={W}x{H}:r={FPS}", "-frames:v", str(FRAMES), "-c:v", "libx264", "-preset", preset,
-         "-pix_fmt", "yuv420p", str(path)],
+        ["-f", "lavfi", "-i", f"{source}=s={W}x{H}:r={FPS}", "-frames:v", str(FRAMES), "-c:v", codec, "-preset", preset,
+         "-pix_fmt", pixels, str(path)],
         "writing a test video",
     )
     return path
@@ -89,6 +89,15 @@ def test_a_copied_join_is_tagged_and_keeps_every_pixel(tmp_path: Path, scenes: t
     ff.join(ff.find_ffmpeg(), videos, audios, out, tmp_path)
     assert _colors(out) == TAGGED
     assert np.array_equal(_planes(out), np.concatenate([_planes(v) for v in videos]))
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(("codec", "pixels", "matrix"), [("mpeg4", "yuv420p", 2), ("libx264rgb", "bgr24", 0)])
+def test_scenes_in_a_codec_chosen_in_manim_cfg_are_joined_as_they_are(tmp_path: Path, codec: str, pixels: str, matrix: int) -> None:
+    videos = [_clip(tmp_path / f"{k}.mp4", "testsrc", codec=codec, pixels=pixels) for k in "ab"]
+    out = tmp_path / "out.mp4"
+    ff.join(ff.find_ffmpeg(), videos, [_silence(tmp_path / f"{k}.wav", FRAMES) for k in "ab"], out, tmp_path)
+    assert {color[2] for color in _colors(out)} == {matrix}
 
 
 @needs_ffmpeg
