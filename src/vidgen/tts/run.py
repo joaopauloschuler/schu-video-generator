@@ -611,7 +611,11 @@ def run_tts(
                 timestamps = project.beat_voice(beat.id).timestamps
                 if isinstance(beat_provider, EffectProvider) and beat_provider.keeps_dry_speech:
                     speech, alignment = _speak(beat_provider.inner, timestamps, text, context[beat.id])
-                    write_take(plan.audio_dir, beat_provider.inner.cache_key(text), text, speech, alignment)   # paid: kept before the effect can fail
+                    key = beat_provider.inner.cache_key(text)
+                    write_take(plan.audio_dir, key, text, speech, alignment)   # paid: kept before the effect can fail
+                    remove_file(hash_path(plan.audio_dir, beat.id))   # --force: if it fails, the next run applies it to this speech
+                    if force:
+                        drop_takes(beat_provider.inner, plan.audio_dir, text, keep=key)   # an older hash format
                     audio = beat_provider.apply(speech)
                 else:
                     audio, alignment = _speak(beat_provider, timestamps, text, context[beat.id])

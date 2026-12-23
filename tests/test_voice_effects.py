@@ -23,6 +23,7 @@ from vidgen.project import Project
 from vidgen.speech import audio_duration, read_alignment
 from vidgen.tts import kokoro as kk
 from vidgen.tts.effects import EffectProvider, level_match, with_effect
+from vidgen.tts.elevenlabs import ElevenLabsProvider
 from vidgen.tts.run import describe_voice, plan_tts
 from vidgen.voice_effects import (
     MATCH_LIMIT,
@@ -170,6 +171,29 @@ def test_a_failed_effect_does_not_lose_the_paid_speech(make_project, api: FakeAP
     assert run(root) == 1 and len(api.requests) == 1
     effects["effect"] = None
     assert run(root) == 0 and len(api.requests) == 1 and recorded(root) == [b"hall(MP3:A.)"]
+
+
+def test_a_failed_effect_after_force_still_replaces_the_take(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", voice={"effect": "hall"}))
+    api.responses = [b"rejected", b"good"]
+    run(root)
+    effects["effect"] = "ffmpeg failed"
+    assert run(root, "--force") == 1
+    effects["effect"] = None
+    assert run(root) == 0 and recorded(root) == [b"hall(good)"] and len(api.requests) == 2
+
+
+def test_force_drops_dry_speech_with_an_older_hash(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("D."))   # its older hash sorts before the current one
+    api.responses = [b"rejected", b"good"]
+    run(root)
+    voice = ElevenLabsProvider(VoiceConfig())
+    (root / "audio" / "talk_b1.hash").write_text(str(voice.legacy_cache_key("D.")), encoding="utf-8")
+    set_effect(root, "hall")
+    run(root)
+    run(root, "--force")
+    set_effect(root, "echo")
+    assert run(root) == 0 and recorded(root) == [b"echo(good)"] and len(api.requests) == 2
 
 
 def test_adding_or_changing_an_effect_needs_no_request(make_project, api: FakeAPI, effects, monkeypatch, capsys) -> None:   # noqa: F811

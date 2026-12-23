@@ -171,12 +171,13 @@ def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Ma
     atomic_write(hash_path(folder, key), key.encode("utf-8"))
 
 
-def drop_takes(provider: TTSProvider, audio_dir: Path, text: str) -> None:
-    """Delete the kept takes that say ``text`` in the provider's voice (``--force`` rejected them)."""
+def drop_takes(provider: TTSProvider, audio_dir: Path, text: str, keep: str | None = None) -> None:
+    """Delete the kept takes that say ``text`` in the provider's voice (``--force`` rejected
+    them), except the one with the hash ``keep``."""
     folder = audio_dir / TAKES_DIR
     for path in sorted(folder.glob("*.hash")):
         stored_hash = read_hash(path)
-        if stored_hash and provider.matches(text, stored_hash):
+        if stored_hash and stored_hash != keep and provider.matches(text, stored_hash):
             _remove_recording(folder, path.stem)
 
 
