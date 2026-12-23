@@ -362,7 +362,7 @@ def tts_document(
     ``generate`` (with a ``source`` and 0 characters: an effect or emotion applied to stored speech) or
     ``copy`` of a stored recording, its voice, characters billed and the
     spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
-    a replaced MP3 without a valid hash (``keeps``), provider, model and provider voice, Kokoro's
+    a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
     in a dry run) and up to date, and the orphaned MP3s."""

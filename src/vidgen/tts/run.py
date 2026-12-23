@@ -27,10 +27,13 @@ from vidgen.tts import TTSProvider, beat_providers
 from vidgen.tts.cache import (
     TAKES_DIR,
     atomic_write,
+    carry_written,
     clear_staging,
     drop_takes,
+    drop_written,
     find_recordings,
     hash_path,
+    is_foreign,
     is_up_to_date,
     keep_take,
     keep_unknown_recording,
@@ -38,6 +41,7 @@ from vidgen.tts.cache import (
     orphaned_audio,
     prune_takes,
     read_hash,
+    record_written,
     stage_recording,
     write_take,
 )
@@ -69,7 +73,8 @@ class TTSPlan:
     recordings: dict[str, Path] = field(default_factory=dict)
     #: Cold-open copy -> the beat of this folder it is copied from once that one is current.
     cold_open: dict[str, str] = field(default_factory=dict)
-    #: Beat id -> the copy kept of the MP3 without a valid hash that the new audio replaces.
+    #: Beat id -> the copy kept of the MP3 without a valid hash, or not written by vidgen,
+    #: that the new audio replaces.
     keeps: dict[str, Path] = field(default_factory=dict)
     up_to_date: list[str] = field(default_factory=list)
     spoken: dict[str, str] = field(default_factory=dict)
@@ -469,7 +474,9 @@ def _builtin_note(plan: TTSPlan, beat_id: str, template: str) -> str:
 
 
 def _kept_text(project: Project, beat_id: str, kept: Path) -> str:
-    return f"the old {beat_id}.mp3 (no valid .hash: it may be your own recording) as {_relative(kept, project.root)}"
+    """What is kept and why; call it before the beat's MP3 is replaced."""
+    why = "not the audio vidgen wrote" if is_foreign(project.audio_dir, beat_id) else "no valid .hash"
+    return f"the old {beat_id}.mp3 ({why}: it may be your own recording) as {_relative(kept, project.root)}"
 
 
 def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], out: Callable[[str], None]) -> None:
@@ -666,13 +673,18 @@ def run_tts(
             for layer in to_apply:
                 audio = layer.apply(audio)   # type: ignore[attr-defined]
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
+            key = beat_provider.cache_key(text)
+            if source is not None and not to_apply:
+                carry_written(source, plan.audio_dir, key)
+            else:
+                record_written(plan.audio_dir, key, audio)
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
             if lip_sync:
                 retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
                 _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
-            atomic_write(hash_path(plan.audio_dir, beat.id), beat_provider.cache_key(text).encode("utf-8"))
+            atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
         except (VidgenError, OSError) as exc:
@@ -685,6 +697,7 @@ def run_tts(
         clear_staging(providers, plan.spoken, plan.audio_dir, _find_recordings(project, plan, providers).values())
     with suppress(VidgenError, OSError):
         prune_takes(plan.audio_dir)
+        drop_written(plan.audio_dir)
     if lip_sync:
         _store_missing_visemes(project, plan, out)
     hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)

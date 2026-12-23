@@ -2385,11 +2385,14 @@ recording replaced with `--force` is deleted once the new one is written and doe
 The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
 first. Deleting it only means paying again for a text you go back to.
 
-An `audio/<beat>.mp3` without a valid `.hash` may be your own recording. Before `vidgen tts`
-replaces it (also with `--force`), it copies it to `audio/.replaced/<beat>-<first 12 characters of
-its SHA-1>.mp3` and prints that path; if the copy fails, the beat stops before any request.
-`--dry-run` prints `would keep ...`. The folder ignores itself in git; `vidgen tts` never deletes
-or reuses anything in it. To use such a recording again, copy it back yourself.
+An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
+wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
+SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording whose hash the file does
+not list counts as written by `vidgen tts`. Before `vidgen tts` replaces it (also with `--force`),
+it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and prints that
+path; if the copy fails, the beat stops before any request. `--dry-run` prints `would keep ...`.
+The folder ignores itself in git; `vidgen tts` never deletes or reuses anything in it. To use such
+a recording again, copy it back yourself.
 
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
@@ -19736,7 +19739,7 @@ message says how many beats were done (their MP3s are kept: run again to continu
 | `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash](#narration-audio-elevenlabs) (else `null`) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
