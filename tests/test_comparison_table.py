@@ -131,6 +131,8 @@ def test_table_texts_alignment_and_formats() -> None:
     assert auto.texts() == [["a", "1,200.0", ""], ["b", "2.5", "x"]]   # one number of decimals per column
     assert [auto.alignment(c) for c in range(3)] == ["center", "right", "left"]
     assert auto.column_count() == 3 and auto.numeric(1) and not auto.numeric(2)
+    small = cls_of("table").validate_params({"rows": [[0.004, 1, 99.999], [0.5, 2, 5]], "number_format": [None, None, "{:.0f}"]}, Theme())
+    assert small.texts() == [["0.004", "1", "100"], ["0.500", "2", "5"]]   # no false 0; a given format stays
     one = cls_of("table").validate_params({"rows": [[1, 2]], "number_format": "{:.2f}", "align": "center"}, Theme())
     assert one.texts() == [["1.00", "2.00"]] and one.alignment(0) == "center"
 

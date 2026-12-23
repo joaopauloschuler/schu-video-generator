@@ -158,7 +158,7 @@ class LineChart(ChangingChart, NarratedScene):
         y_max: float | None = None
         """Upper end of the y axis; default: from the data."""
         value_format: str | None = None
-        """Python format for y ticks and end labels; default: automatic."""
+        """Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value)."""
         x_format: str | None = None
         """Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers)."""
         unit: TranslatableStr = ""
@@ -231,6 +231,11 @@ class LineChart(ChangingChart, NarratedScene):
                 states.append([list(given.get(s.name, before)) for s, before in zip(series, states[-1])])
             return states
 
+        def label_format(self) -> str:
+            """The format of the end labels (``value_format``, else honest about every state's end values)."""
+            lines = [_known(values) for state in self.states() for values in state]
+            return self.value_format or honest_format([line[-1] for line in lines], [v for line in lines for v in line])
+
         def series_list(self) -> list[Series]:
             """The series as a list of :class:`Series` (a mapping becomes one per key)."""
             if isinstance(self.series, dict):
@@ -250,7 +255,7 @@ class LineChart(ChangingChart, NarratedScene):
         series = p.series_list()
         states = p.states()
         colors = [self.theme.color(s.color) if s.color else self._term_color(s.name) or self.theme.palette_color(i) for i, s in enumerate(series)]
-        fmt = p.value_format or auto_format([v for state in states for values in state for v in _known(values)])
+        fmt = p.label_format()
         body = self.safe_area
         frame = VGroup()
         title = None

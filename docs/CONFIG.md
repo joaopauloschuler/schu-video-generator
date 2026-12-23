@@ -5623,7 +5623,7 @@ does not fit (or with more than 5 bars), unless `horizontal` is set.
 | `label_size` | size | `caption` | category labels |
 | `value_size` | size | `body` (`caption` with more than 6 bars) | value labels |
 | `unit` | str | `""` | appended to every value label (`"%"`, `" ms"`) |
-| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need |
+| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value |
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
 | `highlight` | int \| str | none | bar index (0-based) or label |
 | `highlight_color` | color | `highlight` | highlighted value label |
@@ -5710,7 +5710,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `label_size` | size | `caption` | tick and axis labels, end labels, legend |
 | `x_label`, `y_label` | str | `""` | |
 | `y_min`, `y_max` | float | from the data | |
-| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need) |
+| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need; end labels to up to 4, so that none reads as a false `0` or like a different value) |
 | `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
@@ -5807,7 +5807,7 @@ point where they cover no other point, label or trend line.
 | `x_format`, `y_format` | str | automatic | Python format of the tick labels |
 | `x_unit`, `y_unit` | str | `""` | appended to tick labels |
 | `trend` | `none` \| `each` \| `all` | `none` | least-squares line per series or through every point (linear axes) |
-| `trend_label` | `none` \| `equation` \| `r2` \| `both` | `none` | `y = 0.52x + 1.3`, `R² = 0.87` beside the line |
+| `trend_label` | `none` \| `equation` \| `r2` \| `both` | `none` | `y = 0.52x + 1.3`, `R² = 0.87` beside the line; large slopes as `1,234`, very small ones as `1.23×10⁻⁵`, and R² with up to 4 decimals when 2 would read `0.00` or `1.00` |
 | `trend_color` | color | series color / `text` | |
 | `reveal` | `series` \| `groups` \| `all` | `series` | |
 | `show_labels` | `all` \| `highlight` \| `none` | `all` | which point labels are written (`highlight`: only highlighted points', in the highlight step) |
@@ -6288,8 +6288,8 @@ anything is left out (a warning names what did not fit).
 | `center_label` | str | `""` | a smaller line under it (`visits`) |
 | `center_size` | size | `title` | fitted into the hole |
 | `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing |
-| `value_format`, `unit` | str | automatic, `""` | format of values and the total |
-| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 % |
+| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value |
+| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 %; up to 3 so that no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
 | `colors` | `palette` \| color \| list[color] | `palette` | the palette in order (lighter shades past its length) |
 | `sort` | bool | `false` | largest slice first |
 | `other_below` | float | none | group slices under this share (%) into one |
@@ -11578,7 +11578,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
 | `align` | str \| list | `auto` | `auto` (numbers right, text left), `left`, `center`, `right`; one for all columns or one per column |
-| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic) |
+| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: up to 4 decimals, so that no number reads as a false `0` or like a different one) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `zebra` | bool | `true` | stripe every other row |
 | `color`, `header_color`, `stripe_color`, `rule_color` | color | `text`, `primary`, `surface`, `dim` | cells; header text and its rule; stripes; the rule under the last row |

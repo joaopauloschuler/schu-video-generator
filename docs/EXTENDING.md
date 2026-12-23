@@ -522,9 +522,10 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   measure a little narrower (x0.97) and check the built result.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
-- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`, `format_value(v, fmt, unit)`,
-  `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on
-  them).
+- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
+  `honest_format(values, unlabelled=())` (value labels: up to 4 decimals, so none reads as a false
+  0 or like a different value; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
+  `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
 
 **Graphs.** `layered_layout(nodes, edges, direction="LR", layer_gap=1.0, node_gap=0.5,
 routing="straight")` places a directed graph in layers (what the `diagram` scene draws with):
@@ -573,7 +574,7 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   and returns `(legend, centre)`, or `(legend, None)` when you must put it above the plot.
   `legend_spot(size, plot, points)` is the corner search alone.
 - `chart_marker(kind, radius, color)` (`CHART_MARKERS`: circle, square, triangle, diamond) and
-  `linear_fit(xs, ys)` → `LinearFit(slope, intercept, r2)` (callable; `.equation()`).
+  `linear_fit(xs, ys)` → `LinearFit(slope, intercept, r2)` (callable; `.equation()`, `.r2_text()`).
 - `color_scale(values, kind="sequential"|"diverging", color="primary", low_color="primary",
   high_color="accent", center=0, lo=None, hi=None)` → a `ColorScale`: `scale(v)` is the hex
   colour of a value (interpolated in OKLab between theme colours; sequential from a faint tint

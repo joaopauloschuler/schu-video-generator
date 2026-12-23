@@ -129,7 +129,7 @@ class Scatter(NarratedScene):
         trend: Literal["none", "each", "all"] = "none"
         """Least-squares trend line: none, one per series (each), or one through every point (all); drawn in a step of its own."""
         trend_label: Literal["none", "equation", "r2", "both"] = "none"
-        """Text at the trend line: its equation (y = ax + b), R², or both."""
+        """Text at the trend line: its equation (y = ax + b, 3 significant digits; whole numbers from 1,000 on), R² (2 decimals, up to 4 when 2 would write a false 0 or 1), or both."""
         trend_color: ThemeColor | None = None
         """Trend line color; default: the series color (each), text (all)."""
         reveal: Literal["series", "groups", "all"] = "series"
@@ -346,7 +346,7 @@ class Scatter(NarratedScene):
             line = Line(a, b, color=color, stroke_width=3.5).set_z_index(1)   # under the markers and labels
             label = None
             if p.trend_label != "none":
-                parts = ([fit.equation()] if p.trend_label in ("equation", "both") else []) + ([f"R² = {fit.r2:.2f}"] if p.trend_label in ("r2", "both") else [])
+                parts = ([fit.equation()] if p.trend_label in ("equation", "both") else []) + ([fit.r2_text()] if p.trend_label in ("r2", "both") else [])
                 label = self.text("   ".join(parts), size=size, color=color)
                 if label.width > axes.plot.width * 0.9:
                     label = VGroup(*[self.text(t, size=size, color=color) for t in parts]).arrange(DOWN, buff=0.12, aligned_edge=LEFT)

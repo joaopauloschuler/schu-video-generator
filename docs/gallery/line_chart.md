@@ -45,7 +45,7 @@ From the author guide (`vidgen guide scenes`):
 | `y_label` | `str` |  | Y axis label. |
 | `y_min` | `float \| None` |  | Lower end of the y axis; default: from the data. |
 | `y_max` | `float \| None` |  | Upper end of the y axis; default: from the data. |
-| `value_format` | `str \| None` |  | Python format for y ticks and end labels; default: automatic. |
+| `value_format` | `str \| None` |  | Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value). |
 | `x_format` | `str \| None` |  | Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers). |
 | `unit` | `str` |  | Appended to y values. |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: series i is drawn at beat i; all: every series in beat 1. |

@@ -1,8 +1,8 @@
 """Layout and timing helpers shared by built-in scenes and project extensions.
 
 Exported by ``vidgen.api``. The pure functions (:func:`wrap_lines`, :func:`distribute`,
-:func:`nice_ticks`, :func:`format_value`, :func:`auto_format`) do not touch Manim and are easy to
-unit-test; :func:`fit_text` and :func:`shrink_to_fit` build/scale mobjects.
+:func:`nice_ticks`, :func:`format_value`, :func:`auto_format`, :func:`honest_format`) do not
+touch Manim and are easy to unit-test; :func:`fit_text` and :func:`shrink_to_fit` build/scale mobjects.
 """
 
 from __future__ import annotations
@@ -511,6 +511,31 @@ def nice_ticks(lo: float, hi: float, max_ticks: int = 6) -> list[float]:
     return [round(t, digits) + 0.0 for t in ticks]
 
 
+def needed_decimals(values: Sequence[float], most: int = 2) -> int:
+    """How many decimals (up to ``most``) the values need to be shown exactly."""
+    decimals = 0
+    for v in values:
+        text = f"{abs(float(v)):.{most}f}".rstrip("0")
+        decimals = max(decimals, len(text.split(".")[1]) if "." in text else 0)
+    return decimals
+
+
+def honest_decimals(values: Sequence[float], difference: float | None = None, most: int = 6) -> int:
+    """``needed_decimals(values)``, or 3 to ``most`` when 2 decimals would write a false zero, a
+    false whole number or two different values alike (also: a non-zero ``difference`` as zero).
+    When even ``most`` decimals mislead, the count that misleads about the fewest values."""
+    exact = [round(float(v), 6) for v in values]  # to 6 decimals: no float noise
+
+    def misleading(decimals: int) -> int:
+        written = [round(float(v), decimals) for v in values]
+        false = sum((v != 0 and w == 0) or (w.is_integer() and not v.is_integer()) for v, w in zip(exact, written))
+        alike = max(len(set(exact)) - len(set(written)), 0)
+        no_difference = difference is not None and round(difference, 6) != 0 and round(difference, decimals) == 0
+        return false + alike + no_difference
+
+    return min((needed_decimals(values), *range(3, most + 1)), key=misleading)
+
+
 def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str:
     """A ``str.format`` pattern showing as many decimals as the values need (up to
     ``max_decimals``), with thousands separators: ``[1, 2]`` -> ``"{:,.0f}"``,
@@ -522,11 +547,16 @@ def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str
         top = max((abs(float(v)) for v in values), default=0.0)
         if top < 0.1 and any(v and round(float(v), 2) == 0 for v in values):
             max_decimals = min(2 - math.floor(math.log10(top)), 10)
-    decimals = 0
-    for v in values:
-        text = f"{abs(float(v)):.{max_decimals}f}".rstrip("0")
-        decimals = max(decimals, len(text.split(".")[1]) if "." in text else 0)
-    return f"{{:,.{decimals}f}}"
+    return f"{{:,.{needed_decimals(values, max_decimals)}f}}"
+
+
+def honest_format(values: Sequence[float], unlabelled: Sequence[float] = ()) -> str:
+    """:func:`auto_format` for value labels: up to 4 decimals where fewer would write a false
+    zero, a false whole number or two different values alike (``[99.999, 5]`` ->
+    ``"{:,.3f}"``). ``unlabelled``: other values of the chart, which count for
+    :func:`auto_format` only, since no label can mislead about them."""
+    honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
+    return max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2]))
 
 
 def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:

@@ -16,6 +16,7 @@ from vidgen.layout import (
     distribute,
     fit_text,
     format_value,
+    honest_format,
     measure_text,
     nice_ticks,
     normalize_text,
@@ -333,6 +334,30 @@ def test_auto_format_small_values(values: list[float], texts: list[str]) -> None
 
 def test_auto_format_explicit_limit_is_hard() -> None:
     assert auto_format([0.0004], 2) == "{:,.0f}"
+
+
+@pytest.mark.parametrize(
+    ("values", "texts"),
+    [
+        ([1, 2.5], ["1.0", "2.5"]),
+        ([99.999, 5], ["99.999", "5.000"]),          # not a false whole number
+        ([0.004, 12], ["0.004", "12.000"]),          # not a false zero
+        ([0.123, 0.124], ["0.123", "0.124"]),        # not a false equality
+        ([0.00012, 3], ["0.0001", "3.0000"]),
+        ([1 / 3000], ["0.000333"]),                  # auto_format's own digits stay
+        ([1 / 3, 2 / 3], ["0.33", "0.67"]),
+        ([5.5e-17, 1], ["0", "1"]),
+        ([0.5, 0.004, 0.00001], ["0.500", "0.004", "0.000"]),   # never over 4 decimals
+        ([], []),
+    ],
+)
+def test_honest_format(values: list[float], texts: list[str]) -> None:
+    assert [format_value(v, honest_format(values)) for v in values] == texts
+
+
+def test_honest_format_unlabelled_values_only_count_for_auto_format() -> None:
+    assert honest_format([1, 2], [1.001, 1.002]) == "{:,.0f}"
+    assert honest_format([1, 2], [1.25]) == "{:,.2f}"
 
 
 def test_format_value_never_writes_negative_zero() -> None:

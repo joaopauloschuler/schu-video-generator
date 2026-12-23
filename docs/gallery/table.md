@@ -40,7 +40,7 @@ From the author guide (`vidgen guide scenes`):
 | `title` | `str` |  | Title above the table. (also: heading) |
 | `caption` | `str` |  | Note under the table (e.g. the source). |
 | `align` | `'auto' \| 'left' \| 'center' \| 'right' \| list['auto' \| 'left' \| 'center' \| 'right']` | `'auto'` | Alignment of every column or one per column: auto (numbers right, text left), left, center, right. |
-| `number_format` | `str \| list[str \| None] \| None` |  | Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs, with thousands separators. |
+| `number_format` | `str \| list[str \| None] \| None` |  | Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4 so that no number reads as a false 0 or like a different one), with thousands separators. |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: header and row 1 in beat 1, then one row per beat; all: everything in beat 1. |
 | `zebra` | `bool` | `True` | Stripe every other row with stripe_color. |
 | `color` | `color` | `'text'` | Cell text colour. |

@@ -88,11 +88,11 @@ class Pie(NarratedScene):
         show_values: Literal["percent", "value", "both", "none"] = "percent"
         """What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing."""
         value_format: str | None = None
-        """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need."""
+        """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value."""
         unit: TranslatableStr = ""
         """Appended to values (and the total), e.g. ' GB'."""
         percent_decimals: int | None = Field(default=None, ge=0, le=3)
-        """Decimals of the shares; default 0, or 1 when a slice is under 1 %."""
+        """Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that no slice reads as a false 0% or 100% (then '<0.001%')."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "palette"
         """'palette' (theme.palette in order, lighter shades when there are more slices than colours), one color, or one per label."""
         sort: bool = False
@@ -204,17 +204,30 @@ class Pie(NarratedScene):
 
         def number(self, value: float) -> str:
             """A value as written (``value_format`` or the decimals the values need, ``unit``)."""
-            return format_value(value, self.value_format or auto_format(self.values), self.unit)
+            return format_value(value, self.value_format or self._auto_value_format(), self.unit)
+
+        def _auto_value_format(self) -> str:
+            shown = [s.value for s in self.slices()]
+            if self.donut and self.center is None:
+                shown.append(sum(self.values))
+            return honest_format(shown, self.values)
 
         def percents(self) -> list[str]:
-            """Each drawn slice's share, written (``42%``)."""
+            """Each drawn slice's share, written (``42%``). Without ``percent_decimals``, a share
+            that 3 decimals would still write as 0 or as the whole is ``<0.001%`` or ``>99.999%``."""
             drawn = self.slices()
             total = sum(s.value for s in drawn)
             shares = [100 * s.value / total for s in drawn]
-            decimals = self.percent_decimals
-            if decimals is None:
-                decimals = 1 if any(0 < p < 1 for p in shares) else 0
-            return [f"{p:.{decimals}f}%" for p in shares]
+            if self.percent_decimals is not None:
+                return [f"{p:.{self.percent_decimals}f}%" for p in shares]
+            alone = sum(p > 0 for p in shares) == 1   # the only share that really is 100%
+
+            def misleads(share: float, decimals: int) -> bool:
+                return share > 0 and not alone and round(share, decimals) in (0, 100)
+
+            start = 1 if any(0 < p < 1 for p in shares) else 0
+            decimals = next((d for d in range(start, 4) if not any(misleads(p, d) for p in shares)), 3)
+            return [("<0.001%" if p < 50 else ">99.999%") if misleads(p, decimals) else f"{p:.{decimals}f}%" for p in shares]
 
         def center_text(self) -> str:
             """The donut's centre text (the total unless ``center`` is set)."""

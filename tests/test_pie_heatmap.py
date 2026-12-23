@@ -134,6 +134,24 @@ def test_pie_slices_sorting_grouping_and_shares() -> None:
     assert [s.label for s in pie(sort=True, labels=["a", "b", "c"], values=[1, 3, 2]).slices()] == ["b", "c", "a"]
     assert pie(labels=["a", "b"], values=[999, 1]).percents() == ["99.9%", "0.1%"]
     assert pie(percent_decimals=2).percents()[0] == "62.00%"
+
+
+def test_pie_numbers_never_mislead() -> None:
+    def two(*values: float, **params: Any) -> Any:
+        return pie(labels=["a", "b", "c"][: len(values)], values=list(values), **params)
+
+    assert two(99.97, 0.03).percents() == ["99.97%", "0.03%"]
+    assert two(1e6, 1).percents() == [">99.999%", "<0.001%"]
+    assert two(1e6, 1, percent_decimals=1).percents() == ["100.0%", "0.0%"]
+    assert two(0.7, 0, 0).percents() == ["100%", "0%", "0%"]        # a real whole and real zeros
+    assert two(99.999, 0.5).number(99.999) == "99.999"
+    assert two(99.999, 0.5, value_format="{:.1f}").number(99.999) == "100.0"
+    assert two(0.3333, 0.3333, 0.3333, donut=True).center_text() == "0.9999"
+    grouped = pie(labels=["a", "b", "c", "d"], values=[60, 40, 0.001, 0.999], max_slices=3)
+    assert grouped.number(60) == "60"                               # grouped values have no label
+
+
+def test_pie_center_legend_and_highlight() -> None:
     assert pie(donut=True, unit=" s").center_text() == "100 s" and pie(donut=True, center="").center_text() == ""
     assert not pie().uses_legend() and pie(legend=True).uses_legend()
     assert pie(labels=list("abcdefg"), values=[1] * 7).uses_legend()                     # more than 6 slices

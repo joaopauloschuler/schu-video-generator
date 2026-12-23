@@ -66,7 +66,7 @@ From the author guide (`vidgen guide scenes`):
 | `x_unit` | `str` |  | Appended to x tick labels. |
 | `y_unit` | `str` |  | Appended to y tick labels. |
 | `trend` | `'none' \| 'each' \| 'all'` | `'none'` | Least-squares trend line: none, one per series (each), or one through every point (all); drawn in a step of its own. |
-| `trend_label` | `'none' \| 'equation' \| 'r2' \| 'both'` | `'none'` | Text at the trend line: its equation (y = ax + b), R², or both. |
+| `trend_label` | `'none' \| 'equation' \| 'r2' \| 'both'` | `'none'` | Text at the trend line: its equation (y = ax + b, 3 significant digits; whole numbers from 1,000 on), R² (2 decimals, up to 4 when 2 would write a false 0 or 1), or both. |
 | `trend_color` | `color \| None` |  | Trend line color; default: the series color (each), text (all). |
 | `reveal` | `'series' \| 'groups' \| 'all'` | `'series'` | series: one series per beat; groups: the points of each group per beat (points without a group come first); all: everything in beat 1. |
 | `show_labels` | `'all' \| 'highlight' \| 'none'` | `'all'` | Which point labels are written: every labelled point, only highlighted ones (in the highlight step), or none. |

@@ -20,32 +20,6 @@ def format_number(value: float, decimals: int, thousands: str = ",", decimal_mar
     return (MINUS if value < 0 else "") + text
 
 
-def needed_decimals(values: list[float], most: int = 2) -> int:
-    """How many decimals (up to ``most``) the values need to be shown exactly."""
-    decimals = 0
-    for v in values:
-        text = f"{abs(float(v)):.{most}f}".rstrip("0")
-        decimals = max(decimals, len(text.split(".")[1]) if "." in text else 0)
-    return decimals
-
-
-def honest_decimals(values: list[float], difference: float | None = None) -> int:
-    """``needed_decimals(values)``, or 3 to 6 when 2 decimals would write a false zero, a false
-    whole number or two different values alike (also: a non-zero ``difference`` as zero)."""
-    exact = [round(float(v), 6) for v in values]  # to 6 decimals: no float noise
-
-    def misleads(decimals: int) -> bool:
-        written = [round(float(v), decimals) for v in values]
-        return (
-            any((v != 0 and w == 0) or (w.is_integer() and not v.is_integer()) for v, w in zip(exact, written))
-            or len(set(written)) < len(set(exact))
-            or (difference is not None and round(difference, 6) != 0 and round(difference, decimals) == 0)
-        )
-
-    start = needed_decimals(values)
-    return next((d for d in (start, 3, 4, 5, 6) if not misleads(d)), start)
-
-
 class StatComparison(SceneParams):
     """The value to compare with: ``{value, label?, kind?, ...}`` or just a number."""
 

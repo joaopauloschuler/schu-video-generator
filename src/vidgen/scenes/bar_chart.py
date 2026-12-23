@@ -68,7 +68,7 @@ class BarChart(ChangingChart, NarratedScene):
         unit: TranslatableStr = ""
         """Appended to every value label, e.g. '%' or ' ms'."""
         value_format: str | None = None
-        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need."""
+        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "primary"
         """One color, one color per bar, or 'palette' (theme.palette)."""
         highlight: int | TextRef | None = None
@@ -121,6 +121,10 @@ class BarChart(ChangingChart, NarratedScene):
             """The values of every state: ``values``, then each change's."""
             return [list(self.values), *(list(c) for c in self.changes)]
 
+        def label_format(self) -> str:
+            """The format of every value label (``value_format``, else from the values of every state)."""
+            return self.value_format or honest_format([v for state in self.states() for v in state])
+
         def highlight_index(self) -> int | None:
             """Index of the highlighted bar, or ``None``."""
             if isinstance(self.highlight, str):
@@ -143,7 +147,7 @@ class BarChart(ChangingChart, NarratedScene):
         states = p.states()
         every = [v for state in states for v in state]
         hi_index = p.highlight_index()
-        fmt = p.value_format or auto_format(every)
+        fmt = p.label_format()
         colors = self.bar_colors()
         body = self.safe_area
         title_target = None

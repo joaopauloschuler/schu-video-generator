@@ -38,7 +38,7 @@ From the author guide (`vidgen guide scenes`):
 | `changes` | `list[list[float]]` |  | Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare. |
 | `sort` | `bool` | `False` | Order the bars by value, largest first (at the top when horizontal); they re-sort at each change. |
 | `unit` | `str` |  | Appended to every value label, e.g. '%' or ' ms'. |
-| `value_format` | `str \| None` |  | Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need. |
+| `value_format` | `str \| None` |  | Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value. |
 | `colors` | `'palette' \| color \| list[color]` | `'primary'` | One color, one color per bar, or 'palette' (theme.palette). |
 | `highlight` | `int \| str \| None` |  | Bar to highlight: 0-based index or label. |
 | `highlight_color` | `color` | `'highlight'` | Color of the highlighted bar's value label. |

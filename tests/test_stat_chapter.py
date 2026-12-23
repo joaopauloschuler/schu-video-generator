@@ -15,7 +15,8 @@ from test_schema import errors
 from vidgen import extensions, registry, schema
 from vidgen.cli import check_project
 from vidgen.project import Project
-from vidgen.scenes.stat import MINUS, format_number, honest_decimals, needed_decimals
+from vidgen.layout import honest_decimals, needed_decimals
+from vidgen.scenes.stat import MINUS, format_number
 from vidgen.theme import Theme
 
 FPS = 5
@@ -67,6 +68,12 @@ def test_needed_decimals() -> None:
 )
 def test_honest_decimals(values: list[float], difference: float | None, expected: int) -> None:
     assert honest_decimals(values, difference) == expected
+
+
+def test_honest_decimals_misleads_least_when_the_limit_is_too_low() -> None:
+    assert honest_decimals([0.5, 0.004, 0.00001]) == 5
+    assert honest_decimals([0.5, 0.004, 0.00001], most=4) == 3
+    assert honest_decimals([99.99999], most=4) == 0
 
 
 def stat_of(params: dict[str, Any]) -> Any:

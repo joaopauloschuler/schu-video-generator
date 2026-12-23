@@ -28,7 +28,7 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, fit_text, format_value, nice_ticks
+from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, nice_ticks
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.plotcore.figure import label_stride
 from vidgen.plotcore.numbers import exponent_of, sci_number
@@ -152,11 +152,21 @@ class LinearFit(NamedTuple):
         return self.slope * x + self.intercept
 
     def equation(self, digits: int = 3) -> str:
-        """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus)."""
+        """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus);
+        a larger number is a grouped whole number (``1,234``), and from 1e9 on or when very
+        small it is a power of ten (``1.23×10⁻⁵``)."""
         def num(v: float) -> str:
-            return f"{v:.{digits}g}".replace("-", "−")
+            text = f"{v:.{digits}g}"
+            if "e" in text:
+                text = f"{v:,.0f}" if 1 <= abs(v) < 1e9 else sci_number(float(text)).replace(" ", "")
+            return text.replace("-", "−")
+
         sign = "−" if self.intercept < 0 else "+"
         return f"y = {num(self.slope)}x {sign} {num(abs(self.intercept))}"
+
+    def r2_text(self) -> str:
+        """``"R² = 0.87"``: 2 decimals, up to 4 when 2 would write a false 0 or 1 (``0.998``)."""
+        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4))}f}}")
 
 
 def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:

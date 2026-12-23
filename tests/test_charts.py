@@ -22,6 +22,7 @@ from test_comparison_table import safe_area_of
 from vidgen import runtime
 from vidgen.charts import (
     ChartAxis,
+    LinearFit,
     auto_legend,
     axis_ticks,
     chart_axes,
@@ -171,6 +172,38 @@ def test_linear_fit() -> None:
     assert linear_fit([1, 2], [5, 5]).r2 == 1.0
     with pytest.raises(VidgenError, match="two points with different x"):
         linear_fit([1, 1], [2, 3])
+
+
+@pytest.mark.parametrize(
+    ("slope", "intercept", "text"),
+    [
+        (0.524, -1.3, "y = 0.524x − 1.3"),
+        (1234.5, 56789, "y = 1,234x + 56,789"),
+        (999.6, 0, "y = 1,000x + 0"),
+        (-1.2e-5, 1.234e-5, "y = −1.2×10⁻⁵x + 1.23×10⁻⁵"),
+        (2.5e9, 1e-6, "y = 2.5×10⁹x + 10⁻⁶"),
+    ],
+)
+def test_equation_writes_no_programmer_exponent(slope: float, intercept: float, text: str) -> None:
+    assert LinearFit(slope, intercept, 1.0).equation() == text
+
+
+@pytest.mark.parametrize(
+    ("r2", "text"),
+    [(0.87, "0.87"), (0.5, "0.50"), (1.0, "1.00"), (1 - 1e-16, "1.00"), (0.998, "0.998"), (0.9996, "0.9996"), (0.004, "0.004"), (-1e-17, "0.00")],
+)
+def test_r2_text_is_no_false_zero_or_one(r2: float, text: str) -> None:
+    assert LinearFit(1.0, 0.0, r2).r2_text() == "R² = " + text
+
+
+def test_line_chart_end_labels_decide_the_decimals() -> None:
+    def label_format(**params: Any) -> str:
+        return cls_of("line_chart").Params(x=[1, 2, 3, 4], **params).label_format()
+
+    assert label_format(series={"a": [1.0001, 1.0002, 1.0003, 2]}) == "{:,.0f}"      # interior points have no label
+    assert label_format(series={"a": [1, 2, 3, 0.998], "b": [1, 2, 0.999, None]}) == "{:,.3f}"
+    assert label_format(series={"a": [1, 2, 3, 4]}, changes=[[1, 2, 3, 3.999]]) == "{:,.3f}"
+    assert label_format(series={"a": [1, 2, 3, 0.998]}, value_format="{:.1f}") == "{:.1f}"
 
 
 def test_value_axis() -> None:

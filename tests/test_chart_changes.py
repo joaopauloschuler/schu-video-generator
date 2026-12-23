@@ -59,6 +59,12 @@ def test_bar_states_targets_and_steps() -> None:
     assert cls_of("bar_chart").target_names(params("bar_chart", labels=["a"], values=[1])) == ["bar1", "bar:a"]   # one state: unchanged
 
 
+def test_bar_labels_of_every_state_decide_the_decimals() -> None:
+    assert params("bar_chart", labels=["a", "b"], values=[1, 2]).label_format() == "{:,.0f}"
+    assert params("bar_chart", labels=["a", "b"], values=[1, 2], changes=[[0.004, 2]]).label_format() == "{:,.3f}"
+    assert params("bar_chart", labels=["a"], values=[0.004], value_format="{:.1f}").label_format() == "{:.1f}"
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [({"labels": ["a", "b"], "values": [1, 2], "changes": [[1]]}, "changes[0] has 1 values but there are 2 bars"),
