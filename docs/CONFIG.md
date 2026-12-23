@@ -110,8 +110,8 @@ relative to the project folder when the video is inside it). `vidgen export`, `v
 - A video moved or copied to the output folder is found there by its size.
 - A video that changed in place (remuxed by hand) is used, with a warning. A change a
   `post_render` hook makes gives no warning.
-- When the recorded video is gone or changed, or `--output-dir` names a folder with another
-  video, they stop with an error that names both files and the `vidgen render` command.
+- When the recorded video is gone or changed, or `--output-dir` names a folder without
+  that video, they stop with an error that names both files and the `vidgen render` command.
   `motion check --source auto` watches the scene clips instead and notes the reason.
 
 ## Scenes and beats

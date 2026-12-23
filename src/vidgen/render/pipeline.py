@@ -999,17 +999,18 @@ def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tu
     """The video the combined ``timings`` describe, and a note when it is not simply the file at
     :meth:`~vidgen.project.Project.output_path`: the last join may have written elsewhere
     (``--output-dir``, another ``output:``). :class:`VidgenError` when the file asked for is another
-    film. Without a ``video`` entry, or when the recorded file is the one asked for: that path,
+    film or missing. Without a readable ``video`` entry, or when the recorded file is the one asked for: that path,
     which may not exist."""
     wanted = project.output_path(preview)
-    record = timings.get("video")
-    if record is None:
-        return wanted, None
+    match timings.get("video"):
+        case {"path": str(recorded_path), "bytes": int(recorded_bytes)}:
+            recorded = (project.root / recorded_path).resolve()
+        case _:   # an older vidgen's timings, or a damaged entry
+            return wanted, None
 
     def is_recorded_size(path: Path) -> bool:
-        return path.is_file() and path.stat().st_size == record["bytes"]
+        return path.is_file() and path.stat().st_size == recorded_bytes
 
-    recorded = (project.root / record["path"]).resolve()
     if recorded == wanted.resolve():
         changed = wanted.is_file() and not is_recorded_size(wanted)
         return wanted, f"{wanted} changed since vidgen joined it: the scene times may not fit it" if changed else None
@@ -1019,7 +1020,8 @@ def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tu
     if is_recorded_size(wanted):   # the film was moved or copied there
         return wanted, None
     state = "" if is_recorded_size(recorded) else " (changed since)" if recorded.is_file() else " (no longer there)"
-    raise VidgenError(f"{wanted} is not the video that was joined last, {recorded}{state}; run {_render_command(project, preview)}")
+    problem = "is not the video that was joined last," if wanted.is_file() else "does not exist; the video that was joined last is"
+    raise VidgenError(f"{wanted} {problem} {recorded}{state}; run {_render_command(project, preview)}")
 
 
 def outdated_video_note(project: Project, timings: dict[str, Any], video: Path | None = None) -> str | None:

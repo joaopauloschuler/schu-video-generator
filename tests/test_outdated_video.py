@@ -191,6 +191,12 @@ def test_the_last_joined_video_is_used_wherever_it_is(make_project: Callable[...
         joined_video(other, False, timings)
     assert str(refused.value) == (f"{other.output_path(False)} is not the video that was joined last, {new.resolve()}; "
                                   f"run vidgen render --output-dir {root / 'output'}")
+    empty = Project.load(root, output_dir=tmp_path / "empty")
+    with pytest.raises(VidgenError) as missing:
+        joined_video(empty, False, timings)
+    assert str(missing.value).startswith(f"{empty.output_path(False)} does not exist; the video that was joined last is {new.resolve()}; run ")
+    for damaged in (None, "out.mp4", {}, {"path": str(new)}, {"path": None, "bytes": 12}):   # as without a record
+        assert joined_video(project, False, {**timings, "video": damaged}) == (old, None)
     new.write_text("cut", encoding="utf-8")
     with pytest.raises(VidgenError, match=r"\(changed since\); run vidgen render$"):
         joined_video(project, False, timings)
