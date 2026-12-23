@@ -9455,7 +9455,7 @@ one figure); a logarithm (`ln`, `log`, `log10`, `log2`) has as many decimals as 
 figures (the pH of 5.0 × 10⁻⁸ mol/L is 7.30); `exp(x)`, or a power with a measured exponent, has as
 many figures as the exponent has decimals, at least one and at most the base's (10^−7.40 is
 4.0 × 10⁻⁸); other functions keep their argument's; a measured zero is known to its last decimal
-(9.46 + 0.0 = 9.5, 1.00 − 1.00 = 0.00); exact inputs never limit. `sig` on a calculation
+(9.46 + 0.0 = 9.5, 1.00 − 1.00 = 0.00, 0.00 km × 2.00 km = 0.00 km²); exact inputs never limit. `sig` on a calculation
 overrides that (a `sig` above what the inputs give is kept, and lint flags it in a later step).
 Results are written rounded half away from zero, plainly from 10⁻³ to 10⁵ when no digit left of
 the point is uncertain, else in scientific notation (29 800 to three figures is 2.98 × 10⁴; 240

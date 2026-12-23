@@ -393,6 +393,13 @@ def test_logarithm_figures_at_the_limits(name: str) -> None:
         ({"x": "1.0e-20"}, "sin(x)", "", "1.0 × 10⁻²⁰"),
         ({"x": "90.0 deg"}, "cos(x)", "", "0.00"),
         ({}, "tan(pi)", "", "0"),
+        ({"F": "5.0 N", "d": "2.00 km", "a": "90.0 deg"}, "F*d*cos(a)", "kJ", "0.0 kJ"),
+        ({"x": "0.00 km", "y": "2.00 km"}, "x*y", "km^2", "0.00 km²"),
+        ({"x": "0.00 cm", "y": "2.00 cm"}, "x*y", "cm^2", "0.00 cm²"),
+        ({"x": "0.00 m", "t": "2.00 ms"}, "x/t", "m/s", "0 m/s"),
+        ({"x": "0.0 km"}, "x^2", "km^2", "0.00 km²"),
+        ({"x": "0.00 km^2"}, "sqrt(x)", "km", "0.0 km"),
+        ({"x": "2.50 km"}, "0*x", "km", "0 km"),
     ],
 )
 def test_exponentials_zeros_and_right_angles(symbols: dict[str, str], expr: str, unit: str, shown: str) -> None:
@@ -411,6 +418,14 @@ def test_numbers_beyond_a_float_are_refused(expr: str) -> None:
         work([], [C("z", expr)])
     with pytest.raises(VidgenError, match=r"symbols\[1\] \(x\): .*too large"):
         work([S("x", value="1e400 km")], [])
+
+
+@pytest.mark.parametrize(("number", "message"), [("1e999999999", "too large"), ("1e-999999999", "too close to 0")])
+def test_absurd_powers_of_ten_are_refused_at_once(number: str, message: str) -> None:
+    with pytest.raises(VidgenError, match=rf"calculations\[1\] \(z\): '{number}': .*{message}"):
+        work([], [C("z", number)])
+    with pytest.raises(VidgenError, match=rf"symbols\[1\] \(x\): .*{message}"):
+        work([S("x", value=number.replace("1e", "2 × 10^") + " m")], [])
 
 
 def test_long_powers_stay_quick_and_right() -> None:
