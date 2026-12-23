@@ -423,6 +423,7 @@ Bugs / correctness
 - [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`)
 - [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
 - [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
+- [ ] `ClipReader` (`clips.py`) lets PyAV's `InvalidDataError` through: a clip damaged after its first frame stops the render with a traceback instead of a `VidgenError` that names the file
 - [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
