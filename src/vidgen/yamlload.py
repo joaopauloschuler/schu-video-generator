@@ -30,17 +30,21 @@ class DuplicateJsonKeyError(ValueError):
 
 class UniqueKeyLoader(yaml.SafeLoader):
     """``yaml.SafeLoader`` that raises :class:`DuplicateKeyError` for a repeated key. A key that
-    overrides one merged in with ``<<`` is no repeat."""
+    overrides one merged in with ``<<`` is no repeat; a second ``<<`` is (PyYAML drops the first)."""
 
     def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
         # Checked here, not in construct_mapping: by then the merged keys are mixed in.
         node = super().compose_mapping_node(anchor)
         first_nodes: dict[Any, yaml.ScalarNode] = {}
         for key_node, _ in node.value:
-            if not isinstance(key_node, yaml.ScalarNode) or key_node.tag == _MERGE_TAG:
+            if not isinstance(key_node, yaml.ScalarNode):
                 continue
-            # SafeLoader reads a plain `=` key as text but cannot construct its node.
-            key = key_node.value if key_node.tag == _VALUE_TAG else self.construct_object(key_node)
+            if key_node.tag == _MERGE_TAG:
+                key = _MERGE_TAG  # not "<<", which a quoted key may be
+            elif key_node.tag == _VALUE_TAG:  # SafeLoader reads a plain `=` key as text but cannot construct its node
+                key = key_node.value
+            else:
+                key = self.construct_object(key_node)
             if not isinstance(key, Hashable):  # SafeLoader refuses it when it builds the mapping
                 continue
             if key in first_nodes:
@@ -56,7 +60,8 @@ def _duplicate(first: yaml.ScalarNode, second: yaml.ScalarNode) -> DuplicateKeyE
         what = f"key {first.value!r} is written twice"
     else:
         what = f"keys {first.value!r} and {second.value!r} are the same key, written twice"
-    return DuplicateKeyError(None, None, f"{what} in the same mapping ({where}); keep one", second.start_mark)
+    fix = "merge both with one <<: [*a, *b]" if second.tag == _MERGE_TAG else "keep one"
+    return DuplicateKeyError(None, None, f"{what} in the same mapping ({where}); {fix}", second.start_mark)
 
 
 def load_yaml(text: str) -> Any:

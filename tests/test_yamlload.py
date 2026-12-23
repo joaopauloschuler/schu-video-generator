@@ -38,6 +38,10 @@ def _file(folder: Path, name: str, text: str) -> Path:
         ("base: &b\n  k: 1\n  k: 2\nuse: {<<: *b}\n", "key 'k' is written twice in the same mapping (lines 2 and 3); keep one"),
         ("&k a: 1\n*k : 2\n", "key 'a' is written twice in the same mapping (line 1); keep one"),
         ("=: 1\n=: 2\n", "key '=' is written twice in the same mapping (lines 1 and 2); keep one"),
+        (
+            "p: &p {x: 1}\nq: &q {y: 2}\nr:\n  <<: *p\n  <<: *q\n",
+            "key '<<' is written twice in the same mapping (lines 4 and 5); merge both with one <<: [*a, *b]",
+        ),
         ("a: 1\na: 2\nb: 1\nb: 2\n", "key 'a' is written twice in the same mapping (lines 1 and 2); keep one"),
     ],
 )
@@ -59,6 +63,7 @@ def test_yaml_duplicates(text: str, message: str) -> None:
         "a: &a {x: 1, y: 1}\nb: {<<: *a, x: 2}\n",
         "a: &a {x: 1}\nb: &b {x: 2, y: 3}\nc: {<<: [*a, *b], y: 4}\n",
         "a: &a {x: 1}\nb: &b {<<: *a, x: 2}\nc: {<<: *b, x: 3}\nd: {x: 4, <<: *b}\n",
+        "a: &a {x: 1}\nb: {<<: *a, '<<': text}\n",
         "2020-01-01: a\nnull: b\n1.5: c\n",
     ],
 )
