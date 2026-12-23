@@ -522,6 +522,13 @@ def test_variants_adding_the_same_beat_share_the_base_folder(make_project) -> No
     assert Project.load(root, "other_voice").audio_dir == root / "audio" / "other_voice"
 
 
+def test_comparing_added_beats_reads_the_config_once(make_project, monkeypatch) -> None:
+    root = make_project(added_beat_config(a="Buy it now.", b="Buy it now.", c="Read the paper."))
+    project = Project.load(root, "a")
+    monkeypatch.setattr("vidgen.project.read_config_file", lambda path: pytest.fail("the config was read again"))
+    assert project.has_own_audio and project.without_overlays().has_own_audio
+
+
 def test_conflicting_added_beats_with_word_anchors_load(make_project) -> None:
     data = added_beat_config(a="Buy it now.", b="Read the paper.")
     for variant, word in (("a", "now"), ("b", "paper")):

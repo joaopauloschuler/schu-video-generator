@@ -472,8 +472,8 @@ class TranslationReport:
 
 def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = "") -> tuple[dict[str, Any], TranslationReport]:
     """``data`` (a raw config mapping, not modified) with the translations of ``doc`` in place,
-    and a :class:`TranslationReport`. Texts first, then references,
-    then all mapping keys at once (every key and reference is a path in the source config)."""
+    and a :class:`TranslationReport`. Texts first, then references, then all
+    mapping keys at once (every key and reference is a path in the source config)."""
     out = copy.deepcopy(data)
     report = TranslationReport(rel, doc.language, references=dict(doc.references))
     renames = _KeyRenames()

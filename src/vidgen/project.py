@@ -211,6 +211,12 @@ def _joined(root: Path, config_file: Path, config: VideoConfig) -> VideoConfig:
     return joined
 
 
+def _read_included(config_file: Path) -> ConfigSource:
+    """The config with its ``include:`` files merged, confined to the folder in ``CONFINE_ENV``."""
+    confine = os.environ.get(CONFINE_ENV)
+    return read_project_config(config_file, Path(confine) if confine else None)
+
+
 class Project:
     """A loaded project folder. Create with :meth:`Project.load`."""
 
@@ -241,6 +247,7 @@ class Project:
         #: they name (SVGs, pictures).
         self.included_files: tuple[Path, ...] = included.files if included is not None else ()
         self.files_named_by_includes: tuple[Path, ...] = included.named_files if included is not None else ()
+        self._included = included   # the config as read, to load the other variants without reading it again
         #: Where values of the merged config are written (included files, sets), for :meth:`attributed`.
         self.origins: dict[str, Origin] = dict(origins or {})
         #: The project's own pronunciation entries (``pronunciation_file`` + ``pronunciation:``,
@@ -278,7 +285,7 @@ class Project:
         where the deliverables go (:attr:`output_dir`). ``draft``: load it as a draft (:attr:`draft`).
         """
         project = cls._load(path, variant)
-        # Not in `_load`: it reads `audio_dir`, which loads the other variants (`_audio_differs`).
+        # Not in `_load_config`: it reads `audio_dir`, which loads the other variants (`_audio_differs`).
         retime_project_anchors(project)   # actions at a spoken word, timed by the beats' audio
         if output_dir is not None:
             project.output_dir_override = Path(output_dir).resolve()
@@ -289,7 +296,7 @@ class Project:
     def _load(cls, path: str | Path, variant: str | None) -> Project:
         """:meth:`load` without the flags and without timing the word anchors by the audio."""
         config_file = find_config_file(path).resolve()
-        included = read_project_config(config_file, Path(os.environ[CONFINE_ENV]) if os.environ.get(CONFINE_ENV) else None)
+        included = _read_included(config_file)
         if not (isinstance(included.data, dict) and "sections" in included.data):
             return cls._load_config(config_file, included, variant)
         sources = _section_sources(included.data, variant)
@@ -349,6 +356,7 @@ class Project:
         """A copy of this project (its flags and folders) with ``config``."""
         copy = Project(self.root, self.config_file, config, self.variant, self.base_config, (self.source_data, self.source_config), self.translation)
         copy.included_files, copy.files_named_by_includes, copy.origins = self.included_files, self.files_named_by_includes, self.origins
+        copy._included = self._included
         copy.bare, copy.takes_shown, copy.draft = self.bare, self.takes_shown, self.draft
         copy.output_dir_override = self.output_dir_override
         copy.from_sections = self.from_sections
@@ -402,11 +410,12 @@ class Project:
             return True
         if {beat.id for _, beat in self.beats()} <= {beat.id for _, beat in base.beats()}:
             return False
+        included = self._included if self._included is not None else _read_included(self.config_file)
         for name in self.base_config.variants:
             if name == self.variant:
                 continue
             try:
-                other = Project._load(self.config_file, name)
+                other = Project._load_config(self.config_file, included, name)
             except VidgenError:
                 continue  # an invalid variant is reported by `vidgen validate`
             if self._differs_from(other) and not other._differs_from(base):
