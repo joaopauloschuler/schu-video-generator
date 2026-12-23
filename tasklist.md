@@ -390,7 +390,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] A fresh install breaks every picture and clip scene: pip takes Pillow 13, and Manim's `Image.fromarray(..., mode=...)` in `camera.py` stops with `ValueError: Invalid mode for data type`. Pillow 12.3 works: cap `pillow<13` in `pyproject.toml` until Manim supports 13
+- [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] OpenRouter speech that comes as PCM or WAV is lost when its conversion to MP3 fails, and the next run pays again: keep the received audio first
 - [ ] A user's MP3 swapped in while the old `audio/<beat>.hash` stays counts as `ok`, and `vidgen tts --force` can delete it: only an MP3 without a valid hash is kept in `audio/.replaced/`
@@ -413,6 +413,14 @@ Bugs / correctness
 - [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
 - [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
+- [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
+- [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
+- [ ] `calculation`: an unquoted YAML number loses its written figures (`2.50` counts 2, `6.0e+5` counts 7); `vidgen validate` could ask for quotes
+- [ ] `calculation`: `5.00 m - 4.996 m` shows 0.004 m, finer than the inputs allow
+- [ ] `vidgen plan`: a table column of years ("Founded": 1976, 1998) becomes a bar chart
+- [ ] `shorts suggest --write` and hand-written `cut:` variants fail validation when a cut starts on a scene with `carry`: `apply_cut` (`cuts.py`) drops the first scene's `transition` but keeps its `carry`
+- [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
+- [ ] `vidgen export gif --output out.mp4` writes a GIF under the `.mp4` name
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
