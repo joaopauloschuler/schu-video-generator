@@ -404,6 +404,7 @@ Bugs / correctness
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the guide's scene chooser (`scenes.md`) has the value `null` in backticks in the `line_chart` row's params, which the test takes for a param
 - [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
+- [ ] `vidgen plan`: a stat's label is only the time when a verb with an object stands before "to" ("The government increased spending to $40 million in 2020" → "in 2020"), when that object has over six words, and after a change verb outside English
 - [ ] `vidgen plan`: in a sentence over 15 words, a negation in another beat than its number is not seen (`narration_beats` cuts the sentence before `amounts.py` reads it)
 - [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
 - [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`

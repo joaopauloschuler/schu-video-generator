@@ -18977,7 +18977,7 @@ written before it (the prose after the last block of a unit joins that block):
 | a blockquote (a last line `— Author, Source`) | `quote` (two beats at most; the rest of the prose follows as its own scene) |
 | a paragraph of `A -> B -> C` lines | `diagram` (a node per label, an edge per arrow) |
 | "A vs B" (or "A or B?") heading with two lists, or `Pros:` / `Cons:` lists | `comparison` (columns from the lists; from the sentences naming each side when there are no lists) |
-| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words of its clause, in English with the subject and the verb of a change: `Sales fell by 12% in 2021` → "Sales fell in 2021"; no `stat` when no short label says what the number means; "from X to Y" gives a `comparison` that counts from X) |
+| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words of its clause, in English with the subject and the verb of a change: `Sales fell by 12% in 2021` → "Sales fell in 2021", `Profit fell to $5 million in 2020` → "Profit fell to"; no `stat` when no short label says what the number means; "from X to Y" gives a `comparison` that counts from X) |
 | other prose | `bullets` of its compressed sentences, one per beat (≤ 5 per scene), or a `text_card` for a single beat |
 
 **Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit

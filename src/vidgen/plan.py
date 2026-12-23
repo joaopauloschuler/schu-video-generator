@@ -1195,28 +1195,41 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     return params
 
 
+#: English words a sentence's subject ends before ("A cache *can* make...").
+_SUBJECT_ENDS = frozenset(
+    "can could will would may might must should shall makes make made is are was were has have had does do did "
+    "gets get got cuts cut brings bring turns turn".split()
+)
 #: English verbs of a change or a loss; right before a number they say what the number means.
 _CHANGE_VERBS = frozenset(
     "fall falls fell fallen falling drop drops dropped dropping decline declines declined decrease decreases decreased "
-    "shrink shrinks shrank shrunk plunged slid sank slowed slipped dipped eased cut cuts reduced lowered "
+    "shrink shrinks shrank shrunk plunged slid sank slowed slipped dipped eased cut cuts reduce reduces reduced lowered "
     "rise rises rose risen rising grow grows grew grown growing increase increases increased climb climbs climbed "
-    "jump jumps jumped raised improve improves improved expanded soared surged doubled tripled changed "
+    "jump jumps jumped raise raises raised improve improves improved expanded soared surged doubled tripled changed "
     "lose loses lost shed sheds gain gains gained".split()
 )
 #: Verbs that take the "of" phrase after the number ("lost 25% of its people") -> how it follows that phrase.
 _TAKING_VERBS = {"lose": "lost", "loses": "lost", "lost": "lost", "shed": "shed", "sheds": "shed", "cut": "cut", "cuts": "cut",
                  "gain": "gained", "gains": "gained", "gained": "gained"}
+_CHANGE_WORDS = "|".join(sorted(_CHANGE_VERBS))
+#: What a verb changes ("rates" in "cut rates by"); a preposition after the word makes it a noun ("the rise in rents").
+_CHANGED_OBJECT = (
+    r"(?!\s+(?:in|of|for|at|to|on|from|with)\b)"
+    rf"(?:\s+(?!(?:{_CHANGE_WORDS}|{'|'.join(sorted(_SUBJECT_ENDS))}|and|but|or|by)\b)[\w'’-]+){{1,6}}(?=\s+by\b)"
+)
+#: A change verb that ends the words before a number: "fell", "fell by", "fell to", "cut rates by".
 _CHANGE_END = re.compile(
-    rf"""(?<![\w'’-])(?P<verb>(?P<word>{"|".join(sorted(_CHANGE_VERBS))})(?:\s+(?:up|down))?|(?:went|go|goes|gone|is|are|was|were)\s+(?:up|down))
-    (?:\s+(?:(?P<by>by)|about|around|nearly|almost|just|only|\w+ly))*$""",
+    rf"""(?<![\w'’-])(?P<verb>(?P<word>{_CHANGE_WORDS})(?:(?P<object>{_CHANGED_OBJECT})|(?:\s+(?:up|down))?)
+        |(?:went|go|goes|gone|is|are|was|were)\s+(?:up|down))
+    (?:\s+(?:(?P<by>by)|(?P<to>to)|about|around|nearly|almost|just|only|\w+ly))*$""",
     re.IGNORECASE | re.VERBOSE,
 )
-_CHANGE_WORD = re.compile(rf"(?<!\w)(?:{'|'.join(sorted(_CHANGE_VERBS))})(?!\w)", re.IGNORECASE)
+_CHANGE_WORD = re.compile(rf"(?<!\w)(?:{_CHANGE_WORDS})(?!\w)", re.IGNORECASE)
 _STRONG_MARK = re.compile(r"[:;]\s|\s[—–-]\s")
 #: Words after the number without which the number means something else ("20% less than...").
 _MEASURED_AGAINST = re.compile(r"\bthan\b|^(?:less|more|fewer|short|below|above|under|over|a|an|per|each|every|(?!after)\w+er)\b", re.IGNORECASE)
 _EACH = re.compile(r"^(?:an?|per|every)\s+(?=(?:hour|day|week|month|quarter|year|decade)\b)", re.IGNORECASE)
-#: Limits that say where a change arrives ("fell below 20%"), unless "by" stands before them.
+#: Limits that say where a change arrives ("fell below 20%"), unless "by" or "to" stands before them.
 _THRESHOLD = re.compile(r"(?:below|under|above)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\s+(?:(?:in|since)\s+(?:\d{{4}}|{_MONTHS})|(?:last|this)\s+\w+)$", re.IGNORECASE)
 _DETERMINERS = frozenset("the a an my our his her their its".split())
@@ -1229,14 +1242,14 @@ def _stat_label(beat: str, found: Headline, language: str | None) -> str | None:
     before, after = _around(beat, found.start, found.end, language)
     english = primary_language(language) == "en"
     change = _CHANGE_END.search(before) if english else None
-    if change is not None and not _is_unit(after, change, found, language):
-        if _THRESHOLD.match(beat, found.start) and not change["by"]:
+    aside = beat[found.end :].lstrip()[:1] in tuple(",;:—–-(")  # "fell 20%, the company said"
+    if change is not None and not _belongs_to_number("" if aside else after, change, found, language):
+        if _THRESHOLD.match(beat, found.start) and not (change["by"] or change["to"]):
             return None  # "fell below 20%" is no fall of 20%
-        aside = beat[found.end :].lstrip()[:1] in tuple(",;:—–-(")  # "fell 20%, the company said"
         return _change_label(before[: change.start()], change, "" if aside else after, language)
     subject = _subject(before, language)
     if words(after) >= 2 or after and change is not None:
-        if change is not None and found.before is None:
+        if change is not None and found.before is None and not change["to"] and not after.lower().startswith("of "):
             return None  # "exports fell 2 million tonnes": "tonnes" alone hides the fall
         label = compress(after, ITEM_WORDS, language)
         return label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
@@ -1247,17 +1260,21 @@ def _stat_label(beat: str, found: Headline, language: str | None) -> str | None:
     return compress(f"{before} {after}", ITEM_WORDS + 1, language)
 
 
-def _is_unit(after: str, change: re.Match[str], found: Headline, language: str | None) -> bool:
-    """Whether the words ``after`` a changed number start with its unit ("10 people", "$2 a cup"),
-    so the verb cannot stand before them; what a verb takes ("lost 3 million users") can."""
+def _belongs_to_number(after: str, change: re.Match[str], found: Headline, language: str | None) -> bool:
+    """Whether the words ``after`` a changed number start with what it counts ("10 people", "$2 a cup",
+    "to 120% of GDP"), so the verb cannot stand before them; what a verb takes ("lost 3 million users") can."""
     if not after:
         return False
     first, amount = after.split()[0].lower(), found.amount
     if found.before is not None and first in ("a", "an", "per"):
         return True
+    rules = language_rules(language)
+    follows = first in rules.prepositions | rules.conjunctions | {"last", "this"}
+    if change["to"] or change["object"]:
+        return first == "of" or not (follows or change["object"] and _EACH.match(after))
     if amount.unit or amount.currency or (change["word"] or "").lower() in _TAKING_VERBS:
         return False
-    return first not in language_rules(language).prepositions | {"last", "this"}
+    return not follows
 
 
 def _change_label(lead: str, change: re.Match[str], rest: str, language: str | None) -> str | None:
@@ -1282,6 +1299,9 @@ def _change_label(lead: str, change: re.Match[str], rest: str, language: str | N
     rest = _STRONG_MARK.split(rest)[0]
     limit = ITEM_WORDS + 2  # one or two words more than other labels: the subject and the verb
     if rest.lower().startswith("of "):
+        head, comma, tail = rest.partition(", ")
+        if comma and (tail.split()[0].lower() in rules.conjunctions or not boundaries.search(tail)):
+            rest = head  # "of its water, and farmers left", but not the first name of a list
         verb = _TAKING_VERBS.get((change["word"] or "").lower())
         while lower and lower[-1] in ("has", "have", "had"):
             lower, subject = lower[:-1], subject[:-1]
@@ -1294,6 +1314,9 @@ def _change_label(lead: str, change: re.Match[str], rest: str, language: str | N
         by = "" if pronoun or not named or "," in " ".join(subject) else f" by {_lower_article(' '.join(subject))}"
         return next((label for label in (f"{taken} {verb}{by}{time}", f"{taken} {verb}{by}", f"{taken} {verb}") if words(label) <= limit), None)
     needed = _MEASURED_AGAINST.search(rest) is not None
+    verb_words = change["verb"]
+    if change["to"]:  # "Profit fell in 2020" would make the new value the size of the fall
+        verb_words, rest = f"{verb_words} to", ""
     rest = re.sub(r"^an?\s", "per ", _EACH.sub("each ", rest))
     for mark in boundaries.finditer(rest):
         if _CHANGE_WORD.search(rest, mark.end()):  # "while wages rose"
@@ -1305,9 +1328,10 @@ def _change_label(lead: str, change: re.Match[str], rest: str, language: str | N
     if needed and not _MEASURED_AGAINST.search(rest):
         return None
     for tail in (rest,) if needed else (rest, ""):
-        clause = f"{' '.join(subject)} {change['verb']} {tail}".strip()
+        clause = f"{' '.join(subject)} {verb_words} {tail}".strip()
         label = compress(clause, limit, language)
-        if (tail or not pronoun) and label.split()[-1] == clause.split()[-1].strip(".,)"):  # nothing cut at its end
+        whole = label.split()[-1] == clause.split()[-1].strip(".,)")  # nothing cut at its end
+        if whole and (tail or not pronoun or change["object"]):
             return label
     return None
 
@@ -1351,13 +1375,6 @@ def _around(beat: str, start: int, end: int, language: str | None) -> tuple[str,
         last = min((mark.start() for mark in boundaries.finditer(beat, end, later)), default=last)
     before, after = beat[first:start], beat[end:last]
     return before.strip(" ,.;:!?"), after.strip(" ,.;:!?")
-
-
-#: English words a sentence's subject ends before ("A cache *can* make...").
-_SUBJECT_ENDS = frozenset(
-    "can could will would may might must should shall makes make made is are was were has have had does do did "
-    "gets get got cuts cut brings bring turns turn".split()
-)
 
 
 def _subject(before: str, language: str | None) -> str:
