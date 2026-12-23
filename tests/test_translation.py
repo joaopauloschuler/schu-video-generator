@@ -45,6 +45,7 @@ from vidgen.translation import (
 )
 from vidgen.tts.elevenlabs import ElevenLabsProvider
 from vidgen.voices import resolve_voice
+from vidgen.yamlload import load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -693,6 +694,59 @@ def test_references_follow_swapped_mapping_keys() -> None:
     out, report = apply_translations({"scenes": [{"id": "s", "params": params}]}, series_file({"A": "B", "B": "A"}, references))
     assert out["scenes"][0]["params"] == {"series": {"B": {"after": "A"}, "A": {}}, "colors": {"B": "red", "A": "blue"}, "highlight": "B"}
     assert not report.broken and not report.clashing
+
+
+SHARED_PARAMS = """\
+scenes:
+  - {id: a, params: &p {title: Speed, labels: &l [Fast, Slow], series: {base: [1]}}}
+  - {id: b, params: *p}
+  - {id: c, params: {title: Other, labels: *l}}
+"""
+
+
+def test_scenes_sharing_an_anchor_keep_their_own_translations() -> None:
+    data = load_yaml(SHARED_PARAMS)
+    texts = {
+        "scenes.a.params.title": ("Speed", "A"),
+        "scenes.b.params.title": ("Speed", "B"),
+        "scenes.a.params.labels[0]": ("Fast", "A fast"),
+        "scenes.c.params.labels[0]": ("Fast", "C fast"),
+        'scenes.a.params.series{"base"}': ("base", "A base"),
+    }
+    doc = TranslationFile(entries={key: TranslationEntry(source=source, hash=source_hash(source), text=text) for key, (source, text) in texts.items()})
+    out, report = apply_translations(data, doc)
+    assert [scene["params"] for scene in out["scenes"]] == [
+        {"title": "A", "labels": ["A fast", "Slow"], "series": {"A base": [1]}},
+        {"title": "B", "labels": ["Fast", "Slow"], "series": {"base": [1]}},
+        {"title": "Other", "labels": ["C fast", "Slow"]},
+    ]
+    assert list(report.applied) == list(texts) and not report.stale and not report.unknown
+    assert data == load_yaml(SHARED_PARAMS)
+
+
+def test_scenes_sharing_beats_keep_their_own_translations_and_word_times(make_project) -> None:
+    root = make_project()
+    (root / "video.yaml").write_text(
+        """\
+title: Shared
+scenes:
+  - {id: a, type: bullets, params: &p {heading: H, items: [One, Two]}, beats: &b [{text: Follow the gradient down., actions: [{reveal: item2, at: "@gradient"}]}]}
+  - {id: b, type: bullets, params: *p, beats: *b}
+  - {id: c, type: bullets, params: *p, beats: *b}
+variants: {pt: {language: pt-BR, translations: pt.yaml}}
+""",
+        encoding="utf-8",
+    )
+    write_yaml(root / "pt.yaml", {"entries": {
+        "scenes.a.beats.a_b1.text": {"source": "Follow the gradient down.", "text": "Siga o declive."},
+        "scenes.b.beats.b_b1.text": {"source": "Follow the gradient down.", "text": "Desça com ele."},
+    }})
+    source = Project.load(root).config.scenes[0].beats[0].actions[0].at
+    project = Project.load(root, variant="pt")
+    beats = [scene.beats[0] for scene in project.config.scenes]
+    assert [beat.text for beat in beats] == ["Siga o declive.", "Desça com ele.", "Follow the gradient down."]
+    assert [beat.actions[0].at for beat in beats] == [pytest.approx(source, abs=1e-4)] * 3
+    assert project.translation is not None and not project.translation.stale
 
 
 def test_clashing_names_are_reported(make_project, capsys: pytest.CaptureFixture[str]) -> None:

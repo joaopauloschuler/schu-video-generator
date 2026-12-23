@@ -354,5 +354,13 @@ def test_screenplay_cli_with_cast_validates(tmp_path: Path, capsys: pytest.Captu
         read_include_file(tmp_path / "bad" / "cast.yaml")
 
 
+def test_a_look_shared_through_an_anchor_is_rebased_once(tmp_path: Path) -> None:
+    video = _write(tmp_path / "video.yaml", {"title": "t", "include": "sets/cast.yaml", "scenes": []})
+    cast = tmp_path / "sets" / "cast.yaml"
+    cast.parent.mkdir()
+    cast.write_text("characters:\n  - {name: nib, look: &l {svg: a.svg}}\n  - {name: olla, look: *l}\n", encoding="utf-8")
+    assert [c["look"]["svg"] for c in read_project_config(video).data["characters"]] == ["sets/a.svg", "sets/a.svg"]
+
+
 def test_deep_merge_is_unchanged_for_variants() -> None:
     assert deep_merge({"characters": [{"name": "a"}]}, {"characters": [{"name": "b"}]}) == {"characters": [{"name": "b"}]}

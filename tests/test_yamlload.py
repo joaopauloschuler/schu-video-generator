@@ -21,7 +21,7 @@ from vidgen.screenplay import parse_screenplay
 from vidgen.studio.score_file import load_music_score
 from vidgen.studio_app.app import check_text
 from vidgen.translation import read_translation_file
-from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
+from vidgen.yamlload import ChangedInt, DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml, unshared_copy
 
 TWICE = "title: a\ntempo: 1\ntitle: b\n"
 TITLE_LINES_1_3 = "key 'title' is written twice in the same mapping (lines 1 and 3); keep one"
@@ -244,3 +244,19 @@ def test_a_changed_number_is_refused_through_a_variant_of_an_include(tmp_path: P
     _file(tmp_path, "short.yaml", f"variants: {{short: {{scenes: [{scene % '10:30'}]}}}}\n")
     assert _problems(config) == []
     assert _problems(config, "short") == [("scenes[0].params.rows", f"rows[0][0]: {READ_AS_630}")]
+
+
+def test_unshared_copy_separates_aliases_and_keeps_the_numbers_source() -> None:
+    data = load_yaml("a: &a {time: 10:30, rows: &r [1, 2]}\nb: *a\nc: *r\n")
+    out = unshared_copy(data)
+    assert out == data and data["a"] is data["b"]
+    assert len({id(x) for x in (data["a"], out["a"], out["b"])}) == 3
+    assert len({id(x) for x in (data["c"], out["a"]["rows"], out["b"]["rows"], out["c"])}) == 4
+    assert isinstance(out["b"]["time"], ChangedInt) and out["b"]["time"].source == "10:30"
+
+
+def test_unshared_copy_of_a_recursive_alias_is_recursive() -> None:
+    data = load_yaml("a: &a {items: [*a]}\nb: *a\n")
+    out = unshared_copy(data)
+    assert out["a"]["items"][0] is out["a"] and out["b"]["items"][0] is out["b"]
+    assert len({id(x) for x in (data["a"], out["a"], out["b"])}) == 3

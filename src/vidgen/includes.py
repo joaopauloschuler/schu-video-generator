@@ -31,6 +31,7 @@ import yaml
 
 from vidgen.cartoon.stage import numbered_names, prop_default_name
 from vidgen.errors import Problem, VidgenError
+from vidgen.yamlload import unshared_copy
 
 #: Top-level keys an included file may hold.
 INCLUDABLE_KEYS: tuple[str, ...] = ("include", "characters", "voices", "sets", "variants")
@@ -416,7 +417,7 @@ def project_relative(path: Path, root: Path) -> str:
 def _rebased(body: dict[str, Any], folder: Path, root: Path, named: list[Path]) -> dict[str, Any]:
     """``body`` (an included file in ``folder``) with its file paths made relative to the project
     ``root`` (``named`` collects them)."""
-    body = copy.deepcopy(body)
+    body = unshared_copy(body)
 
     def walk(node: Any, path: Sequence[str]) -> None:
         if not path:

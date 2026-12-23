@@ -160,6 +160,31 @@ def load_yaml(text: str) -> Any:
         loader.dispose()
 
 
+def unshared_copy(value: Any) -> Any:
+    """A copy of ``value`` (loaded YAML) in which a mapping or list that an alias (``*name``) repeats
+    is a separate copy at every place; ``copy.deepcopy`` keeps it shared. An alias inside its own
+    anchor stays recursive. Other values are returned as they are."""
+    copies: dict[int, Any] = {}  # of the containers around the current one, by the original's id
+
+    def copied(node: Any) -> Any:
+        if not isinstance(node, (dict, list)):
+            return node
+        if id(node) in copies:
+            return copies[id(node)]
+        out: Any = {} if isinstance(node, dict) else []
+        copies[id(node)] = out
+        if isinstance(node, dict):
+            for key, item in node.items():
+                out[key] = copied(item)
+        else:
+            for item in node:
+                out.append(copied(item))
+        del copies[id(node)]
+        return out
+
+    return copied(value)
+
+
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:

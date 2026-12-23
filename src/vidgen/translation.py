@@ -37,7 +37,6 @@ No manim import.
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import re
@@ -55,6 +54,7 @@ from vidgen.config import ACTION_KEYS, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, VidgenError
 from vidgen.text_units import has_letter
 from vidgen.validation import validation_problems
+from vidgen.yamlload import unshared_copy
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -476,7 +476,7 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
     """``data`` (a raw config mapping, not modified) with the translations of ``doc`` in place,
     and a :class:`TranslationReport`. Texts first, then references, then all
     mapping keys at once (every key and reference is a path in the source config)."""
-    out = copy.deepcopy(data)
+    out = unshared_copy(data)
     report = TranslationReport(rel, doc.language, references=dict(doc.references))
     renames = _KeyRenames()
     ordered = sorted(doc.entries.items(), key=lambda kv: parse_key(kv[0])[-1].kind == "key")
