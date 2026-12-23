@@ -100,7 +100,9 @@ def parse_word_anchor(text: str, *, beat_allowed: bool = False) -> WordAnchor:
 
 
 def _core(word: str) -> str:
-    return word.strip(_EDGE)
+    """``word`` without the punctuation around it, but with a number's minus sign (``-5``)."""
+    core = word.strip(_EDGE)
+    return f"-{core}" if core[:1].isdigit() and re.search(r"(?<!-)-$", word[: word.index(core)]) else core
 
 
 def _key(word: str) -> str:

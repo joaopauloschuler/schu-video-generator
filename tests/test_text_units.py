@@ -100,6 +100,7 @@ def test_units_and_spoken_length() -> None:
     assert estimated_words("データ、GPU，CPU") == pytest.approx(3 * 0.35 + 2)
     assert estimated_words("！") == 1 and estimated_words(" ") == 0
     assert syllables("线粒体。") == 3 and syllables("GPU很快") == 5
+    assert pause_after("a―") == pause_after("a—") == pause_after("a,")
     assert pause_after("快。」") == pause_after("fast.") > pause_after("快，") == pause_after("fast,") > 0
 
 

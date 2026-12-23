@@ -187,7 +187,7 @@ _COUNTED_SCRIPTS = ("LATIN", "GREEK", "CYRILLIC")
 SENTENCE_PAUSE = 2.0
 CLAUSE_PAUSE = 1.0
 _SENTENCE_END = re.compile(r"[.!?…。！？．][\"'”’)\]」』）】〉》]*$")
-_CLAUSE_END = re.compile(r"[,;:、，；：][\"'”’)\]」』）】〉》]*$|[-–—]$")
+_CLAUSE_END = re.compile(r"[,;:、，；：][\"'”’)\]」』）】〉》]*$|[-–—―]$")
 
 
 def _other_script_letters(text: str) -> int:

@@ -129,6 +129,8 @@ def test_find_words_ignores_case_accents_and_punctuation() -> None:
     ("@can’t", "We can't stop", 1),
     ("@'tis", "Now ʼtis done", 1),
     ("@Hola", "—Hola—dijo", 0),
+    ("@-5", "From 5 to (-5)", 3),
+    ("@5", "From -5 to --5", 3),
 ])
 def test_find_words_beside_dashes_and_apostrophes(anchor: str, text: str, index: int) -> None:
     assert find_words(parse_word_anchor(anchor), timing_units(text), "b") == index
