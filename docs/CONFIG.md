@@ -2339,7 +2339,9 @@ accepted while `output_format` and `settings` keep their defaults.
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
 audio goes to `audio/<variant>/`. Beats that are the same in both are copied from `audio/`
-instead of being paid for again.
+instead of being paid for again. When two variants add a beat with the same id that the base
+config does not have, and its text, voice or emotion differs between them, each of the two gets
+its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
 
 ## Pronunciation (`pronunciation:`)
 
@@ -3346,7 +3348,9 @@ When the project loads, every entry with a translation whose source still matche
 its `source`, without a hash) replaces the text in the raw config before it is validated, so the
 narration, the TTS, the SRT, the captions, the scenes' on-screen text, chapter titles, MP4 tags
 and the thumbnail all follow. Then each `references` place that still names the source text is
-renamed (`bar:Preview 480p` → `bar:Prévia 480p`, `point:sparse@8` → `point:esparso@8`). A
+renamed (`bar:Preview 480p` → `bar:Prévia 480p`, `point:sparse@8` → `point:esparso@8`). When
+translating the keys of one mapping (`series: {baseline: [...]}`) would make two of them the
+same, those keep their source name, so no series is lost, and `vidgen validate` lists them. A
 translated beat text changes the beat's spoken text, so the variant gets its own audio folder
 `audio/<variant>/` and `vidgen tts --variant pt` voices only the translated beats there (the
 others are copied from `audio/`). A missing file is not an error: every text shows its source.
@@ -3378,7 +3382,8 @@ in the same scene; a translated key that is gone is kept with `obsolete: true`, 
 one dropped. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
 
 **`vidgen validate`** warns (it does not fail) about texts left in the source language (listed),
-stale translations, entries that name nothing in the config, places that name a translated text
+stale translations, entries that name nothing in the config, names kept in the source language
+because their translations clash, places that name a translated text
 but are not in `references` (run the command again), a file whose `language` differs from the
 video's, a missing file, and base pronunciation entries a variant in another language keeps. It
 prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`; `validate --json` has
@@ -18953,7 +18958,7 @@ and the other variants are still checked (the human output does the same since S
 | `included` | list | the [`include:` files](#shared-casts-and-sets-include-and-sets) merged into the config (absolute paths, in merge order); empty without `include:` |
 | `title` | str \| null | |
 | `language` | str \| null | the base config's `language` |
-| `translations` | object \| null | the base config's translation file: `{file, language, applied, stale, unknown, untranslated}` (`applied` a count, the others key lists; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
+| `translations` | object \| null | the base config's translation file: `{file, language, applied, stale, unknown, clashing, untranslated}` (`applied` a count, the others key lists; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, problems, language, translations}` (`problems`: how many are this variant's own; `language` / `translations` as at the top level, `null` when it does not load) |

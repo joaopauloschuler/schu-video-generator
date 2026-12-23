@@ -668,7 +668,8 @@ def language_summary_lines(project: Project, variants: dict[str, Project | None]
             continue
         what = p.config.language or "not set"
         if report is not None:
-            what += f" ({report.file}: {len(report.applied)} translated" + (f", {len(report.stale)} stale" if report.stale else "") + ")"
+            counts = [f"{len(report.applied)} translated", *(f"{len(keys)} {word}" for word, keys in (("stale", report.stale), ("clashing", report.clashing)) if keys)]
+            what += f" ({report.file}: {', '.join(counts)})"
         label = "language:" if p.variant is None else f"language [{p.variant}]:"
         lines.append(f"{label:<10} {what}" if p.variant is None else f"{label} {what}")
         dubbed = dub_summary(p)

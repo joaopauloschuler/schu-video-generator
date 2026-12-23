@@ -1021,8 +1021,8 @@ def translate_template_document(project: Project, result: TemplateResult, warnin
 
 
 def translation_json(project: Project) -> dict[str, Any] | None:
-    """``{file, language, applied, stale, unknown, untranslated}`` of the project's translation
-    file (key lists except ``applied``, a count), or ``None`` without one."""
+    """``{file, language, applied, stale, unknown, clashing, untranslated}`` of the project's
+    translation file (key lists except ``applied``, a count), or ``None`` without one."""
     report = project.translation
     if report is None:
         return None
@@ -1032,6 +1032,7 @@ def translation_json(project: Project) -> dict[str, Any] | None:
         "applied": len(report.applied),
         "stale": list(report.stale),
         "unknown": list(report.unknown),
+        "clashing": list(report.clashing),
         "untranslated": list(report.untranslated),
     }
 

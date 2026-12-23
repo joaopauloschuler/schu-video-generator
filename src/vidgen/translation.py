@@ -43,6 +43,7 @@ import json
 import re
 import types
 import typing
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -194,7 +195,8 @@ def _item_ids(owner: Any, name: Any, items: list[Any]) -> list[str | None]:
 
 
 class _Cursor:
-    """Where a key leads in a raw config: a ``get`` / ``set`` of the text it names."""
+    """Where a key leads in a raw config: a ``get`` / ``set`` of the text it names (a mapping
+    key is renamed with :class:`_KeyRenames` instead of ``set``)."""
 
     def __init__(self, data: Any, segs: Sequence[Seg]) -> None:
         self.ok = False
@@ -270,11 +272,6 @@ class _Cursor:
 
     def set(self, text: str) -> None:
         """Replace the text the key names with ``text``."""
-        if self.kind == "key":
-            items = list(self.container.items())
-            self.container.clear()
-            self.container.update((text if k == self.slot else k, v) for k, v in items)
-            return
         if self.kind == "after":
             left = self.container[self.slot].split(self.sep, 1)[0].rstrip()
             self.container[self.slot] = f"{left}{self.sep} {text}"
@@ -283,6 +280,43 @@ class _Cursor:
         for virtual, container, key, size in reversed(self._wrappers):
             if len(virtual) > size and container is not None:
                 container[key] = virtual
+
+
+class _KeyRenames:
+    """Renames of mapping keys, collected and then made at once per mapping, so that swapped
+    names and names that follow each other do not overwrite an entry."""
+
+    def __init__(self) -> None:
+        self._mappings: dict[int, tuple[dict[Any, Any], dict[str, str], list[tuple[str, str]]]] = {}
+
+    def add(self, place: str, cursor: _Cursor, text: str) -> None:
+        """Rename the mapping key at ``cursor`` (its translation key is ``place``) to ``text``."""
+        _, names, places = self._mappings.setdefault(id(cursor.container), (cursor.container, {}, []))
+        names[cursor.slot] = text
+        places.append((place, cursor.slot))
+
+    def drop_clashing(self) -> list[str]:
+        """Drop the renames after which two entries of a mapping would have the same key;
+        returns their places (each only once)."""
+        dropped = []
+        for container, names, places in self._mappings.values():
+            while True:  # a source name that is kept can clash with another translation
+                counts = Counter(names.get(key, key) for key in container)
+                clashing = [key for key, text in names.items() if text != key and counts[text] > 1]
+                if not clashing:
+                    break
+                for key in clashing:
+                    del names[key]
+            dropped += [place for place, key in places if key not in names]
+            places[:] = [(place, key) for place, key in places if key in names]
+        return dropped
+
+    def apply(self) -> None:
+        """Rename the keys, keeping each mapping's order."""
+        for container, names, _ in self._mappings.values():
+            items = [(names.get(key, key), value) for key, value in container.items()]
+            container.clear()
+            container.update(items)
 
 
 def read_text(data: Any, key: str) -> str | None:
@@ -419,8 +453,9 @@ def dump_translation_file(doc: TranslationFile, title: str, what: str) -> str:
 class TranslationReport:
     """What applying a translation file did: ``applied`` key -> (source, translation), keys whose
     translation is ``stale`` (not used), ``unknown`` keys (nothing at that place of the config;
-    obsolete ones not included), keys still ``untranslated`` in the file, and ``broken``
-    references (the place no longer names the text)."""
+    obsolete ones not included), keys still ``untranslated`` in the file, ``broken``
+    references (the place no longer names the text) and ``clashing`` places: mapping keys (chart
+    series names) that keep the source name because two of a mapping would become the same."""
 
     file: str
     language: str | None
@@ -429,6 +464,7 @@ class TranslationReport:
     unknown: list[str] = field(default_factory=list)
     untranslated: list[str] = field(default_factory=list)
     broken: list[str] = field(default_factory=list)
+    clashing: list[str] = field(default_factory=list)
     references: dict[str, str] = field(default_factory=dict)
     #: The file does not exist (yet): nothing was translated.
     missing: bool = False
@@ -436,9 +472,11 @@ class TranslationReport:
 
 def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = "") -> tuple[dict[str, Any], TranslationReport]:
     """``data`` (a raw config mapping, not modified) with the translations of ``doc`` in place,
-    and a :class:`TranslationReport`. Texts first, then mapping keys, then references."""
+    and a :class:`TranslationReport`. Texts first, then references,
+    then all mapping keys at once (every key and reference is a path in the source config)."""
     out = copy.deepcopy(data)
     report = TranslationReport(rel, doc.language, references=dict(doc.references))
+    renames = _KeyRenames()
     ordered = sorted(doc.entries.items(), key=lambda kv: parse_key(kv[0])[-1].kind == "key")
     for key, entry in ordered:
         cursor = _Cursor(out, parse_key(key))
@@ -460,8 +498,14 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
         text = entry.text or ""
         if not current.endswith("\n"):
             text = text.rstrip("\n")  # a YAML block scalar ends with a line break
-        cursor.set(text)
+        if cursor.kind == "key":
+            renames.add(key, cursor, text)
+        else:
+            cursor.set(text)
         report.applied[key] = (current, text)
+    report.clashing = renames.drop_clashing()
+    for key in report.clashing:
+        del report.applied[key]
     for place, key in doc.references.items():
         if key not in report.applied:
             continue
@@ -469,10 +513,14 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
         cursor = _Cursor(out, parse_key(place))
         value = cursor.get() if cursor.ok else None
         renamed = _renamed(value, source, text) if value is not None else None
-        if renamed is not None:
+        if renamed is not None and cursor.kind == "key":
+            renames.add(place, cursor, renamed)
+        elif renamed is not None:
             cursor.set(renamed)
         elif value is None or _renamed(value, text, text) is None:
             report.broken.append(place)
+    report.clashing += renames.drop_clashing()
+    renames.apply()
     return out, report
 
 
@@ -1003,8 +1051,8 @@ def _few(keys: Sequence[str]) -> str:
 def translation_warnings(project: Project) -> list[str]:
     """``vidgen validate`` warnings about the project's translation file: texts
     not translated (shown in the source language), stale translations (not used), entries that
-    name nothing, places that name a translated text but are not updated, a file language other
-    than the config's. Empty without ``translations:``."""
+    name nothing, names whose translations clash, places that name a translated text but are not
+    updated, a file language other than the config's. Empty without ``translations:``."""
     from vidgen import extensions
     from vidgen.languages import primary_language
 
@@ -1024,7 +1072,7 @@ def translation_warnings(project: Project) -> list[str]:
             f"{where}: the file does not exist, so all {len(keys)} texts show the source text; "
             f"`vidgen translate-template{' --variant ' + project.variant if project.variant else ''}` writes it"
         ]
-    missing = [k for k in keys if k not in report.applied and k not in report.stale]
+    missing = [k for k in keys if k not in report.applied and k not in report.stale and k not in report.clashing]
     if missing:
         out.append(f"{where}: {len(missing)} of {len(keys)} texts are not translated and show the source text: {_few(missing)}")
     if report.stale:
@@ -1036,6 +1084,11 @@ def translation_warnings(project: Project) -> list[str]:
         out.append(
             f"{where}: {len(report.unknown)} entries name nothing in the config: {_few(report.unknown)}; "
             "run `vidgen translate-template` (it keeps their texts as obsolete)"
+        )
+    if report.clashing:
+        out.append(
+            f"{where}: {len(report.clashing)} names keep the source text because two names of one mapping would become the same: "
+            f"{_few(report.clashing)}; give each its own translation"
         )
     outdated = [p for p, k in references.items() if k in report.applied and report.references.get(p) != k]
     if outdated or report.broken:

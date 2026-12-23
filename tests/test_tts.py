@@ -367,7 +367,6 @@ def test_http_error_via_cli(make_project, api: FakeAPI, capsys: pytest.CaptureFi
 def test_failed_write_leaves_no_hash(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
     root = make_project()
     run(root, "--beat", "intro_b1")
-    old_hash = (root / "audio" / "intro_b1.hash").read_text(encoding="utf-8")
     edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="New text."))
 
     def broken_replace(src: Any, dst: Any) -> None:
@@ -378,10 +377,38 @@ def test_failed_write_leaves_no_hash(make_project, api: FakeAPI, monkeypatch, ca
     assert "disk full" in capsys.readouterr().err
     audio = root / "audio"
     assert (audio / "intro_b1.mp3").read_bytes() == b"MP3:Hello there."  # old audio intact
-    assert (audio / "intro_b1.hash").read_text(encoding="utf-8") == old_hash
+    assert not (audio / "intro_b1.hash").exists()
     assert not list(audio.glob(".*"))
     monkeypatch.undo()
     assert tts.audio_status(Project.load(root))[0].state == "stale"
+
+
+def test_failure_after_the_mp3_is_stale_for_the_old_text_too(make_project, api: FakeAPI, monkeypatch) -> None:
+    root = make_project()
+    run(root, "--beat", "intro_b1")
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="New text."))
+
+    def failing(*args: Any) -> None:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.tts.run.write_alignment", failing)
+        assert run(root, "--beat", "intro_b1") == 1
+    assert (root / "audio" / "intro_b1.mp3").read_bytes() == b"MP3:New text."
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="Hello there."))
+    assert tts.audio_status(Project.load(root))[0].state == "stale"
+
+
+def test_failed_request_keeps_the_old_audio_current(make_project, api: FakeAPI, monkeypatch) -> None:
+    root = make_project()
+    run(root, "--beat", "intro_b1")
+
+    def failing(*args: Any) -> None:
+        raise VidgenError("quota")
+
+    monkeypatch.setattr(ElevenLabsProvider, "synthesize", failing)
+    assert run(root, "--beat", "intro_b1", "--force") == 1
+    assert tts.audio_status(Project.load(root))[0].state == "ok"
 
 
 def test_hash_written_only_after_mp3(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
@@ -463,6 +490,44 @@ def test_variant_audio_dir(make_project) -> None:
     assert Project.load(root, "spanish").audio_dir == root / "audio" / "spanish"
     assert Project.load(root, "edited").audio_dir == root / "audio" / "edited"
     assert Project.load(root, "spanish").base_config.voice.voice_id == "nPczCjzI2devNBz1zQrb"
+
+
+def added_beat_config(**texts: str) -> dict[str, Any]:
+    """Variants that each add a beat ``extra`` (not in the base) saying their own text."""
+    scenes = minimal_config()["scenes"]
+    added = {name: [*scenes, {"id": "more", "type": "title", "params": {"title": "More"}, "beats": [{"id": "extra", "text": text}]}] for name, text in texts.items()}
+    return minimal_config(variants={name: {"scenes": value} for name, value in added.items()})
+
+
+def test_variants_adding_different_beats_with_one_id_have_own_folders(make_project, api: FakeAPI) -> None:
+    root = make_project(added_beat_config(short="Buy it now.", long="Read the paper."))
+    for name in ("short", "long"):
+        assert Project.load(root, name).audio_dir == root / "audio" / name
+        run(root, "--variant", name)
+    paid = len(api.requests)
+    for name in ("short", "long", "short"):
+        run(root, "--variant", name)
+        assert {s.state for s in tts.audio_status(Project.load(root, name))} == {"ok"}
+    assert len(api.requests) == paid
+
+
+def test_variants_adding_the_same_beat_share_the_base_folder(make_project) -> None:
+    data = added_beat_config(a="Buy it now.", b="Buy it now.")
+    data["variants"]["other_voice"] = {"voice": {"voice_id": "es_voice"}, "scenes": added_beat_config(x="Compra.")["variants"]["x"]["scenes"]}
+    data["variants"]["invalid"] = {"scenes": "none"}
+    data["variants"]["opening"] = {"cold_open": ["intro_b1"]}
+    root = make_project(data)
+    for name in ("a", "b", "opening"):   # `other_voice` has its own folder already: no conflict
+        assert Project.load(root, name).audio_dir == root / "audio"
+    assert Project.load(root, "other_voice").audio_dir == root / "audio" / "other_voice"
+
+
+def test_conflicting_added_beats_with_word_anchors_load(make_project) -> None:
+    data = added_beat_config(a="Buy it now.", b="Read the paper.")
+    for variant, word in (("a", "now"), ("b", "paper")):
+        data["variants"][variant]["scenes"][-1]["beats"][0]["actions"] = [{"highlight": "title", "at": f"@{word}"}]
+    root = make_project(data)
+    assert Project.load(root, "a").audio_dir == root / "audio" / "a"
 
 
 def test_tts_variant(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:

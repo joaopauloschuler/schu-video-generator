@@ -651,6 +651,60 @@ def test_apply_keeps_spaces_and_needs_no_scene_types() -> None:
 # ----- the template command and merging ----------------------------------------------------------
 
 
+def series_file(texts: dict[str, str], references: dict[str, str] | None = None) -> TranslationFile:
+    """Translations of the names of the mapping ``series`` of scene ``s``."""
+    entries = {f'scenes.s.params.series{{"{name}"}}': TranslationEntry(source=name, text=text) for name, text in texts.items()}
+    return TranslationFile(entries=entries, references=references or {})
+
+
+@pytest.mark.parametrize(
+    ("texts", "names", "clashing"),
+    [
+        ({"A": "B", "B": "A"}, ["B", "A", "D"], []),   # swapped
+        ({"A": "B", "B": "E"}, ["B", "E", "D"], []),   # A takes the name B leaves
+        ({"A": "C", "B": "C"}, ["A", "B", "D"], ["A", "B"]),
+        ({"A": "B"}, ["A", "B", "D"], ["A"]),   # B is not translated
+        ({"A": "D", "B": "A"}, ["A", "B", "D"], ["A", "B"]),   # A stays, so B cannot take its name
+        ({"A": "A", "B": "E"}, ["A", "E", "D"], []),
+    ],
+)
+def test_translated_mapping_keys_lose_no_entry(texts: dict[str, str], names: list[str], clashing: list[str]) -> None:
+    data = {"scenes": [{"id": "s", "params": {"series": {"A": [1], "B": [2], "D": [3]}}}]}
+    out, report = apply_translations(data, series_file(texts))
+    assert list(out["scenes"][0]["params"]["series"].items()) == list(zip(names, ([1], [2], [3])))
+    assert sorted(report.clashing) == [f'scenes.s.params.series{{"{name}"}}' for name in clashing]
+    assert len(report.applied) == len(texts) - len(clashing)
+
+
+def test_references_follow_swapped_mapping_keys() -> None:
+    params = {"series": {"A": {"after": "B"}, "B": {}}, "colors": {"A": "red", "B": "blue"}, "highlight": "A"}
+    key = {name: f'scenes.s.params.series{{"{name}"}}' for name in "AB"}
+    references = {
+        'scenes.s.params.colors{"A"}': key["A"],
+        'scenes.s.params.colors{"B"}': key["B"],
+        "scenes.s.params.highlight": key["A"],
+        "scenes.s.params.series.A.after": key["B"],   # a path through a renamed key
+    }
+    out, report = apply_translations({"scenes": [{"id": "s", "params": params}]}, series_file({"A": "B", "B": "A"}, references))
+    assert out["scenes"][0]["params"] == {"series": {"B": {"after": "A"}, "A": {}}, "colors": {"B": "red", "A": "blue"}, "highlight": "B"}
+    assert not report.broken and not report.clashing
+
+
+def test_clashing_names_are_reported(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    data = chart_config()
+    data["scenes"][2]["params"]["series"]["other"] = [2, 3]
+    keys = [f'scenes.trend.params.series{{"{name}"}}' for name in ("base", "other")]
+    root, project = translated_project(make_project, texts=dict.fromkeys(keys, "linha"), data=data)
+    assert list(project.config.scenes[2].params["series"]) == ["base", "other"]
+    assert project.config.scenes[2].beats[0].actions[0].targets() == ["point:base@2"]
+    assert any("2 names keep the source text" in w and keys[0] in w for w in validate_warnings(project))
+    capsys.readouterr()
+    assert main(["validate", str(root)]) == 0
+    assert "0 translated, 2 clashing)" in capsys.readouterr().out
+    assert main(["validate", str(root), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["variants"][0]["translations"]["clashing"] == keys
+
+
 def test_translate_template_writes_and_merges(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     data = chart_config()
     data["variants"] = {"pt": {"language": "pt-BR"}}

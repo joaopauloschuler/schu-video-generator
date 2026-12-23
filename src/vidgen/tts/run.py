@@ -16,6 +16,7 @@ from typing import Any
 from vidgen import hooks
 from vidgen.config import BeatConfig, VoiceConfig
 from vidgen.errors import VidgenError
+from vidgen.fileio import remove_file
 from vidgen.imagegen import PriceQuote
 from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
@@ -509,6 +510,7 @@ def run_tts(
                 else:
                     audio = beat_provider.synthesize(text, previous, following)
                 action = f"generated {beat.id}.mp3 ({len(text)} chars{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
+            remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)

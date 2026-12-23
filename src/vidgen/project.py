@@ -266,7 +266,6 @@ class Project:
         #: Each scene's section index or the key that added it (``cold_open``, ``credits``),
         #: when a cold open or spoken credits moved or added scenes; else ``None``.
         self.section_sources: list[int | str] | None = None
-        retime_project_anchors(self)   # actions at a spoken word, timed by the beats' audio
 
     @classmethod
     def load(
@@ -279,6 +278,8 @@ class Project:
         where the deliverables go (:attr:`output_dir`). ``draft``: load it as a draft (:attr:`draft`).
         """
         project = cls._load(path, variant)
+        # Not in `_load`: it reads `audio_dir`, which loads the other variants (`_audio_differs`).
+        retime_project_anchors(project)   # actions at a spoken word, timed by the beats' audio
         if output_dir is not None:
             project.output_dir_override = Path(output_dir).resolve()
         project.draft = draft
@@ -286,6 +287,7 @@ class Project:
 
     @classmethod
     def _load(cls, path: str | Path, variant: str | None) -> Project:
+        """:meth:`load` without the flags and without timing the word anchors by the audio."""
         config_file = find_config_file(path).resolve()
         included = read_project_config(config_file, Path(os.environ[CONFINE_ENV]) if os.environ.get(CONFINE_ENV) else None)
         if not (isinstance(included.data, dict) and "sections" in included.data):
@@ -375,7 +377,8 @@ class Project:
     @property
     def audio_dir(self) -> Path:
         """Narration MP3s and their hash files: ``<root>/audio``, or ``<root>/audio/<variant>``
-        when :attr:`has_own_audio` (the variant's voice or beat texts differ from the base)."""
+        when :attr:`has_own_audio` (its voice or beat texts differ from the base's, or from those
+        of another variant that adds the same beat)."""
         base = self.root / "audio"
         return base / self.variant if self.variant and self.has_own_audio else base
 
@@ -384,7 +387,9 @@ class Project:
         """True for a variant whose audio would differ from the base config's: its effective
         ``voice`` differs, or a beat id present in both configs has a different spoken text (its
         text, or the pronunciation of a term in it), a different effective voice (``voices:``;
-        a speaker's ``label`` / ``color`` do not count) or a different emotion."""
+        a speaker's ``label`` / ``color`` do not count) or a different emotion. Also True when a
+        beat id the base does not have differs that way in another variant that shares ``audio/``:
+        both then have their own folder."""
         if self.variant is None:
             return False
         if self._own_audio is None:
@@ -393,15 +398,32 @@ class Project:
 
     def _audio_differs(self) -> bool:
         base = Project(self.root, self.config_file, self.base_config, None)
-        if audio_fields(self.voice()) != audio_fields(base.voice()):
+        if self._differs_from(base):
             return True
-        base_spoken = base.spoken_texts()
-        for beat_id, spoken in self.spoken_texts().items():
-            if beat_id not in base_spoken:
+        if {beat.id for _, beat in self.beats()} <= {beat.id for _, beat in base.beats()}:
+            return False
+        for name in self.base_config.variants:
+            if name == self.variant:
                 continue
-            if base_spoken[beat_id] != spoken or audio_fields(base.beat_voice(beat_id)) != audio_fields(self.beat_voice(beat_id)):
+            try:
+                other = Project._load(self.config_file, name)
+            except VidgenError:
+                continue  # an invalid variant is reported by `vidgen validate`
+            if self._differs_from(other) and not other._differs_from(base):
                 return True
-            if base.beat_emotion(beat_id) != self.beat_emotion(beat_id):
+        return False
+
+    def _differs_from(self, other: Project) -> bool:
+        """True when the base voice, or a beat id in both, does not sound the same in ``other``."""
+        if audio_fields(self.voice()) != audio_fields(other.voice()):
+            return True
+        other_spoken = other.spoken_texts()
+        for beat_id, spoken in self.spoken_texts().items():
+            if beat_id not in other_spoken:
+                continue
+            if other_spoken[beat_id] != spoken or audio_fields(other.beat_voice(beat_id)) != audio_fields(self.beat_voice(beat_id)):
+                return True
+            if other.beat_emotion(beat_id) != self.beat_emotion(beat_id):
                 return True
         return False
 
