@@ -18,8 +18,10 @@ decision, the confidence of each attribution and a TODO checklist.
 from __future__ import annotations
 
 import math
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from vidgen.story_places import (
@@ -29,6 +31,8 @@ from vidgen.story_text import Line, Story, StoryScene, slug
 
 #: Ways to draw the scenes.
 STYLES: tuple[str, ...] = ("iso", "flat")
+#: The report's file name when it is free.
+REPORT_NAME = "story_draft.md"
 #: The narrator of a story told in the third person (``vidgen screenplay``'s).
 NARRATOR_VOICE = "bf_emma"
 #: Colours of the speakers' captions and name tags, in turn.
@@ -553,21 +557,22 @@ def _to_audio(draft: StoryDraft, story_scenes: Sequence[StoryScene]) -> None:
     ]
 
 
-def story_yaml(draft: StoryDraft, source: str) -> str:
-    """The draft's ``video.yaml`` text with its comments (why each scene, TODOs on beats)."""
+def story_yaml(draft: StoryDraft, source: str, report: str = REPORT_NAME) -> str:
+    """The draft's ``video.yaml`` text with its comments (why each scene, TODOs on beats;
+    ``report``: the file name of the report they point to)."""
     from vidgen.plan_yaml import commented_yaml
 
     if draft.options.audio:
         header = [
             f"# Audio-only draft written by `vidgen story draft --audio` from {source} (no AI: rules and keyword",
-            "# tables). One section per story scene: the lines with their speakers' voices and emotions; story_draft.md",
+            f"# tables). One section per story scene: the lines with their speakers' voices and emotions; {report}",
             "# lists how sure each speaker is. Then: vidgen validate, vidgen tts, vidgen render (writes the .wav).",
         ]
         keys = {"voices": [f"TODO: {n}" for n in draft.notes]} if draft.notes else {}
         return commented_yaml(draft.config, header, keys, draft.scene_comments, draft.beat_comments, list_key="sections")
     header = [
         f"# Draft written by `vidgen story draft` from {source} (no AI: rules and keyword tables). A starting",
-        "# point: places, spots and walks are placeholders; story_draft.md lists every decision, how sure each",
+        f"# point: places, spots and walks are placeholders; {report} lists every decision, how sure each",
         f"# speaker is and what to refine. Then: vidgen validate, vidgen storyboard, vidgen lint (`vidgen guide "
         f"{'iso' if draft.options.style == 'iso' else 'cartoons'}`).",
     ]
@@ -580,8 +585,23 @@ def story_yaml(draft: StoryDraft, source: str) -> str:
 # ----- the report ----------------------------------------------------------------------------------
 
 
+def free_report_path(root: Path, source: Path, force: bool = False) -> Path:
+    """Where in ``root`` the report goes without replacing a file the author may have written:
+    :data:`REPORT_NAME`, or when it is taken the first free ``story_draft_2.md``,
+    ``story_draft_3.md``, ... ``force`` replaces an existing :data:`REPORT_NAME`, except a folder
+    or the story ``source`` itself (also under another name: a link, another letter case)."""
+    path = root / REPORT_NAME
+    if force and not path.is_dir() and not (path.exists() and path.samefile(source)):
+        return path
+    first, number = path, 2
+    while os.path.lexists(path):
+        path = first.with_name(f"{first.stem}_{number}{first.suffix}")
+        number += 1
+    return path
+
+
 def report_markdown(draft: StoryDraft, source: str, config_path: str) -> str:
-    """``story_draft.md``: the draft's decisions, attributions and a TODO checklist."""
+    """The report (``story_draft.md``): the draft's decisions, attributions and a TODO checklist."""
     story, options = draft.story, draft.options
     lines = [
         f"# Story draft: {draft.config['title']}",

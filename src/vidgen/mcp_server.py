@@ -393,8 +393,9 @@ def build_server(root: Path) -> Any:
     @tool("Draft a story cartoon project from a story in prose (no AI: rules and keyword tables): scenes from headings, "
           "scene breaks and time cues; characters, voice kinds and distinct Kokoro voices; dialogue attributed to speakers "
           "with a confidence; iso places (or flat sets), light, weather, objects and music from the story's words; "
-          "placeholder staging. Writes video.yaml and story_draft.md (every decision and a TODO list to refine it); "
-          "returns their paths and the report. Give input_path (a file under the root) or the text itself.", writes)
+          "placeholder staging. Writes video.yaml and story_draft.md (every decision and a TODO list to refine it; an existing "
+          "story_draft.md is kept and the report is story_draft_2.md, ... unless force is true; the story itself is never "
+          "replaced); returns their paths and the report. Give input_path (a file under the root) or the text itself.", writes)
     async def story_draft(
         ctx: Context,
         input_path: Annotated[str | None, Field(description="the story (.md or .txt) under the root")] = None,

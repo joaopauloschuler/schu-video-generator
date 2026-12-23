@@ -292,16 +292,25 @@ def _can_hold(target: Path, src: Path) -> bool:
     return not target.exists() and not target.is_symlink()
 
 
+def target_paths(output: Path) -> tuple[Path, Path]:
+    """The project folder and the config file that ``output`` (a target as in
+    :func:`write_project`) stands for; nothing is checked or created."""
+    if output.suffix.lower() in (".yaml", ".yml"):
+        return output.parent, output
+    return output, output / "video.yaml"
+
+
 def _open_target(output: Path, force: bool) -> tuple[Path, Path, bool]:
     """The project folder and config file of ``output``, and whether this call scaffolded the
     folder; refuses an existing config without ``force``."""
     from vidgen.cli import scaffold_project
 
-    if output.suffix.lower() in (".yaml", ".yml"):
+    root, config_file = target_paths(output)
+    if config_file == output:
         if output.exists() and not force:
             raise VidgenError(f"{output} already exists (use --force to replace it)")
-        output.parent.mkdir(parents=True, exist_ok=True)
-        return output.parent, output, False
+        root.mkdir(parents=True, exist_ok=True)
+        return root, config_file, False
     if output.exists() and not output.is_dir():
         raise VidgenError(f"{output} exists and is not a folder")
     empty = not output.exists() or not any(output.iterdir())
@@ -309,4 +318,4 @@ def _open_target(output: Path, force: bool) -> tuple[Path, Path, bool]:
         raise VidgenError(f"{output} already exists and is not empty (use --force to write its video.yaml anyway)")
     if empty:
         scaffold_project(output)
-    return output, output / "video.yaml", empty
+    return root, config_file, empty

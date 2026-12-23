@@ -16356,7 +16356,10 @@ one, `walk_to` / `run_to` placeholder spots on movement verbs), a modest `ambien
 card in the story's mood (dark and neon at night, warm when cosy), an end card, a music bed from
 mood words, captions in the speakers' colours and `auto_direct`. Besides `video.yaml` it
 writes `story_draft.md`: every decision, each line's speaker with its confidence and method, and a
-TODO checklist (beats with a doubtful speaker carry a `# TODO:`). `--json` returns the paths, the
+TODO checklist (beats with a doubtful speaker carry a `# TODO:`). An existing `story_draft.md` is kept:
+the report is then the first free `story_draft_2.md`, `story_draft_3.md`, ... `--force` replaces
+`story_draft.md`, but never the story itself or a numbered report; an `--out` whose config file is the
+story is refused. `--json` returns the paths, the
 report's text, the cast, the scenes and every line of dialogue (`speaker`, `confidence`, `method`).
 
 #### A random cast (`vidgen cast`)

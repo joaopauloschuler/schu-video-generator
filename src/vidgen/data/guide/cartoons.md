@@ -255,7 +255,8 @@ headings, `***` breaks and time cues, a cast with distinct Kokoro voices (first 
 is the protagonist's voice), each quoted line (double quotes, or British `‘…’`) given a speaker with
 a confidence (`said the old man` adds an `old_man`), iso places with a little `ambient` life, light,
 weather and objects from the story's words, placeholder walks and shots, a title card in the
-story's mood, an end card, a music bed. Read its `story_draft.md` first: fix the speakers marked **check** (`voice:` of those
+story's mood, an end card, a music bed. Read its report first (`story_draft.md`; when that
+file exists, `story_draft_2.md`, ... unless `--force`): fix the speakers marked **check** (`voice:` of those
 beats), the cast, then the places and walks (they are placeholders), and run the usual loop.
 
 **A series: one cast, shared sets.** Put the characters and their voices in `shared/cast.yaml`

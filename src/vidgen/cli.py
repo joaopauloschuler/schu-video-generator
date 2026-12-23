@@ -212,8 +212,8 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     """Draft a story cartoon project from a story in prose."""
     from vidgen import kokoro_voices
     from vidgen.fileio import write_text_atomic
-    from vidgen.plan_yaml import write_project
-    from vidgen.story_draft import DraftOptions, draft_story, report_markdown, story_yaml
+    from vidgen.plan_yaml import target_paths, write_project
+    from vidgen.story_draft import DraftOptions, draft_story, free_report_path, report_markdown, story_yaml
     from vidgen.story_text import read_story
 
     source = Path(args.input)
@@ -234,8 +234,11 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     options = DraftOptions(style=args.style, fmt=args.format, narrator=args.narrator, default_title=title, seed=args.seed, audio=args.audio)
     draft = draft_story(story, options)
     output = Path(args.out) if args.out else Path(source.stem)
-    result = write_project(story_yaml(draft, source.name), output, force=args.force)
-    report = result.root / "story_draft.md"
+    root, config_file = target_paths(output)
+    if config_file.exists() and config_file.samefile(source):
+        raise VidgenError(f"{config_file} is the story itself; choose another --out")
+    report = free_report_path(root, source, args.force)
+    result = write_project(story_yaml(draft, source.name, report.name), output, force=args.force)
     write_text_atomic(report, report_markdown(draft, source.name, result.config.name))
     project = Project.load(result.config)
     problems, _ = validate_all(project, keep_going=True)
@@ -255,9 +258,9 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     for problem in problems:
         print(f"problem: {problem}", file=sys.stderr)
     if args.audio:
-        print("next: read story_draft.md, then `vidgen validate`; `vidgen tts` when it reads well, then `vidgen render` (the .wav)")
+        print(f"next: read {report.name}, then `vidgen validate`; `vidgen tts` when it reads well, then `vidgen render` (the .wav)")
     else:
-        print("next: read story_draft.md, then `vidgen validate`, `vidgen storyboard`, `vidgen lint`; `vidgen tts` when it reads well")
+        print(f"next: read {report.name}, then `vidgen validate`, `vidgen storyboard`, `vidgen lint`; `vidgen tts` when it reads well")
     return 1 if problems else 0
 
 
@@ -2841,7 +2844,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--narrator", metavar="VOICE", help="the narrator's Kokoro voice (default: bf_emma; told in the first person: the protagonist's voice)")
     p.add_argument("--seed", type=int, default=0, help="seed of the random looks given once the built-in ones are used (default: 0)")
     p.add_argument("--audio", action="store_true", help="an audio-only project (an audiobook): sections of lines with the voices and emotions, no pictures")
-    p.add_argument("--force", action="store_true", help="write into a folder that is not empty, or replace an existing config")
+    p.add_argument("--force", action="store_true", help="write into a folder that is not empty, or replace an existing config and story_draft.md (never the story itself; without --force an existing story_draft.md is kept and the report is story_draft_2.md, ...)")
     p.set_defaults(func=cmd_story)
 
     p = sub.add_parser("shorts", help="suggest Shorts cut from the video: scored 30-60 s windows with a hook each, written as cut: variants on request (no AI)")
