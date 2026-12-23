@@ -63,9 +63,11 @@ class SceneParams(BaseModel):
     list-scenes --json`` shows it as the field's ``doc``. A nested model that also accepts a
     shorthand (e.g. a plain string, converted by a ``model_validator(mode="before")``) lists
     those types in ``also_accepts``, so ``list-scenes`` shows ``str | Item`` instead of ``Item``.
+    NaN and infinity are errors in every number; a model that means them (an interval's open
+    end) sets ``model_config = ConfigDict(allow_inf_nan=True)``.
     """
 
-    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True, allow_inf_nan=False)
     #: Other input types this model is built from (shown by ``vidgen list-scenes``).
     also_accepts: ClassVar[tuple[type, ...]] = ()
     #: Whether the text in the frame's header band answers to both names, ``heading`` and

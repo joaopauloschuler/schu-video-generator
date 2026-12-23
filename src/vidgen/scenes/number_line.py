@@ -6,6 +6,7 @@ import re
 from typing import Any, Literal
 
 import numpy as np
+from pydantic import ConfigDict
 
 from vidgen.api import *
 
@@ -70,6 +71,7 @@ class LineInterval(SceneParams):
     """An interval: ``"[-1, 3)"`` (interval notation; ``inf``, ``-inf``) or ``{from, to, ends,
     label, color}``."""
 
+    model_config = ConfigDict(allow_inf_nan=True)   # an end may be infinite; _check refuses NaN
     also_accepts = (str,)
 
     start: float | str = Field(alias="from")
@@ -100,6 +102,8 @@ class LineInterval(SceneParams):
 
     @model_validator(mode="after")
     def _check(self) -> "LineInterval":
+        if np.isnan(self.start) or np.isnan(self.to):
+            raise ValueError("an interval's end is a number, inf or -inf, not nan")
         if self.to <= self.start:
             raise ValueError(f"interval from {self.start:g} to {self.to:g}: the right end must be greater than the left")
         if np.isinf(self.start) and self.start > 0 or np.isinf(self.to) and self.to < 0:

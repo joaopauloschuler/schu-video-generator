@@ -48,7 +48,7 @@ From the author guide (`vidgen guide scenes`):
 | `series` | `list[PlotSeries] \| None` |  | The series of a one-panel plot. |
 | `series.name` | `str` | required | Series name (legend, targets series:<name>, fits: series: <name>). |
 | `series.x` | `str \| list[float] \| None` |  | X values: a column of the data file (by name, e.g. 'time') or a list of numbers. |
-| `series.y` | `str \| list[float] \| None` |  | Y values: a column of the data file or a list of numbers (null for a gap). |
+| `series.y` | `str \| list[float \| None] \| None` |  | Y values: a column of the data file or a list of numbers (null for a gap). |
 | `series.points` | `list[tuple[float, float]] \| None` |  | Inline points [[x, y], ...] instead of x and y. |
 | `series.values` | `str \| list[float] \| None` |  | Raw values to bin into a histogram (a column or a list) instead of x and y. |
 | `series.bins` | `int \| 'auto' \| 'sturges' \| 'fd' \| 'scott' \| 'sqrt' \| 'integers' \| list[float]` | `'auto'` | Histogram bins: a rule (auto: the narrower of sturges and fd; sturges; fd: Freedman-Diaconis; scott; sqrt; integers: one bin per whole number), a number of equal bins, or the edges [e0, e1, ...]. |

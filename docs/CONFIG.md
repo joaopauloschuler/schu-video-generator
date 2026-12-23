@@ -5700,7 +5700,7 @@ first x.
 | `x_label`, `y_label` | str | `""` | |
 | `y_min`, `y_max` | float | from the data | |
 | `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need) |
-| `x_format` | str | `"{:g}"` | for numeric `x` |
+| `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `annotate` | bool | `true` | end-of-line labels |
@@ -5767,6 +5767,8 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Colours** are theme tokens: series and slices take the palette, colour scales
   (`heatmap`) are mixed from theme colours, and text written on a filled shape (a slice, a
   cell) switches between the theme's text and background colour so it keeps 4.5:1 contrast.
+- **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors (as in
+  the params of every scene type, except the infinite ends of `number_line` intervals).
 
 ### `scatter`
 

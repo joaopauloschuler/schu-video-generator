@@ -216,6 +216,9 @@ def test_interval_notation_and_number_line_params() -> None:
     assert [(i.start, i.to, i.closed) for i in p.intervals] == [(-1, 3, (True, False)), (-np.inf, 0, (False, True)), (1, np.inf, (True, False))]
     assert cls_of("number_line").target_names(p) == ["line", "point1", "point2", "point:a", "interval1", "interval2", "interval3", "jump1", "jump2"]
     assert [s.focus for s in cls_of("number_line").reveal_steps(p)] == ["point1", "point2", "interval1", "interval2", "interval3", "jump1", "jump2"]
+    assert line(intervals=[{"from": -np.inf, "to": np.inf}]).intervals[0].closed == (False, False)   # .inf in YAML
+    with pytest.raises(Exception, match="not nan"):
+        line(intervals=[{"from": np.nan, "to": 3}])
     assert signed(3) == "+3" and signed(-2) == "−2" and signed(0.5) == "+0.5"
     assert jump_heights([(0, 3), (3, 5), (5, 1)], [3.0, 2.0, 4.0]) == pytest.approx([1.1, 0.84, 1.1 + 2 * 0.32])
     assert interval_lanes([(0, 2), (3, 4), (1, 3.5), (5, 6)]) == [0, 0, 1, 0]

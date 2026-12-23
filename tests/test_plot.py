@@ -3,6 +3,7 @@ project with units in its headers, targets and legends, and tiny renders in 16:9
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,8 @@ def test_inline_series_forms() -> None:
     (panel,) = p.resolve()
     a, b = panel.series
     assert a.xs == [0, 1, 2] and a.ys[1] != a.ys[1] and b.xs == [0, 2]   # null is a gap (nan)
+    with pytest.raises(Exception, match="finite number"):   # a gap is written null
+        params(series=[{"name": "a", "x": [0, 1, 2], "y": [1, math.nan, 3]}])
     assert panel.x.label == "" and panel.y.scale == "linear"
 
 

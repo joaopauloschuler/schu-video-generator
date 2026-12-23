@@ -5,6 +5,7 @@ the ``trace`` action sweeps a cursor dot along a line.
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
 
+import re
 from typing import Any, Literal
 
 import numpy as np
@@ -25,6 +26,27 @@ class Series(SceneParams):
     """One value per x."""
     color: ThemeColor | None = None
     """Line color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position."""
+
+
+def _auto_x_texts(xs: list[float]) -> list[str]:
+    """The labels of numeric x values without ``x_format``: the first way of writing them that
+    tells them all apart (they also name the points). Plain ``{:g}`` unless it needs an
+    exponent (years stay ``2020``), then like the ticks of the other charts (``1M``), then
+    each on its own (``0.00001``, ``0.5``), then with up to 10 decimals."""
+
+    def distinct(texts: list[str]) -> bool:
+        return len(set(texts)) == len(texts)
+
+    plain = [format_value(x, "{:g}") for x in xs]
+    if distinct(plain) and not any("e" in t for t in plain):
+        return plain
+    shared = tick_texts(xs)
+    if distinct(shared) and all(x == 0 or re.search("[1-9]", t) for x, t in zip(xs, shared)):
+        return shared
+    short = [short_number(x) for x in xs]
+    if distinct(short):
+        return short
+    return [format_value(x, "{:,.10f}").rstrip("0").rstrip(".") for x in xs]
 
 
 @scene("line_chart")
@@ -98,7 +120,10 @@ class LineChart(ChangingChart, NarratedScene):
         """The x values as their tick labels read."""
         if all(isinstance(v, str) for v in params.x):
             return [str(v) for v in params.x]
-        return [format_value(float(v), params.x_format) for v in params.x]
+        xs = [float(v) for v in params.x]
+        if params.x_format is not None:
+            return [format_value(x, params.x_format) for x in xs]
+        return _auto_x_texts(xs)
 
     class Params(SceneParams):
         title: TranslatableStr = ""
@@ -117,8 +142,8 @@ class LineChart(ChangingChart, NarratedScene):
         """Upper end of the y axis; default: from the data."""
         value_format: str | None = None
         """Python format for y ticks and end labels; default: automatic."""
-        x_format: str = "{:g}"
-        """Python format for numeric x tick labels."""
+        x_format: str | None = None
+        """Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers)."""
         unit: TranslatableStr = ""
         """Appended to y values."""
         reveal: Literal["per_beat", "all"] = "per_beat"

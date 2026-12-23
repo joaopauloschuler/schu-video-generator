@@ -4473,6 +4473,8 @@ def _value_hint(kind: str, value: Any) -> str | None:
             return f'got {value}; quote it: "{value}"'
         if isinstance(value, dict):
             return 'got a mapping; quote text that contains ": "'
+    if kind == "finite_number":
+        return f"got {_shown_value(value)}"
     if kind in _NUMBER_EXPECTED and isinstance(value, str):
         separators = "; write it without separators (1000, 1.5)" if "," in value else ""
         return f"got {_shown_value(value)}{separators}"

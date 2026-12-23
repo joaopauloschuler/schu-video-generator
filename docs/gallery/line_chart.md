@@ -46,7 +46,7 @@ From the author guide (`vidgen guide scenes`):
 | `y_min` | `float \| None` |  | Lower end of the y axis; default: from the data. |
 | `y_max` | `float \| None` |  | Upper end of the y axis; default: from the data. |
 | `value_format` | `str \| None` |  | Python format for y ticks and end labels; default: automatic. |
-| `x_format` | `str` | `'{:g}'` | Python format for numeric x tick labels. |
+| `x_format` | `str \| None` |  | Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers). |
 | `unit` | `str` |  | Appended to y values. |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: series i is drawn at beat i; all: every series in beat 1. |
 | `changes` | `list[dict[str, list[float]] \| list[float]]` |  | Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}. |

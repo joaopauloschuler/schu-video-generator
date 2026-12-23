@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import pytest
 from manim import Text, tempconfig
+from pydantic import ValidationError
 
 from conftest import minimal_config
 from test_actions import beat_total, beats, render
@@ -37,6 +38,7 @@ from vidgen.charts import (
     value_axis,
 )
 from vidgen.cli import project_problems
+from vidgen.config import validation_problems
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
@@ -46,6 +48,7 @@ from vidgen.theme import Theme
 
 ROOT = Path(__file__).resolve().parents[1]
 FPS = 5
+BAD = object()   # stands for NaN or an infinity in the params of a test
 NARRATION = {"pad": 0.2, "words_per_second": 4.0}
 SIZES = {"landscape": (160, 90), "portrait": (90, 160)}
 POINTS = {"base": [[1.3, 61], [2.7, 64], [6.7, 70, "7B"], [13, 73], [65, 80, "65B"]], "ours": [[1.0, 66], [3.8, 72, "small"], [7.0, 75]]}
@@ -313,6 +316,60 @@ def test_scatter_target_names() -> None:
     assert names[-3:] == ["trend", "trend:base", "trend:ours"]
     one = cls.target_names(scatter(series={"a": [[1, 2, "2"], [2, 3, "top"]]}))
     assert one == ["axes", "series1", "series:a", "point:a@1", "point:a@2", "point:a@top"]   # a label that is a number names nothing
+
+
+# ----- every chart: finite numbers; line_chart: x labels ------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize(
+    ("kind", "good", "data", "limit"),
+    [
+        ("bar_chart", {"labels": ["a", "b"], "values": [1, 2]}, {"values": [1, BAD]}, "baseline"),
+        ("line_chart", {"x": [1, 2], "series": {"a": [1, 2]}}, {"series": {"a": [1, BAD]}}, "y_min"),
+        ("scatter", {"series": {"a": [[1, 2], [2, 3]]}}, {"series": {"a": [[1, 2], [2, BAD]]}}, "x_max"),
+        ("histogram", {"values": [1, 2, 3]}, {"values": [1, 2, BAD]}, "bin_width"),
+        ("pie", {"labels": ["a", "b"], "values": [1, 2]}, {"values": [1, BAD]}, None),
+        ("heatmap", {"values": [[1, 2], [3, 4]]}, {"values": [[1, 2], [3, BAD]]}, "scale_max"),
+        ("map", {"values": {"FRA": 1, "DEU": 2}}, {"values": {"FRA": 1, "DEU": BAD}}, "scale_min"),
+    ],
+)
+def test_charts_refuse_nan_and_infinity(kind: str, good: dict[str, Any], data: dict[str, Any], limit: str | None, value: float) -> None:
+    def put(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {k: put(x) for k, x in v.items()}
+        return [put(x) for x in v] if isinstance(v, list) else value if v is BAD else v
+
+    model = cls_of(kind).Params
+    model.model_validate(good)
+    for bad in [data] + ([{limit: BAD}] if limit else []):
+        with pytest.raises(ValidationError) as caught:
+            model.model_validate(good | put(bad))
+        problems = [p for p in validation_problems(caught.value, ("params",), model) if "finite number" in p.message]
+        assert problems and problems[0].message.endswith(f"finite number; got {value}")
+        assert problems[0].location.startswith(f"params.{next(iter(bad))}")
+
+
+@pytest.mark.parametrize(
+    ("xs", "fmt", "texts"),
+    [
+        ([1990.5, 2020], None, ["1990.5", "2020"]),
+        ([-5, 0, 5], None, ["-5", "0", "5"]),
+        ([1e6, 2e6], None, ["1M", "2M"]),
+        ([-2e6, -1e6, 0], None, ["-2M", "-1M", "0"]),
+        ([1250000, 1250001], None, ["1,250,000", "1,250,001"]),
+        ([1.5, 1e6], None, ["1.5", "1M"]),
+        ([1e-5, 0.5], None, ["0.00001", "0.5"]),
+        ([-1e-5, 1e6, 1e6 + 0.25], None, ["-0.00001", "1,000,000", "1,000,000.25"]),
+        ([1e6, 2e6], "{:g}", ["1e+06", "2e+06"]),
+        (["low", "high"], None, ["low", "high"]),
+    ],
+)
+def test_line_chart_x_labels_differ_and_are_readable(xs: list[Any], fmt: str | None, texts: list[str]) -> None:
+    cls = cls_of("line_chart")
+    p = cls.Params(x=xs, series={"a": [1.0] * len(xs)}, x_format=fmt)
+    assert cls.x_texts(p) == texts
+    assert [n for n in cls.target_names(p) if n.startswith("point:")] == [f"point:a@{t}" for t in texts]
 
 
 # ----- histogram: params -------------------------------------------------------------------------------

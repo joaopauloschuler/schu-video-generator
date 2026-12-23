@@ -77,7 +77,7 @@ class PlotSeries(SceneParams):
     """Series name (legend, targets series:<name>, fits: series: <name>)."""
     x: str | list[float] | None = None
     """X values: a column of the data file (by name, e.g. 'time') or a list of numbers."""
-    y: str | list[float] | None = None
+    y: str | list[float | None] | None = None
     """Y values: a column of the data file or a list of numbers (null for a gap)."""
     points: list[tuple[float, float]] | None = None
     """Inline points [[x, y], ...] instead of x and y."""
@@ -122,9 +122,10 @@ class PlotSeries(SceneParams):
     trail: float | None = Field(default=None, gt=0)
     """live: only the last stretch (this long, in the model's time or points) is drawn strongly, the older part faint (phase-space plots)."""
 
-    @field_validator("y", mode="before")
+    @field_validator("y")
     @classmethod
     def _gaps(cls, v: Any) -> Any:
+        """A gap is NaN from here on, as in a data file's column."""
         return [math.nan if item is None else item for item in v] if isinstance(v, list) else v
 
     @model_validator(mode="after")
