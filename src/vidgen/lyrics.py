@@ -27,10 +27,10 @@ LAST_LINE_SECONDS = 5.0
 _TIME = re.compile(r"(\d+):(\d{1,2})(?:\.(\d{1,3}))?")
 #: What is meant as a time (and is an error when it is none).
 _TIMELIKE = re.compile(r"\s*\d+:")
-#: A bracketed part at the start of a line: a time stamp or a tag (``[ar: Artist]``).
+#: A bracketed part at the start of a line: a time stamp, or part of the text (``[Chorus]``).
 _BRACKETS = re.compile(r"\[([^\]]*)\]\s*")
-#: A tag's name and value.
-_TAG = re.compile(r"([A-Za-z#][^:]*):(.*)")
+#: A line that is a tag (``[ar: Artist]``), its name and value; the value may have brackets.
+_TAG = re.compile(r"\[\s*([A-Za-z#][^:\]]*):((?:(?!\]\s*\[).)*)\]")
 #: A time stamp inside a line's text, before the word it times.
 _WORD_STAMP = re.compile(r"<(\d+:[^<>]*)>|\[(\d+:[^\[\]]*)\]")
 
@@ -92,22 +92,20 @@ def parse_lrc(text: str, name: str) -> list[LyricLine]:
         rest = line.strip()
         starts: list[int] = []
         try:
-            while (part := _BRACKETS.match(rest)) is not None:
-                tag = _TAG.fullmatch(part[1].strip())
-                if _TIMELIKE.match(part[1]):
-                    starts.append(_milliseconds(part[1]))
-                elif tag is not None and not starts and part.end() == len(rest):
-                    if tag[1].strip().lower() == "offset":
-                        offset = _offset(tag[2].strip())
-                else:
-                    break   # brackets that are part of the text
+            tag = _TAG.fullmatch(rest)
+            if tag is not None:
+                if tag[1].strip().lower() == "offset":
+                    offset = _offset(tag[2].strip())
+                continue
+            while (part := _BRACKETS.match(rest)) is not None and _TIMELIKE.match(part[1]):
+                starts.append(_milliseconds(part[1]))
                 rest = rest[part.end() :]
             words, stamps = _timed_text(rest)
         except ValueError as exc:
             raise VidgenError(f"{where}: {exc}") from None
         if not starts:
             if words:
-                raise VidgenError(f"{where}: no time stamp before {words!r}; write [mm:ss.xx] at the start of the line")
+                raise VidgenError(f"{where}: no time stamp before {words!r}; write [mm:ss.xx] at the start of the line, or delete the line")
             continue
         times = [starts[0], *(ms for _, ms in stamps)]
         if times != sorted(times):

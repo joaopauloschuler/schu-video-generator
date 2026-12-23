@@ -77,6 +77,7 @@ def text_at(overlay: Overlay, t: float) -> str | None:
 @pytest.mark.parametrize(("lrc", "lines"), [
     ("[00:01]a\n[01:02.5]b\n[00:03.25]c\n[00:04.125]d", [(1, "a"), (3.25, "c"), (4.125, "d"), (62.5, "b")]),
     ("[ar: Someone]\n[la:en]\n\n  [00:01.00]  two   words \r\n[00:02.00]\n", [(1, "two words"), (2, "")]),
+    ("[ti:Song [Live]]\n[re:www.example.com/lrc]\n[00:01.00]a", [(1, "a")]),
     ("[00:09.00] [00:01.00]again\n[00:03.00]once", [(1, "again"), (3, "once"), (9, "again")]),
     ("[00:01.00][Chorus] I <3 you\n[00:02.00][2x] la", [(1, "[Chorus] I <3 you"), (2, "[2x] la")]),
     ("[00:01.00]a\n[offset:+500]\n[00:02.00]b", [(0.5, "a"), (1.5, "b")]),
@@ -99,6 +100,8 @@ def test_word_stamps_are_kept_beside_the_text() -> None:
 @pytest.mark.parametrize(("lrc", "problem"), [
     ("[00:01.00]a\nno stamp", "song.lrc line 2: no time stamp before 'no stamp'"),
     ("\n[Chorus]\n[00:01.00]a", "song.lrc line 2: no time stamp before '[Chorus]'"),
+    ("[ar: Someone][00:01.00]a [x]", "song.lrc line 1: no time stamp before '[ar: Someone]"),   # not taken for a tag
+    ("[ar: Someone][offset:500]\n[00:01.00]a", "song.lrc line 1: no time stamp before '[ar: Someone]"),
     ("[00:1x]a", "song.lrc line 1: bad time stamp '00:1x'"),
     ("[00:01,50]a", "song.lrc line 1: bad time stamp '00:01,50'"),
     ("[00:75.00]a", "song.lrc line 1: bad time stamp '00:75.00': its seconds must be below 60"),
