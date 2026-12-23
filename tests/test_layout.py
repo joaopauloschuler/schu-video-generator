@@ -404,7 +404,9 @@ def test_auto_format_explicit_limit_is_hard() -> None:
         ([0.00012, 3], ["0.0001", "3.0000"]),
         ([1 / 3000], ["0.000333"]),                  # auto_format's own digits stay
         ([1 / 3, 2 / 3], ["0.33", "0.67"]),
-        ([5.5e-17, 1], ["0", "1"]),                  # float noise beside 1
+        ([0.1 + 0.2 - 0.3, 1], ["0", "1"]),          # float noise beside 1
+        ([2e-16, 0.8], ["2 × 10⁻¹⁶", "0.8"]),        # p-values
+        ([1.23456789012e-50, 0.8], ["1.23 × 10⁻⁵⁰", "0.8"]),
         ([0.5, 0.004, 0.00001], ["0.500", "0.004", "10⁻⁵"]),   # never over 4 decimals
         ([0.00003, 0.5], ["3 × 10⁻⁵", "0.5"]),
         ([-0.0000312345, 0, 0.5], ["-3.12 × 10⁻⁵", "0.0", "0.5"]),
@@ -423,7 +425,7 @@ def test_only_an_automatic_format_writes_powers_of_ten() -> None:
     automatic = honest_format([0.00003, 0.5])
     assert format_value(0.00003, automatic, " s") == "3 × 10⁻⁵ s"
     assert format_value(0.00003, str(automatic), " s") == format_value(0.00003, "{:.1f}", " s") == "0.0 s"
-    assert format_value(1e-17, honest_format([1e-17], [2])) == "0"   # noise beside an unlabelled value
+    assert format_value(0.1 + 0.2 - 0.3, honest_format([0.1 + 0.2 - 0.3], [2])) == "0"   # noise beside an unlabelled value
 
 
 def test_honest_format_unlabelled_values_only_count_for_auto_format() -> None:

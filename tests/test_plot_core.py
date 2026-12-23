@@ -109,6 +109,7 @@ def test_plain_sci_and_si_numbers() -> None:
     assert sci_number(2.5e-3) == "2.5 × 10⁻³"
     assert sci_number(1e6) == "10⁶" and sci_number(-1e6) == "−10⁶" and sci_number(0) == "0" and sci_number(4.2) == "4.2"
     assert sci_number(9.9996e5, 3) == "10⁶"                     # rounding carries into the next decade
+    assert sci_number(5e-324) == "5 × 10⁻³²⁴"                    # the smallest float
     assert si_number(2.5e-6, "s") == "2.5 µs" and si_number(1.25e11, "eV") == "125 GeV" and si_number(1e3, "Hz") == "1 kHz"
     assert exponent_of(1000) == 3 and exponent_of(999.9999) == 2 and exponent_of(-0.002) == -3
     assert decimals_needed([0, 0.5, 1]) == 1 and decimals_needed([0.25]) == 2 and decimals_needed([1e-9], 8) == 8

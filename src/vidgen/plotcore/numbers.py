@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
+from decimal import Decimal
 
 from vidgen.errors import VidgenError
 
@@ -90,7 +91,7 @@ def sci_number(value: float, digits: int | None = None) -> str:
     if value == 0:
         return "0"
     e = exponent_of(value)
-    mantissa = value / 10.0**e
+    mantissa = float(Decimal(str(float(value))).scaleb(-e))   # 10.0**-324 is 0
     decimals = decimals_needed([mantissa], 5) if digits is None else max(0, digits - 1)
     text = plain_number(mantissa, decimals)
     if abs(float(text.replace(MINUS, "-"))) >= 10:  # rounding carried into the next decade

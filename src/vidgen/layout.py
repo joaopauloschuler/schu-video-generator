@@ -535,9 +535,15 @@ def auto_format(values: Sequence[float], max_decimals: int | None = None) -> str
 
 class _HonestFormat(str):
     """An automatic pattern of :func:`honest_format`: :func:`format_value` writes a value that it
-    would print as zero as a power of ten, unless it is only float noise (at most ``noise``)."""
+    would print as zero as a power of ten, unless it :meth:`is_noise`."""
 
-    noise: float = 0.0
+    #: The largest magnitude among the chart's values.
+    largest: float = 0.0
+
+    def is_noise(self, value: float) -> bool:
+        """Whether ``value`` is a rounding error of sums like ``0.1 + 0.2 - 0.3``: about 1e-16 of
+        the largest value and with more digits than anyone writes (a p-value ``2e-16`` is real)."""
+        return 1e-20 * self.largest < abs(value) <= 1e-15 * self.largest and value != float(f"{value:.6g}")
 
 
 def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, years: bool = False) -> str:
@@ -552,7 +558,7 @@ def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, 
         return "{:.0f}"
     honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
     pattern = _HonestFormat(max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2])))
-    pattern.noise = 1e-15 * max((abs(float(v)) for v in [*values, *unlabelled]), default=0.0)
+    pattern.largest = max((abs(float(v)) for v in [*values, *unlabelled]), default=0.0)
     return pattern
 
 
@@ -569,7 +575,7 @@ def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
     rounds_to_zero = reads_as_zero(text)
-    if rounds_to_zero and isinstance(fmt, _HonestFormat) and abs(value) > fmt.noise:
+    if rounds_to_zero and value != 0 and isinstance(fmt, _HonestFormat) and not fmt.is_noise(value):
         return sci_number(float(f"{value:.3g}")).replace(MINUS, "-") + unit
     if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
