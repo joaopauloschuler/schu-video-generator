@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 536** (the last completed step is 535). Each step raises this number in its commit.
+**Next step number: 537** (the last completed step is 536). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -394,7 +394,6 @@ Bugs / correctness
 - [ ] `vidgen plan`: a price column of `$1.50`, `$2.50` is charted with one decimal (`$1.5`)
 - [ ] `vidgen plan`: a list item starting with a full year range (`1914-1918: war`) gets the date `1914` and the title `1918: war`
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
-- [ ] Unquoted `10:30`, `16:9` and `02134` in `table` cells and `timeline` dates are shown as 630, 969 and 1116 (YAML 1.1 numbers) without a message; refuse them with a hint to quote, as text-only fields do
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
 - [ ] `vidgen export` and `vidgen motion check` use an out-of-date joined video without a warning after a scene is edited; record the joined scenes' fingerprints in `timings.json` and compare

@@ -101,6 +101,7 @@ class Table(NarratedScene):
                 for j, cell in enumerate(row if isinstance(row, list) else []):
                     if cell is None or isinstance(cell, bool):
                         raise ValueError(f"rows[{i}][{j}]: {cell!r} is not text or a number (quote it, or use \"\" for an empty cell)")
+                    refuse_changed_number(cell, f"rows[{i}][{j}]")
             return value
 
         @field_validator("number_format")

@@ -40,6 +40,7 @@ from vidgen.text_units import estimated_words, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
 from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
+from vidgen.yamlload import refuse_changed_number
 
 ID_PATTERN = r"^[A-Za-z0-9_]+$"
 HEX_COLOR_PATTERN = r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
@@ -3261,6 +3262,12 @@ class ChapterConfig(_Strict):
     """The chapter's name (in the chapter indicator and chapter lists)."""
     number: int | Annotated[str, Field(min_length=1)] | None = None
     """Its number as shown (1, or text such as "Part II"); default its position among the chapters."""
+
+    @field_validator("number", mode="before")
+    @classmethod
+    def _number(cls, value: Any) -> Any:
+        refuse_changed_number(value)
+        return value
 
 
 class _SourceIds(_Strict):

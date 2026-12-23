@@ -195,7 +195,7 @@ scenes:
 | key | default | |
 |---|---|---|
 | `title` | required | the chapter's name (the short form `chapter: Results` gives only this) |
-| `number` | none | its number as shown (an integer, or text like `"Part II"`); without one, indicators show its position (1, 2, ...) |
+| `number` | none | its number as shown (an integer, or text like `"Part II"`; `"1:30"` and `"010"` in quotes); without one, indicators show its position (1, 2, ...) |
 
 On a `chapter` scene, `chapter:` renames the chapter in lists and indicators (e.g. a shorter
 title than the card's) and keeps the card's number unless it gives one. A chapter lasts until
@@ -11566,7 +11566,7 @@ The chapter's name is its `title` param (what a chapter list or indicator shows;
 | param | type | default | |
 |---|---|---|---|
 | `title` | str | required | the chapter's name; wrapped to fit |
-| `number` | int \| str | none | an integer is shown with `number_format` (`02`); text as written (`"II"`, `"Part 2"`) |
+| `number` | int \| str | none | an integer is shown with `number_format` (`02`); text as written (`"II"`, `"Part 2"`); quote `"1:30"` and `"010"` (unquoted they are an error) |
 | `number_format` | str | `"{:02d}"` | Python format for an integer `number`: `"{}"` gives `2`, `"Part {}"` gives `Part 2` |
 | `subtitle` | str | `""` | |
 | `icon` | icon | none | above the number, or in its place |
@@ -11675,7 +11675,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 
 | param | type | default | |
 |---|---|---|---|
-| `rows` | list of lists | required | 1–30 rows of cells: text or numbers (`""` for an empty cell); every row as long as the header |
+| `rows` | list of lists | required | 1–30 rows of cells: text or numbers (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers) |
 | `header` | list[str] | `[]` | column headings; sets the number of columns (at most 8) |
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
@@ -11757,7 +11757,7 @@ detail texts are the limit of a 9:16 frame; 3–6 read best (and stay under lint
 | `size`, `date_size`, `text_size`, `heading_size` | size | `body`, `caption`, `caption`, `heading` | event title, date, detail text (all fitted together), heading |
 
 An event is `{date, title, text, icon, at}`: `date` (required; text or a number, shown above the
-title), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
+title; quote `"10:30"`, unquoted it is an error), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
 marker) and `at` (a number: its position with `spacing: proportional` when the date is not one).
 
 ```yaml

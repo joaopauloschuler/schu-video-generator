@@ -115,13 +115,21 @@ def test_errors_say_what_was_given_and_the_fix(scene: dict, expected: str) -> No
     assert str(info.value).splitlines()[1:] == [f"  {problem}" for problem in info.value.problems]
 
 
-@pytest.mark.parametrize(("written", "loaded"), [("12:30", "750"), ("1.10", "1.1"), ("0123", "83"), ("2020-01-02T10:00:00Z", "2020-01-02 10:00:00+00:00")])
+@pytest.mark.parametrize(("written", "loaded"), [("1.10", "1.1"), ("2020-01-02T10:00:00Z", "2020-01-02 10:00:00+00:00")])
 def test_text_that_yaml_changed_is_not_offered_as_the_fix(written: str, loaded: str) -> None:
     data = minimal_config(scenes=[{"id": "a", "type": "title", "beats": [{"text": load_yaml(written)}]}])
     with pytest.raises(VidgenError) as info:
         parse_config(data)
     assert f"got {loaded}; quote the text as you wrote it" in str(info.value)
     assert f'"{loaded}"' not in str(info.value)
+
+
+@pytest.mark.parametrize(("written", "loaded"), [("12:30", "750"), ("0123", "83"), ("1:30.5", "90.5")])
+def test_text_that_yaml_read_as_another_number_is_named_as_written(written: str, loaded: str) -> None:
+    data = minimal_config(scenes=[{"id": "a", "type": "title", "beats": [{"text": load_yaml(written)}]}])
+    with pytest.raises(VidgenError) as info:
+        parse_config(data)
+    assert info.value.problems[0].message.endswith(f"; {written} is read as the number {loaded}; put it in quotes")
 
 
 def _scene_with(**keys: object) -> dict:

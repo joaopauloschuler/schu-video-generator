@@ -17,6 +17,7 @@
 | `labels has 2 entries but values has 3` | one value per label |
 | `unknown theme color 'x'` | use a token (`primary`, `highlight`...) or quoted hex `"#0B5FFF"`, or add it to `theme.colors` |
 | `invalid hex color` | `#RGB`, `#RRGGBB` or `#RRGGBBAA`, in quotes (YAML reads `#` as a comment) |
+| `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |
 | `file not found: assets/...` | paths are relative to the project folder |
 | `starts chapter 'x' right after the chapter card` | put the `chapter:` key on the card instead |

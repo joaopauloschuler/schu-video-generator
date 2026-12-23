@@ -59,6 +59,12 @@ class Chapter(NarratedScene):
         subtitle_size: ThemeSize = "subtitle"
         """Subtitle text size."""
 
+        @field_validator("number", mode="before")
+        @classmethod
+        def _number(cls, value: Any) -> Any:
+            refuse_changed_number(value)
+            return value
+
         @field_validator("number_format")
         @classmethod
         def _format(cls, fmt: str) -> str:

@@ -2,6 +2,7 @@
 
 PyYAML and :mod:`json` keep the last value of a repeated key and drop the others silently. PyYAML
 also lets plain Python errors out for some bad values; here they are ``yaml.YAMLError`` too.
+YAML 1.1 reads an unquoted ``10:30`` as 630 and ``02134`` as 1116: such numbers keep their ``source`` text.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import yaml
 
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
+_INT_TAG = "tag:yaml.org,2002:int"
+_FLOAT_TAG = "tag:yaml.org,2002:float"
 #: How many other keys of the JSON object an error names (JSON objects have no line numbers).
 _NAMED_KEYS = 3
 #: How much of a bad value an error quotes.
@@ -31,10 +34,49 @@ class DuplicateJsonKeyError(ValueError):
     """A key written twice in one JSON object."""
 
 
+class ChangedInt(int):
+    """An integer YAML 1.1 read as another number than its ``source`` text shows (``10:30``, ``02134``)."""
+
+    source: str
+
+    def __new__(cls, value: int, source: str = "") -> ChangedInt:
+        number = super().__new__(cls, value)
+        number.source = source
+        return number
+
+
+class ChangedFloat(float):
+    """:class:`ChangedInt` for a number with a fraction (``1:30.5`` is 90.5)."""
+
+    source: str
+
+    def __new__(cls, value: float, source: str = "") -> ChangedFloat:
+        number = super().__new__(cls, value)
+        number.source = source
+        return number
+
+
+def changed_number_message(value: Any) -> str | None:
+    """``10:30 is read as the number 630; put it in quotes`` for a number YAML changed, else ``None``."""
+    if not isinstance(value, (ChangedInt, ChangedFloat)):
+        return None
+    return f"{value.source} is read as the number {value}; put it in quotes"
+
+
+def refuse_changed_number(value: Any, where: str = "") -> None:
+    """Raise a ``ValueError`` that says to quote ``value`` when it is a number YAML changed (an
+    unquoted ``10:30`` or ``02134``); ``where`` names the item of a list (``rows[0][1]``). Call it in
+    a ``mode="before"`` validator of a field drawn as written: later the value is a plain number."""
+    message = changed_number_message(value)
+    if message is not None:
+        raise ValueError(f"{where}: {message}" if where else message)
+
+
 class UniqueKeyLoader(yaml.SafeLoader):
     """``yaml.SafeLoader`` that raises :class:`DuplicateKeyError` for a repeated key. A key that
     overrides one merged in with ``<<`` is no repeat; a second ``<<`` is (PyYAML drops the first).
-    A value or escape that cannot be read (``2025-02-30``) raises a ``yaml.YAMLError`` with its place."""
+    A value or escape that cannot be read (``2025-02-30``) raises a ``yaml.YAMLError`` with its place.
+    A number YAML changed is a :class:`ChangedInt` or :class:`ChangedFloat`."""
 
     def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
         try:
@@ -45,6 +87,20 @@ class UniqueKeyLoader(yaml.SafeLoader):
             value = node.value if len(node.value) <= _QUOTED_CHARS else node.value[:_QUOTED_CHARS] + "..."
             problem = f"{value!r} is not a valid {node.tag.rsplit(':', 1)[-1]}; put it in quotes to keep it as text"
             raise yaml.constructor.ConstructorError(None, None, problem, node.start_mark) from None
+
+    def construct_yaml_int(self, node: yaml.ScalarNode) -> int:
+        number = super().construct_yaml_int(node)
+        digits = node.value.replace("_", "").lstrip("+-")
+        changed = ":" in digits or (digits.isdigit() and int(digits) != abs(number))
+        return ChangedInt(number, node.value) if changed and self._is_plain_number(node) else number
+
+    def construct_yaml_float(self, node: yaml.ScalarNode) -> float:
+        number = super().construct_yaml_float(node)
+        return ChangedFloat(number, node.value) if ":" in node.value and self._is_plain_number(node) else number
+
+    def _is_plain_number(self, node: yaml.ScalarNode) -> bool:
+        """Whether the text alone, without a ``!!int`` or ``!!float`` tag, loads as this number."""
+        return self.resolve(yaml.ScalarNode, node.value, (True, False)) == node.tag
 
     def scan_flow_scalar_non_spaces(self, double: bool, start_mark: yaml.Mark) -> list[str]:
         try:
@@ -73,6 +129,12 @@ class UniqueKeyLoader(yaml.SafeLoader):
                 raise _duplicate(first_nodes[key], key_node)
             first_nodes[key] = key_node
         return node
+
+
+UniqueKeyLoader.add_constructor(_INT_TAG, UniqueKeyLoader.construct_yaml_int)
+UniqueKeyLoader.add_constructor(_FLOAT_TAG, UniqueKeyLoader.construct_yaml_float)
+yaml.SafeDumper.add_representer(ChangedInt, lambda dumper, number: dumper.represent_scalar(_INT_TAG, number.source))
+yaml.SafeDumper.add_representer(ChangedFloat, lambda dumper, number: dumper.represent_scalar(_FLOAT_TAG, number.source))
 
 
 def _duplicate(first: yaml.ScalarNode, second: yaml.ScalarNode) -> DuplicateKeyError:

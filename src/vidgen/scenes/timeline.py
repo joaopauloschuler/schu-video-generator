@@ -61,6 +61,7 @@ class TimelineEvent(SceneParams):
             return value.isoformat()
         if isinstance(value, str) and not value.strip():
             raise ValueError("date must not be empty")
+        refuse_changed_number(value)
         return value
 
     def shown(self) -> str:
@@ -156,6 +157,12 @@ class Timeline(NarratedScene):
         """Detail text size."""
         heading_size: ThemeSize = "heading"
         """Heading size."""
+
+        @field_validator("highlight", "now", mode="before")
+        @classmethod
+        def _event_reference(cls, value: Any) -> Any:
+            refuse_changed_number(value)
+            return value
 
         @model_validator(mode="after")
         def _references(self) -> SceneParams:

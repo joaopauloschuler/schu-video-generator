@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from vidgen.errors import Problem
+from vidgen.yamlload import changed_number_message
 
 Location = tuple[str | int, ...]
 
@@ -64,7 +65,10 @@ def _value_hint(kind: str, value: Any) -> str | None:
     if kind == "string_type":
         if isinstance(value, bool):
             return f"got {_shown_value(value)}; quote the text (YAML reads unquoted Yes, No, On, Off as true/false)"
-        if isinstance(value, (int, float, datetime.datetime)):   # may differ from what was written: 12:30 is loaded as 750
+        changed = changed_number_message(value)
+        if changed is not None:
+            return changed
+        if isinstance(value, (int, float, datetime.datetime)):   # may differ from what was written: 1.10 is loaded as 1.1
             return f"got {_shown_value(value)}; quote the text as you wrote it (YAML reads unquoted 12:30 as 750, 1.10 as 1.1)"
         if isinstance(value, datetime.date):
             return f'got {value}; quote it: "{value}"'

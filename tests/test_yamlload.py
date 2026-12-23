@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
+from vidgen.cli import project_problems
 from vidgen.errors import VidgenError
 from vidgen.icons import _project_manifest
 from vidgen.includes import read_project_config
-from vidgen.project import read_config_file
+from vidgen.plan_yaml import commented_yaml
+from vidgen.project import Project, read_config_file
 from vidgen.pronunciation import read_pronunciation_file
 from vidgen.scoring import ThemePlay, variant_score
 from vidgen.screenplay import parse_screenplay
@@ -161,3 +164,83 @@ def test_icon_manifest(tmp_path: Path) -> None:
     _file(tmp_path, "icons.json", '{"icons": [{"name": "a", "name": "b"}]}')
     with pytest.raises(VidgenError, match=r"^assets/icons/icons\.json: key 'name' is written twice"):
         _project_manifest(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "number", "source"),
+    [
+        ("10:30", 630, "10:30"),
+        ("-1:30", -90, "-1:30"),
+        ("1:30.5", 90.5, "1:30.5"),
+        ("02134", 1116, "02134"),
+        ("-010", -8, "-010"),
+        ("0_10", 8, "0_10"),
+        ("02", 2, None),
+        ("-0", 0, None),
+        ("1_000", 1000, None),
+        ("0x1F", 31, None),
+        ("0b11", 3, None),
+        ("1.10", 1.1, None),
+        ("1e+3", "1e+3", None),
+        ('"10:30"', "10:30", None),
+        ("!!int '1:75'", 135, None),   # the plain text is no number
+    ],
+)
+def test_a_number_yaml_changed_keeps_its_source(text: str, number: object, source: str | None) -> None:
+    value = load_yaml(text)
+    assert value == number and getattr(value, "source", None) == source
+    if source is None:
+        assert type(value) is type(number)
+
+
+def test_changed_numbers_survive_copies_and_yaml_round_trips() -> None:
+    data = load_yaml("base: &b {at: 10:30}\nuse: {<<: *b, zip: 02134}\nlist: [1:30.5, 90]\nmap: {02134: x}\n")
+    assert yaml.safe_load(yaml.safe_dump(data, default_flow_style=True)) == data
+    commented = commented_yaml(data)
+    for copied in (copy.deepcopy(data), load_yaml(yaml.safe_dump(data)), load_yaml(commented)):
+        assert copied == data
+        assert [copied["use"]["at"].source, copied["use"]["zip"].source, copied["list"][0].source] == ["10:30", "02134", "1:30.5"]
+    assert "zip: 02134" in yaml.safe_dump(data) and "at: 10:30" in yaml.safe_dump(data)
+    assert "{at: 10:30, zip: 02134}" in commented and "[1:30.5, 90]" in commented
+
+
+REFUSED = """
+title: t
+scenes:
+  - {id: a, type: table, duration: 1:30, params: {rows: [[x, 10:30]]}}
+  - {id: b, type: timeline, duration: 2, params: {events: [{date: 10:30, title: x}, {date: 1969, title: y}]}}
+  - {id: c, type: chapter, duration: 2, params: {title: x, number: 010}}
+  - {id: d, type: timeline, duration: 2, params: {now: 10:30, highlight: 11:30, events: [{date: "10:30", title: x}, {date: "11:30", title: y}]}}
+"""
+READ_AS_630 = "10:30 is read as the number 630; put it in quotes"
+
+
+def _problems(config: Path, variant: str | None = None) -> list[tuple[str, str]]:
+    project = Project.load(config, variant)
+    return [(p.location, p.message) for p in project_problems(project)]
+
+
+def test_fields_drawn_as_written_refuse_a_changed_number(tmp_path: Path) -> None:
+    config = _file(tmp_path, "video.yaml", REFUSED)
+    assert Project.load(config).scene("a").duration == 90
+    assert _problems(config) == [
+        ("scenes[0].params.rows", f"rows[0][1]: {READ_AS_630}"),
+        ("scenes[1].params.events[0].date", READ_AS_630),
+        ("scenes[2].params.number", "010 is read as the number 8; put it in quotes"),
+        ("scenes[3].params.highlight", "11:30 is read as the number 690; put it in quotes"),
+        ("scenes[3].params.now", READ_AS_630),
+    ]
+
+
+def test_a_chapter_key_refuses_a_changed_number(tmp_path: Path) -> None:
+    config = _file(tmp_path, "video.yaml", "title: t\nscenes:\n  - {id: a, type: title, duration: 2, params: {title: x}, chapter: {title: x, number: 1:30}}\n")
+    with pytest.raises(VidgenError, match=r"scenes\[0\]\.chapter\.number: 1:30 is read as the number 90; put it in quotes"):
+        Project.load(config)
+
+
+def test_a_changed_number_is_refused_through_a_variant_of_an_include(tmp_path: Path) -> None:
+    scene = "{id: a, type: table, duration: 2, params: {rows: [[%s]]}}"
+    config = _file(tmp_path, "video.yaml", f"title: t\ninclude: short.yaml\nscenes: [{scene % 1969}]\n")
+    _file(tmp_path, "short.yaml", f"variants: {{short: {{scenes: [{scene % '10:30'}]}}}}\n")
+    assert _problems(config) == []
+    assert _problems(config, "short") == [("scenes[0].params.rows", f"rows[0][0]: {READ_AS_630}")]

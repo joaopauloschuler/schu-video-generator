@@ -26,6 +26,7 @@ import yaml
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.plan import CHAPTER_SECONDS, Plan
+from vidgen.yamlload import ChangedFloat, ChangedInt
 
 #: Final and preview sizes per ``--format``.
 FORMATS: dict[str, tuple[dict[str, int], dict[str, int]]] = {
@@ -66,6 +67,8 @@ def _scalar(value: Any) -> str:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, (ChangedInt, ChangedFloat)):
+        return value.source
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
