@@ -394,6 +394,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name
 - [ ] A cut (`cut:`, `vidgen shorts suggest --write`) does not adapt the full video's `music`: a cue whose `from` or `to` names a left-out scene makes the variant invalid, and a scene's `music: {theme}` set on a left-out scene is lost without a warning. In `apply_cut` (`cuts.py`), give each kept scene the music it has in the full video and drop cues that cover no kept scene
 - [ ] Two configs in one project folder (`video.yaml`, `teaser.yaml`) share the default output name and the scene renders in `build/`: each replaces the other's MP4, and `vidgen render --scene b` can join the other film's scene `a`. Record the config's name in the timings, refuse to reuse another config's render (`_usable_render` in `render/pipeline.py`), and have `validate` name the clash
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
