@@ -255,6 +255,21 @@ def test_next_try_lowers_fps_then_width() -> None:
     assert fps == ex.MIN_GIF_FPS and width < 480
 
 
+@pytest.mark.parametrize(
+    ("first", "last", "expected"),
+    [
+        (0.0, 3.0, 0.0),
+        (3.01, 5.99, 3.0),  # within half a frame of keyframes
+        (6.0, 8.0, 6.0),  # to the end of the video
+        (0.0, 1.5, None),  # the end is between keyframes
+        (1.0, 3.0, None),  # the start is between keyframes
+        (8.0, 8.0, None),  # the video's end is no start
+    ],
+)
+def test_copy_start_needs_keyframes_at_both_ends(first: float, last: float, expected: float | None) -> None:
+    assert ex._copy_start([0.0, 3.0, 6.0], first, last, 8.0, 0.5 / 30) == expected
+
+
 @pytest.mark.parametrize("kind", ["gif", "clip"])
 def test_export_never_writes_over_its_source(kind: str, make_project, monkeypatch: pytest.MonkeyPatch) -> None:
     project = Project.load(make_project(minimal_config(output="out")))
@@ -411,3 +426,32 @@ def test_export_clip_copy_or_encode(rendered: Path, capsys: pytest.CaptureFixtur
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] and doc["kind"] == "clip" and doc["scene"] is None and (doc["start"], doc["end"]) == (1.0, 2.0)
     assert Path(doc["path"]).name == "out_preview_video_1-2s.mp4"
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@needs_ffmpeg
+def test_export_clip_with_b_frames_keeps_every_frame(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import av
+
+    fps, video = 30, tmp_path / "b_frames.mp4"
+    ex.ff.run_ffmpeg(
+        ex.ff.find_ffmpeg(),
+        [
+            "-f", "lavfi", "-i", f"testsrc=size=160x90:rate={fps}:duration=6", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-bf", "3", "-g", "90", "-keyint_min", "90", "-sc_threshold", "0", str(video),
+        ],
+        "writing the test video",
+    )
+    assert ex.keyframe_times(video) == pytest.approx([0.0, 3.0])
+    timings = {"duration": 6.0, "scenes": [], "format": {"width": 160, "height": 90, "fps": fps}}
+    monkeypatch.setattr(ex, "source_video", lambda _project, _preview: (video, timings))
+    project = Project.load(make_project(minimal_config()))
+    for end, method in ((1.5, "encode"), (3.0, "copy")):
+        clip = ex.export_clip(project, start=0.0, end=end)
+        assert clip.method == method
+        with av.open(str(clip.path)) as container:
+            times = [frame.time for frame in container.decode(video=0)]
+        # a copy starts later by the B-frame delay: compare from the first frame
+        assert [t - times[0] for t in times] == pytest.approx([n / fps for n in range(round(end * fps))], abs=1e-3)
+        assert method == "copy" or times[-1] < end

@@ -10,9 +10,10 @@ from the scene's start and default to its whole length; without one they are tim
   again, so still parts do not shimmer). With a size budget (``max_mb``) the frame rate and then
   the width are lowered until the file fits (:func:`next_try`), down to :data:`MIN_GIF_FPS` /
   :data:`MIN_GIF_WIDTH`.
-- **Clip**: stream-copied (no quality loss, instant) when it starts on a keyframe of the video
-  (scene starts are keyframes in a joined video without transitions) and keeps the size and
-  frame rate; else re-encoded (H.264 CRF 18, frame-accurate). Silent unless ``audio``.
+- **Clip**: stream-copied (no quality loss, instant) when it starts on a keyframe of the video,
+  ends on one or at the video's end (scene starts are keyframes in a joined video without
+  transitions) and keeps the size and frame rate; else re-encoded (H.264 CRF 18,
+  frame-accurate). Silent unless ``audio``.
 """
 
 from __future__ import annotations
@@ -247,6 +248,15 @@ def keyframe_times(video: Path) -> list[float]:
     return sorted(times)
 
 
+def _copy_start(keyframes: list[float], first: float, last: float, duration: float, tolerance: float) -> float | None:
+    """The keyframe a stream copy of ``first``-``last`` starts at; ``None`` when either end is off
+    a keyframe (the video's end, ``duration``, also counts as an end)."""
+    # an end inside a group of pictures would cut in decode order: with B-frames, frames go missing
+    if not any(abs(k - last) <= tolerance for k in (*keyframes, duration)):
+        return None
+    return next((k for k in keyframes if abs(k - first) <= tolerance), None)
+
+
 def export_clip(
     project: Project,
     preview: bool = False,
@@ -270,8 +280,7 @@ def export_clip(
     retime = fps is not None and fps != fmt["fps"]
     keyframe = None
     if not resize and not retime:
-        tolerance = 0.5 / fmt["fps"]
-        keyframe = next((k for k in keyframe_times(video) if abs(k - first) <= tolerance), None)
+        keyframe = _copy_start(keyframe_times(video), first, last, float(timings["duration"]), 0.5 / fmt["fps"])
     path = output or default_path(project, preview, "clip", scene, start, end)
     tmp = path.with_name(f"{path.stem}.partial.mp4")
     _refuse_source(path, tmp, video)

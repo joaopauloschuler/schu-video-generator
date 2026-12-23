@@ -411,10 +411,11 @@ including a transition out of it); without it they are times in the video (defau
   5 fps) and the width with it (down to 160 px), at most 6 encodes; still too big, it keeps the
   smallest and warns (export a shorter part). The JSON lists every attempt.
 - **Clip** (MP4): **stream-copied** — exact pixels, instant — when it starts on a keyframe of
-  the video (a scene's start, in a video joined without crossfades, pushes or wipes) and keeps
-  the video's size and frame rate; otherwise **re-encoded** (H.264 CRF 18, frame-accurate
-  start). `--width` / `--fps` re-encode at that size / rate. Silent unless `--with-audio` (the
-  sound is then encoded as AAC, cut at the exact start). No chapters.
+  the video, ends on one or at the video's end (whole scenes do, in a video joined without
+  crossfades, pushes or wipes) and keeps the video's size and frame rate; otherwise
+  **re-encoded** (H.264 CRF 18, frame-accurate). `--width` / `--fps` re-encode at that size /
+  rate. Silent unless `--with-audio` (the sound is then encoded as AAC, cut at the exact start).
+  No chapters.
 
 ## Slides (`vidgen slides`)
 
