@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from vidgen.amounts import common_measure, headline_amount, read_measure, read_number, tidy, unit_suffix
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
 from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
@@ -495,21 +496,19 @@ class _Planner:
         width = len(header)
         rows = [(row + [""] * width)[:width] for row in rows]
         todos: list[str] = []
-        measured = [_measure(row[1], self.language) for row in rows] if width == 2 else []
-        if width == 2 and 2 <= len(rows) <= 12 and all(m is not None for m in measured):
-            values = [m[1] for m in measured if m is not None]
-            units = {m[2] for m in measured if m is not None}
-            prefixes = {m[0] for m in measured if m is not None}
+        measured = [read_measure(row[1], self.language) for row in rows] if width == 2 else []
+        measures = [m for m in measured if m is not None]
+        numeric = 2 <= len(rows) <= 12 and len(measures) == len(rows)
+        column = common_measure(measures) if numeric else None
+        if column is not None:
+            currency, values, unit = column
             labels = [self.short(row[0], LABEL_WORDS) for row in rows]
             params: dict[str, Any] = {"title": title or self.short(header[1], HEADING_WORDS), "labels": labels, "values": values}
-            if len(units) == 1 and next(iter(units)):
-                unit = next(iter(units))
-                params["unit"] = unit if unit == "%" else f" {unit}"
-            elif len(units) > 1:
-                todos.append(f"the values have different units ({', '.join(sorted(u or '-' for u in units))}): check them")
-            if len(prefixes) == 1 and next(iter(prefixes)):
-                decimals = max((len(str(v).split(".")[1]) if isinstance(v, float) else 0) for v in values)
-                params["value_format"] = next(iter(prefixes)) + "{:,." + str(decimals) + "f}"
+            if unit:
+                params["unit"] = unit_suffix(unit)
+            if currency:
+                decimals = next((d for d in range(6) if all(round(v, d) == v for v in values)), 6)
+                params["value_format"] = f"{currency}{{:,.{decimals}f}}"
             prose = cue.raw if 2 <= len(cue.raw) <= 3 else cue.prose  # a beat per change of the chart
             mentioned = _mentioned(labels, prose[-1]) if len(prose) >= 2 else None
             if mentioned is not None:
@@ -529,6 +528,8 @@ class _Planner:
         cells = [[_cell(c, self.language) for c in row] for row in rows]
         params = ({"title": title} if title else {}) | ({"header": header} if any(header) else {}) | {"rows": cells}
         labels = [str(row[0]) or f"row {i + 1}" for i, row in enumerate(rows)]
+        if numeric:
+            todos.append("the values have units that do not convert: write them in one unit for a bar_chart")
         if width > 4:
             todos.append(f"{width} columns: tables over 4 columns get small, especially in 9:16")
         if len(cue.raw) < len(rows):
@@ -1111,111 +1112,42 @@ def _lexer(language: str) -> str:
     return _LEXERS.get(language, language)
 
 
-def _number(text: str, language: str | None) -> float | None:
-    """``text`` as a number, with the language's decimal mark (``3,5`` in Portuguese)."""
-    text = text.strip()
-    comma_decimal = primary_language(language) in ("pt", "es", "fr", "de", "it")
-    if comma_decimal:
-        text = text.replace(".", "").replace(" ", "").replace(",", ".") if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?|\d+(,\d+)?", text) else text
-    else:
-        text = text.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?|\d+(\.\d+)?", text) else text
-    try:
-        return float(text)
-    except ValueError:
-        return None
-
-
-def _num(value: float) -> int | float:
-    return int(value) if float(value).is_integer() else value
-
-
 def _cell(text: str, language: str | None) -> str | int | float:
     """A table cell: a number when it is one, else its text."""
-    value = _number(text, language)
-    return _num(value) if value is not None else text
-
-
-_MEASURE = re.compile(r"^([$€£]?)\s*(\d[\d.,\s]*?)\s*(%|[A-Za-zµ/]{1,6})?$")
-
-
-def _measure(text: str, language: str | None) -> tuple[str, int | float, str] | None:
-    """``(currency prefix, number, unit)`` of a numeric cell (``$1,200``, ``45 ms``, ``81%``)."""
-    match = _MEASURE.match(text.strip())
-    if match is None:
-        return None
-    value = _number(match[2], language)
-    if value is None:
-        return None
-    return match[1], _num(value), match[3] or ""
-
-
-_NUM = r"\d{1,3}(?:[,.]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?"
-_STAT_PATTERNS = (
-    (re.compile(rf"\b(?:from|de)\s+({_NUM})\s*(%|percent|por cento)?\s+(?:to|para|a)\s+({_NUM})\s*(%|percent|por cento|x|×|times|vezes)?", re.IGNORECASE), "change"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?(%|percent\b|por cento\b)", re.IGNORECASE), "%"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?(x\b|×|times\b|vezes\b)", re.IGNORECASE), "x"),
-    (re.compile(rf"([$€£])\s?({_NUM})\s*(k|m|bn|million|billion|thousand|mil|milhões|bilhões)?\b", re.IGNORECASE), "money"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s+(million|billion|thousand|milhões|bilhões|milhão|bilhão)\b", re.IGNORECASE), "big"),
-)
-#: Text ending in the first number of a range ("between 20 and", "20% to", "10–").
-_RANGE_END = re.compile(rf"{_NUM}\s*(?:%|percent|por cento)?\s*(?:and|to|or|e|a|ou|-|–)\s*$", re.IGNORECASE)
-_MAGNITUDE = {"k": "k", "thousand": "k", "mil": "k", "m": "M", "million": "M", "milhão": "M", "milhões": "M", "bn": "B", "billion": "B", "bilhão": "B", "bilhões": "B"}
+    value = read_number(text, language)
+    return tidy(value) if value is not None else text
 
 
 def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     """``stat`` params for a beat with a prominent number (a percentage, a multiple, money, a
     change "from X to Y", millions...); ``None`` when it has none."""
-    for pattern, kind in _STAT_PATTERNS:
-        match = pattern.search(beat)
-        if match is None:
-            continue
-        if kind != "change" and _RANGE_END.search(beat[: match.start()]):
-            continue  # "between 20 and 80 percent": a range, not one number
-        params: dict[str, Any] = {}
-        if kind == "change":
-            old, new = _number(match[1], language), _number(match[3], language)
-            if old is None or new is None:
-                continue
-            unit = (match[4] or match[2] or "").lower()
-            params["value"] = _num(new)
-            if unit in ("%", "percent", "por cento"):
-                params["suffix"] = "%"
-            elif unit in ("x", "×", "times", "vezes"):
-                params["suffix"] = "x"
-            params["comparison"] = {"value": _num(old), "kind": "before"}
-        elif kind == "money":
-            value = _number(match[2], language)
-            if value is None:
-                continue
-            params["prefix"] = match[1]
-            params["value"] = _num(value)
-            if match[3]:
-                params["suffix"] = _MAGNITUDE.get(match[3].lower(), "")
-        else:
-            value = _number(match[1], language)
-            if value is None:
-                continue
-            params["value"] = _num(value)
-            params["suffix"] = {"%": "%", "x": "x"}.get(kind) or _MAGNITUDE.get(match[2].lower(), "")
-        if not params.get("suffix"):
-            params.pop("suffix", None)
-        after = beat[match.end() :].strip(" ,.;:!?")
-        before = beat[: match.start()].strip(" ,.;:!?")
-        subject = _subject(before, language)
-        if words(after) >= 2:
-            label = compress(after, ITEM_WORDS, language)
-            label = label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
-        elif after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
-            label = f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
-        else:
-            label = compress(f"{before} {after}", ITEM_WORDS + 1, language)
-        if label:
-            params["label"] = label
-        if primary_language(language) in ("pt", "es", "fr", "de", "it"):
-            params["decimal_mark"] = ","
-            params["thousands"] = "."
-        return params
-    return None
+    found = headline_amount(beat, language)
+    if found is None:
+        return None
+    amount = found.amount
+    params: dict[str, Any] = {"value": amount.value}
+    if amount.currency:  # a stat writes the minus after its prefix: "$−5"
+        params = {"prefix": ("−" if amount.value < 0 else "") + amount.currency, "value": abs(amount.value)}
+    if amount.scale or amount.unit:
+        params["suffix"] = amount.scale + amount.unit
+    if found.before is not None:
+        params["comparison"] = {"value": found.before.value, "kind": "before"}
+    after = beat[found.end :].strip(" ,.;:!?")
+    before = beat[: found.start].strip(" ,.;:!?")
+    subject = _subject(before, language)
+    if words(after) >= 2:
+        label = compress(after, ITEM_WORDS, language)
+        label = label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
+    elif after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
+        label = f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
+    else:
+        label = compress(f"{before} {after}", ITEM_WORDS + 1, language)
+    if label:
+        params["label"] = label
+    if primary_language(language) in ("pt", "es", "fr", "de", "it"):
+        params["decimal_mark"] = ","
+        params["thousands"] = "."
+    return params
 
 
 #: English words a sentence's subject ends before ("A cache *can* make...").

@@ -12,8 +12,8 @@ import yaml
 
 from vidgen.cli import main, validate_all
 from vidgen.languages import language_rules
-from vidgen.outline import Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, parse_outline, plain
-from vidgen.plan import Plan, PlannedScene, PlanOptions, make_plan
+from vidgen.outline import Code, Heading, Image, ListBlock, ListItem, Math, Paragraph, Quote, Table, parse_outline, plain
+from vidgen.plan import Plan, PlannedScene, PlanOptions, _number_text, _stat_params, make_plan
 from vidgen.plan_yaml import plan_config, plan_yaml, write_plan
 from vidgen.project import Project
 from vidgen.prose import compress, merge_short, narration_beats, split_long, split_sentences, words
@@ -100,6 +100,17 @@ $$x^2$$
     assert blocks[9] == Image("A chart", "img/chart.png", "The chart")
     assert blocks[10] == Quote("Be brief.", "Someone", "Somewhere")
     assert len(blocks) == 11
+
+
+def test_fenced_code_in_a_list_follows_it() -> None:
+    steps = "1. Install it\n\n   ```bash\n   npm i\n   ```\n2. Run it\n   ```bash\n   npm start\n\n3. Look at it\n\nDone.\n"  # the second is left open
+    numbered = ListBlock(tuple(ListItem(t) for t in ("Install it", "Run it", "Look at it")), ordered=True)
+    assert parse_outline(steps) == [numbered, Code("npm i", "bash"), Code("npm start", "bash"), Paragraph("Done.")]
+    assert parse_outline("- ```sh\n  ls\n  ```\n- Read ```this```\n") == [ListBlock((ListItem("Read ```this```"),)), Code("ls", "sh")]
+    assert not any(isinstance(b, Code) for b in parse_outline(steps, plain=True))
+    scenes = scenes_of(f"## Setup\n\n{steps}")
+    assert [s.type for s in scenes] == ["title", "process", "code", "code"]
+    assert not any("npm" in beat for s in scenes for beat in s.beats)
 
 
 def test_plain_text_script_headings() -> None:
@@ -255,6 +266,29 @@ def test_numeric_two_column_table_becomes_bar_chart() -> None:
     assert scene.params["highlight"] == "Network"  # named by the last beat
 
 
+@pytest.mark.parametrize(
+    ("cells", "values", "unit", "value_format"),
+    [
+        (("900 ms", "1.2 s"), [0.9, 1.2], " s", None),
+        (("$900K", "$1.2M"), [0.9, 1.2], "M", "${:,.1f}"),
+        (("$900k", "$1.2m"), [0.9, 1.2], "M", "${:,.1f}"),
+        (("0", "250 ms"), [0, 250], " ms", None),
+        (("800 m", "2 km"), [0.8, 2], " km", None),
+        (("5000", "2K"), [5000, 2000], None, None),
+        (("R$ 5", "R$ 7"), [5, 7], None, "R${:,.0f}"),
+    ],
+)
+def test_mixed_units_are_charted_in_one(cells: tuple[str, str], values: list[float], unit: str | None, value_format: str | None) -> None:
+    params = one(f"## Cost\n\n| Plan | Value |\n|---|---|\n| A | {cells[0]} |\n| B | {cells[1]} |\n", "bar_chart").params
+    assert (params["values"], params.get("unit"), params.get("value_format")) == (values, unit, value_format)
+
+
+@pytest.mark.parametrize("cells", [("900 ms", "2 GB"), ("$5", "€7"), ("5 m", "2M"), ("5", "2 ms"), ("1 ns", "5 h")])
+def test_units_that_do_not_convert_stay_a_table(cells: tuple[str, str]) -> None:
+    scene = one(f"## Cost\n\n| Plan | Value |\n|---|---|\n| A | {cells[0]} |\n| B | {cells[1]} |\n", "table")
+    assert [str(row[1]) for row in scene.params["rows"]] == list(cells)
+
+
 def test_money_column_gets_a_value_format() -> None:
     scene = one("## Cost\n\n| Plan | Price |\n|---|---|\n| Basic | $1,200 |\n| Pro | $2,500 |\n", "bar_chart")
     assert scene.params["values"] == [1200, 2500] and scene.params["value_format"] == "${:,.0f}"
@@ -316,6 +350,63 @@ def test_quote_keeps_two_beats() -> None:
 def test_prominent_numbers_become_stat(sentence: str, expected: dict[str, Any]) -> None:
     scene = one(f"## Numbers\n\n{sentence}\n", "stat")
     assert expected.items() <= scene.params.items()
+
+
+@pytest.mark.parametrize(
+    ("sentence", "number", "before"),
+    [
+        ("The price fell from $120 to $45 in one year.", "$45", 120),
+        ("Revenue grew from $2 million to $9 million.", "$9M", 2),
+        ("Revenue grew from $900K to $1.2M last year.", "$1.2M", 0.9),
+        ("Revenue fell from $1.2 million to $900,000.", "$900000", 1200000),
+        ("Sales went from 2 to 9 million.", "9M", 2),
+        ("Growth fell from 5% to -2% in May.", "-2%", 5),
+        ("The price dropped from about $120 down to $45.", "$45", 120),
+        ("Sales changed by -12% last year.", "-12%", None),
+        ("Sales changed by −12% last year.", "-12%", None),
+        ("The fund lost -$5 million in May.", "−$5M", None),
+        ("The market is worth $2 trillion today.", "$2T", None),
+        ("From 2019 to 2024 revenue grew 40% a year.", "40%", None),
+        ("The price fell from $120 in May to $45 in June.", "$45", None),
+        ("We gave $5 million to 40 schools.", "$5M", None),
+    ],
+)
+def test_stat_says_the_number_of_the_text(sentence: str, number: str, before: float | None) -> None:
+    params = _stat_params(sentence, None)
+    assert params is not None and _number_text(params) == number
+    assert params.get("comparison") == (None if before is None else {"value": before, "kind": "before"})
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "From 2019 to 2024 the team rebuilt everything.",
+        "Attendance grew from 1950 to 2010.",
+        "We work from 9 to 5 every day.",
+        "She went to work from 9 to 5.",
+        "The temperature rose from 9 to 5 pm.",
+        "Prices range from $5 to $10 a month.",
+        "Plans cost $5-10 a month.",
+        "Expect 10-12% growth.",
+        "Keep it between 20% and 80%.",
+        "The price went from $120 to €45.",
+        "Adoption rose from 12% to 45 users.",
+        "Revenue fell from $2 million to $900.",
+        "Users grew from 900 to 1.2 million.",
+        "The call took $1.5ms to bill.",
+        "Draw a 3 x 4 grid.",
+    ],
+)
+def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
+    assert _stat_params(sentence, None) is None
+
+
+def test_portuguese_and_german_changes() -> None:
+    params = _stat_params("O preço caiu de R$ 1.200 para R$ 450 em um ano.", "pt-BR")
+    assert params is not None and (_number_text(params), params["comparison"]["value"]) == ("R$450", 1200)
+    assert _stat_params("Trabalhamos de 9 a 5 todo dia.", "pt-BR") is None
+    params = _stat_params("Der Preis stieg von 5 auf 9 Euro.", "de")
+    assert params is not None and (params["value"], params["comparison"]["value"]) == (9, 5)
 
 
 def test_portuguese_stat_uses_decimal_comma() -> None:

@@ -18778,8 +18778,15 @@ written before it (the prose after the last block of a unit joins that block):
 | a blockquote (a last line `— Author, Source`) | `quote` (two beats at most; the rest of the prose follows as its own scene) |
 | a paragraph of `A -> B -> C` lines | `diagram` (a node per label, an edge per arrow) |
 | "A vs B" (or "A or B?") heading with two lists, or `Pros:` / `Cons:` lists | `comparison` (columns from the lists; from the sentences naming each side when there are no lists) |
-| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words around it; "from X to Y" gives a `comparison` that counts up from X) |
+| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words around it; "from X to Y" gives a `comparison` that counts from X) |
 | other prose | `bullets` of its compressed sentences, one per beat (≤ 5 per scene), or a `text_card` for a single beat |
+
+**Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit
+(magnitudes convert: `from $900K to $1.2M`), and two bare numbers also need a verb such as "fell"
+or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
+(`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
+do not convert or the currencies differ. Fenced code indented inside a list item becomes a code
+scene after the list and is never narrated.
 
 **Narration.** Prose is cut into sentences by the rules of `--language` (abbreviations such as
 `e.g.`, `Dr.`, `Sr.`, `p.ex.`, initials and decimals do not end a sentence), sentences over 15

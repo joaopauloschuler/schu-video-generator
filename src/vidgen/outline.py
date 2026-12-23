@@ -1,8 +1,9 @@
 """Markdown outlines and plain-text scripts as a list of blocks, for ``vidgen plan``.
 
 A deliberately small Markdown reader (no dependency): ATX and setext headings, paragraphs,
-bullet and numbered lists (nested items become an item's ``children``), pipe tables, fenced code
-blocks, ``$$...$$`` display maths, images on a line of their own, blockquotes (a last line
+bullet and numbered lists (nested items become an item's ``children``; fenced code in an item
+follows the list as its own block), pipe tables, fenced code blocks, ``$$...$$`` display maths,
+images on a line of their own, blockquotes (a last line
 ``— Author, Source`` is the attribution), horizontal rules (ignored), HTML comments and YAML
 front matter (skipped). Inline Markdown (emphasis, code spans, links, inline images, HTML tags)
 is removed by :func:`plain`, which also collects link targets. A plain-text script (``plain=True``)
@@ -106,7 +107,7 @@ class Inline:
 _ATX = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 _RULE = re.compile(r"^ {0,3}([-*_])(\s*\1){2,}\s*$")
-_FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^`\s]*)")
+_FENCE = re.compile(r"^(\s*)(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
 _LIST = re.compile(r"^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 _IMAGE = re.compile(r'^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)\s*$')
@@ -148,13 +149,39 @@ def _math_formulas(body: str) -> tuple[str, ...]:
     return tuple(" ".join(p.split()) for p in parts if p.strip())
 
 
-def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
-    """The list starting at ``lines[i]``; returns it and the index after it."""
+def _indent(line: str) -> int:
+    """Columns before the first character of ``line``."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip())
+
+
+def _read_fence(lines: list[str], i: int, base: int | None = None) -> tuple[Code, int]:
+    """The fenced code opened at ``lines[i]``; returns it and the index after it. In a list whose
+    markers are at column ``base``, a fence left open ends before the first line back at it."""
+    fence = _FENCE.match(lines[i])
+    assert fence is not None
+    body: list[str] = []
+    i += 1
+    while i < len(lines) and not lines[i].strip().startswith(fence[2]):
+        if base is not None and lines[i].strip() and _indent(lines[i]) <= base:
+            i -= 1  # no closing line to step over
+            break
+        body.append(lines[i])
+        i += 1
+    indent = len(fence[1])
+    code = "\n".join(b[indent:] if b[:indent].isspace() else b for b in body).strip("\n")
+    return Code(code, fence[3].lower()), i + 1
+
+
+def _read_list(lines: list[str], i: int, plain: bool = False) -> tuple[list[Block], int]:
+    """The list starting at ``lines[i]``, then the fenced code inside its items (not in a
+    ``plain`` script); returns these blocks and the index after them."""
     first = _LIST.match(lines[i])
     assert first is not None
     base = len(first[1].expandtabs(4))
     ordered = first[2][0].isdigit()
     items: list[tuple[list[str], list[str]]] = []
+    listings: list[Block] = []
     while i < len(lines):
         line = lines[i]
         if not line.strip():
@@ -164,10 +191,13 @@ def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
             if j >= len(lines):
                 break
             nxt = _LIST.match(lines[j])
-            indent = len(lines[j].expandtabs(4)) - len(lines[j].expandtabs(4).lstrip())
-            if indent <= base and (nxt is None or nxt[2][0].isdigit() != ordered):
+            if _indent(lines[j]) <= base and (nxt is None or nxt[2][0].isdigit() != ordered):
                 break  # the list ends: a paragraph, or a list of the other kind
             i = j
+            continue
+        if items and not plain and _FENCE.match(line) and _indent(line) > base:
+            code, i = _read_fence(lines, i, base)
+            listings.append(code)
             continue
         match = _LIST.match(line)
         indent = len(line) - len(line.lstrip()) if match is None else len(match[1].expandtabs(4))
@@ -184,9 +214,18 @@ def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
             items[-1][0][-1] = f"{items[-1][0][-1]} {line.strip()}"  # lazy continuation line
         else:
             break
+        if match is not None and not plain and _FENCE.match(match[3]):  # "- ```bash": the item opens with code
+            texts = items[-1][1] or items[-1][0]
+            texts[-1] = ""
+            opened = [" " * (len(line) - len(match[3])) + match[3], *lines[i + 1 :]]
+            code, used = _read_fence(opened, 0, base)
+            listings.append(code)
+            i += used
+            continue
         i += 1
-    block = ListBlock(tuple(ListItem(" ".join(text), tuple(children)) for text, children in items), ordered)
-    return block, i
+    read = [ListItem(" ".join(text).strip(), tuple(c.strip() for c in children if c)) for text, children in items]
+    read = [item for item in read if item.text or item.children]
+    return [*([ListBlock(tuple(read), ordered)] if read else []), *listings], i
 
 
 def _read_quote(lines: list[str], i: int) -> tuple[Quote, int]:
@@ -231,17 +270,9 @@ def parse_outline(text: str, plain: bool = False) -> list[Block]:
                 i += 1
             i += 1
             continue
-        fence = _FENCE.match(line)
-        if fence is not None and not plain:
-            marker, body = fence[2], []
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith(marker[0] * len(marker)):
-                body.append(lines[i])
-                i += 1
-            indent = len(fence[1])
-            code = "\n".join(b[indent:] if b[:indent].isspace() else b for b in body).strip("\n")
-            blocks.append(Code(code, fence[3].lower()))
-            i += 1
+        if _FENCE.match(line) and not plain:
+            code, i = _read_fence(lines, i)
+            blocks.append(code)
             continue
         if stripped.startswith("$$") and not plain:
             body_text = stripped[2:]
@@ -290,8 +321,8 @@ def parse_outline(text: str, plain: bool = False) -> list[Block]:
                 blocks.append(quote)
             continue
         if _LIST.match(line):
-            block, i = _read_list(lines, i)
-            blocks.append(block)
+            found, i = _read_list(lines, i, plain)
+            blocks.extend(found)
             continue
         parts = [stripped]
         i += 1
