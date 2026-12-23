@@ -419,6 +419,7 @@ Bugs / correctness
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
 - [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
 - [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
 - [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
