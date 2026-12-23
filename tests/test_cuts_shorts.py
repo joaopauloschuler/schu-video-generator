@@ -187,8 +187,8 @@ def test_audio_bitrate_reaches_the_encoder(tmp_path: Path, monkeypatch: pytest.M
         Path(args[-1]).write_bytes(b"joined")
 
     monkeypatch.setattr(ff, "run_ffmpeg", fake_ffmpeg)
-    ff.join("ffmpeg", [], [], tmp_path / "a.mp4", tmp_path)
-    ff.join("ffmpeg", [], [], tmp_path / "b.mp4", tmp_path, audio_bitrate="320k")
+    ff.join("ffmpeg", [tmp_path / "scene.mp4"], [tmp_path / "scene.wav"], tmp_path / "a.mp4", tmp_path)
+    ff.join("ffmpeg", [tmp_path / "scene.mp4"], [tmp_path / "scene.wav"], tmp_path / "b.mp4", tmp_path, audio_bitrate="320k")
     assert [args[args.index("-b:a") + 1] for args in seen] == ["192k", "320k"]
     assert AudioConfig().bitrate == "192k"
     with pytest.raises(ValueError):
