@@ -33,9 +33,10 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import TypeAdapter, ValidationError
 
-from vidgen.config import PronunciationEntry, PronunciationMap, PronunciationValue, validation_problems
+from vidgen.config import PronunciationEntry, PronunciationMap, PronunciationValue
 from vidgen.errors import Problem, VidgenError
 from vidgen.text_units import WORD_END, WORD_START, whole_word_pattern, word_spans
+from vidgen.validation import validation_problems
 
 if TYPE_CHECKING:
     from vidgen.config import VideoConfig, VoiceConfig

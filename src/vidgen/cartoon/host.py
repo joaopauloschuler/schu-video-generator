@@ -16,9 +16,10 @@ from typing import Any
 from pydantic import ValidationError
 
 from vidgen.cartoon.cast import character_names, pose_name_problem, unknown_character_message
-from vidgen.config import HostConfig, HostOverride, SceneConfig, VideoConfig, validation_problems
+from vidgen.config import HostConfig, HostOverride, SceneConfig, VideoConfig
 from vidgen.errors import Problem, VidgenError
 from vidgen.scales import Orientation, frame_orientation
+from vidgen.validation import validation_problems
 
 #: A rectangle ``(x0, y0, x1, y1)`` in Manim units, y up.
 Box = tuple[float, float, float, float]

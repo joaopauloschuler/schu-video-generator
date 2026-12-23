@@ -23,13 +23,13 @@ from pydantic import ValidationError
 
 from vidgen import __version__, jsonout
 from vidgen.colab import via_arg
-from vidgen.config import validation_problems
 from vidgen.describe import describe_params
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
 from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
 from vidgen.theme import Theme
+from vidgen.validation import validation_problems
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 #: Template files copied as ``.<name>`` by ``vidgen init``.
@@ -1123,7 +1123,7 @@ def _cli_thumbnail(project: Project, args: argparse.Namespace) -> Any:
             jpeg=project.config.thumbnail.jpeg if project.config.thumbnail is not None else False,
         )
     except ValidationError as exc:
-        raise VidgenError("; ".join(str(p) for p in validation_problems(exc, ("thumbnail",)))) from None
+        raise VidgenError("; ".join(str(p) for p in validation_problems(exc, ("thumbnail",), ThumbnailConfig))) from None
     problems = project.config.thumbnail_problems(spec)
     if problems:
         raise VidgenError("; ".join(problems))

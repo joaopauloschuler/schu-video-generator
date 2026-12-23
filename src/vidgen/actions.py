@@ -27,8 +27,9 @@ from manim import Animation, Mobject, VMobject, config
 from manim.mobject.types.image_mobject import AbstractImageMobject
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from vidgen.config import ACTION_KEYS, TARGET_NAME_PATTERN, ActionConfig, SceneConfig, validation_problems
+from vidgen.config import ACTION_KEYS, TARGET_NAME_PATTERN, ActionConfig, SceneConfig
 from vidgen.errors import VidgenError
+from vidgen.validation import validation_problems
 
 if TYPE_CHECKING:
     from vidgen.registry import ActionType

@@ -39,7 +39,6 @@ from vidgen.charts import (
     value_axis,
 )
 from vidgen.cli import project_problems
-from vidgen.config import validation_problems
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, readable_size, region, safe_area
@@ -47,6 +46,7 @@ from vidgen.render.worker import frame_size
 from vidgen.scenes.bar_chart import LEFT_GAP, MIN_BAR_SHARE, RIGHT_GAP, side_widths, widest_label
 from vidgen.scenes.histogram import aligned_edges, nice_width
 from vidgen.theme import Theme
+from vidgen.validation import validation_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 FPS = 5

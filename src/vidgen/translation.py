@@ -51,8 +51,9 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, field_validator, model_validator
 
-from vidgen.config import ACTION_KEYS, OVERLAY_KEYS, LanguageTag, validation_problems
+from vidgen.config import ACTION_KEYS, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, VidgenError
+from vidgen.validation import validation_problems
 
 if TYPE_CHECKING:
     from vidgen.project import Project

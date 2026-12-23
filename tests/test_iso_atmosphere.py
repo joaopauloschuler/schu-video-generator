@@ -213,8 +213,8 @@ def test_fog_and_wind_on_an_iso_place() -> None:
         stage_params(iso=room, fog=True)
     with pytest.raises(ValidationError, match="there is no wind inside an indoor place"):
         stage_params(iso=room, wind=0.5)
-    from vidgen.config import validation_problems
     from vidgen.scenes.stage import Stage
+    from vidgen.validation import validation_problems
 
     with pytest.raises(ValidationError) as typo:
         stage_params(fog={"densty": 0.5})

@@ -9,11 +9,9 @@ errors into a readable :class:`~vidgen.errors.VidgenError`.
 
 from __future__ import annotations
 
-import datetime
 import difflib
 import re
 from collections.abc import Collection, Iterable
-from dataclasses import replace
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import (
@@ -39,6 +37,7 @@ from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
 from vidgen.text_units import estimated_words, timing_units
+from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
 from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
 
@@ -4426,97 +4425,6 @@ class VideoConfig(_Strict):
         return [] if value is None else list(value) if isinstance(value, list) else [value]
 
 
-def format_location(loc: tuple[str | int, ...]) -> str:
-    """Render a pydantic error location as a config path, e.g. ``scenes[2].beats[0].id``."""
-    out = ""
-    for part in loc:
-        if isinstance(part, int):
-            out += f"[{part}]"
-        else:
-            out += f".{part}" if out else str(part)
-    return out
-
-
-#: Longest wrong value an error message quotes, in characters.
-_SHOWN_VALUE = 60
-
-#: pydantic error types whose message is written by vidgen or is not about the value given.
-_NOT_ABOUT_VALUE = frozenset({"value_error", "assertion_error", "extra_forbidden", "missing"})
-_MAPPING_EXPECTED = frozenset({"dict_type", "mapping_type", "model_type", "model_attributes_type", "dataclass_type"})
-_LIST_EXPECTED = frozenset({"list_type", "tuple_type", "set_type", "frozen_set_type"})
-_NUMBER_EXPECTED = frozenset({"int_type", "int_parsing", "float_type", "float_parsing"})
-
-
-def _shown_value(value: Any) -> str:
-    """A wrong value as an error message names it: short, on one line, booleans as in YAML."""
-    if isinstance(value, dict):
-        return "a mapping"
-    if isinstance(value, (list, tuple)):
-        return "a list"
-    if isinstance(value, bool):
-        return str(value).lower()
-    text = repr(value) if isinstance(value, str) else str(value)
-    return text if len(text) <= _SHOWN_VALUE else text[: _SHOWN_VALUE - 3] + "..."
-
-
-def _value_hint(kind: str, value: Any) -> str | None:
-    """What was given and how to fix it, for a pydantic error of type ``kind`` about ``value``."""
-    if kind in _NOT_ABOUT_VALUE:
-        return None
-    if value is None:
-        return "the value is empty"
-    if kind == "string_type":
-        if isinstance(value, bool):
-            return f"got {_shown_value(value)}; quote the text (YAML reads unquoted Yes, No, On, Off as true/false)"
-        if isinstance(value, (int, float, datetime.datetime)):   # may differ from what was written: 12:30 is loaded as 750
-            return f"got {_shown_value(value)}; quote the text as you wrote it (YAML reads unquoted 12:30 as 750, 1.10 as 1.1)"
-        if isinstance(value, datetime.date):
-            return f'got {value}; quote it: "{value}"'
-        if isinstance(value, dict):
-            return 'got a mapping; quote text that contains ": "'
-    if kind == "finite_number":
-        return f"got {_shown_value(value)}"
-    if kind in _NUMBER_EXPECTED and isinstance(value, str):
-        separators = "; write it without separators (1000, 1.5)" if "," in value else ""
-        return f"got {_shown_value(value)}{separators}"
-    if kind in _MAPPING_EXPECTED:
-        return f"expected a mapping (key: value lines), got {_shown_value(value)}"
-    if kind in _LIST_EXPECTED:
-        return f"expected a list (- item lines), got {_shown_value(value)}"
-    return None
-
-
-def validation_problems(
-    error: ValidationError, prefix: tuple[str | int, ...] = (), model: type[BaseModel] | None = None, noun: str = "parameter"
-) -> list[Problem]:
-    """One :class:`~vidgen.errors.Problem` per error; ``prefix`` is prepended to every location
-    (e.g. ``("scenes", 2, "params")`` gives ``scenes[2].params.values``). With ``model`` (the
-    model validated), an unknown key gets a did-you-mean message and the known names (``noun``:
-    what a key is called, e.g. ``option``). A value of the wrong type gets a hint: what was
-    given and how to write it."""
-    from vidgen.describe import accepts_text, unknown_key_message
-
-    problems = []
-    for item in error.errors():
-        # Model validators raise from the model itself; drop pydantic's "Value error, " prefix.
-        message = item["msg"].removeprefix("Value error, ")
-        if item["type"] == "extra_forbidden" and model is not None:
-            message = unknown_key_message(model, item["loc"], noun) or message
-        kind, value = item["type"], item["input"]
-        if kind == "model_type" and not isinstance(value, (list, tuple)) and model is not None and accepts_text(model, item["loc"]):
-            kind = "string_type"   # e.g. a bullet written as 2020: quoting it is the fix
-        hint = _value_hint(kind, value)
-        if hint:
-            message += f"; {hint}"
-        problems.append(Problem(format_location((*prefix, *item["loc"])), message))
-    return problems
-
-
-def validation_error_lines(error: ValidationError, prefix: tuple[str | int, ...] = (), model: type[BaseModel] | None = None) -> list[str]:
-    """One ``path: message`` line per error (see :func:`validation_problems`)."""
-    return [str(problem) for problem in validation_problems(error, prefix, model)]
-
-
 def _scene_key_message(scene: Any, key: str, message: str) -> str:
     """``message`` (about the unknown key ``key`` of the raw ``scene``), or a better one when
     ``key`` is scene content written beside ``params:`` instead of under it."""
@@ -4535,12 +4443,12 @@ def _scene_key_message(scene: Any, key: str, message: str) -> str:
 
 def _config_problems(error: ValidationError, data: dict[str, Any]) -> list[Problem]:
     """The problems of the raw config ``data`` (see :func:`_scene_key_message`)."""
-    problems = validation_problems(error, model=VideoConfig, noun="key")
-    for n, item in enumerate(error.errors()):
-        loc = item["loc"]
-        if item["type"] == "extra_forbidden" and len(loc) == 3 and loc[0] == "scenes" and isinstance(loc[2], str):
-            message = _scene_key_message(data["scenes"][loc[1]], loc[2], problems[n].message)
-            problems[n] = replace(problems[n], message=message)
+    problems = []
+    for found in found_errors(error, VideoConfig, noun="key"):
+        loc, message = found.loc, found.message
+        if found.kind == "extra_forbidden" and len(loc) == 3 and loc[0] == "scenes" and isinstance(loc[2], str):
+            message = _scene_key_message(data["scenes"][loc[1]], loc[2], message)
+        problems.append(Problem(format_location(loc), message))
     return problems
 
 

@@ -39,7 +39,7 @@ from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
 from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shorts_area
-from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig, validation_error_lines
+from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GenerateImage, generated_image
 from vidgen.project import Project
@@ -50,6 +50,7 @@ from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, st
 from vidgen.terms import scene_terms, set_active_terms
 from vidgen.theme import Theme
 from vidgen.transitions import IRIS_HEAD_SCALE, ColorFade, IrisPoint, effective, has_transitions, resolve_color
+from vidgen.validation import validation_error_lines
 from vidgen.videoplan import TransitionSlot, VideoPlan
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
 

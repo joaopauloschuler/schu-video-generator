@@ -24,9 +24,10 @@ from manim import Mobject, VMobject
 from manim.mobject.types.image_mobject import AbstractImageMobject
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from vidgen.config import OVERLAY_KEYS, OVERLAY_OVERRIDE_KEYS, OverlayConfig, SceneConfig, validation_problems
+from vidgen.config import OVERLAY_KEYS, OVERLAY_OVERRIDE_KEYS, OverlayConfig, SceneConfig
 from vidgen.errors import Problem, VidgenError
 from vidgen.regions import Region
+from vidgen.validation import validation_problems
 from vidgen.videoplan import Chapter, SceneSlot, VideoPlan
 
 if TYPE_CHECKING:

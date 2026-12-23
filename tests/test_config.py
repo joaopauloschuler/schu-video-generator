@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated, Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from conftest import minimal_config
 from vidgen import extensions, registry
-from vidgen.config import BeatConfig, format_location, parse_config, validation_error_lines
+from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
+from vidgen.validation import format_location, validation_error_lines
 from vidgen.yamlload import load_yaml
 
 
@@ -120,6 +122,64 @@ def test_text_that_yaml_changed_is_not_offered_as_the_fix(written: str, loaded: 
         parse_config(data)
     assert f"got {loaded}; quote the text as you wrote it" in str(info.value)
     assert f'"{loaded}"' not in str(info.value)
+
+
+def _scene_with(**keys: object) -> dict:
+    return {"scenes": [{"id": "a", "type": "title", "beats": [{"text": "x"}], **keys}]}
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        # one value that fits no choice: one problem that names them all
+        (_scene_with(transition="wipee"), [("scenes[0].transition", "'iris_in' or a mapping (key: value lines); got 'wipee'; did you mean 'wipe'?")]),
+        (_scene_with(transition=3), [("scenes[0].transition", "'iris_in' or a mapping (key: value lines); got 3")]),
+        ({"music": 3}, [("music", "Input should be text, a mapping (key: value lines), a list (- item lines) or false; got 3")]),
+        ({"music": [3]}, [("music[0]", "Input should be text or a mapping (key: value lines); got 3; quote the text")]),
+        ({"voice": {"language_code": 3}}, [("voice.language_code", "Input should be text or false; got 3")]),
+        # the choice the author meant: only its mistakes, each of them
+        (_scene_with(transition={"type": "wipee"}), [("scenes[0].transition.type", "; did you mean 'wipe'?")]),
+        (_scene_with(transition={"type": "cut", "duration": 1}), [("scenes[0].transition", "a cut has no duration")]),
+        ({"music": {}}, [("music", "give source (a bed or a file) or compose (a mood)")]),
+        ({"music": {"volum": 3, "lop": 1}}, [("music.volum", "did you mean 'volume'?"), ("music.lop", "did you mean 'loop'?")]),
+        ({"music": [{"source": "a.mp3", "volume": "x"}]}, [("music[0].volume", "got 'x'")]),
+        ({"music": [{"source": "a.mp3", "fro": "a"}]}, [("music[0].fro", "did you mean 'from'?")]),
+        ({"music": {"compose": {"mood": "calm", "kee": "C"}}}, [("music.compose.kee", "did you mean 'key'?")]),
+        ({"voice": {"language_code": "x1"}}, [("voice.language_code", "String should match pattern")]),
+        ({"thumbnail": {"scene": "intro", "beat": -1}}, [("thumbnail.beat", "Input should be greater than 0")]),
+        # unclear which choice was meant: both are told
+        ({"stt": {"language": "atuo!"}}, [("stt.language", "Input should be 'auto'; did you mean 'auto'? | String should match pattern")]),
+        ({"thumbnail": {"scene": "intro", "beat": "b 1"}}, [("thumbnail.beat", "' | Input should be a valid integer, unable to parse")]),
+        # no union: as pydantic says it, with the closest name
+        ({"voice": {"provider": "kokorro"}}, [("voice.provider", "'elevenlabs', 'openrouter' or 'kokoro'; did you mean 'kokoro'?")]),
+        ({"voice": {"speed": "x"}, "theme": {"colors": {"bool": 3}}}, [("theme.colors.bool", "got 3; quote"), ("voice.speed", "got 'x'")]),
+    ],
+)
+def test_one_problem_per_mistake_at_a_real_location(config: dict, expected: list[tuple[str, str]]) -> None:
+    with pytest.raises(VidgenError) as info:
+        parse_config(minimal_config(**config))
+    problems = info.value.problems
+    assert [p.location for p in problems] == [location for location, _ in expected]
+    assert all(fragment in p.message for p, (_, fragment) in zip(problems, expected)), problems
+
+
+def test_locations_follow_nested_unions_dict_keys_and_tagged_unions() -> None:
+    class Cat(BaseModel):
+        kind: Literal["cat"]
+        lives: int
+
+    class Dog(BaseModel):
+        kind: Literal["dog"]
+
+    class Model(BaseModel):
+        pet: Annotated[Cat | Dog, Field(discriminator="kind")] | None = None
+        table: dict[Literal["int", "float"], int | tuple[int, bool | list[int]]] = {}
+
+    with pytest.raises(ValidationError) as info:
+        Model.model_validate({"pet": {"kind": "cat", "lives": "x"}, "table": {"int": [1, ["y"]], "flot": 1}})
+    lines = validation_error_lines(info.value, (), Model)
+    assert [line.split(": ")[0] for line in lines] == ["pet.lives", "table.int[1][0]", "table.flot.[key]"]
+    assert lines[2].endswith("; did you mean 'float'?")
 
 
 def test_a_scene_that_is_no_mapping() -> None:
