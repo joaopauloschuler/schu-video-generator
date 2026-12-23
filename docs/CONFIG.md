@@ -17772,8 +17772,7 @@ render:
 
 - **Reuse.** A lossless frames clip serves a compact render too; a compact one is drawn again
   when a render asks for lossless. Changing `keep_intermediates` does not render a current scene
-  again (its scene clip is what the join needs); changing `intermediate` does. Clips drawn before this setting existed are lossless and stay
-  valid.
+  again (its scene clip is what the join needs); changing `intermediate` does.
 - **Disk check.** Before it renders, `vidgen render` estimates the frames clips of the scenes it
   will draw (their length × size × frame rate × 1 byte, or 0.22 compact; with
   `keep_intermediates: false` only `--jobs` of them) and warns when the disk has less free
