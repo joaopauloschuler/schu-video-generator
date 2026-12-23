@@ -379,6 +379,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Split music and sound into their own package, with schu-video-generator depending on it
 
 ### Reach and polish
+- [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
 
@@ -418,6 +419,10 @@ Bugs / correctness
 - [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
+- [ ] The calculation lint reports correct narration: "50 kilowatt-hours" is read as "50 kilowatt", "half a million joules" as "a million joules", "ten to the minus nine metres" and `10^-9 metres` as "nine metres". It also misses wrong values with "trillion" and "three quarters of a second" (`said_values`, `_numbers`, `spoken_unit` in `quantities/accuracy.py`)
+- [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`)
+- [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
+- [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
 - [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
