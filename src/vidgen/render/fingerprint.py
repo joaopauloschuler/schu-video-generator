@@ -5,7 +5,8 @@ The worker records :func:`scene_fingerprint` in the scene's timings (``render.fi
 
 What counts: the scene's config (type, params, beats; not ``lint_ignore``), every other config
 section except ``scenes``, ``variants``, ``lint`` and a ``cut`` (already applied to the scenes) (theme, narration, format...) but including
-``lint.rules.min_font.min_size`` (``vidgen.regions.readable_size`` lays text out by it), the narration MP3s of the scene's
+``lint.rules.min_font.min_size`` (``vidgen.regions.readable_size`` lays text out by it) and, on scenes
+that draw captions, ``lint.rules.contrast.min_ratio`` (their colours and plate keep it), the narration MP3s of the scene's
 beats (size and modification time), the source of vidgen itself (with its bundled fonts and
 icons) and of
 the project's extension folders (file contents), and the files under ``<project>/assets`` (size and modification time)
@@ -16,6 +17,7 @@ The ``include:`` files are part of the config (merged into it), and so are the s
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
 With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
 With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``).
+On an isometric place with name tags, the labels and colours of the voices whose characters may speak there.
 With transitions, the one into the next scene (it changes how the scene ends).
 With ``carry``: what the next scene carries out of the scene (kept on screen at
 its end), and for a scene that carries objects in, the fingerprint of the scene before.
@@ -50,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen import __version__, carry
-from vidgen.config import SceneConfig
+from vidgen.config import ContrastRule, SceneConfig
 from vidgen.fonts import project_font_files
 from vidgen.includes import project_relative
 from vidgen.music import PROJECT_MUSIC_DIR
@@ -139,6 +141,12 @@ def _unread_settings(extension_source: str) -> set[str]:
 def _reads_music_files(extension_source: str) -> bool:
     """Whether the extensions may open files under ``assets/music`` (their source has the word)."""
     return "music" in extension_source.lower()
+
+
+def _makes_characters_speak(extension_source: str) -> bool:
+    """Whether an extension may make a character speak whatever its voice (its source has the
+    scene's method ``speak`` or the ``Say`` action, as words)."""
+    return re.search(r"\b(speak|Say)\b", extension_source) is not None
 
 
 def _stat(path: Path) -> list[int] | None:
@@ -240,7 +248,9 @@ def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and the subtitles settings (captions' speakers), the source
-    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`);
+    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
+    named voices when it is not alphabetical (a speaker's default colour is its position's; the
+    digest sorts the names);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -270,7 +280,59 @@ def _overlay_inputs(project: Project) -> Any:
         for s in cfg.scenes
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
-    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {})}
+    order = list(cfg.voices)
+    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {}),
+            **({"voice_order": order} if order != sorted(order) else {})}
+
+
+def _is_class_or_subclass(cls: type, module: str, name: str) -> bool:
+    """Whether ``cls`` is the class ``name`` of ``module`` or derives from it (told by its bases,
+    so ``module`` is not imported)."""
+    return any(base.__module__ == module and base.__name__ == name for base in cls.__mro__)
+
+
+def _name_tag_voices(project: Project, spec: SceneConfig, extension_source: str) -> dict[str, list[Any]]:
+    """What the name tags of an isometric place show of each voice that a character may speak in
+    during the scene: its label, and its colour or (its default colour) its position in ``voices:``.
+    A ``say`` action or an extension (:func:`_makes_characters_speak`) may let any character speak."""
+    from vidgen import registry
+    from vidgen.cartoon.cast import beat_voice
+
+    entry = registry.find(spec.type)
+    on_stage = spec.type == "stage" if entry is None else _is_class_or_subclass(entry.cls, "vidgen.scenes.stage", "Stage")
+    iso = spec.params.get("iso")
+    if not on_stage or not isinstance(iso, dict) or iso.get("name_tags") is False:
+        return {}
+    config = project.config
+    spoken = {character.voice for character in config.characters}
+    if not _makes_characters_speak(extension_source) and not any(act.action == "say" for beat in spec.beats for act in beat.actions):
+        spoken &= {beat_voice(spec, beat) for beat in spec.beats}
+    return {name: [voice.label, index if voice.color is None else voice.color]
+            for index, (name, voice) in enumerate(config.voices.items()) if name in spoken}
+
+
+def _caption_contrast(project: Project, spec: SceneConfig) -> float | None:
+    """The contrast ratio the captions drawn in the scene's render keep (its own, and the next
+    scene's during a crossfade); ``None`` without captions or at the rule's default."""
+    from vidgen.overlays import OverlayEntry, overlay_entries
+    from vidgen.transitions import effective
+
+    ratio = project.config.lint.rules.contrast.min_ratio
+    if ratio == ContrastRule().min_ratio:
+        return None
+
+    def is_captions(entry: OverlayEntry) -> bool:
+        if entry.kind is None:
+            return entry.config.type == "captions"
+        return _is_class_or_subclass(entry.kind.cls, "vidgen.scenes.captions", "Captions")
+
+    scenes = project.config.scenes
+    drawn = [spec]
+    after = [s.id for s in scenes].index(spec.id) + 1
+    if after < len(scenes) and effective(project.config, after).type == "crossfade":
+        drawn.append(scenes[after])
+    captions = [entry for entry in overlay_entries(project)[0] if is_captions(entry)]
+    return ratio if any(entry.selects(scene) for entry in captions for scene in drawn) else None
 
 
 def _next_scene(project: Project, scene_id: str) -> Any:
@@ -387,11 +449,13 @@ def drawn_fingerprint(inputs: dict[str, Any], project: Project, preview: bool, s
 def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
     """What :func:`scene_fingerprint` digests (a JSON-able mapping)."""
     spec = project.scene(scene_id)
-    # Lint settings cannot change pixels or timing (except the readable text size scenes use):
+    # Lint settings cannot change pixels or timing (except the readable text size scenes use and
+    # the contrast captions keep, "caption_contrast" below):
     # editing them must not make renders stale.
     # The pronunciation changes only the audio (tracked below) and, with overlays, the captions'
     # word times (the spoken texts are in "overlays"); editing it must not re-render every scene.
-    # Named voices and subtitle settings change only audio and, with overlays, captions.
+    # Named voices and subtitle settings change only audio and, with overlays, captions
+    # (and the name tags of an isometric place: "name_tags" below).
     # Music and the final mix are added when the video is joined: no pixels, no timing
     # (so is the SoundFont composed music is played with).
     # So are the MP4's chapters and tags and the YouTube chapter list, and the thumbnail.
@@ -494,6 +558,12 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
     if sounds:
         # [laugh] marks are taken out of the text but make sounds, faces and mouths
         data["voice_sounds"] = sounds
+    name_tags = _name_tag_voices(project, spec, extension_source)
+    if name_tags:
+        data["name_tags"] = name_tags
+    caption_contrast = _caption_contrast(project, spec)
+    if caption_contrast is not None:   # left out at the default, so those renders stay current
+        data["caption_contrast"] = caption_contrast
     fonts = {path.relative_to(project.root).as_posix(): _stat(path) for path in project_font_files(project.root)}
     if fonts:
         data["fonts"] = fonts  # the project's own fonts: any scene's text may be drawn in one

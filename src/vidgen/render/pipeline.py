@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
-from vidgen.project import Project
+from vidgen.project import Project, require_confined
 from vidgen.sound_design import designs_ambience
 from vidgen.references import description_text
 from vidgen.render import ffmpeg as ff
@@ -963,9 +963,71 @@ def stale_join_note(stale: list[str], selected: list[str]) -> str | None:
     return f"{reused}: a pre_render hook left them out, or a file they use changed during this run (then run the same command again)"
 
 
-def outdated_video_note(project: Project, timings: dict[str, Any]) -> str | None:
+def _render_command(project: Project, preview: bool) -> str:
+    """The ``vidgen render`` command that writes :meth:`~vidgen.project.Project.output_path`."""
+    words = ["vidgen", "render"]
+    if project.draft:
+        words.append("--draft")
+    elif preview:
+        words.append("--preview")
+    if project.variant:
+        words += ["--variant", project.variant]
+    if project.output_dir_override is not None:
+        words += ["--output-dir", str(project.output_dir_override)]
+    return subprocess.list2cmdline(words)
+
+
+def _video_record(project: Project, video: Path) -> dict[str, Any]:
+    """The ``video`` entry of the combined timings: the joined file's ``path`` (relative to the
+    project folder when inside it, else absolute) and size in ``bytes``."""
+    path, root = video.resolve(), project.root.resolve()
+    return {"path": path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path), "bytes": path.stat().st_size}
+
+
+def _update_video_record(project: Project, video: Path, timings_file: Path, timings: dict[str, Any]) -> None:
+    """Record the size of ``video`` again, in ``timings`` and its file: a ``post_render`` hook may have rewritten it."""
+    if not video.is_file() or not timings_file.is_file():
+        return
+    record = _video_record(project, video)
+    if record == timings.get("video"):
+        return
+    timings["video"] = record
+    write_json(timings_file, {**json.loads(timings_file.read_text(encoding="utf-8")), "video": record})
+
+
+def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tuple[Path, str | None]:
+    """The video the combined ``timings`` describe, and a note when it is not simply the file at
+    :meth:`~vidgen.project.Project.output_path`: the last join may have written elsewhere
+    (``--output-dir``, another ``output:``). :class:`VidgenError` when the file asked for is another
+    film or missing. Without a readable ``video`` entry, or when the recorded file is the one asked for: that path,
+    which may not exist."""
+    wanted = project.output_path(preview)
+    match timings.get("video"):
+        case {"path": str(recorded_path), "bytes": int(recorded_bytes)}:
+            recorded = (project.root / recorded_path).resolve()
+        case _:   # an older vidgen's timings, or a damaged entry
+            return wanted, None
+
+    def is_recorded_size(path: Path) -> bool:
+        return path.is_file() and path.stat().st_size == recorded_bytes
+
+    if recorded == wanted.resolve():
+        changed = wanted.is_file() and not is_recorded_size(wanted)
+        return wanted, f"{wanted} changed since vidgen joined it: the scene times may not fit it" if changed else None
+    if project.output_dir_override is None and is_recorded_size(recorded):
+        require_confined(recorded)
+        return recorded, f"using {recorded}, the video that was joined last, not {wanted}"
+    if is_recorded_size(wanted):   # the film was moved or copied there
+        return wanted, None
+    state = "" if is_recorded_size(recorded) else " (changed since)" if recorded.is_file() else " (no longer there)"
+    problem = "is not the video that was joined last," if wanted.is_file() else "does not exist; the video that was joined last is"
+    raise VidgenError(f"{wanted} {problem} {recorded}{state}; run {_render_command(project, preview)}")
+
+
+def outdated_video_note(project: Project, timings: dict[str, Any], video: Path | None = None) -> str | None:
     """The warning for a joined video (its combined ``timings``) whose scenes are not the ones
-    ``project`` has now; ``None`` when they are, or when that is unknown (an old ``timings.json``)."""
+    ``project`` has now; ``None`` when they are, or when that is unknown (an old ``timings.json``).
+    ``video``: the file, when it is not at the project's output path (:func:`joined_video`)."""
     from vidgen import extensions
     from vidgen.render.fingerprint import scene_fingerprint
 
@@ -992,11 +1054,9 @@ def outdated_video_note(project: Project, timings: dict[str, Any]) -> str | None
     if not differences:
         return None
     preview = bool(timings.get("preview"))
-    quality = " --draft" if project.draft else " --preview" if preview else ""
-    variant = f" --variant {project.variant}" if project.variant else ""
     reason = " (their inputs or vidgen itself)" if changed else ""
-    return (f"{project.output_path(preview).name} is out of date: {', '.join(differences)} since it was joined{reason}; "
-            f"run vidgen render{quality}{variant}")
+    return (f"{(video or project.output_path(preview)).name} is out of date: {', '.join(differences)} since it was joined{reason}; "
+            f"run {_render_command(project, preview)}")
 
 
 def render_project(
@@ -1102,6 +1162,7 @@ def render_project(
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)
         timings_file = project.render_dir(preview) / "timings.json"
+        timings["video"] = _video_record(project, output)
         write_json(timings_file, timings)
         srt = project.srt_path(preview)
         write_text_atomic(srt, format_srt(video_cues(project, timings)))
@@ -1122,6 +1183,7 @@ def render_project(
         wants_thumbnail = thumb is not None and thumb.auto
         if not wants_thumbnail:
             hooks.dispatch("post_render", project, **post)
+            _update_video_record(project, output, timings_file, timings)
         result = RenderResult(
             output=output,
             srt=srt,
@@ -1148,4 +1210,5 @@ def render_project(
                 log.warning("thumbnail: %s", check.message)
         with extensions.project_session(project):  # post_render sees the finished outputs
             hooks.dispatch("post_render", project, **{**post, "thumbnail": result.thumbnail.path})
+        _update_video_record(project, output, timings_file, timings)
     return result

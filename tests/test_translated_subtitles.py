@@ -64,6 +64,18 @@ def subtitles(root: Path, variant: str = "pt", preview: bool = False) -> Subtitl
     return write_translated_subtitles(Project.load(root), Project.load(root, variant=variant), preview)
 
 
+def test_the_files_go_beside_the_video_they_are_for(rendered: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = rendered()
+    from vidgen import translated_subtitles
+
+    find = translated_subtitles.source_video
+    film = tmp_path / "deliver" / "film.mp4"   # where the last render wrote it
+    monkeypatch.setattr(translated_subtitles, "source_video", lambda project, preview: (film, find(project, preview)[1]))
+    result = subtitles(root)
+    assert (result.srt, result.vtt) == (film.with_name("film.pt-BR.srt"), film.with_name("film.pt-BR.vtt"))
+    assert result.srt.is_file() and result.vtt.is_file() and list((root / "output").iterdir()) == []
+
+
 def spans(srt: Path) -> list[tuple[float, float]]:
     def seconds(stamp: str) -> float:
         hours, minutes, rest = stamp.replace(",", ".").split(":")

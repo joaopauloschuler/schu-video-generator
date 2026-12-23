@@ -27,6 +27,11 @@ AUDIO_BITRATE = "192k"
 #: Quality of the video when the join has to encode it (crossfades): visually
 #: lossless next to the scenes' own encoding (Manim: CRF 23).
 VIDEO_CRF = "18"
+#: Output options writing the colours of the pictures into the H.264 stream (also of a stream
+#: copy; no pixel changes): BT.709 primaries and transfer with the BT.601 matrix Manim and ffmpeg
+#: turn RGB into YUV with. Players take an untagged HD video for BT.709 and shift its colours. A
+#: bitstream filter, because newer FFmpegs ignore ``-colorspace`` when a filter graph is encoded.
+COLOR_TAGS: tuple[str, ...] = ("-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=6")
 #: Oldest ffmpeg schu-video-generator supports: 4.3 has no ``amix=normalize``, 4.2 no ``xfade`` (tested with
 #: 4.4, 5.1, 6.1, 7.0, 7.1 and 8.1; README "Install").
 MIN_VERSION = (4, 4)
@@ -160,6 +165,19 @@ def probe(path: Path) -> VideoInfo:
             )
     except (OSError, ValueError, IndexError, av.error.FFmpegError) as exc:
         raise VidgenError(f"cannot read video file {path}: {exc}") from None
+
+
+def copy_color_tags(video: Path) -> tuple[str, ...]:
+    """:data:`COLOR_TAGS` for a stream copy of ``video`` when it is H.264 without a colour matrix,
+    else nothing: a ``manim.cfg`` can choose another codec, which the filter refuses, or RGB H.264,
+    whose own tags are right. An unreadable file gets the tags: ffmpeg reports it."""
+    try:
+        with av.open(str(video)) as container:
+            codec = container.streams.video[0].codec_context
+            untagged = codec.name == "h264" and codec.colorspace == 2   # 2: unspecified
+    except (OSError, ValueError, IndexError, av.error.FFmpegError):
+        return COLOR_TAGS
+    return COLOR_TAGS if untagged else ()
 
 
 def pad_audio(ffmpeg: str, src: Path | None, dst: Path, samples: int) -> None:
@@ -318,13 +336,13 @@ def join(
             inputs += ["-i", str(clip)]
         drawn, label = overlay_graph(label, [(video_inputs + k, start) for k, (_, start) in enumerate(overlays or [])], fps)
         graph += drawn
-        video_map, video_codec = f"[{label}]", ["-c:v", "libx264", "-crf", VIDEO_CRF, "-pix_fmt", "yuv420p"]
+        video_map, video_codec = f"[{label}]", ["-c:v", "libx264", "-crf", VIDEO_CRF, "-pix_fmt", "yuv420p", *COLOR_TAGS]
         first_audio = video_inputs + len(overlays or [])
     else:
         video_list = work_dir / "video_concat.txt"
         write_concat_list(videos, video_list)
         inputs = ["-f", "concat", "-safe", "0", "-i", str(video_list)]
-        video_map, video_codec, first_audio = "0:v:0", ["-c:v", "copy"], 1
+        video_map, video_codec, first_audio = "0:v:0", ["-c:v", "copy", *copy_color_tags(videos[0])], 1
     audio_inputs, audio_graph, audio_map = _audio_inputs(audio_list, first_audio, sfx, mix)
     inputs += audio_inputs
     graph += audio_graph
@@ -459,7 +477,7 @@ def join_stills(
             "-filter_complex", ";".join(graph),
             "-map", "[v]", "-map", audio_map,
             "-frames:v", str(frames),
-            *STILLS_CODEC, "-c:a", "aac", "-b:a", AUDIO_BITRATE, "-ar", str(AUDIO_RATE),
+            *STILLS_CODEC, *COLOR_TAGS, "-c:a", "aac", "-b:a", AUDIO_BITRATE, "-ar", str(AUDIO_RATE),
             *tagging,
             "-movflags", "+faststart",
         ],

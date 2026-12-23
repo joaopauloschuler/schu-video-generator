@@ -6,6 +6,7 @@ Nothing here needs an API key or the network.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -13,8 +14,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import remove_file, write_bytes_atomic
+from vidgen.fileio import remove_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project
+from vidgen.speech import audio_digest
 
 if TYPE_CHECKING:
     from vidgen.tts import TTSProvider
@@ -26,11 +28,21 @@ STATES: tuple[AudioState, ...] = ("ok", "stale", "missing")
 #: other beat ids. After an interrupted run it may hold the only copy of a recording.
 STAGING_DIR = ".moving"
 
-#: Folder in an audio folder that keeps replaced recordings and the dry speech of voices with an
-#: effect (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
+#: Folder in an audio folder that keeps replaced recordings and the speech an effect or
+#: emotion is applied to (``<hash>.mp3``, one per hash, the newest), so that none is paid for twice.
+#: Also speech whose conversion to MP3 has not succeeded yet (``<hash>.wav``, :func:`received_path`).
 TAKES_DIR = ".takes"
 #: ``vidgen tts`` deletes the oldest takes above this size of one :data:`TAKES_DIR`.
 TAKES_MAX_BYTES = 200 * 1024 * 1024
+
+#: Folder in an audio folder that keeps replaced MP3s without a valid hash or not written by
+#: vidgen, which may be the user's own recordings (``<beat>-<sha1[:12]>.mp3``). Never searched
+#: for reuse, never pruned.
+REPLACED_DIR = ".replaced"
+
+#: File in an audio folder: cache hash -> the sha1 of each MP3 vidgen wrote with that hash in the
+#: folder, its :data:`STAGING_DIR` or its :data:`TAKES_DIR`.
+WRITTEN_FILE = ".written.json"
 
 
 @dataclass(frozen=True)
@@ -145,30 +157,133 @@ def stage_recording(mp3: Path) -> Path:
     return _copy_recording(mp3, mp3.parent / STAGING_DIR, name, audio, stored_hash)
 
 
-def _takes_folder(audio_dir: Path) -> Path:
-    """``<audio_dir>/.takes``, made with a ``.gitignore`` that keeps it out of git."""
-    folder = audio_dir / TAKES_DIR
+def _git_ignored_folder(audio_dir: Path, name: str) -> Path:
+    """``<audio_dir>/<name>``, made with a ``.gitignore`` that keeps it out of git."""
+    folder = audio_dir / name
     if not (folder / ".gitignore").is_file():
         atomic_write(folder / ".gitignore", b"*\n")
     return folder
 
 
+def _valid_hash(audio_dir: Path, beat_id: str) -> str | None:
+    """The beat's stored hash, or ``None`` when it is missing, empty or not a hash."""
+    stored_hash = read_hash(hash_path(audio_dir, beat_id))
+    return stored_hash if stored_hash and stored_hash.isalnum() else None
+
+
+def read_written(audio_dir: Path) -> dict[str, list[str]]:
+    """The :data:`WRITTEN_FILE` of ``audio_dir``; empty when it is missing or damaged. One that
+    cannot be read now (locked) raises: taken as empty, the next write would lose its digests."""
+    path = audio_dir / WRITTEN_FILE
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+    except OSError as exc:
+        raise VidgenError(f"cannot read {path} ({exc.strerror or exc}); close any program that has it open and try again") from None
+    if not isinstance(record, dict):
+        return {}
+    return {key: digests for key, digests in record.items() if isinstance(digests, list) and all(isinstance(d, str) for d in digests)}
+
+
+def _write_written(audio_dir: Path, record: Mapping[str, list[str]]) -> None:
+    write_text_atomic(audio_dir / WRITTEN_FILE, json.dumps(record, indent=1, sort_keys=True) + "\n")
+
+
+def _add_written(audio_dir: Path, stored_hash: str, digests: Iterable[str]) -> None:
+    record = read_written(audio_dir)
+    known = record.get(stored_hash, [])
+    new = [digest for digest in digests if digest not in known]
+    if new:
+        _write_written(audio_dir, record | {stored_hash: known + new})
+
+
+def record_written(audio_dir: Path, stored_hash: str, audio: bytes) -> None:
+    """Record ``audio`` as made by vidgen for ``stored_hash``. Call it before writing the MP3: an
+    interruption in between then never makes vidgen's audio look like the user's."""
+    _add_written(audio_dir, stored_hash, [audio_digest(audio)])
+
+
+def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
+    """Record for ``stored_hash`` in ``audio_dir`` what the folder of the recording ``source``
+    records for its hash. Call it before copying ``source``: a copy of the user's own MP3 stays
+    recognisable, and one of unknown origin adds nothing."""
+    folder = source.parent.parent if source.parent.name in (STAGING_DIR, TAKES_DIR) else source.parent
+    source_hash = read_hash(hash_path(source.parent, source.stem)) or ""
+    _add_written(audio_dir, stored_hash, read_written(folder).get(source_hash, []))
+
+
+def drop_written(audio_dir: Path) -> None:
+    """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR` or its
+    :data:`TAKES_DIR` has any more; none while a hash file cannot be read (locked)."""
+    record = read_written(audio_dir)
+    folders = (audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR)
+    stored = {read_hash(path) for folder in folders for path in folder.glob("*.hash")}
+    kept = {key: digests for key, digests in record.items() if key in stored}
+    if kept != record and None not in stored:
+        _write_written(audio_dir, kept)
+
+
+def is_foreign(audio_dir: Path, beat_id: str) -> bool:
+    """True if the beat's MP3 has a valid hash that :data:`WRITTEN_FILE` lists, but is not an MP3
+    vidgen wrote for it: someone replaced the file and left the hash."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    digests = read_written(audio_dir).get(_valid_hash(audio_dir, beat_id) or "")
+    return digests is not None and mp3.is_file() and audio_digest(mp3.read_bytes()) not in digests
+
+
 def keep_take(audio_dir: Path, beat_id: str) -> None:
-    """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a hash
-    is not kept: nothing says what it speaks)."""
-    mp3, stored_hash = mp3_path(audio_dir, beat_id), read_hash(hash_path(audio_dir, beat_id))
-    if stored_hash and stored_hash.isalnum() and mp3.is_file():
-        _copy_recording(mp3, _takes_folder(audio_dir), stored_hash, mp3.read_bytes(), stored_hash)
+    """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a valid
+    hash goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
+    mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
+    if stored_hash and mp3.is_file():
+        _copy_recording(mp3, _git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
+
+
+def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
+    """Copy the beat's MP3 without a valid hash or not written by vidgen (:func:`is_foreign`),
+    about to be replaced, to :data:`REPLACED_DIR`; returns the copy (``dry_run``: writes nothing),
+    or ``None`` when there is no such MP3. One without a valid hash is not copied when
+    :data:`TAKES_DIR` holds the same audio (a failed ``--force`` removes the hash)."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    if not mp3.is_file():
+        return None
+    try:
+        foreign = is_foreign(audio_dir, beat_id)
+        if not foreign and _valid_hash(audio_dir, beat_id):
+            return None
+        audio = mp3.read_bytes()
+        takes = (audio_dir / TAKES_DIR).glob("*.mp3")
+        if not foreign and any(take.stat().st_size == len(audio) and take.read_bytes() == audio for take in takes):
+            return None
+        copy = audio_dir / REPLACED_DIR / f"{beat_id}-{audio_digest(audio)[:12]}.mp3"
+        if not dry_run and not (copy.is_file() and copy.read_bytes() == audio):
+            atomic_write(_git_ignored_folder(audio_dir, REPLACED_DIR) / copy.name, audio)
+    except (VidgenError, OSError) as exc:
+        raise VidgenError(f"cannot keep a copy of {mp3}, which may be your own recording, so it was not replaced: {exc}") from None
+    return copy
 
 
 def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Mapping[str, Any] | None) -> None:
     """Keep ``audio``, just synthesised for ``text`` with the hash ``key``, in :data:`TAKES_DIR`."""
     from vidgen.speech import write_alignment
 
-    folder = _takes_folder(audio_dir)
+    folder = _git_ignored_folder(audio_dir, TAKES_DIR)
+    record_written(audio_dir, key, audio)
     atomic_write(mp3_path(folder, key), audio)
     write_alignment(folder, key, text, audio, alignment)
     atomic_write(hash_path(folder, key), key.encode("utf-8"))
+
+
+def received_path(audio_dir: Path, key: str) -> Path:
+    """Where speech received for the hash ``key`` waits for its conversion to MP3."""
+    return audio_dir / TAKES_DIR / f"{key}.wav"
+
+
+def write_received(audio_dir: Path, key: str, wav: bytes) -> None:
+    """Keep the received speech ``wav`` at :func:`received_path`."""
+    _git_ignored_folder(audio_dir, TAKES_DIR)
+    atomic_write(received_path(audio_dir, key), wav)
 
 
 def drop_takes(provider: TTSProvider, audio_dir: Path, text: str, keep: str | None = None) -> None:
@@ -243,7 +358,7 @@ def format_audio_summary(statuses: Iterable[BeatAudioStatus]) -> str:
 def _beat_ids_using(audio_dir: Path, project: Project) -> set[str]:
     """Beat ids of the base config and of every variant whose audio lives in ``audio_dir``."""
     ids: set[str] = set()
-    base = project if project.variant is None else Project.load(project.config_file)
+    base = project.base_project
     candidates = [base]
     for name in base.config.variants:
         try:

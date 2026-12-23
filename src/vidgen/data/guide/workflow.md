@@ -7,8 +7,8 @@
    a script?** Write it as Markdown (headings, short paragraphs, lists, tables, code, `$$maths$$`,
    images, quotes, `A -> B -> C` lines) and run `vidgen plan outline.md --json` (`--language
    pt-BR`, `--format 9:16` as needed): it writes a draft project with a scene type per block,
-   the prose cut into beats of 6–15 words, compressed on-screen texts, chapters for long videos,
-   a `# plan:` comment on every scene (why that type) and `# TODO:`s (what to check). It is a
+   the prose cut into beats of 6–15 words (text after a list is spoken after it), compressed
+   on-screen texts, chapters for long videos, a `# plan:` comment on every scene (why that type) and `# TODO:`s (what to check). It is a
    draft, not a video: work through every TODO, rewrite the narration for the ear (placeholder
    beats repeat their labels), make on-screen texts keywords, then go on with step 3.
 2. **Write `video.yaml`**: narration as beats, content as params. Keep beat `id`s stable once

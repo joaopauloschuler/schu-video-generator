@@ -2,7 +2,7 @@
 shown by a Manim mobject while the scene renders, and the clip's sound for the scene's mix.
 
 - :func:`probe_clip` reads a clip's size, frame rate, length and whether it has sound
-  (:class:`ClipInfo`), without decoding it.
+  (:class:`ClipInfo`), decoding only its first frame.
 - :class:`ClipTiming` maps playback time (seconds since the clip started playing) to a time in
   the file: ``trim`` start/end, ``speed`` and ``loop`` (else the last frame holds).
 - :class:`ClipMobject` is an ``ImageMobject`` whose picture is the clip's frame at the scene's
@@ -47,8 +47,9 @@ _IDENTITY = np.array([[[0, 0, 0, 255], [255, 255, 255, 255]]], dtype=np.uint8)
 
 @dataclass(frozen=True)
 class ClipInfo:
-    """What a clip file holds: picture size in pixels, frames per second, length in seconds (of
-    its video stream), whether it has a sound stream and its channel count (0: no sound or not
+    """What a clip file holds: picture size in pixels as a player shows it (turned by the file's
+    rotation, its width scaled to square pixels), frames per second, length in seconds (of its
+    video stream), whether it has a sound stream and its channel count (0: no sound or not
     stated)."""
 
     width: int
@@ -64,9 +65,40 @@ class ClipInfo:
         return self.width / self.height
 
 
+def _display_matrix(frame: Any) -> tuple[int, int, int, int]:
+    """The 2 x 2 part ``(a, b, c, d)`` of the frame's display matrix (how a player turns and
+    mirrors the picture); the identity when the file states none."""
+    # not frame.rotation: it gives a wrong angle for mirrored pictures
+    data = frame.side_data.get("DISPLAYMATRIX")
+    if data is None:
+        return (1, 0, 0, 1)
+    values = np.frombuffer(bytes(data), dtype="<i4")
+    return (int(values[0]), int(values[1]), int(values[3]), int(values[4]))
+
+
+def _swaps_axes(matrix: tuple[int, int, int, int]) -> bool:
+    """Whether a display matrix turns the picture by 90 or 270 degrees (mirrored or not)."""
+    a, b, _, d = matrix
+    return a == 0 and d == 0 and b != 0
+
+
+def _orient(pixels: np.ndarray, matrix: tuple[int, int, int, int]) -> np.ndarray:
+    """``pixels`` (rows, columns, ...) as a player shows them; a view. Angles that are not a
+    multiple of 90 degrees are left as they are."""
+    a, b, c, d = matrix
+    if _swaps_axes(matrix):
+        pixels = pixels.swapaxes(0, 1)
+        mirror, flip = c < 0, b < 0
+    elif b == 0 and c == 0:
+        mirror, flip = a < 0, d < 0
+    else:
+        return pixels
+    return pixels[:: -1 if flip else 1, :: -1 if mirror else 1]
+
+
 def probe_clip(path: Path) -> ClipInfo:
-    """Read a clip's :class:`ClipInfo` with PyAV (container metadata; nothing is decoded unless
-    the file does not state its length). Raises :class:`VidgenError` when it is not a video."""
+    """Read a clip's :class:`ClipInfo` with PyAV (container metadata and the first frame, which
+    holds the rotation). Raises :class:`VidgenError` when it is not a video."""
     try:
         with av.open(str(path)) as container:
             if not container.streams.video:
@@ -86,6 +118,12 @@ def probe_clip(path: Path) -> ClipInfo:
                         last = max(last, float((packet.pts + (packet.duration or 0)) * packet.time_base))
                 duration = last
             width, height = stream.codec_context.width, stream.codec_context.height
+            if stream.sample_aspect_ratio:
+                width = round(width * stream.sample_aspect_ratio)
+            container.seek(0)  # reading the length may have used up the packets
+            first = next(container.decode(stream), None)
+            if first is not None and _swaps_axes(_display_matrix(first)):
+                width, height = height, width
             audio = bool(container.streams.audio)
             channels = int(container.streams.audio[0].channels or 0) if audio else 0
     except av.error.FFmpegError as exc:
@@ -180,17 +218,28 @@ def atempo_chain(speed: float) -> list[str]:
     return filters
 
 
+def _sound_start(path: Path) -> float:
+    """Seconds from the start of the file to the start of its sound stream."""
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        if stream.start_time is None or stream.time_base is None:
+            return 0.0
+        return float(stream.start_time * stream.time_base) - (container.start_time or 0) / av.time_base
+
+
 def clip_audio(path: Path, out: Path, timing: ClipTiming, *, length: float, volume: float = 1.0, fade: float = 0.5) -> bool:
     """Write the clip's sound as it plays for ``length`` seconds in a scene to the WAV ``out``
     (48 kHz stereo): ``timing``'s part of the file at its speed (pitch kept), looped when it
     loops (else silence after one pass), at ``volume`` (linear, 1 = as recorded), fading out
-    over the last ``fade`` seconds of ``length``. Mono sound plays at full level on both channels
+    over the last ``fade`` seconds of ``length``. Sound that starts after the picture stays that
+    late; a part without sound is silent. Mono sound plays at full level on both channels
     (like the narration; FFmpeg's own upmix would put it 3 dB down). Returns ``False`` (writing
     nothing) when the file has no sound."""
     info = probe_clip(path)
     if not info.audio:
         return False
     one_pass = max(1, round(timing.length * AUDIO_RATE))
+    lead = min(max(0, round((_sound_start(path) - timing.start) / timing.speed * AUDIO_RATE)), one_pass)
     graph = [
         f"atrim=start={timing.start:.6f}:end={timing.end:.6f}",
         "asetpts=PTS-STARTPTS",
@@ -198,8 +247,10 @@ def clip_audio(path: Path, out: Path, timing: ClipTiming, *, length: float, volu
         *(["pan=stereo|c0=c0|c1=c0"] if info.channels == 1 else []),
         "aformat=sample_fmts=fltp:channel_layouts=stereo",
         *atempo_chain(timing.speed),
+        *([f"adelay={lead}S:all=1"] if lead else []),  # after atempo, which would play it early
         f"apad=whole_len={one_pass}",  # exactly one pass long, so loops stay in step with the picture
         f"atrim=end_sample={one_pass}",
+        "asetpts=round(N/SR/TB)",  # padding of an empty part has no timestamps, and atrim=end= would never stop
         f"volume={volume:.4f}",
     ]
     if timing.loop:
@@ -289,11 +340,14 @@ class ClipReader:
         return self._pixels
 
     def _convert(self, frame: Any) -> np.ndarray:
-        """Scale (FFmpeg) so the crop is ``size``, then cut the crop out."""
+        """Scale (FFmpeg) so the crop is ``size``, turn the picture as a player shows it, then
+        cut the crop out."""
         w, h = self.size
         cx, cy, cw, ch = self.crop
         full_w, full_h = max(w, round(w / cw)), max(h, round(h / ch))
-        pixels = frame.to_ndarray(width=full_w, height=full_h, format="rgba" if self._index == 0 else "gray")
+        matrix = _display_matrix(frame)
+        stored_w, stored_h = (full_h, full_w) if _swaps_axes(matrix) else (full_w, full_h)
+        pixels = _orient(frame.to_ndarray(width=stored_w, height=stored_h, format="rgba" if self._index == 0 else "gray"), matrix)
         x0 = min(max(round(cx * full_w), 0), full_w - w)
         y0 = min(max(round(cy * full_h), 0), full_h - h)
         return np.ascontiguousarray(pixels[y0 : y0 + h, x0 : x0 + w])

@@ -124,6 +124,44 @@ def test_takes_dedupe_number_and_pick(tmp_path: Path) -> None:
     assert [t.number for t in takes_of(root, "s1")] == [1, 2]
 
 
+def test_a_paid_clip_becomes_a_take_beside_the_mock_take_of_its_request(tmp_path: Path) -> None:
+    mock, paid = clip(tmp_path, "mock", seconds=1.0), clip(tmp_path, "paid", "black", seconds=1.0)
+
+    def add(source: Path, provider: str) -> tuple[int, bool]:
+        take, new = add_take(tmp_path, "s1", source, key="k1", model="a/b", provider=provider, job_id=None, cost=None, length=1.0, width=W, height=H)
+        return take.number, new
+
+    assert add(mock, "mock") == (1, True)
+    assert add(mock, "openrouter") == (1, False)   # the mock clip, still in the cache, is not kept as a paid take
+    assert add(paid, "openrouter") == (2, True) and add(paid, "openrouter") == (2, False)
+    record = tmp_path / "takes" / "s1" / "1.json"
+    record.write_text(json.dumps({"key": "k1", "qa": {}}), encoding="utf-8")
+    assert add(paid, "openrouter") == (1, False)   # a record without a provider counts by its key
+
+
+@pytest.mark.parametrize("step", ["write_bytes_atomic", "_finish_take", "take_speed"])
+def test_an_interrupted_take_is_finished_under_its_number(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    source = clip(tmp_path, "good", seconds=1.0)
+
+    def add(job_id: str | None, cost: float | None) -> Any:
+        return add_take(tmp_path, "s1", source, key="k1", model="a/b", provider="mock", job_id=job_id, cost=cost, length=1.0, width=W, height=H)
+
+    def interrupt(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(f"vidgen.videogen.takes.{step}", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            add("j1", 0.1)
+    left = [(t.info["key"], t.info["job_id"], t.info["cost_usd"]) for t in takes_of(tmp_path, "s1")]
+    assert left == ([] if step == "write_bytes_atomic" else [("k1", "j1", 0.1)])   # a take is never without its record
+    add(None, None)                                 # the rerun: the clip comes from the cache, without a job
+    (take,) = takes_of(tmp_path, "s1")
+    assert take.number == 1 and take.qa["summary"] == "QA ok" and take.contact.is_file() and take.path.read_bytes() == source.read_bytes()
+    assert take.info["job_id"] == (None if step == "write_bytes_atomic" else "j1")
+    assert add(None, None)[1] is False
+
+
 # ----- placing ---------------------------------------------------------------------------------------
 
 

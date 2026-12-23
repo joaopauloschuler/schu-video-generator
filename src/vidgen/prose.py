@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from vidgen.cues import phrase_break_cost
+from vidgen.cues import COST_CLINGING, phrase_break_cost
 from vidgen.languages import ends_in_period, language_rules, period_role, primary_language
 
 #: The pacing rule of the author guide: beats of 6-15 words, about 10 when a sentence is cut.
@@ -68,6 +68,18 @@ _ARTICLES: dict[str, frozenset[str]] = {
     "de": frozenset({"der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer"}),
     "it": frozenset({"il", "lo", "la", "i", "gli", "le", "un", "uno", "una"}),
 }
+#: Words of a limit on a number, before or after it: a beat is not cut there, so that
+#: :mod:`vidgen.amounts` reads the limit with its number.
+_LIMITS_BEFORE = frozenset({
+    "up to", "at least", "at most", "more than", "less than", "fewer than", "mais de", "menos de", "acima de", "abaixo de",
+    "pelo menos", "ao menos", "no máximo", "no mínimo", "bis zu", "mehr als", "weniger als",
+})
+_LIMIT_ENDS = frozenset(pair.split()[1] for pair in _LIMITS_BEFORE) | {"mindestens", "wenigstens", "höchstens", "maximal"}
+_LIMITS_AFTER = frozenset(
+    f"{joiner} {word}"
+    for joiner, following in (("or", "more less fewer higher lower above below"), ("ou", "mais menos"), ("oder", "mehr weniger"))
+    for word in following.split()
+)
 #: A label ``"Step 2: Measure"`` keeps the part after the colon when the part before is one of these.
 _GENERIC_LEADS = re.compile(
     r"^(step|stage|phase|part|tip|note|example|rule|passo|etapa|fase|parte|dica|nota|exemplo|regra)\b", re.IGNORECASE
@@ -118,6 +130,15 @@ def sentence_spans(text: str, language: str | None = None) -> list[tuple[int, in
     return spans
 
 
+def _cuts_limit(tokens: list[str], i: int) -> bool:
+    """Whether a cut before ``tokens[i]`` takes a limit from its number ("up | to 40%",
+    "at least | 40%", "40% | or more")."""
+    before, after, following = (_clean_word(t) for t in [*tokens[i - 1 : i + 2], ""][:3])
+    if before in _LIMIT_ENDS and any(c.isdigit() for c in after):
+        return True
+    return f"{before} {after}" in _LIMITS_BEFORE | _LIMITS_AFTER or f"{after} {following}" in _LIMITS_AFTER
+
+
 def split_long(sentence: str, language: str | None = None, max_words: int = MAX_WORDS, target: int = TARGET_WORDS) -> list[str]:
     """``sentence`` cut into pieces of at most ``max_words`` words at its best phrase boundaries
     (unchanged when short enough): the cut with the cheapest breaks and pieces nearest to
@@ -136,7 +157,7 @@ def split_long(sentence: str, language: str | None = None, max_words: int = MAX_
             size = j - i
             cost = best[i][0] + 0.04 * (size - target) ** 2
             if i > 0:
-                cost += phrase_break_cost(tokens[i - 1], tokens[i], language)
+                cost += phrase_break_cost(tokens[i - 1], tokens[i], language) + (COST_CLINGING if _cuts_limit(tokens, i) else 0)
             if best[j] is None or cost < best[j][0]:
                 best[j] = (cost, [*best[i][1], i])
     found = best[n]

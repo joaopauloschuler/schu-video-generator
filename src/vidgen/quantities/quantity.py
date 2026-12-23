@@ -5,16 +5,21 @@ rational, else a float), a dimension and its significant figures (``sig``; ``Non
 a count, a defined constant, a fraction such as 1/4). The arithmetic here checks dimensions
 (:class:`QuantityError` explains both sides) and carries significant figures by the school
 rules: a product or quotient has the fewest significant figures of its measured factors; a sum
-or difference keeps the coarsest last decimal place (its resolution); functions keep their
-argument's. Numbers are written with :func:`decimal_text` (rounded half away from zero, plain
-between 10⁻³ and 10⁵ when no digit before the point is uncertain, else scientific notation like
-the plot core), fractions with :func:`fraction_text`.
+or difference keeps the coarsest last decimal place (its resolution); a logarithm has as many
+decimals as its argument has significant figures, an exponential as many significant figures
+as its exponent has decimals; other functions keep their argument's. A measured zero has one
+figure more than its decimals (0.00: three), so its ``sig`` depends on the unit and can fall
+below 1 (0.0 km in metres).
+Numbers are written with :func:`decimal_text` (rounded half away from zero, plain between 10⁻³
+and 10⁵ when no digit before the point is uncertain, else scientific notation like the plot
+core), fractions with :func:`fraction_text`.
 """
 
 from __future__ import annotations
 
 import math
 import re
+import sys
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
@@ -30,6 +35,12 @@ PLAIN_MAX = 1e5
 MAX_SIG = 15
 #: Fractions are written as fractions up to this numerator / denominator.
 FRACTION_LIMIT = 100000
+#: Powers are computed exactly up to about this many bits, beyond it as floats.
+EXACT_POWER_BITS = 100_000
+#: Powers of ten in a written number, at most (Python would build all the digits of 1e999999999).
+MAX_EXPONENT = 10_000
+#: Why a number beyond a float's range is refused.
+TOO_LARGE = "a number is too large (calculations reach about 1.8 × 10³⁰⁸)"
 
 
 class QuantityError(VidgenError):
@@ -94,22 +105,23 @@ def resolution(q: Quantity) -> float:
 
 
 def sig_from_resolution(value: Number, res: float) -> int:
-    """Significant figures of ``value`` known to ``res`` (at least 1)."""
+    """Significant figures of ``value`` known to ``res`` (at least 1; a zero: its decimals + 1,
+    the place rounded up so that it never claims more than ``res``)."""
     if res <= 0:
         return MAX_SIG
     if value == 0:
-        return 1
+        return 1 - math.ceil(math.log10(res) - 1e-9)
     return max(1, decade(value) - math.floor(math.log10(res) + 1e-9) + 1)
 
 
 def count_sig(text: str) -> int:
     """Significant figures of a number as written: leading zeros never count, trailing zeros
     count after a decimal point (``0.0250`` -> 3, ``2.50e3`` -> 3), not in a whole number
-    without one (``1500`` -> 2)."""
+    without one (``1500`` -> 2); a zero has its decimals + 1 (``0.0`` -> 2)."""
     mantissa = re.split(r"[eE]|\s*[×x*]\s*10\^", text.strip().lstrip("+-−"))[0]
     if "." in mantissa:
         digits = mantissa.replace(".", "").lstrip("0")
-        return max(1, len(digits)) if digits else max(1, len(mantissa.split(".")[1]))
+        return len(digits) if digits else len(mantissa.split(".")[1]) + 1
     digits = mantissa.lstrip("0").rstrip("0")
     return max(1, len(digits))
 
@@ -160,7 +172,7 @@ def decimal_text(value: Number, sig: int, mode: str = "auto") -> NumberText:
     q = round_sig(value, sig)
     approx = Fraction(q) != Fraction(value) if isinstance(value, Fraction) else True
     if q == 0:
-        text = _plain_decimal(q, sig - 1)
+        text = _plain_decimal(q, sig - 1 if sig <= MAX_SIG else 0)   # 1.00 eV - 1.00 eV in J: 0
         return NumberText(text, text, approx)
     e = q.adjusted()
     place = e - sig + 1
@@ -213,10 +225,13 @@ def split_number(text: str) -> tuple[str, str | None, str]:
 
 def number_value(num: str) -> Fraction:
     """The exact value of a decimal written as text (``6.674e-11``, ``2.5 × 10^3``)."""
-    m = re.match(r"^(.*?)\s*[×x*]\s*10\s*\^\s*\(?([+\-]?\d+)\)?$", num)
-    if m:
-        return Fraction(m.group(1)) * Fraction(10) ** int(m.group(2))
-    return Fraction(num)
+    m = re.match(r"^(.*?)(?:[eE]|\s*[×x*]\s*10\s*\^\s*\(?)([+\-]?\d+)\)?$", num)
+    if m is None:
+        return Fraction(num)
+    exponent = int(m.group(2))
+    if abs(exponent) > MAX_EXPONENT:
+        raise QuantityError(f"'{num}': " + (TOO_LARGE if exponent > 0 else "the number is too close to 0 for a calculation"))
+    return Fraction(m.group(1)) * Fraction(10) ** exponent
 
 
 def written_number(num: str, den: str | None = None) -> NumberText:
@@ -241,6 +256,29 @@ def _is_exact_number(v: Number) -> bool:
 def _sig_min(*sigs: int | None) -> int | None:
     known = [s for s in sigs if s is not None]
     return min(known) if known else None
+
+
+def _product_sig(a: Quantity, b: Quantity, sign: int = 1) -> int | None:
+    """Significant figures of ``a × b`` (``sign`` -1: ``a / b``): the fewest of the measured
+    factors. A measured zero keeps its last place, scaled by the other factor (0.00 km × 2.00 km
+    = 0.00 km²); an exact zero gives an exact zero."""
+    zeros = [q for q in (a, b) if q.value == 0]
+    if not zeros:
+        return _sig_min(a.sig, b.sig)
+    if any(q.sig is None for q in zeros):
+        return None
+    place_a, place_b = (decade(q.value) if q.value != 0 else 1 - q.sig for q in (a, b))
+    return 1 - (place_a + sign * place_b)
+
+
+def _exponential_sig(base_sig: int | None, exponent: Quantity) -> int | None:
+    """Significant figures of ``base ^ exponent``: as many as a measured exponent has decimals
+    (at least 1), at most the base's."""
+    if exponent.sig is None:
+        sig = base_sig
+    else:
+        sig = _sig_min(base_sig, max(1, sig_from_resolution(0, resolution(exponent)) - 1))
+    return None if sig is None else min(MAX_SIG, max(1, sig))
 
 
 def check_finite(value: Number, what: str) -> Number:
@@ -286,12 +324,12 @@ def _scaled_temperature(a: Quantity, b: Quantity) -> str:
 
 
 def mul(a: Quantity, b: Quantity) -> Quantity:
-    """``a × b``; the fewest significant figures of the measured factors."""
+    """``a × b``; significant figures by :func:`_product_sig`."""
     if _is_exact_number(a.value) and _is_exact_number(b.value):
         value: Number = Fraction(a.value) * Fraction(b.value)
     else:
         value = check_finite(float(a.value) * float(b.value), "a product")
-    return Quantity(value, dim_mul(a.dim, b.dim), _sig_min(a.sig, b.sig), _scaled_temperature(a, b))
+    return Quantity(value, dim_mul(a.dim, b.dim), _product_sig(a, b), _scaled_temperature(a, b))
 
 
 def div(a: Quantity, b: Quantity, divisor: str = "") -> Quantity:
@@ -302,7 +340,7 @@ def div(a: Quantity, b: Quantity, divisor: str = "") -> Quantity:
         value: Number = Fraction(a.value) / Fraction(b.value)
     else:
         value = check_finite(float(a.value) / float(b.value), "a quotient")
-    return Quantity(value, dim_div(a.dim, b.dim), _sig_min(a.sig, b.sig), _scaled_temperature(a, b) if b.dim == DIMENSIONLESS else "")
+    return Quantity(value, dim_div(a.dim, b.dim), _product_sig(a, b, -1), _scaled_temperature(a, b) if b.dim == DIMENSIONLESS else "")
 
 
 def neg(a: Quantity) -> Quantity:
@@ -329,6 +367,12 @@ def exact_root(value: Fraction, k: int) -> Fraction | None:
     return Fraction(n, d) if n is not None and d is not None else None
 
 
+def _exact_power_fits(base: Fraction, exponent: Fraction) -> bool:
+    """Whether ``base ^ exponent`` is small enough to compute with whole numbers."""
+    bits = max(abs(base.numerator), base.denominator).bit_length() - 1
+    return bits * max(abs(exponent.numerator), exponent.denominator) <= EXACT_POWER_BITS
+
+
 def power(base: Quantity, exponent: Quantity, base_text: str = "", exp_text: str = "") -> Quantity:
     """``base ^ exponent``: the exponent is a pure number; a base with a unit needs a fixed
     rational exponent (``r^2``, ``x^(1/2)``)."""
@@ -339,11 +383,13 @@ def power(base: Quantity, exponent: Quantity, base_text: str = "", exp_text: str
         if not (_is_exact_number(p) and exponent.sig is None):
             raise QuantityError(f"{base_text or 'a quantity'} has a unit ({describe_dim(base.dim)}), so its exponent must be a fixed "
                                 "number such as 2, -1 or 1/2")
-    if base.value == 0 and float(p) < 0:
+    if base.value == 0 and p < 0:
         raise QuantityError(f"division by zero: {base_text or 'the base'} is 0 and the exponent is negative")
     d = dim_pow(base.dim, Fraction(p)) if base.dim != DIMENSIONLESS else DIMENSIONLESS
-    sig = _sig_min(base.sig, exponent.sig)
-    if _is_exact_number(base.value) and _is_exact_number(p):
+    if base.value == 0 and p > 0:   # like a product of zeros: the last place is raised to the power
+        return Quantity(Fraction(0), d, None if base.sig is None else 1 - math.ceil(p * (1 - base.sig)))
+    sig = _exponential_sig(base.sig, exponent)
+    if _is_exact_number(base.value) and _is_exact_number(p) and _exact_power_fits(Fraction(base.value), Fraction(p)):
         b, e = Fraction(base.value), Fraction(p)
         whole = b ** abs(e.numerator)
         if e.denominator == 1:
@@ -355,7 +401,10 @@ def power(base: Quantity, exponent: Quantity, base_text: str = "", exp_text: str
         if root is not None:
             root = root if b >= 0 else -root
             return Quantity(root if e > 0 else 1 / root, d, sig)
-    fb, fp = float(base.value), float(p)
+    try:
+        fb, fp = float(base.value), float(p)
+    except OverflowError:
+        raise QuantityError(f"{base_text or 'the base'} to the power {exp_text}: {TOO_LARGE}") from None
     if fb < 0 and not float(fp).is_integer():
         raise QuantityError(f"{base_text or 'the base'} is negative and the exponent {exp_text or fp} is not a whole number")
     try:
@@ -364,6 +413,8 @@ def power(base: Quantity, exponent: Quantity, base_text: str = "", exp_text: str
         raise QuantityError("a power overflows") from None
     if isinstance(value, complex):
         raise QuantityError(f"{base_text or 'the base'} to the power {exp_text} is not a real number")
+    if value == 0 and _is_exact_number(base.value) and _is_exact_number(p):
+        raise QuantityError(f"{base_text or 'the base'} to the power {exp_text} is too close to 0 for a calculation")
     return Quantity(check_finite(value, "a power"), d, sig)
 
 
@@ -372,8 +423,28 @@ _DIMLESS_FUNCS = {
     "sin": math.sin, "cos": math.cos, "tan": math.tan, "asin": math.asin, "acos": math.acos, "atan": math.atan,
     "sinh": math.sinh, "cosh": math.cosh, "tanh": math.tanh,
 }
+#: sin, cos and tan of a multiple of a right angle miss 0 by the rounding of the angle: a value
+#: within this many float epsilons of the angle (at most :data:`ZERO_LIMIT`) is 0.
+ZERO_EPSILONS, ZERO_LIMIT = 4, 1e-9
+_LOGARITHMS = ("ln", "log", "log10", "log2")
 #: The functions a calculation may call.
 FUNCTIONS = ("sqrt", "abs", "min", "max", *_DIMLESS_FUNCS)
+
+
+def _log_sig(value: float, argument_sig: int | None) -> int | None:
+    """Significant figures of a logarithm: as many decimals as its argument has figures."""
+    if argument_sig is None:
+        return None
+    return min(MAX_SIG, sig_from_resolution(value, 10.0 ** -argument_sig))
+
+
+def _trigonometric(name: str, angle: float) -> Number:
+    """``sin``, ``cos`` or ``tan`` with exact zeros; ``tan`` raises ``ValueError`` at its poles."""
+    zero = min(ZERO_EPSILONS * sys.float_info.epsilon * abs(angle), ZERO_LIMIT)
+    if name == "tan" and abs(math.cos(angle)) <= zero:
+        raise ValueError("tan has no value at an odd multiple of a right angle")
+    value = _DIMLESS_FUNCS[name](angle)
+    return Fraction(0) if abs(math.cos(angle) if name == "cos" else math.sin(angle)) <= zero else value
 
 
 def call(name: str, args: list[Quantity], texts: list[str]) -> Quantity:
@@ -398,10 +469,19 @@ def call(name: str, args: list[Quantity], texts: list[str]) -> Quantity:
         raise QuantityError(f"{name}({texts[0]}): {texts[0]} has a unit ({describe_dim(a.dim)}); {name} takes a pure number "
                             "(divide by a quantity of the same kind first)")
     try:
-        value = _DIMLESS_FUNCS[name](float(a.value))
-    except (ValueError, OverflowError):
-        raise QuantityError(f"{name}({texts[0]}) is not defined for {float(a.value):g}") from None
-    return Quantity(check_finite(value, f"{name}({texts[0]})"), DIMENSIONLESS, a.sig)
+        x = float(a.value)
+        value = _trigonometric(name, x) if name in ("sin", "cos", "tan") else _DIMLESS_FUNCS[name](x)
+    except ValueError:
+        raise QuantityError(f"{name}({texts[0]}) is not defined for {x:g}") from None
+    except OverflowError:
+        raise QuantityError(f"{name}({texts[0]}): {TOO_LARGE}") from None
+    if name in _LOGARITHMS:
+        sig = _log_sig(value, a.sig)
+    elif name == "exp":
+        sig = _exponential_sig(None, a)
+    else:
+        sig = a.sig if a.sig is None or value == 0 else min(MAX_SIG, max(1, a.sig))
+    return Quantity(check_finite(value, f"{name}({texts[0]})"), DIMENSIONLESS, sig)
 
 
 # ----- values written by authors ----------------------------------------------------------------
@@ -418,7 +498,8 @@ class Written:
 
 def in_unit(q: Quantity, unit: Unit) -> tuple[Number, int | None]:
     """``q``'s value in ``unit`` and its significant figures there (they change only across an
-    offset: 25.0 °C = 298.2 K). Raises :class:`QuantityError` when the dimensions differ."""
+    offset, 25.0 °C = 298.2 K, and for a zero: 0.00 cm = 0.0000 m).
+    Raises :class:`QuantityError` when the dimensions differ."""
     if q.dim != unit.dim:
         raise QuantityError(f"cannot express {describe_dim(q.dim)} in {unit.text or 'a pure number'} ({describe_dim(unit.dim)})")
     if unit.offset and q.temperature == "difference":
@@ -426,7 +507,7 @@ def in_unit(q: Quantity, unit: Unit) -> tuple[Number, int | None]:
                             f"({float(unit.from_si(q.value)):.4g} {unit.text}); write it in K (a change of 1 {unit.text} is "
                             f"{'1 K' if unit.factor == 1 else '5/9 K'})")
     value = unit.from_si(q.value)
-    if q.sig is None or not unit.offset:
+    if q.sig is None or not (unit.offset or q.value == 0):
         return value, q.sig
     res = resolution(q) / float(unit.factor)
     return value, sig_from_resolution(value, res)
@@ -467,7 +548,7 @@ def written(value: str | int | float, unit: str = "", sig: int | None = None, ex
         exact_value = Fraction(round_sig(exact_value, sig))
         number = decimal_text(exact_value, sig)
     si = u.to_si(exact_value)
-    if s is not None and u.offset:
+    if s is not None and (u.offset or exact_value == 0):
         res = 10.0 ** (decade(exact_value) - s + 1) * float(u.factor)
         s = sig_from_resolution(si, res)
     return Written(Quantity(si, u.dim, s, "point" if u.offset else ""), u, number)

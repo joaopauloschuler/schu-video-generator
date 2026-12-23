@@ -125,6 +125,116 @@ def test_plain_removes_inline_markdown_and_collects_links() -> None:
     assert result.links == ["https://x.org/a", "https://y.org", "https://z.org/b"]
 
 
+# ----- footnotes, reference links, checkboxes, entities -----------------------------------------------
+
+DOCS = "\n\n[1]: https://a.org/docs\n[Docs]: <b/guide.md> \"The (guide)\"\n[pic]: img/p.png\n[wiki]: https://w.org/Foo_(bar)\n[^n]: A note.\n"
+
+
+@pytest.mark.parametrize(
+    ("markdown", "written"),
+    [
+        ("Up in 2023.[^1] Then [^n] down.", "Up in 2023. Then down."),
+        ("Up[^1], [^n]; and [1], [^n] end.", "Up; and end."),
+        ("Up ([1]), down ([^1]; [^n]), see [1]–[1] and f().", "Up, down, see and f()."),
+        ("See [the docs][1] now.", "See [the docs](https://a.org/docs) now."),
+        ("See [the\nlong docs][1] now.", "See [the\nlong docs](https://a.org/docs) now."),
+        ("See [docs][] or [DOCS].", 'See [docs](b/guide.md "The [guide]") or [DOCS](b/guide.md "The [guide]").'),
+        ("Read [Foo][wiki].", "Read [Foo](https://w.org/Foo_%28bar%29)."),
+        ("So ![a pic][pic] and [![a pic][pic]][1].", "So ![a pic](img/p.png) and [![a pic](img/p.png)](https://a.org/docs)."),
+        ("Shown before [1] and [1][1].", "Shown before and."),
+        ("A [1](https://b.org) link.", "A [1](https://b.org) link."),
+        ("The [a][b], [x], [^a-z] and [2] stay.", "The [a][b], [x], [^a-z] and [2] stay."),
+        ("Code `[^1] [t][1]` and `` [1] ` `` stays.", "Code `[^1] [t][1]` and `` [1] ` `` stays."),
+        (r"An escaped \[1] stays.", r"An escaped \[1] stays."),
+        ("[Host]: Hello.", "[Host]: Hello."),
+        ("[Score]: 4/5", "[Score]: 4/5"),
+        ("[Host]: See https://x.org for it", "[Host]: See https://x.org for it"),
+        ("[//]: # (a comment)\nText.", "Text."),
+        ("[Kyiv](/kiv/) is big.", "[Kyiv](/kiv/) is big."),
+    ],
+)
+def test_references_are_resolved(markdown: str, written: str) -> None:
+    assert parse_outline(markdown + DOCS) == [Paragraph(written)]
+
+
+def test_a_footnote_ends_with_its_paragraph_or_indented_lines() -> None:
+    text = "A.[^a]\n\n[^a]: One\n  more.\n\n    ```\n    code\n    ```\n[^b]: Two\nlines.\n[r]: www.r.org\nB, see [r].\n\n[^c]: Three.\n\n  - item\n"
+    assert parse_outline(text) == [Paragraph("A."), Paragraph("B, see [r](www.r.org)."), ListBlock((ListItem("item"),))]
+
+
+def test_references_leave_code_comments_and_maths_alone() -> None:
+    code = "[1]: https://x.org\nx[^1] = [t][1]"
+    listed = "- ```\n  y = [t][1]\n  ```\n- Next [t][1]"
+    text = f"```\n{code}\n```\n\n<!-- ```\n[1]: https://no.org -->\n\n$$\nx[^2]\n$$\n\n{listed}\n\n[1]: https://a.org\n"
+    assert parse_outline(text) == [
+        Code(code), Math(("x[^2]",)), ListBlock((ListItem("Next [t](https://a.org)"),)), Code("y = [t][1]")]
+
+
+def test_an_image_by_reference_and_a_list_of_sources() -> None:
+    text = '![The lab][lab]\n\n- [^1]\n- [^1] Kept words\n\n[lab]: lab.png "Our lab"\n'
+    assert parse_outline(text) == [Image("The lab", "lab.png", "Our lab"), ListBlock((ListItem("Kept words"),))]
+
+
+def test_checkboxes_are_removed() -> None:
+    text = "- [x] Pay\n  - [ ] Rent\n  - [X] Water\n- [ ] Ship\n- [ ]\n- [x](https://a.org) link\n- [y] other\n"
+    items = (ListItem("Pay", ("Rent", "Water")), ListItem("Ship"), ListItem("[x](https://a.org) link"), ListItem("[y] other"))
+    assert parse_outline(text) == [ListBlock(items)]
+
+
+def test_plain_text_scripts_keep_brackets() -> None:
+    text = "- [x] Pay[^1]\n\nSee [t][1] now, please.\n\n[1]: https://a.org"
+    assert parse_outline(text, plain=True)[:2] == [ListBlock((ListItem("[x] Pay[^1]"),)), Paragraph("See [t][1] now, please.")]
+    assert "[1]: https://a.org" in parse_outline(text, plain=True)[2].text
+
+
+@pytest.mark.parametrize(
+    ("markdown", "text"),
+    [
+        ("AT&amp;T, AT&T and R&#38;D&#x21;", "AT&T, AT&T and R&D!"),
+        ("5&nbsp;ms &mdash; fast", "5 ms — fast"),
+        ("&copy 2023, &nosuch; and &notit;", "&copy 2023, &nosuch; and &notit;"),
+        ("Use &lt;b&gt; <b>and</b> `&lt;`", "Use <b> and &lt;"),
+        ("&amp;lt; and &#42;x&#42;", "&lt; and *x*"),
+    ],
+)
+def test_plain_decodes_entities(markdown: str, text: str) -> None:
+    assert plain(markdown).text == text
+
+
+def test_links_have_their_entities_decoded() -> None:
+    assert plain("[a](https://a.org/?x=1&amp;y=2) https://b.org/?x&amp;y").links == ["https://a.org/?x=1&y=2", "https://b.org/?x&y"]
+
+
+def test_markdown_leftovers_reach_neither_voice_nor_screen() -> None:
+    text = """---
+title: Front matter
+---
+
+# Doc
+
+## Facts
+
+AT&amp;T grew by 20% in 2023.[^1] See [the docs][1] for the whole story of the company.
+
+- [x] Pay the bills on time every month
+- [ ] Ship the product to all users
+
+[^1]: Annual report, page 4.
+[1]: https://example.com/docs
+"""
+    scenes = scenes_of(text)
+    said = " ".join(beat for scene in scenes for beat in scene.beats)
+    assert "AT&T grew by 20% in 2023. See the docs for the whole story of the company." in said
+    assert "Pay the bills on time every month. Ship the product to all users." in said
+    shown = said + json.dumps([scene.params for scene in scenes])
+    assert not any(leftover in shown for leftover in ("[^", "[x]", "[ ]", "][", "&amp;", "Annual report", "example.com"))
+
+
+def test_a_reference_link_reaches_the_end_card() -> None:
+    scene = one("# T\n\n## Part\n\nWe looked at it for a while.\n\n## Summary\n\nRead [the docs][d] today.\n\n[d]: https://a.org/docs\n", "end_card")
+    assert "a.org/docs" in json.dumps(scene.params)
+
+
 # ----- sentences, beats, compression ------------------------------------------------------------------
 
 
@@ -275,6 +385,18 @@ def test_dated_items_become_timeline() -> None:
         ("2023-05-01: the launch", "2023-05-01"),
         ("Q1 2024: the launch", "Q1 2024"),
         ("1914-18: the war", "1914-18"),
+        ("1914–18: the war", "1914–18"),
+        ("1914-1918: the war", "1914-1918"),
+        ("1914 - 1918: the war", "1914 - 1918"),
+        ("2019 - 1500 users joined", 2019),
+        ("1914—1918: the war", "1914—1918"),
+        ("44 BC: Caesar dies", "44 BC"),
+        ("27 BC - 476 AD: the Roman Empire", "27 BC - 476 AD"),
+        ("27 BC – AD 14: Augustus rules", "27 BC – AD 14"),
+        ("264-146 BC: the Punic wars", "264-146 BC"),
+        ("800 CE: the coronation", "800 CE"),
+        ("AD 79: Vesuvius erupts", "AD 79"),
+        ("1066 AD campaigns ran", 1066),
         ("0800: the doors open", "0800"),
     ],
 )
@@ -283,9 +405,31 @@ def test_a_leading_date_is_kept_as_written(item: str, date: int | str) -> None:
     assert scene.params["events"][0]["date"] == date
 
 
-@pytest.mark.parametrize("item", ["12000 users joined at once", "1080p video for everyone", "1200.50 dollars were spent", "1200,50 euros were spent", "1200_a is a name"])
+@pytest.mark.parametrize("item", ["12000 users joined at once", "1080p video for everyone", "1200.50 dollars were spent", "1200,50 euros were spent", "1200_a is a name", "500 AD campaigns ran"])
 def test_a_longer_number_is_no_date(item: str) -> None:
     assert "timeline" not in [s.type for s in scenes_of(f"## Facts\n\n- {item}\n- 2025: the end comes\n")]
+
+
+def test_a_spaced_year_range_is_not_narrated_in_two_halves() -> None:
+    scene = one("## History\n\n- 1914 - 1918: the great war spreads over Europe\n- 2025: the end comes\n", "timeline")
+    assert scene.beats[0] == "The great war spreads over Europe."
+
+
+CITIES = ["Cost of living in Paris", "Cost of living in Rome", "Cost of living"]
+
+
+def test_only_equal_short_labels_get_more_words() -> None:
+    rows = "".join(f"| {city} | {n} |\n" for n, city in enumerate([*CITIES, "Average rent of a flat"], start=1))
+    chart = one(f"## Data\n\n| Name | Value |\n|---|---|\n{rows}", "bar_chart")
+    assert chart.params["labels"] == [*CITIES, "Average rent"]
+    process = one("## Steps\n\n" + "".join(f"{n}. {city}\n" for n, city in enumerate(CITIES, start=1)), "process")
+    assert process.params["stages"] == CITIES
+    bullets = one("## Results\n\n- Revenue of the shop (2023)\n- Revenue of the shop (2024)\n", "bullets")
+    assert bullets.params["items"] == ["Revenue of the shop (2023)", "Revenue of the shop (2024)"]
+    same = one("## Data\n\n| Name | Value |\n|---|---|\n| Rent | 1 |\n| Rent | 2 |\n", "bar_chart")
+    assert same.params["labels"] == ["Rent", "Rent"]
+    repeated = one("## Steps\n\n1. Run the complete set of tests\n2. Fix the code\n3. Run the complete set of tests\n", "process")
+    assert repeated.params["stages"] == ["Run complete set", "Fix the code", "Run complete set"]
 
 
 def test_long_numbered_list_becomes_numbered_bullets() -> None:
@@ -327,6 +471,9 @@ def test_numeric_two_column_table_becomes_bar_chart() -> None:
         (("800 m", "2 km"), [0.8, 2], " km", None),
         (("5000", "2K"), [5000, 2000], None, None),
         (("R$ 5", "R$ 7"), [5, 7], None, "R${:,.0f}"),
+        (("$1.50", "$2.50"), [1.5, 2.5], None, "${:,.2f}"),
+        (("$1.50", "$3"), [1.5, 3], None, "${:,.2f}"),
+        (("$1.50M", "$2.50M"), [1.5, 2.5], "M", "${:,.1f}"),
     ],
 )
 def test_mixed_units_are_charted_in_one(cells: tuple[str, str], values: list[float], unit: str | None, value_format: str | None) -> None:
@@ -519,6 +666,90 @@ def test_doubtful_numbers_give_no_stat(sentence: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("language", "sentence", "number"),
+    [
+        # limits
+        ("en", "Deals over $3 million are rare.", ">$3M"),
+        ("en", "Losses of more than -$5 million hurt.", ">−$5M"),
+        ("en", "It runs in less than 40% of the time.", "<40%"),
+        ("en", "It takes no more than 40% of memory.", "≤40%"),
+        ("en", "Expect at least 40% growth.", "≥40%"),
+        ("en", "It keeps no less than 40% of users.", "≥40%"),
+        ("en", "Save up to 40% on hosting.", "≤40%"),
+        ("en", "In 2024 up to 40% of users left.", "≤40%"),
+        ("en", "Rates are 40% or less in winter.", "≤40%"),
+        ("en", "Now 40%+ of users pay.", "≥40%"),
+        ("en", "Turnout was 60% or higher in most towns.", "≥60%"),
+        ("en", "There is less than a 40% chance of rain.", "<40%"),
+        ("en", "Costs fell up to 40% last year.", "≤40%"),
+        ("en", "Up to 40% or more of users left.", None),
+        ("en", "It is faster than 40% of rivals.", None),
+        ("en", "Prices went up to 40% of income.", "40%"),
+        ("en", "It all adds up to $5 million a year.", "$5M"),
+        ("en", "Demand rose from 5% in May up to 12% in June.", "12%"),
+        ("en", "The price fell from $120 up to $45.", "$45"),
+        ("en", "The price fell from over $120 to $45.", None),
+        ("en", "The price fell from $120 to under $45.", None),
+        ("en", "The rate rose from 5% to up to 9%.", None),
+        ("pt-BR", "Mais de 40% dos clientes pagam.", ">40%"),
+        ("pt-BR", "Economize até 40% por mês.", "≤40%"),
+        ("pt-BR", "O preço subiu até 40% em maio.", "40%"),
+        ("pt-BR", "São 40% ou mais dos casos.", "≥40%"),
+        ("de", "Nicht mehr als 40% der Nutzer zahlen.", "≤40%"),
+        ("de", "Mindestens 40% der Nutzer zahlen.", "≥40%"),
+        ("de", "Die Quote stieg von 5% auf bis zu 9%.", None),
+        # negations
+        ("en", "This does not save 40%, the new pump saves 20%.", "20%"),
+        ("en", "This doesn’t save 40% of the cost.", None),
+        ("en", "It never took 1.5 days or 40% of the cost.", None),
+        ("en", "The price did not fall from $120 to $45.", None),
+        ("en", "It does not cost more than 40% of the budget.", None),
+        ("en", "Not only 40% of users stay.", "40%"),
+        ("en", "Nobody saves 40% with this.", None),
+        ("en", "You win without paying $500 a month.", None),
+        ("en", "Without insulation a house loses 40% of its heat.", "40%"),
+        ("en", "No doubt 40% of users will leave.", "40%"),
+        ("en", "73% of developers do not test.", "73%"),
+        ("pt-BR", "Isso não economiza 40% por mês.", None),
+        ("pt-BR", "Não é só 40% mais rápido.", "40%"),
+        ("pt-BR", "No Brasil 40% dos clientes pagam.", "40%"),
+        ("de", "Es spart nicht 40% der Kosten.", None),
+        # unread magnitudes and written decimals
+        ("en", "The debt hit $5 quadrillion.", None),
+        ("en", "They raised $5 lakh today.", None),
+        ("en", "Coffee costs $1.50 a cup.", "$1.50"),
+        ("en", "Coffee costs less than $1.50 a cup.", "<$1.50"),
+        ("en", "Coffee rose from $1.50 to $2 a cup.", "$2.00"),
+        ("en", "The fund lost $1.50 million.", "$1.5M"),
+    ],
+)
+def test_stat_keeps_limits_negations_and_decimals(language: str, sentence: str, number: str | None) -> None:
+    params = _stat_params(sentence, language)
+    assert (None if params is None else _number_text(params)) == number
+
+
+@pytest.mark.parametrize(
+    ("language", "limit"),
+    [("en", "up to 40%"), ("en", "at least 40%"), ("en", "more than 40%"), ("en", "40% or more"), ("pt", "40% ou mais"), ("de", "mehr als 40%")],
+)
+def test_a_long_sentence_is_not_cut_inside_a_limit(language: str, limit: str) -> None:
+    others = [f"word{n}" for n in range(22)]
+    for at in range(len(others) + 1):
+        pieces = split_long(" ".join([*others[:at], limit, *others[at:]]), language)
+        assert len(pieces) > 1 and any(limit in piece for piece in pieces), pieces
+
+
+def test_limit_words_are_not_in_the_label_and_the_draft_validates(tmp_path: Path) -> None:
+    text = "## Costs\n\nMore than $1.50 per user is lost every single day.\n\n## Users\n\nNow 40% or more of all users pay for it.\n"
+    plan = plan_of(text)
+    assert [s.params["label"] for s in plan.scenes if s.type == "stat"] == ["per user is lost every single", "of all users pay for it"]
+    config = tmp_path / "video.yaml"
+    config.write_text(plan_yaml(plan), encoding="utf-8")
+    assert validate_all(Project.load(config))[0] == []
+    assert [s["params"]["prefix"] for s in plan_config(plan)["scenes"] if s["type"] == "stat"] == [">$", "≥"]
+
+
+@pytest.mark.parametrize(
     ("beat", "label"),
     [
         ("The old model scored 60%. The new one is free.", "The old model scored"),
@@ -535,6 +766,85 @@ def test_stat_label_comes_from_the_sentence_of_the_number(beat: str, label: str)
     params = _stat_params(beat, None)
     assert params is not None and params["label"] == label
     assert params.get("comparison") == ({"value": 120, "kind": "before"} if "$120" in beat else None)
+
+
+@pytest.mark.parametrize(
+    ("beat", "label"),
+    [
+        ("Sales fell by 12% in 2021.", "Sales fell in 2021"),
+        ("Accuracy fell from 92% to 71% after the change.", "Accuracy fell after the change"),
+        ("Emissions are down 20% since 1990.", "Emissions are down since 1990"),
+        ("From 2019 to 2024 revenue grew 40% a year.", "From 2019 to 2024 revenue grew each year"),
+        ("Sales of the new electric cars in Europe fell by 12% in 2021.", "Sales of new electric cars in Europe fell"),
+        ("Sales fell 20%, the company said.", "Sales fell"),
+        ("The rate fell by over 20% in May.", "The rate fell in May"),
+        ("The bill fell from 120 to 15 dollars a month.", "dollars a month"),
+        # what the verb changes stands between it and the number
+        ("The bank cut rates by 40% in winter.", "The bank cut rates in winter"),
+        ("We cut the build time by 70%.", "We cut the build time"),
+        ("We cut costs by 5% a year.", "We cut costs each year"),
+        ("The pilot reduced errors by 80% while costs rose.", "The pilot reduced errors"),
+        ("The price cut announced by 40% of shops in May failed.", "of shops in May failed"),
+        # the new value, not the size of the change
+        ("Profit fell to $5 million in 2020.", "Profit fell to"),
+        ("The rate fell to below 20% in May.", "The rate fell to"),
+        ("Debt rose to 120% of GDP in 2020.", "of GDP in 2020"),
+        ("The population grew to 3 million people by 2020.", "people by 2020"),
+        # another amount, or another change, in another clause
+        ("GDP fell 3.4% in 2020 and grew 5.9% in 2021.", "GDP fell in 2020"),
+        ("Unemployment fell 2% while wages rose 5%.", "Unemployment fell"),
+        ("Unemployment fell 2% while wages rose sharply.", "Unemployment fell"),
+        ("Although prices rose, sales fell 20% in May.", "Sales fell in May"),
+        ("20% of users stayed and 30% left.", "of users stayed"),
+        ("This does not save 40%, the new pump saves 20%.", "The new pump saves"),
+        # what was lost or gained
+        ("The town lost 25% of its people.", "of its people lost by the town"),
+        ("The town has lost 25% of its people since 1990.", "of its people lost by the town"),
+        ("In 2020 the town lost 25% of its people.", "of its people lost"),
+        ("It lost 25% of its value.", "of its value lost"),
+        ("The dam lost 30% of its water, and farmers left.", "of its water lost by the dam"),
+        ("The state shed 20% of its jobs and gained 5% of its people.", "of its jobs shed by the state"),
+        ("The town of 4,000 people lost 25% of its 4,000 people.", "of its 4,000 people lost"),
+    ],
+)
+def test_stat_label_says_what_happened(beat: str, label: str) -> None:
+    params = _stat_params(beat, None)
+    assert params is not None and params["label"] == label
+
+
+@pytest.mark.parametrize(
+    "beat",
+    [
+        "This does not save 40%, it saves 20%.",
+        "It fell 20%.",
+        "Traffic grew 3x in 2020, then fell 40% in 2021.",
+        "If prices rise 10%, demand falls 5%.",
+        "The rate fell below 20% in May.",
+        "The town could lose 25% of its people.",
+        "The army lost 30% of its men, women and children.",
+        "It rose to 8% in April.",
+        "If you cut sugar by 40% in a week, you sleep better.",
+        "The team lost 40% of the time.",
+        "People who lost 10% of their weight lived longer.",
+        "Exports fell 2 million tonnes in 2020.",
+        "Sales fell 20% less than every one of the analysts had expected.",
+        "The reports of the last seven years all say that the sales fell 20%.",
+    ],
+)
+def test_no_stat_when_its_label_would_mislead(beat: str) -> None:
+    assert _stat_params(beat, None) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "beat", "label"),
+    [
+        ("pt-BR", "O PIB caiu 3,4% em 2020 e cresceu 5,9% em 2021.", "em 2020"),
+        ("es", "Las ventas cayeron 20% y los costos subieron 5%.", "Las ventas cayeron"),
+    ],
+)
+def test_stat_label_leaves_out_another_amount_in_every_language(language: str, beat: str, label: str) -> None:
+    params = _stat_params(beat, language)
+    assert params is not None and params["label"] == label
 
 
 def test_stat_label_skips_a_portuguese_sentence_that_says_nothing() -> None:
@@ -562,6 +872,92 @@ def test_portuguese_and_german_changes() -> None:
 def test_portuguese_stat_uses_decimal_comma() -> None:
     scene = one("## Números\n\nO tempo caiu para 3,5 vezes menos.\n", "stat", language="pt-BR")
     assert scene.params["value"] == 3.5 and scene.params["decimal_mark"] == "," and scene.params["thousands"] == "."
+
+
+# ----- lists keep the order of the document ---------------------------------------------------------
+
+LISTS = {
+    "icon_grid": "- **Speed**: users leave after three seconds\n- **Cost**: every query costs money\n- **Trust**: errors drive customers away\n",
+    "process": "1. **Build**: compile the package in release mode\n2. **Test**: run the suite on a clean machine\n3. **Ship**: upload the wheel to the index\n",
+    "timeline": "- 1969: ARPANET sends its first message\n- 1983: TCP/IP is adopted by every host\n- 1991: The Web opens to the public\n",
+    "bullets": "- Locks block every reader during long updates\n- Missing indexes force scans of whole tables\n- Network round trips add a delay each time\n",
+}
+SPOKEN = {
+    "icon_grid": ["Users leave after three seconds.", "Every query costs money.", "Errors drive customers away."],
+    "process": ["Compile the package in release mode.", "Run the suite on a clean machine.", "Upload the wheel to the index."],
+    "timeline": ["ARPANET sends its first message.", "TCP/IP is adopted by every host.", "The Web opens to the public."],
+    "bullets": ["Locks block every reader during long updates.", "Missing indexes force scans of whole tables.", "Network round trips add a delay each time."],
+}
+UNRELATED = ["Results came quickly in the first year.", "Nobody had expected this outcome at all.", "Many papers wrote about it for months."]
+
+
+def section_beats(text: str) -> list[str]:
+    """Every beat of the only section of ``text``, in order."""
+    return [beat for scene in scenes_of(f"# T\n\n## Part\n\n{text}") if scene.type != "title" for beat in scene.beats]
+
+
+@pytest.mark.parametrize("kind", LISTS)
+def test_a_closing_sentence_is_spoken_after_the_list(kind: str) -> None:
+    scene = one(f"## Part\n\n{LISTS[kind]}\nNothing else matters here.\n", kind)
+    assert scene.beats == [*SPOKEN[kind], "Nothing else matters here."]
+
+
+@pytest.mark.parametrize("kind", LISTS)
+@pytest.mark.parametrize("count", [2, 3])
+def test_several_closing_sentences_follow_the_list(kind: str, count: int) -> None:
+    text = f"Here is the list.\n\n{LISTS[kind]}\n{' '.join(UNRELATED[:count])}\n"
+    assert " ".join(section_beats(text)) == " ".join(["Here is the list.", *SPOKEN[kind], *UNRELATED[:count]])
+
+
+@pytest.mark.parametrize("kind", LISTS)
+def test_as_many_unrelated_sentences_as_items_do_not_replace_them(kind: str) -> None:
+    assert " ".join(section_beats(f"{' '.join(UNRELATED)}\n\n{LISTS[kind]}")) == " ".join([*UNRELATED, *SPOKEN[kind]])
+
+
+def test_sentences_naming_each_item_still_replace_its_own() -> None:
+    told = ["Speed keeps your visitors on the page.", "Cost grows with every new customer.", "Trust is lost in one bad day."]
+    for text in (f"{' '.join(told)}\n\n{LISTS['icon_grid']}", f"{LISTS['icon_grid']}\n{' '.join(told)}\n"):
+        assert section_beats(text) == told
+
+
+def test_names_spread_over_both_sides_of_a_list_do_not_replace_its_sentences() -> None:
+    before, after = "Everybody asks about speed first.", "Cost comes up later. Trust comes up when it is gone."
+    said = section_beats(f"{before}\n\n{LISTS['icon_grid']}\n{after}\n")
+    assert " ".join(said) == " ".join([before, *SPOKEN["icon_grid"], after])
+
+
+@pytest.mark.parametrize("closing", ["Check it all before you climb.", " ".join(UNRELATED)])
+def test_own_sentences_are_spoken_beside_an_item_without_one(closing: str) -> None:
+    gear = "- **Helmet**: protects the head from falling stones\n- Gloves\n- **Boots**: keep the feet dry and stable\n"
+    own = ["Protects the head from falling stones.", "Gloves.", "Keep the feet dry and stable."]
+    assert " ".join(section_beats(f"You need three things.\n\n{gear}\n{closing}\n")) == " ".join(["You need three things.", *own, closing])
+
+
+def test_nouns_with_a_closing_sentence_keep_their_order() -> None:
+    nouns = "- Speed\n- Cost\n- Security\n"
+    assert section_beats(f"{nouns}\nThese three add up quickly.\n") == ["Speed.", "Cost.", "Security.", "These three add up quickly."]
+    assert section_beats(f"It pays off in many ways.\n\n{nouns}\nThese add up quickly.\n") == [
+        "It pays off in many ways.", "Cost.", "Security.", "These add up quickly."]
+
+
+def test_two_closing_beats_get_a_scene_of_their_own() -> None:
+    closing = ["Results came quickly in the first year of the whole project.", "Nobody in the whole company had expected this outcome at all."]
+    scenes = scenes_of(f"## Part\n\n{LISTS['process']}\n{' '.join(closing)}\n")
+    place = [scene.type for scene in scenes].index("process")
+    assert scenes[place].beats == SPOKEN["process"] and scenes[place + 1].beats == closing
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_prose_after_a_comparison_is_spoken_after_it(count: int) -> None:
+    closing = [
+        "Results came quickly in the first year of the whole project.",
+        "Nobody in the whole company had expected this outcome at all.",
+        "Many papers and magazines wrote about it for months and months.",
+    ][:count]
+    lists = "Pros:\n\n- No commute\n- Quiet focus\n\nCons:\n\n- Lonely days\n- Slow answers\n"
+    said = " ".join(section_beats(f"Many teams now work from home on most days of the week.\n\n{lists}\n{' '.join(closing)}\n"))
+    places = [said.index(part) for part in ("Many teams", "o commute", "onely days", *closing)]
+    assert places == sorted(places)
 
 
 def test_vs_heading_with_two_lists_becomes_comparison() -> None:
@@ -871,6 +1267,57 @@ def test_write_plan_refuses_to_overwrite(tmp_path: Path) -> None:
         write_plan(plan, tmp_path / "x.yaml")
 
 
+def picture_plan(folder: Path, *pictures: tuple[str, bytes]) -> Plan:
+    """A plan with one image scene per ``(path in folder, bytes)``."""
+    for name, data in pictures:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+    return plan_of("".join(f"## Part {i}\n\nHere it is.\n\n![Chart {i}]({name})\n\n" for i, (name, _) in enumerate(pictures)), base=folder)
+
+
+def image_paths(config: Path) -> list[str]:
+    scenes = yaml.safe_load(config.read_text(encoding="utf-8"))["scenes"]
+    return [s["params"]["path"] for s in scenes if s["type"] == "image"]
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_write_plan_never_overwrites_an_image(tmp_path: Path, force: bool) -> None:
+    assets = tmp_path / "proj" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "chart.png").write_bytes(b"red")
+    plan = picture_plan(tmp_path / "src", ("chart.png", b"blue"), ("b/chart.png", b"green"))
+    config = tmp_path / "proj" / "second.yaml"
+    result = write_plan(plan, config, force=force)
+    names = ["assets/chart_2.png", "assets/chart_3.png"]
+    assert result.assets == list(plan.assets) == image_paths(config) == names
+    assert [(assets / n).read_bytes() for n in ("chart.png", "chart_2.png", "chart_3.png")] == [b"red", b"blue", b"green"]
+    again = write_plan(picture_plan(tmp_path / "src", ("chart.png", b"blue"), ("b/chart.png", b"green")), config, force=True)
+    assert again.assets == [] and image_paths(config) == names and len(list(assets.iterdir())) == 3
+
+
+def test_write_plan_reuses_an_image_already_in_assets(tmp_path: Path) -> None:
+    plan = picture_plan(tmp_path, ("pics/chart.png", b"blue"), ("assets/chart.png", b"red"))
+    result = write_plan(plan, tmp_path / "video.yaml", force=True)
+    assert result.assets == ["assets/chart_2.png"]
+    assert image_paths(result.config) == ["assets/chart_2.png", "assets/chart.png"]
+    assert (tmp_path / "assets" / "chart.png").read_bytes() == b"red"
+
+
+def test_image_names_differing_only_in_case_get_two_files(tmp_path: Path) -> None:
+    plan = picture_plan(tmp_path / "src", ("a/Chart.png", b"blue"), ("b/chart.png", b"red"))
+    assert write_plan(plan, tmp_path / "proj").assets == ["assets/Chart.png", "assets/chart_2.png"]
+
+
+def test_refused_write_plan_copies_no_image(tmp_path: Path) -> None:
+    from vidgen.errors import VidgenError
+
+    plan = picture_plan(tmp_path / "src", ("chart.png", b"blue"))
+    (tmp_path / "video.yaml").write_text("title: x\n", encoding="utf-8")
+    with pytest.raises(VidgenError, match="already exists"):
+        write_plan(plan, tmp_path / "video.yaml")
+    assert not (tmp_path / "assets").exists()
+
+
 # ----- the command ----------------------------------------------------------------------------------------
 
 
@@ -895,6 +1342,17 @@ def test_cli_plan_json_and_image_copy(tmp_path: Path, capsys: pytest.CaptureFixt
     assert doc["todo_count"] >= 1 and doc["problems"] == [] and doc["assets"] == ["assets/pic.png"]
     assert {"id", "type", "beats", "words", "estimated_duration", "reason", "todos"} <= doc["scenes"][0].keys()
     assert (tmp_path / "out" / "assets" / "pic.png").is_file()
+
+
+def test_cli_plan_run_again_reports_no_new_picture(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = tmp_path / "talk.md"
+    source.write_text("# Talk\n\n## Lab\n\nA picture follows.\n\n![The lab](pic.png)\n", encoding="utf-8")
+    (tmp_path / "pic.png").write_bytes(b"blue")
+    argv = ["plan", str(source), "-o", str(tmp_path / "out.yaml"), "--force"]
+    assert main(argv) == 0
+    assert "  copied assets/pic.png\n" in capsys.readouterr().out
+    assert main(argv) == 0
+    assert "copied" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

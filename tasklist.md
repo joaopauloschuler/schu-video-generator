@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 547** (the last completed step is 546). Each step raises this number in its commit.
+**Next step number: 567** (the last completed step is 566). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -379,6 +379,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Split music and sound into their own package, with schu-video-generator depending on it
 
 ### Reach and polish
+- [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
 
@@ -390,11 +391,13 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] A fresh install breaks every picture and clip scene: pip takes Pillow 13, and Manim's `Image.fromarray(..., mode=...)` in `camera.py` stops with `ValueError: Invalid mode for data type`. Pillow 12.3 works: cap `pillow<13` in `pyproject.toml` until Manim supports 13
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be ...`, the error reads `poses.oops.mouth: key 'mouth': Input should be ...`; the message is clear, so update the test
+- [ ] `write_playlist` (`delivery.py`) raises an uncaught `UnicodeDecodeError` when the user saved the `.m3u` in another encoding than UTF-8
+- [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
+- [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
-- [ ] An OpenRouter `emotion` applied with ffmpeg that fails after the request loses the paid audio: keep the speech in `audio/.takes` first, as voice effects do
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
+- [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
+- [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
 - [ ] A fresh install breaks Kokoro narration: pip takes the newest PyTorch, and with 2.16.0 `vidgen tts` stops with `module 'torch.jit' has no attribute 'script'` (`curated_transformers`, which Kokoro's English G2P loads, uses it as a decorator). `torch==2.8.0` works. Add an upper bound for `torch` to `pyproject.toml`, or name the cause and the fix in the error message
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
@@ -402,10 +405,44 @@ Bugs / correctness
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: `_at_entry` in `validation.py` writes a wrong dict key as `mouth: key 'mouth': ...` (with pydantic 2.13.5 too), and the test still expects `mouth.[key]: ...`; update its regex
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the guide's scene chooser (`scenes.md`) has the value `null` in backticks in the `line_chart` row's params, which the test takes for a param
 - [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
-- [ ] `vidgen plan`: a price column of `$1.50`, `$2.50` is charted with one decimal (`$1.5`)
-- [ ] `vidgen plan`: a list item starting with a full year range (`1914-1918: war`) gets the date `1914` and the title `1918: war`
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
+- [ ] `vidgen plan`: a stat's label is only the time when a verb with an object stands before "to" ("The government increased spending to $40 million in 2020" → "in 2020"), when that object has over six words, and after a change verb outside English
+- [ ] `vidgen plan`: in a sentence over 15 words, a negation in another beat than its number is not seen (`narration_beats` cuts the sentence before `amounts.py` reads it)
+- [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
+- [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
+- [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
+- [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
+- [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
+- [ ] `vidgen render --max-scenes N` never finishes with `--force`, or with more than N `--scene` ids: every run renders the same first N scenes (`scenes_to_render`, `render/pipeline.py`), although the message says to run the same command again. Name the remaining ids in the next command, also for the MCP `render` tool
+- [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
+- [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
+- [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
+- [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
+- [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
+- [ ] The calculation lint reports correct narration: "50 kilowatt-hours" is read as "50 kilowatt", "half a million joules" as "a million joules", "ten to the minus nine metres" and `10^-9 metres` as "nine metres". It also misses wrong values with "trillion" and "three quarters of a second" (`said_values`, `_numbers`, `spoken_unit` in `quantities/accuracy.py`)
+- [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`)
+- [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
+- [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
+- [ ] `ClipReader` (`clips.py`) lets PyAV's `InvalidDataError` through: a clip damaged after its first frame stops the render with a traceback instead of a `VidgenError` that names the file
+- [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken
+- [ ] `vidgen plan`: a sentence made from a list item capitalises a brand name ("iPhone" becomes "IPhone.")
+- [ ] `vidgen plan`: footnote and link definitions inside a blockquote, or indented four or more spaces in a list, are still spoken; code fences and task lists inside a blockquote are read as text
+- [ ] `vidgen plan`: Pandoc `^[inline note]` and `[@key]`, and Obsidian `[[Page]]`, stay in the voice and on screen
+- [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be`, but the message is `poses.oops.mouth: key 'mouth': Input should be` (pydantic 2.14.4). The message is clear; correct the test
+- [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
+- [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
+- [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
+- [ ] `calculation`: an unquoted YAML number loses its written figures (`2.50` counts 2, `6.0e+5` counts 7); `vidgen validate` could ask for quotes
+- [ ] `calculation`: `5.00 m - 4.996 m` shows 0.004 m, finer than the inputs allow
+- [ ] `vidgen plan`: a table column of years ("Founded": 1976, 1998) becomes a bar chart
+- [ ] `vidgen plan`: a list item `1914 to 1918: war` gets the date `1914` and the title `To 1918`
+- [ ] `vidgen plan`: "A maximum of 40%" shows a plain 40%, without its limit
+- [ ] `vidgen tts`: speech kept as `audio/.takes/<hash>.wav` after a failed conversion is never removed once the beat's text changes
+- [ ] `shorts suggest --write` and hand-written `cut:` variants fail validation when a cut starts on a scene with `carry`: `apply_cut` (`cuts.py`) drops the first scene's `transition` but keeps its `carry`
+- [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
+- [ ] `vidgen export gif --output out.mp4` writes a GIF under the `.mp4` name
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
@@ -419,7 +456,6 @@ Bugs / correctness
 - [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
 - [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`
 - [ ] `vidgen validate` does not say that a designed thumbnail's font lacks a symbol of its text (⇒ in Source Serif 4); only `vidgen thumbnail` and `vidgen render` do
-- [ ] The out-of-date video warning suggests `vidgen render` without the `--output-dir` the user gave, so following it leaves the old video in that folder
 - [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
 - [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
 - [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
@@ -446,6 +482,8 @@ Quality (what an agent's video looks like)
 - [ ] 9:16 stills: `code_walkthrough` listing small (a 5-line file wraps a line), `image` `fit: contain` leaves bands, a `world` map view spanning most longitudes is a strip (Step 57)
 - [ ] `reserve` is per whole scene: several reserving overlays + captions shrink content until `min_font` fires (Step 48)
 - [ ] A frame thumbnail's text is not measured (`min_font` / `contrast` at 320x180 from a `--frames` render or lint stills) (Step 50)
+- [ ] `translate-template`: translating the label of a `diagram` or `iso_diagram` node written as a shorthand or without a label renames the action target (`node:Data` -> `node:Dados`) while the id stays, so the variant fails validation (`_scene_texts` in `translation.py`)
+- [ ] `shorts suggest`: two files both written by the command (`shorts.yaml` and a second `--out`) reuse `short1`, and the variants merge
 - [ ] Locale: number formats, `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
 - [ ] A storyboard / lint view of the frames around each transition and carry (Steps 47–48)
 - [ ] Cartoon lint: a speaker wholly out of view (the camera still on a flying prop, a pan not yet back) is not reported; no `depth` in the layout dump (characters at different depths overlap like same-depth ones); boxes, not pixels, decide what hides a face; keyed moves and jumps count as standing (Steps 84, 88)

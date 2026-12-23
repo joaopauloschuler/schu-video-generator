@@ -84,8 +84,8 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 
 `vidgen render` and `vidgen thumbnail` write the deliverables — the MP4, the SRT, the YouTube
 chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_chapters.txt`,
-`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen export`,
-and `vidgen slides` (the PDF title page's thumbnail) read them from there. Where it is:
+`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
+reads the thumbnail of the PDF title page there. Where it is:
 
 1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export` and `slides`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
@@ -100,6 +100,19 @@ output_dir: ../renders     # <project>/../renders/<output>.mp4
 The intermediate files stay in `build/` and the GIFs, clips and slide decks of `vidgen export`
 and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
+
+`build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
+relative to the project folder when the video is inside it). `vidgen export`, `vidgen subtitles`,
+`vidgen motion check` and a shot's `audio: mix` use that video:
+
+- After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
+  `--output-dir` too, and a message names it.
+- A video moved or copied to the output folder is found there by its size.
+- A video that changed in place (remuxed by hand) is used, with a warning. A change a
+  `post_render` hook makes gives no warning.
+- When the recorded video is gone or changed, or `--output-dir` names a folder without
+  that video, they stop with an error that names both files and the `vidgen render` command.
+  `motion check --source auto` watches the scene clips instead and notes the reason.
 
 ## Scenes and beats
 
@@ -407,8 +420,9 @@ vidgen export gif|clip [PROJECT] [--scene ID] [--from SECONDS] [--to SECONDS] [-
 ```
 
 Writes a part of the **rendered video** (`<output>[_<variant>][_preview].mp4` in the
-[output folder](#output-folder-output_dir---output-dir), `--output-dir DIR` to read it elsewhere, and its
-`build/.../timings.json`; render it first) as an animated GIF or an MP4 clip, by default to
+[output folder](#output-folder-output_dir---output-dir), or where the last render wrote it;
+`--output-dir DIR` reads it from `DIR`), with the times of its `build/.../timings.json`, as an
+animated GIF or an MP4 clip. Render the video first. The default file is
 `<project>/exports/<output>[_<variant>][_preview]_<scene>[_<from>-<to>s].gif|mp4` (`video` in
 place of the scene without `--scene`; `--output FILE` writes elsewhere, never over the
 rendered video itself). With `--scene`,
@@ -706,9 +720,12 @@ to six words, else a line from its situation. The report lists rank, window, bea
 score parts and hook, then notes (what left-out beats did before a mid-scene start). `--teaser`
 adds about 15 s of the best short lines across the film, ending on a title card.
 
-`--write` writes the variants `short1`, `short2`... (`teaser`; names the config already uses are
-skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
-to the config; both files are backed up as `.bak` first). Each is 9:16 with `shorts: true`, `-14`
+`--write` writes the variants `short1`, `short2`... (`teaser`; names that the config
+or your include files already use are skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
+to the config). `--write` again replaces `shorts.yaml`, your edits too. A file that changes is first
+copied to `NAME.bak`, then `.bak2`, `.bak3`...; no backup is ever replaced, and an identical
+`shorts.yaml` is left as it is. `--out` refuses the config and any existing file whose first line
+does not start with ``# Written by `vidgen shorts suggest` ``. Each variant is 9:16 with `shorts: true`, `-14`
 LUFS, karaoke captions, the `cut` (scenes and beats), the hook, the end card "Full story on the
 channel" under the title, and a `zoom` with `cut: true, hold: true` opening each stage scene on its
 speakers (no `hold` when one of them walks later); a mid-scene start opens in the light the
@@ -1184,7 +1201,7 @@ voice:
   provider: elevenlabs              # elevenlabs (default), openrouter or kokoro: see "Narration providers"
   voice_id: nPczCjzI2devNBz1zQrb    # ElevenLabs voice id
   model_id: eleven_multilingual_v2
-  output_format: mp3_44100_128      # ElevenLabs output_format query parameter
+  output_format: mp3_44100_128      # ElevenLabs output_format query parameter (not pcm_*, ulaw_*, alaw_*)
   settings:                         # sent as voice_settings
     stability: 0.55                 # 0..1
     similarity_boost: 0.75          # 0..1
@@ -1210,8 +1227,8 @@ voice:
 All keys are optional; the values shown are the defaults. Unknown keys are an error. Changing
 `voice_id`, `model_id`, `output_format` or `settings` re-voices every beat of this voice on the
 next `vidgen tts`; `label` and `color` only name the speaker and `pan` places it in the mix (they
-change no audio file). `context`
-sends the neighbouring beats only when they have the same voice (see
+change no audio file). An `output_format` of raw audio (`pcm_*`, `ulaw_*`, `alaw_*`) is an error
+in an ElevenLabs video: it has no header, and narration is stored as MP3 files. `context` sends the neighbouring beats only when they have the same voice (see
 [multiple voices](#multiple-voices-voices)).
 
 `timestamps: true` makes `vidgen tts` use ElevenLabs' *with-timestamps* endpoint (same voice,
@@ -1524,6 +1541,8 @@ These providers take words or settings rather than numbers, so they use the emot
   loudness (a boost soft-limited). The hash gains the name, speed, pitch and gain. `vidgen
   validate` says so (`emotion: mistralai/voxtral-mini-tts-2603 takes no instructions, so the
   emotion of ... changes only the speed, pitch and loudness of the audio, not its tone or pauses`).
+  The speech without the emotion is kept in `audio/.takes/`, so adding or changing the emotion
+  needs ffmpeg but no request, and speech whose emotion failed is not paid for again.
 - **Numbers on a name-only provider**: `{like: sad, pitch: -2}` on ElevenLabs or an
   instructions model speaks as `sad`; `{like: neutral, ...}` speaks plainly. `vidgen validate`
   warns that the numbers are ignored.
@@ -2380,6 +2399,19 @@ recording replaced with `--force` is deleted once the new one is written and doe
 The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
 first. Deleting it only means paying again for a text you go back to.
 
+OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
+MP3. If the conversion fails, the error names that file and the same command, also with `--force`,
+converts it without a request; delete the file to request the speech again.
+
+An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
+wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
+SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording whose hash the file does
+not list counts as written by `vidgen tts`. Before `vidgen tts` replaces it (also with `--force`),
+it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and prints that
+path; if the copy fails, the beat stops before any request. `--dry-run` prints `would keep ...`.
+The folder ignores itself in git; `vidgen tts` never deletes or reuses anything in it. To use such
+a recording again, copy it back yourself.
+
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
@@ -2900,7 +2932,9 @@ videogen:
   a reported cost counts at its estimate. Jobs are never retried automatically, and the same
   request (model, prompt, settings, input files by content) is cached in
   `assets/generated_video/<key>.mp4`: it is never paid twice. A job still running when the
-  wait ends is polled again by the next run, not submitted again. The mock provider keeps its
+  wait ends is polled again by the next run, not submitted again. When that file is missing,
+  a take with the same key and provider (of any shot) is used instead: free, and `--pay` copies
+  it back to `assets/generated_video/`. The mock provider keeps its
   own `videogen-ledger.mock.jsonl`. Before each paid submit a `submit_intent` line is written
   to disk. If vidgen is stopped or the answer is lost after the request is sent, that intent
   has no known outcome: the provider may have accepted and charged it, so vidgen counts it at
@@ -3248,10 +3282,13 @@ scenes:
   the whole run before anything is paid; then each ready shot is generated in video order
   (blocked ones are skipped and named), each clip becomes a take, and the first failure stops
   the run. A paid job is never retried automatically; a request already made is never paid
-  again (it comes from the cache, or an earlier job is downloaded).
+  again (it comes from the cache or a take, or an earlier job is downloaded).
 - **Takes**: `takes/<shot>/<n>.mp4` (n = 1, 2, ...) with `<n>.json` (model, provider, job, cost,
   cache key, QA report) and `<n>.contact.png`. Commit or back up `takes/` (paid footage). A new
-  take of a shot needs a different request (e.g. another `seed`, prompt or model).
+  take of a shot needs a different request (e.g. another `seed`, prompt or model). To discard a
+  clip for good, delete its take (`<n>.mp4`, `.json`, `.contact.png`, in every shot that has it) and its
+  `assets/generated_video/<key>.mp4` (`key` in `<n>.json`): either one alone keeps the request paid for.
+  A take whose `<n>.json` has no `qa` was interrupted: the next `run --pay` of that request finishes it.
 - **QA** of every take: duration (shorter than the shot: its last frame holds), aspect ratio
   (what `cover` cuts off) and size (scaled up more than 2x), black (error when all black,
   warning from 0.5 s), frozen (error when nothing moves, warning from 1 s), flicker (brightness
@@ -3390,6 +3427,7 @@ references:
 | `language` / `source_language` | none | the translation's / the source's language (`--language` / `--lang`, else the variant's `language`) |
 | `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete}`, or the translation alone (`key: text`, no staleness check) |
 | `references` | `{}` | places that name a translated text (an action target `bar:<label>`, a `highlight` by label) → that text's key; written by the command |
+| `removed` | `[]` | translations whose key now holds another text: a list of `{key, source, hash, text, stale, old_source}`; not used, kept in case the source text returns to the scene; written by the command, only when there are any |
 
 | entry key | | |
 |---|---|---|
@@ -3435,7 +3473,9 @@ Project scene types mark their own params with `TranslatableStr` / `TextRef`
 source is unchanged; a changed source keeps the old text with `stale: true` and `old_source` (not
 used until checked); a text that moved (an item inserted before it) is found again by its hash
 in the same scene; a translated key that is gone is kept with `obsolete: true`, an untranslated
-one dropped. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
+one dropped. When another text took the key of a translation that is no longer used (a beat or
+list item before it was deleted), the translation goes to the `removed` list; it returns when the same
+source text is in that scene again. Delete the items you do not need. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
 
 **`vidgen validate`** warns (it does not fail) about texts left in the source language (listed),
 stale translations, entries that name nothing in the config, names kept in the source language
@@ -5295,15 +5335,16 @@ credits: {speak: true, lines: ["Music by the studio."]}
   note the dialogue checks; `vidgen audio check PROJECT` reads the render's `timings.json`.
 - **`audio_output.split: chapters`**: one file per chapter (a section with a `title`, a scene with
   a `chapter`): `<output>_01_<title>.<format>`, `_02_...`, each normalised to the preset on its
-  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; files it listed before and no
-  longer does are removed), and each file's `_transcript.txt`, `.srt`, `.vtt` at its own times
-  (no `_chapters.txt`). What comes before the first chapter (a cold open) is in the first file.
+  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; a part of the last render that
+  it no longer lists is removed; files you added or changed stay), and each file's
+  `_transcript.txt`, `.srt`, `.vtt` at its own times (no `_chapters.txt`). What comes before the
+  first chapter (a cold open) is in the first file.
   A file starts `pacing.lead_in` before its chapter's first line (at most half-way back into the
   silence before it) with a 0.3 s fade, and ends with a fade of up to 2 s after its last line.
   The check measures every file and then the files against each other: loudness within 1 LU,
-  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist, files:
-  [{file, title, start, end, check, stereo}], files_check, check}`; `mix.parts` has each file's
-  gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
+  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist,
+  playlist_path, files: [{file, bytes, title, start, end, check, stereo}], files_check, check}`;
+  `mix.parts` has each file's gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
 - **`credits: {speak: true}`**: a closing scene (section) `credits` read by the narrator (`voice`:
   another): the title (`title`), "Starring Bella as Mara and Adam as Jonas." (every named voice
   that speaks, in order, by its `label`; `voiced_by: {mara: Ana Lima, narrator: Jo}` names the
@@ -6080,11 +6121,11 @@ errors); the legend names the fit (`name`, else its formula):
 | key | default | |
 |---|---|---|
 | `series` | — | the series to fit, by name |
-| `model` | `linear` | `linear` (a + b·x), `poly` (`degree`, 1–6), `exponential` (A·exp(k·x)), `power` (A·xᵏ, x > 0), `logistic` (L / (1 + exp(−k(x − x₀)))), `gaussian` (A·exp(−(x − μ)²/2σ²)), `breit_wigner` (also `cauchy`, `lorentzian`: A·(Γ/2)²/((x − M)² + (Γ/2)²)), `custom` (`expr`); on a histogram also the distributions `normal`, `exponential`, `poisson` fitted to the raw values by maximum likelihood (Poisson needs `bins: integers` and is drawn as steps) |
+| `model` | `linear` | `linear` (a + b·x), `poly` (`degree`, 1–6), `exponential` (A·exp(k·x)), `power` (A·xᵏ, x > 0), `logistic` (L / (1 + exp(−k(x − x₀)))), `gaussian` (A·exp(−(x − μ)²/2σ²)), `breit_wigner` (also `cauchy`, `lorentzian`: A·(Γ/2)²/((x − M)² + (Γ/2)²)), `custom` (`expr`); on a histogram also the distributions `normal`, `exponential`, `poisson` fitted to the raw values by maximum likelihood (Poisson needs `bins: integers` and is drawn as steps). Where `bin_range`, the edges or `range` leave values out, the distribution is fitted as cut there: its parameters describe all the data, not only the part shown; a sample too flat to tell them is an error that says to widen the range |
 | `background` | — | `gaussian` / `breit_wigner`: a polynomial background of that degree (0–6; parameters b₀, b₁, …) under the peak |
 | `expr`, `params` | — | `custom`: an expression of `x` and named parameters (the safe maths syntax of `function_plot`; a parameter may be called `tau` or `e`) and their starting values: `params: {a: 1000, tau: {value: 8, unit: d}, c: 0}` (a unit is shown after the value); `params` also overrides a built-in model's own starting values |
 | `name` | `<model> fit` | legend and targets `fit:<name>` |
-| `range` | — | fit only the points with x in `[low, high]` |
+| `range` | — | fit only the points with x in `[low, high]`; for a distribution, the raw values in it (χ² and the residuals then use the bins wholly inside) |
 | `weighted` | `true` | weight by the series' y errors (absolute: χ²/ν tells whether they match the scatter), use its x errors (effective variance); counts — a histogram, or a series with `y_err: sqrt` — by Poisson maximum likelihood (the variance is the fitted curve's, not the count's: √N weights from the data pull a fit low; χ²/ν is Pearson's; a 0 count is a point like any other); without errors the parameter errors come from the scatter (as `scipy.optimize.curve_fit`) |
 | `band`, `level` | `none`, `0.95` | `confidence` (where the true curve lies) or `prediction` (where a new point would lie), shaded in the curve's colour; Student's t with n − p degrees of freedom (the normal quantile when the points have errors) |
 | `residuals` | `false` | `true`: a panel under the plot sharing x with y − fit (and the error bars); `normalized`: (y − fit)/σ (counts: σ = √fit), symmetric about 0 and ticked at ±2; `background` (a `gaussian` / `breit_wigner` fit with a `background`): the data minus the fitted background, with √N bars and the fitted peak drawn over them, titled "data − background" — its axes come with the plot's (they carry the x labels), its content with the fit, or on a word with `reveal: "residuals:<fit name>"` (targets `residuals<N>`, `residuals:<name>` for any residual panel: revealed by an action, the panel no longer comes with its fit) |
@@ -6820,7 +6861,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 
 | param | type | default | |
 |---|---|---|---|
-| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4` |
+| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4`. The clip shows as in a video player: turned or mirrored as the file says (a phone's upright video), with its real shape, and its sound as late as recorded |
 | `title` | str | `""` | heading above the clip (on a plate with `region: bleed`; with `title_over`, over the footage without a plate) |
 | `title_over` | `{start, end, fade}` | none | with `region: bleed` and `title`: the title in white with a soft shadow in the middle of the frame, no plate, fading in from `start` and out by `end` (seconds from the scene's start; `start` default `0`, `end` required) over `fade` seconds (default `0.7`) |
 | `caption` | str | `""` | line under the clip (on a plate at the bottom with `region: bleed`); fades out while a `focus` step has the camera in |
@@ -9415,15 +9456,21 @@ shown in °C (`unit: K` for `T2 - T1`: 10 K would read as −263 °C). Unknown u
 
 **Expressions** (`expr`): the names of the symbols and of earlier results, numbers (exact: the
 `2` of `2*p*q`, the `1/2` of `m*v^2/2`), `+ - * / ^` (or `**`), brackets, implicit products
-(`2pq` written `2 p q` or `2*p*q`), `sqrt`, `exp`, `ln`/`log`, `log10`, `log2`, `sin`, `cos`,
+(`2pq` written `2 p q` or `2*p*q`), `sqrt`, `exp`, `ln`, `log10`, `log2`, `sin`, `cos`,
 `tan` (radians; a value in `deg` is converted), `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`,
 `abs`, `min`, `max`, and a number with a unit `9.81 [m/s^2]`. A quantity with a unit may only be
 raised to a fixed rational power (`r^2`, `x^(1/2)`); the arguments of `exp`, `ln`, `sin`... must
-be pure numbers. Square roots of exact perfect squares stay exact (√(1/2500) = 1/50).
+be pure numbers. `log` is the natural logarithm, the same as `ln`, and is drawn ln; validation
+warns about it: write `ln(x)`, or `log10(x)` for base 10. `sin`, `cos` and `tan` are exactly 0 where
+they should be (`sin(pi)`), and `tan` is refused at 90°. Square roots of exact perfect squares stay exact (√(1/2500) = 1/50).
 
 **Significant figures of a result**: a product or quotient has the fewest of its measured
 factors; a sum or difference keeps the coarsest last decimal place (100.0 m − 99.9 m = 0.1 m,
-one figure); functions keep their argument's; exact inputs never limit. `sig` on a calculation
+one figure); a logarithm (`ln`, `log`, `log10`, `log2`) has as many decimals as its argument has
+figures (the pH of 5.0 × 10⁻⁸ mol/L is 7.30); `exp(x)`, or a power with a measured exponent, has as
+many figures as the exponent has decimals, at least one and at most the base's (10^−7.40 is
+4.0 × 10⁻⁸); other functions keep their argument's; a measured zero is known to its last decimal
+(9.46 + 0.0 = 9.5, 1.00 − 1.00 = 0.00, 0.00 km × 2.00 km = 0.00 km²); exact inputs never limit. `sig` on a calculation
 overrides that (a `sig` above what the inputs give is kept, and lint flags it in a later step).
 Results are written rounded half away from zero, plainly from 10⁻³ to 10⁵ when no digit left of
 the point is uncertain, else in scientific notation (29 800 to three figures is 2.98 × 10⁴; 240
@@ -18517,8 +18564,9 @@ display:
 ```
 
 `severity` on a rule sets the severity of all its findings (`off` disables the rule). The
-`lint` section and `lint_ignore` do not count in a scene's render fingerprint: changing them
-never makes stills stale.
+`lint` section and `lint_ignore` do not count in a scene's render fingerprint, except two
+settings that rendering reads: `min_font.min_size` (every scene) and `contrast.min_ratio` (scenes
+with [`captions`](#captions)). Changing any other never makes stills stale.
 
 **Ignoring findings in a scene** (`lint_ignore` on the scene): a list of rule names (or `all`),
 or `{rule, object, beat}` filters. `object` is a pattern (`*` and `?` wildcards, case-sensitive)
@@ -18579,13 +18627,15 @@ Options:
 above). A scene is rendered again (with stills, in worker processes like `vidgen render`) only
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
-config sections except `scenes`/`variants`/`lint`, the sound and output sections and `title`,
-`output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
+config sections except `scenes`/`variants`/`lint` (but [two of its settings](#lint-vidgen-lint)),
+the sound and output sections and `title`, `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
 extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
 `assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
 settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
-`build/` or the output folder), and schu-video-generator's own rendering code; with [overlays](#overlays), also
-every scene's beats, MP3s and type, which place the scene in the video; the transition into the
+`build/` or the output folder), on an [isometric place](#isometric-places-iso) the labels and
+colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), also
+every scene's beats, MP3s and type, which place the scene in the video, and the named voices and
+their order (captions may colour speakers by it); the transition into the
 next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
 scene whose fingerprint changed is rendered again. So `vidgen storyboard` right after `vidgen render --preview
@@ -18628,7 +18678,8 @@ banding and nearly empty frames. It renders nothing.
 
 - **What it watches.** A video file; or a project's rendered video (`output/<name>.mp4`, the
   `_preview` / `_draft` one with `--preview` / `--draft`) with its scenes from the render's
-  `timings.json`; or, when that video is missing (or with `--source scenes`), the scene clips in
+  `timings.json`; or, when that video is missing or not the one joined last (or with
+  `--source scenes`), the scene clips in
   `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays). Nothing
   rendered: the message names the `vidgen render` command. A note names the scenes changed since
   the rendered video was joined.
@@ -18918,20 +18969,25 @@ written before it (the prose after the last block of a unit joins that block):
 |---|---|
 | a bullet list | `bullets`; `icon_grid` when every item is a short noun (≤ 3 words) with a matching icon (name, alias, a word of the name, or an exact tag: `vidgen list-icons --search`) |
 | a numbered list of 2–8 steps | `process` (more steps: numbered `bullets`) |
-| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`; not `12000 users` or `1080p`) | `timeline` |
+| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`, `1914-1918:`, `44 BC:`; not `12000 users` or `1080p`) | `timeline` |
 | a table | `table` (one row per beat when the prose has a beat per row, else `reveal: all`); labels + one numeric column (`0.1 ms`, `81%`, `$1,200`) → `bar_chart` with its `unit` / `value_format`, and a `highlight` on the bar the last beat names |
 | a code block | `code` (≤ 15 lines; a `highlight` per beat by blank-line blocks), else `code_walkthrough` (a step per block) |
 | `$$...$$` | `equation` (one formula, or two as steps); `equation_derivation` from 3 formulas (consecutive blocks, `\\` lines or an `aligned` environment) |
-| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing |
+| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing. Another picture there is never overwritten, even with `--force`: `chart.png` becomes `chart_2.png`; the same picture is reused |
 | a blockquote (a last line `— Author, Source`) | `quote` (two beats at most; the rest of the prose follows as its own scene) |
 | a paragraph of `A -> B -> C` lines | `diagram` (a node per label, an edge per arrow) |
 | "A vs B" (or "A or B?") heading with two lists, or `Pros:` / `Cons:` lists | `comparison` (columns from the lists; from the sentences naming each side when there are no lists) |
-| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words of its sentence; "from X to Y" gives a `comparison` that counts from X) |
+| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words of its clause, in English with the subject and the verb of a change: `Sales fell by 12% in 2021` → "Sales fell in 2021", `Profit fell to $5 million in 2020` → "Profit fell to"; no `stat` when no short label says what the number means; "from X to Y" gives a `comparison` that counts from X) |
 | other prose | `bullets` of its compressed sentences, one per beat (≤ 5 per scene), or a `text_card` for a single beat |
 
 **Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit
 (magnitudes convert: `from $900K to $1.2M`), and bare numbers and prices also need a verb such as
-"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A column of mixed units
+"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A limit in English, Portuguese or German
+is part of the stat's `prefix`: `less than` / `under` / `below` give `<`, `more than` / `over` / `above`
+`>`, `up to` / `at most` / `no more than` / `or less` `≤`, `at least` / `no less than` / `or more` / `40%+`
+`≥` (`more than $3 million` → `>$3M`). `went up to 40%` is no limit (`fell up to 40%` is one), and a change with a limit on
+either end gives no `stat`. A number after a negation in its clause (`does not save 40%`) is
+skipped. Money without a magnitude keeps its written decimals (`$1.50`). A column of mixed units
 (`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
 do not convert or the currencies differ. A column of bare numbers stays text as written, aligned
 right and never charted, when drawing it would lose a leading zero (`02134`), digits
@@ -18950,7 +19006,8 @@ else a placeholder beat with a TODO. An intro of one short sentence joins the fi
 longer one becomes a scene of its own before the block.
 
 **On-screen text** is compressed from the outline: headings ≤ 5 words, list items ≤ 6, labels
-≤ 3, a title or card ≤ 7. Compressing drops parentheses, leading filler ("In this video",
+≤ 3, a title or card ≤ 7. Bars, process stages and bullets that would read the same for different texts get more words,
+up to their full text. Compressing drops parentheses, leading filler ("In this video",
 "So", "Basically"...), filler words ("really", "just"...) and, when still too long, articles;
 keeps the part before a `:` (or after a generic lead such as `Step 2:`) and the main clause after
 a leading "On a miss, ..."; and never ends on a word that leans on the next ("Store result with").
@@ -19388,7 +19445,7 @@ check with [staging](#stereo-staging-and-rooms-pan-room) set, else `null`), `cha
 `scenes` (`{id, type, start, duration, beats}`). Split into chapter files
 ([`split`](#delivering-an-audio-drama-split-credits-cold_open)): `outputs.audio` is the `.m3u`,
 the transcripts are `transcript_txt_01`, ..., `check` holds every file's items (`01 loudness`)
-and the files', and `files` lists `{file, title, start, end, check, stereo}`.
+and the files', and `files` lists `{file, bytes, title, start, end, check, stereo}`.
 
 ### `vidgen audio --json`
 
@@ -19418,7 +19475,7 @@ files against each other); `ok` is false when any file or that check fails.
 | `seconds` | number | how long the check took |
 | `scenes` | list | `{id, start, end}` (seconds; empty for a plain file) |
 | `hits`, `hit_source` | int, str | how many hits and notes of the score were placed, and the score (`null`: none) |
-| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), and scenes changed since the video was joined |
+| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), scenes changed since the video was joined, and which video is used when it is not the one in the output folder |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
 | `counts` | object | `{error, warning, info}` |
@@ -19595,7 +19652,7 @@ on a failed scene are as for `vidgen render --json`.
 | `linked` | bool | the config's `translations:` names this file |
 | `texts` | int | translatable texts listed |
 | `translated` | int | texts with a current translation |
-| `untranslated`, `stale`, `moved`, `obsolete`, `dropped` | list | keys: listed without a translation; translated but the source changed; found again under a new key; translated but gone from the config (kept); untranslated and gone (removed) |
+| `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; a current translation found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |
 | `references` | int | places in the file's `references` |
 
 ### `vidgen readback --json`
@@ -19689,7 +19746,7 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | `estimated_duration` | float | seconds, from the word count (like `vidgen validate`) |
 | `todo_count` | int | the `# TODO:` comments in the config |
 | `types` | object | `{scene type: count}` |
-| `assets` | list | pictures copied into the project (`assets/<name>`) |
+| `assets` | list | pictures copied into the project by this run (`assets/<name>`), without those already there |
 | `notes` | list | TODOs about the whole video (e.g. no closing section) |
 | `scenes` | list | `{id, type, beats, words, estimated_duration, reason, todos}` per scene, in order; `reason` is the scene's `# plan:` comment, `todos` its `# TODO:` comments |
 | `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file}` (normally empty) |
@@ -19720,7 +19777,7 @@ message says how many beats were done (their MP3s are kept: run again to continu
 | `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect to that stored speech (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
@@ -19842,7 +19899,9 @@ The Shorts of [`vidgen shorts suggest`](#suggested-shorts-vidgen-shorts-suggest)
 `max_seconds`, `film_seconds`, `timed_by` (`audio`, `words` or a mix), `candidates` (windows
 scored), `shorts` (best first) and `teaser` (or `null`): `{name, rank, teaser, start, end, seconds,
 score, parts, spoils_ending, hook, hook_source, scenes, beats, first_line, last_line, notes,
-variant}`; `written` (`null` without `--write`, else `{file, config_changed, backups}`), `problems`.
+variant}`; `written` (`null` without `--write`, else `{file, file_changed,
+config_changed, backups}`; `file_changed` is false when the file already held the same text),
+`problems`.
 
 ### `vidgen cast --json`
 

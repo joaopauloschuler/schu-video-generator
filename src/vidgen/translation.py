@@ -355,6 +355,13 @@ class TranslationEntry(BaseModel):
         return bool(self.text and self.text.strip())
 
 
+class RemovedTranslation(TranslationEntry):
+    """A translation whose key now holds another text (a beat or list item moved or was deleted)."""
+
+    key: str
+    """The key the translation had."""
+
+
 class TranslationFile(BaseModel):
     """A translation file (``vidgen translate-template``)."""
 
@@ -370,6 +377,8 @@ class TranslationFile(BaseModel):
     """Translatable texts by key: {source, hash, text, stale, old_source, obsolete}, or the translation alone."""
     references: dict[str, str] = Field(default_factory=dict)
     """Places that name a translated text (key: the key of that text); written by translate-template."""
+    removed: list[RemovedTranslation] = Field(default_factory=list)
+    """Translations whose key now holds another text: {key, source, hash, text, stale, old_source}; not used, kept by translate-template in case the source text returns."""
 
     @field_validator("entries", mode="before")
     @classmethod
@@ -378,10 +387,15 @@ class TranslationFile(BaseModel):
             return {k: {"text": v} if isinstance(v, str) or v is None else v for k, v in value.items()}
         return value
 
+    @field_validator("removed", mode="before")
+    @classmethod
+    def _emptied_removed(cls, value: Any) -> Any:
+        return [] if value is None else value   # every item deleted by hand, the `removed:` line left
+
     @model_validator(mode="after")
     def _keys(self) -> TranslationFile:
         bad = []
-        for key in [*self.entries, *self.references, *self.references.values()]:
+        for key in [*self.entries, *self.references, *self.references.values(), *(r.key for r in self.removed)]:
             try:
                 parse_key(key)
             except ValueError as exc:
@@ -418,6 +432,8 @@ _HEADER = """\
 # `stale` and `old_source` lines. `obsolete: true`: the key is gone from the config (kept so the
 # text is not lost; delete it when done). Run the command again after editing the config: it
 # keeps your translations. `references` are written by the command (do not edit them).
+# `removed` holds translations whose key now has another text; they are not shown, but the
+# command uses them again if their source returns to the scene (delete those you do not need).
 """
 
 
@@ -444,6 +460,8 @@ def dump_translation_file(doc: TranslationFile, title: str, what: str) -> str:
     body["entries"] = {key: _entry_dict(entry) for key, entry in doc.entries.items()}
     if doc.references:
         body["references"] = dict(doc.references)
+    if doc.removed:
+        body["removed"] = [{"key": entry.key, **_entry_dict(entry)} for entry in doc.removed]
     text = yaml.safe_dump(body, allow_unicode=True, sort_keys=False, width=100, default_flow_style=False)
     return _HEADER.format(title=title, what=what) + text
 
@@ -851,9 +869,10 @@ def _renamed(value: str, source: str, text: str) -> str | None:
 @dataclass
 class MergeStats:
     """What :func:`merge_template` did: keys ``untranslated`` (listed without a translation),
-    ``kept`` (translation still current), ``stale`` (source changed: text kept and marked),
-    ``moved`` (a translation found under another key of the scene with the same source),
-    ``obsolete`` (translated keys gone from the config, kept and marked), ``dropped``
+    ``kept`` (translation still current), ``stale`` (source changed: text kept and marked,
+    also under a new key), ``moved`` (a current translation found under another key of the scene, or in ``removed``, with the
+    same source), ``obsolete`` (translated keys gone from the config, kept and marked),
+    ``removed`` (keys of every translation in the file's ``removed`` list), ``dropped``
     (untranslated keys gone)."""
 
     untranslated: list[str] = field(default_factory=list)
@@ -861,6 +880,7 @@ class MergeStats:
     stale: list[str] = field(default_factory=list)
     moved: list[str] = field(default_factory=list)
     obsolete: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
 
     @property
@@ -890,9 +910,11 @@ def merge_template(
 ) -> tuple[TranslationFile, MergeStats]:
     """The translation file listing ``items`` (in order), keeping what ``existing`` holds. In
     order: a translation under the same key with the same source is kept; one whose source now
-    sits under another key of the same scene moves there (an item inserted before it); one whose
-    key remains but whose source changed is kept with ``stale: true`` and ``old_source``; a
-    translated entry used by none of these is kept as ``obsolete``, an untranslated one dropped.
+    sits under another key of the same scene moves there (an item inserted before it); one of the
+    ``removed`` list whose source is in its scene again returns; one whose key remains but whose
+    source changed is kept with ``stale: true`` and ``old_source``. A translated entry used by none
+    of these is kept as ``obsolete``, or in ``removed`` when its key now holds another text; an
+    untranslated one is dropped.
     A hand-written entry without ``source`` / ``hash`` is kept as it is."""
     stats = MergeStats()
     old = dict(existing.entries) if existing is not None else {}
@@ -914,9 +936,21 @@ def merge_template(
             continue
         candidates = [k for k in pool.get((_group(item.key), digests[item.key]), []) if k not in used]
         if candidates:
-            found[item.key] = ("moved", old[candidates[0]])
+            entry = old[candidates[0]]
+            found[item.key] = ("stale" if entry.stale else "moved", entry)
             used.add(candidates[0])
-    for item in items:   # 3. the key remains, its source changed
+    removed = [entry for entry in existing.removed if entry.translated] if existing is not None else []
+    for same_key in (True, False):   # 3. a removed translation of the same source, its own key first
+        for item in items:
+            if item.key in found:
+                continue
+            wanted = (_group(item.key), digests[item.key])
+            for index, entry in enumerate(removed):
+                if (entry.key == item.key or not same_key) and (_group(entry.key), _entry_hash(entry)) == wanted:
+                    found[item.key] = ("stale" if entry.stale else "moved", TranslationEntry(**entry.model_dump(exclude={"key"})))
+                    del removed[index]
+                    break
+    for item in items:   # 4. the key remains, its source changed
         previous = old.get(item.key)
         if item.key not in found and item.key not in used and previous is not None and previous.translated:
             found[item.key] = ("changed", previous)
@@ -937,18 +971,24 @@ def merge_template(
             entries[item.key] = previous.model_copy(update={"source": item.source, "hash": digest, "obsolete": False})
             {"kept": stats.kept, "stale": stats.stale, "moved": stats.moved}[how].append(item.key)
     for key, entry in old.items():
-        if key in used or key in entries:
+        if key in used:
             continue
-        if entry.translated:
+        if key in entries:   # another text took the key
+            displaced = RemovedTranslation(key=key, **entry.model_dump(exclude={"obsolete"}))
+            if entry.translated and displaced not in removed:
+                removed.append(displaced)
+        elif entry.translated:
             entries[key] = entry.model_copy(update={"obsolete": True})
             stats.obsolete.append(key)
         else:
             stats.dropped.append(key)
+    stats.removed = [entry.key for entry in removed]
     doc = TranslationFile(
         language=language or (existing.language if existing else None),
         source_language=source_language or (existing.source_language if existing else None),
         entries=entries,
         references=dict(references),
+        removed=removed,
     )
     return doc, stats
 
@@ -1076,12 +1116,11 @@ def untranslated_warnings(project: Project) -> list[str]:
     """A variant in another language than the base config whose beats still have the source text:
     they are spoken as they are."""
     from vidgen.languages import primary_language
-    from vidgen.project import Project
 
     language, source_language = project.config.language, project.base_config.language or "en"
     if project.variant is None or primary_language(language) == primary_language(source_language):
         return []
-    untranslated, stale = source_text_beats(Project(project.root, project.config_file, project.base_config, None), project)
+    untranslated, stale = source_text_beats(project.base_project, project)
     count = len(untranslated) + len(stale)
     if not count:
         return []

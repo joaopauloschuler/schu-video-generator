@@ -51,6 +51,10 @@ def one_beat(make_project: Any, *beats: str, **config: Any) -> Project:
         ("The speed is TBD.", ["TBD"], "write the missing words"),
         ("TODO: explain this.", ["TODO"], "write the missing words"),
         ("The speed is TODO percent.", ["TODO"], "write the missing words"),
+        ("Up in 2023.[^1] Then[^my-note] down.", ["[^1]", "[^my-note]"], "remove the Markdown"),
+        ("See [the docs][1] now.", ["[the docs][1]"], "remove the Markdown"),
+        ("[x] Pay.\n- [ ] Ship.\n  [X] Rest.", ["[x]", "- [ ]", "[X]"], "remove the Markdown"),
+        ("AT&amp;T and R&#38;D, 5&#xA0;ms.", ["&amp;", "&#38;", "&#xA0;"], "write the character itself"),
     ],
 )
 def test_read_literally(text: str, fragments: list[str], fix: str | None) -> None:
@@ -72,6 +76,10 @@ def test_read_literally(text: str, fragments: list[str], fix: str | None) -> Non
         "Keep a TODO list. The tool finds TODO comments. Todo esto.",
         "TODO lists help.",
         "Visit example dot com.",
+        "The pattern [^a-z] or [^a-zA-Z0-9] matches the rest.",
+        "The matrix a[i][0], the entry [0][1] and sources [1][2].",
+        "Let [x] be a set, and mark [ ] here.",
+        "AT&T, R&D; &copy 2023, &nosuch; and &notit; stay.",
     ],
 )
 def test_ordinary_text(text: str) -> None:
@@ -89,6 +97,19 @@ def test_what_a_voice_understands_is_left_out() -> None:
     ipa = "[Kyiv](/kˈiv/) is [big](+1)."
     assert texts(ipa, KOKORO) == []
     assert texts(ipa, V2) == ["[Kyiv](/kˈiv/)", "[big](+1)"]
+
+
+def test_entities_belong_to_ssml_except_with_kokoro() -> None:
+    ssml = 'AT&amp;T <break time="1s"/> grew.'
+    assert texts(ssml, V2) == texts(ssml, OPENROUTER) == []
+    assert texts(ssml, KOKORO) == ["&amp;", '<break time="1s"/>']
+    assert texts("AT&amp;T <b>grew</b>.", V2) == ["&amp;", "<b>", "</b>"]
+
+
+def test_two_cues_are_no_reference_link() -> None:
+    assert texts("[laughs][whispers] Hello.", V3) == []
+    for voice in (V3, OPENROUTER, KOKORO):
+        assert texts("[x] See [it][2].[^3]", voice) == ["[x]", "[it][2]", "[^3]"]
 
 
 def test_todo_is_a_word_in_spanish_and_portuguese() -> None:

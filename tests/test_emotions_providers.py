@@ -6,6 +6,7 @@ tone with ffmpeg."""
 
 from __future__ import annotations
 
+import json
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -14,14 +15,15 @@ import numpy as np
 import pytest
 
 from conftest import minimal_config
-from test_tts import FakeAPI
+from test_tts import FakeAPI, edit, lines_config, recorded, run
 from test_tts import KEY as ELEVENLABS_KEY
 from test_tts_openrouter import KEY as OPENROUTER_KEY
 from test_tts_openrouter import MODEL, VOICE, FakeOpenRouter, make_audio
 from vidgen import tts
 from vidgen.cli import main, validate_warnings
 from vidgen.config import EmotionConfig, VoiceConfig
-from vidgen.emotions import EMOTION_NAMES, EMOTIONS, NAMED_CUES, named_cues, prosody
+from vidgen.emotions import EMOTION_NAMES, EMOTIONS, NAMED_CUES, Prosody, named_cues, prosody
+from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.readback import compare_beat
 from vidgen.sfx import decode_audio
@@ -29,6 +31,7 @@ from vidgen.speech import audio_duration
 from vidgen.stt import Transcript
 from vidgen.tts.elevenlabs import ElevenLabsProvider
 from vidgen.tts.openrouter import OpenRouterTTSProvider
+from vidgen.tts.run import run_tts
 
 PLAIN_ELEVENLABS_KEY = "e07179cc8214a9008a163a96e3ab594f0d3da455"   # pinned (Step 135): VoiceConfig(), "Hello there."
 PLAIN_OPENROUTER_KEY = "ed12a9d42adbd729f424fb9c6b73f406f5b27aaa"   # pinned (Step 135): VOICE, "Hello there."
@@ -181,6 +184,172 @@ def test_openrouter_without_instructions_changes_the_audio(routed: FakeOpenRoute
     assert seconds[1] == pytest.approx(seconds[0] / 0.86, rel=0.06)   # slower
     rms = [float(np.sqrt(np.mean(decode_audio(tmp_path / f"{n}.mp3", mono=True) ** 2))) for n in ("plain", "sad")]
     assert 20 * np.log10(rms[1] / rms[0]) == pytest.approx(-3.0, abs=0.7)   # 3 dB quieter
+
+
+# ----- OpenRouter without instructions: the paid speech is kept (no ffmpeg runs) --------------------
+
+PLAIN_SPEECH = b"ID3-one"
+SAD_OPENROUTER_KEY = "1c1dca2d20c4578616b7c856059af6213fe6465c"   # pinned: VOICE with sad, "Hello there."
+
+
+@pytest.fixture
+def steps(monkeypatch: pytest.MonkeyPatch, routed: FakeOpenRouter) -> set[str]:
+    """Fakes the emotion (``sad(<audio>)``) and the effect (``hall(<audio>)``); a step named in the
+    returned set fails. The model's speech is ``ID3-one``, ``ID3-two``, ``ID3-three``."""
+    failing: set[str] = set()
+    routed.speech = [PLAIN_SPEECH, b"ID3-two", b"ID3-three"]
+
+    def fake_step(step: str, name: str, audio: bytes) -> bytes:
+        if step in failing:
+            raise VidgenError(f"{step} failed")
+        return name.encode() + b"(" + audio + b")"
+
+    def fake_prosody(mp3: bytes, emotion: Prosody, ffmpeg: str | None = None) -> bytes:
+        return fake_step("emotion", emotion.name, mp3)
+
+    def fake_effect(mp3: bytes, effect: Any, ffmpeg: str | None = None) -> bytes:
+        return fake_step("effect", "+".join(effect.names), mp3)
+
+    monkeypatch.setattr("vidgen.tts.openrouter.with_prosody", fake_prosody)
+    monkeypatch.setattr("vidgen.tts.effects.with_effect", fake_effect)
+    return failing
+
+
+def one_line(emotion: str | None = "sad", effect: str | None = None, voice: dict[str, Any] | None = None) -> dict[str, Any]:
+    data = lines_config("Hello there.", voice={**(voice or VOICE), **({"effect": effect} if effect else {})})
+    if emotion:
+        data["scenes"][0]["beats"][0]["emotion"] = emotion
+    return data
+
+
+def test_a_failed_emotion_does_not_lose_the_paid_speech(make_project, routed: FakeOpenRouter, steps, capsys) -> None:
+    root = make_project(one_line())
+    steps.add("emotion")
+    assert run(root) == 1 and "emotion failed" in capsys.readouterr().err
+    steps.clear()
+    assert run(root) == 0 and recorded(root) == [b"sad(ID3-one)"] and len(routed.posts()) == 1
+    assert "generated talk_b1.mp3 (emotion on stored speech, no request)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failing", ["emotion", "effect"])
+def test_a_failed_step_of_emotion_and_effect_keeps_the_speech(make_project, routed: FakeOpenRouter, steps, capsys, failing: str) -> None:
+    root = make_project(one_line(effect="hall"))
+    steps.add(failing)
+    assert run(root) == 1
+    steps.clear()
+    capsys.readouterr()
+    assert run(root, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "would generate talk_b1.mp3 (emotion and effect on audio/.takes/" in out and ".mp3, no request, sad)" in out
+    assert run(root) == 0 and recorded(root) == [b"hall(sad(ID3-one))"] and len(routed.posts()) == 1
+
+
+def test_adding_an_effect_to_emotional_audio_needs_no_request(make_project, routed: FakeOpenRouter, steps, capsys) -> None:
+    root = make_project(one_line(effect="hall"))
+    audio = root / "audio"
+    audio.mkdir()   # emotional speech without the plain speech, as recorded before it was kept
+    (audio / "talk_b1.mp3").write_bytes(b"sad(old)")
+    (audio / "talk_b1.hash").write_text(SAD_OPENROUTER_KEY, encoding="utf-8")
+    assert run(root, "--dry-run") == 0
+    assert "(effect on audio/talk_b1.mp3, no request" in capsys.readouterr().out
+    assert run(root) == 0 and recorded(root) == [b"hall(sad(old))"]
+    make_project(one_line(effect="echo"))
+    assert run(root) == 0 and recorded(root) == [b"echo(sad(old))"] and routed.posts() == []
+
+
+def test_adding_or_changing_an_emotion_needs_no_request(make_project, routed: FakeOpenRouter, steps, capsys) -> None:
+    root = make_project(one_line(emotion=None))
+    assert run(root) == 0 and recorded(root) == [PLAIN_SPEECH]
+    make_project(one_line())
+    capsys.readouterr()
+    assert run(root, "--dry-run") == 0
+    assert "(emotion on audio/talk_b1.mp3, no request" in capsys.readouterr().out
+    for emotion in ("sad", "excited", "sad"):
+        make_project(one_line(emotion))
+        assert run(root) == 0 and recorded(root) == [f"{emotion}(ID3-one)".encode()]
+    assert len(routed.posts()) == 1
+
+
+@pytest.mark.parametrize("failing", ["emotion", "effect"])
+def test_a_failed_force_does_not_restore_the_rejected_take(make_project, routed: FakeOpenRouter, steps, failing: str) -> None:
+    root = make_project(one_line())
+    run(root)
+    make_project(one_line(effect="hall"))   # keeps sad(ID3-one) as a take
+    run(root)
+    steps.add(failing)
+    assert run(root, "--force") == 1
+    steps.clear()
+    assert run(root) == 0 and recorded(root) == [b"hall(sad(ID3-two))"] and len(routed.posts()) == 2
+    for data, expected in ((one_line(), b"sad(ID3-two)"), (one_line(effect="echo"), b"echo(sad(ID3-two))"), (one_line(None), b"ID3-two")):
+        make_project(data)
+        assert run(root) == 0 and recorded(root) == [expected]
+    assert len(routed.posts()) == 2
+
+
+def test_force_without_the_emotion_replaces_the_emotional_takes(make_project, routed: FakeOpenRouter, steps) -> None:
+    root = make_project(one_line())
+    run(root)
+    make_project(one_line(effect="hall"))
+    run(root)
+    make_project(one_line(emotion=None, effect="hall"))
+    assert run(root, "--force") == 0 and recorded(root) == [b"hall(ID3-two)"]
+    make_project(one_line(effect="hall"))
+    assert run(root) == 0 and recorded(root) == [b"hall(sad(ID3-two))"] and len(routed.posts()) == 2
+
+
+def test_force_in_a_variant_goes_before_the_base_recording(make_project, routed: FakeOpenRouter, steps) -> None:
+    data = one_line()
+    data["variants"] = {"big": {"voice": {"effect": "hall"}}}
+    root = make_project(data)
+    run(root)
+    assert run(root, "--variant", "big", "--force") == 0 and recorded(root, variant="big") == [b"hall(sad(ID3-two))"]
+    edit(root, lambda d: d["variants"]["big"]["voice"].update(effect="echo"))
+    assert run(root, "--variant", "big") == 0 and recorded(root, variant="big") == [b"echo(sad(ID3-two))"]
+    assert recorded(root) == [b"sad(ID3-one)"] and len(routed.posts()) == 2
+
+
+def test_a_variant_does_not_use_the_take_a_failed_force_rejected(make_project, routed: FakeOpenRouter, steps) -> None:
+    data = one_line()
+    data["variants"] = {"big": {"voice": {"effect": "hall"}}}
+    root = make_project(data)
+    run(root)
+    steps.add("emotion")
+    assert run(root, "--force") == 1   # sad(ID3-one) stays in audio/.takes until the new audio is written
+    steps.clear()
+    assert run(root, "--variant", "big") == 0 and recorded(root, variant="big") == [b"hall(sad(ID3-two))"]
+    assert len(routed.posts()) == 2
+
+
+def test_the_plain_speech_keeps_the_hashes_and_the_cost(make_project, routed: FakeOpenRouter, steps) -> None:
+    sad = OpenRouterTTSProvider(VoiceConfig(**VOICE), emotion=EMOTIONS["sad"])
+    assert sad.keeps_dry_speech and sad.cache_key("Hello there.") == SAD_OPENROUTER_KEY
+    assert sad.inner.cache_key("Hello there.") == PLAIN_OPENROUTER_KEY
+    assert sad.synthesize("Hello there.") == b"sad(ID3-one)"
+    assert sad.inner.synthesize("Hello there.") == b"ID3-two"
+    assert (sad.requests, sad.generations) == (2, ["gen-tts-1", "gen-tts-2"])
+    for effect in (None, "hall"):
+        root = make_project(one_line(effect=effect), folder=f"cost-{effect}")
+        assert run_tts(Project.load(root), out=lambda line: None).charged == pytest.approx(0.0002)
+
+
+def test_instruction_models_keep_no_dry_speech(make_project, routed: FakeOpenRouter, steps) -> None:
+    plain, sad = (OpenRouterTTSProvider(VoiceConfig(**INSTRUCTED), emotion=e) for e in (None, EMOTIONS["sad"]))
+    assert not plain.keeps_dry_speech and not sad.keeps_dry_speech
+    routed.offline = True   # the model is not in the fixtures: no lookup
+    root = make_project(one_line(voice=INSTRUCTED))
+    assert run(root) == 0 and recorded(root) == [PLAIN_SPEECH]
+    assert not (root / "audio" / ".takes").exists()
+
+
+def test_an_emotion_does_not_copy_the_lip_sync_of_the_plain_speech(make_project, routed: FakeOpenRouter, steps, monkeypatch) -> None:
+    """The emotion changes the speed, so the mouth shapes are made again; an effect keeps them."""
+    sources: list[Path | None] = []
+    monkeypatch.setattr("vidgen.tts.run._store_visemes", lambda *args: sources.append(args[5]))
+    characters = [{"name": "pip"}]
+    for emotion, effect in ((None, None), ("sad", None), ("sad", "hall")):
+        root = make_project({**one_line(emotion, effect), "characters": characters})
+        assert run(root) == 0
+    assert sources == [None, None, root / "audio" / "talk_b1.mp3"]
 
 
 # ----- validate -----------------------------------------------------------------------------------

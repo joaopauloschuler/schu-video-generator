@@ -35,7 +35,7 @@ from vidgen.quantities import (
     work,
     written,
 )
-from vidgen.quantities.quantity import add, mul
+from vidgen.quantities.quantity import MAX_SIG, add, call, mul
 
 
 def S(name: str, **kw) -> SymbolInput:  # noqa: N802
@@ -180,7 +180,7 @@ def test_written_values_and_exactness() -> None:
 
 # ----- significant figures ----------------------------------------------------------------------
 
-@pytest.mark.parametrize(("text", "n"), [("0.0250", 3), ("2.50e3", 3), ("1500", 2), ("1500.", 4), ("6.674e-11", 4), ("0.0", 1), ("100", 1),
+@pytest.mark.parametrize(("text", "n"), [("0.0250", 3), ("2.50e3", 3), ("1500", 2), ("1500.", 4), ("6.674e-11", 4), ("0.0", 2), ("0.00", 3), ("0", 1), ("100", 1),
                                          ("3", 1), ("29.8", 3), ("1.0", 2), ("2.5 × 10^3", 2)])
 def test_count_sig(text: str, n: int) -> None:
     assert count_sig(text) == n
@@ -337,6 +337,105 @@ def test_drug_half_life_from_k() -> None:
     assert float(r.value.quantity.value) == pytest.approx(math.log(2) / (0.173 / 3600))
 
 
+@pytest.mark.parametrize(
+    ("expr", "argument", "shown"),
+    [
+        ("-log10(x)", "5e-13", "12.3"),
+        ("-log10(x)", "5.0e-8", "7.30"),
+        ("ln(x)", "1.05", "0.049"),
+        ("ln(x)", "20.0", "2.996"),
+        ("log(x)", "20.0", "2.996"),
+        ("log10(x)", "20.0", "1.301"),
+        ("log2(x)", "20.0", "4.322"),
+        ("ln(x)", "1.00", "0.000"),
+    ],
+)
+def test_a_logarithm_has_as_many_decimals_as_its_argument_has_figures(expr: str, argument: str, shown: str) -> None:
+    assert result([S("x", value=argument)], [C("y", expr)]).value.value_text() == shown
+
+
+def test_ph_from_a_concentration() -> None:
+    r = result([S("H", value="5e-13 mol/L")], [C("pH", "-log10(H/(1 [mol/L]))")])
+    assert r.value.value_text() == "12.3"
+
+
+@pytest.mark.parametrize("name", ["ln", "log", "log10", "log2"])
+def test_logarithm_figures_at_the_limits(name: str) -> None:
+    def sig(value: float | Fraction, figures: int | None) -> int | None:
+        return call(name, [Quantity(value, sig=figures)], ["x"]).sig
+
+    assert sig(Fraction(20), None) is None and sig(Fraction(1), None) is None     # exact stays exact
+    assert sig(1.0, 3) == 4 and sig(1.0, MAX_SIG) == MAX_SIG
+    assert sig(1.001, 1) == 1                                                     # below its resolution
+    assert sig(2e30, MAX_SIG) == MAX_SIG
+    assert call("exp", [Quantity(2.0, sig=3)], ["x"]).sig == 2                    # the exponent's decimals
+
+
+@pytest.mark.parametrize(
+    ("symbols", "expr", "unit", "shown"),
+    [
+        ({"x": "2.303"}, "exp(x)", "", "10.0"),
+        ({"x": "12."}, "exp(x)", "", "2 × 10⁵"),
+        ({"x": "-7.40"}, "10^x", "", "4.0 × 10⁻⁸"),
+        ({"x": "2.500"}, "x^x", "", "9.88"),
+        ({"x": "2.5", "y": "1.000"}, "x^y", "", "2.5"),
+        ({"x": "2.50"}, "x^2", "", "6.25"),
+        ({"x": "9.46", "y": "0.0"}, "x + y", "", "9.5"),
+        ({"x": "1.00", "y": "1.00"}, "x - y", "", "0.00"),
+        ({"x": "9.46 eV", "y": "0.0 eV"}, "x + y", "eV", "9.5 eV"),
+        ({"x": "9.46 km", "y": "0.0 km"}, "x + y", "km", "9.5 km"),
+        ({"x": "1.00 km", "y": "1.00 km"}, "x - y", "km", "0.00 km"),
+        ({"x": "1.00 cm", "y": "1.00 cm"}, "x - y", "cm", "0.00 cm"),
+        ({"x": "1.00 eV", "y": "1.00 eV"}, "x - y", "J", "0 J"),
+        ({"x": "0.0 km"}, "cos(x/(1 [m]))", "", "1"),
+        ({"x": "0.0"}, "cos(x)", "", "1.0"),
+        ({"x": "1.00"}, "sin(x*pi)", "", "0.00"),
+        ({"x": "1.0e-20"}, "sin(x)", "", "1.0 × 10⁻²⁰"),
+        ({"x": "90.0 deg"}, "cos(x)", "", "0.00"),
+        ({}, "tan(pi)", "", "0"),
+        ({"F": "5.0 N", "d": "2.00 km", "a": "90.0 deg"}, "F*d*cos(a)", "kJ", "0.0 kJ"),
+        ({"x": "0.00 km", "y": "2.00 km"}, "x*y", "km^2", "0.00 km²"),
+        ({"x": "0.00 cm", "y": "2.00 cm"}, "x*y", "cm^2", "0.00 cm²"),
+        ({"x": "0.00 m", "t": "2.00 ms"}, "x/t", "m/s", "0 m/s"),
+        ({"x": "0.0 km"}, "x^2", "km^2", "0.00 km²"),
+        ({"x": "0.00 km^2"}, "sqrt(x)", "km", "0.0 km"),
+        ({"x": "2.50 km"}, "0*x", "km", "0 km"),
+    ],
+)
+def test_exponentials_zeros_and_right_angles(symbols: dict[str, str], expr: str, unit: str, shown: str) -> None:
+    r = result([S(n, value=v) for n, v in symbols.items()], [C("z", expr, unit=unit)])
+    assert r.value.value_text() == shown
+
+
+def test_log_is_drawn_ln() -> None:
+    r = result([S("c", value="4.0e-8")], [C("z", "-log(c)")])
+    assert r.steps[0].tex == r"-\ln {c}" and r.value.value_text() == "17.03"
+
+
+@pytest.mark.parametrize("expr", ["log10(1e400)", "sin(1e400)", "exp(1000)", "2^1e400", "1.5^(-1e400)", "1e400^0.3", "1e400*pi", "1e400"])
+def test_numbers_beyond_a_float_are_refused(expr: str) -> None:
+    with pytest.raises(VidgenError, match=r"calculations\[1\] \(z\): .*(too large|overflows)"):
+        work([], [C("z", expr)])
+    with pytest.raises(VidgenError, match=r"symbols\[1\] \(x\): .*too large"):
+        work([S("x", value="1e400 km")], [])
+
+
+@pytest.mark.parametrize(("number", "message"), [("1e999999999", "too large"), ("1e-999999999", "too close to 0")])
+def test_absurd_powers_of_ten_are_refused_at_once(number: str, message: str) -> None:
+    with pytest.raises(VidgenError, match=rf"calculations\[1\] \(z\): '{number}': .*{message}"):
+        work([], [C("z", number)])
+    with pytest.raises(VidgenError, match=rf"symbols\[1\] \(x\): .*{message}"):
+        work([S("x", value=number.replace("1e", "2 × 10^") + " m")], [])
+
+
+def test_long_powers_stay_quick_and_right() -> None:
+    assert float(result([], [C("z", "(1 + 0.05/365)^(365*100)")]).value.quantity.value) == pytest.approx(148.36, rel=1e-4)
+    assert float(result([], [C("z", "2^0.3333333333")]).value.quantity.value) == pytest.approx(2 ** (1 / 3))
+    assert result([], [C("z", "1^1e400")]).value.quantity.value == 1
+    with pytest.raises(VidgenError, match="too close to 0"):
+        work([], [C("z", "3^(-200000)")])
+
+
 def test_photon_energy_in_ev() -> None:
     r = result([S("h", constant="h"), S("c", constant="c"), S("lambda", value="532 nm")], [C("E", "h*c/lambda", convert=["eV"])])
     assert r.value.value_text() == "3.73 × 10⁻¹⁹ J" and r.conversions[0].value_text() == "2.33 eV"
@@ -373,6 +472,7 @@ def test_chains_and_sig_override() -> None:
         ([S("a", value="3 m")], [C("x", "a", convert=["s"])], r"convert: 's' is time \(s\), but the result is length"),
         ([S("a", value="3 m")], [C("x", "exp(a)")], r"exp\('a'\): 'a' has a unit \(length \(m\)\)"),
         ([S("a", value="3 m"), S("n", value="2.5")], [C("x", "a^n")], "its exponent must be a fixed number"),
+        ([], [C("x", "tan(pi/2)")], r"tan\('pi/2'\) is not defined for 1.5708"),
         ([S("a", value="-4 m")], [C("x", "sqrt(a)")], "square root of a negative number"),
         ([S("a", value="3 m")], [C("x", "y + a"), C("y", "a")], r"'y' is computed by calculations\[2\], after this one"),
         ([S("a", value="3 m"), S("a", value="4 m")], [C("x", "a")], r"symbols\[2\]: 'a' is already symbols\[1\]"),

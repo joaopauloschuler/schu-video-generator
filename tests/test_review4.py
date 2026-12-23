@@ -298,7 +298,7 @@ def test_a_plot_does_not_print_an_outside_files_header(
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_post_render_hook_runs_after_the_thumbnail(make_project) -> None:
+def test_post_render_hook_runs_after_the_thumbnail(make_project, tmp_path: Path) -> None:
     from vidgen.render.pipeline import render_project
 
     scenes = [{"id": "a", "type": "text_card", "params": {"text": "Card"}, "duration": 1.0}]
@@ -309,6 +309,8 @@ def test_post_render_hook_runs_after_the_thumbnail(make_project) -> None:
         "@hook(\"post_render\")\n"
         "def seen(ctx):\n"
         "    t = ctx.data[\"thumbnail\"]\n"
+        "    with open(ctx.data[\"output\"], \"ab\") as video:\n"
+        "        video.write(b\"rewritten by the hook\")\n"
         "    out = {\"thumbnail\": str(t), \"exists\": t is not None and Path(t).is_file()}\n"
         "    (ctx.project.root / \"hook.json\").write_text(json.dumps(out), encoding=\"utf-8\")\n",
         encoding="utf-8",
@@ -317,3 +319,14 @@ def test_post_render_hook_runs_after_the_thumbnail(make_project) -> None:
     seen = json.loads((root / "hook.json").read_text(encoding="utf-8"))
     assert result.thumbnail is not None
     assert seen == {"thumbnail": str(result.thumbnail.path), "exists": True}
+
+    # timings.json records the video as the hook left it, with and without a thumbnail
+    def recorded() -> dict[str, object]:
+        return json.loads(result.timings_file.read_text(encoding="utf-8"))["video"]
+
+    assert recorded() == {"path": "output/proj_preview.mp4", "bytes": result.output.stat().st_size} == result.timings["video"]
+    elsewhere = Project.load(root, output_dir=tmp_path / "deliver")
+    elsewhere.config.thumbnail = None
+    again = render_project(elsewhere, preview=True, no_audio=True)
+    assert again.thumbnail is None and again.rendered == []
+    assert recorded() == {"path": str(again.output.resolve()), "bytes": again.output.stat().st_size}

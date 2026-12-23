@@ -296,6 +296,8 @@ def _symbol(k: int, s: SymbolInput) -> SymbolValue:
         return _with_si(SymbolValue(s.name, s.tex or name_tex(s.name), s.meaning, s.source, w.quantity, w.unit, number))
     except VidgenError as error:
         raise VidgenError(f"{where}: {error}") from None
+    except OverflowError:
+        raise _Context(where).fail(qy.TOO_LARGE) from None
 
 
 def _with_si(v: SymbolValue) -> SymbolValue:
@@ -366,7 +368,10 @@ def work(symbols: Sequence[SymbolInput], calcs: Sequence[CalcInput], wrap: Wrap 
         if any(n in pending for n in used):
             pending.add(c.name)
             continue
-        result = _calculate(k, c, tree, known, later, ctx, wrap)
+        try:
+            result = _calculate(k, c, tree, known, later, ctx, wrap)
+        except OverflowError:
+            raise ctx.fail(qy.TOO_LARGE) from None
         worked.results.append(result)
         known[c.name] = result.value
     return worked
@@ -395,12 +400,13 @@ def _calculate(k: int, c: CalcInput, tree: ex.Node, known: dict[str, SymbolValue
     if c.format == "fraction" and c.sig is not None:
         raise ctx.fail("sig and format: fraction exclude each other (an exact fraction has no significant figures)")
     warnings = []
-    if c.sig is not None and q.sig is not None and c.sig > q.sig:
-        warnings.append(f"sig {c.sig} claims more than the inputs give ({q.sig} significant figures)")
     try:
         number = _exact_number(q, unit, c.sig, c.format)
+        given = qy.in_unit(q, unit)[1] if q.value == 0 else q.sig
     except QuantityError as error:
         raise ctx.fail(str(error)) from None
+    if c.sig is not None and given is not None and c.sig > given:
+        warnings.append(f"sig {c.sig} claims more than the inputs give ({max(1, given)} significant figures)")
     shown = Quantity(q.value, q.dim, c.sig if c.sig is not None else q.sig, q.temperature)
     value = _with_si(SymbolValue(c.name, c.symbol or name_tex(c.name), c.meaning, "", shown, unit, number))
     steps = _steps(c, tree, q, value, known, wrap)

@@ -1,4 +1,5 @@
-"""Which files under ``assets/`` make which scenes stale (``vidgen.render.asset_use``). No rendering."""
+"""Which files under ``assets/`` (``vidgen.render.asset_use``), voices and lint settings make which
+scenes stale. No rendering."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from vidgen import extensions, registry
 from vidgen.imagegen import GenerateImage, image_request
 from vidgen.project import Project
 from vidgen.render.asset_use import PAGE_TYPES
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.web.entry import is_web_type
 
 CLAIMS = {"id": "shows", "type": "image", "params": {"path": "assets/pic.png"}, "beats": [{"text": "A picture."}]}
@@ -103,3 +104,87 @@ def test_built_in_types_that_need_a_rule_of_their_own_are_known() -> None:
     for name, cls in types.items():
         generates = {key for key, field in cls.Params.model_fields.items() if "GenerateImage" in str(field.annotation)}
         assert generates <= {"generate"}, name
+
+
+ISO_STAGE = {"type": "stage", "params": {"iso": {"map": "a.b", "spots": {"a": "left", "b": "right"}}, "characters": [{"name": "ana", "at": "left"}, {"name": "ben", "at": "right"}]}}
+
+
+def iso_scene(scene_id: str, beat: dict[str, Any], scene_type: str = "stage", **iso: Any) -> dict[str, Any]:
+    params = {**ISO_STAGE["params"], "iso": {**ISO_STAGE["params"]["iso"], **iso}}
+    return {"id": scene_id, "type": scene_type, "params": params, "beats": [{"text": "Hello there.", **beat}]}
+
+
+def stale_after(make_project: Any, before: dict[str, Any], after: dict[str, Any]) -> set[str]:
+    """The scenes whose fingerprint differs between two configs with the same scenes."""
+    digests = []
+    for config in (before, after):
+        project = Project.load(make_project(minimal_config(**config)))
+        with extensions.project_session(project):
+            digests.append({s.id: scene_fingerprint(project, s.id) for s in project.config.scenes})
+    return {scene_id for scene_id, digest in digests[0].items() if digests[1][scene_id] != digest}
+
+
+def test_name_tag_voices_make_only_the_places_where_they_may_speak_stale(make_project: Any, tmp_path: Path) -> None:
+    write_files(tmp_path, {"proj/extensions/town.py": "from vidgen.api import scene\nfrom vidgen.scenes.stage import Stage\n\n\n@scene('town')\nclass Town(Stage):\n    pass\n"})
+    flat = {"id": "flat", "type": "stage", "params": {"characters": [{"name": "ana", "at": "left"}]}, "beats": [{"text": "Hello.", "voice": "va"}]}
+    scenes = [
+        iso_scene("ana", {"voice": "va"}), {**iso_scene("ana_scene_voice", {}), "voice": "va"}, iso_scene("town", {"voice": "va"}, "town"),
+        iso_scene("ben", {"voice": "vb"}), iso_scene("narrated", {}), iso_scene("untagged", {"voice": "va"}, name_tags=False),
+        iso_scene("said", {"actions": [{"action": "say", "target": "ana"}]}), flat,
+    ]
+    voices = {"va": {"voice_id": "1", "label": "Ana", "color": "#FF0000"}, "vb": {"voice_id": "2"}, "unused": {"voice_id": "3"}}
+    config = {"scenes": scenes, "voices": voices, "extensions": ["extensions"],
+              "characters": [{"name": "ana", "voice": "va"}, {"name": "ben", "voice": "vb"}]}
+
+    def stale_with(changed: dict[str, Any]) -> set[str]:
+        return stale_after(make_project, config, {**config, "voices": changed})
+
+    ana_speaks = {"ana", "ana_scene_voice", "town", "said"}
+    assert stale_with({**voices, "va": {**voices["va"], "label": "Dr. Ana"}}) == ana_speaks
+    assert stale_with({**voices, "va": {**voices["va"], "color": "#00FF00"}}) == ana_speaks
+    # ben's default colour is the palette colour at his voice's position; ana's colour is her own
+    assert stale_with({name: voices[name] for name in ("vb", "va", "unused")}) == {"ben", "said"}
+    assert stale_with({**voices, "va": {**voices["va"], "voice_id": "other"}, "unused": {"voice_id": "3", "label": "U"}}) == set()
+    project = Project.load(make_project(minimal_config(**config)))
+    with extensions.project_session(project):   # the other scenes keep their fingerprints
+        assert {s.id for s in project.config.scenes if "name_tags" in fingerprint_inputs(project, s.id)} == ana_speaks | {"ben"}
+
+
+@pytest.mark.parametrize("body", [
+    "from vidgen.api import Action, action\n\n\n@action('shout')\nclass Shout(Action):\n    def apply(self, scene, targets):\n        scene.speak(targets[0].mobject)\n        return []\n",
+    "from vidgen.api import action\nfrom vidgen.scenes.acting import Say\n\n\n@action('shout')\nclass Shout(Say):\n    pass\n",
+])
+def test_an_extension_that_makes_characters_speak_may_show_any_name_tag(make_project: Any, tmp_path: Path, body: str) -> None:
+    write_files(tmp_path, {"proj/extensions/shout.py": body})
+    config = {"scenes": [iso_scene("narrated", {"actions": [{"action": "shout", "target": "ana"}]})], "extensions": ["extensions"],
+              "voices": {"va": {"voice_id": "1", "label": "Ana"}}, "characters": [{"name": "ana", "voice": "va"}, {"name": "ben"}]}
+    assert stale_after(make_project, config, {**config, "voices": {"va": {"voice_id": "1", "label": "Dr. Ana"}}}) == {"narrated"}
+
+
+def test_the_order_of_voices_counts_where_overlays_may_colour_speakers(make_project: Any) -> None:
+    """A speaker's default colour, and with it the opacity of the captions' plate, is its position's."""
+    voices = {name: {"voice_id": name} for name in ("ana", "ben")}
+    scenes = [{"id": "talk", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": "Hello there.", "voice": "ana"}]}]
+    swapped = dict(reversed(voices.items()))
+    coloured = {"scenes": scenes, "overlays": [{"type": "captions", "speakers": "color"}]}
+    assert stale_after(make_project, {**coloured, "voices": voices}, {**coloured, "voices": swapped}) == {"talk"}
+    assert stale_after(make_project, {"scenes": scenes, "voices": voices}, {"scenes": scenes, "voices": swapped}) == set()
+
+
+def test_caption_contrast_makes_only_scenes_that_draw_captions_stale(make_project: Any, tmp_path: Path) -> None:
+    write_files(tmp_path, {"proj/extensions/loud.py": "from vidgen.api import overlay\nfrom vidgen.scenes.captions import Captions\n\n\n@overlay('loud')\nclass Loud(Captions):\n    pass\n"})
+
+    def config(ratio: float | None, **more: Any) -> dict[str, Any]:
+        card = {"type": "text_card", "params": {"text": "x"}, "beats": [{"text": "Hello there."}]}
+        scenes = [{"id": "shown", **card}, {"id": "off", **card, "overlays": False}, {"id": "before", **card},
+                  {"id": "own", **card, "overlays": {"mine": {"type": "loud"}}}]
+        lint = {} if ratio is None else {"lint": {"rules": {"contrast": {"min_ratio": ratio}}}}
+        return {"scenes": scenes, "extensions": ["extensions"], "overlays": [{"type": "captions", "scenes": ["shown", "off"]}], **lint, **more}
+
+    assert stale_after(make_project, config(None), config(12)) == {"shown", "own"}
+    assert stale_after(make_project, config(None), config(4.5)) == set()
+    # a crossfade draws the next scene's captions in the end of the scene before
+    fades = {"transition": "crossfade"}
+    assert stale_after(make_project, config(None, **fades), config(12, **fades)) == {"shown", "before", "own"}
+    assert stale_after(make_project, config(None, overlays=[]), config(12, overlays=[])) == {"own"}
+    assert stale_after(make_project, config(None, overlays=[{"type": "watermark", "text": "v"}]), config(12, overlays=[{"type": "watermark", "text": "v"}])) == {"own"}

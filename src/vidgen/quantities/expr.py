@@ -29,7 +29,7 @@ _TOKEN = re.compile(
     r"\s*(?:(?P<num>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(?P<unit>\[[^\]]*\])|(?P<name>[A-Za-z_]\w*)|(?P<op>\*\*|[-+*/^(),]))"
 )
 #: TeX of the functions.
-_FUNC_TEX = {"ln": r"\ln", "log": r"\log", "log10": r"\log_{10}", "log2": r"\log_{2}", "sin": r"\sin", "cos": r"\cos", "tan": r"\tan",
+_FUNC_TEX = {"ln": r"\ln", "log": r"\ln", "log10": r"\log_{10}", "log2": r"\log_{2}", "sin": r"\sin", "cos": r"\cos", "tan": r"\tan",
              "asin": r"\arcsin", "acos": r"\arccos", "atan": r"\arctan", "sinh": r"\sinh", "cosh": r"\cosh", "tanh": r"\tanh",
              "min": r"\min", "max": r"\max"}
 

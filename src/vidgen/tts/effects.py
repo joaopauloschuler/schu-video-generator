@@ -4,9 +4,10 @@
 effect's ffmpeg filter chain (:func:`vidgen.voice_effects.effect_filter`) and encodes it as MP3
 again. The hash is the wrapped provider's with the effect added, so a voice without an effect
 keeps every hash, and changing the effect makes that voice's beats again: ``vidgen tts`` keeps a
-paid provider's dry speech and applies the effect to it without a request. The word timings and the
-lip-sync phonemes of the wrapped provider are kept: no effect moves the speech in time (the
-tails come after it).
+paid provider's dry speech and applies the effect to it without a request. (Where
+an OpenRouter emotion is applied to the audio first, the speech before the emotion is kept.) The
+word timings and the lip-sync phonemes of the wrapped provider are kept: no effect moves the
+speech in time (the tails come after it).
 """
 
 from __future__ import annotations
@@ -54,6 +55,9 @@ def with_effect(mp3: bytes, effect: VoiceEffect, ffmpeg: str | None = None) -> b
 class EffectProvider:
     """``inner`` (any provider) speaking through ``effect``. Everything else (its name, its
     timings, the phonemes of its last line, what it reports) is the inner provider's."""
+
+    #: What :meth:`apply` adds to stored speech (shown by ``vidgen tts``).
+    applies = "effect"
 
     def __init__(self, inner: Any, effect: VoiceEffect, *, ffmpeg: str | None = None) -> None:
         self.inner = inner

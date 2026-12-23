@@ -1,7 +1,8 @@
 """``vidgen export gif|clip``: a part of the rendered video as an animated GIF or
 an MP4 clip, written to ``<project>/exports/``.
 
-The source is the joined video ``<output>[_<variant>][_preview].mp4`` and its
+The source is the joined video ``<output>[_<variant>][_preview].mp4`` (wherever the last render
+wrote it: :func:`vidgen.render.pipeline.joined_video`) and its
 ``build/.../timings.json`` (where each scene starts): with a scene, ``--from`` / ``--to`` count
 from the scene's start and default to its whole length; without one they are times in the video.
 
@@ -72,22 +73,25 @@ class ExportResult:
 
 
 def source_video(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]:
-    """The joined video and its combined timings; a :class:`VidgenError` when there is none, a
-    logged warning when it is out of date."""
-    from vidgen.render.pipeline import outdated_video_note
+    """The joined video and its combined timings; a :class:`VidgenError` when there is none
+    or another film is in its place, a logged warning when it is elsewhere, changed or out of date."""
+    from vidgen.render.pipeline import joined_video, outdated_video_note
 
-    video = project.output_path(preview)
+    video, note = project.output_path(preview), None
     timings_file = project.render_dir(preview) / "timings.json"
-    if not video.is_file() or not timings_file.is_file():
+    timings: dict[str, Any] = {}
+    if timings_file.is_file():
+        timings = json.loads(timings_file.read_text(encoding="utf-8"))
+        video, note = joined_video(project, preview, timings)
+    if not video.is_file() or not timings:
         hint = " (or add --preview to export from the preview render)" if not preview and project.output_path(True).is_file() else ""
         raise VidgenError(f"no rendered video {video.name} to export from; run `vidgen render{' --preview' if preview else ''}` first{hint}")
-    timings = json.loads(timings_file.read_text(encoding="utf-8"))
     duration = ff.probe(video).duration
     if abs(duration - float(timings["duration"])) > 0.1:
         raise VidgenError(f"{timings_file} does not describe {video.name} (another render?); render it again")
-    note = outdated_video_note(project, timings)
-    if note is not None:
-        log.warning("%s", note)
+    for message in (note, outdated_video_note(project, timings, video)):
+        if message is not None:
+            log.warning("%s", message)
     return video, timings
 
 
@@ -299,12 +303,13 @@ def export_clip(
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)] + (["-ss", f"{first:.6f}", "-i", str(video)] if audio else [])
         streams = ["-map", "0:v:0"] + (["-map", "1:a:0?"] if audio else ["-an"])
         codecs = ["-c:v", "copy", "-frames:v", str(round((last - first) * fmt["fps"])), "-avoid_negative_ts", "make_zero"]
+        codecs += ff.copy_color_tags(video)   # the video may be from before it was tagged
     else:
         method = "encode"
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)]
         streams = ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else ["-an"])
         filters = ([f"scale={width}:-2:flags=lanczos"] if resize else []) + ([f"fps={fps:g}"] if retime else [])
-        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p"]
+        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p", *ff.COLOR_TAGS]
     codecs += ["-c:a", "aac", "-b:a", ff.AUDIO_BITRATE] if audio else []
     try:
         ff.run_ffmpeg(

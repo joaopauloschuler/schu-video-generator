@@ -130,7 +130,7 @@ class CalcStep(SceneParams):
     convert: str | list[str] = []
     """Units to convert the result into, shown as a last step (km/s, [eV, J])."""
     sig: int | None = None
-    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place)."""
+    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place; logarithms: as many decimals as the argument has figures)."""
     format: Literal["auto", "decimal", "sci", "fraction", "percent"] = "auto"
     """How the result is written: auto (an exact fraction as a fraction and its decimal, else decimals or scientific notation), decimal, sci, fraction, percent."""
     tex: str = ""
@@ -401,6 +401,9 @@ class Calculation(NarratedScene):
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         if not latex_available():
             log.warning("calculation scenes need LaTeX, which was not found on PATH; rendering them will fail")
+        for k, c in enumerate(params.calculations, start=1):
+            if any(n.kind == "call" and n.value == "log" for n in quantities.parse(c.expr).walk()):
+                log.warning("calculations[%d] (%s): log is the natural logarithm and is drawn ln; write ln(x), or log10(x) for base 10", k, c.name)
         problems = super().validate_project(params, project)
         if any(s.from_scene for s in params.symbols):
             try:

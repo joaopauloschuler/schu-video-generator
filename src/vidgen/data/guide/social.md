@@ -109,8 +109,9 @@ variants:
   `shorts_suggest`) times the beats (audio, else words), scores every 30–60 s window between beat
   boundaries (dialogue, questions, exclamations, emotional and action words, variety, a clean start,
   a strong last line; the ending marked down) and prints a table with a hook each. `--write` adds
-  them as variants in `shorts.yaml` (included by the config, both backed up): 9:16, captions, hook,
-  end card, a held `zoom ... cut` opening each stage scene. It is a draft: read its notes (a
+  them as variants in `shorts.yaml` (included by the config): 9:16, captions, hook,
+  end card, a held `zoom ... cut` opening each stage scene. `--write` again replaces that file, your
+  edits too; each replaced version stays as `.bak`, `.bak2`... It is a draft: read its notes (a
   mid-scene start keeps the light earlier beats set, not their moves), then storyboard and
   restage as above.
 

@@ -93,8 +93,9 @@ the axes (`min` / `max`) when several live series share a panel.
 - **Figures come from how a value is written.** A decimal or a value with a unit is measured: `532
   nm` has 3 figures, `1500 m` has 2, `"1.50"` has 3 (write it as a string to keep the zero).
   Fractions and whole numbers without a unit are exact: 2/3 × 1/25 × 1/4 = 1/150. The result
-  keeps the fewest figures of a product's inputs, the coarsest decimal place of a sum; `sig:` may
-  ask for fewer, not more.
+  keeps the fewest figures of a product's inputs, the coarsest decimal place of a sum; a logarithm
+  has as many decimals as its argument has figures (the pH of `"5.0e-8 mol/L"` is 7.30). `sig:`
+  may ask for fewer, not more.
 - **Convert at the end.** `unit: min` for the result, `convert: [s, h]` for extra lines; a
   substituted value keeps its unit on screen (on two lines, or one factor per line, when it is
   long) and falls back to SI numbers only when units would make the line unreadably small.

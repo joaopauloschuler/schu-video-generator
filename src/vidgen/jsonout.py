@@ -317,7 +317,8 @@ def shorts_document(
         shorts=[entry(s) for s in found.shorts],
         teaser=entry(found.teaser) if found.teaser is not None else None,
         written=None if written is None else {
-            "file": _path(written.file), "config_changed": written.config_changed, "backups": [_path(b) for b in written.backups],
+            "file": _path(written.file), "file_changed": written.file_changed, "config_changed": written.config_changed,
+            "backups": [_path(b) for b in written.backups],
         },
         problems=[p.to_json() for p in problems],
     )
@@ -358,9 +359,10 @@ def tts_document(
     project: Project, plan: TTSPlan, dry_run: bool, force: bool, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
-    ``generate`` (with a ``source`` and 0 characters: the voice's effect on stored speech) or
+    ``generate`` (with a ``source`` and 0 characters: an effect or emotion applied to stored speech) or
     ``copy`` of a stored recording, its voice, characters billed and the
-    spoken text when pronunciation changed it (and the built-in entries that did), provider, model and provider voice, Kokoro's
+    spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
+    a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
     in a dry run) and up to date, and the orphaned MP3s."""
@@ -388,7 +390,7 @@ def tts_document(
     scenes = {beat.id: scene.id for scene, beat in project.beats()}
     beats = []
     for beat in plan.todo:
-        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id)
+        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id) or plan.received.get(beat.id)
         says = plan.say(beat)
         cost = plan.beat_cost(beat)
         beats.append(
@@ -403,6 +405,7 @@ def tts_document(
                 "says": says if says != beat.text else None,
                 "builtin_pronunciation": list(plan.builtin.get(beat.id, ())),
                 "source": None if source is None else _path(source),
+                "keeps": _path(plan.keeps[beat.id]) if beat.id in plan.keeps else None,
             }
         )
     def voice_id(voice: Any) -> str | None:   # an ElevenLabs voice id only means something there
@@ -1048,6 +1051,7 @@ def translate_template_document(project: Project, result: TemplateResult, warnin
         stale=s.stale,
         moved=s.moved,
         obsolete=s.obsolete,
+        removed=s.removed,
         dropped=s.dropped,
         references=result.references,
     )

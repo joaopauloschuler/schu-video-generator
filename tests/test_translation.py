@@ -30,10 +30,14 @@ from vidgen.speech import syllables
 from vidgen.subtitles import cues_from_timings
 from vidgen.translation import (
     TRANSLATABLE,
+    MergeStats,
+    RemovedTranslation,
+    TextItem,
     TextMarker,
     TranslationEntry,
     TranslationFile,
     apply_translations,
+    dump_translation_file,
     extract_texts,
     format_key,
     merge_template,
@@ -837,8 +841,6 @@ def test_translations_do_not_count_pause_items(make_project) -> None:
 
 
 def test_merge_template_unit() -> None:
-    from vidgen.translation import TextItem
-
     old = TranslationFile(
         entries={
             "a": TranslationEntry(source="One", hash=source_hash("One"), text="Um"),
@@ -849,6 +851,114 @@ def test_merge_template_unit() -> None:
     doc, stats = merge_template([TextItem("a", "One"), TextItem("c", "Three")], {}, old, "pt", "en")
     assert doc.entries["a"].text == "Um" and doc.entries["c"].text == "Três" and not doc.entries["c"].stale
     assert stats.kept == ["a", "c"] and stats.dropped == ["b"] and doc.language == "pt" and doc.source_language == "en"
+
+
+def merge_texts(old: TranslationFile | None, texts: dict[str, str]) -> tuple[TranslationFile, MergeStats]:
+    """The merge of ``old`` with a config of these texts; a second merge must change nothing."""
+    items = [TextItem(key, source) for key, source in texts.items()]
+    doc, stats = merge_template(items, {}, old, "pt", "en")
+    loaded = TranslationFile.model_validate(yaml.safe_load(dump_translation_file(doc, "T", "variant 'pt'")))
+    assert loaded == doc
+    again, again_stats = merge_template(items, {}, loaded, "pt", "en")
+    assert again == doc and again_stats.removed == stats.removed
+    return doc, stats
+
+
+def translated_file(texts: dict[str, tuple[str, str]]) -> TranslationFile:
+    return TranslationFile(entries={k: TranslationEntry(source=s, hash=source_hash(s), text=t) for k, (s, t) in texts.items()})
+
+
+def item_key(n: int, scene: str = "a") -> str:
+    return f"scenes.{scene}.params.items[{n}]"
+
+
+THREE_ITEMS = {item_key(0): ("One", "Um"), item_key(1): ("Two", "Dois"), item_key(2): ("Three", "Três")}
+
+
+def test_a_deleted_items_translation_is_kept_and_returns() -> None:
+    doc, stats = merge_texts(translated_file(THREE_ITEMS), {item_key(0): "Two", item_key(1): "Three"})
+    assert [doc.entries[item_key(n)].text for n in (0, 1)] == ["Dois", "Três"] and stats.moved == [item_key(0), item_key(1)]
+    assert doc.removed == [RemovedTranslation(key=item_key(0), source="One", hash=source_hash("One"), text="Um")]
+    assert stats.removed == [item_key(0)] and not stats.dropped and not stats.obsolete
+    # another scene does not take it
+    other, stats = merge_texts(doc, {item_key(0): "Two", item_key(1): "Three", item_key(0, "b"): "One"})
+    assert other.entries[item_key(0, "b")].text is None and stats.removed == [item_key(0)]
+    # the source returns to the scene, before the key's own text would become stale
+    back, stats = merge_texts(doc, {item_key(0): "Two", item_key(1): "One"})
+    assert back.entries[item_key(1)] == TranslationEntry(source="One", hash=source_hash("One"), text="Um")
+    assert stats.moved == [item_key(1)] and not stats.stale and [r.text for r in back.removed] == ["Três"]
+
+
+def test_a_removed_stale_translation_returns_stale() -> None:
+    old = translated_file(THREE_ITEMS)
+    old.entries[item_key(0)] = TranslationEntry(source="One!", hash=source_hash("One!"), text="Um", stale=True, old_source="One")
+    doc, _ = merge_texts(old, {item_key(0): "Two", item_key(1): "Three"})
+    assert (doc.removed[0].stale, doc.removed[0].old_source) == (True, "One")
+    back, stats = merge_texts(doc, {item_key(0): "One!", item_key(1): "Two", item_key(2): "Three"})
+    assert back.entries == old.entries and not back.removed
+    assert stats.stale == [item_key(0)] and stats.moved == [item_key(1), item_key(2)]
+
+
+def test_a_stale_translation_that_moves_counts_as_stale() -> None:
+    old = translated_file(THREE_ITEMS)
+    old.entries[item_key(0)] = TranslationEntry(source="One!", hash=source_hash("One!"), text="Um", stale=True, old_source="One")
+    doc, stats = merge_texts(old, {item_key(0): "New", item_key(1): "One!", item_key(2): "Two", item_key(3): "Three"})
+    assert doc.entries[item_key(1)] == old.entries[item_key(0)]
+    assert stats.stale == [item_key(1)] and stats.moved == [item_key(2), item_key(3)] and stats.translated == 2
+
+
+def test_removed_translations_of_one_source() -> None:
+    def removed(n: int, text: str) -> RemovedTranslation:
+        return RemovedTranslation(key=item_key(n), source="One", hash=source_hash("One"), text=text)
+
+    # an exact duplicate is listed once, another translation of the same source stays
+    old = translated_file(THREE_ITEMS)
+    old.removed = [removed(0, "Um"), removed(0, "Uma")]
+    doc, stats = merge_texts(old, {item_key(0): "Two", item_key(1): "Three"})
+    assert [r.text for r in doc.removed] == ["Um", "Uma"] and stats.removed == [item_key(0)] * 2
+    # each key takes its own translation before an earlier item can
+    doc, _ = merge_texts(TranslationFile(removed=[removed(1, "Um"), removed(3, "Uma")]), {item_key(0): "One", item_key(1): "One"})
+    assert [doc.entries[item_key(n)].text for n in (0, 1)] == ["Uma", "Um"] and not doc.removed
+
+
+def test_an_emptied_removed_list_loads() -> None:
+    assert TranslationFile.model_validate(yaml.safe_load("entries: {a: x}\nremoved:\n")).removed == []
+
+
+def test_removed_keys_are_checked() -> None:
+    with pytest.raises(ValueError, match="is not a translation key"):
+        TranslationFile.model_validate({"removed": [{"key": "a b", "text": "x"}]})
+
+
+def test_translate_template_keeps_a_displaced_beat(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    def config(*beats: str) -> dict[str, Any]:
+        return minimal_config(
+            scenes=[{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": text} for text in beats]}],
+            variants={"pt": {"language": "pt-BR", "translations": "pt.yaml"}},
+        )
+
+    first, second = "First we load the data.", "Then we train the model."
+    keys = [f"scenes.a.beats.a_b{n}.text" for n in (1, 2)]
+    root = make_project(config(second, "But first we load the clean data."))
+    path = root / "pt.yaml"
+    old = translated_file({keys[0]: (first, "Primeiro carregamos os dados."), keys[1]: (second, "Depois treinamos o modelo.")})
+    path.write_text(dump_translation_file(old, "T", "variant 'pt'"), encoding="utf-8")
+    command = ["translate-template", str(root), "--variant", "pt"]
+    assert main(command) == 0
+    assert "1 moved, 1 removed" in capsys.readouterr().out
+    written = path.read_text(encoding="utf-8")
+    assert [(r.key, r.source, r.text) for r in load_doc(path).removed] == [(keys[0], first, "Primeiro carregamos os dados.")]
+    assert main([*command, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] == [keys[0]] and path.read_text(encoding="utf-8") == written
+    # loading and validating the project ignore the list
+    project = Project.load(root, variant="pt")
+    assert [b.text for b in project.config.scenes[0].beats] == ["Depois treinamos o modelo.", "But first we load the clean data."]
+    assert project.translation is not None and not project.translation.stale and not project.translation.unknown
+    # the sentence returns: its translation too, and the empty list is not written
+    write_yaml(root / "video.yaml", config(second, first))
+    assert main(command) == 0
+    assert load_doc(path).entries[keys[1]].text == "Primeiro carregamos os dados."
+    assert "removed" not in yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
 def test_template_needs_a_valid_lang(make_project) -> None:

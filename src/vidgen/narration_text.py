@@ -1,5 +1,5 @@
-"""Narration a voice would read literally: Markdown, URLs, stage directions in brackets, tags and
-placeholders left in a beat's text. ``vidgen validate`` and ``vidgen tts`` warn; the text is
+"""Narration a voice would read literally: Markdown, URLs, stage directions in brackets, tags, HTML
+entities and placeholders left in a beat's text. ``vidgen validate`` and ``vidgen tts`` warn; the text is
 never changed. No manim import."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from vidgen.delivery import cold_open_sources
 from vidgen.emotions import EMOTION_WORDS
 from vidgen.languages import language_matches
+from vidgen.outline import ENTITY, entity_text
 from vidgen.voicesounds import VOICE_SOUNDS, is_tagged_voice
 
 if TYPE_CHECKING:
@@ -27,21 +28,27 @@ _URL_FIX = "write the address as it is spoken, or add a `pronunciation:` entry"
 _PAUSE_FIX = "use the beat's `pause:`"
 _SOUND_FIX = f"the sounds a voice can make are {', '.join(f'[{name}]' for name in VOICE_SOUNDS)}"
 _TAG_FIX = "remove the tag"
+_ENTITY_FIX = "write the character itself"
 _PLACEHOLDER_FIX = "write the missing words"
 
 #: Not after a letter, digit or closing bracket (``x**2``, ``Hawai`i``); Chinese and Japanese put no space there.
 _OPENS = r"(?<![0-9A-Za-z\u00c0-\u024f_)\]*`])"
 _HTML_TAGS = "a|b|big|br|center|code|del|div|em|font|h[1-6]|hr|i|img|ins|li|mark|ol|p|pre|small|span|strike|strong|sub|sup|table|td|tr|u|ul"
 _SSML_TAGS = "audio|break|emphasis|phoneme|prosody|say-as|speak"
+_SSML = re.compile(rf"</?(?:{_SSML_TAGS})(?:\s[^<>]*)?/?>")
 #: The kinds of fragment, leftmost match first: a link holds its URL.
 _FRAGMENT = re.compile(
     rf"(?P<bold>{_OPENS}\*\*+(?=[^\s*])[^*]*(?<=[^\s*])\*\*+)"
     rf"|(?P<code>{_OPENS}(?P<ticks>`+)(?=[^\s`])[^`]+(?P=ticks)(?!`))"
     rf"|(?P<link>{_OPENS}!?\[[^\[\]]+\]\((?P<target>[^()\s]*)[^()]*\))"
+    r"|(?P<footnote>\[\^(?!(?:\w-\w)+\])[^\[\]\s]+\])"   # not [^a-z]
+    rf"|(?P<reference>{_OPENS}!?\[(?=[^\[\]]*[^\W\d_])[^\[\]]+\]\[\d+\])"
+    r"|(?P<checkbox>(?m:^)[ \t]*(?:[-*+][ \t]+)?\[[ xX]\](?!\S))"
     r"|(?P<url>(?:https?://|\bwww\.)[^\s<>\"“”]+)"
     r"|(?P<bracket>(?<!\w)\[(?P<cue>[Pp]ause[ :]+\d[^\[\]]*|[^\W\d_][^\[\]\d_,.;:]*)\])"
-    rf"|(?P<ssml></?(?:{_SSML_TAGS})(?:\s[^<>]*)?/?>)"
+    rf"|(?P<ssml>{_SSML.pattern})"
     rf"|(?P<html></?(?:{_HTML_TAGS})(?:\s+[\w-]+=[^<>]*)?\s*/?>)"
+    rf"|(?P<entity>{ENTITY})"
     r"|(?P<placeholder>\b(?:TODO|TBD)\b)"
 )
 #: Kokoro's own markup: ``[word](/ipa/)`` and a stress change, ``[word](+1)``.
@@ -72,7 +79,7 @@ def literal_fragments(text: str, voice: VoiceConfig, language: str | None = None
     for match in _FRAGMENT.finditer(text):
         fix = _fix(match, voice, language)
         if fix is not None:
-            shown = match[0].rstrip(".,;:!?)'’»") if match.lastgroup == "url" else match[0]
+            shown = match[0].rstrip(".,;:!?)'’»") if match.lastgroup == "url" else match[0].strip()
             found.setdefault(shown, LiteralFragment(shown, fix))
     return list(found.values())
 
@@ -81,7 +88,7 @@ def _fix(match: re.Match[str], voice: VoiceConfig, language: str | None) -> str 
     """What to do about a :data:`_FRAGMENT` match; ``None``: ``voice`` does not read it literally."""
     if match["bold"]:
         return _BOLD_FIX
-    if match["code"]:
+    if match["code"] or match["footnote"] or match["reference"] or match["checkbox"]:
         return _MARKDOWN_FIX
     if match["link"]:
         return None if voice.provider == "kokoro" and _KOKORO_TARGET.fullmatch(match["target"]) else _MARKDOWN_FIX
@@ -93,6 +100,9 @@ def _fix(match: re.Match[str], voice: VoiceConfig, language: str | None) -> str 
         return _TAG_FIX if voice.provider == "kokoro" else None   # the others may read SSML
     if match["html"]:
         return _TAG_FIX
+    if match["entity"]:
+        in_ssml = voice.provider != "kokoro" and _SSML.search(match.string)   # "&" is written "&amp;" there
+        return None if in_ssml or entity_text(match["entity"]) is None else _ENTITY_FIX
     return _PLACEHOLDER_FIX if _is_placeholder(match, voice, language) else None
 
 

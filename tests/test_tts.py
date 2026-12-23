@@ -254,7 +254,7 @@ def test_tts_generates_all_then_skips(make_project, api: FakeAPI, capsys: pytest
     assert (audio / "custom.hash").read_text(encoding="utf-8") == tts.get_provider(p.config.voice).cache_key(
         "One two three four."
     )
-    assert not list(audio.glob(".*"))  # no temp files left
+    assert not list(audio.glob(".*.tmp"))  # no temp files left
     assert run(root) == 0
     assert len(api.requests) == 3
     assert "nothing to do: 3 beat(s) up to date" in capsys.readouterr().out
@@ -769,6 +769,224 @@ def test_every_provider_is_checked_before_the_first_request(make_project, api: F
     monkeypatch.setattr("vidgen.tts.run.beat_providers", lambda project: {"talk_b1": provider(), "talk_b2": NotReady(VoiceConfig())})
     assert run(root) == 1
     assert "second key missing" in capsys.readouterr().err and api.requests == []
+
+
+# ----- a recording without a hash is kept -----------------------------------------------------------
+
+
+def put_recording(root: Path, audio: bytes, stored_hash: str | None = None) -> Path:
+    """Write ``audio`` as the first beat's MP3, as a user would; returns where a run keeps it."""
+    folder = root / "audio"
+    folder.mkdir(exist_ok=True)
+    (folder / "talk_b1.mp3").write_bytes(audio)
+    (folder / "talk_b1.hash").unlink(missing_ok=True)
+    if stored_hash is not None:
+        (folder / "talk_b1.hash").write_text(stored_hash, encoding="utf-8")
+    return folder / ".replaced" / f"talk_b1-{hashlib.sha1(audio).hexdigest()[:12]}.mp3"
+
+
+@pytest.mark.parametrize("stored_hash", [None, "", "not a hash"])
+@pytest.mark.parametrize("options", [(), ("--force",)])
+def test_a_recording_without_a_valid_hash_is_kept(make_project, api: FakeAPI, capsys, stored_hash, options) -> None:
+    root = make_project(lines_config("A."))
+    kept = put_recording(root, b"\xff\x00 mine", stored_hash)
+    assert run(root, *options) == 0 and recorded(root) == says("A.")
+    assert kept.read_bytes() == b"\xff\x00 mine"
+    assert (kept.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    assert f"audio/.replaced/{kept.name}" in capsys.readouterr().out
+
+
+def test_each_different_recording_is_kept_once(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    kept = [put_recording(root, audio) for audio in (b"one", b"two", b"one") if run(root) == 0]
+    run(root)
+    assert sorted(p.read_bytes() for p in kept[0].parent.glob("*.mp3")) == [b"one", b"two"]
+    assert kept[0].read_bytes() == b"one" and kept[1].read_bytes() == b"two"
+
+
+def test_a_recording_is_kept_when_stored_audio_replaces_it(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "A."))
+    run(root)
+    kept = put_recording(root, b"mine")
+    assert run(root) == 0 and recorded(root) == says("A.", "A.")
+    assert kept.read_bytes() == b"mine" and len(api.requests) == 2   # a copy of the other beat, no request
+
+
+def test_a_dry_run_says_what_it_would_keep_and_writes_nothing(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    kept = put_recording(root, b"mine")
+    assert run(root, "--dry-run") == 0
+    assert "would keep the old talk_b1.mp3" in (out := capsys.readouterr().out) and f"audio/.replaced/{kept.name}" in out
+    documents = []
+    for options in (("--dry-run", "--json"), ("--json",)):
+        assert not kept.parent.exists()
+        assert run(root, *options) == 0
+        documents.append([b["keeps"] for b in json.loads(capsys.readouterr().out)["beats"]])
+    assert documents == [[kept.as_posix(), None]] * 2 and kept.read_bytes() == b"mine"
+
+
+def test_a_failed_request_leaves_the_recording_and_its_copy(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    kept = put_recording(root, b"mine")
+    api.responses = [http_error(401, "{}")]
+    assert run(root) == 1
+    assert kept.read_bytes() == (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
+    assert kept.name in capsys.readouterr().out   # printed before the request
+
+
+def test_no_request_when_a_recording_cannot_be_kept(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    (root / "audio" / ".replaced").write_text("a file, not a folder", encoding="utf-8")
+    assert run(root) == 1
+    err = capsys.readouterr().err
+    assert "beat 'talk_b1': cannot keep a copy of" in err and "Traceback" not in err
+    assert api.requests == [] and (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
+
+
+# ----- an MP3 swapped in beside the old hash is kept ------------------------------------------------
+
+
+def swap_in(root: Path, audio: bytes = b"mine", folder: str = "audio") -> Path:
+    """Replace the first beat's MP3 and leave its hash; returns where a run keeps the new one."""
+    (root / folder / "talk_b1.mp3").write_bytes(audio)
+    return root / folder / ".replaced" / f"talk_b1-{hashlib.sha1(audio).hexdigest()[:12]}.mp3"
+
+
+def test_a_swapped_in_recording_survives_force(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = swap_in(root)
+    assert recorded(root) == [b"mine"] and run(root, "--force") == 0
+    assert recorded(root) == says("A.") and kept.read_bytes() == b"mine"
+    assert "kept the old talk_b1.mp3 (not the audio vidgen wrote:" in capsys.readouterr().out
+    kept.unlink()
+    assert run(root, "--force") == 0 and not kept.exists()   # vidgen's own audio is not kept
+
+
+def test_a_swapped_in_recording_stays_known_after_an_edit_and_back(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = swap_in(root)
+    say(root, "B.")
+    assert kept.read_bytes() == b"mine" and say(root, "A.") == [b"mine"]
+    kept.unlink()
+    assert say(root, "A.", "--force") == says("A.")
+    assert [p.read_bytes() for p in kept.parent.glob("*.mp3")] == [b"mine"]   # though .takes/ had it too
+
+
+def test_a_swapped_in_recording_stays_known_when_its_beat_moves(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    swap_in(root)
+    make_project(lines_config("B.", "A."))
+    run(root)
+    assert recorded(root) == [b"MP3:B.", b"mine"]
+    shutil.rmtree(root / "audio" / ".replaced")
+    run(root, "--force")
+    assert [p.read_bytes() for p in (root / "audio" / ".replaced").glob("*.mp3")] == [b"mine"]
+
+
+def test_a_swapped_in_recording_stays_known_in_a_variant_folder(make_project, api: FakeAPI) -> None:
+    scenes = lines_config("A.", "Only here.")["scenes"]
+    root = make_project(lines_config("A.", "Base.", variants={"other": {"scenes": scenes}}))
+    run(root)
+    swap_in(root)
+    run(root, "--variant", "other")
+    assert recorded(root, variant="other")[0] == b"mine"
+    run(root, "--variant", "other", "--force")
+    assert [p.read_bytes() for p in (root / "audio" / "other" / ".replaced").glob("*.mp3")] == [b"mine"]
+
+
+@pytest.mark.parametrize("record", [None, "{", "[]", "\"x\"", "{\"a\": 1}"])
+def test_without_a_usable_record_a_valid_hash_is_trusted(make_project, api: FakeAPI, record: str | None) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = swap_in(root)
+    written = root / "audio" / ".written.json"
+    written.unlink()
+    if record is not None:
+        written.write_text(record, encoding="utf-8")
+    assert run(root, "--force") == 0 and recorded(root) == says("A.") and not kept.exists()
+    assert list(json.loads(written.read_text(encoding="utf-8")).values()) == [[hashlib.sha1(b"MP3:A.").hexdigest()]]
+
+
+def test_a_locked_record_stops_the_run_before_any_request(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept, requests, read_text = swap_in(root), len(api.requests), Path.read_text
+
+    def locked(path: Path, *args: Any, **kwargs: Any) -> str:
+        if path.name == ".written.json":
+            raise PermissionError(13, "Permission denied")
+        return read_text(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", locked)
+        assert run(root, "--force") == 1
+    assert "cannot read" in capsys.readouterr().err and len(api.requests) == requests
+    assert recorded(root) == [b"mine"]
+    assert run(root, "--force") == 0 and kept.read_bytes() == b"mine"
+
+
+def test_the_record_forgets_nothing_while_a_hash_is_unreadable(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    written = root / "audio" / ".written.json"
+    before = written.read_bytes()
+    (root / "audio" / "talk_b2.hash").write_bytes(b"\xff")
+    tts.cache.drop_written(root / "audio")
+    assert written.read_bytes() == before
+
+
+def test_two_takes_of_one_text_are_both_vidgens(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("Yes.", "Yes."))
+    api.responses = [b"first", b"second"]
+    run(root)
+    run(root, "--force")
+    say(root, "No.")
+    assert not (root / "audio" / ".replaced").exists()
+
+
+def test_an_interrupted_write_never_marks_vidgens_audio(make_project, api: FakeAPI, monkeypatch) -> None:
+    from vidgen.tts import cache
+    from vidgen.tts import run as tts_run
+
+    root = make_project(lines_config("A."))
+    recorded_first: list[bool] = []
+
+    def spy(path: Path, data: bytes) -> None:
+        if path.name == "talk_b1.mp3":
+            written = json.loads((root / "audio" / ".written.json").read_text(encoding="utf-8"))
+            recorded_first.append([hashlib.sha1(data).hexdigest()] in written.values())
+        cache.atomic_write(path, data)
+
+    monkeypatch.setattr(tts_run, "atomic_write", spy)
+    assert run(root) == 0 and recorded_first == [True]
+
+
+def test_the_record_forgets_hashes_without_a_recording(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    say(root, "B.")
+    written = root / "audio" / ".written.json"
+    assert len(json.loads(written.read_text(encoding="utf-8"))) == 2   # A. is a kept take
+    shutil.rmtree(root / "audio" / ".takes")
+    run(root)
+    assert len(json.loads(written.read_text(encoding="utf-8"))) == 1
+
+
+def test_a_dry_run_reports_a_swapped_in_recording(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = swap_in(root)
+    before = sorted(root.rglob("*"))
+    capsys.readouterr()
+    assert run(root, "--force", "--dry-run") == 0
+    assert "would keep the old talk_b1.mp3 (not the audio vidgen wrote:" in capsys.readouterr().out
+    assert run(root, "--force", "--dry-run", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["beats"][0]["keeps"] == kept.as_posix()
+    assert sorted(root.rglob("*")) == before
 
 
 # ----- audio status / validate ------------------------------------------------------------------

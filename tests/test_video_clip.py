@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import copy
 import re
+import shutil
+import subprocess
 import wave
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,7 +24,7 @@ from conftest import clip_frame_index, minimal_config, write_clip
 from test_actions import beat_total, beats, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
-from vidgen import api, extensions, registry, schema
+from vidgen import api, clips, extensions, registry, schema
 from vidgen.cli import check_project
 from vidgen.clips import ClipMobject, ClipReader, ClipTiming, atempo_chain, clip_audio, fit_speed, probe_clip
 from vidgen.errors import VidgenError
@@ -153,6 +155,117 @@ def test_clip_audio_hold_loop_speed_and_volume(clip: Path, tmp_path: Path) -> No
     _, half, after, _ = levels(out)
     assert half == pytest.approx(0.5 * early, rel=0.1) and after < 1e-4        # half volume; a 1 s pass
     assert not clip_audio(write_clip(tmp_path / "mute.mp4", seconds=1, audio=False), out, ClipTiming(0, 1), length=1)
+
+
+# ----- files a player turns, stretches or plays with late sound ---------------------------------------
+
+
+def ffmpeg(*args: str) -> None:
+    subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-y", "-v", "error", *args], check=True, capture_output=True, timeout=60)
+
+
+@pytest.fixture(scope="module")
+def quadrants(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A 1 s, 64 x 36 clip: red, green / blue, white quarters."""
+    path = tmp_path_factory.mktemp("turned") / "quadrants.mp4"
+    boxes = "drawbox=0:0:32:18:red:fill,drawbox=32:0:32:18:lime:fill,drawbox=0:18:32:18:blue:fill"
+    ffmpeg("-f", "lavfi", "-i", f"color=white:s=64x36:r=5:d=1,{boxes}", "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(path))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("options", "size"),
+    [
+        (["-display_rotation", "90"], (36, 64)),
+        (["-display_rotation", "180"], (64, 36)),
+        (["-display_rotation", "270"], (36, 64)),
+        (["-display_hflip"], (64, 36)),
+        (["-display_rotation", "90", "-display_hflip"], (36, 64)),
+    ],
+    ids=["90", "180", "270", "mirrored", "mirrored-90"],
+)
+def test_a_turned_clip_shows_as_ffmpeg_shows_it(options: list[str], size: tuple[int, int], quadrants: Path, tmp_path: Path) -> None:
+    turned, picture = tmp_path / "turned.mp4", tmp_path / "shown.png"
+    try:
+        ffmpeg(*options, "-i", str(quadrants), "-c", "copy", str(turned))
+    except subprocess.CalledProcessError as exc:
+        if b"display_" in exc.stderr:
+            pytest.skip("this ffmpeg has no -display_rotation / -display_hflip")
+        raise
+    ffmpeg("-i", str(turned), "-frames:v", "1", str(picture))
+    expected = np.asarray(PILImage.open(picture).convert("RGB")).astype(int)
+    info = probe_clip(turned)
+    assert (info.width, info.height) == size == (expected.shape[1], expected.shape[0])
+    whole = ClipReader(turned, size)
+    for t in (0.0, 0.8, 0.2):                                 # the first frame, a later one, after a seek back
+        assert np.abs(whole.frame(t)[..., :3] - expected).max() <= 3
+    whole.close()
+    w, h = size
+    x, y = w // 4, h // 2
+    part = ClipReader(turned, (w // 2, h // 2), crop=(x / w, y / h, 0.5, 0.5))   # the crop is of the picture shown
+    assert np.abs(part.frame(0.0)[..., :3] - expected[y : y + h // 2, x : x + w // 2]).max() <= 3
+    part.close()
+
+
+def test_cover_and_non_square_pixels_on_a_turned_clip(quadrants: Path, tmp_path: Path) -> None:
+    wide, turned = tmp_path / "wide.mp4", tmp_path / "turned.mp4"
+    ffmpeg("-i", str(quadrants), "-vf", "scale=48:36,setsar=4/3", "-c:v", "libx264", "-qp", "0", str(wide))
+    assert (probe_clip(wide).width, probe_clip(wide).height, probe_clip(wide).aspect) == (64, 36, pytest.approx(16 / 9))
+    try:
+        ffmpeg("-display_rotation", "90", "-i", str(wide), "-c", "copy", str(turned))
+    except subprocess.CalledProcessError:
+        pytest.skip("this ffmpeg has no -display_rotation")
+    assert (probe_clip(turned).width, probe_clip(turned).height) == (36, 64)
+    mob = ClipMobject(turned).fit_box(4, 4, "cover").set_resolution()
+    assert mob.crop == pytest.approx((0, (1 - 36 / 64) / 2, 1, 36 / 64))
+    shown = mob.get_pixel_array()
+    n = shown.shape[0]
+    corners = [shown[y, x, :3] > 128 for y in (n // 8, n - n // 8) for x in (n // 8, n - n // 8)]
+    assert np.array_equal(corners, [[0, 1, 0], [1, 1, 1], [1, 0, 0], [0, 0, 1]])   # a quarter turn to the left
+    mob.close()
+
+
+def sound_file(path: Path, start: float, seconds: float, codec: str = "aac") -> Path:
+    """A 4 s grey clip whose tone starts at ``start`` and lasts ``seconds``."""
+    ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x36:r=5:d=4", "-itsoffset", str(start), "-f", "lavfi", "-i", f"sine=f=440:d={seconds}",
+           "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", codec, "-strict", "-2", str(path))
+    return path
+
+
+def clip_samples(path: Path, timing: ClipTiming, length: float, monkeypatch: pytest.MonkeyPatch) -> np.ndarray:
+    """The left channel ``clip_audio`` writes; ffmpeg stops at 2 MB, so a filter that never ends cannot fill the disk."""
+    run = clips.run_ffmpeg
+    monkeypatch.setattr(clips, "run_ffmpeg", lambda exe, args, what: run(exe, [*args[:-1], "-fs", "2000000", args[-1]], what))
+    out = path.with_suffix(".wav")
+    assert clip_audio(path, out, timing, length=length, fade=0)
+    monkeypatch.undo()
+    with wave.open(str(out)) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, 2)[:, 0] / 32768
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("suffix", "codec", "tolerance"), [(".mp4", "flac", 0.015), (".mkv", "flac", 0.015), (".mp4", "aac", 0.03)])
+def test_late_sound_stays_late(suffix: str, codec: str, tolerance: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = sound_file(tmp_path / f"late{suffix}", start=1.0, seconds=3, codec=codec)   # AAC starts with 23 ms of encoder silence
+    for timing, first in [(ClipTiming(0, 4), 1.0), (ClipTiming(0.4, 4), 0.6), (ClipTiming(0, 4, speed=2), 0.5),
+                          (ClipTiming(0, 4, speed=0.5), 2.0), (ClipTiming(1.5, 4), 0.0), (ClipTiming(0.5, 1.5, loop=True), 0.5)]:
+        samples = clip_samples(path, timing, 2.5, monkeypatch)
+        assert len(samples) == 2.5 * 48000
+        assert np.argmax(np.abs(samples) > 0.02) / 48000 == pytest.approx(first, abs=tolerance), timing
+    quiet, loud = samples[round(1.05 * 48000) : round(1.45 * 48000)], samples[round(1.55 * 48000) : round(1.95 * 48000)]
+    assert np.abs(quiet).max() < 0.02 < np.abs(loud).max()    # the second pass of the loop starts silent too
+
+
+@pytest.mark.parametrize(("start", "timing"), [(2.0, ClipTiming(0, 1)), (0.0, ClipTiming(2, 3)), (2.0, ClipTiming(0, 1, speed=2, loop=True))],
+                         ids=["starts-later", "over-before", "looped"])
+def test_a_part_without_sound_is_silence_of_the_exact_length(start: float, timing: ClipTiming, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    samples = clip_samples(sound_file(tmp_path / "part.mp4", start=start, seconds=1), timing, 1.5, monkeypatch)
+    assert len(samples) == 1.5 * 48000 and not samples.any()
+
+
+def test_a_part_that_ends_just_after_the_sound_starts_has_the_exact_length(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    samples = clip_samples(sound_file(tmp_path / "part.mp4", start=1, seconds=1), ClipTiming(0, 1.01), 1.5, monkeypatch)
+    assert len(samples) == 1.5 * 48000    # sample times are rounded, not cut (one sample too many)
 
 
 def test_clip_mobject_follows_the_clock_and_shares_its_playback(clip: Path) -> None:

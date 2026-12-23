@@ -24,8 +24,9 @@ from vidgen.videogen.host import HostSettings, QuickTunnelHost, ShareOptions
 from vidgen.videogen.ledger import Ledger
 from vidgen.videogen.mock import MockOpenRouter, MockVideoProvider
 from vidgen.videogen.openrouter import Response
-from vidgen.videogen.run import generate_clip, ledger_path, plan_clip
+from vidgen.videogen.run import clip_path, generate_clip, ledger_path, plan_clip
 from vidgen.videogen.shots import plan_shots
+from vidgen.videogen.takes import TAKES_DIR
 from vidgen.videogen.workflow import run_shots, status_lines
 
 RESOLVE = "vidgen generate resolve --intent"
@@ -148,6 +149,56 @@ def test_generate_refuses_a_lifetime_too_short_before_opening(tmp_path: Path, fa
     with pytest.raises(VidgenError, match="closed tunnel"):
         generate_clip(project, settings(host="quick_tunnel"), audio_request(audio), pay=True, provider=HostedStandIn(api), catalog=CATALOG, share=share)
     assert api.requests == [] and not hasattr(share, "made")   # no tunnel was opened
+
+
+# ----- a clip whose cache file is gone comes back from its take -------------------------------------
+
+
+def kept_take(root: Path, shot: str = "s1", number: int = 1, **record: Any) -> Path:
+    """A take of :func:`request` made by the mock provider, as its files are on disk."""
+    path = root / TAKES_DIR / shot / f"{number}.mp4"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"the paid clip")
+    path.with_suffix(".json").write_text(json.dumps({"key": request_hash(request()), "provider": "mock", "qa": {}, **record}), encoding="utf-8")
+    return path
+
+
+def tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_deleted_cache_and_an_expired_job_come_back_from_the_take(tmp_path: Path, again: bool, caplog: pytest.LogCaptureFixture) -> None:
+    key = request_hash(request())
+    ledger = Ledger(ledger_path(tmp_path, "mock"))
+    ledger.append("submit", job_id="gone", provider="mock", model=request().model, request_hash=key, estimate_usd=0.12)
+    ledger.append("completed", job_id="gone", cost_usd=0.2, is_byok=False)
+    kept_take(tmp_path, "a_broken").with_suffix(".json").write_text("{", encoding="utf-8")
+    kept_take(tmp_path, "b_list").with_suffix(".json").write_text("[]", encoding="utf-8")
+    kept_take(tmp_path, "c_empty").write_bytes(b"")
+    kept_take(tmp_path, "d_other_request", key="x")
+    take = kept_take(tmp_path, "z_other_shot", 3)
+    before = tree(tmp_path)
+    api = MockOpenRouter()
+
+    def run(pay: bool) -> Any:
+        return generate_clip(tmp_path, settings(), request(), pay=pay, provider=MockVideoProvider(api), catalog=CATALOG, again=again)
+
+    dry = run(pay=False)
+    assert dry.path == take and dry.plan.cached and dry.plan.restore_from == take and tree(tmp_path) == before
+    assert dry.plan.lines(tmp_path)[0].startswith("cached in takes/z_other_shot/3.mp4 (")
+    assert "a_broken" in caplog.text and "b_list" in caplog.text
+    result = run(pay=True)
+    cache = clip_path(tmp_path, key)
+    assert result.path == cache and not result.paid and api.requests == []
+    assert tree(tmp_path) == {**before, cache.relative_to(tmp_path).as_posix(): b"the paid clip"}
+    assert plan_clip(tmp_path, settings(), request(), catalog=CATALOG).restore_from is None   # the cache again
+
+
+def test_a_mock_take_does_not_pass_for_a_paid_clip(tmp_path: Path) -> None:
+    kept_take(tmp_path)
+    plan = plan_clip(tmp_path, settings(provider="openrouter"), request(), catalog=CATALOG)
+    assert not plan.cached and plan.restore_from is None and plan.estimate is not None
 
 
 # ----- a submit with no known outcome is never paid twice ------------------------------------------

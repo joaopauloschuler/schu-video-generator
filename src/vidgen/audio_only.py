@@ -49,6 +49,7 @@ from vidgen.audio_check import CheckItem, LoudnessPreset, PresetResult, check, f
 from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, PacingConfig, SceneConfig
 from vidgen.fileio import remove_file, replace_file
+from vidgen.includes import project_relative
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
@@ -556,7 +557,7 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
                  staged: bool) -> PresetResult | None:
     """Measure each file of a split render against ``preset`` and for mono
     compatibility (``staged``), and the files against each other; records ``audio_output``
-    ``{split, playlist, files: [{file, title, start, end, check, stereo}], files_check, check}``
+    ``{split, playlist, playlist_path, files: [{file, bytes, title, start, end, check, stereo}], files_check, check}``
     (and ``stereo``: the first file that folds badly, else the first) in ``timings``; returns
     every file's items (``NN name``) and the files' in one result."""
     lines = preset is not None and preset.dialogue
@@ -565,7 +566,7 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
     total = PresetResult(preset.name, preset.description) if preset is not None else None
     stereo: list[PresetResult] = []
     for part, path in written.files:
-        entry: dict[str, Any] = {"file": path.name, "title": part.title, "start": part.start, "end": part.end}
+        entry: dict[str, Any] = {"file": path.name, "bytes": path.stat().st_size, "title": part.title, "start": part.start, "end": part.end}
         m = measure_file(path, momentary=lines) if preset is not None or staged else None
         if staged:
             assert m is not None
@@ -585,7 +586,8 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
                 misses = "; ".join(f"{i.name} {i.value} (wanted {i.target})" for i in checked.failures)
                 log.warning("%s misses the %s preset: %s (vidgen audio check)", path.name, preset.name, misses)
         entries.append(entry)
-    timings["audio_output"] = {"split": "chapters", "playlist": written.playlist.name, "files": entries}
+    timings["audio_output"] = {"split": "chapters", "playlist": written.playlist.name,
+                               "playlist_path": project_relative(written.playlist, project.root), "files": entries}
     if stereo:
         timings["stereo"] = next((s for s in stereo if not s.ok), stereo[0]).to_json()
     if total is None:

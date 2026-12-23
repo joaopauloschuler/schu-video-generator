@@ -3,7 +3,9 @@
 :func:`generate_clip` never pays unless ``pay=True`` and a budget is set (``videogen.budget_usd``
 or ``budget_usd=``; with both, the lower). In order:
 
-1. the cache: ``assets/generated_video/<hash>.mp4`` exists -> returned, nothing sent;
+1. the cache: ``assets/generated_video/<hash>.mp4`` exists -> returned, nothing sent; else a
+   take of the same request and provider (:func:`vidgen.videogen.takes.take_of_request`) ->
+   returned, and with ``pay`` copied back to the cache;
 2. a job of the same request already in the ledger, still running or completed but not
    downloaded -> polled / downloaded again (free), never submitted twice;
 3. the model's record (the public list; offline from its cache): unknown models and settings are
@@ -44,13 +46,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import write_bytes_atomic, write_text_atomic
 from vidgen.videogen import CLIPS_DIR, COMFYUI_PROVIDER, LEDGER_NAME, MOCK_PROVIDER, JobState, VideoRequest, canonical_request, request_hash
 from vidgen.videogen.ledger import BudgetState, Ledger, LedgerJob, SubmitIntent, intent_refusal, refusal, utc_now
 from vidgen.videogen.models import Catalog, Estimate, RequestCheck, VideoModel, check_request, estimate, load_catalog, money
 from vidgen.videogen.openrouter import OpenRouterVideoProvider, SubmitRefused, job_failure
 from vidgen.videogen.pictures import sendable_request
 from vidgen.videogen.redaction import redact_value
+from vidgen.videogen.takes import take_of_request
 
 if TYPE_CHECKING:
     from vidgen.config import VideogenConfig
@@ -95,6 +98,8 @@ class ClipPlan:
     path: Path
     provider: str
     cached: bool = False
+    #: The take that holds the clip while ``path`` is missing (``cached`` is true then).
+    restore_from: Path | None = None
     previous_job: LedgerJob | None = None
     unresolved_intent: SubmitIntent | None = None
     model: VideoModel | None = None
@@ -106,9 +111,10 @@ class ClipPlan:
     def lines(self, root: Path | None = None) -> list[str]:
         """The dry-run text."""
         r = self.request
-        shown = self.path.relative_to(root).as_posix() if root is not None and self.path.is_relative_to(root) else str(self.path)
+        path = self.restore_from or self.path
+        shown = path.relative_to(root).as_posix() if root is not None and path.is_relative_to(root) else str(path)
         if self.cached:
-            return [f"cached: {shown} ({r.model}; nothing to pay; for another take, set or change the shot's seed:)"]
+            return [f"cached{' in' if self.restore_from else ':'} {shown} ({r.model}; nothing to pay; for another take, set or change the shot's seed:)"]
         what = [r.model, f"{r.duration} s" if r.duration else None, r.resolution or r.size, r.aspect_ratio]
         if r.frame_images:
             what.append(f"{len(r.frame_images)} frame image(s)")
@@ -186,12 +192,17 @@ def plan_clip(
     budget_usd: float | None = None, duration: float | None = None, provider: str | None = None, again: bool = False,
 ) -> ClipPlan:
     """The plan of ``request`` (no paid request is made; the model list may be fetched, free).
-    ``again``: ignore an earlier job of the same request (its output expired): a new paid job."""
+    ``again``: ignore an earlier job of the same request (its output expired): a new paid job, unless
+    the clip is in the cache or in a take."""
     name = provider or settings.provider
     key = request_hash(request)
     plan = ClipPlan(request, key, clip_path(root, key), name)
     if plan.path.is_file():
         plan.cached = True
+        return plan
+    take = take_of_request(root, key, name)
+    if take is not None:
+        plan.cached, plan.restore_from = True, take.path
         return plan
     ledger = Ledger(ledger_path(root, name))
     jobs = [j for j in ledger.jobs() if j.request_hash == key]
@@ -229,6 +240,10 @@ def generate_clip(
     chosen = provider if provider is not None else (get_provider(settings) if pay else None)
     name = chosen.name if chosen is not None else settings.provider
     plan = plan_clip(root, settings, request, catalog=catalog, budget_usd=budget_usd, duration=duration, provider=name, again=again)
+    if plan.restore_from is not None:
+        if not pay:
+            return ClipResult(plan, plan.restore_from)
+        write_bytes_atomic(plan.path, plan.restore_from.read_bytes())
     if plan.cached:
         return ClipResult(plan, plan.path)
     if not pay:

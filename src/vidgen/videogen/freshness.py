@@ -87,7 +87,7 @@ def mix_source(project: Project, shot: Shot) -> dict[str, Any]:
     and the part's start in it (the film and its timings must exist)."""
     from vidgen.videogen.inputs import film_sound
 
-    film, start = film_sound(project, shot)
+    film, start, _ = film_sound(project, shot)
     st = film.stat()
     return {"film": [film.name, st.st_size, st.st_mtime_ns], "film_start": round(start, 6), "length": round(shot.length, 6)}
 

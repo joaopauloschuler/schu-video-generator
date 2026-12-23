@@ -13,7 +13,7 @@ from .axis import BREAK_GAP, SCALES, TIGHT_PAD, Axis, AxisSpec, build_axis, equa
 from .data import Column, Table, did_you_mean, parse_number, read_table, split_header
 from .figure import Label, Measure, PanelInput, PanelLayout, Rect, approx_measure, clip_polyline, label_stride, layout_axes, layout_figure, relabel
 from .fit import MODEL_ALIASES, MODEL_KINDS, PEAK_KINDS, FitResult, Model, fit_curve, make_model, pretty_name, unit_power, unit_ratio
-from .hist import BIN_RULES, DISTRIBUTIONS, Histogram, bin_edges, fit_distribution, histogram, poisson_pmf, rule_width
+from .hist import BIN_RULES, DISTRIBUTIONS, Histogram, bin_edges, distribution_window, fit_distribution, histogram, poisson_pmf, rule_width
 from .integrate import IntegrationError, rk4, rk45, verlet
 from .live import Stop, axis_for, blend, domain_at, grown, readout_number, readout_text, rescale_schedule, segment, time_like, value_at
 from .models import (
@@ -100,6 +100,7 @@ __all__ = [
     "conservation_drift",
     "default_linthresh",
     "did_you_mean",
+    "distribution_window",
     "domain_at",
     "equal_aspect",
     "error_digits",

@@ -96,8 +96,7 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
         "scenes": [{**scene, "beats": [{**beat, "text": texts[beat["id"]]} for beat in scene["beats"]]} for scene in timings["scenes"]],
     }
     cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
-    base_srt = base.srt_path(preview)
-    srt = base_srt.with_name(f"{base_srt.stem}.{language}.srt")
+    srt = video.with_name(f"{video.stem}.{language}.srt")
     vtt = srt.with_suffix(".vtt")
     write_text_atomic(srt, format_srt(cues))
     write_text_atomic(vtt, format_vtt(cues))
