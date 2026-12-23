@@ -312,10 +312,11 @@ def map_word_times(spoken: Spoken, times: Sequence[WordTime], units: bool = Fals
     start to its last one's end (``K-Phi-3`` said "kay fye three": three spoken words, one
     written word); a word said as nothing gets a zero-length time where the next word starts
     (the previous one's end at the end). ``units`` as in :func:`beat_word_times`, for ``times``
-    and the result."""
+    and the result; characters replaced together (``重庆`` said "崇庆") share out their time."""
     groups = spoken.word_groups(units)
     out: list[WordTime] = []
-    words = [spoken.text[a:b] for a, b in word_spans(spoken.text, units)]
+    spans = word_spans(spoken.text, units)
+    words = [spoken.text[a:b] for a, b in spans]
     for k, (word, group) in enumerate(zip(words, groups)):
         group = [i for i in group if i < len(times)]
         if group:
@@ -324,6 +325,13 @@ def map_word_times(spoken: Spoken, times: Sequence[WordTime], units: bool = Fals
         later = next((g for g in groups[k + 1 :] if g and g[0] < len(times)), None)
         at = times[later[0]].start if later else (out[-1].end if out else (times[0].start if times else 0.0))
         out.append(WordTime(word, at, at))
+    first = 0
+    for k in range(1, len(words) + 1):   # runs of units without a space between them that share spoken words
+        if k < len(words) and spans[k][0] == spans[k - 1][1] and set(groups[k]) & set(groups[k - 1]):
+            continue
+        if k - first > 1:
+            out[first:k] = estimate_word_times(words[first:k], out[first].start, out[k - 1].end)
+        first = k
     return out
 
 

@@ -40,6 +40,7 @@ from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
 from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
 from vidgen.prose import compress, merge_short, narration_beats, sentence, split_long, split_sentences, words
+from vidgen.text_units import estimated_words
 
 #: Words per second used for the estimate (schu-video-generator's ``narration.words_per_second`` default).
 WORDS_PER_SECOND = 2.6
@@ -123,7 +124,7 @@ class PlannedScene:
         """Seconds, estimated from the word count like an unvoiced preview."""
         if not self.beats:
             return float(self.duration or 0.0)
-        return sum(words(b) / WORDS_PER_SECOND + PAD for b in self.beats)
+        return sum(estimated_words(b) / WORDS_PER_SECOND + PAD for b in self.beats)
 
 
 @dataclass

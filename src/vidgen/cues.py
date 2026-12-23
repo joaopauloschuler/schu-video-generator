@@ -17,6 +17,7 @@ starts when its first word is spoken and stays until the next cue starts.
 from __future__ import annotations
 
 import itertools
+import math
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -52,6 +53,8 @@ FILL_WEIGHT = 3.0
 BALANCE_WEIGHT = 4.0
 #: Cost of a sentence ending inside a line (the next one should start a line or a cue).
 INNER_SENTENCE = 3.0
+#: Slack when a cut is skipped for its cost: larger than any rounding error of the sums.
+ROUNDING = 1e-6
 
 
 def phrase_break_cost(before: str, after: str, language: str | None = None) -> float:
@@ -121,9 +124,9 @@ def segment_cues(
         """Sentence ends inside the line ``words[a:b]`` (a new sentence should start a line)."""
         return INNER_SENTENCE * (ends[b - 1] - ends[a])
 
-    def cuts_of(i: int, j: int, count: int) -> Iterator[list[int]]:
+    def cuts_of(i: int, j: int, count: int, below: float) -> Iterator[list[int]]:
         """The ways to cut ``words[i:j]`` at ``count`` places into lines that fit, the earliest
-        cuts first."""
+        cuts first, without cuts that cost ``below`` or more by themselves."""
         if count == 0:
             if fits(i, j):
                 yield []
@@ -131,16 +134,19 @@ def segment_cues(
         for c in range(i + 1, j - count + 1):
             if not fits(i, c):
                 break  # a longer line only gets wider
-            for rest in cuts_of(c, j, count - 1):
-                yield [c, *rest]
+            left = below - cost_after[c - 1] - inner(i, c)
+            if left > 0:
+                for rest in cuts_of(c, j, count - 1, left):
+                    yield [c, *rest]
 
-    def lines_of(i: int, j: int) -> tuple[float, Lines] | None:
-        """The best way to set ``words[i:j]`` as one cue (``None``: it does not fit)."""
+    def lines_of(i: int, j: int, below: float) -> tuple[float, Lines] | None:
+        """The best way to set ``words[i:j]`` as one cue (``None``: it does not fit, or costs
+        ``below`` or more)."""
         if fits(i, j):
             return inner(i, j), [(i, j)]
         best: tuple[float, Lines] | None = None
         for count in range(1, min(max_lines, j - i)):
-            for cuts in cuts_of(i, j, count):
+            for cuts in cuts_of(i, j, count, below if best is None else min(below, best[0] + ROUNDING)):
                 edges = [i, *cuts, j]
                 spans = list(zip(edges, edges[1:]))
                 spread = [width(a, b) for a, b in spans]
@@ -159,15 +165,17 @@ def segment_cues(
                 break  # longer cues ending at j only get wider
             if best[i] is None:
                 continue
-            found = lines_of(i, j)
-            if found is None:
-                continue
             fill = min(width(i, j) / capacity, 1.0)
             if max_words is not None:
                 fill = max(fill, (counts[j] - counts[i]) / max_words)
-            cost = best[i][0] + found[0] + CUE_COST + FILL_WEIGHT * (1.0 - fill) ** 2
-            if j < n:
-                cost += cost_after[j - 1]
+            under = FILL_WEIGHT * (1.0 - fill) ** 2
+            after = cost_after[j - 1] if j < n else 0.0
+            # What the lines may cost for this cue to be better than the best one ending at j.
+            below = math.inf if best[j] is None else best[j][0] - (best[i][0] + CUE_COST + under + after) + ROUNDING
+            found = lines_of(i, j, below) if below > 0 else None
+            if found is None:
+                continue
+            cost = best[i][0] + found[0] + CUE_COST + under + after
             if best[j] is None or cost < best[j][0]:
                 best[j] = (cost, [*best[i][1], found[1]])
     result = best[n]

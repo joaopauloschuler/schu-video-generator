@@ -13,6 +13,7 @@ import pytest
 from test_captions import alignment_of, built, load, narrated
 from vidgen.config import BeatConfig, PronunciationEntry
 from vidgen.cues import caption_cues, segment_cues, split_cues
+from vidgen.plan import WORDS_PER_SECOND, PlannedScene
 from vidgen.pronunciation import Pronunciation, compile_rule
 from vidgen.scenes.captions import _glyph_map
 from vidgen.speech import WordTime, beat_word_times, map_word_times, pause_after, syllables, write_alignment
@@ -105,6 +106,8 @@ def test_chinese_narration_lasts_and_is_cut_like_speech() -> None:
     assert len(CHINESE) == 65
     seconds = BeatConfig(id="b", text=CHINESE).estimated_duration(2.6)
     assert 12 <= seconds <= 16
+    planned = PlannedScene("a", "title", {}, beats=[CHINESE]).estimated_duration
+    assert planned > BeatConfig(id="b", text=CHINESE).estimated_duration(WORDS_PER_SECOND)   # the same, and its pause
     cues = beat_cues(0.0, seconds, CHINESE)
     lines = [line for cue in cues for line in cue.text.split("\n")]
     assert len(cues) >= 3 and "".join(lines) == CHINESE
@@ -148,6 +151,17 @@ def test_a_pronunciation_entry_inside_a_clause() -> None:
     assert words[1].end - words[1].start > 2 * (words[2].end - words[2].start)
 
 
+def test_characters_replaced_together_share_out_their_time() -> None:
+    text = "我爱重庆，很好"
+    spoken = Pronunciation([compile_rule("重庆", PronunciationEntry(say="崇庆", whole_word=False))]).apply(text)
+    said, plain = (beat_word_times(None, "b", text, 0.0, 4.0, s, units=True) for s in (spoken, None))
+    assert [w.start for w in said] == pytest.approx([w.start for w in plain])
+    joined = Pronunciation([compile_rule("New York", PronunciationEntry(say="NYC"))]).apply("In New York now")
+    words = beat_word_times(None, "b", joined.text, 0.0, 4.0, joined, units=True)
+    assert words == beat_word_times(None, "b", joined.text, 0.0, 4.0, joined)   # words between spaces: as before
+    assert words[1].start == words[2].start
+
+
 def test_glyphs_of_the_pieces_of_a_line() -> None:
     def drawn(count: int) -> Any:
         return SimpleNamespace(submobjects=[None] * count)
@@ -158,7 +172,6 @@ def test_glyphs_of_the_pieces_of_a_line() -> None:
     assert _glyph_map(drawn(12), line, pieces) is None
 
 
-@pytest.mark.slow
 def test_long_chinese_text_is_cut_quickly() -> None:
     lines = [line for cue in split_cues((CHINESE * 4)[:210], 42, 3) for line in cue]
     assert "".join(lines) == (CHINESE * 4)[:210]
