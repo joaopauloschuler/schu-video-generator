@@ -254,6 +254,15 @@ def test_language_packages_and_espeak_are_named(monkeypatch: pytest.MonkeyPatch)
     assert kk.explain(ValueError("odd"), "a", "cpu") == "Kokoro could not voice the text: ValueError: odd"
 
 
+def test_too_new_pytorch_is_named_with_the_fix() -> None:
+    message = kk.explain(AttributeError("module 'torch.jit' has no attribute 'script'"), "a", "cpu")
+    assert message.startswith("PyTorch 2.16 and later removed torch.jit.script")
+    assert '`python -m pip install "torch<2.16"`' in message
+    assert message.endswith("(AttributeError: module 'torch.jit' has no attribute 'script')")
+    other = "'NoneType' object has no attribute 'phonemes'"
+    assert kk.explain(AttributeError(other), "a", "cpu") == f"Kokoro could not voice the text: AttributeError: {other}"
+
+
 # ----- alignment from Kokoro's word timings -------------------------------------------------------
 
 
