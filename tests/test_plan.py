@@ -764,6 +764,79 @@ def test_portuguese_stat_uses_decimal_comma() -> None:
     assert scene.params["value"] == 3.5 and scene.params["decimal_mark"] == "," and scene.params["thousands"] == "."
 
 
+# ----- lists keep the order of the document ---------------------------------------------------------
+
+LISTS = {
+    "icon_grid": "- **Speed**: users leave after three seconds\n- **Cost**: every query costs money\n- **Trust**: errors drive customers away\n",
+    "process": "1. **Build**: compile the package in release mode\n2. **Test**: run the suite on a clean machine\n3. **Ship**: upload the wheel to the index\n",
+    "timeline": "- 1969: ARPANET sends its first message\n- 1983: TCP/IP is adopted by every host\n- 1991: The Web opens to the public\n",
+    "bullets": "- Locks block every reader during long updates\n- Missing indexes force scans of whole tables\n- Network round trips add a delay each time\n",
+}
+SPOKEN = {
+    "icon_grid": ["Users leave after three seconds.", "Every query costs money.", "Errors drive customers away."],
+    "process": ["Compile the package in release mode.", "Run the suite on a clean machine.", "Upload the wheel to the index."],
+    "timeline": ["ARPANET sends its first message.", "TCP/IP is adopted by every host.", "The Web opens to the public."],
+    "bullets": ["Locks block every reader during long updates.", "Missing indexes force scans of whole tables.", "Network round trips add a delay each time."],
+}
+UNRELATED = ["Results came quickly in the first year.", "Nobody had expected this outcome at all.", "Many papers wrote about it for months."]
+
+
+def section_beats(text: str) -> list[str]:
+    """Every beat of the only section of ``text``, in order."""
+    return [beat for scene in scenes_of(f"# T\n\n## Part\n\n{text}") if scene.type != "title" for beat in scene.beats]
+
+
+@pytest.mark.parametrize("kind", LISTS)
+def test_a_closing_sentence_is_spoken_after_the_list(kind: str) -> None:
+    scene = one(f"## Part\n\n{LISTS[kind]}\nNothing else matters here.\n", kind)
+    assert scene.beats == [*SPOKEN[kind], "Nothing else matters here."]
+
+
+@pytest.mark.parametrize("kind", LISTS)
+@pytest.mark.parametrize("count", [2, 3])
+def test_several_closing_sentences_follow_the_list(kind: str, count: int) -> None:
+    text = f"Here is the list.\n\n{LISTS[kind]}\n{' '.join(UNRELATED[:count])}\n"
+    assert " ".join(section_beats(text)) == " ".join(["Here is the list.", *SPOKEN[kind], *UNRELATED[:count]])
+
+
+@pytest.mark.parametrize("kind", LISTS)
+def test_as_many_unrelated_sentences_as_items_do_not_replace_them(kind: str) -> None:
+    assert " ".join(section_beats(f"{' '.join(UNRELATED)}\n\n{LISTS[kind]}")) == " ".join([*UNRELATED, *SPOKEN[kind]])
+
+
+def test_sentences_naming_each_item_still_replace_its_own() -> None:
+    told = ["Speed keeps your visitors on the page.", "Cost grows with every new customer.", "Trust is lost in one bad day."]
+    for text in (f"{' '.join(told)}\n\n{LISTS['icon_grid']}", f"{LISTS['icon_grid']}\n{' '.join(told)}\n"):
+        assert section_beats(text) == told
+
+
+def test_nouns_with_a_closing_sentence_keep_their_order() -> None:
+    nouns = "- Speed\n- Cost\n- Security\n"
+    assert section_beats(f"{nouns}\nThese three add up quickly.\n") == ["Speed.", "Cost.", "Security.", "These three add up quickly."]
+    assert section_beats(f"It pays off in many ways.\n\n{nouns}\nThese add up quickly.\n") == [
+        "It pays off in many ways.", "Cost.", "Security.", "These add up quickly."]
+
+
+def test_two_closing_beats_get_a_scene_of_their_own() -> None:
+    closing = ["Results came quickly in the first year of the whole project.", "Nobody in the whole company had expected this outcome at all."]
+    scenes = scenes_of(f"## Part\n\n{LISTS['process']}\n{' '.join(closing)}\n")
+    place = [scene.type for scene in scenes].index("process")
+    assert scenes[place].beats == SPOKEN["process"] and scenes[place + 1].beats == closing
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_prose_after_a_comparison_is_spoken_after_it(count: int) -> None:
+    closing = [
+        "Results came quickly in the first year of the whole project.",
+        "Nobody in the whole company had expected this outcome at all.",
+        "Many papers and magazines wrote about it for months and months.",
+    ][:count]
+    lists = "Pros:\n\n- No commute\n- Quiet focus\n\nCons:\n\n- Lonely days\n- Slow answers\n"
+    said = " ".join(section_beats(f"Many teams now work from home on most days of the week.\n\n{lists}\n{' '.join(closing)}\n"))
+    places = [said.index(part) for part in ("Many teams", "o commute", "onely days", *closing)]
+    assert places == sorted(places)
+
+
 def test_vs_heading_with_two_lists_becomes_comparison() -> None:
     text = "## Monolith vs Microservices\n\nMonolith:\n\n- One deploy\n- Simple setup\n\nMicroservices:\n\n- Many deploys\n- Network failures\n"
     scene = one(text, "comparison")

@@ -290,36 +290,45 @@ class _Planner:
         after: Sequence[str] = (),
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
-    ) -> tuple[list[str], list[str], list[str]]:
+        items: bool = False,
+    ) -> tuple[list[str], list[str], list[str], list[str]]:
         """Beats for ``labels`` (one reveal step each) from the scene's prose ``sentences`` (the
         last ones, ``after``, written after the cue) and the steps' own sentences
-        (``step_texts``); returns ``(intro beats, step beats, todos)``. In order, with the
+        (``step_texts``); returns ``(intro beats, step beats, outro beats, todos)``. In order, with the
         sentences as they are, then with tiny ones merged (:func:`merge_short`): one per step;
         the ones after the cue for the steps and the ones before as an intro. Then sentences
         matched to the steps by the words they share; the steps' own sentences; the merged beats
         as they are (extra ones hold the last step); placeholders for steps without a beat (the
         step's ``filler`` sentence, else its ``spoken`` text, the item before it was cut into a
-        label, else its label, as a sentence)."""
+        label, else its label, as a sentence). The steps' own sentences keep the prose before and
+        after the cue around them. ``items``: the steps are list items, so prose replaces their own
+        sentences only when it names each one, and no placeholder is filled from ``after``."""
         k = len(labels)
+        own_sentences = bool(step_texts) and all(step_texts)
         for prose, tail in ((sentences, list(after)), (merge_short(sentences), merge_short(list(after)))):
-            if len(prose) == k:
-                return [], list(prose), []
-            if len(tail) == k and len(prose) > k:
-                return merge_short(prose[: len(prose) - k]), tail, []
+            if len(prose) == k and not (items and own_sentences and self._match(labels, prose) is None):
+                return [], list(prose), [], []
+            if len(tail) == k and len(prose) > k and not (own_sentences and self._match(labels, tail) is None):
+                return merge_short(prose[: len(prose) - k]), tail, [], []
         starts = None if filler else self._match(labels, sentences)  # made-up labels share no words
         if starts is not None:
             bounds = [*starts, len(sentences)]
             joined = [" ".join(sentences[a:b]) for a, b in zip(bounds, bounds[1:])]
-            return merge_short(sentences[: starts[0]]), joined, []
-        prose = merge_short(sentences)
-        if step_texts and all(step_texts):
+            return merge_short(sentences[: starts[0]]), joined, [], []
+        before, outro = merge_short(sentences[: len(sentences) - len(after)]), merge_short(list(after))
+        if own_sentences:
             todo = "the narration repeats the items on screen: say why each one matters instead"
-            return list(prose), [t for t in step_texts if t], [todo]
+            return before, [t for t in step_texts if t], outro, [todo]
+        prose = merge_short(sentences)
         if len(prose) > k:
             todos = []
             if len(prose) > k + 1:
                 todos.append(f"{len(prose)} beats for {k} reveal step(s): the last beats hold the finished picture (split the scene or add actions)")
-            return [], list(prose), todos
+            return [], list(prose), [], todos
+        if items:
+            prose = before
+        else:
+            outro = []
         beats = list(prose)
         todos = []
         placeholders: list[int] = []
@@ -335,7 +344,7 @@ class _Planner:
             todos.append(f"{which} ({'generic' if filler else 'repeating the label'}): write what the viewer should hear")
         if any(step_texts[i] for i in range(len(prose), min(k, len(step_texts)))):
             todos.append("some beats read their item aloud: say why it matters instead")
-        return [], beats, todos
+        return [], beats, outro, todos
 
     def _match(self, labels: list[str], prose: list[str]) -> list[int] | None:
         """For each label in order, the first later beat sharing a content word with it; ``None``
@@ -449,13 +458,13 @@ class _Planner:
                     step_texts[i] = _step_sentence(d[1], d[2], raw[i])
             params: dict[str, Any] = ({"heading": title} if title else {}) | {"events": events}
             reason = f"{len(raw)} dated items -> timeline"
-            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after)
+            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True)
         if block.ordered and 2 <= len(raw) <= 8:
             labels = self.short_labels(names, LABEL_WORDS)
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
-            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken)
+            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True)
         if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in spoken):
             icons = self.icons_for(spoken)
             if icons is not None:
@@ -464,7 +473,7 @@ class _Planner:
                 choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, spoken))
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
-                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after)
+                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True)
         labels = self.short_labels(names, ITEM_WORDS)
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
@@ -474,7 +483,7 @@ class _Planner:
             todos.append(f"{len(labels)} items: the guide's limit is {MAX_ITEMS} per scene; split the list or cut items")
         kind = "numbered list" if block.ordered else "bullet list"
         reason = f"{kind} of {len(raw)} items -> bullets" + ("" if block.ordered else " (no icon for every item)")
-        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken)
+        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True)
 
     def icons_for(self, nouns: list[str]) -> list[str] | None:
         """A different matching icon for every noun (whole label, then its words, longest
@@ -510,11 +519,15 @@ class _Planner:
         after: Sequence[str] = (),
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
+        items: bool = False,
     ) -> list[PlannedScene]:
-        """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first."""
-        intro, beats, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken)
+        """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first; one
+        outro beat holds the finished picture, more get scenes of their own."""
+        intro, beats, outro, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken, items)
+        if len(outro) == 1:
+            beats, outro = beats + outro, []
         scene = PlannedScene(self.scene_id(heading, labels[0] if labels else kind), kind, params, beats, reason=reason, todos=todos + fit_todos)
-        return self.with_intro(intro, scene, heading)
+        return [*self.with_intro(intro, scene, heading), *self.prose_scenes(heading, outro)]
 
     def table_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
         """A table: ``bar_chart`` when it is labels + one numeric column, else ``table``."""
@@ -716,8 +729,11 @@ class _Planner:
         todos = ["check the diagram: node shapes / icons, and whether a `process` tells it better"]
         return self.stepped("diagram", params, labels, [None] * len(labels), cue.raw, heading, reason, todos, cue.after)
 
-    def comparison_scenes(self, heading: str, sides: tuple[str, str] | None, lists: list[_Cue], prose: list[str]) -> list[PlannedScene]:
-        """Two lists (pros / cons, or the two sides of an "A vs B" heading) -> ``comparison``."""
+    def comparison_scenes(
+        self, heading: str, sides: tuple[str, str] | None, lists: list[_Cue], prose: list[str], after: Sequence[str] = ()
+    ) -> list[PlannedScene]:
+        """Two lists (pros / cons, or the two sides of an "A vs B" heading) -> ``comparison``;
+        ``after`` is the end of ``prose``, written after the lists."""
         columns = []
         tones = []
         for i, cue in enumerate(lists[:2]):
@@ -742,7 +758,7 @@ class _Planner:
         labels = [str(c["heading"]) for c in columns]
         reason = ("pros / cons lists" if any(tones) else f"'{heading}' with two lists") + " -> comparison"
         steps = [_items_sentence(c["heading"], c["points"]) for c in columns]
-        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos)
+        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos, after)
 
     def prose_comparison(self, heading: str, sides: tuple[str, str], beats: list[str]) -> list[PlannedScene] | None:
         """An "A vs B" heading over prose: each side's points from the beats that name it."""
@@ -778,10 +794,11 @@ class _Planner:
         if len(lists) >= 2 and (sides is not None or pros_cons):
             pair = lists[:2]
             prose = [b for c in pair for b in c.raw]
+            after: list[str] = []
             if not [c for c in cues if c not in pair]:
-                prose, trailing = prose + trailing, []
+                prose, after, trailing = prose + trailing, trailing, []
             cues = [c for c in cues if c not in pair]
-            scenes.extend(self.comparison_scenes(heading, sides, pair, prose))
+            scenes.extend(self.comparison_scenes(heading, sides, pair, prose, after))
         if unit.summary:
             self.links = [link for block in unit.blocks for link in _block_links(block)]
             return scenes + self.summary_scenes(heading, cues, trailing)
