@@ -214,9 +214,9 @@ class Screenshot(NarratedScene):
         problems = super().validate_project(params, project) + check_image(project, params.path, "path")
         if problems or params.units != "px":
             return problems
-        from vidgen.pictures import upright_size
+        from vidgen.pictures import open_upright
 
-        w, h = upright_size(project.root / params.path)
+        w, h = open_upright(project.root / params.path).size
         for k, step in enumerate(params.steps):
             for j, c in enumerate(step.callouts):
                 a = c.area

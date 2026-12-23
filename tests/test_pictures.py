@@ -9,13 +9,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, ImageOps
 
 from conftest import minimal_config
 from test_builtin_scenes import cls_of
 from vidgen import thumbnail as th
 from vidgen.callouts import _source_pixels
-from vidgen.pictures import open_upright, upright_size
+from vidgen.pictures import open_upright
 from vidgen.project import Project
 from vidgen.scenes.image import load_image
 from vidgen.theme import Theme
@@ -56,7 +56,7 @@ def close(pixel: object, color: tuple[int, int, int]) -> bool:
 def test_pictures_open_upright(tmp_path: Path, orientation: int, suffix: str) -> None:
     path = save_photo(tmp_path / f"photo{suffix}", orientation)
     picture = open_upright(path)
-    assert picture.size == upright_size(path) == (80, 48) and picture.mode == "RGB"
+    assert picture.size == (80, 48) and picture.mode == "RGB"
     assert close(picture.getpixel((4, 4)), RED)
     assert all(close(picture.getpixel(corner), BLUE) for corner in ((75, 4), (4, 43), (75, 43)))
     for pixels in (load_image(path).pixel_array, _source_pixels(path)):
@@ -64,16 +64,12 @@ def test_pictures_open_upright(tmp_path: Path, orientation: int, suffix: str) ->
         assert close(pixels[4, 4], RED) and close(pixels[43, 4], BLUE)
 
 
-def test_upright_size_does_not_decode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    photo = save_photo(tmp_path / "photo.jpg", 6)
-    plain = tmp_path / "plain.png"
-    upright_picture().save(plain)
-
-    def refuse(*_: object) -> None:
-        raise AssertionError("decoded")
-
-    monkeypatch.setattr("PIL.ImageFile.ImageFile.load", refuse)
-    assert upright_size(photo) == upright_size(plain) == (80, 48)
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_every_orientation_matches_pillow(tmp_path: Path, orientation: int) -> None:
+    path = tmp_path / "photo.png"
+    upright_picture().save(path, exif=orientation_exif(orientation))
+    with Image.open(path) as stored:
+        assert open_upright(path).tobytes() == ImageOps.exif_transpose(stored).tobytes()
 
 
 def test_png_orientation_after_the_pixels(tmp_path: Path) -> None:
@@ -83,14 +79,26 @@ def test_png_orientation_after_the_pixels(tmp_path: Path) -> None:
     pixels, end = path.read_bytes()[:-12], path.read_bytes()[-12:]
     chunk = b"eXIf" + orientation_exif(6).tobytes().removeprefix(b"Exif\0\0")
     path.write_bytes(pixels + struct.pack(">I", len(chunk) - 4) + chunk + struct.pack(">I", zlib.crc32(chunk)) + end)
-    assert upright_size(path) == open_upright(path).size == (80, 48)
+    assert open_upright(path).size == (80, 48)
 
 
 @pytest.mark.parametrize("suffix", [".jpg", ".png", ".webp"])
 def test_malformed_exif_leaves_the_picture_as_stored(tmp_path: Path, suffix: str) -> None:
     path = tmp_path / f"bad{suffix}"
     upright_picture().save(path, exif=b"Exif\0\0not a TIFF header")
-    assert upright_size(path) == open_upright(path).size == (80, 48)
+    assert open_upright(path).size == (80, 48)
+
+
+def test_photo_with_another_malformed_tag_is_turned(tmp_path: Path) -> None:
+    """Pillow cannot write this EXIF data back (a resolution stored as text)."""
+    exif = orientation_exif(6)
+    exif[ExifTags.Base.XResolution] = 72.0
+    data = exif.tobytes().replace(struct.pack(">HH", ExifTags.Base.XResolution, 5), struct.pack(">HH", ExifTags.Base.XResolution, 2))
+    path = tmp_path / "photo.jpg"
+    upright_picture().transpose(STORED[6]).save(path, exif=data)
+    with Image.open(path) as stored, pytest.raises(TypeError):
+        ImageOps.exif_transpose(stored)
+    assert open_upright(path).size == (80, 48)
 
 
 def test_pictures_without_exif_keep_mode_and_pixels(tmp_path: Path) -> None:
