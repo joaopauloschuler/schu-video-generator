@@ -12,6 +12,7 @@ config. No manim import.
 
 from __future__ import annotations
 
+import filecmp
 import json
 import re
 import shutil
@@ -228,8 +229,9 @@ def plan_yaml(plan: Plan, fmt: str = "16:9", preset: str = "dark_tech", source: 
 
 @dataclass
 class PlanResult:
-    """What :func:`write_plan` wrote: the project ``root``, the ``config`` file, the copied
-    ``assets`` (project paths) and whether it scaffolded a new project (``created``)."""
+    """What :func:`write_plan` wrote: the project ``root``, the ``config`` file, the ``assets``
+    it copied (project paths; not the ones already there) and whether it scaffolded a new
+    project (``created``)."""
 
     root: Path
     config: Path
@@ -238,40 +240,73 @@ class PlanResult:
 
 
 def write_plan(plan: Plan, output: Path, *, fmt: str = "16:9", preset: str = "dark_tech", source: str = "", force: bool = False) -> PlanResult:
-    """Write ``plan`` to ``output`` (see :func:`write_project`)."""
-    return write_project(plan_yaml(plan, fmt, preset, source), output, assets=plan.assets, force=force)
+    """Write ``plan`` to ``output`` (a target as in :func:`write_project`) and copy its pictures
+    beside the config. A picture never replaces another one: ``plan`` is updated with the name
+    each picture gets in the project."""
+    root, config_file, created = _open_target(output, force)
+    _name_assets(plan, root)
+    text = plan_yaml(plan, fmt, preset, source)
+    copied = []
+    for rel, src in plan.assets.items():
+        target = root / rel
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, target)
+            copied.append(rel)
+    write_text_atomic(config_file, text)
+    return PlanResult(root, config_file, copied, created)
 
 
-def write_project(text: str, output: Path, *, assets: Mapping[str, Path] | None = None, force: bool = False) -> PlanResult:
+def write_project(text: str, output: Path, *, force: bool = False) -> PlanResult:
     """Write the config ``text`` to ``output``: a folder (scaffolded like ``vidgen init`` when
     new or empty; its ``video.yaml``) or a ``.yaml`` / ``.yml`` file. An existing config is
-    replaced only with ``force``; ``assets`` (project path -> source file) are copied beside the
-    config."""
+    replaced only with ``force``."""
+    root, config_file, created = _open_target(output, force)
+    write_text_atomic(config_file, text)
+    return PlanResult(root, config_file, created=created)
+
+
+def _name_assets(plan: Plan, root: Path) -> None:
+    """Give every picture of ``plan`` a path that is free in the project ``root`` or already holds
+    the same bytes (``chart.png``, ``chart_2.png``, ...), in ``plan.assets`` and in the scenes."""
+    renamed: dict[str, str] = {}
+    claimed: set[str] = set()  # lower case: Windows and macOS ignore case in file names
+    for planned, src in plan.assets.items():
+        folder, number = Path(planned).parent, 2
+        rel = (folder / src.name).as_posix()
+        while rel.casefold() in claimed or not _can_hold(root / rel, src):
+            rel = (folder / f"{src.stem}_{number}{src.suffix}").as_posix()
+            number += 1
+        claimed.add(rel.casefold())
+        renamed[planned] = rel
+    for scene in plan.scenes:
+        if scene.type == "image" and scene.params.get("path") in renamed:
+            scene.params["path"] = renamed[scene.params["path"]]
+    plan.assets = {renamed[planned]: src for planned, src in plan.assets.items()}
+
+
+def _can_hold(target: Path, src: Path) -> bool:
+    """Whether ``target`` is free or a file with the bytes of ``src``."""
+    if target.is_file():
+        return filecmp.cmp(src, target, shallow=False)
+    return not target.exists() and not target.is_symlink()
+
+
+def _open_target(output: Path, force: bool) -> tuple[Path, Path, bool]:
+    """The project folder and config file of ``output``, and whether this call scaffolded the
+    folder; refuses an existing config without ``force``."""
     from vidgen.cli import scaffold_project
 
     if output.suffix.lower() in (".yaml", ".yml"):
-        config_file, root = output, output.parent
-        if config_file.exists() and not force:
-            raise VidgenError(f"{config_file} already exists (use --force to replace it)")
-        root.mkdir(parents=True, exist_ok=True)
-        created = False
-    else:
-        root = output
-        config_file = root / "video.yaml"
-        if root.exists() and not root.is_dir():
-            raise VidgenError(f"{root} exists and is not a folder")
-        empty = not root.exists() or not any(root.iterdir())
-        if not empty and not force:
-            raise VidgenError(f"{root} already exists and is not empty (use --force to write its video.yaml anyway)")
-        created = empty
-        if empty:
-            scaffold_project(root)
-    copied = []
-    for rel, src in (assets or {}).items():
-        target = root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists() or force:
-            shutil.copyfile(src, target)
-        copied.append(rel)
-    write_text_atomic(config_file, text)
-    return PlanResult(root, config_file, copied, created)
+        if output.exists() and not force:
+            raise VidgenError(f"{output} already exists (use --force to replace it)")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        return output.parent, output, False
+    if output.exists() and not output.is_dir():
+        raise VidgenError(f"{output} exists and is not a folder")
+    empty = not output.exists() or not any(output.iterdir())
+    if not empty and not force:
+        raise VidgenError(f"{output} already exists and is not empty (use --force to write its video.yaml anyway)")
+    if empty:
+        scaffold_project(output)
+    return output, output / "video.yaml", empty

@@ -18954,7 +18954,7 @@ written before it (the prose after the last block of a unit joins that block):
 | a table | `table` (one row per beat when the prose has a beat per row, else `reveal: all`); labels + one numeric column (`0.1 ms`, `81%`, `$1,200`) → `bar_chart` with its `unit` / `value_format`, and a `highlight` on the bar the last beat names |
 | a code block | `code` (≤ 15 lines; a `highlight` per beat by blank-line blocks), else `code_walkthrough` (a step per block) |
 | `$$...$$` | `equation` (one formula, or two as steps); `equation_derivation` from 3 formulas (consecutive blocks, `\\` lines or an `aligned` environment) |
-| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing |
+| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing. Another picture there is never overwritten, even with `--force`: `chart.png` becomes `chart_2.png`; the same picture is reused |
 | a blockquote (a last line `— Author, Source`) | `quote` (two beats at most; the rest of the prose follows as its own scene) |
 | a paragraph of `A -> B -> C` lines | `diagram` (a node per label, an edge per arrow) |
 | "A vs B" (or "A or B?") heading with two lists, or `Pros:` / `Cons:` lists | `comparison` (columns from the lists; from the sentences naming each side when there are no lists) |
@@ -19727,7 +19727,7 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | `estimated_duration` | float | seconds, from the word count (like `vidgen validate`) |
 | `todo_count` | int | the `# TODO:` comments in the config |
 | `types` | object | `{scene type: count}` |
-| `assets` | list | pictures copied into the project (`assets/<name>`) |
+| `assets` | list | pictures copied into the project by this run (`assets/<name>`), without those already there |
 | `notes` | list | TODOs about the whole video (e.g. no closing section) |
 | `scenes` | list | `{id, type, beats, words, estimated_duration, reason, todos}` per scene, in order; `reason` is the scene's `# plan:` comment, `todos` its `# TODO:` comments |
 | `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file}` (normally empty) |

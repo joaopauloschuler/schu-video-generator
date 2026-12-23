@@ -992,6 +992,57 @@ def test_write_plan_refuses_to_overwrite(tmp_path: Path) -> None:
         write_plan(plan, tmp_path / "x.yaml")
 
 
+def picture_plan(folder: Path, *pictures: tuple[str, bytes]) -> Plan:
+    """A plan with one image scene per ``(path in folder, bytes)``."""
+    for name, data in pictures:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+    return plan_of("".join(f"## Part {i}\n\nHere it is.\n\n![Chart {i}]({name})\n\n" for i, (name, _) in enumerate(pictures)), base=folder)
+
+
+def image_paths(config: Path) -> list[str]:
+    scenes = yaml.safe_load(config.read_text(encoding="utf-8"))["scenes"]
+    return [s["params"]["path"] for s in scenes if s["type"] == "image"]
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_write_plan_never_overwrites_an_image(tmp_path: Path, force: bool) -> None:
+    assets = tmp_path / "proj" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "chart.png").write_bytes(b"red")
+    plan = picture_plan(tmp_path / "src", ("chart.png", b"blue"), ("b/chart.png", b"green"))
+    config = tmp_path / "proj" / "second.yaml"
+    result = write_plan(plan, config, force=force)
+    names = ["assets/chart_2.png", "assets/chart_3.png"]
+    assert result.assets == list(plan.assets) == image_paths(config) == names
+    assert [(assets / n).read_bytes() for n in ("chart.png", "chart_2.png", "chart_3.png")] == [b"red", b"blue", b"green"]
+    again = write_plan(picture_plan(tmp_path / "src", ("chart.png", b"blue"), ("b/chart.png", b"green")), config, force=True)
+    assert again.assets == [] and image_paths(config) == names and len(list(assets.iterdir())) == 3
+
+
+def test_write_plan_reuses_an_image_already_in_assets(tmp_path: Path) -> None:
+    plan = picture_plan(tmp_path, ("pics/chart.png", b"blue"), ("assets/chart.png", b"red"))
+    result = write_plan(plan, tmp_path / "video.yaml", force=True)
+    assert result.assets == ["assets/chart_2.png"]
+    assert image_paths(result.config) == ["assets/chart_2.png", "assets/chart.png"]
+    assert (tmp_path / "assets" / "chart.png").read_bytes() == b"red"
+
+
+def test_image_names_differing_only_in_case_get_two_files(tmp_path: Path) -> None:
+    plan = picture_plan(tmp_path / "src", ("a/Chart.png", b"blue"), ("b/chart.png", b"red"))
+    assert write_plan(plan, tmp_path / "proj").assets == ["assets/Chart.png", "assets/chart_2.png"]
+
+
+def test_refused_write_plan_copies_no_image(tmp_path: Path) -> None:
+    from vidgen.errors import VidgenError
+
+    plan = picture_plan(tmp_path / "src", ("chart.png", b"blue"))
+    (tmp_path / "video.yaml").write_text("title: x\n", encoding="utf-8")
+    with pytest.raises(VidgenError, match="already exists"):
+        write_plan(plan, tmp_path / "video.yaml")
+    assert not (tmp_path / "assets").exists()
+
+
 # ----- the command ----------------------------------------------------------------------------------------
 
 
