@@ -405,7 +405,7 @@ def build_server(root: Path) -> Any:
         format: Annotated[Literal["16:9", "9:16"], Field(description="frame")] = "16:9",
         narrator: Annotated[str | None, Field(description="the narrator's Kokoro voice (default bf_emma; told in the first person: the protagonist's)")] = None,
         seed: Annotated[int, Field(description="seed of the random looks given once the built-in ones are used")] = 0,
-        force: Annotated[bool, Field(description="write into a non-empty folder / replace a config")] = False,
+        force: Annotated[bool, Field(description="write into a non-empty folder / replace a config and story_draft.md")] = False,
     ) -> Any:
         if (input_path is None) == (story_text is None):
             raise ToolError("give either input_path or story_text")
