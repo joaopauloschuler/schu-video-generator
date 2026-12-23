@@ -640,7 +640,7 @@ class _Planner:
         source = self._image_source(block.path)
         if source is not None:
             params["path"] = self._asset(source)
-            reason = "an image -> image (copied into assets/)"
+            reason = "an image -> image (its file is in assets/)"
         else:
             prompt = plain(block.alt or block.title).text or cue.label or heading or "an illustration"
             params["generate"] = prompt
