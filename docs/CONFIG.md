@@ -6861,7 +6861,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 
 | param | type | default | |
 |---|---|---|---|
-| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4` |
+| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4`. The clip shows as in a video player: turned or mirrored as the file says (a phone's upright video), with its real shape, and its sound as late as recorded |
 | `title` | str | `""` | heading above the clip (on a plate with `region: bleed`; with `title_over`, over the footage without a plate) |
 | `title_over` | `{start, end, fade}` | none | with `region: bleed` and `title`: the title in white with a soft shadow in the middle of the frame, no plate, fading in from `start` and out by `end` (seconds from the scene's start; `start` default `0`, `end` required) over `fade` seconds (default `0.7`) |
 | `caption` | str | `""` | line under the clip (on a plate at the bottom with `region: bleed`); fades out while a `focus` step has the camera in |
