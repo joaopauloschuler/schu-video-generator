@@ -193,7 +193,8 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
 
 - `at` times the action to the word it belongs to: name the word, `at: "@gradient"` (quoted;
   `"@gradient#2"` its second time in the beat, `"@gradient-0.2s"` a moment before it,
-  `"@learning rate"` a phrase), or give a fraction of the beat (0–1). A word is timed by the
+  `"@learning rate"` a phrase; case, accents, dashes around a word and the kind of apostrophe do not
+  matter), or give a fraction of the beat (0–1). A word is timed by the
   beat's audio once `vidgen tts` made it, by an estimate from the text before; a word the beat
   does not say is a `vidgen validate` error that lists the words like it. In Chinese and Japanese
   name any characters in a row (`"@模型"`; `#N` if they also occur inside another word). Every action takes it

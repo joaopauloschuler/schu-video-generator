@@ -18,7 +18,7 @@ from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.sound_design import word_offset
-from vidgen.speech import estimate_word_times, write_alignment
+from vidgen.speech import beat_word_times, estimate_word_times, write_alignment
 from vidgen.text_units import timing_units
 from vidgen.word_anchors import (
     MAX_FRACTION,
@@ -89,6 +89,7 @@ def test_word_anchor_syntax(text: str, anchor: WordAnchor) -> None:
     [
         ("@", "which word?"),
         ("@ ,", "which word?"),
+        ("@—", "which word?"),
         ("@loss#0", "#N counts from 1"),
         ("b2@loss", "an action's word is in its own beat; write '@loss'"),
         ("@loss@grad", "a word anchor is @WORD"),
@@ -115,6 +116,29 @@ def test_find_words_ignores_case_accents_and_punctuation() -> None:
         find_words(parse_word_anchor("@gradient#3"), words, "b")
     with pytest.raises(ValueError, match=r"does not say \"zebra\" \(its words: Você, sees, the, gradient"):
         find_words(parse_word_anchor("@zebra"), words, "b")
+
+
+@pytest.mark.parametrize(("anchor", "text", "index"), [
+    ("@gradient", "It falls—gradient by gradient", 2),
+    ("@gradient#2", "It falls—gradient by gradient", 4),
+    ("@falls gradient", "It falls—gradient", 1),
+    ("@falls gradient", "It falls — gradient", 1),
+    ("@falls—gradient", "It falls — gradient", 1),
+    ("@falls — gradient", "It falls—gradient", 1),
+    ("@can't", "We can’t stop", 1),
+    ("@can’t", "We can't stop", 1),
+    ("@'tis", "Now ʼtis done", 1),
+    ("@Hola", "—Hola—dijo", 0),
+])
+def test_find_words_beside_dashes_and_apostrophes(anchor: str, text: str, index: int) -> None:
+    assert find_words(parse_word_anchor(anchor), timing_units(text), "b") == index
+
+
+def test_a_word_after_a_dash_is_timed_by_its_own_characters(tmp_path: Path) -> None:
+    text = "It falls—gradient"
+    align(tmp_path, "b1", text, 4.0, 0.2)
+    times = beat_word_times(tmp_path, "b1", text, 0.0, 4.0, units=True)
+    assert times[2].text == "gradient" and times[2].start == pytest.approx(0.2 * text.index("gradient"))
 
 
 # ----- Chinese, Japanese, Korean, Hindi -----------------------------------------------------------------

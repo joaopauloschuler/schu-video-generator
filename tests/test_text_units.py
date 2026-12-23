@@ -1,5 +1,5 @@
 """Timing and cutting narration by its units: words, and Chinese or Japanese characters; a text
-without such characters keeps the times, cues and durations of its words."""
+without such characters keeps the times, cues and durations of its words, but for its dashes."""
 
 from __future__ import annotations
 
@@ -9,16 +9,17 @@ from typing import Any
 
 import numpy as np
 import pytest
+from manim import VGroup, VMobject
 
 from test_captions import alignment_of, built, load, narrated
 from vidgen.config import BeatConfig, PronunciationEntry
 from vidgen.cues import caption_cues, segment_cues, split_cues
 from vidgen.plan import WORDS_PER_SECOND, PlannedScene
 from vidgen.pronunciation import Pronunciation, compile_rule
-from vidgen.scenes.captions import _glyph_map
+from vidgen.scenes.captions import Captions, _Cue, _glyph_map
 from vidgen.speech import WordTime, beat_word_times, map_word_times, pause_after, syllables, write_alignment
 from vidgen.subtitles import beat_cues, cues_from_timings, format_srt
-from vidgen.text_units import estimated_words, reading_words, timing_units
+from vidgen.text_units import estimated_words, reading_words, timing_units, word_spans
 
 CHINESE = "心脏每天跳动大约十万次，把血液送到全身。你跑步时，它会加快节奏，给肌肉带去更多氧气！为什么它从不疲倦？答案在于心肌细胞里的线粒体。"
 CLOSING = "，。！？、」』）"
@@ -42,7 +43,7 @@ SPACED = [
       'Then the GPU, which costs $20,\n'
       'runs all night — and it works!\n'),
      [['First, you train'], ["Dr. Smith's model"], ['on 3.5'], ['million images.'], ['Then the GPU,'],
-      ['which costs $20,'], ['runs all night'], ['—'], ['and it works!']]),
+      ['which costs $20,'], ['runs all night —'], ['and it works!']]),
     ('pt-BR', 'O coração bate cem mil vezes por dia, mas ninguém percebe. Quando você corre, ele acelera e leva mais oxigênio aos músculos.',
      8.461538461538462,
      [1.0, 1.173697270471464, 1.7278742762613732, 2.0918114143920596, 2.282051282051282, 2.4722911497105042,
@@ -100,6 +101,55 @@ def test_units_and_spoken_length() -> None:
     assert estimated_words("！") == 1 and estimated_words(" ") == 0
     assert syllables("线粒体。") == 3 and syllables("GPU很快") == 5
     assert pause_after("快。」") == pause_after("fast.") > pause_after("快，") == pause_after("fast,") > 0
+
+
+@pytest.mark.parametrize(("text", "units"), [
+    ("falls—gradient falls — gradient", ["falls—", "gradient", "falls", "—", "gradient"]),
+    ("a--b a―b (ok)—“yes”", ["a--", "b", "a―", "b", "(ok)—", "“yes”"]),
+    ("10–20 Paris–Dakar one-by-one", ["10–20", "Paris–Dakar", "one-by-one"]),
+    ("—Hola—dijo él—. a—...—b", ["—Hola—", "dijo", "él—.", "a—", "...—b"]),
+    ("한국—미국 是—对", ["한국—", "미국", "是", "—", "对"]),
+])
+def test_words_joined_by_an_em_dash_are_two_units(text: str, units: list[str]) -> None:
+    assert timing_units(text) == units
+    assert [text[a:b] for a, b in word_spans(text)] == text.split()
+
+
+DASHED = "Stay hungry. The loss falls—gradient by gradient — and -- slowly — it settles. “Stay foolish.” — Steve Jobs"
+
+
+@pytest.mark.parametrize("max_words", [1, 2, 3, None])
+@pytest.mark.parametrize("width", [12, 22, 42])
+def test_a_lone_dash_stays_beside_its_word(max_words: int | None, width: int) -> None:
+    cues = split_cues(DASHED, width, 2, max_words)
+    lines = [line for cue in cues for line in cue]
+    assert not any(set(line) <= set("—- ") for line in lines)
+    assert all(line.startswith("— Steve") for line in lines if line.startswith(("—", "--")))
+    assert any("— Steve" in line for line in lines)
+    joined = lines[0]
+    for line in lines[1:]:
+        joined += ("" if joined.endswith("falls—") else " ") + line
+    assert joined == DASHED
+
+
+def test_dashes_at_the_edges_of_a_text() -> None:
+    assert split_cues("— Olá — disse ele. — Vamos", 42, 1, 1) == [["— Olá —"], ["disse"], ["ele."], ["— Vamos"]]
+    assert split_cues("Done. —", 42, 1, 1) == [["Done. —"]]
+    assert split_cues("one — — two", 42, 1, 1) == [["one — —"], ["two"]]
+    assert split_cues("—", 42) == [["—"]]
+    assert split_cues("supercalifragilistic — x", 20, 1) == [["supercalifragilistic"], ["— x"]]   # no room beside its word
+
+
+def test_karaoke_never_highlights_a_lone_dash() -> None:
+    text = "— the loss falls — and stops"
+    words = [WordTime(w, float(k), k + 1.0) for k, w in enumerate(text.split())]
+    (cue,) = caption_cues(text, 0.0, 7.0, words=words, prefix="Ana:")
+    glyphs = "Ana: " + text
+    line = VGroup(*(VMobject() for _ in glyphs))
+    part = Captions._part(cue, [line], 0, "#ffffff")
+    assert ["".join(glyphs[i] for i in found[1]) for found in part.glyphs if found] == ["the", "loss", "falls", "and", "stops"]
+    caption = SimpleNamespace(context=SimpleNamespace(scene=SimpleNamespace(start=0.0)), _starts=[0.0], _cues=[_Cue(0.0, 7.0, [part])], karaoke=True)
+    assert [Captions.state(caption, k + 0.5) for k in range(7)] == [(0, (w,)) for w in (-1, 0, 1, 2, 2, 3, 4)]  # type: ignore[arg-type]
 
 
 def test_chinese_narration_lasts_and_is_cut_like_speech() -> None:

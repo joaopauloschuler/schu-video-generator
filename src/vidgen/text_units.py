@@ -1,8 +1,10 @@
-"""Units of text: words, and in Chinese and Japanese (written without spaces) characters.
+"""Units of text: words (those joined by an em dash apart), and in Chinese and Japanese (written
+without spaces) characters.
 
 A line of text may break between two units (:func:`split_word`). Captions and subtitles time and
 cut a narration by its :func:`timing_units`, and a beat without audio lasts as long as its
-:func:`estimated_words`. A word with Hangul is never cut: Korean puts spaces between its words.
+:func:`estimated_words`. A word with Hangul is cut only at an em dash: Korean puts spaces between
+its words.
 
 Pure functions, no manim import.
 """
@@ -35,6 +37,8 @@ HAN_CHAR = re.compile(f"[{_HAN}]")
 KANA_CHAR = re.compile(f"[{_KANA}]")
 _HANGUL_RANGES = "\u1100-\u11ff\u3130-\u318f\uac00-\ud7af"
 HANGUL_CHAR = re.compile(f"[{_HANGUL_RANGES}]")
+# An em dash (typed "--" too) with a letter or digit somewhere after it: "falls—gradient".
+_JOINING_DASH = re.compile(r"(?:[—―]|--)[—―-]*(?=.*[^\W_])")
 _OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
 
 # (?-i:...): these scripts have no case, and re.IGNORECASE makes such large sets slow to compile.
@@ -85,13 +89,32 @@ def split_word(word: str) -> list[str]:
     return pieces
 
 
+def _split_dashes(word: str) -> list[str]:
+    """``word`` cut after each ``—``, ``―`` or ``--`` that has a letter or digit on both sides:
+    ``falls—gradient`` is ``falls—`` and ``gradient``. A hyphen or an en dash cuts nothing."""
+    pieces: list[str] = []
+    start = 0
+    for match in _JOINING_DASH.finditer(word):
+        if any(char.isalnum() for char in word[start : match.end()]):
+            pieces.append(word[start : match.end()])
+            start = match.end()
+    return [*pieces, word[start:]]
+
+
+def _split_units(word: str) -> list[str]:
+    """The :func:`timing_units` of one ``word`` (no spaces)."""
+    if not CJK_CHAR.search(word):
+        return _split_dashes(word)
+    return [word] if HANGUL_CHAR.search(word) else split_word(word)
+
+
 def word_spans(text: str, units: bool = False) -> list[tuple[int, int]]:
     """Where the words of ``text`` (between spaces) are, or with ``units`` its
     :func:`timing_units`: ``text[start:end]`` each."""
     spans = []
     for match in re.finditer(r"\S+", text):
         start, word = match.start(), match[0]
-        for piece in split_word(word) if units and not HANGUL_CHAR.search(word) else [word]:
+        for piece in _split_units(word) if units else [word]:
             spans.append((start, start + len(piece)))
             start += len(piece)
     return spans
@@ -100,7 +123,8 @@ def word_spans(text: str, units: bool = False) -> list[tuple[int, int]]:
 def timing_units(text: str) -> list[str]:
     """The pieces captions and subtitles time and cut ``text`` by: its words, and each Chinese or
     Japanese character with the punctuation around it (``"GPU很快。"``: ``GPU``, ``很``, ``快。``).
-    The same as ``text.split()`` for a text without such characters."""
+    Words joined by an em dash (``—``, ``―``, ``--``) are cut after it. The same as
+    ``text.split()`` for a text without such characters and dashes."""
     return [text[a:b] for a, b in word_spans(text, units=True)]
 
 

@@ -76,7 +76,8 @@ def video_gene_symbols(project: Any) -> frozenset[str]:
 
 @dataclass
 class _Part:
-    """One beat's cue in a caption as built: its word start times, and for each word its line
+    """One beat's cue in a caption as built: the start times of its words (not of a dash or other
+    punctuation alone, which is never highlighted), and for each word its line
     (in the caption) and glyph indices in that line's ``Text`` (``None`` when glyphs cannot be
     told apart)."""
 
@@ -441,7 +442,8 @@ class Captions(Overlay):
                 VGroup(*(lines[first].submobjects[i] for g in found[:tag_words] for i in g)).set_fill(tag_color)
             entries: list[tuple[int, list[int]] | None] = [(first + k, g) for g in found] if found is not None else [None] * len(pieces)
             glyphs.extend(entries[tag_words:] if k == 0 else entries)   # the tag is not a spoken word
-        return _Part([w.start for w in cue.words], glyphs)
+        spoken = [(w.start, g) for w, g in zip(cue.words, glyphs) if syllables(w.text) > 0]
+        return _Part([start for start, _ in spoken], [g for _, g in spoken])
 
     # ----- time ------------------------------------------------------------------------------
 

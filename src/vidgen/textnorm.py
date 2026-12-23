@@ -209,7 +209,8 @@ def number_words(number: str, language: str | None = None, *, ordinal: bool = Fa
 
 # ----- words ------------------------------------------------------------------------------------
 
-_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'"})
+#: For ``str.translate``: the other apostrophes as the straight one.
+APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'"})
 _SPLIT = re.compile(r"[-‐‑–—/\\_]+")
 _DOTTED_ACRONYM = re.compile(r"(?:[A-Za-z]\.){2,}[A-Za-z]?")
 _PIECE = re.compile(
@@ -239,9 +240,9 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
     word = unicodedata.normalize("NFC", word)
     word = _HALF_WIDTH_KANA.sub(lambda m: unicodedata.normalize("NFKC", m[0]), word)
     units = timing_units(word)
-    if len(units) > 1:   # Chinese or Japanese: the same tokens however a transcript cuts the text
+    if len(units) > 1:   # Chinese, Japanese, joined by a dash: the same tokens however a transcript cuts the text
         return [token for unit in units for token in _word_tokens(unit, language)]
-    word = word.translate(_APOSTROPHES)
+    word = word.translate(APOSTROPHES)
     core = word.strip(".,;:!?\"'()[]{}…“”«»¿¡")
     if len(core) > 1 and core[0] in "-−" and core[1].isdigit():   # a transcript's "-3": minus three
         return [(_MINUS.get(code, "minus"), False), *_word_tokens(core[1:], language)]

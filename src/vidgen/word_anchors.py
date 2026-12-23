@@ -1,8 +1,8 @@
 """Actions timed to a spoken word: ``at: "@gradient"``.
 
 A *word anchor* is the text ``@WORDS[#N][+S s | -S s]``: the ``N``-th time (default the first)
-the beat says ``WORDS`` (one word or a few in a row, matched without case, accents or the
-punctuation around them; in Chinese and Japanese any characters in a row, so words are looked for
+the beat says ``WORDS`` (one word or a few in a row, matched without case, accents, the
+punctuation around them or the kind of apostrophe; in Chinese and Japanese any characters in a row, so words are looked for
 in the text's :func:`~vidgen.text_units.timing_units`), moved by ``S`` seconds. :func:`parse_word_anchor` reads it,
 :func:`find_words` finds it in a beat's words, :func:`anchor_fraction` turns its word's start
 into the fraction of the beat's narration that a numeric ``at`` gives.
@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen.text_units import CJK_LETTER, timing_units
-from vidgen.textnorm import fold
+from vidgen.textnorm import APOSTROPHES, fold
 
 if TYPE_CHECKING:
     from vidgen.config import BeatConfig, VideoConfig
@@ -44,7 +44,7 @@ SHOWN_SNIPPETS, SNIPPET_LENGTH = 5, 12
 #: JSON-schema pattern of a word anchor as an action's ``at`` (the full check is :func:`parse_word_anchor`).
 ACTION_ANCHOR_PATTERN = r"^\s*@"
 
-_EDGE = ".,;:!?\"'()[]{}…“”‘’«»*、。，．！？：；（）「」『』【】〈〉《》〔〕［］｛｝｡､｢｣・〜～।॥"
+_EDGE = ".,;:!?\"'()[]{}…“”‘’«»*、。，．！？：；（）「」『』【】〈〉《》〔〕［］｛｝｡､｢｣・〜～।॥—–―-"
 # timing_units keeps characters around a straight quote together (型"很): the anchor may name either side.
 _INNER_QUOTE = re.compile(f"(?<={CJK_LETTER.pattern})[\"']+|[\"']+(?={CJK_LETTER.pattern})")
 _ANCHOR = re.compile(
@@ -105,13 +105,13 @@ def _core(word: str) -> str:
 
 def _key(word: str) -> str:
     """What two words that match have in common. ``fold`` would drop the marks of kana (か = が)."""
-    core = _core(word)
+    core = _core(word.translate(APOSTROPHES))
     return unicodedata.normalize("NFKC", core).casefold() if CJK_LETTER.search(core) else fold(core)
 
 
 def _keys(units: Sequence[str]) -> list[tuple[int, str]]:
-    """The :func:`_key` of every unit with the unit's index."""
-    return [(i, _key(piece)) for i, unit in enumerate(units) for piece in _INNER_QUOTE.split(unit) if piece]
+    """The :func:`_key` of every unit with the unit's index, without units of punctuation alone."""
+    return [(i, key) for i, unit in enumerate(units) for piece in _INNER_QUOTE.split(unit) if (key := _key(piece))]
 
 
 def _matches(anchor: WordAnchor, words: Sequence[str]) -> list[int]:
@@ -120,6 +120,8 @@ def _matches(anchor: WordAnchor, words: Sequence[str]) -> list[int]:
     owners_and_keys = _keys(words)
     keys = [key for _, key in owners_and_keys]
     n = len(want)
+    if n == 0:
+        return []
     return [owners_and_keys[i][0] for i in range(len(keys) - n + 1) if keys[i : i + n] == want]
 
 

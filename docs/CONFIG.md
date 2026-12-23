@@ -3313,7 +3313,7 @@ variants:
 
 | what | how |
 |---|---|
-| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`), but not the period of a title, initial or abbreviation (`Dr.`, `J.`, `e.g.`: no pause in estimated word times either); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
+| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`; a dash between spaces stays beside the word before it, or at the start and after a sentence the word after it), but not the period of a title, initial or abbreviation (`Dr.`, `J.`, `e.g.`: no pause in estimated word times either); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
 | `narration_speed` lint | the language's words-per-second range, or characters per second for languages without one (see [lint](#lint-vidgen-lint)) |
 | ElevenLabs | `language_code` for models that accept one (see [voice](#voice-voice)) |
 | the MP4 | the audio stream's `language` tag (ISO 639-2: `por`, `eng`...) |

@@ -27,8 +27,8 @@ from vidgen.speech import WordTime, estimate_word_times
 from vidgen.text_units import CJK_CHAR, text_columns, word_spans
 
 _SENTENCE_END = re.compile(r"[.!?…。！？．][\"'”’»)\]」』）】〉》]*$")
-_CLAUSE_END = re.compile(r"[,;:،、，；：][\"'”’»)\]」』）】〉》]*$|[-–—]$")
-_DASH = re.compile(r"^[-–—]+$")
+_CLAUSE_END = re.compile(r"[,;:،、，；：][\"'”’»)\]」』）】〉》]*$|[-–—―]$")
+_DASH = re.compile(r"^[-–—―]+$")
 _CLEAN = re.compile(r"^[\"'“‘«„¿¡(\[]+|[\"'”’»)\].,;:!?…]+$")
 
 _ENGLISH = language_rules(None)
@@ -46,6 +46,8 @@ COST_CONJUNCTION = 2.0
 COST_PREPOSITION = 3.0
 COST_PLAIN = 4.5
 COST_CLINGING = 9.0
+#: A break between a lone dash and the word it belongs to (finite: the line may have no room).
+COST_LONE_DASH = 100.0
 #: Cost of each cue (fewer, fuller cues are better) and weight of an under-filled cue.
 CUE_COST = 1.0
 FILL_WEIGHT = 3.0
@@ -82,6 +84,25 @@ def phrase_break_cost(before: str, after: str, language: str | None = None) -> f
     return COST_PLAIN
 
 
+def _break_costs(words: Sequence[str], language: str | None) -> list[float]:
+    """:func:`phrase_break_cost` after each word but the last, with lone dashes kept beside their
+    word: the one before, or at the start and after a sentence (``foolish. — Steve Jobs``) the
+    one after."""
+    n = len(words)
+    costs = [phrase_break_cost(words[k], words[k + 1], language) for k in range(n - 1)]
+    k = 0
+    while k < n:
+        first = k
+        while k < n and _DASH.match(words[k]):
+            k += 1
+        if k > first:   # words[first:k] are dashes
+            leans_on_next = k < n and (first == 0 or costs[first - 1] == COST_SENTENCE)
+            for at in range(first, k) if leans_on_next else range(max(first - 1, 0), k - 1):
+                costs[at] = COST_LONE_DASH
+        k += 1
+    return costs
+
+
 Lines = list[tuple[int, int]]
 
 
@@ -101,17 +122,18 @@ def segment_cues(
     word index ranges ``(i, j)`` (``words[i:j]``). A word wider than ``max_width`` gets a line
     of its own (the caller shrinks it). For the units of a Chinese or Japanese text
     (:func:`~vidgen.text_units.timing_units`) ``spaced`` says which have a space before them
-    (default: all), and a unit with such a character counts as half a word for ``max_words``."""
+    (default: all), and a unit with such a character counts as half a word for ``max_words``. A lone
+    dash counts as none and stays beside its word where that fits."""
     n = len(words)
     if n == 0:
         return []
     if max_lines < 1:
         raise ValueError("max_lines must be at least 1")
-    cost_after = [phrase_break_cost(words[k], words[k + 1], language) for k in range(n - 1)]
+    cost_after = _break_costs(words, language)
     # Sums over the words before each index: widths, spaces, words, sentence ends.
     prefix = [0.0, *itertools.accumulate(map(float, widths))]
     spaces = [0, *itertools.accumulate(spaced if spaced is not None else [1] * n)]
-    counts = [0.0, *itertools.accumulate(0.5 if CJK_CHAR.search(w) else 1.0 for w in words)]
+    counts = [0.0, *itertools.accumulate(0.0 if _DASH.match(w) else 0.5 if CJK_CHAR.search(w) else 1.0 for w in words)]
     ends = [0, *itertools.accumulate(cost == COST_SENTENCE for cost in cost_after)]
 
     def width(i: int, j: int) -> float:
