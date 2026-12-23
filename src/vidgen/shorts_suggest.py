@@ -32,14 +32,15 @@ How it works:
   the film (not its ending), in film order, ending on a card with the title.
 - **Writing** (:func:`write_suggestions`): the variants go to a separate file (``shorts.yaml``)
   that the config includes (``include:``; an included file may hold ``variants``), so the
-  config's text and comments stay as written; the include line is added once (the config is
-  backed up first as ``<name>.bak``) and an existing ``shorts.yaml`` is backed up before it is
-  replaced.
+  config's text and comments stay as written; the include line is added once. A file that changes
+  is backed up first as ``<name>.bak`` (then ``.bak2``, ``.bak3``...: no backup is replaced). The
+  config, or a file without the :data:`WRITTEN_BY` header, is never taken as the shorts file.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from collections.abc import Mapping, Sequence
@@ -74,6 +75,8 @@ END_CARD_SECONDS = 3.0
 TEASER_CARD_SECONDS = 2.5
 #: The file the variants are written to (next to the config) and its variants' names.
 SHORTS_FILE = "shorts.yaml"
+#: How the first line of a file written here starts; only such a file is replaced.
+WRITTEN_BY = "# Written by `vidgen shorts suggest`"
 SHORT_NAME = "short"
 TEASER_NAME = "teaser"
 #: What a Short variant sets besides its cut.
@@ -734,9 +737,10 @@ def shorts_yaml(suggestions: Suggestions, config_name: str) -> str:
     from vidgen.plan_yaml import _comment, _entry
 
     out = [
-        f"# Written by `vidgen shorts suggest` (no AI: timing, rules and keyword lists); included by {config_name}.",
+        f"{WRITTEN_BY} (no AI: timing, rules and keyword lists); included by {config_name}.",
         "# Each variant is a Short cut from the full video: vidgen storyboard --variant NAME, vidgen lint --variant NAME,",
-        "# vidgen render --variant NAME. Running the command with --write again replaces this file (backup: shorts.yaml.bak).",
+        "# vidgen render --variant NAME. Running the command with --write again replaces this file, your edits too; the",
+        "# replaced version is kept next to it as .bak, .bak2, .bak3...",
         "variants:",
     ]
     for s in [*suggestions.shorts, *([suggestions.teaser] if suggestions.teaser else [])]:
@@ -757,10 +761,12 @@ def shorts_yaml(suggestions: Suggestions, config_name: str) -> str:
 
 @dataclass(frozen=True)
 class WriteResult:
-    """What :func:`write_suggestions` wrote: the shorts file, whether the config was changed (the
-    include added), and the backups made."""
+    """What :func:`write_suggestions` wrote: the shorts file, whether it was changed (false: it
+    already held the same text), whether the config was changed (the include added), and the
+    backups made."""
 
     file: Path
+    file_changed: bool
     config_changed: bool
     backups: tuple[Path, ...]
 
@@ -802,21 +808,45 @@ def _loads(text: str) -> Any:
         return None
 
 
+def _backup(path: Path) -> Path:
+    """Copy ``path`` to the first free of ``NAME.bak``, ``NAME.bak2``, ``NAME.bak3``...; returns the copy."""
+    number = 1
+    while os.path.lexists(backup := path.with_name(f"{path.name}.bak{number if number > 1 else ''}")):
+        number += 1
+    shutil.copy2(path, backup)
+    return backup
+
+
+def _replaceable_text(target: Path, config_file: Path) -> str | None:
+    """The text of the shorts file ``target`` (``None``: no such file). Raises :class:`VidgenError`
+    when it is the config, or a file ``vidgen shorts suggest`` did not write."""
+    if not os.path.lexists(target):
+        return None
+    try:
+        if target.samefile(config_file):   # also another letter case on Windows
+            raise VidgenError(f"--out {target.name} is the project's config; give another file name, e.g. --out {SHORTS_FILE}")
+        text = target.read_text(encoding="utf-8-sig", errors="replace")   # only compared, never written back
+    except OSError as exc:
+        raise VidgenError(f"--out {target.name}: cannot read the existing {target}: {exc.strerror or exc}") from None
+    if not text.startswith(WRITTEN_BY):
+        raise VidgenError(
+            f"{target} was not written by `vidgen shorts suggest` (its first line does not start with \"{WRITTEN_BY}\"), "
+            "so it is not replaced; give another file name with --out, e.g. --out suggested_shorts.yaml"
+        )
+    return text
+
+
 def write_suggestions(project: Project, suggestions: Suggestions, file_name: str = SHORTS_FILE) -> WriteResult:
     """Write the suggestions' variants to ``file_name`` next to the config and include it from the
-    config (see the module doc)."""
+    config (see the module doc). Everything is checked before the first write."""
     from vidgen.fileio import write_text_atomic
 
     if Path(file_name).name != file_name or Path(file_name).suffix.lower() not in (".yaml", ".yml"):
         raise VidgenError(f"--out {file_name}: give a .yaml file name (no folder), e.g. {SHORTS_FILE}")
     config_file = project.config_file
     target = config_file.parent / file_name
-    backups: list[Path] = []
-    if target.exists():
-        backup = target.with_name(target.name + ".bak")
-        shutil.copy2(target, backup)
-        backups.append(backup)
-    write_text_atomic(target, shorts_yaml(suggestions, config_file.name))
+    existing = _replaceable_text(target, config_file)
+    text = shorts_yaml(suggestions, config_file.name)
     data = read_config_file(config_file)
     current = data.get("include") if isinstance(data, Mapping) else None
     names = [current] if isinstance(current, str) else list(current or [])
@@ -825,9 +855,12 @@ def write_suggestions(project: Project, suggestions: Suggestions, file_name: str
     if changed is not None and (config_file.suffix.lower() == ".json" or _loads(changed) != wanted):
         # JSON, or YAML written in flow style: the whole config written again (the backup keeps the original)
         changed = json.dumps(wanted, indent=2, ensure_ascii=False) + "\n" if config_file.suffix.lower() == ".json" else yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
+    backups: list[Path] = []
+    if text != existing:
+        if existing is not None:
+            backups.append(_backup(target))
+        write_text_atomic(target, text)
     if changed is not None:
-        backup = config_file.with_name(config_file.name + ".bak")
-        shutil.copy2(config_file, backup)
-        backups.append(backup)
+        backups.append(_backup(config_file))
         write_text_atomic(config_file, changed)
-    return WriteResult(target, changed is not None, tuple(backups))
+    return WriteResult(target, text != existing, changed is not None, tuple(backups))

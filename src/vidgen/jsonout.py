@@ -317,7 +317,8 @@ def shorts_document(
         shorts=[entry(s) for s in found.shorts],
         teaser=entry(found.teaser) if found.teaser is not None else None,
         written=None if written is None else {
-            "file": _path(written.file), "config_changed": written.config_changed, "backups": [_path(b) for b in written.backups],
+            "file": _path(written.file), "file_changed": written.file_changed, "config_changed": written.config_changed,
+            "backups": [_path(b) for b in written.backups],
         },
         problems=[p.to_json() for p in problems],
     )

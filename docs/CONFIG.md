@@ -708,7 +708,10 @@ adds about 15 s of the best short lines across the film, ending on a title card.
 
 `--write` writes the variants `short1`, `short2`... (`teaser`; names the config already uses are
 skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
-to the config; both files are backed up as `.bak` first). Each is 9:16 with `shorts: true`, `-14`
+to the config). `--write` again replaces `shorts.yaml`, your edits too. A file that changes is first
+copied to `NAME.bak`, then `.bak2`, `.bak3`...; no backup is ever replaced, and an identical
+`shorts.yaml` is left as it is. `--out` refuses the config and any existing file whose first line
+does not start with ``# Written by `vidgen shorts suggest` ``. Each variant is 9:16 with `shorts: true`, `-14`
 LUFS, karaoke captions, the `cut` (scenes and beats), the hook, the end card "Full story on the
 channel" under the title, and a `zoom` with `cut: true, hold: true` opening each stage scene on its
 speakers (no `hold` when one of them walks later); a mid-scene start opens in the light the
@@ -19850,7 +19853,9 @@ The Shorts of [`vidgen shorts suggest`](#suggested-shorts-vidgen-shorts-suggest)
 `max_seconds`, `film_seconds`, `timed_by` (`audio`, `words` or a mix), `candidates` (windows
 scored), `shorts` (best first) and `teaser` (or `null`): `{name, rank, teaser, start, end, seconds,
 score, parts, spoils_ending, hook, hook_source, scenes, beats, first_line, last_line, notes,
-variant}`; `written` (`null` without `--write`, else `{file, config_changed, backups}`), `problems`.
+variant}`; `written` (`null` without `--write`, else `{file, file_changed,
+config_changed, backups}`; `file_changed` is false when the file already held the same text),
+`problems`.
 
 ### `vidgen cast --json`
 

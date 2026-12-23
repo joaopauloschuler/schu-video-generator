@@ -284,7 +284,7 @@ def cmd_shorts(args: argparse.Namespace) -> CommandResult:
         return 0
     print(report_text(found))
     if written is not None:
-        print(f"wrote {written.file}" + (f"; {project.config_file.name} includes it" if written.config_changed else ""))
+        print(f"{'wrote' if written.file_changed else 'unchanged:'} {written.file}" + (f"; {project.config_file.name} includes it" if written.config_changed else ""))
         for backup in written.backups:
             print(f"  backup: {backup}")
         for problem in problems:
@@ -2847,8 +2847,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--teaser", action="store_true", help="also a teaser: about 15 s of the best short lines across the film, ending on the title")
     p.add_argument("--spoilers", action="store_true", help="do not mark down windows that hold the film's ending")
     p.add_argument("--end-card", default="Full story on the channel", metavar="TEXT", help="the end card's line under the title (default: Full story on the channel)")
-    p.add_argument("--write", action="store_true", help="write the variants to shorts.yaml (backed up first) and include it from the config (backed up first)")
-    p.add_argument("--out", default="shorts.yaml", metavar="FILE", help="the file the variants go to, next to the config (default: shorts.yaml)")
+    p.add_argument("--write", action="store_true", help="write the variants to shorts.yaml and include it from the config (a file that changes is backed up first)")
+    p.add_argument("--out", default="shorts.yaml", metavar="FILE", help="the file the variants go to, next to the config (default: shorts.yaml); an existing file this command did not write is refused")
     p.set_defaults(func=cmd_shorts)
 
     p = sub.add_parser("cast", help="write a cast of characters that differ clearly (looks, colours, voices) as an include file (no AI)")

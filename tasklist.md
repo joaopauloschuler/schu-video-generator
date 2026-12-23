@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 549** (the last completed step is 548). Each step raises this number in its commit.
+**Next step number: 550** (the last completed step is 549). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -395,6 +395,8 @@ Bugs / correctness
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] OpenRouter speech that comes as PCM or WAV is lost when its conversion to MP3 fails, and the next run pays again: keep the received audio first
 - [ ] A user's MP3 swapped in while the old `audio/<beat>.hash` stays counts as `ok`, and `vidgen tts --force` can delete it: only an MP3 without a valid hash is kept in `audio/.replaced/`
+- [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
+- [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
 - [ ] A fresh install breaks Kokoro narration: pip takes the newest PyTorch, and with 2.16.0 `vidgen tts` stops with `module 'torch.jit' has no attribute 'script'` (`curated_transformers`, which Kokoro's English G2P loads, uses it as a decorator). `torch==2.8.0` works. Add an upper bound for `torch` to `pyproject.toml`, or name the cause and the fix in the error message
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`

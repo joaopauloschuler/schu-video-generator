@@ -425,8 +425,8 @@ def build_server(root: Path) -> Any:
           "between beat boundaries, scored by dialogue, questions, exclamations, emotional and action words, variety, a "
           "clean start and a strong last line (the film's ending marked down), each with a hook line; optionally a ~15 s "
           "teaser. write=true adds them as cut: variants (9:16, shorts, karaoke captions, hook, end card, opening zooms) "
-          "in shorts.yaml, included by video.yaml (both backed up first). Refine the variants, then storyboard / lint "
-          "with variant=NAME.", writes)
+          "in shorts.yaml, included by video.yaml (a file that changes is backed up first; a shorts.yaml this tool "
+          "did not write is refused). Refine the variants, then storyboard / lint with variant=NAME.", writes)
     async def shorts_suggest(
         ctx: Context,
         project: Project = ".",
