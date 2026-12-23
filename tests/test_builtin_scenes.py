@@ -12,7 +12,7 @@ from manim import tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config, write_clip
-from vidgen import extensions, registry
+from vidgen import extensions, registry, runtime
 from vidgen.cli import check_project, main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
@@ -288,6 +288,24 @@ def test_validate_checks_code_file_highlight_lines(asset_project) -> None:
     project = asset_project([{"id": "c", "type": "code", "params": {"path": "snippet.py", "highlight": [5]}, "duration": 1}])
     (project.root / "snippet.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
     assert check_project(project) == ["scenes[0].params.path: highlight 5: the code has only 2 lines"]
+
+
+@pytest.mark.parametrize("scene_type", ["code", "code_walkthrough"])
+def test_a_code_file_may_have_a_byte_order_mark_but_must_be_utf8(asset_project, scene_type: str) -> None:
+    project = asset_project([{"id": "c", "type": scene_type, "params": {"path": "snippet.py"}, "duration": 1}])
+    cls = cls_of(scene_type)
+    params = cls.validate_params({"path": "snippet.py"}, Theme())
+    read = (lambda: "\n".join(cls._code_lines(params))) if scene_type == "code" else (lambda: cls._text(params))
+    runtime.set_context(project)
+    try:
+        (project.root / "snippet.py").write_text("a = 'é'", encoding="utf-8-sig")
+        assert check_project(project) == [] and read() == "a = 'é'"
+        (project.root / "snippet.py").write_text("a = 1\nb = 'é'\n", encoding="cp1252")
+        assert check_project(project) == [
+            'scenes[0].params.path: snippet.py: not UTF-8 text (line 2); save it as UTF-8 (Excel: "CSV UTF-8")']
+        assert not read() and cls.target_names(params) == ["listing"]
+    finally:
+        runtime.clear_context()
 
 
 def test_validate_checks_theme_tokens_including_project_colors(asset_project) -> None:

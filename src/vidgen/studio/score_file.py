@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from vidgen.errors import VidgenError
+from vidgen.fileio import read_user_text
 from vidgen.sfx import RATE
 from vidgen.studio.effects import EFFECTS, Curve, Duck, Echo, Gate, Reverb, is_off, parse_curve, parse_duck, parse_echo, parse_gate, parse_reverb
 from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting
@@ -211,7 +212,7 @@ def read_score_data(path: Path) -> Any:
     if not path.is_file():
         raise VidgenError(f"score file not found: {path}")
     try:
-        return load_yaml(path.read_text(encoding="utf-8"))
+        return load_yaml(read_user_text(path))
     except DuplicateKeyError as exc:
         raise VidgenError(f"{path}: {exc}") from None
     except yaml.YAMLError as exc:

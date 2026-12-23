@@ -411,7 +411,8 @@ def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, fl
 
     names = [f.name for f, _, _ in entries]
     if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        # an undecodable name (the user saved the playlist in another encoding) matches no recorded file
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             dropped = path.parent / line
             if line not in recorded or line in names or not dropped.is_file() or recorded[line] not in (None, dropped.stat().st_size):
                 continue

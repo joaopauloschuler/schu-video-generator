@@ -6072,7 +6072,7 @@ panels), `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit
 |---|---|---|---|
 | `series` | list of series | — | the series of a one-panel plot (give `series` or `panels`) |
 | `panels` | list of `{series, x, y, weight}` | — | several panels: stacked (`arrange: rows`, sharing x) or side by side (`columns`, sharing y); a panel's own `x` / `y` is the axis it does not share; `weight` its relative size (default 1) |
-| `data` | str | — | a CSV / TSV in the project, best under `assets/` (renders follow its changes there); first row = column names with optional units: `time (s)`, `E [MeV]`, `v / km/s`; `#` comment lines; blank / `NA` cells are gaps |
+| `data` | str | — | a CSV / TSV in the project (UTF-8; a byte order mark is accepted), best under `assets/` (renders follow its changes there); first row = column names with optional units: `time (s)`, `E [MeV]`, `v / km/s`; `#` comment lines; blank / `NA` cells are gaps |
 | `x`, `y` | axis | linear, from the data | `{label, unit, scale, min, max, reversed, format, linthresh, breaks}`, below |
 | `arrange` | `rows` \| `columns` | `rows` | how `panels` are laid out |
 | `share` | bool | `true` | panels share the axis along which they are arranged; `false`: each its own |
@@ -11192,7 +11192,7 @@ those lines.
 | param | type | default | |
 |---|---|---|---|
 | `code` | str | — | inline code; give exactly one of `code` / `path` |
-| `path` | str | — | file in the project (checked by `vidgen validate`) |
+| `path` | str | — | file in the project (checked by `vidgen validate`); UTF-8, a byte order mark is accepted |
 | `language` | str | from the file name, else `python` | a Pygments lexer name |
 | `title` | str | `""` | |
 | `highlight` | list of line specs | `[]` | entry *i* applies at beat *i*: `3`, `"2-4"`, `"1, 5-6"` or `[1, 4]` (1-based) |
@@ -13956,7 +13956,8 @@ seeded null background (`background` variants, default 2400, spread over the aut
 GRCh38 lengths; `inflation` λ to mimic stratification) and your peaks, each a lead variant with the
 variants around it in linkage disequilibrium (r² falling with distance; a neighbour's z = r·z<sub>lead</sub> +
 √(1 − r²)·ε). Synthetic data is written **simulated data** on the plot. p-values may be numbers or
-strings (`"3e-450"` beyond floating point); positions in bp or text (`53.8 Mb`, `420 kb`).
+strings (`"3e-450"` beyond floating point); positions in bp or text (`53.8 Mb`, `420 kb`). The `data:`
+file is UTF-8; a byte order mark is accepted.
 
 ```yaml
 - id: gwas

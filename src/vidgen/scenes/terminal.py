@@ -390,8 +390,8 @@ class Terminal(CodeListing):
         if pane.code is not None:
             return pane.code
         try:
-            return (project or current_project()).asset(pane.path).read_text(encoding="utf-8")
-        except (VidgenError, OSError, UnicodeDecodeError):
+            return (project or current_project()).asset_text(pane.path)
+        except (VidgenError, OSError):
             return None
 
     @classmethod
@@ -403,8 +403,8 @@ class Terminal(CodeListing):
             if not path.is_file():
                 return problems + [f"code.path: file not found: {pane.path} (looked for {path})"]
             try:
-                pane.check_lines(path.read_text(encoding="utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
+                pane.check_lines(project.asset_text(pane.path))
+            except (ValueError, VidgenError) as exc:
                 problems.append(f"code.path: {exc}")
         return problems
 

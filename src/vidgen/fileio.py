@@ -1,4 +1,4 @@
-"""Replacing output files safely, also on Windows.
+"""Replacing output files safely, also on Windows, and reading the user's text files.
 
 On Windows a file that another program has open (a video player showing the last render, an
 editor, a virus scanner looking at a new file) usually cannot be replaced or deleted:
@@ -73,6 +73,20 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
 def write_text_atomic(path: Path, text: str) -> None:
     """:func:`write_bytes_atomic` for UTF-8 text (``\\n`` line endings on every platform)."""
     write_bytes_atomic(path, text.encode("utf-8"))
+
+
+def read_user_text(path: Path, name: str | None = None) -> str:
+    """The text of a user's UTF-8 file, without its byte order mark. A file that is not UTF-8 or
+    cannot be read raises :class:`VidgenError` starting with ``name``, the path as the config
+    writes it (default: ``path``)."""
+    shown = name if name is not None else str(path)
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        line = exc.object.count(b"\n", 0, exc.start) + 1
+        raise VidgenError(f'{shown}: not UTF-8 text (line {line}); save it as UTF-8 (Excel: "CSV UTF-8")') from None
+    except OSError as exc:
+        raise VidgenError(f"{shown}: cannot read the file ({exc.strerror or exc})") from None
 
 
 def file_stamp(path: Path) -> tuple[int, int, int]:

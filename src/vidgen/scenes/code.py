@@ -321,8 +321,8 @@ class CodeListing(NarratedScene):
         text = params.code
         if text is None:
             try:
-                text = current_project().asset(params.path).read_text(encoding="utf-8")
-            except (VidgenError, OSError, UnicodeDecodeError):
+                text = current_project().asset_text(params.path)
+            except (VidgenError, OSError):
                 return []
         return text.rstrip("\n").split("\n")
 
@@ -410,8 +410,8 @@ class CodeListing(NarratedScene):
             if not path.is_file():
                 return problems + [f"path: file not found: {params.path} (looked for {path})"]
             try:
-                params._check_lines(path.read_text(encoding="utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
+                params._check_lines(project.asset_text(params.path))
+            except (ValueError, VidgenError) as exc:
                 problems.append(f"path: {exc}")
         return problems
 
@@ -420,7 +420,7 @@ class CodeListing(NarratedScene):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
+        text = p.code if p.code is not None else self.project.asset_text(p.path)
         text, placeholders = drawable_text(text)
         warn_placeholders(self.spec.id, [("code", placeholders)])
         body = self.safe_area

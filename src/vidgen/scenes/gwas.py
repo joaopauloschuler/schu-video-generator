@@ -114,8 +114,7 @@ class GwasScene(NarratedScene):
             rows = None
             if self.data is not None:
                 proj = project if project is not None else current_project()
-                text = proj.asset(self.data).read_text(encoding="utf-8")
-                rows = gw.read_rows(text, self.data)
+                rows = gw.read_rows(proj.asset_text(self.data), self.data)
             return gw.plan_gwas(self.spec(rows))
 
         @model_validator(mode="after")

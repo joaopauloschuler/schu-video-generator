@@ -97,6 +97,14 @@ def test_a_csv_in_the_project_gives_columns_and_units(make_project) -> None:
     (panel,) = cls().validate_params(good).resolve(project)
     assert (panel.x.label, panel.x.unit, panel.y.label, panel.y.unit) == ("time", "d", "activity", "Bq")
 
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV, encoding="utf-8-sig")   # Excel's "CSV UTF-8"
+    assert [p.message for p in project_problems(project)] == []
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV + "# größe\n", encoding="cp1252")
+    line = DECAY_CSV.count("\n") + 1
+    assert [p.message for p in project_problems(project)] == [
+        f'assets/decay.csv: not UTF-8 text (line {line}); save it as UTF-8 (Excel: "CSV UTF-8")']
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV, encoding="utf-8")
+
     def problem(p: dict[str, Any]) -> str:
         found = [m.message for m in project_problems(Project.load(make_project(minimal_config(scenes=[scene(p)], narration=NARRATION))))]
         assert found, p

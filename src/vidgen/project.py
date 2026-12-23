@@ -16,6 +16,7 @@ from vidgen.cuts import apply_cut
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
 from vidgen.errors import Problem, VidgenError
+from vidgen.fileio import read_user_text
 from vidgen.includes import (
     ConfigSource,
     Origin,
@@ -682,6 +683,11 @@ class Project:
         if not path.exists():
             raise VidgenError(f"asset not found: {rel} (looked for {path})")
         return path
+
+    def asset_text(self, rel: str | Path) -> str:
+        """The text of the UTF-8 asset ``rel`` (:meth:`asset`), without a byte order mark; an
+        unreadable file or another encoding is a :class:`VidgenError` naming ``rel``."""
+        return read_user_text(self.asset(rel), str(rel))
 
     # ----- scenes and beats ------------------------------------------------------------------
 

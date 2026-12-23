@@ -150,6 +150,13 @@ def test_the_code_file_is_checked_in_the_project(make_project) -> None:
     assert any("code.path: file not found: a.py" in p for p in check_project(project))
     (root / "a.py").write_text("print(1)\n", encoding="utf-8")
     assert any("code.path: highlight 3: the code has only 1 lines" in p for p in check_project(project))
+    (root / "a.py").write_text("a = 1\n\nprint('é')\n", encoding="utf-8-sig")
+    assert check_project(project) == []
+    pane = params(["python a.py"], code={"path": "a.py"}).code
+    assert cls_of("terminal")._pane_lines(pane, project)[0] == "a = 1"
+    (root / "a.py").write_text("print('é')\n", encoding="cp1252")
+    assert any("code.path: a.py: not UTF-8 text (line 1)" in p for p in check_project(project))
+    assert cls_of("terminal")._pane_lines(pane, project) == []
 
 
 # ----- rendering ----------------------------------------------------------------------------------

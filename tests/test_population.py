@@ -304,6 +304,10 @@ def test_a_csv_in_the_project_is_read(make_project) -> None:
     rows = ["CHR,BP,SNP,P", "1,1000000,rs1,1e-12", "2,5000000,rs2,0.3", "3,7000000,rs3,0.5", "4,9000000,rs4,0.9"]
     (root / "assoc.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     assert [p.message for p in project_problems(Project.load(root))] == []
+    (root / "assoc.csv").write_text("\n".join(rows) + "\n", encoding="utf-8-sig")   # Excel's "CSV UTF-8"
+    assert [p.message for p in project_problems(Project.load(root))] == []
+    (root / "assoc.csv").write_text("\n".join(rows).replace("rs3", "größe"), encoding="cp1252")
+    assert any(p.message.startswith("assoc.csv: not UTF-8 text (line 4); save it as UTF-8") for p in project_problems(Project.load(root)))
     (root / "assoc.csv").write_text("CHR,BP,P\n1,1000000,7\n2,5000000,0.3\n3,6000000,0.2\n", encoding="utf-8")
     assert any("p-value 7 is out of range" in p.message for p in project_problems(Project.load(root)))
 

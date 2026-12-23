@@ -350,8 +350,8 @@ class CodeWalkthrough(NarratedScene):
         if params.code is not None:
             return params.code
         try:
-            return current_project().asset(params.path).read_text(encoding="utf-8")
-        except (VidgenError, OSError, UnicodeDecodeError):
+            return current_project().asset_text(params.path)
+        except (VidgenError, OSError):
             return None
 
     @classmethod
@@ -386,8 +386,8 @@ class CodeWalkthrough(NarratedScene):
             if not path.is_file():
                 return problems + [f"path: file not found: {params.path} (looked for {path})"]
             try:
-                params.check_source(path.read_text(encoding="utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
+                params.check_source(project.asset_text(params.path))
+            except (ValueError, VidgenError) as exc:
                 problems.append(f"path: {exc}")
         return problems
 
@@ -398,7 +398,7 @@ class CodeWalkthrough(NarratedScene):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
+        text = p.code if p.code is not None else self.project.asset_text(p.path)
         picks = p.selections(text)   # on the text as written: /✅/ still matches
         text, placeholders = drawable_text(text)
         source, first = p.source(text)

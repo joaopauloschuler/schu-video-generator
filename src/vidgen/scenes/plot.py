@@ -239,8 +239,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
             tables: dict[str, Any] = {}
             for name in self.files():
                 proj = project if project is not None else current_project()
-                path = proj.asset(name)
-                tables[name] = plotcore.read_table(path.read_text(encoding="utf-8"), name)
+                tables[name] = plotcore.read_table(proj.asset_text(name), name)
             for name, sim in self.simulations().items():
                 tables[f"model:{name}"] = sim.table()
             out = []

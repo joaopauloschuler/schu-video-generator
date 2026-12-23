@@ -327,6 +327,18 @@ def test_playlist_removes_recorded_files_it_no_longer_lists(tmp_path: Path) -> N
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.m3u", "a_01.mp3", "a_02.mp3", "a_05.mp3", "mine.mp3", "unlisted.mp3"]
 
 
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "cp1252", "utf-16"])
+def test_playlist_saved_in_another_encoding_is_replaced(tmp_path: Path, encoding: str) -> None:
+    for name in ("é_01.mp3", "é_02.mp3", "mine.mp3"):
+        (tmp_path / name).write_bytes(b"x")
+    playlist = tmp_path / "a.m3u"
+    playlist.write_text("é_02.mp3\né_01.mp3\nmine.mp3\n", encoding=encoding)
+    delivery.write_playlist(playlist, "T", [(tmp_path / "é_01.mp3", "T - One", 10.2)], {"é_01.mp3": 1, "é_02.mp3": 1})
+    assert playlist.read_text(encoding="utf-8") == "#EXTM3U\n#PLAYLIST:T\n#EXTINF:11,T - One\né_01.mp3\n"
+    kept = {"a.m3u", "é_01.mp3", "mine.mp3"} | (set() if encoding == "utf-8-sig" else {"é_02.mp3"})   # an unreadable name deletes nothing
+    assert {p.name for p in tmp_path.iterdir()} == kept
+
+
 def test_playlist_keeps_a_part_it_lists_in_another_letter_case(tmp_path: Path) -> None:
     (tmp_path / "Ferry_01.mp3").write_bytes(b"x")
     delivery.write_playlist(tmp_path / "ferry.m3u", "T", _playlist_entries(tmp_path, "Ferry_01.mp3"), {})
