@@ -96,7 +96,7 @@ class PlotDot(SceneParams):
     tangent_color: ThemeColor = "accent"
     """Tangent colour."""
     decimals: int | None = Field(None, ge=0, le=4)
-    """Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written, {y} and {slope} 1, or 2 when they end there, or up to 4 so that none reads as a false 0."""
+    """Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written; {y} and {slope} exact when it ends within 2 places (4 below 1), else at least two significant digits."""
 
     @field_validator("label")
     @classmethod

@@ -10831,8 +10831,9 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   (`{y:.3f}`). Without `decimals`, each field of a dot, point or vector (and a mark's `{length}`)
   gets one count of decimals, the same while it moves: what the values where the item rests (at
   the start and after each `trace`) need. Coordinates and components show the decimals they
-  have, 1 to 4 (`0.375`, `1.0`); `{y}`, `{slope}` and `{length}` show 1, or 2 when the value ends
-  there (`0.25`), or up to 4 so that a small value does not read as 0 (`0.0013`). The labels and the tick numbers use `label_size` (never below the readable minimum);
+  have, 1 to 4 (`0.375`, `1.0`); `{y}`, `{slope}` and `{length}` are exact when they end
+  within 2 decimals, or 4 below 1 (`2.25`, `0.0625`), else show at least two significant digits
+  (`2.7`, `0.33`). The labels and the tick numbers use `label_size` (never below the readable minimum);
   the tick numbers sit on small plates in the background colour, so they read on a shaded area
   and the grid (curves pass over the plates). A dot's label keeps clear of the labels of points,
   vectors and marks as it moves.

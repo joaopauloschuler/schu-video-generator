@@ -47,14 +47,16 @@ def written_places(values: Iterable[float]) -> int:
 
 
 def computed_places(values: Iterable[float]) -> int:
-    """The decimal places of a label field that shows computed numbers: 2 when one of ``values``
-    ends there (0.25), else 1, or up to 4 so that none that 4 places can show reads as 0."""
+    """The decimal places (1 to 4) of a label field that shows computed numbers: each of
+    ``values`` exactly when it ends within 2 places (4 below 1: 0.0625), else with at least two
+    significant digits (2.7, 0.33); 1 for one that 4 places show as 0."""
     def places(value: float) -> int:
-        if not np.isfinite(value):
+        if not np.isfinite(value) or round(value, 4) == 0:
             return 1
-        if abs(value - round(value, 2)) < 1e-6:
-            return max(1, ends_places(value, most=2))
-        return next((d for d in range(1, 5) if round(value, d) != 0), 1)
+        most = 4 if abs(value) < 1 else 2
+        if abs(value - round(value, most)) < 1e-6:
+            return max(1, ends_places(value, most=most))
+        return min(4, max(1, 1 - int(np.floor(np.log10(abs(value))))))
 
     return max(places(float(v)) for v in values)
 

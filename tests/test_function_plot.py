@@ -254,8 +254,8 @@ def test_lint_reads_a_typographic_minus_as_a_small_glyph() -> None:
 def test_places_of_written_and_computed_numbers() -> None:
     assert [written_places([v]) for v in (2, 0.25, -0.375, 0.3333, 1 / 3)] == [1, 2, 3, 4, 4]
     assert written_places([1, 0.25]) == 2                                  # one count for every stop
-    assert [computed_places([v]) for v in (2.0, 0.25, 0.04, 0.0013, 2.71828, 0.125)] == [1, 2, 2, 3, 1, 1]
-    assert [computed_places([v]) for v in (0.0, 1.2e-16, 1e-7, float("nan"), float("inf"))] == [1] * 5
+    assert [computed_places([v]) for v in (2.0, 0.25, 0.0625, 0.0013, 1 / 3, -0.01234567, 2.71828, 1.5129, 1e20)] == [1, 2, 4, 4, 2, 3, 1, 1, 1]
+    assert [computed_places([v]) for v in (0.0, 1.2e-16, 1e-5, float("nan"), float("inf"))] == [1] * 5
     assert fill_label("({x}, {y}, {y:.3f})", {"x": 1.5, "y": 2.25}, {"x": 1, "y": 2}) == "(1.5, 2.25, 2.250)"
 
 

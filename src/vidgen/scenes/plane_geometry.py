@@ -96,7 +96,7 @@ class PlotVector(SceneParams):
     color: ThemeColor | None = None
     """Arrow colour; default: the colour of the first term its label says, else the theme palette in order (after the functions)."""
     decimals: int | None = Field(None, ge=0, le=4)
-    """Decimal places of the numbers in its label; default: what {x} and {y} each need where the vector rests, 1 to 4; {length} 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0."""
+    """Decimal places of the numbers in its label; default: what {x} and {y} each need where the vector rests, 1 to 4; {length} exact when it ends within 2 places (4 below 1), else at least two significant digits."""
 
     @model_validator(mode="before")
     @classmethod
@@ -147,7 +147,7 @@ class PlotMark(SceneParams):
     dashed: bool = False
     """Segment: draw it dashed."""
     decimals: int | None = Field(None, ge=0, le=4)
-    """Decimal places of the numbers in its label; default: a length 1, or 2 when it ends there, or up to 4 so that it does not read as a false 0; an angle 0."""
+    """Decimal places of the numbers in its label; default: a length exact when it ends within 2 places (4 below 1), else at least two significant digits; an angle 0."""
 
     @model_validator(mode="after")
     def _check(self) -> "PlotMark":
