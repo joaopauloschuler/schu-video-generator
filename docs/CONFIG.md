@@ -4698,6 +4698,8 @@ Ctrl+C in the terminal stops it.
   follows the steps text both ways. The score file is editable: type YAML and the controls
   follow; a problem is shown inline with the same did-you-mean message as the command line, and
   the last good render keeps playing until it is fixed.
+  An edit changes only the place you edit: a chord shared with `&name` / `*name` stays as it was
+  elsewhere.
 - **Where it listens**: `http://127.0.0.1:<port>/`, reachable only from your own computer
   (not from other machines on the network). `--port N` picks the
   port (default: a free one, printed); `--no-browser` only prints the address. It needs no
