@@ -23,7 +23,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from vidgen.config import CutConfig, CutEndCard, CutScene
+from vidgen.config import THUMBNAIL_DESIGN_KEYS, CutConfig, CutEndCard, CutScene
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import Origin, entry_names
 
@@ -224,7 +224,7 @@ def _cut_cues(music: Any, ids: Sequence[Any], sources: Sequence[int], names: Seq
 def _theme_after(music: Any, playing: dict[str, Any] | None) -> dict[str, Any] | None:
     """The theme (``{theme, variation}``) that plays in a scene with the raw ``music:`` value
     ``music`` when ``playing`` plays before it."""
-    if music is False:
+    if music is False or (isinstance(music, Mapping) and music.get("theme") is False):
         return None
     if isinstance(music, str):
         return {"theme": music}
@@ -244,26 +244,31 @@ def _themes(scenes: Sequence[Any]) -> list[dict[str, Any] | None]:
 
 
 def _keep_theme(scene: dict[str, Any], wanted: dict[str, Any] | None, playing: dict[str, Any] | None) -> None:
-    """Make (in place) a scene of a cut that names no theme play ``wanted``, its theme in the full
-    video, where the cut's scenes before it leave ``playing``."""
+    """Make (in place) a scene of a cut that neither names nor stops a theme play ``wanted``, its
+    theme in the full video, where the cut's scenes before it leave ``playing``."""
     music = scene.get("music")
-    if music is False or _theme_after(music, None) is not None or wanted == playing:
+    unnamed: dict[str, Any] = {}
+    if wanted == playing or _theme_after(music, unnamed) is not unnamed:
         return
-    scene["music"] = False if wanted is None else {**(music if isinstance(music, Mapping) else {}), **wanted}
+    # Not `music: false`: that would also silence the scene's music cue and motifs.
+    scene["music"] = {**(music if isinstance(music, Mapping) else {}), **(wanted or {"theme": False})}
 
 
 def _cut_thumbnail(
     thumbnail: Any, own: Mapping[str, Any] | None, full: Sequence[Any], ids: Sequence[Any], chosen: Sequence[dict[str, Any]], sources: Sequence[int],
 ) -> Any:
     """The raw ``thumbnail:`` of a cut: a frame thumbnail follows its scene and beat into the cut;
-    when the cut leaves them out, a variant (``own``: its overrides) has its own ``thumbnail`` keys
-    only. ``thumbnail`` itself when it names nothing of the full video's scenes ``full`` (their ids:
-    ``ids``; the config check reports it) or the variant names the scene or beat."""
+    a variant (``own``: its overrides) has none when the cut leaves them out, and only its own
+    title card when it gives one. ``thumbnail`` itself when it names nothing of the full video's
+    scenes ``full`` (their ids: ``ids``; the config check reports it) or the variant names the
+    scene or beat."""
     given = (own or {}).get("thumbnail")
     if not isinstance(thumbnail, Mapping) or (isinstance(given, Mapping) and given.keys() & {"scene", "beat"}):
         return thumbnail
     if thumbnail.get("scene") is None or thumbnail["scene"] not in ids:
         return thumbnail
+    if isinstance(given, Mapping) and given.keys() & set(THUMBNAIL_DESIGN_KEYS):
+        return given
     source = ids.index(thumbnail["scene"])
     copies = [scene for scene, i in zip(chosen, sources) if i == source]
     moved = dict(thumbnail)
@@ -276,8 +281,10 @@ def _cut_thumbnail(
             return thumbnail
         copies = [scene for scene in copies if beat in _beat_ids(scene)]
     if not copies:
-        return thumbnail if own is None else given
-    return {**moved, "scene": copies[0]["id"]}
+        return thumbnail if own is None else None
+    if all(scene["id"] != thumbnail["scene"] for scene in copies):
+        moved["scene"] = copies[0]["id"]
+    return moved
 
 
 def cut_warnings(project: Any) -> list[str]:
@@ -286,10 +293,10 @@ def cut_warnings(project: Any) -> list[str]:
     config, thumbnail = project.config, project.base_config.thumbnail
     if project.variant is None or config.cut is None or config.thumbnail is not None or thumbnail is None:
         return []
-    if "thumbnail" in project.base_config.variants[project.variant]:
+    if project.base_config.variants[project.variant].get("thumbnail", {}) is None:   # the variant wants none
         return []
     what = f"scene '{thumbnail.scene}'" + ("" if thumbnail.beat is None else f", beat {thumbnail.beat}")
-    return [f"thumbnail: the cut leaves out {what}, so this variant has no thumbnail; give it its own (thumbnail: {{scene: ID}} or {{title: TEXT}})"]
+    return [f"thumbnail: the cut leaves out {what}, so this variant has no thumbnail; give it its own (thumbnail: {{scene: ID, beat: ID}} or {{title: TEXT}})"]
 
 
 def shorts_warnings(project: Any) -> list[str]:

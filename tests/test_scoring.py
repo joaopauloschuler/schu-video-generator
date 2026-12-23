@@ -133,10 +133,11 @@ def test_themes_change_with_the_scenes() -> None:
         {"id": "s4", "type": "title", "music": {"theme": "a", "variation": {"transpose": 2}}, "duration": 10},
         {"id": "s5", "type": "title", "music": False, "duration": 10},
         {"id": "s6", "type": "title", "music": "b", "duration": 10},
+        {"id": "s7", "type": "title", "music": {"theme": False}, "duration": 10},                          # stops b
     ]})
-    pieces = scoring.theme_pieces(cfg, [(10.0 * k, 10.0) for k in range(6)], 60.0)
+    pieces = scoring.theme_pieces(cfg, [(10.0 * k, 10.0) for k in range(7)], 70.0)
     got = [(p.play.name, p.play.transpose, p.start, p.end, p.fade_in, p.fade_out) for p in pieces]
-    assert got == [("a", None, 0.0, 31.0, 1.0, 2.0), ("a", 2, 29.0, 41.0, 2.0, 2.0), ("b", None, 49.0, 60.0, 2.0, 3.0)]
+    assert got == [("a", None, 0.0, 31.0, 1.0, 2.0), ("a", 2, 29.0, 41.0, 2.0, 2.0), ("b", None, 49.0, 61.0, 2.0, 2.0)]
     assert not scoring.uses_score(config.parse_config({"title": "t", "scenes": [{"id": "s", "type": "title", "duration": 1}]}))
 
 

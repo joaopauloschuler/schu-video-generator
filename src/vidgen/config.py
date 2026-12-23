@@ -2849,8 +2849,8 @@ class SceneMusic(_Strict):
         """``music: tension`` is ``{theme: tension}``."""
         return {"theme": data} if isinstance(data, str) else data
 
-    theme: Identifier | None = None
-    """A theme of score.themes (or a built-in bed or project piece by name) this scene plays from its start: it cross-fades from the theme before (score.crossfade) and plays on through the next scenes until one names another (or music: false); the same theme and variation plays on without a break."""
+    theme: Identifier | Literal[False] | None = None
+    """A theme of score.themes (or a built-in bed or project piece by name) this scene plays from its start: it cross-fades from the theme before (score.crossfade) and plays on through the next scenes until one names another (or music: false); the same theme and variation plays on without a break. false: the theme before stops here, while a music: cue and the scene's motifs still play."""
     variation: ThemeVariation | None = None
     """How the theme plays here: {section, start, transpose, tempo, tracks}; another variation cross-fades like another theme."""
     volume: float = Field(default=0.0, ge=-60, le=12)

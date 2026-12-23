@@ -695,7 +695,7 @@ Each kept scene keeps the music it has in the full video:
   range, and under the end card when the cut ends in it. Where scenes from outside its range come
   between them, it starts again after them; a cue whose scenes are all left out is dropped;
 - a scene goes on with the [theme](#music-for-dramas-score-themes-motifs) a left-out scene
-  started, and a theme a left-out scene stopped is stopped with `music: false`;
+  started, and a theme a left-out scene stopped stays stopped (`music: {theme: false}`);
 - the music a variant gives itself stays as written: with a `source`, `compose` or list of cues,
   scenes get no theme from a left-out scene. `music: {volume: -5}` only changes the full video's
   cue.
@@ -5317,8 +5317,9 @@ sections:
   needs no entry).
 - **A scene's `music: NAME`** (or `{theme, variation, volume}`) plays that theme from the scene
   on: the scenes after it keep it (a pause swells under it) until one names another or says
-  `music: false` (it stops). At a change the theme playing fades out and the next fades in over
-  **`score.crossfade`** (`3` s) centred on the change, in **`score.curve`**: `equal_power` (the
+  `music: false` (it stops, and the scene has no music at all) or `music: {theme: false}` (it
+  stops; a `music:` cue and the scene's motifs still play). At a change the theme playing fades
+  out and the next fades in over **`score.crossfade`** (`3` s) centred on the change, in **`score.curve`**: `equal_power` (the
   default: two different pieces at an even loudness), `linear` or `smooth`. The same theme with the
   same variation plays on. The first theme fades in over `score.fade_in` (`2`), the last out over
   `score.fade_out` (`4`). A new theme starts from its beginning (or `section`), so a theme that

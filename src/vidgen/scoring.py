@@ -143,7 +143,7 @@ def resolve(config: VideoConfig, name: str, variation: ThemeVariation | None = N
 def scene_theme(config: VideoConfig, music: bool | SceneMusic) -> ThemePlay | bool | None:
     """What a scene's ``music:`` asks of the themes: a :class:`ThemePlay` (play it from here),
     ``False`` (stop) or ``None`` (go on with the theme before)."""
-    if music is False:
+    if music is False or (isinstance(music, SceneMusic) and music.theme is False):
         return False
     if isinstance(music, SceneMusic) and music.theme is not None:
         return resolve(config, music.theme, music.variation)
@@ -152,7 +152,7 @@ def scene_theme(config: VideoConfig, music: bool | SceneMusic) -> ThemePlay | bo
 
 def uses_score(config: VideoConfig) -> bool:
     """Whether a scene plays a theme or a beat a motif (else nothing here changes the mix)."""
-    return any((isinstance(s.music, SceneMusic) and s.music.theme is not None) or any(b.motif is not None for b in s.beats) for s in config.scenes)
+    return any((isinstance(s.music, SceneMusic) and s.music.theme) or any(b.motif is not None for b in s.beats) for s in config.scenes)
 
 
 @dataclass
@@ -386,7 +386,7 @@ def _plays(config: VideoConfig) -> list[tuple[str, ThemePlay]]:
     """``(location, play)`` of every theme the scenes and beats name."""
     out = []
     for i, spec in enumerate(config.scenes):
-        if isinstance(spec.music, SceneMusic) and spec.music.theme is not None:
+        if isinstance(spec.music, SceneMusic) and spec.music.theme:
             out.append((f"scenes[{i}].music", resolve(config, spec.music.theme, spec.music.variation)))
         for j, beat in enumerate(spec.beats):
             if beat.motif is not None:

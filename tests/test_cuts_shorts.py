@@ -235,10 +235,11 @@ def test_kept_scenes_keep_their_theme() -> None:
     out = _variant(film, ["b", "a", "d"])
     assert out["scenes"][0]["music"] == {"theme": "enigma", "variation": {"transpose": 2}, "volume": -2}
     assert out["scenes"][1]["music"] == film["scenes"][0]["music"]
-    assert out["scenes"][2]["music"] is False   # c stopped it
+    assert out["scenes"][2]["music"] == {"theme": False}   # c stopped it; d's own cue or motif still plays
     assert [s.get("music") for s in _variant(film, ["a", "b", "c", "d"])["scenes"]] == [s.get("music") for s in film["scenes"]]
     out = _variant(film, [{"scene": "b", "music": "lullaby"}, {"scene": "d", "music": True}])
     assert [s["music"] for s in out["scenes"]] == ["lullaby", True]   # the cut's own changes win
+    assert _variant(film, [{"scene": "b", "music": {"theme": False}}])["scenes"][0]["music"] == {"volume": -2, "theme": False}
 
 
 def test_a_scene_keeps_carry_only_after_the_scene_it_carries_from() -> None:
@@ -254,8 +255,11 @@ def test_a_frame_thumbnail_follows_its_scene_and_beat() -> None:
     copies = [{"scene": "b", "id": "first", "beats": ["b_b1"]}, {"scene": "b", "id": "second", "beats": ["b_b2"]}]
     assert _variant(film, copies)["thumbnail"] == {"scene": "second", "beat": "b_b2", "jpeg": True}
     assert _variant(film, copies[:1])["thumbnail"] is None
+    assert _variant(film, ["a"], thumbnail={"overlays": False})["thumbnail"] is None
+    assert _variant(_film(thumbnail={"scene": "b"}), [copies[0], {"scene": "b", "beats": ["b_b2"]}])["thumbnail"] == {"scene": "b"}
     assert _variant(film, ["a"], thumbnail={"scene": "a", "beat": 1})["thumbnail"] == {"scene": "a", "beat": 1, "jpeg": True}
-    assert _variant(_film(thumbnail={"scene": "b"}), ["a"], thumbnail={"title": "Short"})["thumbnail"] == {"title": "Short"}
+    for scenes in (["a"], ["b"]):
+        assert _variant(film, scenes, thumbnail={"title": "Short"})["thumbnail"] == {"title": "Short"}
     assert _variant(_film(thumbnail={"title": "Film"}), ["a"])["thumbnail"] == {"title": "Film"}
 
 
