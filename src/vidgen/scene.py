@@ -1101,6 +1101,8 @@ class NarratedScene(MovingCameraScene):
             self.capture.finish()
         if self.generated_layer is not None:
             self.generated_layer.close()
+        if self.overlay_layer is not None:
+            self.overlay_layer.close()
         super().tear_down()
 
     def timings(self) -> dict[str, Any]:

@@ -254,7 +254,8 @@ def _overlay_inputs(project: Project) -> Any:
     their voices, the named voices and the subtitles settings (captions' speakers), the source
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
     named voices when it is not alphabetical (a speaker's default colour is its position's; the
-    digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`);
+    digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
+    with picture_in_picture the scenes' own clips (:func:`_clip_inputs`);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -286,7 +287,7 @@ def _overlay_inputs(project: Project) -> Any:
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
     return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {}),
-            **({"voice_order": order} if order != sorted(order) else {}), **_lyrics_inputs(project)}
+            **({"voice_order": order} if order != sorted(order) else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
 
 
 def _lyrics_inputs(project: Project) -> dict[str, Any]:
@@ -299,6 +300,17 @@ def _lyrics_inputs(project: Project) -> dict[str, Any]:
         return {}
     files = _named_files(project, [s.overlays for s in project.config.scenes], set())
     return {"lyrics_music": [[cue.start, cue.from_, cue.to] for cue in project.config.music_cues], **({"lyrics_files": files} if files else {})}
+
+
+def _clip_inputs(project: Project) -> dict[str, Any]:
+    """With a ``picture_in_picture`` overlay: the files the scenes' own overlays name, as with
+    lyrics. Empty without them."""
+    from vidgen.overlays import overlay_entries
+
+    if not any(_is_overlay(entry, ("picture_in_picture",), "vidgen.scenes.picture_in_picture", "PictureInPicture") for entry in overlay_entries(project)[0]):
+        return {}
+    files = _named_files(project, [s.overlays for s in project.config.scenes], set())
+    return {"clip_files": files} if files else {}
 
 
 def _is_class_or_subclass(cls: type, module: str, name: str) -> bool:

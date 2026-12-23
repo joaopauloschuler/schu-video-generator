@@ -17655,7 +17655,7 @@ narrator begins that word.
 ## Overlays
 
 Overlays are drawn **on top of the scenes and fixed to the screen**: a lower third introducing a
-speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration, the lyrics of a song. They are listed once for the whole video and appear on every scene
+speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration, the lyrics of a song, a presenter's face. They are listed once for the whole video and appear on every scene
 they apply to; the scene's camera moves (a [`zoom`](#beat-actions)) and its fades (the fade-out
 at a scene's end) do not touch them, and they look the same on both sides of a cut. They are
 drawn into each scene's own render, so `vidgen storyboard`, the [layout dump](#layout-dump-buildlayoutscenejson)
@@ -17697,13 +17697,13 @@ Keys every overlay entry has (any other key is an option of its type):
 
 | key | default | |
 |---|---|---|
-| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
+| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
 | `id` | the type | the name a scene's `overlays:` refers to; when several entries share a type and have no `id`, they are `<type>1`, `<type>2`, ... (ids must be unique) |
 | `scenes` | `all` | the scenes it is drawn on: `all` or a list of scene ids |
 | `exclude` | `[]` | scenes it is not drawn on |
 | `from` | the video's start | where it starts: seconds in the video, or a scene id (that scene's start) |
 | `to` | the video's end | where it ends: seconds in the video, or a scene id (that scene's end) |
-| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
+| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom and `picture_in_picture` `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
 
 **On a scene** (`overlays:` of the scene): `false` turns every overlay off there; a mapping
 turns single ones off (`{draft: false}`) or overrides their options and `reserve` for that scene
@@ -18078,6 +18078,47 @@ A `lower_third` does not make way for lyrics: put one of the two at the top.
 | `max_lines`, `max_width` | `2`, `0.8`; karaoke `2`, `0.9` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue; a line with a wider word is shrunk |
 | `color`, `background`, `background_opacity`, `lift` | as `captions` | text colour, plate and height above the bottom |
 | `highlight`, `pop` | as `captions` | karaoke: colour and scale of the word being sung; no effect with `lines` |
+
+### `picture_in_picture`
+
+A muted clip per scene in a corner, over any scene and in step with it: a presenter's face, a
+sign-language interpreter, a second clip.
+
+```yaml
+overlays:
+  - type: picture_in_picture
+    clips: {intro: assets/face_intro.mp4, method: assets/face_method.mp4}
+```
+
+**Timing.** A scene's clip starts when the scene starts and is cut where the scene ends. When the clip
+ends first, it fades out over its last 0.3 s (`after: hide`) or its last frame stays (`after: hold`).
+Record it as long as the scene: `vidgen render` writes each scene's `duration` to
+`build/<quality>/timings/<scene>.json`. A scene without a clip shows nothing. The clip's own sound is
+never played: the narration carries the voice.
+
+**Placement.** In a corner of the safe area (in a [Short](#cuts-and-shorts-cut-shorts) out of the
+parts the app covers), above bottom captions. The scenes with a clip keep clear of it; with
+`reserve: false` they use the whole frame and it lies over them. A `lower_third` and `lyrics` do not
+make way for it: put them in another corner or edge. The clip fills the shape, centred: what does not
+fit is cut from both sides.
+
+**Files.** The types a [`video_clip`](#video_clip) scene takes. Changing any clip of the list renders all
+scenes again. To give one scene another look, override the options in that scene:
+`overlays: {picture_in_picture: {corner: top_right}}`.
+
+**In a [cut](#cuts-and-shorts-cut-shorts)** the clips of scenes it leaves out are ignored. A scene cut down to some of its
+beats still plays its clip from the start: give the cut's scene its own `clips`, or turn the overlay off there.
+
+| param | default | |
+|---|---|---|
+| `clips` | required | scene id → video file, relative to the project |
+| `corner` | `bottom_right` | `bottom_right`, `bottom_left`, `top_right` or `top_left` |
+| `shape` | `circle` | `circle` or `rounded` (a rectangle with round corners) |
+| `aspect` | `1` | width / height of the `rounded` shape (0.5-2) |
+| `size` | `0.24` | height, as a share of the frame's shorter side (0.05-0.6) |
+| `border` | `0.025` | border width, as a share of the picture's height (0: none) |
+| `border_color` | `primary` | border colour |
+| `after` | `hide` | when the clip ends before its scene: `hide` or `hold` |
 
 ## JSON Schema (`vidgen schema`)
 

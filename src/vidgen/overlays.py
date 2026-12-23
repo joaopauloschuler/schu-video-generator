@@ -137,6 +137,9 @@ class Overlay:
     #: state per piece (``None``: that piece hidden) and :meth:`pose_piece` draws each: a piece
     #: whose state stays the same is drawn once and reused (a HUD's frame while its meters move).
     pieces: ClassVar[int] = 0
+    #: The pieces whose state is new on nearly every frame (a clip's picture): drawn each time, not
+    #: kept for reuse (the kept drawings of a whole clip would fill the memory).
+    redrawn_pieces: ClassVar[tuple[int, ...]] = ()
 
     def __init__(
         self,
@@ -221,6 +224,10 @@ class Overlay:
         ``vidgen lint`` checks only settled overlays, as it checks only settled beat ends.
         Default: always."""
         return True
+
+    def close(self) -> None:
+        """Release what it holds open (a clip file), after the scene's last frame. Asked only when
+        :meth:`build` made something to draw. Default: nothing."""
 
     # ----- helpers for subclasses ------------------------------------------------------------
 

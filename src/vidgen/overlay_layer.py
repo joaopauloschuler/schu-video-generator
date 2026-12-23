@@ -267,7 +267,8 @@ class OverlayLayer:
         )
 
     def _patch(self, k: int, state: Hashable, piece: int | None = None) -> _Patch:
-        """Overlay ``k`` (its ``piece``, when drawn in pieces) drawn in ``state`` (cached)."""
+        """Overlay ``k`` (its ``piece``, when drawn in pieces) drawn in ``state`` (cached, except
+        its :attr:`~vidgen.overlays.Overlay.redrawn_pieces`)."""
         key = (k, state) if piece is None else (k, (piece, state))
         patch = self._cache.get(key)
         if patch is None:
@@ -275,6 +276,8 @@ class OverlayLayer:
             assert mobject is not None
             overlay = self._all[k]
             patch = self._draw(overlay.pose(mobject, state) if piece is None else overlay.pose_piece(mobject, piece, state))
+            if piece is not None and piece in overlay.redrawn_pieces:
+                return patch
             if len(self._cache) >= CACHE_SIZE * len(self._all):
                 self._cache.pop(next(iter(self._cache)))
             self._cache[key] = patch
@@ -358,6 +361,12 @@ class OverlayLayer:
         if self._clip is not None:
             self._clip.close()
             self._clip = None
+
+    def close(self) -> None:
+        """Let every overlay that was built release what it holds open."""
+        for overlay, mobject in zip(self._all, self._all_mobjects):
+            if mobject is not None:
+                overlay.close()
 
     # ----- renderer hook -----------------------------------------------------------------------
 

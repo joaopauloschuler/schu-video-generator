@@ -20,7 +20,8 @@ glycosylate, fold, to_golgi, secrete; ``pathway_actions``: signal, inhibit, knoc
 convert; ``orbit_actions``: sweep, launch, burn, flyby, pause, coast; ``scene_3d_actions``: camera_orbit, camera_dolly, camera_fly_to, camera_look_at, camera_move; ``standard_model_actions``: antiparticles, couplings; ``feynman_actions``: travel, vertex_rule, swap_channel; ``kinematics_actions``: boost; ``detector_actions``: switch_view; ``host_actions``: host_point, host_look, host_react, host_move,
 host_enter, host_exit) and the
 built-in overlays (``overlays``: lower_third, hook, watermark; ``progress``: progress_bar,
-chapter_indicator; ``captions``: captions; ``lyrics``: lyrics; ``hud``: hud).
+chapter_indicator; ``captions``: captions; ``lyrics``: lyrics; ``hud``: hud;
+``picture_in_picture``: picture_in_picture).
 """
 
 from vidgen.scenes import (  # noqa: F401
@@ -100,6 +101,7 @@ from vidgen.scenes import (  # noqa: F401
     pathway_actions,
     pedigree,
     pedigree_actions,
+    picture_in_picture,
     pie,
     plot,
     plot_actions,

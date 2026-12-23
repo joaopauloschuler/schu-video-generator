@@ -105,8 +105,9 @@ CONFINE_ENV = "VIDGEN_CONFINE_ROOT"
 #: ``first_frame`` and ``sheet_background``, and ``music``.
 PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir", "soundfont",
                        "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music"})
-#: Config key of a mapping whose own string values may be files: ``score.themes`` (name -> music).
-THEMES_KEY = "themes"
+#: Config keys of mappings whose own string values may be files: ``score.themes`` (name -> music)
+#: and the ``clips`` of a ``picture_in_picture`` overlay (scene id -> clip).
+FILE_MAPPING_KEYS = frozenset({"themes", "clips"})
 #: Config key whose value may name a file among other words: a Kokoro ``voice`` (a blend
 #: ``af_bella,own.pt``) whose parts ending in ``.pt`` are voice files Kokoro reads from the
 #: current folder.
@@ -133,7 +134,7 @@ def require_confined(path: Path) -> None:
 
 def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
     """Config locations whose file (a :data:`PATH_KEYS` value or an item of its list, or a string
-    in a :data:`THEMES_KEY` mapping, relative to ``root``, or a ``.pt`` part of a ``voice`` or ``dub`` voice,
+    in a :data:`FILE_MAPPING_KEYS` mapping, relative to ``root``, or a ``.pt`` part of a ``voice`` or ``dub`` voice,
     relative to ``root`` and to the current folder) resolves outside ``confine`` — through an absolute path, ``..`` or a link. Values that are not paths (a
     quote's ``source`` text, a music bed's name, a voice name) resolve inside and pass."""
     confine = confine.resolve()
@@ -164,7 +165,7 @@ def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
                         for language, voice in value.items():
                             if isinstance(voice, str):
                                 check_voice(voice, f"{here}.{language}")
-                    walk(value, here, key == THEMES_KEY if isinstance(value, Mapping) else key in PATH_KEYS)
+                    walk(value, here, key in FILE_MAPPING_KEYS if isinstance(value, Mapping) else key in PATH_KEYS)
         elif isinstance(node, list):
             for k, value in enumerate(node):
                 here = f"{where}[{k}]"
