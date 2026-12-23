@@ -22,7 +22,7 @@ from typing import Annotated, Any, ClassVar, NamedTuple, Union
 
 from manim import DEFAULT_WAIT_TIME, NORMAL, Animation, FadeIn, MarkupText, Mobject, MovingCameraScene, Text, Wait, config
 from manim.utils.iterables import list_update
-from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, ValidationInfo
+from pydantic import AfterValidator, AliasChoices, AllowInfNan, BaseModel, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, ValidationInfo
 
 from vidgen import carry, helpers, regions, runtime
 from vidgen.actions import TARGET_NAME, ActionRunner, ActionUse, Target, match_names, plan_actions
@@ -128,6 +128,16 @@ def _check_theme_size(value: str | float, info: ValidationInfo) -> str | float:
     elif value <= 0:
         raise ValueError("size must be positive")
     return value
+
+
+def _check_open_end(value: float) -> float:
+    if math.isnan(value):
+        raise ValueError("Input should be a number, inf or -inf, not nan")
+    return value
+
+
+#: An end of a range that may be open: a number or an infinity, not NaN.
+OpenEnd = Annotated[float, AllowInfNan(True), AfterValidator(_check_open_end)]
 
 
 def _check_icon_name(value: str, info: ValidationInfo) -> str:

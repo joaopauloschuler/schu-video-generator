@@ -9,6 +9,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.scene import OpenEnd
 
 #: Data files a plot reads.
 DATA_SUFFIXES = (".csv", ".tsv", ".txt")
@@ -258,7 +259,7 @@ class PlotFit(SceneParams):
     """Starting values (needed for custom, optional otherwise): {a: 1000, tau: {value: 8, unit: d}}."""
     name: TranslatableStr = ""
     """The fit's name (legend, targets fit:<name>); default: '<model> fit'."""
-    range: tuple[float, float] | None = None
+    range: tuple[OpenEnd, OpenEnd] | None = None
     """Fit only the points with x in [low, high]."""
     weighted: bool = True
     """Weight by the series' y errors (and use its x errors) when it has them; a histogram by √N."""

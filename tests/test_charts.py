@@ -372,6 +372,20 @@ def test_line_chart_x_labels_differ_and_are_readable(xs: list[Any], fmt: str | N
     assert [n for n in cls.target_names(p) if n.startswith("point:")] == [f"point:a@{t}" for t in texts]
 
 
+def test_only_open_ends_may_be_infinite() -> None:
+    """Ranges that are cut to what is drawn may have an open end; NaN is no end."""
+    from vidgen.scenes.function_plot import PlotFunction
+    from vidgen.scenes.plot_parts import PlotFit
+    from vidgen.scenes.video_clip import TitleOver
+
+    assert PlotFunction(expr="x", domain=[0, math.inf]).domain == (0, math.inf)
+    assert PlotFit(series="a", range=[-math.inf, 5]).range == (-math.inf, 5)
+    assert TitleOver(end=math.inf).opacity(1e6) == 1.0
+    for model, bad in ((PlotFunction, {"expr": "x", "domain": [0, math.nan]}), (PlotFit, {"series": "a", "range": [math.nan, 5]}), (TitleOver, {"end": math.nan})):
+        with pytest.raises(ValidationError):
+            model.model_validate(bad)
+
+
 # ----- histogram: params -------------------------------------------------------------------------------
 
 

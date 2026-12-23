@@ -13,6 +13,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.scene import OpenEnd
 
 from .line_chart import LineChart
 from .math_axes import ChainedTargets, LiveLabel, MathAxes, clip_segment, fill_label, label_plate, label_problem, math_axes, place_label
@@ -48,7 +49,7 @@ class PlotFunction(SceneParams):
     """The label by the curve; default: 'f(x) = x²' from the name and expr; '' for none."""
     color: ThemeColor | None = None
     """Curve colour; default: the colour of the video's term the name or label is (terms:), else the theme palette in order."""
-    domain: tuple[float, float] | None = None
+    domain: tuple[OpenEnd, OpenEnd] | None = None
     """[from, to]: draw it only there (default: the whole x range)."""
     dashed: bool = False
     """Draw the curve dashed (e.g. an approximation)."""

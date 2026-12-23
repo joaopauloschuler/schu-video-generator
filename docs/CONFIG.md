@@ -5767,8 +5767,9 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Colours** are theme tokens: series and slices take the palette, colour scales
   (`heatmap`) are mixed from theme colours, and text written on a filled shape (a slice, a
   cell) switches between the theme's text and background colour so it keeps 4.5:1 contrast.
-- **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors (as in
-  the params of every scene type, except the infinite ends of `number_line` intervals).
+- **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
+  the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
+  function's `domain`, a `plot` fit's `range` and `title_over.end`.
 
 ### `scatter`
 
