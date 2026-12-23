@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
+from pydantic import ValidationError
 
 from conftest import minimal_config
-from vidgen.config import BeatConfig, format_location, parse_config
+from vidgen import extensions, registry
+from vidgen.config import BeatConfig, format_location, parse_config, validation_error_lines
 from vidgen.errors import VidgenError
 
 
@@ -77,6 +81,48 @@ def test_structural_errors_are_readable(mutate, expected: str) -> None:
     assert expected in message
 
 
+SCENE_KEYS = "(known: id, type, params, beats,"
+
+
+@pytest.mark.parametrize(
+    ("scene", "expected"),
+    [
+        ({"params": "x"}, "scenes[0].params: Input should be a valid dictionary; expected a mapping (key: value lines), got 'x'"),
+        ({"beats": "x"}, "scenes[0].beats: Input should be a valid list; expected a list (- item lines), got 'x'"),
+        ({"beats": [{"text": None}]}, "scenes[0].beats[0].text: Input should be a valid string; the value is empty"),
+        ({"beats": [{"text": True}]}, "; got true; quote the text (YAML reads unquoted Yes, No, On, Off as true/false)"),
+        ({"beats": [{"text": {"Note": "x"}}]}, '; got a mapping; quote text that contains ": "'),
+        ({"beats": [{"text": date(2020, 1, 2)}]}, '; got 2020-01-02; quote it: "2020-01-02"'),
+        ({"beats": [{"narration": "x"}]}, "scenes[0].beats[0].narration: unknown key 'narration'; did you mean 'text'?"),
+        ({"duration": "1,000"}, "; got '1,000'; write it without separators"),
+        ({"duration": "x" * 100}, "; got '" + "x" * 56 + "..."),
+        ({"title": "Hi"}, "scenes[0].title: 'title' is a param of type 'title': it belongs under params:"),
+        ({"title": "Hi", "type": "mine"}, f"scenes[0].title: unknown key 'title' {SCENE_KEYS}"),
+        ({"title": "Hi", "type": "mine"}, "; scene content goes under params:"),
+        ({"title": "Hi", "type": ["title"]}, "; scene content goes under params:"),
+        ({"parms": {}}, "scenes[0].parms: unknown key 'parms'; did you mean 'params'"),
+        ({3: "x"}, "scenes[0][3]: Keys should be strings"),
+    ],
+)
+def test_errors_say_what_was_given_and_the_fix(scene: dict, expected: str) -> None:
+    data = minimal_config(scenes=[{"id": "a", "type": "title", "beats": [{"text": "x"}], **scene}])
+    with pytest.raises(VidgenError) as info:
+        parse_config(data)
+    assert expected in str(info.value)
+    assert str(info.value).splitlines()[1:] == [f"  {problem}" for problem in info.value.problems]
+
+
+def test_a_scene_that_is_no_mapping() -> None:
+    with pytest.raises(VidgenError, match=r"scenes\[0\]: .*; expected a mapping \(key: value lines\), got 'title'"):
+        parse_config(minimal_config(scenes=["title"]))
+
+
+def test_an_empty_unknown_key_is_only_unknown() -> None:
+    with pytest.raises(VidgenError) as info:
+        parse_config(minimal_config(titel=None))
+    assert "unknown key 'titel'" in str(info.value) and "empty" not in str(info.value)
+
+
 def test_duplicate_scene_ids() -> None:
     data = minimal_config()
     data["scenes"][1]["id"] = "intro"
@@ -127,3 +173,21 @@ def test_format_location() -> None:
 
 def test_beat_estimated_duration() -> None:
     assert BeatConfig(id="b", text="one two three four five").estimated_duration(2.5) == 2.0
+
+
+@pytest.mark.parametrize(
+    ("scene_type", "params", "expected"),
+    [
+        ("bar_chart", {"labels": [2020, 2021], "values": [1, 2]}, 'params.labels[1]: Input should be a valid string; got 2021; quote it: "2021"'),
+        ("bar_chart", {"labels": ["a"], "values": ["1,000"]}, "got '1,000'; write it without separators"),
+        ("bullets", {"heading": True, "items": ["a"]}, "params.heading: Input should be a valid string; got true; quote the text"),
+        ("bullets", {"items": [2020]}, 'got 2020; quote it: "2020"'),   # text or a mapping
+        ("bullets", {"items": [None]}, "the value is empty"),
+    ],
+)
+def test_param_errors_say_what_was_given_and_the_fix(scene_type: str, params: dict, expected: str) -> None:
+    extensions.load_builtins()
+    model = registry.get(scene_type).params_model
+    with pytest.raises(ValidationError) as info:
+        model.model_validate(params)
+    assert expected in "\n".join(validation_error_lines(info.value, ("params",), model))

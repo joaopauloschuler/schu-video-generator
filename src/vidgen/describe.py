@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import AliasChoices, BaseModel
 from pydantic_core import to_jsonable_python
 
+from vidgen.config import BeatConfig
 from vidgen.registry import ActionType, OverlayType, SceneType
 
 
@@ -60,6 +61,9 @@ def nested_models(annotation: Any) -> list[type[BaseModel]]:
 #: How many known names an "unknown parameter" message lists.
 _SHOWN_KEYS = 16
 
+#: Keys often written for a beat's ``text``.
+_BEAT_TEXT_GUESSES = frozenset({"narration", "say", "voiceover"})
+
 
 def _model_at(model: type[BaseModel], path: Sequence[str | int]) -> type[BaseModel] | None:
     """The model whose fields the error location ``path`` (below ``model``) refers to: list
@@ -91,7 +95,10 @@ def unknown_key_message(model: type[BaseModel], loc: Sequence[str | int], noun: 
     if key in synonyms:
         return f"'{key}' is another name for '{synonyms[key]}', which is given too; keep one"
     message = f"unknown {noun} '{key}'"
-    close = difflib.get_close_matches(key, names + list(synonyms), n=3)
+    if owner is BeatConfig and key in _BEAT_TEXT_GUESSES:
+        close = ["text"]
+    else:
+        close = difflib.get_close_matches(key, names + list(synonyms), n=3)
     if close:
         message += f"; did you mean {' or '.join(repr(c) for c in close)}?"
     shown = ", ".join(names[:_SHOWN_KEYS]) + (f", ... ({len(names) - _SHOWN_KEYS} more)" if len(names) > _SHOWN_KEYS else "")
@@ -105,6 +112,16 @@ def other_names(field: Any) -> list[str]:
     if isinstance(alias, AliasChoices):
         return [c for c in alias.choices[1:] if isinstance(c, str)]
     return []
+
+
+def accepts_text(model: type[BaseModel], loc: Sequence[str | int]) -> bool:
+    """Whether the nested model at ``loc`` may also be written as plain text (``also_accepts``)."""
+    return str in getattr(_model_at(model, loc), "also_accepts", ())
+
+
+def accepts_key(model: type[BaseModel], key: str) -> bool:
+    """Whether ``key`` names a field of ``model``: by its name, alias or another name."""
+    return any(key in (name, field.alias, *other_names(field)) for name, field in model.model_fields.items())
 
 
 def describe_params(model: type[BaseModel] | None, indent: str = "", _seen: tuple[type, ...] = ()) -> list[str]:

@@ -9,9 +9,11 @@ errors into a readable :class:`~vidgen.errors.VidgenError`.
 
 from __future__ import annotations
 
+import datetime
 import difflib
 import re
 from collections.abc import Collection, Iterable
+from dataclasses import replace
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import (
@@ -4434,14 +4436,60 @@ def format_location(loc: tuple[str | int, ...]) -> str:
     return out
 
 
+#: Longest wrong value an error message quotes, in characters.
+_SHOWN_VALUE = 60
+
+#: pydantic error types whose message is written by vidgen or is not about the value given.
+_NOT_ABOUT_VALUE = frozenset({"value_error", "assertion_error", "extra_forbidden", "missing"})
+_MAPPING_EXPECTED = frozenset({"dict_type", "mapping_type", "model_type", "model_attributes_type", "dataclass_type"})
+_LIST_EXPECTED = frozenset({"list_type", "tuple_type", "set_type", "frozen_set_type"})
+_NUMBER_EXPECTED = frozenset({"int_type", "int_parsing", "float_type", "float_parsing"})
+
+
+def _shown_value(value: Any) -> str:
+    """A wrong value as an error message names it: short, on one line, booleans as in YAML."""
+    if isinstance(value, dict):
+        return "a mapping"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    if isinstance(value, bool):
+        return str(value).lower()
+    text = repr(value) if isinstance(value, str) else str(value)
+    return text if len(text) <= _SHOWN_VALUE else text[: _SHOWN_VALUE - 3] + "..."
+
+
+def _value_hint(kind: str, value: Any) -> str | None:
+    """What was given and how to fix it, for a pydantic error of type ``kind`` about ``value``."""
+    if kind in _NOT_ABOUT_VALUE:
+        return None
+    if value is None:
+        return "the value is empty"
+    if kind == "string_type":
+        if isinstance(value, bool):
+            return f"got {_shown_value(value)}; quote the text (YAML reads unquoted Yes, No, On, Off as true/false)"
+        if isinstance(value, (int, float, datetime.date)):
+            return f'got {_shown_value(value)}; quote it: "{value}"'
+        if isinstance(value, dict):
+            return 'got a mapping; quote text that contains ": "'
+    if kind in _NUMBER_EXPECTED and isinstance(value, str):
+        separators = "; write it without separators (1000, 1.5)" if "," in value else ""
+        return f"got {_shown_value(value)}{separators}"
+    if kind in _MAPPING_EXPECTED:
+        return f"expected a mapping (key: value lines), got {_shown_value(value)}"
+    if kind in _LIST_EXPECTED:
+        return f"expected a list (- item lines), got {_shown_value(value)}"
+    return None
+
+
 def validation_problems(
     error: ValidationError, prefix: tuple[str | int, ...] = (), model: type[BaseModel] | None = None, noun: str = "parameter"
 ) -> list[Problem]:
     """One :class:`~vidgen.errors.Problem` per error; ``prefix`` is prepended to every location
     (e.g. ``("scenes", 2, "params")`` gives ``scenes[2].params.values``). With ``model`` (the
     model validated), an unknown key gets a did-you-mean message and the known names (``noun``:
-    what a key is called, e.g. ``option``)."""
-    from vidgen.describe import unknown_key_message
+    what a key is called, e.g. ``option``). A value of the wrong type gets a hint: what was
+    given and how to write it."""
+    from vidgen.describe import accepts_text, unknown_key_message
 
     problems = []
     for item in error.errors():
@@ -4449,6 +4497,12 @@ def validation_problems(
         message = item["msg"].removeprefix("Value error, ")
         if item["type"] == "extra_forbidden" and model is not None:
             message = unknown_key_message(model, item["loc"], noun) or message
+        kind, value = item["type"], item["input"]
+        if kind == "model_type" and not isinstance(value, (list, tuple)) and model is not None and accepts_text(model, item["loc"]):
+            kind = "string_type"   # e.g. a bullet written as 2020: quoting it is the fix
+        hint = _value_hint(kind, value)
+        if hint:
+            message += f"; {hint}"
         problems.append(Problem(format_location((*prefix, *item["loc"])), message))
     return problems
 
@@ -4458,12 +4512,36 @@ def validation_error_lines(error: ValidationError, prefix: tuple[str | int, ...]
     return [str(problem) for problem in validation_problems(error, prefix, model)]
 
 
-def format_validation_error(error: ValidationError, source: str, model: type[BaseModel] | None = None) -> str:
-    """A readable multi-line message for a pydantic ``ValidationError`` (of ``model``, which
-    improves unknown-key messages)."""
-    lines = [f"{source}: invalid config"]
-    lines.extend(f"  {problem}" for problem in validation_problems(error, model=model, noun="key"))
-    return "\n".join(lines)
+def _scene_key_message(scene: Any, key: str, message: str) -> str:
+    """``message`` (about the unknown key ``key`` of the raw ``scene``), or a better one when
+    ``key`` is scene content written beside ``params:`` instead of under it."""
+    from vidgen import extensions, registry
+    from vidgen.describe import accepts_key
+
+    extensions.load_builtins()
+    name = scene.get("type") if isinstance(scene, dict) else None
+    entry = registry.find(name) if isinstance(name, str) else None
+    if entry is None or entry.params_model is None:   # e.g. a project extension: they load after the config
+        return f"{message}; scene content goes under params:"
+    if accepts_key(entry.params_model, key):
+        return f"'{key}' is a param of type '{name}': it belongs under params:"
+    return message
+
+
+def _config_problems(error: ValidationError, data: dict[str, Any]) -> list[Problem]:
+    """The problems of the raw config ``data`` (see :func:`_scene_key_message`)."""
+    problems = validation_problems(error, model=VideoConfig, noun="key")
+    for n, item in enumerate(error.errors()):
+        loc = item["loc"]
+        if item["type"] == "extra_forbidden" and len(loc) == 3 and loc[0] == "scenes" and isinstance(loc[2], str):
+            message = _scene_key_message(data["scenes"][loc[1]], loc[2], problems[n].message)
+            problems[n] = replace(problems[n], message=message)
+    return problems
+
+
+def _invalid_config(source: str, problems: list[Problem]) -> VidgenError:
+    """The error for a config with ``problems``, one per line of its message."""
+    return VidgenError("\n".join([f"{source}: invalid config", *(f"  {problem}" for problem in problems)]), problems=problems)
 
 
 def parse_config(data: Any, source: str = "video.yaml") -> VideoConfig:
@@ -4485,13 +4563,12 @@ def parse_config(data: Any, source: str = "video.yaml") -> VideoConfig:
     try:
         config = VideoConfig.model_validate(data)
     except ValidationError as exc:
-        raise VidgenError(format_validation_error(exc, source, VideoConfig), problems=validation_problems(exc, model=VideoConfig, noun="key")) from None
+        raise _invalid_config(source, _config_problems(exc, data)) from None
     from vidgen.cartoon.host import host_problems
     from vidgen.includes import set_reference_problems
     from vidgen.voices import voice_provider_problems, voice_reference_problems
 
     problems = voice_reference_problems(config) + voice_provider_problems(config) + set_reference_problems(config) + host_problems(config)
     if problems:
-        lines = [f"{source}: invalid config", *(f"  {problem}" for problem in problems)]
-        raise VidgenError("\n".join(lines), problems=problems)
+        raise _invalid_config(source, problems)
     return config
