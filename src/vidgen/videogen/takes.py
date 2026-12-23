@@ -5,12 +5,13 @@ per shot.
 
 Which take a shot shows (:func:`chosen_take`): the picked one; ``none`` picked: no take (vidgen's
 own picture of the beat); nothing picked: the newest take without QA errors. A clip already kept
-as a take (same request, same cache key) is never added twice. A take is also the second copy of
+as a take (same request, same provider) is never added twice. A take is also the second copy of
 a paid clip: :func:`take_of_request` finds it when ``assets/generated_video/`` no longer has it.
 """
 
 from __future__ import annotations
 
+import filecmp
 import json
 import logging
 from collections.abc import Mapping, Sequence
@@ -188,6 +189,15 @@ def pick_take(root: Path, shot_id: str, take: str, known: list[str]) -> Take | N
     return chosen_take(root, shot_id)
 
 
+def _holds(take: Take, clip: Path, key: str, provider: str) -> bool:
+    """Whether ``take`` is ``clip``, made by ``provider`` for request ``key``. The key does not name the
+    provider, so another provider's take (a mock one) counts only when it is the same file; a take
+    whose record names no provider counts by its key."""
+    if take.info.get("key") != key:
+        return False
+    return take.info.get("provider") in (None, provider) or filecmp.cmp(take.path, clip, shallow=False)
+
+
 def add_take(
     root: Path, shot_id: str, clip: Path, *, key: str, model: str, provider: str, job_id: str | None, cost: float | None,
     length: float, width: int, height: int, sound: str = "mix", warnings: Sequence[str] = (), opening_picture: Path | None = None,
@@ -200,15 +210,15 @@ def add_take(
     seconds, compute units), kept in its record, and ``sheet`` the stylesheet picture it was made
     with (``sheet:``, named in its record), ``seed`` the request's seed (``None``: the model's own),
     ``continues`` the take it continues (``{shot, take, frames}``, a ``last_of:`` shot; its speed is
-    measured from the first new frame, :mod:`vidgen.videogen.speed`). The take that already holds ``key`` when there is
-    one. Returns it and whether it is new.
+    measured from the first new frame, :mod:`vidgen.videogen.speed`). The take that already holds the clip when
+    there is one (:func:`_holds`). Returns it and whether it is new.
 
     The record is written before the clip, without ``qa``, and completed last: a take left without
     ``qa`` by an interruption is finished under its number, with the job and cost of its record, and
     counts as new."""
     takes = takes_of(root, shot_id)
     for take in takes:
-        if take.info.get("key") == key:
+        if _holds(take, clip, key, provider):
             if "qa" in take.info:
                 return take, False
             _finish_take(take, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
