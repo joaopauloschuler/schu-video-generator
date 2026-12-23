@@ -106,6 +106,15 @@ def test_wrap_at_measured_widths(unit_widths: None, text: str, width: float, lin
     assert measured.lines == lines and measured.width == max(len(line) for line in lines)
 
 
+def test_cjk_label_stays_whole_in_a_box_as_wide_as_its_ink(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A table column is as wide as the ink of its cells; "。" has far less ink than its advance."""
+    monkeypatch.setattr(layout, "_ink_width", lambda text, *_: len(text) - 0.6 * text.endswith("。"))
+    monkeypatch.setattr(layout, "_line_metrics", lambda *_: (1.0, 1.5))
+    whole = measure_text("完了。", 2.4, size=layout._REF_SIZE, theme=Theme())
+    assert whole.lines == ["完了。"] and whole.width == pytest.approx(2.4) and whole.fits
+    assert measure_text("完了。", 2.3, size=layout._REF_SIZE, theme=Theme()).lines == ["完", "了。"]
+
+
 # ----- fitting (builds Text, no rendering) ---------------------------------------------------------
 
 

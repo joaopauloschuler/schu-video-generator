@@ -358,9 +358,13 @@ class _Metrics:
     """Measured unit widths of one text, for wrapping at any font size without building it."""
 
     def __init__(self, normalized: str, font: str, weight: str, slant: str, line_spacing: float) -> None:
-        self.paragraphs = [_split_units(p) for p in normalized.split("\n")]
+        self.texts = normalized.split("\n")
+        self.paragraphs = [_split_units(p) for p in self.texts]
         self.unit_count = sum(len(p) for p in self.paragraphs)
         self.widths = {u.text: _unit_width(u.text, font, weight, slant) for p in self.paragraphs for u in p}
+        # The ink of paragraphs with CJK characters: advances overestimate it (much after "。"), and a
+        # short label must stay whole in a box as wide as its ink, such as a table column.
+        self.inks = {p: _ink_width(p, font, weight, slant) for p in self.texts if _CJK_CHAR.search(p)}
         self.space = _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
         self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
 
@@ -368,7 +372,10 @@ class _Metrics:
         """Greedy wrap at ``size`` points into lines at most ``max_width`` wide."""
         limit = max_width * _REF_SIZE / size
         lines: list[str] = []
-        for units in self.paragraphs:
+        for paragraph, units in zip(self.texts, self.paragraphs):
+            if self.inks.get(paragraph, math.inf) <= limit * 1.001:
+                lines.append(paragraph)
+                continue
             line, width = units[0].text, self.widths[units[0].text]
             for text, spaced in units[1:]:
                 gap = self.space if spaced else 0.0
@@ -387,6 +394,8 @@ class _Metrics:
 
     def width(self, line: str, size: float) -> float:
         """Estimated width of one wrapped ``line`` at ``size`` points."""
+        if line in self.inks:
+            return self.inks[line] * size / _REF_SIZE
         units = _split_units(line)
         return (sum(self.widths[u.text] for u in units) + self.space * line.count(" ")) * size / _REF_SIZE
 
@@ -413,7 +422,8 @@ class TextMeasure(NamedTuple):
     height: float
     """Height of the block (Manim units)."""
     fits: bool
-    """False when a word (or an unbreakable piece of CJK text) is wider than the width (``fit_text`` would scale the block down)."""
+    """False when a word (or an unbreakable piece of CJK text) is wider than the width
+    (``fit_text`` would scale the block down)."""
 
 
 def measure_text(
@@ -445,7 +455,8 @@ def measure_text(
         lines = metrics.wrap(font_size, metrics.balanced(font_size, max_width, len(lines)))
     widest = max(metrics.width(line, font_size) for line in lines)
     widest_unit = max(metrics.widths.values()) * font_size / _REF_SIZE
-    return TextMeasure(lines, widest, metrics.height(len(lines), font_size), widest_unit <= max_width * 1.001)
+    fits = min(widest, widest_unit) <= max_width * 1.001
+    return TextMeasure(lines, widest, metrics.height(len(lines), font_size), fits)
 
 
 # ----- beats ---------------------------------------------------------------------------------
