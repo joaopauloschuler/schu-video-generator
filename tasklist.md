@@ -390,6 +390,10 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] A fresh install breaks every picture and clip scene: pip takes Pillow 13, and Manim's `Image.fromarray(..., mode=...)` in `camera.py` stops with `ValueError: Invalid mode for data type`. Pillow 12.3 works: cap `pillow<13` in `pyproject.toml` until Manim supports 13
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: it expects `poses.oops.mouth.[key]: Input should be ...`, the error reads `poses.oops.mouth: key 'mouth': Input should be ...`; the message is clear, so update the test
+- [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
+- [ ] An OpenRouter `emotion` applied with ffmpeg that fails after the request loses the paid audio: keep the speech in `audio/.takes` first, as voice effects do
 - [ ] A fresh install breaks Kokoro narration: pip takes the newest PyTorch, and with 2.16.0 `vidgen tts` stops with `module 'torch.jit' has no attribute 'script'` (`curated_transformers`, which Kokoro's English G2P loads, uses it as a decorator). `torch==2.8.0` works. Add an upper bound for `torch` to `pyproject.toml`, or name the cause and the fix in the error message
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
