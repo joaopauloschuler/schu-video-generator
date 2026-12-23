@@ -6900,7 +6900,7 @@ give the step its own beat.
 Decoding: frames are read with PyAV as the render reaches them, scaled once to the size shown
 (sharper when a `focus` step or a `zoom` action will look closer, up to the clip's own pixels) and
 not kept in memory; stills, the layout dump and `vidgen lint` see the clip as an image, and the
-clip's motion counts as activity for `dead_air`. Rotation metadata (phone videos) is not applied.
+clip's motion counts as activity for `dead_air`. Rotation metadata (phone videos) is applied.
 
 [Action targets](#beat-actions): `title`, `clip` (the picture with its frame), `caption`,
 `callout<N>`, `callout:<label>`, `step<N>` (as in `screenshot`). `dim: clip` fades the moving

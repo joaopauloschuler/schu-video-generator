@@ -385,6 +385,11 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
 - [ ] Scene type `chat`: a message conversation, one message per step, left or right by person, older messages moving up
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
+- [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
+- [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
+- [ ] `vidgen script`: the whole narration on one page (scene, beat, voice, words, seconds, recorded or not), to approve the words before paying for the voice
+- [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`
+- [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
@@ -419,6 +424,8 @@ Bugs / correctness
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
 - [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: `_at_entry` in `validation.py` writes a wrong dict key as `mouth: key 'mouth': ...` (with pydantic 2.13.5 too), and the test still expects `mouth.[key]: ...`; update its regex
+- [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
+- [ ] A bad action target gives `storyboard --json` an empty `problems` list, with the place only in the message: `plan_actions` (`actions.py`) raises without `problems=`
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the guide's scene chooser (`scenes.md`) has the value `null` in backticks in the `line_chart` row's params, which the test takes for a param
 - [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
 - [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
@@ -431,6 +438,10 @@ Bugs / correctness
 - [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
 - [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
 - [ ] `vidgen render --max-scenes N` never finishes with `--force`, or with more than N `--scene` ids: every run renders the same first N scenes (`scenes_to_render`, `render/pipeline.py`), although the message says to run the same command again. Name the remaining ids in the next command, also for the MCP `render` tool
+- [ ] `vidgen export gif teaser.yaml` cuts from the video of the other config in the folder when that one was joined last: `build/final/timings.json` is shared. It only warns, and its advice ("run vidgen render") leaves out the config's name. Use the record in `build/outputs.json`
+- [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
+- [ ] Captions and lyrics stop the build with manim's `ValueError` ("rendered fewer glyph(s)") on Devanagari text, and on a single word of about 70 letters in a narrow 9:16 frame (`TimedText`, `scenes/captions.py`)
+- [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
 - [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
 - [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
