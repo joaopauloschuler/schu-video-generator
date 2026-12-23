@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 #: A BCP-47 language tag as accepted in the config: a 2-3 letter language, then subtags
 #: (script, region, variants) separated by ``-`` (``pt-BR``, ``zh-Hant-TW``, ``en``).
@@ -75,8 +76,9 @@ class LanguageRules:
     one (``clinging``: a cue should not end there), the narration speed range in words per second
     (``None``: measured in characters per second), whether a final ``e`` is silent, the ISO
     639-2 code of the MP4 audio tag (``None``: none written) and the ``abbreviations`` whose
-    period does not end a sentence (lower case, without the final period: ``e.g``, ``dr``;
-    used by :func:`vidgen.prose.split_sentences`)."""
+    period does not end a sentence (lower case, without the final period: ``e.g``, ``dr``), those
+    of them that are ``titles`` (a name follows) and the ``pronouns`` a sentence starts with; all
+    three are read by :func:`period_role`."""
 
     code: str
     name: str
@@ -87,6 +89,8 @@ class LanguageRules:
     silent_final_e: bool = False
     iso639_2: str | None = None
     abbreviations: frozenset[str] = frozenset()
+    titles: frozenset[str] = frozenset()
+    pronouns: frozenset[str] = frozenset()
 
     @property
     def known(self) -> bool:
@@ -112,6 +116,8 @@ _RULES: dict[str, LanguageRules] = {
             "mr mrs ms dr prof sr jr st vs etc e.g i.e cf fig no nos approx dept est inc ltd co corp jan feb mar apr jun "
             "jul aug sep sept oct nov dec a.m p.m u.s u.k ph.d vol eq al"
         ),
+        titles=_words("mr mrs ms dr prof st"),
+        pronouns=_words("i you he she it we they there"),
     ),
     "pt": LanguageRules(
         "pt",
@@ -127,6 +133,8 @@ _RULES: dict[str, LanguageRules] = {
         False,
         "por",
         _words("sr sra srta dr dra prof profa etc ex p.ex pág págs nº n.º vs av ltda cia aprox obs tel fig cap séc e.g i.e eq al"),
+        titles=_words("sr sra srta dr dra prof profa"),
+        pronouns=_words("eu tu você vocês ele ela eles elas nós"),
     ),
     "es": LanguageRules(
         "es",
@@ -141,6 +149,8 @@ _RULES: dict[str, LanguageRules] = {
         False,
         "spa",
         _words("sr sra srta dr dra prof etc ej p.ej pág núm vs av ud uds aprox cía fig"),
+        titles=_words("sr sra srta dr dra prof"),
+        pronouns=_words("yo tú él ella ellos ellas nosotros nosotras usted ustedes esto eso"),
     ),
     "fr": LanguageRules(
         "fr",
@@ -155,6 +165,8 @@ _RULES: dict[str, LanguageRules] = {
         True,
         "fra",
         _words("m mme mlle dr pr etc ex p.ex cf vs av env fig"),
+        titles=_words("m mme mlle dr pr"),
+        pronouns=_words("je j tu il elle on nous vous ils elles c cela ça ceci"),
     ),
     "de": LanguageRules(
         "de",
@@ -170,6 +182,8 @@ _RULES: dict[str, LanguageRules] = {
         False,
         "deu",
         _words("hr fr dr prof bzw ca usw z.b d.h u.a evtl ggf nr vs str abb"),
+        titles=_words("hr fr dr prof"),
+        pronouns=_words("ich du er sie es wir man dies"),
     ),
     "it": LanguageRules(
         "it",
@@ -184,6 +198,8 @@ _RULES: dict[str, LanguageRules] = {
         False,
         "ita",
         _words("sig sig.ra dott prof ecc es p.es vs ca pag fig"),
+        titles=_words("sig sig.ra dott prof"),
+        pronouns=_words("io tu lui lei noi voi loro egli essi ciò"),
     ),
 }
 
@@ -205,6 +221,59 @@ def language_rules(tag: str | None) -> LanguageRules:
         return rules
     iso = _ISO639_2.get(code, code if len(code) == 3 else None)
     return LanguageRules(code, tag or code, iso639_2=iso)
+
+
+_QUOTES_AND_BRACKETS = "\"'“”‘’«»„()[]¿¡"
+_INITIAL = re.compile(r"[^\W\d_]\.")
+#: Abbreviations that end a sentence before any capital.
+_ET_CETERA = _words("etc usw ecc")
+#: Abbreviations that always lean on what follows (each counts only where its language lists it).
+_NEVER_END = _words(
+    "vs e.g i.e cf approx ex p.ex aprox ej p.ej env bzw ca z.b d.h evtl ggf es p.es "
+    "fig eq vol cap séc pág págs núm pag abb nr av tel obs"
+)
+
+
+def ends_in_period(word: str) -> bool:
+    """Whether ``word`` ends in a single ``.`` (closing quotes and brackets may follow it)."""
+    bare = word.rstrip(_QUOTES_AND_BRACKETS)
+    return bare.endswith(".") and not bare.endswith("..")
+
+
+def _opens_sentence(following: str, rules: LanguageRules) -> bool:
+    """Whether ``following`` is a capitalised function word (``The``, ``It's``) and not an initial (``A.``)."""
+    bare = following.strip(_QUOTES_AND_BRACKETS)
+    if _INITIAL.match(bare):
+        return False
+    stem = bare.rstrip(".,;:!?…")
+    head, _, ending = stem.replace("’", "'").partition("'")
+    if ending.islower():  # "It's" counts as "It"; "O'Brien" stays whole
+        stem = head
+    openers = rules.clinging | rules.conjunctions | rules.prepositions | rules.pronouns
+    return stem == stem.capitalize() and stem.lower() in openers
+
+
+def period_role(word: str, following: str, language: str | None = None) -> Literal["end", "title", "abbreviation"]:
+    """What the final period of ``word`` (:func:`ends_in_period`) does before the word ``following``:
+    ``end`` a sentence, belong to a ``title`` or initial of a name, or to another ``abbreviation``."""
+    if not following:
+        return "end"
+    rules = language_rules(language)
+    written = word.strip(_QUOTES_AND_BRACKETS)[:-1]
+    core = written.lower()
+    next_character = following.lstrip(_QUOTES_AND_BRACKETS)[:1]
+    opener = _opens_sentence(following, rules)
+    if core in rules.titles and written[0].isupper():
+        return "end" if core == "st" and opener else "title"  # "Main St. The"
+    if len(written) == 1 and written.isupper():
+        return "end" if opener else "title"  # "Plan B. Then", "J. Smith"
+    if rules.code == "en" and core in ("no", "nos"):
+        return "abbreviation" if next_character.isdigit() else "end"
+    if written == "ms" or core not in rules.abbreviations:  # "5 ms." is not "Ms."
+        return "end"
+    if core in _ET_CETERA:
+        return "end" if next_character.isupper() else "abbreviation"
+    return "end" if opener and core not in _NEVER_END else "abbreviation"
 
 
 def known_languages() -> list[str]:

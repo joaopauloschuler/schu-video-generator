@@ -27,7 +27,7 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, remove_file, write_text_atomic
-from vidgen.languages import language_rules
+from vidgen.languages import ends_in_period, language_rules, period_role
 
 if TYPE_CHECKING:
     from vidgen.pronunciation import Spoken
@@ -179,10 +179,13 @@ def syllables(word: str, language: str | None = None) -> float:
     return max(total, 1.0)
 
 
-def pause_after(word: str) -> float:
+def pause_after(word: str, following: str | None = None, language: str | None = None) -> float:
     """The pause a narrator makes after ``word``, in syllables (:data:`SENTENCE_PAUSE` after a
-    sentence end, :data:`CLAUSE_PAUSE` after a comma, semicolon, colon or dash, else 0)."""
+    sentence end, :data:`CLAUSE_PAUSE` after a comma, semicolon, colon or dash, else 0). Given the
+    word ``following``, a title or abbreviation in ``language`` (``Dr.``) has no pause."""
     if _SENTENCE_END.search(word):
+        if following and ends_in_period(word) and period_role(word, following, language) != "end":
+            return 0.0
         return SENTENCE_PAUSE
     if _CLAUSE_END.search(word):
         return CLAUSE_PAUSE
@@ -197,7 +200,7 @@ def estimate_word_times(words: Sequence[str], start: float, end: float, language
     if not words:
         return []
     weights = [syllables(w, language) + 0.05 * len(w) for w in words]
-    pauses = [pause_after(w) for w in words[:-1]] + [0.0]
+    pauses = [pause_after(w, following, language) for w, following in zip(words, words[1:])] + [0.0]
     total = sum(weights) + sum(pauses)
     scale = (end - start) / total if total > 0 else 0.0
     out = []

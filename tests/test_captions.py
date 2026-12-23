@@ -22,6 +22,7 @@ from test_tts import KEY, FakeAPI, provider
 from vidgen import api, extensions
 from vidgen.cues import caption_cues, phrase_break_cost, segment_cues, split_cues
 from vidgen.errors import VidgenError
+from vidgen.languages import period_role
 from vidgen.lint import timing_rules
 from vidgen.overlays import Overlay, scene_overlays
 from vidgen.project import Project
@@ -160,6 +161,38 @@ def test_phrase_break_costs() -> None:
     assert phrase_break_cost("beats", "and") < phrase_break_cost("list", "of") < phrase_break_cost("write", "beats")
     assert phrase_break_cost("the", "narration") > phrase_break_cost("write", "beats")
     assert phrase_break_cost("one", "—") == phrase_break_cost("one,", "two")
+
+
+@pytest.mark.parametrize(("word", "following", "role"), [
+    # titles
+    ("Dr.", "Smith", "title"), ("(Mr.", "Jones", "title"), ("Dr.", "No", "title"), ("St.", "Peter", "title"),
+    ("St.", "The", "end"), ("Sr.", "Silva", "abbreviation"), ("Jr.", "He", "end"),
+    # initials
+    ("J.", "Smith", "title"), ("J.", "A.", "title"), ("J.", "O'Brien", "title"), ("B.", "Then", "end"), ("B.", "It's", "end"),
+    # "no", "ms"
+    ("No.", "5", "abbreviation"), ("no.", "Then", "end"), ("ms.", "Smith", "end"),
+    # et cetera
+    ("etc.", "Bob", "end"), ("etc.)", "“Bob", "end"), ("etc.", "and", "abbreviation"),
+    # other abbreviations
+    ("U.S.", "Army", "abbreviation"), ("U.S.", "IT", "abbreviation"), ("U.S.", "The", "end"), ("a.m.", "We'll", "end"),
+    ("Inc.", "said", "abbreviation"), ("vs.", "The", "abbreviation"), ("Fig.", "A", "abbreviation"), ("approx.", "five", "abbreviation"),
+    # anything else, end of text
+    ("beats.", "Then", "end"), ("beats.", "then", "end"), ("Dr.", "", "end"),
+])
+def test_period_roles(word: str, following: str, role: str) -> None:
+    assert period_role(word, following) == role
+
+
+def test_abbreviations_do_not_break_cues_or_pause() -> None:
+    lines = [line for cue in split_cues("We met Dr. Smith and Mr. Jones at the lab.", 24) for line in cue]
+    assert not any(line.endswith(("Dr.", "Mr.")) for line in lines), lines
+    assert phrase_break_cost("Dr.", "Smith") == phrase_break_cost("the", "lab")
+    assert phrase_break_cost("approx.", "five") == phrase_break_cost("U.S.", "Army") == phrase_break_cost("write", "beats")
+    assert phrase_break_cost("vs.", "the") > 0
+    assert phrase_break_cost("Dr...", "Smith") == phrase_break_cost("Dr!", "Smith") == phrase_break_cost("Dr.", "") == 0
+    assert pause_after("Dr.") == pause_after("beats.", "Then") > pause_after("Dr.", "Smith") == pause_after("e.g.", "tests") == 0
+    times = estimate_word_times("Ask Dr. Smith about beats. Then go.".split(), 0.0, 4.0)
+    assert times[2].start == pytest.approx(times[1].end) and times[5].start - times[4].end > 0.1
 
 
 def test_segment_cues_limits_and_long_words() -> None:

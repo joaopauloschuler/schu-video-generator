@@ -95,6 +95,14 @@ def test_portuguese_break_costs() -> None:
     assert phrase_break_cost("the", "video", None) == COST_CLINGING  # English unchanged
 
 
+def test_periods_of_titles_and_abbreviations_per_language() -> None:
+    assert phrase_break_cost("Sr.", "Silva", "pt-BR") == phrase_break_cost("Sr.", "Pérez", "es") == COST_CLINGING
+    assert phrase_break_cost("z.B.", "Der", "de") == phrase_break_cost("z.B.", "Hunde", "de") == COST_PLAIN
+    assert phrase_break_cost("Av.", "La", "es") == phrase_break_cost("Abb.", "Das", "de") == COST_PLAIN
+    assert phrase_break_cost("usw.", "Dann", "de") == phrase_break_cost("B.", "C'est", "fr") == COST_SENTENCE
+    assert phrase_break_cost("Dr.", "Tanaka", "ja") == COST_SENTENCE  # neutral: no abbreviations
+
+
 def test_portuguese_cues_never_end_on_an_article_or_preposition() -> None:
     text = (
         "Depois você renderiza uma prévia rápida do vídeo com as legendas e, por fim, gera o vídeo "

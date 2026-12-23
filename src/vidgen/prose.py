@@ -1,8 +1,8 @@
 """Prose into narration beats and on-screen labels, for ``vidgen plan``.
 
 - :func:`split_sentences`: sentence ends at ``. ! ? …`` (and ``。！？``) followed by a capital, a
-  digit or an opening mark; abbreviations of the language (:attr:`LanguageRules.abbreviations`:
-  ``e.g.``, ``Dr.``, ``Sr.``...), initials (``J. R. Tolkien``) and decimals never end one.
+  digit or an opening mark; the period of an abbreviation (``e.g.``, ``Dr.``) or an initial
+  (``J. R. Tolkien``) ends one only where :func:`vidgen.languages.period_role` says so.
 - :func:`narration_beats`: sentences sized to the author guide's pacing rule (beats of 6-15
   words): a long sentence is cut at its best phrase boundaries (:func:`vidgen.cues.phrase_break_cost`:
   clause marks, then conjunctions, then prepositions, never after an article), aiming at
@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 
 from vidgen.cues import phrase_break_cost
-from vidgen.languages import language_rules, primary_language
+from vidgen.languages import ends_in_period, language_rules, period_role, primary_language
 
 #: The pacing rule of the author guide: beats of 6-15 words, about 10 when a sentence is cut.
 MIN_WORDS = 6
@@ -29,8 +29,6 @@ TARGET_WORDS = 10
 #: Shortest piece a long sentence is cut into (when the sentence allows it).
 MIN_PIECE = 4
 
-#: Abbreviations that may also end a sentence (``etc.`` before a capital does).
-_ENDING_ABBREVIATIONS = frozenset({"etc", "usw", "ecc"})
 _TERMINAL = re.compile(r"([.!?…。！？]+)[\"'”’»)\]]*$")
 _OPENING = re.compile(r"^[\"'“‘«(\[¿¡]*[A-ZÀ-ÖØ-Þ0-9]")
 _PAREN = re.compile(r"\s*\([^()]*\)")
@@ -81,32 +79,26 @@ def words(text: str) -> int:
     return len(text.split())
 
 
-def _ends_sentence(token: str, following: str, abbreviations: frozenset[str]) -> bool:
+def _ends_sentence(token: str, following: str, language: str | None) -> bool:
     """Whether a sentence ends after ``token`` (the next word being ``following``)."""
     match = _TERMINAL.search(token)
     if match is None:
         return False
-    starts_new = bool(_OPENING.match(following))
-    marks = match[1]
-    if marks[-1] != "." or marks.endswith(".."):
-        return starts_new or marks[-1] in "。！？"
-    core = token[: match.start(1)].lstrip("\"'“‘«([¿¡").lower()
-    if core in abbreviations:
-        return core in _ENDING_ABBREVIATIONS and starts_new
-    if len(core) == 1 and core.isalpha() and token.lstrip("\"'“‘«([")[:1].isupper():
-        return False  # an initial: "J. R. Tolkien"
-    return starts_new
+    if match[1][-1] in "。！？":
+        return True
+    if ends_in_period(token) and period_role(token, following, language) != "end":
+        return False
+    return bool(_OPENING.match(following))
 
 
 def split_sentences(text: str, language: str | None = None) -> list[str]:
     """``text`` cut into sentences by the rules of ``language`` (BCP-47; ``None``: English)."""
     tokens = text.split()
-    abbreviations = language_rules(language).abbreviations
     sentences: list[str] = []
     current: list[str] = []
     for i, token in enumerate(tokens):
         current.append(token)
-        if i + 1 < len(tokens) and _ends_sentence(token, tokens[i + 1], abbreviations):
+        if i + 1 < len(tokens) and _ends_sentence(token, tokens[i + 1], language):
             sentences.append(" ".join(current))
             current = []
     if current:
