@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime
 import difflib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -220,6 +220,12 @@ def _resolve(
     return found
 
 
+def _at_entry(found: FoundError) -> FoundError:
+    """``found``, about a key of a mapping (``(..., name, "[key]")``), at the entry of that key."""
+    loc = found.loc[:-1]
+    return replace(found, loc=loc, message=f"key {str(loc[-1])!r}: {found.message}")
+
+
 def found_errors(error: ValidationError, model: type[BaseModel] | None = None, noun: str = "parameter") -> list[FoundError]:
     """The mistakes behind ``error``, raised by validating ``model``: one per value that fits no
     choice of a union, with the choices' internal tags left out of the locations. Without
@@ -241,7 +247,8 @@ def found_errors(error: ValidationError, model: type[BaseModel] | None = None, n
         return FoundError(loc, kind, message, value, forms, tuple(names))
 
     schema = model.__pydantic_core_schema__ if model is not None else None
-    return _resolve([(item["loc"], item) for item in error.errors()], (), schema, {}, leaf)
+    found = _resolve([(item["loc"], item) for item in error.errors()], (), schema, {}, leaf)
+    return [_at_entry(one) if one.loc[-1:] == ("[key]",) else one for one in found]
 
 
 def validation_problems(

@@ -147,6 +147,7 @@ def _scene_with(**keys: object) -> dict:
         ({"music": {"compose": {"mood": "calm", "kee": "C"}}}, [("music.compose.kee", "did you mean 'key'?")]),
         ({"voice": {"language_code": "x1"}}, [("voice.language_code", "String should match pattern")]),
         ({"thumbnail": {"scene": "intro", "beat": -1}}, [("thumbnail.beat", "Input should be greater than 0")]),
+        (_scene_with(ambience={"beds": {"ran": 3}}), [("scenes[0].ambience.beds.ran", "key 'ran': Input should be 'rain'")]),
         # unclear which choice was meant: both are told
         ({"stt": {"language": "atuo!"}}, [("stt.language", "Input should be 'auto'; did you mean 'auto'? | String should match pattern")]),
         ({"thumbnail": {"scene": "intro", "beat": "b 1"}}, [("thumbnail.beat", "' | Input should be a valid integer, unable to parse")]),
@@ -178,8 +179,8 @@ def test_locations_follow_nested_unions_dict_keys_and_tagged_unions() -> None:
     with pytest.raises(ValidationError) as info:
         Model.model_validate({"pet": {"kind": "cat", "lives": "x"}, "table": {"int": [1, ["y"]], "flot": 1}})
     lines = validation_error_lines(info.value, (), Model)
-    assert [line.split(": ")[0] for line in lines] == ["pet.lives", "table.int[1][0]", "table.flot.[key]"]
-    assert lines[2].endswith("; did you mean 'float'?")
+    assert [line.split(": ")[0] for line in lines] == ["pet.lives", "table.int[1][0]", "table.flot"]
+    assert lines[2].startswith("table.flot: key 'flot': Input should be") and lines[2].endswith("; did you mean 'float'?")
 
 
 def test_a_scene_that_is_no_mapping() -> None:
