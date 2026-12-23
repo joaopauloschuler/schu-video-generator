@@ -28,7 +28,7 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, nice_ticks
+from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.plotcore.figure import label_stride
 from vidgen.plotcore.numbers import exponent_of, sci_number
@@ -106,39 +106,57 @@ def _strip(text: str) -> str:
 def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False) -> list[str]:
     """Labels for ``ticks``: ``fmt`` (a ``str.format`` pattern) if given; else on a log axis
     :func:`short_number`; else with one shared number of decimals
-    (:func:`~vidgen.layout.auto_format`), switching to ``k``/``M``/``B`` suffixes from 10 000
-    on. Close ticks that would share a label are written in full (``20,001``). ``unit`` is
-    appended to each."""
+    (:func:`~vidgen.layout.auto_format`; more where a label would be noticeably off its tick:
+    ``0.025``, not ``0.03``), switching to ``k``/``M``/``B`` suffixes from 10 000 on. Close
+    ticks that would share a label are written in full (``20,001``). ``unit`` is appended to
+    each."""
     if fmt:
         return [format_value(t, fmt, unit) for t in ticks]
     if log:
         return [short_number(t) + unit for t in ticks]
-    texts = _shared_format_texts(ticks)
-    if len(set(texts)) < len(set(ticks)):
-        texts = _full_texts(ticks) or texts
-    return [text + unit for text in texts]
+    return [text + unit for text in _linear_texts(ticks)]
 
 
-def _shared_format_texts(ticks: Sequence[float]) -> list[str]:
+def _linear_texts(ticks: Sequence[float]) -> list[str]:
+    """:func:`tick_texts` on a linear axis without ``fmt`` or ``unit``."""
     top = max((abs(t) for t in ticks), default=0.0)
-    for div, suffix in _SUFFIXES:
-        if top >= 10_000 and top >= div:
-            scaled = [t / div for t in ticks]
-            pattern = auto_format(scaled).replace(",", "")
-            return [format_value(s, pattern, suffix) if s else "0" for s in scaled]
-    pattern = auto_format(ticks)
-    return [format_value(t, pattern) for t in ticks]
+    divisor, suffix = next(((d, s) for d, s in _SUFFIXES if top >= 10_000 and top >= d), (1.0, ""))
+    scaled = [t / divisor for t in ticks]
+
+    def written(pattern: str) -> list[str]:
+        if not suffix:
+            return [format_value(s, pattern) for s in scaled]
+        return [format_value(s, pattern.replace(",", ""), suffix) if s else "0" for s in scaled]
+
+    texts = written(auto_format(scaled))
+    if len(set(texts)) < len(set(ticks)):
+        return _full_texts(ticks) or texts
+    if needed_decimals(scaled, 6) == 3:   # 0.125 is not 0.12, however wide the gap
+        return written("{:,.3f}")
+    tolerance = _label_tolerance(scaled)
+    if any(abs(float(t.removesuffix(suffix).replace(",", "")) - s) > tolerance for t, s in zip(texts, scaled)):
+        decimals = _faithful_decimals(scaled)
+        return texts if decimals is None else written(f"{{:,.{decimals}f}}")
+    return texts
+
+
+def _label_tolerance(ticks: Sequence[float]) -> float:
+    """How far a label may be from its tick: 5% of the smallest gap (any distance without a gap)."""
+    ordered = sorted(set(ticks))
+    return 0.05 * min((b - a for a, b in zip(ordered, ordered[1:])), default=math.inf)
+
+
+def _faithful_decimals(ticks: Sequence[float]) -> int | None:
+    """The fewest decimals (up to 10) that put every label within :func:`_label_tolerance` of
+    its tick; ``None`` if 10 are not enough."""
+    tolerance = _label_tolerance(ticks)
+    return next((d for d in range(11) if all(abs(round(t, d) - t) <= tolerance for t in ticks)), None)
 
 
 def _full_texts(ticks: Sequence[float]) -> list[str] | None:
-    """Plain numbers with the fewest decimals (up to 10) that put every label within 5% of the
-    smallest gap from its tick; ``None`` if 10 are not enough."""
-    ordered = sorted(set(ticks))
-    tolerance = 0.05 * min(b - a for a, b in zip(ordered, ordered[1:]))
-    for decimals in range(11):
-        if all(abs(round(t, decimals) - t) <= tolerance for t in ticks):
-            return [format_value(t, f"{{:,.{decimals}f}}") for t in ticks]
-    return None
+    """Plain numbers with :func:`_faithful_decimals`; ``None`` if there are none."""
+    decimals = _faithful_decimals(ticks)
+    return None if decimals is None else [format_value(t, f"{{:,.{decimals}f}}") for t in ticks]
 
 
 class LinearFit(NamedTuple):

@@ -157,6 +157,27 @@ def test_tick_texts_close_ticks_differ(ticks: list[float], texts: list[str]) -> 
     assert tick_texts(ticks, unit=" m") == [t + " m" for t in texts]
 
 
+@pytest.mark.parametrize(
+    ("ticks", "texts"),
+    [
+        ([1.0e6, 1.025e6, 1.05e6], ["1.000M", "1.025M", "1.050M"]),
+        ([0, 1, 20_000], ["0", "0.001k", "20.000k"]),
+        ([0, 1 / 3, 2 / 3, 1], ["0.00", "0.33", "0.67", "1.00"]),   # near enough for the gap
+        ([0, 0.375, 0.75, 1.125], ["0.000", "0.375", "0.750", "1.125"]),
+        ([12_500.123], ["12.5k"]),                                 # one tick: no gap to compare with
+        ([], []),
+    ],
+)
+def test_tick_texts_are_close_to_their_ticks(ticks: list[float], texts: list[str]) -> None:
+    assert tick_texts(ticks) == texts
+
+
+def test_value_axis_labels_every_tick_as_it_is() -> None:
+    assert value_axis([0, 0.12]).labels == ("0.000", "0.025", "0.050", "0.075", "0.100", "0.125")
+    assert value_axis([0, 0.12], fmt="{:.2f}").labels[1:3] == ("0.03", "0.05")   # a given format is kept
+    assert tick_texts([0.025, 0.05], log=True) == ["0.025", "0.05"]
+
+
 def test_tick_texts_small_log_ticks() -> None:
     assert tick_texts([1e-5, 1e-4, 1e-3, 1e-2], log=True) == ["0.00001", "0.0001", "0.001", "0.01"]
     assert tick_texts([1e-10, 1e-8, 1e-6], log=True) == ["10⁻¹⁰", "10⁻⁸", "0.000001"]

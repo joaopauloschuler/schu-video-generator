@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -195,6 +196,53 @@ def test_heatmap_params() -> None:
 
 
 @pytest.mark.parametrize(
+    ("values", "texts"),
+    [
+        ([0.996, 0.5], ["0.996", "0.500"]),          # not 1.00
+        ([0.004, 1], ["0.004", "1.000"]),            # not 0.00
+        ([-0.004, 7.9996], ["-0.0040", "7.9996"]),
+        ([0.1234, 0.1229], ["0.12", "0.12"]),        # alike, but neither reads as a false number
+        ([0.00001, 1], ["0", "1"]),                  # 4 decimals would not help
+        ([1, 0.1 + 0.2], ["1.0", "0.3"]),
+        ([0.0004, 0.0012], ["0.0004", "0.0012"]),
+    ],
+)
+def test_heatmap_cells_show_no_false_zero_or_whole_number(values: list[float], texts: list[str]) -> None:
+    p = heatmap(values=[values], rows=None, columns=None)
+    assert [p.number(v) for v in values] == texts
+    assert heatmap(values=[values], rows=None, columns=None, value_format="{:.1f}").number(0.996) == "1.0"
+
+
+@pytest.mark.parametrize(
+    ("values", "changes", "letters", "message"),
+    [
+        ([0.996, 0.5], {}, 5, None),                                         # 0.996 fits
+        ([0.996, 0.5], {}, 4, 'value_format: "{:,.2f}" would fit'),          # 0.50 fits: say why the values are gone
+        ([0.9996, 0.5], {}, 5, 'value_format: "{:,.3f}" would fit'),
+        ([0.996, 0.5], {}, 2, None),                                         # nor would 1.0 and 0.5, the fewest it needs
+        ([0.996, 0.5], {"show_values": False}, 4, None),
+        ([0.996, 0.5], {"show_values": True}, 3, 'value_format: "{:,.1f}" would fit'),
+        ([0.996, 0.5], {"show_values": True}, 2, "are hidden (show_values: false"),
+        ([1234, 5], {"show_values": True}, 3, "are hidden (show_values: false"),
+        ([0.996, 0.5], {"show_values": True, "value_format": "{:.3f}"}, 4, "are hidden (show_values: false"),
+    ],
+)
+def test_heatmap_says_why_it_hides_values(
+    values: list[float], changes: dict[str, Any], letters: int, message: str | None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    cls = cls_of("heatmap")
+    p = heatmap(values=[values], rows=None, columns=None, **changes)
+    scene = object.__new__(cls)   # only the measuring: a letter is as wide as its size
+    scene.params, scene.theme, scene.spec = p, Theme(), SimpleNamespace(id="h")
+    monkeypatch.setattr(cls, "text", lambda self, text, size: SimpleNamespace(width=len(text) * size, height=size))
+    size = float(scene.theme.size(p.value_size))
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        scene._value_size(p.cell_format(), (letters + 0.5) * size + 0.12, 2 * size, size)
+    assert len(caplog.records) == (message is not None)
+    assert message is None or message in caplog.text
+
+
+@pytest.mark.parametrize(
     ("changes", "message"),
     [
         ({"values": [[1, 2], [3]]}, "same number of values"),
@@ -370,6 +418,6 @@ def test_heatmap_too_big_for_the_frame_hides_values_and_warns(make_project, medi
         scene = render(project, "h", media, size=(90, 160))
     assert all(t is None for row in scene._texts for t in row)
     assert any("do not fit this frame at a readable size" in r.message for r in caplog.records)
-    assert any("too small for readable values" in r.message for r in caplog.records)
+    assert any("too small for readable values" in r.message and "value_format" not in r.message for r in caplog.records)   # no decimals to drop
     bar = scene.find_targets("legend")[0].mobject
     assert bar.get_top()[1] < scene._grid.y0                         # 9:16: the legend is below

@@ -2,6 +2,7 @@
 maths axes (:func:`math_axes`) and their tick labels, labels with live values, label placement
 clear of curves and other labels, and the animations the ``trace`` action plays."""
 
+import re
 import string
 from collections.abc import Callable, Sequence
 from fnmatch import fnmatchcase
@@ -126,9 +127,14 @@ def thinned_labels(positions: list[float], extents: list[float], gap: float, kee
     return [anchor]
 
 
-def tick_label(value: float, label: Callable[[str], Mobject]) -> Mobject:
-    """A tick's number made by ``label``, negative ones with a typographic minus."""
-    return label(tick_texts([value])[0].replace("-", "−"))
+def tick_labels(ticks: Sequence[float], label: Callable[[str], Mobject]) -> dict[float, Mobject]:
+    """The number of each of an axis' ``ticks`` made by ``label``: as :func:`~vidgen.api.tick_texts`
+    writes them together, but without trailing zeros (``0.5``, ``5k``) and with a typographic minus."""
+
+    def written(text: str) -> str:
+        return (re.sub(r"\.?0+(\D*)$", r"\1", text) if "." in text else text).replace("-", "−")
+
+    return {t: label(written(text)) for t, text in zip(ticks, tick_texts(ticks))}
 
 
 def _shaped(region: Region, x_range: tuple[float, float], y_range: tuple[float, float], aspect: str) -> Region:
@@ -171,8 +177,8 @@ def math_axes(
     ox = min(max(0.0, x_range[0]), x_range[1])
     oy = min(max(0.0, y_range[0]), y_range[1])
     both_inside = x_range[0] < 0 < x_range[1] and y_range[0] < 0 < y_range[1]
-    x_texts = {t: tick_label(t, label) for t in x_ticks if not (both_inside and t == 0) and not (t == ox and oy != 0 and y_range[0] < 0 < y_range[1])}
-    y_texts = {t: tick_label(t, label) for t in y_ticks if not (t == oy and x_range[0] < 0 < x_range[1])}
+    x_texts = {t: m for t, m in tick_labels(x_ticks, label).items() if not (both_inside and t == 0) and not (t == ox and oy != 0 and y_range[0] < 0 < y_range[1])}
+    y_texts = {t: m for t, m in tick_labels(y_ticks, label).items() if not (t == oy and x_range[0] < 0 < x_range[1])}
     gap = 0.14
     tick_w = max((m.width for m in y_texts.values()), default=0.0)
     tick_h = max((m.height for m in x_texts.values()), default=0.0)

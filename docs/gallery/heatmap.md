@@ -48,7 +48,7 @@ From the author guide (`vidgen guide scenes`):
 | `scale_min` | `float \| None` |  | Value at the low end of the scale; default: the data's minimum (diverging: symmetric around center). |
 | `scale_max` | `float \| None` |  | Value at the high end of the scale; default: the data's maximum. |
 | `show_values` | `bool \| None` |  | Write each value in its cell; default: when the cells are large enough for readable text. |
-| `value_format` | `str \| None` |  | Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need. |
+| `value_format` | `str \| None` |  | Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 so that none reads as a false 0 or whole number. |
 | `unit` | `str` |  | Appended to cell values and legend ticks. |
 | `legend` | `bool` | `True` | Show the colour scale as a bar with ticks (right of the matrix; below it in 9:16). |
 | `legend_label` | `str` |  | Title over the legend bar (what the colour means). |

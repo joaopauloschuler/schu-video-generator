@@ -5816,8 +5816,8 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   readable minimum that `vidgen lint` checks, so they grow with the type scale (`large` in
   9:16) instead of staying small.
 - **Ticks** are round numbers (steps of 1, 2, 2.5 or 5 x 10^k; powers of ten on a log axis),
-  written with the decimals they need and `k`/`M`/`B` from 10 000 on (`20k`), unless a format
-  is given. Close ticks are written in full so that their labels differ (`20,001`); log ticks
+  written with the decimals they need (`0.025`, not `0.03`) and `k`/`M`/`B` from 10 000 on
+  (`20k`), unless a format is given. Close ticks are written in full so that their labels differ (`20,001`); log ticks
   below 0.000001 are powers of ten (`10⁻⁸`). Labels that would collide are thinned. Gridlines
   are faint dashes at the labelled ticks.
 - **Legends** (several series) stand in a corner of the plot that covers no data, on a faint
@@ -6390,7 +6390,7 @@ through a near-background neutral at `center` to `high_color`, symmetric around 
 `auto` picks diverging when values lie on both sides of `center`. Each value is written in the
 theme's text or background colour, whichever reads better on its cell (WCAG 4.5:1 or more,
 what `vidgen lint` checks), and the values are hidden when the cells are too small for
-readable text. Cells are at most square-tall and 2.5x as wide as tall; a matrix whose cells
+readable text; when fewer decimals would fit, a warning names the `value_format`. Cells are at most square-tall and 2.5x as wide as tall; a matrix whose cells
 come out smaller than 0.3 units logs a warning to split it. `null` values are empty cells.
 [Action targets](#beat-actions): `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`,
 `col:<label>` (a row / column with its label), `cell<R>.<C>` (1-based).
@@ -6405,7 +6405,7 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 | `center` | float | `0` | diverging: the neutral value |
 | `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`) |
 | `show_values` | bool | auto | values in the cells (default: when they fit at a readable size) |
-| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks |
+| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks; default shows the decimals the values need, in the cells up to 4 so that none reads as a false `0` or whole number (`0.996`, not `1.00`) |
 | `value_size` | size | `caption` | largest value size (shrinks to fit) |
 | `legend` | bool | `true` | the colour-scale bar |
 | `legend_label` | str | `""` | its title (`correlation`) |

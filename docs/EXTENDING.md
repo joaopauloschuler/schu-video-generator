@@ -557,7 +557,7 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
 - `value_axis(values, lo=None, hi=None, max_ticks=6, log=False, fmt=None, unit="", title="",
   include_zero=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title)` with round ticks
   (`axis_ticks(lo, hi, max_ticks, log=)`; decades on a log axis) and their labels
-  (`tick_texts(ticks, fmt, unit, log=)`: shared decimals, `20k` / `3.4M` from 10 000 on,
+  (`tick_texts(ticks, fmt, unit, log=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
   `short_number(v)`). Build a `ChartAxis` yourself for other ticks (categories: positions 0..n-1
   with their names as labels).
 - `chart_axes(area, x, y, size="caption", grid="y"|"x"|"both"|"none", lines="x"|"xy",

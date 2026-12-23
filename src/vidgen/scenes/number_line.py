@@ -10,7 +10,7 @@ from pydantic import ConfigDict
 
 from vidgen.api import *
 
-from .math_axes import TICK, ChainedTargets, LiveLabel, fill_label, label_problem, thinned_labels, tick_label, ticks_within
+from .math_axes import TICK, ChainedTargets, LiveLabel, fill_label, label_problem, thinned_labels, tick_labels, ticks_within
 from .plane_geometry import POINT_RADIUS, name_problem
 
 #: The fields of a point's, an interval's and a jump's label.
@@ -298,9 +298,9 @@ class NumberLine(NarratedScene):
         lo, hi = p.range
         self.line_ends = (body.x0 + 0.45, body.x1 - 0.45)
         ticks = self._ticks()
-        tick_texts = {t: tick_label(t, lambda s: self.text(s, size=size, color="dim")) for t in ticks}
-        keep = thinned_labels([self.x_of(t) for t in ticks], [tick_texts[t].width for t in ticks], 0.25, self.x_of(0.0) if 0.0 in ticks else None)
-        number_h = max((m.height for m in tick_texts.values()), default=0.3)
+        tick_numbers = tick_labels(ticks, lambda s: self.text(s, size=size, color="dim"))
+        keep = thinned_labels([self.x_of(t) for t in ticks], [tick_numbers[t].width for t in ticks], 0.25, self.x_of(0.0) if 0.0 in ticks else None)
+        number_h = max((m.height for m in tick_numbers.values()), default=0.3)
 
         jump_frames = [(self.x_of(j.start), self.x_of(j.to)) for j in p.jumps]
         rises = jump_heights([(j.start, j.to) for j in p.jumps], [abs(b - a) for a, b in jump_frames])
@@ -325,7 +325,7 @@ class NumberLine(NarratedScene):
         line.add_tip(**tip)
         line.add_tip(at_start=True, **tip)
         marks = VGroup(*[Line([self.x_of(t), y - TICK * 1.4, 0], [self.x_of(t), y + TICK * 1.4, 0], color=dim, stroke_width=2) for t in ticks])
-        numbers = [tick_texts[ticks[i]].move_to([self.x_of(ticks[i]), y - TICK * 1.4 - 0.14 - tick_texts[ticks[i]].height / 2, 0]) for i in keep]
+        numbers = [tick_numbers[ticks[i]].move_to([self.x_of(ticks[i]), y - TICK * 1.4 - 0.14 - tick_numbers[ticks[i]].height / 2, 0]) for i in keep]
         line_group = VGroup(line, marks, *numbers)
 
         low_y = y - TICK * 1.4 - 0.2 - number_h

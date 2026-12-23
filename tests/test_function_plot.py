@@ -20,6 +20,7 @@ from vidgen.cli import check_project
 from vidgen.config import VideoConfig
 from vidgen.project import Project
 from vidgen.regions import Region
+from vidgen.scenes.math_axes import tick_labels, ticks_within
 from vidgen.scenes.function_plot import auto_y_range, clip_segment, curve_runs, fill_label, label_problem
 from vidgen.mathexpr import parse_expression, pretty_expression, split_definition
 from vidgen.terms import term_conflicts
@@ -113,6 +114,24 @@ def test_curve_runs_split_at_asymptotes_and_end_on_the_edge() -> None:
     assert runs[0][-1][1] == pytest.approx(-3) and runs[1][0][1] == pytest.approx(3)
     assert len(curve_runs(parse_expression("tan(x)"), -4, 4, (-3, 3), 800)) == 3
     assert curve_runs(parse_expression("sqrt(x)"), -1, 4, (0, 2), 101)[0][0][0] >= 0
+
+
+@pytest.mark.parametrize(
+    ("lo", "hi", "count", "texts"),
+    [
+        (0, 0.5, 5, "0 0.125 0.25 0.375 0.5"),
+        (0, 0.02, 5, "0 0.005 0.01 0.015 0.02"),
+        (10_000, 10_010, 8, "10,000 10,002 10,004 10,006 10,008 10,010"),
+        (0, 20_000, 6, "0 5k 10k 15k 20k"),
+        (0, 5000, 3, "0 2,500 5,000"),
+        (0, 1, 5, "0 0.25 0.5 0.75 1"),
+        (-1e6, 1e6, 6, "−1M −0.5M 0 0.5M 1M"),
+    ],
+)
+def test_tick_labels_read_as_their_ticks(lo: float, hi: float, count: int, texts: str) -> None:
+    ticks = [float(t) for t in np.linspace(lo, hi, count)] if hi == 0.5 else ticks_within(lo, hi, count)
+    labels = tick_labels(ticks, str)
+    assert list(labels) == ticks and " ".join(labels.values()) == texts
 
 
 def test_clip_segment() -> None:
