@@ -154,13 +154,15 @@ class LinearFit(NamedTuple):
     def equation(self, digits: int = 3) -> str:
         """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus);
         a larger number is a grouped whole number (``1,234``), and from 1e9 on or when very
-        small it is a power of ten (``1.23×10⁻⁵``)."""
+        small it is a power of ten (``1.23×10⁻⁵``). A term that is 0 is left out (``y = 2x``)."""
         def num(v: float) -> str:
             text = f"{v:.{digits}g}"
             if "e" in text:
                 text = f"{v:,.0f}" if 1 <= abs(v) < 1e9 else sci_number(float(text)).replace(" ", "")
             return text.replace("-", "−")
 
+        if not self.slope or not self.intercept:
+            return f"y = {num(self.slope)}x" if self.slope else f"y = {num(self.intercept)}"
         sign = "−" if self.intercept < 0 else "+"
         return f"y = {num(self.slope)}x {sign} {num(abs(self.intercept))}"
 
@@ -171,15 +173,21 @@ class LinearFit(NamedTuple):
 
 def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:
     """Ordinary least squares through the points (``r2`` is 1.0 when every y is equal and the
-    line passes through them). Needs at least two different x values."""
+    line passes through them). A slope or intercept that is only float noise of the data is 0.
+    Needs at least two different x values."""
     x = np.asarray(xs, dtype=float)
     y = np.asarray(ys, dtype=float)
     if len(x) != len(y) or len(x) < 2 or np.ptp(x) == 0:
         raise VidgenError("a trend line needs at least two points with different x values")
     slope, intercept = np.polyfit(x, y, 1)
+    noise = 1e-14 * float(np.abs(y).max())   # of a y value; about 10 times what the fit itself adds
+    if abs(slope) * np.ptp(x) <= noise:
+        slope, intercept = 0.0, y.mean()
+    if abs(intercept) <= noise * (1 + np.abs(x).max() / np.ptp(x)):   # far from x = 0 it grows
+        intercept = 0.0
     residual = float(np.sum((y - (slope * x + intercept)) ** 2))
     total = float(np.sum((y - y.mean()) ** 2))
-    r2 = 1.0 - residual / total if total > 0 else 1.0
+    r2 = 1.0 - residual / total if np.ptp(y) > noise else 1.0
     return LinearFit(float(slope), float(intercept), r2)
 
 

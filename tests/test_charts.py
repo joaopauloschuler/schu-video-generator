@@ -169,9 +169,25 @@ def test_linear_fit() -> None:
     assert linear_fit([0, 1, 2], [1, 0, -1.5]).equation().startswith("y = −1.25x + ")
     noisy = linear_fit([1, 2, 3, 4, 5], [2, 1, 4, 3, 5])
     assert 0 < noisy.r2 < 1
-    assert linear_fit([1, 2], [5, 5]).r2 == 1.0
+    assert linear_fit([1, 2], [5, 5]).r2 == linear_fit([1, 2, 3], [0.1, 0.1, 0.1]).r2 == 1.0
     with pytest.raises(VidgenError, match="two points with different x"):
         linear_fit([1, 1], [2, 3])
+
+
+@pytest.mark.parametrize(
+    ("xs", "ys", "text"),
+    [
+        ([1, 2, 3], [2, 4, 6], "y = 2x"),
+        ([2020, 2021, 2023], [202.0, 202.1, 202.3], "y = 0.1x"),            # far from x = 0
+        ([1, 2, 3], [-0.1, -0.1, -0.1], "y = −0.1"),
+        ([1, 2, 3], [0, 0, 0], "y = 0"),
+        ([1, 2, 3], [1e-9, 2e-9, 3.1e-9], "y = 1.05×10⁻⁹x − 6.67×10⁻¹¹"),   # small data, not noise
+        ([1, 2, 3], [1e6 + 1e-4, 1e6 + 2e-4, 1e6 + 3e-4], "y = 0.0001x + 1,000,000"),
+        ([0, 1000], [1e-6, 1000 + 1e-6], "y = 1x + 10⁻⁶"),
+    ],
+)
+def test_equation_leaves_out_only_float_noise(xs: list[float], ys: list[float], text: str) -> None:
+    assert linear_fit(xs, ys).equation() == text
 
 
 @pytest.mark.parametrize(
@@ -179,7 +195,7 @@ def test_linear_fit() -> None:
     [
         (0.524, -1.3, "y = 0.524x − 1.3"),
         (1234.5, 56789, "y = 1,234x + 56,789"),
-        (999.6, 0, "y = 1,000x + 0"),
+        (999.6, 0, "y = 1,000x"),
         (-1.2e-5, 1.234e-5, "y = −1.2×10⁻⁵x + 1.23×10⁻⁵"),
         (2.5e9, 1e-6, "y = 2.5×10⁹x + 10⁻⁶"),
     ],

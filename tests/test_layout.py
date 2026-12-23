@@ -342,7 +342,8 @@ def test_auto_format_explicit_limit_is_hard() -> None:
         ([1, 2.5], ["1.0", "2.5"]),
         ([99.999, 5], ["99.999", "5.000"]),          # not a false whole number
         ([0.004, 12], ["0.004", "12.000"]),          # not a false zero
-        ([0.123, 0.124], ["0.123", "0.124"]),        # not a false equality
+        ([0.912, 0.914], ["0.912", "0.914"]),        # not a false equality
+        ([0.995, 0.996], ["0.995", "0.996"]),        # neither 0.99 nor a false 1.00
         ([0.00012, 3], ["0.0001", "3.0000"]),
         ([1 / 3000], ["0.000333"]),                  # auto_format's own digits stay
         ([1 / 3, 2 / 3], ["0.33", "0.67"]),
