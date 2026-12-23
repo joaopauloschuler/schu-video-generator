@@ -1,7 +1,7 @@
 """SRT subtitles from beat timings.
 
 Each beat becomes one or more cues, cut at natural phrase boundaries into at most ``max_lines``
-lines of ``width`` characters by :func:`vidgen.cues.segment_cues` — the same cutting the burned-in
+lines of ``width`` characters (a Chinese or Japanese one counts as two) by :func:`vidgen.cues.segment_cues` — the same cutting the burned-in
 ``captions`` overlay uses, so both show the same pieces. A cue starts when its first word is
 spoken (the beat's first cue at the beat's start) and lasts until the next one; word times come
 from :func:`vidgen.speech.beat_word_times` (the TTS alignment, else an estimate within the
@@ -87,7 +87,7 @@ def cues_from_timings(
                 said = spoken.get(beat["id"]) if spoken is not None else None
                 if said is None and pronunciation is not None:
                     said = pronunciation.apply(beat["text"])
-                words = beat_word_times(audio_dir, beat["id"], beat["text"], beat["start"], beat["end"], said, language)
+                words = beat_word_times(audio_dir, beat["id"], beat["text"], beat["start"], beat["end"], said, language, units=True)
             lines = 1 if k in crowded else MAX_LINES   # two overlapping lines show one line each
             cues.extend(
                 beat_cues(

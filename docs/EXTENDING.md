@@ -1404,7 +1404,9 @@ scene that shows the narration its own way):
   max_lines=2, max_words=None, until=None, prefix="", prefix_width=None) -> [CaptionCue(start,
   end, lines, words, prefix)]`: the text cut at phrase boundaries into cues (`segment_cues`, costs
   by `phrase_break_cost`), each timed from its first word to the next cue — the same cutting as
-  the SRT (widths in characters there, measured with `measure_text` in `captions`). `prefix` (a
+  the SRT (widths in characters there, measured with `measure_text` in `captions`). `widths` and
+  `words` have one entry per item of `timing_units(text)`: the words, and in Chinese and Japanese
+  each character (times: `beat_word_times(..., units=True)`). `prefix` (a
   speaker tag) starts the first cue, glued to the first word, and is not one of its `words`.
 - **Language** (docs/CONFIG.md "Languages and translations"): pass `language=
   project.config.language` to `caption_cues`, `segment_cues`, `phrase_break_cost`,

@@ -23,6 +23,7 @@ from vidgen.layout import (
     shrink_to_fit,
     wrap_lines,
 )
+from vidgen.text_units import split_word
 from vidgen.theme import Theme
 
 # ----- wrapping ------------------------------------------------------------------------------
@@ -73,7 +74,7 @@ def test_highlight_ranges_cover_every_occurrence_across_breaks() -> None:
     ],
 )
 def test_split_word_breaks_beside_cjk_characters_only(word: str, pieces: list[str]) -> None:
-    assert layout._split_word(word) == pieces
+    assert split_word(word) == pieces
 
 
 def test_highlight_slices_move_past_breaks_inside_cjk_text() -> None:

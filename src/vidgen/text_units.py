@@ -1,0 +1,105 @@
+"""Units of text: words, and in Chinese and Japanese (written without spaces) characters.
+
+A line of text may break between two units (:func:`split_word`). Captions and subtitles time and
+cut a narration by its :func:`timing_units`, and a beat without audio lasts as long as its
+:func:`estimated_words`. A word with Hangul is never cut: Korean puts spaces between its words.
+
+Pure functions, no manim import.
+"""
+
+from __future__ import annotations
+
+import re
+
+#: Han, kana, CJK punctuation and full-width forms: a line may break beside these (not beside Hangul).
+CJK = (
+    "\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff9f\uffe0-\uffe6"
+    "\U00020000-\U0003ffff"
+)
+COMBINING = "\u3099\u309a\ufe00-\ufe0f\U000e0100-\U000e01ef"
+CJK_CHAR = re.compile(f"[{CJK}]")
+_OPENING = r"（「『【〈《〔［｛“‘(\[{"
+_CLOSING = (
+    r"、。，．！？：；）」』】〉》〕］｝”’…,.!?:;)\]}・々ー\u3000"
+    r"ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff" + COMBINING
+)
+_STRAIGHT_QUOTES = "\"'"  # they open and close alike: no break beside them
+# One character (group 1) with the opening marks before it and the closing marks after it.
+_CLUSTER = re.compile(f"[{_OPENING}]*([^{_OPENING}{_CLOSING}])?[{_CLOSING}]*")
+
+_HAN = "\u3005-\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
+_KANA = "\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9d"
+_HAN_CHAR = re.compile(f"[{_HAN}]")
+_KANA_CHAR = re.compile(f"[{_KANA}]")
+_HANGUL = re.compile("[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")
+_OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
+
+#: Spoken length of a Han and of a kana character, in words of a language with spaces: at 2.6 words
+#: per second about 4.7 Han or 7.4 kana characters per second.
+HAN_WORDS = 0.55
+KANA_WORDS = 0.35
+
+
+def split_word(word: str) -> list[str]:
+    """``word`` (no spaces) cut at every place a line may break: beside a CJK character, but not
+    before closing punctuation, after an opening bracket or beside a straight quote."""
+    if not CJK_CHAR.search(word):
+        return [word]
+    pieces: list[str] = []
+    after_cjk = False
+    for match in _CLUSTER.finditer(word):
+        cluster, base = match[0], match[1] or ""
+        if not cluster:
+            continue
+        beside_cjk = after_cjk or CJK_CHAR.search(cluster[0] + base)
+        beside_quote = cluster[0] in _STRAIGHT_QUOTES or (pieces and pieces[-1][-1] in _STRAIGHT_QUOTES)
+        if not pieces or (base and beside_cjk and not beside_quote):
+            pieces.append(cluster)
+        else:
+            pieces[-1] += cluster
+        after_cjk = bool(CJK_CHAR.search(base + cluster[-1]))
+    return pieces
+
+
+def word_spans(text: str, units: bool = False) -> list[tuple[int, int]]:
+    """Where the words of ``text`` (between spaces) are, or with ``units`` its
+    :func:`timing_units`: ``text[start:end]`` each."""
+    spans = []
+    for match in re.finditer(r"\S+", text):
+        start, word = match.start(), match[0]
+        for piece in split_word(word) if units and not _HANGUL.search(word) else [word]:
+            spans.append((start, start + len(piece)))
+            start += len(piece)
+    return spans
+
+
+def timing_units(text: str) -> list[str]:
+    """The pieces captions and subtitles time and cut ``text`` by: its words, and each Chinese or
+    Japanese character with the punctuation around it (``"GPU很快。"``: ``GPU``, ``很``, ``快。``).
+    The same as ``text.split()`` for a text without such characters."""
+    return [text[a:b] for a, b in word_spans(text, units=True)]
+
+
+def spoken_parts(word: str) -> tuple[int, int, list[str]]:
+    """The Han characters and the kana of ``word`` (how many) and its other runs of letters and
+    digits."""
+    return len(_HAN_CHAR.findall(word)), len(_KANA_CHAR.findall(word)), _OTHER_RUN.findall(word)
+
+
+def estimated_words(text: str) -> float:
+    """The length of ``text`` in spoken words, for a duration at ``narration.words_per_second``:
+    one per word between spaces; in Chinese and Japanese :data:`HAN_WORDS` / :data:`KANA_WORDS`
+    per character and one per run of other letters or digits."""
+    total = 0.0
+    for word in text.split():
+        length = 1.0
+        if CJK_CHAR.search(word) and not _HANGUL.search(word):
+            han, kana, others = spoken_parts(word)
+            length = han * HAN_WORDS + kana * KANA_WORDS + len(others) or 1.0  # punctuation alone: a word
+        total += length
+    return total
+
+
+def text_columns(text: str) -> int:
+    """The width of ``text`` in characters, a CJK (full-width) character counting as two."""
+    return len(text) + len(CJK_CHAR.findall(text))

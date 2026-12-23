@@ -35,11 +35,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from vidgen.config import PronunciationEntry, PronunciationMap, PronunciationValue, validation_problems
 from vidgen.errors import Problem, VidgenError
+from vidgen.text_units import word_spans
 
 if TYPE_CHECKING:
     from vidgen.config import VideoConfig, VoiceConfig
-
-_WORD = re.compile(r"\S+")
 
 
 @dataclass(frozen=True)
@@ -203,14 +202,15 @@ class Spoken:
         pieces.append(self.text[pos:])
         return Spoken(self.text, "".join(pieces), tuple(replacements), self.matched, self.conflicts)
 
-    def word_groups(self) -> list[list[int]]:
+    def word_groups(self, units: bool = False) -> list[list[int]]:
         """For each word of ``text`` (``str.split()``), the indices of the words of ``spoken``
         it is said as: ``K-Phi-3`` -> ``kay fye three`` gives three indices; a term said as
-        nothing gives none; words that one replacement joins share theirs."""
-        spoken_words = [(m.start(), m.end()) for m in _WORD.finditer(self.spoken)]
+        nothing gives none; words that one replacement joins share theirs. ``units``: for the
+        :func:`~vidgen.text_units.timing_units` of both texts (each Chinese or Japanese character)."""
+        spoken_words = word_spans(self.spoken, units)
         groups = []
-        for m in _WORD.finditer(self.text):
-            lo, hi = self._spoken_pos(m.start(), False), self._spoken_pos(m.end() - 1, True)
+        for start, end in word_spans(self.text, units):
+            lo, hi = self._spoken_pos(start, False), self._spoken_pos(end - 1, True)
             groups.append([i for i, (a, b) in enumerate(spoken_words) if a < hi and b > lo])
         return groups
 

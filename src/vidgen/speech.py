@@ -28,6 +28,7 @@ import numpy as np
 from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, remove_file, write_text_atomic
 from vidgen.languages import ends_in_period, language_rules, period_role
+from vidgen.text_units import spoken_parts, word_spans
 
 if TYPE_CHECKING:
     from vidgen.pronunciation import Spoken
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 # ----- spoken words -----------------------------------------------------------------------------
 
 _TOKEN = re.compile(r"[^\s\-–—/]+")  # hyphens, dashes and slashes separate words ("one-by-one": 3)
-_EDGE = ".,;:!?\"'()[]{}…“”‘’«»"
+_EDGE = ".,;:!?\"'()[]{}…“”‘’«»。，、！？：；．・（）「」『』【】〈〉《》〔〕［］｛｝"
 _ACRONYM = re.compile(r"[A-Z]{2,5}s?")
 _SYMBOLS = re.compile(r"[%$€£+=×&#@]")
 
@@ -154,17 +155,21 @@ _VOWELS = re.compile(r"[aeiouyàáâãäåæèéêëìíîïòóôõöøœùúû
 #: Pauses after a word, in syllables: a sentence end, a clause mark or dash.
 SENTENCE_PAUSE = 2.0
 CLAUSE_PAUSE = 1.0
-_SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]]*$")
-_CLAUSE_END = re.compile(r"[,;:][\"'”’)\]]*$|[-–—]$")
+_SENTENCE_END = re.compile(r"[.!?…。！？．][\"'”’)\]」』）】〉》]*$")
+_CLAUSE_END = re.compile(r"[,;:、，；：][\"'”’)\]」』）】〉》]*$|[-–—]$")
 
 
 def syllables(word: str, language: str | None = None) -> float:
     """About how many syllables a narrator says for ``word``: vowel groups of a word (a silent
     final ``e`` dropped in English and French, at least one), one per letter of an all-capitals
-    acronym, two per spoken word of a number (``77%``: "seventy-seven percent")."""
+    acronym, two per spoken word of a number (``77%``: "seventy-seven percent"), one per Chinese
+    or Japanese character."""
     core = word.strip(_EDGE)
     if not core:
         return 0.0
+    han, kana, others = spoken_parts(core)
+    if han or kana:
+        return float(han + kana) + sum(syllables(run, language) for run in others)
     if any(ch.isdigit() for ch in core):
         return 2.0 * max(spoken_words(core), 1.0)
     if _ACRONYM.fullmatch(core):
@@ -274,10 +279,10 @@ def read_alignment(audio_dir: Path, beat_id: str, text: str) -> dict[str, Any] |
     return doc if doc is not None and doc.get("text") == text else None
 
 
-def aligned_word_times(text: str, alignment: Mapping[str, Any], offset: float = 0.0) -> list[WordTime] | None:
-    """The words of ``text`` timed by an alignment (``characters`` / ``starts`` / ``ends``, as
-    :func:`read_alignment` gives it), shifted by ``offset``; ``None`` when its characters are
-    not the text's."""
+def aligned_word_times(text: str, alignment: Mapping[str, Any], offset: float = 0.0, units: bool = False) -> list[WordTime] | None:
+    """The words of ``text`` (``units``: its :func:`~vidgen.text_units.timing_units`)
+    timed by an alignment (``characters`` / ``starts`` / ``ends``, as :func:`read_alignment`
+    gives it), shifted by ``offset``; ``None`` when its characters are not the text's."""
     chars = "".join(alignment["characters"])
     if chars != text:
         if chars != " ".join(text.split()):
@@ -285,32 +290,32 @@ def aligned_word_times(text: str, alignment: Mapping[str, Any], offset: float = 
         text = chars
     starts, ends = alignment["starts"], alignment["ends"]
     out = []
-    for match in re.finditer(r"\S+", text):
-        a, b = match.start(), match.end() - 1
-        out.append(WordTime(match.group(), offset + float(starts[a]), offset + max(float(ends[b]), float(starts[a]))))
+    for a, b in word_spans(text, units):
+        out.append(WordTime(text[a:b], offset + float(starts[a]), offset + max(float(ends[b - 1]), float(starts[a]))))
     return out
 
 
-def stored_word_times(audio_dir: Path, beat_id: str, text: str, offset: float = 0.0) -> list[WordTime] | None:
+def stored_word_times(audio_dir: Path, beat_id: str, text: str, offset: float = 0.0, units: bool = False) -> list[WordTime] | None:
     """The words of ``text`` (what the TTS said for a beat) timed by its MP3's stored alignment,
     shifted by ``offset``; ``None`` when there is no alignment for that MP3 and text (the times
-    would be estimates)."""
+    would be estimates). ``units`` as in :func:`beat_word_times`."""
     alignment = read_alignment(audio_dir, beat_id, text)
     if alignment is None:
         return None
-    timed = aligned_word_times(text, alignment, offset)
-    return timed if timed is not None and len(timed) == len(text.split()) else None
+    timed = aligned_word_times(text, alignment, offset, units)
+    return timed if timed is not None and len(timed) == len(word_spans(text, units)) else None
 
 
-def map_word_times(spoken: Spoken, times: Sequence[WordTime]) -> list[WordTime]:
+def map_word_times(spoken: Spoken, times: Sequence[WordTime], units: bool = False) -> list[WordTime]:
     """The written words of ``spoken.text`` timed by ``times``, the times of the words of
     ``spoken.spoken`` (what the TTS said): a written word lasts from its first spoken word's
     start to its last one's end (``K-Phi-3`` said "kay fye three": three spoken words, one
     written word); a word said as nothing gets a zero-length time where the next word starts
-    (the previous one's end at the end)."""
-    groups = spoken.word_groups()
+    (the previous one's end at the end). ``units`` as in :func:`beat_word_times`, for ``times``
+    and the result."""
+    groups = spoken.word_groups(units)
     out: list[WordTime] = []
-    words = spoken.text.split()
+    words = [spoken.text[a:b] for a, b in word_spans(spoken.text, units)]
     for k, (word, group) in enumerate(zip(words, groups)):
         group = [i for i in group if i < len(times)]
         if group:
@@ -330,6 +335,7 @@ def beat_word_times(
     end: float,
     spoken: Spoken | None = None,
     language: str | None = None,
+    units: bool = False,
 ) -> list[WordTime]:
     """When each word of a beat is spoken, ``start``..``end`` being the beat's narration (its
     MP3's length or the estimate): from the stored alignment of its MP3 when there is one, else
@@ -340,15 +346,17 @@ def beat_word_times(
     :meth:`vidgen.pronunciation.Pronunciation.apply`): when it differs from ``text``, the
     spoken words are timed (the alignment and the audio are of the spoken text; an estimate
     weighs the spoken syllables) and the written words take their times
-    (:func:`map_word_times`). ``language`` (BCP-47, ``None``: English) is the estimate's."""
+    (:func:`map_word_times`). ``language`` (BCP-47, ``None``: English) is the estimate's.
+    ``units``: times for the :func:`~vidgen.text_units.timing_units` of the text (each Chinese or
+    Japanese character) instead of its words between spaces, as captions and subtitles take them."""
     if spoken is not None and spoken.changed and spoken.text == text:
-        times = beat_word_times(audio_dir, beat_id, spoken.spoken, start, end, language=language)
-        return map_word_times(spoken, times)
-    words = text.split()
+        times = beat_word_times(audio_dir, beat_id, spoken.spoken, start, end, language=language, units=units)
+        return map_word_times(spoken, times, units)
+    words = [text[a:b] for a, b in word_spans(text, units)]
     mp3 = audio_dir / f"{beat_id}.mp3" if audio_dir is not None else None
     if mp3 is None or not mp3.is_file():
         return estimate_word_times(words, start, end, language)
-    timed = stored_word_times(mp3.parent, beat_id, text, start)
+    timed = stored_word_times(mp3.parent, beat_id, text, start, units)
     if timed is not None:
         return timed
     try:

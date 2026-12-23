@@ -275,6 +275,14 @@ def test_screenplay_project_builds_stage_scenes() -> None:
     assert draft.todo_count == 1                                                                   # the wind (a bench is a prop since Step 139)
 
 
+def test_actions_in_a_chinese_line_start_by_its_spoken_length() -> None:
+    def second_start(line: str) -> float:
+        project = screenplay_project(parse_screenplay(f"# Scene: a\n[Ash jumps.]\n\n[Ash waves.]\n\nASH: {line}"))
+        return project.config["scenes"][0]["beats"][0]["actions"][1]["at"]
+
+    assert second_start("看，灯在向我们闪烁，那只是一只飞蛾，别害怕。") < 0.5 < second_start("看！")
+
+
 def test_a_scene_without_lines_is_an_error() -> None:
     with pytest.raises(VidgenError, match="has no lines"):
         screenplay_project(parse_screenplay("# Scene: a\nA: hi\n# Scene: b\n[A jumps]"))

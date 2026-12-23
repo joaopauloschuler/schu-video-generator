@@ -2301,6 +2301,10 @@ narration:
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
 ```
 
+Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
+and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or
+digits (`GPU`) as one word.
+
 ## Narration audio (ElevenLabs)
 
 Each beat is spoken by ElevenLabs (or [OpenRouter](#narration-providers): same files, its own
@@ -3394,8 +3398,8 @@ Known limits: translations change texts that exist in the config (a default such
 (`value_format`, `x_format`) and the bundled country names of the `map` scene are not
 localised (give a country an explicit `label`); a `map` arc written `"A -> B"` naming a pin's
 label, `lint_ignore` patterns and `point:<series>@<label>` targets naming a translated point
-label are not followed; text in scripts without spaces (Chinese, Japanese) is cut into cues
-only at punctuation.
+label are not followed; Chinese and Japanese cues may break inside a word (words are not
+recognised there).
 
 ### Dubbing (`dub`, `--all-languages`)
 
@@ -17574,7 +17578,9 @@ watched without sound). Off unless listed. Two styles:
 (which now uses the same cutting, with widths in characters): breaks go after a sentence, then
 after a comma, semicolon, colon or dash, then before a conjunction ("and", "which"...) or a
 preposition, never right after an article or preposition ("the | model"); a new sentence starts
-a line; fuller cues and balanced lines are preferred. A cue appears when its first word is spoken
+a line; fuller cues and balanced lines are preferred. Chinese and Japanese text is timed, cut and
+highlighted by character (never a break before closing punctuation or after an opening bracket);
+in the SRT such a character takes two of a line's 42 columns. A cue appears when its first word is spoken
 and stays until the next one; a beat's last cue stays through the pause after it (until the next
 beat, the scene's last until the scene ends). Silent scenes show none.
 
@@ -17603,7 +17609,7 @@ a warning).
 | `size` | `body`; karaoke `title` (in a Short `body`) | text size (at least the readable size) |
 | `bold` | `false`; karaoke `true` | |
 | `max_lines` | `2` (karaoke in a Short `1`) | lines per caption (1-3) |
-| `max_words` | none; karaoke `3` (in a Short `5`) | words per caption (in a [Short](#cuts-and-shorts-cut-shorts) karaoke shows a phrase of about three to five words on one line) |
+| `max_words` | none; karaoke `3` (in a Short `5`) | words per caption, two Chinese or Japanese characters counting as one (in a [Short](#cuts-and-shorts-cut-shorts) karaoke shows a phrase of about three to five words on one line) |
 | `max_width` | `0.8`; karaoke `0.9` | widest the text may be, share of the safe width (9:16: `1`) |
 | `color` | auto | text colour; default the theme's `text` or background colour, whichever reads better on the plate |
 | `highlight` | `highlight` | karaoke: the word being spoken |

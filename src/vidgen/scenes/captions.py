@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from vidgen.api import *
+from vidgen.text_units import CJK_CHAR
 
 log = logging.getLogger("vidgen.overlays")
 
@@ -94,25 +95,28 @@ class _Cue:
     parts: list[_Part]
 
 
-def _glyph_map(mob: Mobject, line: str) -> list[list[int]] | None:
-    """Per word of ``line``, the indices of its glyphs among ``mob``'s submobjects. Manim
-    keeps a submobject per character (spaces included) in newer versions and per visible
-    character in older ones; anything else (ligatures) gives ``None``."""
-    count = len(mob.submobjects)
+def _glyph_chars(mob: Mobject, line: str) -> str | None:
+    """The characters of ``line`` that ``mob``'s submobjects draw, one each. Manim keeps a
+    submobject per character (spaces included) in newer versions and per visible character in
+    older ones; anything else (ligatures) gives ``None``."""
+    visible = line.replace(" ", "")
+    return next((chars for chars in (line, visible) if len(chars) == len(mob.submobjects)), None)
+
+
+def _glyph_map(mob: Mobject, line: str, pieces: Sequence[str]) -> list[list[int]] | None:
+    """For each of the ``pieces`` that make up ``line`` (its words, or characters without spaces
+    between them), the indices of its glyphs among ``mob``'s submobjects (``None``: they cannot
+    be told apart, :func:`_glyph_chars`)."""
+    chars = _glyph_chars(mob, line)
+    if chars is None:
+        return None
     out: list[list[int]] = []
-    if count == len(line):
-        k = 0
-        for word in line.split(" "):
-            out.append(list(range(k, k + len(word))))
-            k += len(word) + 1
-        return out
-    if count == len(line.replace(" ", "")):
-        k = 0
-        for word in line.split(" "):
-            out.append(list(range(k, k + len(word))))
-            k += len(word)
-        return out
-    return None
+    k = 0
+    for piece in pieces:
+        k = chars.index(piece, k)   # past a space
+        out.append(list(range(k, k + len(piece))))
+        k += len(piece)
+    return out
 
 
 def _mark_reach(placed: Sequence[tuple[set[int], Mobject]]) -> None:
@@ -301,9 +305,12 @@ class Captions(Overlay):
         scene = self.context.scene
         widths: dict[str, float] = {}
 
+        def ink(text: str) -> float:
+            return measure_text(text, 1e6, size=size, weight=weight).width
+
         def width(word: str) -> float:
-            if word not in widths:
-                widths[word] = measure_text(word, 1e6, size=size, weight=weight).width
+            if word not in widths:   # beside another character, a Chinese or Japanese one takes more than its ink
+                widths[word] = ink(f"一{word}一") - ink("一一") if CJK_CHAR.search(word) else ink(word)
             return widths[word]
 
         space = width("x x") - width("xx")
@@ -320,11 +327,11 @@ class Captions(Overlay):
             # The written words, timed by the audio of their spoken form (pronunciation;
             # voice sounds).
             spoken = project.spoken(project.beat(beat.id))
-            words = beat_word_times(audio, beat.id, beat.text, beat.start, beat.end, spoken, language)
+            words = beat_word_times(audio, beat.id, beat.text, beat.start, beat.end, spoken, language, units=True)
             prefix = speaker_prefix(tags[beat.id]) if beat.id in tags else ""
             tag_width = sum(width(w) for w in prefix.split()) + space * (len(prefix.split()) - 1) if prefix else None
             cues = caption_cues(
-                beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in beat.text.split()], space=space,
+                beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
                 max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
                 prefix=prefix, prefix_width=tag_width, language=language,
             )
@@ -359,10 +366,8 @@ class Captions(Overlay):
                 mob.set_stroke(current_theme().background, width=max(size / 8, 2), background=True)
         for k, (mob, line) in enumerate(zip(mobs, lines)):
             mob.move_to(ORIGIN)
-            glyphs = _glyph_map(mob, line)
-            chars = line.replace(" ", "") if glyphs is not None and len(mob.submobjects) != len(line) else line
-            base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, chars) if ch in BASELINE_CHARS and len(g.points)]
-            mob.shift(UP * (-k * pitch - (min(base) if glyphs is not None and base else mob.get_bottom()[1])))
+            base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, _glyph_chars(mob, line) or "") if ch in BASELINE_CHARS and len(g.points)]
+            mob.shift(UP * (-k * pitch - (min(base) if base else mob.get_bottom()[1])))
         block = VGroup(*mobs)
         if block.width > max_width:   # one word wider than the caption: shrink it all
             block.scale(max_width / block.width)
@@ -427,13 +432,18 @@ class Captions(Overlay):
         """The cue whose lines are ``lines[first:]`` as built: its "Label:" tag in the speaker's
         colour, its words' start times and glyphs."""
         tag_words = len(cue.prefix.split())
-        tag_glyphs = _glyph_map(lines[first], cue.lines[0]) if tag_words else None
-        if tag_glyphs is not None:   # the "Label:" tag in the speaker's colour
-            VGroup(*(lines[first].submobjects[i] for g in tag_glyphs[:tag_words] for i in g)).set_fill(tag_color)
         glyphs: list[tuple[int, list[int]] | None] = []
+        words = iter([*cue.prefix.split(), *(w.text for w in cue.words)])
         for k, line in enumerate(cue.lines):
-            found = _glyph_map(lines[first + k], line)
-            entries: list[tuple[int, list[int]] | None] = [(first + k, g) for g in found] if found is not None else [None] * len(line.split(" "))
+            pieces: list[str] = []
+            missing = len(line.replace(" ", ""))
+            while missing > 0:
+                pieces.append(next(words))
+                missing -= len(pieces[-1])
+            found = _glyph_map(lines[first + k], line, pieces)
+            if k == 0 and tag_words and found is not None:   # the "Label:" tag in the speaker's colour
+                VGroup(*(lines[first].submobjects[i] for g in found[:tag_words] for i in g)).set_fill(tag_color)
+            entries: list[tuple[int, list[int]] | None] = [(first + k, g) for g in found] if found is not None else [None] * len(pieces)
             glyphs.extend(entries[tag_words:] if k == 0 else entries)   # the tag is not a spoken word
         return _Part([w.start for w in cue.words], glyphs)
 

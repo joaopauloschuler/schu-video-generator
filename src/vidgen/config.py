@@ -38,6 +38,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
+from vidgen.text_units import estimated_words
 from vidgen.voicesounds import VoiceSound, take_out_sounds
 from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
 
@@ -3819,8 +3820,8 @@ class BeatConfig(_Strict):
         return self
 
     def estimated_duration(self, words_per_second: float) -> float:
-        """Speech duration estimated from the word count (no padding)."""
-        return len(self.text.split()) / words_per_second
+        """Speech duration estimated from the word count (:func:`vidgen.text_units.estimated_words`; no padding)."""
+        return estimated_words(self.text) / words_per_second
 
 
 class TermConfig(_Strict):

@@ -36,6 +36,7 @@ from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
 from vidgen.overlap import beat_lines, beat_windows
 from vidgen.project import Project
+from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
 
 
@@ -147,7 +148,7 @@ def beat_seconds(project: Project, beat_id: str, text: str) -> float:
     try:
         st = path.stat()
     except OSError:
-        return len(text.split()) / project.config.narration.words_per_second
+        return estimated_words(text) / project.config.narration.words_per_second
     return _decoded_length(str(path), st.st_size, st.st_mtime_ns)
 
 

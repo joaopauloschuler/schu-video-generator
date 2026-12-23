@@ -56,6 +56,7 @@ from vidgen.cartoon.poses import EXPRESSIONS, POSES
 from vidgen.cartoon.stage import MARKS, mark_x
 from vidgen.emotions import EMOTION_WORDS, manner_emotion
 from vidgen.errors import VidgenError
+from vidgen.text_units import estimated_words
 from vidgen.voicesounds import is_voice_sound, take_out_sounds
 from vidgen.yamlload import DuplicateKeyError, load_yaml
 
@@ -1181,7 +1182,7 @@ def _add_scene(
     def attach(beat: dict[str, Any], notes: list[str], groups: list[list[dict[str, Any]]], unmatched: list[str], start: float, direction: str) -> float:
         """Add the groups' actions to ``beat`` one group after the other from ``start`` seconds
         (each by its estimated length); returns when the last one ends."""
-        seconds = max(len(beat["text"].split()) / words_per_second, 0.1)
+        seconds = max(estimated_words(beat["text"]) / words_per_second, 0.1)
         for group in groups:
             length = 0.0
             for action in group:
@@ -1222,12 +1223,12 @@ def _add_scene(
                               f"{', '.join(unknown) or item.manner}; react / emote / pose take {', '.join(EXPRESSIONS)}; {', '.join(POSES)}")
         for direction in item.directions:
             groups, unmatched = direction_actions(direction.text, state, cid)
-            attach(beat, notes, groups, unmatched, (direction.at or 0.0) * len(item.text.split()) / words_per_second, f"line {direction.line}")
+            attach(beat, notes, groups, unmatched, (direction.at or 0.0) * estimated_words(item.text) / words_per_second, f"line {direction.line}")
         beats.append(beat)
         todos.append(notes)
     if not beats:
         raise VidgenError(f"line {scene.line}: scene {scene.name!r} has no lines (a stage scene needs at least one line to speak)")
-    cursor = TRAILING_AT * len(beats[-1]["text"].split()) / words_per_second
+    cursor = TRAILING_AT * estimated_words(beats[-1]["text"]) / words_per_second
     for direction, groups, unmatched in pending:
         cursor = attach(beats[-1], todos[-1], groups, unmatched, cursor, f"line {direction.line}")
     project.config["scenes"].append({"id": scene_id, "type": "stage", **({"set": design.set_name} if design.set_name else {}), "params": params, "beats": beats})

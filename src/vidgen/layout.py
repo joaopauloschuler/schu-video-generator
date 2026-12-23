@@ -22,6 +22,7 @@ from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
+from vidgen.text_units import CJK, CJK_CHAR, COMBINING, split_word
 from vidgen.theme import Theme
 
 # ----- text wrapping -------------------------------------------------------------------------
@@ -71,23 +72,8 @@ def _highlight_ranges(normalized: str, highlights: Mapping[str, Any]) -> dict[st
     return t2c
 
 
-# Han, kana, CJK punctuation and full-width forms: a line may break beside these (not beside Hangul).
-_CJK = (
-    "\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff9f\uffe0-\uffe6"
-    "\U00020000-\U0003ffff"
-)
-_COMBINING = "\u3099\u309a\ufe00-\ufe0f\U000e0100-\U000e01ef"
-_OPENING = r"（「『【〈《〔［｛“‘(\[{"
-_CLOSING = (
-    r"、。，．！？：；）」』】〉》〕］｝”’…,.!?:;)\]}・々ー\u3000"
-    r"ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff" + _COMBINING
-)
-_STRAIGHT_QUOTES = "\"'"  # they open and close alike: no break beside them
-_CJK_CHAR = re.compile(f"[{_CJK}]")
-# One character (group 1) with the opening marks before it and the closing marks after it.
-_CLUSTER = re.compile(f"[{_OPENING}]*([^{_OPENING}{_CLOSING}])?[{_CLOSING}]*")
 # Characters measured by the advance of a CJK character, in a unit that has CJK characters.
-_CJK_ADVANCE = re.compile(f"[{_CJK}“”‘’…]")
+_CJK_ADVANCE = re.compile(f"[{CJK}“”‘’…]")
 
 
 class _Unit(NamedTuple):
@@ -98,33 +84,12 @@ class _Unit(NamedTuple):
     """Whether a space comes before it (unless it starts a line)."""
 
 
-def _split_word(word: str) -> list[str]:
-    """``word`` (no spaces) cut at every place a line may break: beside a CJK character, but not
-    before closing punctuation, after an opening bracket or beside a straight quote."""
-    if not _CJK_CHAR.search(word):
-        return [word]
-    pieces: list[str] = []
-    after_cjk = False
-    for match in _CLUSTER.finditer(word):
-        cluster, base = match[0], match[1] or ""
-        if not cluster:
-            continue
-        beside_cjk = after_cjk or _CJK_CHAR.search(cluster[0] + base)
-        beside_quote = cluster[0] in _STRAIGHT_QUOTES or (pieces and pieces[-1][-1] in _STRAIGHT_QUOTES)
-        if not pieces or (base and beside_cjk and not beside_quote):
-            pieces.append(cluster)
-        else:
-            pieces[-1] += cluster
-        after_cjk = bool(_CJK_CHAR.search(base + cluster[-1]))
-    return pieces
-
-
 def _split_units(line: str) -> list[_Unit]:
     """The units of one line of normalized text, in order."""
     return [
         _Unit(piece, spaced=i > 0 and k == 0)
         for i, word in enumerate(line.split(" "))
-        for k, piece in enumerate(_split_word(word))
+        for k, piece in enumerate(split_word(word))
     ]
 
 
@@ -339,9 +304,9 @@ def _ink_width(word: str, font: str, weight: str, slant: str) -> float:
 def _unit_width(text: str, font: str, weight: str, slant: str) -> float:
     """Width of one unit at the reference size. CJK characters count with their advance: their
     ink is narrower, and a line of them would come out too wide."""
-    if not _CJK_CHAR.search(text):
+    if not CJK_CHAR.search(text):
         return _ink_width(text, font, weight, slant)
-    text = re.sub(f"[{_COMBINING}]", "", text)
+    text = re.sub(f"[{COMBINING}]", "", text)
     advance = _ink_width("一一", font, weight, slant) - _ink_width("一", font, weight, slant)
     others = [run for run in _CJK_ADVANCE.split(text) if run]
     return advance * len(_CJK_ADVANCE.findall(text)) + sum(_ink_width(run, font, weight, slant) for run in others)
@@ -364,7 +329,7 @@ class _Metrics:
         self.widths = {u.text: _unit_width(u.text, font, weight, slant) for p in self.paragraphs for u in p}
         # The ink of paragraphs with CJK characters: advances overestimate it (much after "。"), and a
         # short label must stay whole in a box as wide as its ink, such as a table column.
-        self.inks = {p: _ink_width(p, font, weight, slant) for p in self.texts if _CJK_CHAR.search(p)}
+        self.inks = {p: _ink_width(p, font, weight, slant) for p in self.texts if CJK_CHAR.search(p)}
         self.space = _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
         self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
 
