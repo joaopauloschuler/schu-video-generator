@@ -92,7 +92,7 @@ class Pie(NarratedScene):
         unit: TranslatableStr = ""
         """Appended to values (and the total), e.g. ' GB'."""
         percent_decimals: int | None = Field(default=None, ge=0, le=3)
-        """Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that no slice reads as a false 0% or 100% (then '<0.001%')."""
+        """Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, values that are already percentages keep their decimals, and no slice reads as a false 0% or 100% (then '<0.001%')."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "palette"
         """'palette' (theme.palette in order, lighter shades when there are more slices than colours), one color, or one per label."""
         sort: bool = False
@@ -213,7 +213,8 @@ class Pie(NarratedScene):
             return honest_format(shown, self.values)
 
         def percents(self) -> list[str]:
-            """Each drawn slice's share, written (``42%``). Without ``percent_decimals``, a share
+            """Each drawn slice's share, written (``42%``). Without ``percent_decimals``,
+            different shares read differently where 3 decimals can tell them apart, and a share
             that 3 decimals would still write as 0 or as the whole is ``<0.001%`` or ``>99.999%``."""
             drawn = self.slices()
             total = sum(s.value for s in drawn)
@@ -227,7 +228,17 @@ class Pie(NarratedScene):
 
             start = 1 if any(0 < p < 1 for p in shares) else 0
             decimals = next((d for d in range(start, 4) if not any(misleads(p, d) for p in shares)), 3)
-            return [("<0.001%" if p < 50 else ">99.999%") if misleads(p, decimals) else f"{p:.{decimals}f}%" for p in shares]
+            values = [round(s.value, 9) for s in drawn]   # grouping adds float noise
+            if abs(sum(values) - 100) < 1e-6:   # already percentages: keep their decimals, unless over 3
+                decimals = max(decimals, next((d for d in range(4) if all(v == round(v, d) for v in values)), 0))
+
+            def texts(decimals: int) -> list[str]:
+                return [
+                    ("<0.001%" if p < 50 else ">99.999%") if misleads(p, decimals) else f"{round(p, 9):.{decimals}f}%"
+                    for p in shares
+                ]
+
+            return max((texts(d) for d in range(decimals, 4)), key=lambda t: len(set(t)))   # the first of equals
 
         def center_text(self) -> str:
             """The donut's centre text (the total unless ``center`` is set)."""

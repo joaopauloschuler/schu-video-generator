@@ -6370,7 +6370,7 @@ anything is left out (a warning names what did not fit).
 | `center_size` | size | `title` | fitted into the hole |
 | `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing |
 | `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value |
-| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 %; up to 3 so that no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
+| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 %; up to 3 so that different slices read differently, values that already add up to 100 keep their decimals, and no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
 | `colors` | `palette` \| color \| list[color] | `palette` | the palette in order (lighter shades past its length) |
 | `sort` | bool | `false` | largest slice first |
 | `other_below` | float | none | group slices under this share (%) into one |

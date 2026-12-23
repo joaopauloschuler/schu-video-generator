@@ -152,6 +152,30 @@ def test_pie_numbers_never_mislead() -> None:
     assert grouped.number(60) == "60"                               # grouped values have no label
 
 
+@pytest.mark.parametrize(
+    ("values", "shares"),
+    [
+        ([50.4, 49.6], ["50.4%", "49.6%"]),
+        ([12.5, 37.5, 50], ["12.5%", "37.5%", "50.0%"]),            # percentages keep their decimals
+        ([42.5, 42.4, 15.1], ["42.5%", "42.4%", "15.1%"]),
+        ([0.504, 0.496], ["50.4%", "49.6%"]),
+        ([1201, 1199, 2400], ["25.02%", "24.98%", "50.00%"]),
+        ([1, 1, 1], ["33%"] * 3),
+        ([33.3333, 33.3333, 33.3334], ["33%"] * 3),
+        ([1000001, 1000000], ["50%", "50%"]),                       # 3 decimals cannot tell them apart
+    ],
+)
+def test_pie_shares_keep_different_slices_different(values: list[float], shares: list[str]) -> None:
+    labels = list("abc")[: len(values)]
+    assert pie(labels=labels, values=values).percents() == shares
+    assert pie(labels=labels, values=values, percent_decimals=0).percents() == [f"{100 * v / sum(values):.0f}%" for v in values]
+
+
+def test_pie_shares_ignore_the_float_noise_of_grouping() -> None:
+    grouped = pie(labels=list("abcd"), values=[0.9, 1.4, 0.2, 0.7], max_slices=3)   # 0.2 + 0.7 != 0.9 in floats
+    assert grouped.percents() == ["28%", "44%", "28%"]
+
+
 def test_pie_center_legend_and_highlight() -> None:
     assert pie(donut=True, unit=" s").center_text() == "100 s" and pie(donut=True, center="").center_text() == ""
     assert not pie().uses_legend() and pie(legend=True).uses_legend()

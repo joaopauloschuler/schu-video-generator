@@ -41,7 +41,7 @@ From the author guide (`vidgen guide scenes`):
 | `show_values` | `'percent' \| 'value' \| 'both' \| 'none'` | `'percent'` | What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. |
 | `value_format` | `str \| None` |  | Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value. |
 | `unit` | `str` |  | Appended to values (and the total), e.g. ' GB'. |
-| `percent_decimals` | `int \| None` |  | Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that no slice reads as a false 0% or 100% (then '<0.001%'). |
+| `percent_decimals` | `int \| None` |  | Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, values that are already percentages keep their decimals, and no slice reads as a false 0% or 100% (then '<0.001%'). |
 | `colors` | `'palette' \| color \| list[color]` | `'palette'` | 'palette' (theme.palette in order, lighter shades when there are more slices than colours), one color, or one per label. |
 | `sort` | `bool` | `False` | Draw the slices from largest to smallest (else in the order written). |
 | `other_below` | `float \| None` |  | Group slices smaller than this share (%) into one other_label slice, drawn last. |
