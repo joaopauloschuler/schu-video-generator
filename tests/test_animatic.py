@@ -85,6 +85,10 @@ def test_concat_list_with_durations(tmp_path: Path) -> None:
         f"file '{folder}/a.png'\nduration 1.500000\n"
         f"file '{folder}/b'\\''s.png'\nduration 0.250000\nfile '{folder}/b'\\''s.png'\n"
     )
+    write_concat_list(files, tmp_path / "list.txt", [1.5, 0.25], repeat_last=False)   # videos: the last one ends by itself
+    assert (tmp_path / "list.txt").read_text(encoding="utf-8") == (
+        f"file '{folder}/a.png'\nduration 1.500000\nfile '{folder}/b'\\''s.png'\nduration 0.250000\n"
+    )
 
 
 def test_concat_list_in_a_folder_with_a_hash(tmp_path: Path) -> None:

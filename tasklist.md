@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 574** (the last completed step is 573). Each step raises this number in its commit.
+**Next step number: 575** (the last completed step is 574). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -399,7 +399,6 @@ then nice-to-have.
 Bugs / correctness
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
-- [ ] Scenes joined by plain cuts slip out of sync when a clip's audio is longer than its picture (a cut-style `web` scene with `narration: {pad: 0}` and no tail: 20 to 30 ms a scene). The join copies the video through ffmpeg's concat demuxer (`video_concat.txt`, `render/ffmpeg.py`), which starts each clip after the longer of the two tracks, so every later picture is late and the frame gap at the cut is uneven. Give each entry the picture's own duration
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
 - [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name

@@ -204,18 +204,19 @@ def concat_quote(path: str) -> str:
     return "'" + path.replace("'", "'\\''") + "'"
 
 
-def write_concat_list(files: list[Path], list_file: Path, durations: list[float] | None = None) -> None:
+def write_concat_list(files: list[Path], list_file: Path, durations: list[float] | None = None, repeat_last: bool = True) -> None:
     """Write an ffmpeg concat list (UTF-8). Entries are quoted absolute paths, because ffmpeg
     resolves relative ones as URLs and cuts the folder at a ``#`` or ``?``; read it with ``-safe 0``.
 
-    ``durations`` (seconds, one per file): each file is shown that long (stills), and the last
-    file is listed once more, as the concat demuxer ignores the last entry's duration."""
+    ``durations`` (seconds, one per file): the next file starts that long after the file before
+    it. ``repeat_last`` lists the last file once more, as the concat demuxer ignores the last
+    entry's duration: stills need it, videos (which end by themselves) must not have it."""
     lines = []
     for k, f in enumerate(files):
         lines.append(f"file {concat_quote(f.resolve().as_posix())}\n")
         if durations is not None:
             lines.append(f"duration {durations[k]:.6f}\n")
-    if durations is not None and lines:
+    if durations is not None and repeat_last and lines:
         lines.append(lines[-2])
     list_file.parent.mkdir(parents=True, exist_ok=True)
     list_file.write_text("".join(lines), encoding="utf-8")
@@ -290,8 +291,11 @@ def join(
     levels) before encoding. ``mix``: the finished mix of the whole video, used
     as the audio instead of ``audios`` and ``sfx``.
 
+    ``frames`` (each video's frame count, as in its file) and ``fps``: each video starts when the
+    pictures before it end, also where a video's own audio is longer than its pictures.
+
     ``crossfades``: per boundary between ``videos[i]`` and ``videos[i + 1]``,
-    the frames they overlap (0: a cut), with ``frames`` (each video's frame count) and ``fps``.
+    the frames they overlap (0: a cut), with ``frames`` and ``fps``.
     With any crossfade, the scenes joined by cuts are concatenated into runs and the runs blended
     with ffmpeg's ``xfade``, so the video is encoded once (H.264, CRF :data:`VIDEO_CRF`) instead
     of stream-copied. ``kinds``: the ``xfade`` transition per boundary (default ``fade``; a push
@@ -308,10 +312,14 @@ def join(
     """
     audio_list = work_dir / "audio_concat.txt"
     write_concat_list(audios, audio_list)
+    if frames is not None and len(frames) != len(videos):
+        raise VidgenError(f"joining {len(videos)} videos needs every video's frame count, got {len(frames)}")
+    # each picture's own length: a scene's AAC can end after its picture, and the demuxer would wait for it
+    seconds = [n / fps for n in frames] if frames is not None and fps is not None else None
     graph: list[str] = []
     if (crossfades and any(crossfades)) or overlays:
         crossfades = crossfades or [0] * (len(videos) - 1)
-        if frames is None or fps is None or len(frames) != len(videos) or len(crossfades) != len(videos) - 1:
+        if frames is None or fps is None or seconds is None or len(crossfades) != len(videos) - 1:
             raise VidgenError("joining with crossfades needs every video's frame count and the frame rate")
         groups: list[list[int]] = [[0]]
         for i in range(1, len(videos)):
@@ -322,7 +330,7 @@ def join(
         inputs: list[str] = []
         for k, group in enumerate(groups):
             run_list = work_dir / f"video_concat_{k}.txt"
-            write_concat_list([videos[i] for i in group], run_list)
+            write_concat_list([videos[i] for i in group], run_list, [seconds[i] for i in group], repeat_last=False)
             inputs += ["-f", "concat", "-safe", "0", "-i", str(run_list)]
         runs = [sum(frames[i] for i in group) for group in groups]
         blends_at = [crossfades[g[0] - 1] for g in groups[1:]]
@@ -340,7 +348,7 @@ def join(
         first_audio = video_inputs + len(overlays or [])
     else:
         video_list = work_dir / "video_concat.txt"
-        write_concat_list(videos, video_list)
+        write_concat_list(videos, video_list, seconds, repeat_last=False)
         inputs = ["-f", "concat", "-safe", "0", "-i", str(video_list)]
         video_map, video_codec, first_audio = "0:v:0", ["-c:v", "copy", *copy_color_tags(videos[0])], 1
     audio_inputs, audio_graph, audio_map = _audio_inputs(audio_list, first_audio, sfx, mix)
