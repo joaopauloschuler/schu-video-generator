@@ -748,21 +748,24 @@ def _keep_unwritten_speech(
     text = plan.say(beat)
     speaker = _layers(providers[beat.id])[-1]
     key = speaker.cache_key(text)
-    take = mp3_path(plan.audio_dir / TAKES_DIR, key)
+    take, wav = mp3_path(plan.audio_dir / TAKES_DIR, key), received_path(plan.audio_dir, key)
     try:
         write_take(plan.audio_dir, key, text, audio, alignment)
     except (VidgenError, OSError):
         return "", False
-    with suppress(VidgenError, OSError):
-        remove_file(received_path(plan.audio_dir, key))
+    is_used = not force
+    if force:
+        with suppress(VidgenError, OSError):
+            remove_file(hash_path(plan.audio_dir, beat.id))   # else the old MP3 counts as up to date
+            drop_takes(speaker, plan.audio_dir, text, keep=key)
+            is_used = _find_recordings(project, plan, providers).get(beat.id) == take
     kept = f"\nThe paid speech is kept in {_relative(take, project.root)}"
-    if not force:
-        return f"{kept}: the next run uses it without a request", True
-    with suppress(VidgenError, OSError):
-        remove_file(hash_path(plan.audio_dir, beat.id))   # else the old MP3 counts as up to date
-        drop_takes(speaker, plan.audio_dir, text, keep=key)
-        if _find_recordings(project, plan, providers).get(beat.id) == take:
-            return f"{kept}: the command below uses it without a request", True
+    if is_used:
+        with suppress(VidgenError, OSError):
+            remove_file(wav)
+        return f"{kept}: the {'command below' if force else 'next run'} uses it without a request", True
+    if wav.is_file():   # --force converts it again
+        return f"\nThe paid speech is kept in {_relative(wav, project.root)}: the command below converts it without a request", False
     return f"{kept}, but the command below requests the speech again", False
 
 

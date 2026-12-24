@@ -569,6 +569,27 @@ def test_failed_force_keeps_the_old_mp3_until_the_printed_command_runs(make_proj
     assert len(api.posts()) == 2 and not (root / "audio" / ".replaced").exists()
 
 
+def test_force_keeps_the_received_speech_when_the_old_hash_is_locked(make_project, api: FakeOpenRouter, conversion, monkeypatch, capsys) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    conversion["fails"] = None
+    api.speech = [ortts.as_wav(PCM[:2000], None, "pcm"), PCM]
+    assert run(root) == 0
+
+    def locked(path: Path) -> None:
+        if path.name == "b1.hash":
+            raise VidgenError(f"cannot write {path}")
+        path.unlink(missing_ok=True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.tts.run.remove_file", locked)
+        assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    (wav,), (command,) = kept_wavs(root), printed_commands(err)
+    assert f"kept in audio/.takes/{wav.name}: the command below converts it without a request" in err and "--force" in command
+    assert main(command) == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert len(api.posts()) == 2 and kept_wavs(root) == []
+
+
 def test_kept_speech_serves_one_of_two_equal_beats(make_project, api: FakeOpenRouter, conversion) -> None:
     root = make_project(one_beat(PCM_VOICE, "Hello there.", "Hello there."))
     api.speech = [PCM, PCM]
