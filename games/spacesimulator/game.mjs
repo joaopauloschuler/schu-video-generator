@@ -1,7 +1,7 @@
-import { LIMITS, telemetry } from './flight.mjs';
+import { LIMITS, activeGate, targetFrame, telemetry } from './flight.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 import { flightInput } from './input.mjs';
-import { debrief, flightCue, formatTime, reading } from './guidance.mjs';
+import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
 
 const byId = id => document.getElementById(id);
@@ -19,20 +19,27 @@ let draw;
 let renderPending = false;
 
 function instruments() {
-  const data = telemetry(flight);
-  byId('range').textContent = flight.range.toFixed(2);
+  const gate = activeGate(flight);
+  const target = targetFrame(flight);
+  const data = telemetry(target);
+  byId('rangeLabel').textContent = gate ? gateLabel(flight) : 'Range';
+  byId('range').textContent = target.range.toFixed(2);
+  const limits = gate ? { offset: gate.radius } : LIMITS;
   for (const [name, value] of Object.entries(data)) {
     const display = byId(name);
-    const { text, exceeded } = reading(value, LIMITS[name]);
+    const limit = limits[name];
+    const { text, exceeded } = reading(value, limit ?? Infinity);
     display.textContent = text;
     display.classList.toggle('warning', exceeded);
+    byId(name + 'Limit').textContent = limit === undefined ? (name === 'closing' ? 'axial' : 'lateral') :
+      '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
   const { message, warning = false, contactTime } = input.waitingForRetry
     ? { message: 'Rewound · Press a thruster or Brake to resume' }
     : flightCue(flight, data, input.held('Space'));
-  byId('contactTime').textContent = contactTime ?? 'to port';
+  byId('contactTime').textContent = contactTime ?? (gate ? 'to gate' : 'to port');
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
   hint.classList.toggle('warning', warning);
@@ -44,7 +51,8 @@ function render() {
   const view = flightView(innerWidth, innerHeight, header.getBoundingClientRect(),
     byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
   const { x, y, pixelsPerMetre } = draw(flight, innerHeight / 2 - view.centerY);
-  const marker = targetMarker(view, x, y, LIMITS.offset * pixelsPerMetre);
+  const radius = activeGate(flight)?.radius ?? LIMITS.offset;
+  const marker = targetMarker(view, x, y, radius * pixelsPerMetre);
   main.style.setProperty('--sight-y', `${view.centerY}px`);
   main.style.setProperty('--sight-scale', view.scale);
   const target = byId('target');
@@ -88,7 +96,8 @@ function missionCard(item, index, best) {
     field('.best').classList.add(rank);
   }
   field('strong').textContent = item.name;
-  field('.conditions').textContent = `${start.range} m · ${start.closing} m/s closing`;
+  const route = item.gates ? ` · ${item.gates.length} gates` : '';
+  field('.conditions').textContent = `${start.range} m · ${start.closing} m/s closing` + route;
   field('.objective').textContent = item.objective;
   field('.targets .Gold').textContent = `Gold ≤ ${item.gold} s`;
   field('.targets .Silver').textContent = `Silver ≤ ${item.silver} s`;
@@ -145,12 +154,15 @@ function showPanel() {
     'Hard contact': 'Start braking earlier. Use a short forward pulse for the last metre.',
     'Excess drift': 'Brake to cancel sideways drift before the final approach.',
     'Missed port': 'Center the diamond on the crosshair. Brake to hold alignment before moving forward.',
+    'Missed gate': 'Fly through the bright hoop. Keep your offset inside its radius as you cross.',
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   byId('destination').textContent = mission.name + ' / Port 03';
   byId('heading').textContent = result || 'Flight paused';
+  const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
+    'At contact, keep closing speed, offset and drift within the limits shown.';
   byId('detail').textContent = result ? messages[result] :
-    'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. At contact, keep closing speed, offset and drift within the limits shown.';
+    'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
   showAward();
   showDebrief();
   const next = result === 'Docked' && nextMission(mission);
@@ -265,9 +277,6 @@ function bindControls() {
 try {
   const { createView } = await import('./scene.mjs');
   draw = createView(byId('space'));
-  for (const [name, limit] of Object.entries(LIMITS)) {
-    byId(name + 'Limit').textContent = '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
-  }
   main.hidden = false;
   reset(MISSIONS[0]);
   bindControls();

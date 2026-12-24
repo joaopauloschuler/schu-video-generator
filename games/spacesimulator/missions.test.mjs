@@ -5,7 +5,7 @@ import { debrief } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [kestrel, final, drift, rendezvous] = MISSIONS;
+const [kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 
 // Exercise actual holds, releases and coasts. Advance in chunks within the frame cap.
 function pilot(flight, commands) {
@@ -43,14 +43,48 @@ for (const [mission, commands] of [
   [drift, [[1000, 'Space'], [1000, 'KeyD'], [1000, 'Space'], [1000, 'KeyE'],
     [2000], [800, 'KeyQ'], [200]]],
   [rendezvous, [[2000, 'KeyA', 'KeyW'], [2000, 'KeyD', 'KeyS'], [3800, 'KeyQ'], [2700]]],
+  [halo, [[2000, 'KeyE'], [3900], [1800, 'KeyQ'], [1200]]],
+  [slalom, [
+    [1000, 'KeyA', 'KeyW'], [1000, 'KeyS'], [1000, 'KeyD'], [1000],
+    [1000, 'KeyD', 'KeyS'], [1000], [1000, 'KeyW'], [1000, 'KeyA'],
+    [1000, 'KeyA', 'KeyW'], [1000], [1000, 'KeyD', 'KeyS'], [1000],
+    [1000, 'KeyD', 'KeyS'], [1000, 'KeyA', 'KeyW'], [1250], [1050, 'KeyQ'], [900],
+  ]],
 ]) {
   test(`${mission.name} can earn gold with flight controls alone`, () => {
     const flight = missionFlight(mission);
     pilot(flight, commands);
     assert.equal(flight.result, 'Docked');
+    if (mission.gates) assert.equal(flight.gateIndex, mission.gates.length);
     assert.equal(medal(mission, flight.elapsed), 'Gold');
   });
 }
+
+test('rewinding across gates restores the route and lets the pilot miss a previously cleared gate', () => {
+  const flight = missionFlight(halo);
+  const input = pilot(flight, [[5000, 'KeyE']]);
+  assert.equal(flight.result, 'Hard contact');
+  assert.equal(flight.gateIndex, 2);
+  assert.ok(input.retry());
+  assert.equal(flight.gateIndex, 0);
+  assert.equal(flight.gates, halo.gates);
+  assert.ok(Object.isFrozen(flight.gates) && flight.gates.every(Object.isFrozen));
+  input.press('KeyD', 'KeyD', 5000);
+  input.press('KeyQ', 'KeyQ', 5000);
+  for (let now = 5250; now <= 9000; now += 250) {
+    input.advance(now);
+    if (now === 6000) input.release('KeyQ', now);
+  }
+  assert.equal(flight.result, 'Missed gate');
+  assert.equal(flight.gateIndex, 0);
+});
+
+test('the slalom requires lateral steering even if the pilot coasts at a safe speed', () => {
+  const flight = missionFlight(slalom);
+  pilot(flight, [[1000, 'KeyQ'], [20000]]);
+  assert.equal(flight.result, 'Missed gate');
+  assert.equal(flight.gateIndex, 0);
+});
 
 function fakeStorage() {
   const values = new Map();

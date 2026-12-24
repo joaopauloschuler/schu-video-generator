@@ -8,8 +8,10 @@ Open **Missions** (**M**) to choose a flight. Try a short final approach, recove
 
 Dock for bronze or meet the board’s silver and gold times. Your browser keeps each mission’s best time locally when storage is available. Rewinding turns the attempt into practice until you restart.
 
+In **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Blue gates show the route ahead. The diamond, distance, offset and dashed ring follow the active gate. Keep the offset within its radius at the crossing. Once you clear the last gate, the sights and speed limits switch to the docking port.
+
 - Hold **W A S D** to move up, left, down or right. If the port is outside the flight view, follow the green chevron until the diamond appears. Center the diamond on the crosshair.
-- The dashed ring marks the 0.35 m offset limit. Aim to keep the diamond’s center inside it. The ring hides when it would be too small or clipped, or when the chevron appears.
+- At the port, the dashed ring marks the 0.35 m offset limit. Aim to keep the diamond’s center inside it. The ring hides when it would be too small or clipped, or when the chevron appears.
 - Release to coast. Apply opposite thrust or hold **Space** to brake on all axes.
 - Hold **E** to approach and **Q** to reverse thrust. Use short pulses near the port.
 - When **Ready for capture** appears, release thrust. The ETA under **Range** shows time to contact if you coast, even when the diamond is still moving into alignment.

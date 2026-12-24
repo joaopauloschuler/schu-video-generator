@@ -1,8 +1,10 @@
-import { LIMITS, PRACTICE_LIMITS, brakeForecast, coastProjection, overLimit, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, PRACTICE_LIMITS, activeGate, brakeForecast, coastProjection, overLimit, stopPoint,
+  targetFrame, telemetry } from './flight.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
 const ALIGNMENT_ADVICE_SECONDS = 3;
+const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', warning: true };
 
 /** Show small violations even when rounding would hide them. */
 export function reading(value, limit) {
@@ -15,16 +17,20 @@ export function reading(value, limit) {
 /** Only evaluate docking checks when the craft reached the contact plane. */
 export function debrief(flight) {
   const practice = flight.result === 'Out of range';
-  const data = { ...telemetry(flight), range: flight.range };
+  const gate = flight.result === 'Missed gate' && activeGate(flight);
+  const data = { ...telemetry(gate ? targetFrame(flight) : flight), range: flight.range };
+  const limits = gate ? { offset: gate.radius } : practice ? PRACTICE_LIMITS : LIMITS;
   const checks = {};
-  for (const [name, limit] of Object.entries(practice ? PRACTICE_LIMITS : LIMITS)) {
+  for (const [name, limit] of Object.entries(limits)) {
     checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
   }
   const time = `Flight time ${missionTime(flight).toFixed(2)} s`;
-  return {
-    caption: practice ? `${time} · Practice limits` : `${time} · Range ${flight.range.toFixed(2)} m`,
-    checks,
-  };
+  const event = gate ? gateLabel(flight) : practice ? 'Practice limits' : `Range ${flight.range.toFixed(2)} m`;
+  return { caption: `${time} · ${event}`, checks };
+}
+
+export function gateLabel(flight) {
+  return `Gate ${flight.gateIndex + 1}/${flight.gates.length}`;
 }
 
 // While coasting, the predicted stop moves at the current velocity.
@@ -58,8 +64,40 @@ export function formatTime(seconds) {
   return seconds.toFixed(seconds < 100 ? 1 : 0) + ' s';
 }
 
+function centerCue({ x, y }) {
+  const direction = [
+    Math.abs(x) > 0.24 && (x < 0 ? 'right' : 'left'),
+    Math.abs(y) > 0.24 && (y < 0 ? 'up' : 'down'),
+  ].filter(Boolean).join(' and ');
+  return { message: `Move ${direction} to center the diamond` };
+}
+
+function gateCue(flight, gate, stop) {
+  const target = targetFrame(flight);
+  const { offset, closing, drift } = telemetry(target);
+  const coast = coastProjection(target);
+  if (leavingPracticeArea(flight, stop)) return PRACTICE_WARNING;
+  if (closing > 0) {
+    const contactTime = 'ETA ' + formatTime(coast.seconds);
+    if (overLimit(coast.offset, gate.radius)) {
+      if (stop.range < gate.range + closing * WARNING_SECONDS) {
+        return { message: 'Brake now · On course to miss gate', warning: true, contactTime };
+      }
+    } else {
+      if (stop.range < closing * WARNING_SECONDS) {
+        return { message: 'Brake now · Too fast for final approach', warning: true, contactTime };
+      }
+      return { message: 'On course · Coast through the gate', contactTime };
+    }
+  }
+  if (overLimit(offset, gate.radius)) return centerCue(target);
+  if (drift) return { message: 'Brake to hold gate alignment' };
+  return { message: 'Aligned · Pulse forward through the gate' };
+}
+
 export function flightCue(flight, { offset, drift, closing }, braking) {
   if (flight.result) return { message: '' };
+  const gate = activeGate(flight);
   if (braking) {
     const forecast = brakeForecast(flight);
     if (!forecast) return { message: drift || closing ? 'Braking on all axes' : 'Holding position' };
@@ -70,7 +108,13 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
         contactTime: 'Exit ' + formatTime(forecast.seconds),
       };
     }
+    if (forecast.result === 'Missed gate') {
+      return { message: `Braking · Will miss gate ${forecast.gateIndex + 1}`,
+        warning: true, contactTime: 'ETA ' + formatTime(forecast.seconds) };
+    }
     const safe = forecast.result === 'Docked';
+    if (gate) return safe ? { message: 'Braking · On course through the gate' } :
+      { message: 'Braking · Unsafe approach beyond gates', warning: true };
     return {
       message: `Braking · ${safe ? 'Docking' : forecast.result} predicted`,
       warning: !safe,
@@ -79,6 +123,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   }
 
   const stop = stopPoint(flight);
+  if (gate) return gateCue(flight, gate, stop);
   const tooFast = overLimit(closing, LIMITS.closing);
   if (tooFast && stop.range < Math.max(1, closing * 0.75)) {
     return { message: 'Brake now · Hold Space to slow down', warning: true };
@@ -94,9 +139,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
     if (willMiss) return { message: 'Brake now · On course to miss the port', warning: true };
     if (excessDrift) return { message: 'Brake now · Excess drift at contact', warning: true };
   }
-  if (leavingPracticeArea(flight, stop)) {
-    return { message: 'Brake now · Stay in the practice area', warning: true };
-  }
+  if (leavingPracticeArea(flight, stop)) return PRACTICE_WARNING;
   if (excessDrift) {
     if (!overLimit(Math.hypot(stop.x, stop.y), LIMITS.offset)) {
       return { message: 'Brake now to stop over the port', warning: true };
@@ -108,15 +151,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
     if (remaining <= 0) return { message: 'Brake now to limit overshoot', warning: true };
     if (remaining <= WARNING_SECONDS) return { message: 'Prepare to brake · Approaching center' };
   }
-  if (overLimit(offset, LIMITS.offset)) {
-    const horizontal = flight.x < 0 ? 'right' : 'left';
-    const vertical = flight.y < 0 ? 'up' : 'down';
-    const direction = [
-      Math.abs(flight.x) > 0.24 && horizontal,
-      Math.abs(flight.y) > 0.24 && vertical,
-    ].filter(Boolean).join(' and ');
-    return { message: `Move ${direction} to center the diamond` };
-  }
+  if (overLimit(offset, LIMITS.offset)) return centerCue(flight);
   if (excessDrift) return { message: 'Hold Brake to cancel sideways drift' };
   if (tooFast) return { message: 'Slow to the closing limit before contact' };
   const exit = secondsToExit(flight, offset, drift);

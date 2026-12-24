@@ -176,6 +176,10 @@ button[hidden] { display: none }
 progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #board p { font-size: 14px; margin-bottom: 16px }
 #missionCards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
+@media (min-width: 960px) {
+  #board { width: min(1050px, 96vw) }
+  #missionCards { grid-template-columns: repeat(3, 1fr) }
+}
 .mission-card {
   flex-direction: column;
   align-items: stretch;

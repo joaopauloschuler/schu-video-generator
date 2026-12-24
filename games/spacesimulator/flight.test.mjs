@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIMITS, STEP, brakeForecast, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, activeGate, brakeForecast, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
 
 function fly(flight, seconds, controls) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) step(flight, controls);
@@ -300,4 +300,55 @@ test('departing the practice area ends the attempt, reset starts clean', () => {
   fly(flight, 7, { forward: -1 });
   assert.equal(flight.result, 'Out of range');
   assert.equal(newFlight().result, null);
+});
+
+test('the exact inbound crossing decides a gate miss or pass before the tick ends', () => {
+  const gate = { x: 1, y: -2, range: 8, radius: 1 };
+  const start = { ...newFlight(), gates: [gate], gateIndex: 0,
+    range: 8.000012, closing: 0.008, x: 1.998, y: -2, vx: 1 };
+  // Reverse thrust crosses at 2 ms and comes back through the same plane at 6 ms.
+  const pass = { ...start };
+  step(pass, { forward: -1 });
+  assert.equal(pass.gateIndex, 1);
+  assert.equal(pass.result, null);
+  assert.ok(pass.range > gate.range);
+  near(pass.elapsed, STEP);
+  near(pass.x, start.x + STEP);
+  near(pass.closing, start.closing - 2 * STEP);
+  step(pass, { forward: -1 });
+  assert.equal(pass.gateIndex, 1);
+
+  const miss = { ...start, x: start.x + 0.000001 };
+  step(miss, { forward: -1 }, 0.003);
+  assert.equal(miss.result, 'Missed gate');
+  assert.equal(activeGate(miss), gate);
+  near(miss.elapsed, 0.002);
+  near(miss.range, gate.range);
+  near(miss.x, 2.000001);
+  near(miss.closing, 0.004);
+});
+
+test('an earlier practice exit takes priority over a missed gate', () => {
+  const flight = { ...newFlight(), x: 14.999, y: 0, vx: 1, range: 9.004, closing: 1,
+    gates: [{ x: 0, y: 0, range: 9, radius: 2 }], gateIndex: 0 };
+  step(flight);
+  assert.equal(flight.result, 'Out of range');
+  near(flight.elapsed, 0.001);
+  assert.equal(flight.gateIndex, 0);
+});
+
+test('braking can clear a gate, then miss a later one without touching the port', () => {
+  const gates = [{ x: 0, y: 0, range: 4, radius: 2 }, { x: 2, y: 0, range: 2, radius: 1 }];
+  const start = Object.freeze({ ...newFlight(), x: 0, y: 0, range: 5, closing: 4, gateIndex: 0, gates });
+  const forecast = brakeForecast(start);
+  assert.equal(forecast.result, 'Missed gate');
+  assert.equal(forecast.gateIndex, 1);
+  near(forecast.offset, 2);
+  near(forecast.seconds, 1);
+  assert.equal(brakeProjection(start), null);
+  const actual = { ...start };
+  fly(actual, 2, { brake: true });
+  assert.equal(actual.result, forecast.result);
+  near(actual.elapsed, forecast.seconds);
+  assert.equal(start.gateIndex, 0);
 });

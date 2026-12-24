@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
+import { activeGate } from './flight.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -92,6 +93,64 @@ export function station() {
   return structure;
 }
 
+/** A unit aperture in the flight frame. Scale the entire hoop by its clear radius. */
+function gateModel() {
+  const hoop = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({ color: 0x384459, metalness: 0.4 });
+  const alloy = new THREE.MeshStandardMaterial({ color: 0xdbe7ed, metalness: 0.25 });
+  const lights = new THREE.MeshBasicMaterial({ color: 0x62ffe0 });
+  const accent = new THREE.MeshBasicMaterial({ color: 0xffaa4b });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.09, 0.085, 10, 96), shell);
+  const cable = new THREE.Mesh(new THREE.TorusGeometry(1.19, 0.015, 6, 96), alloy);
+  hoop.add(rim, cable);
+
+  // Repeated panels and clamps each cost one draw call, regardless of segment count.
+  function repeat(count, geometry, material, radius, depth) {
+    const parts = new THREE.InstancedMesh(geometry, material, count);
+    const transform = new THREE.Matrix4();
+    for (let i = 0; i < count; i++) {
+      const angle = 2 * Math.PI * i / count;
+      transform.makeRotationZ(angle).setPosition(radius * Math.cos(angle), radius * Math.sin(angle), depth);
+      parts.setMatrixAt(i, transform);
+    }
+    hoop.add(parts);
+  }
+  repeat(12, new THREE.RingGeometry(1, 1.06, 10, 1, 0.05, Math.PI / 6 - 0.1), lights, 0, 0.087);
+  repeat(12, new THREE.RingGeometry(1.1, 1.14, 10, 1, 0.1, Math.PI / 6 - 0.2), alloy, 0, 0.086);
+  repeat(12, new THREE.BoxGeometry(0.19, 0.07, 0.18), shell, 1.12, 0.01);
+  repeat(4, new THREE.BoxGeometry(0.23, 0.17, 0.22), alloy, 1.17, 0.02);
+  repeat(4, new THREE.BoxGeometry(0.16, 0.14, 0.025), shell, 1.17, 0.138);
+  repeat(4, new THREE.BoxGeometry(0.12, 0.05, 0.027), accent, 1.17, 0.154);
+  return { hoop, lights, accent };
+}
+
+function gateDisplay(scene) {
+  const rings = [];
+  let active;
+  const standby = new THREE.MeshBasicMaterial({ color: 0x5480c7 });
+  return ({ gates, gateIndex }) => {
+    const count = gates ? gates.length - gateIndex : 0;
+    while (rings.length < count) {
+      active ??= gateModel();
+      const ring = rings.length ? active.hoop.clone() : active.hoop;
+      if (rings.length) {
+        for (const part of ring.children) {
+          if (part.material === active.lights || part.material === active.accent) part.material = standby;
+        }
+      }
+      rings.push(ring);
+      scene.add(ring);
+    }
+    rings.forEach((ring, i) => {
+      ring.visible = i < count;
+      if (!ring.visible) return;
+      const gate = gates[gateIndex + i];
+      ring.position.set(gate.x, gate.y, gate.range);
+      ring.scale.setScalar(gate.radius);
+    });
+  };
+}
+
 /** Render from a camera fixed behind the player's docking collar. */
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -106,6 +165,7 @@ export function createView(canvas) {
   earth.object.position.set(5500, -14840, -8600);
   earth.update(0, { sun: SUN });
   scene.add(earth.object, starfield(), station(), sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
+  const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
   return (flight, offsetY = 0) => {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -119,10 +179,13 @@ export function createView(canvas) {
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
     camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
+    showGates(flight);
     renderer.render(scene, camera);
-    target.set(0, 0, 0).project(camera);
-    // CSS pixels per metre at the port's contact plane (z = 0).
-    const pixelsPerMetre = height * camera.projectionMatrix.elements[5] / (2 * camera.position.z);
+    const gate = activeGate(flight);
+    const plane = gate?.range ?? 0;
+    target.set(gate?.x ?? 0, gate?.y ?? 0, plane).project(camera);
+    // CSS pixels per metre at the active target plane.
+    const pixelsPerMetre = height * camera.projectionMatrix.elements[5] / (2 * (camera.position.z - plane));
     return { x: target.x * width / 2, y: offsetY - target.y * height / 2, pixelsPerMetre };
   };
 }

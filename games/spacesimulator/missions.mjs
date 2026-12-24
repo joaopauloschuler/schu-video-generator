@@ -1,5 +1,10 @@
 import { newFlight } from './flight.mjs';
 
+// Flight snapshots share the route and keep only their own progress.
+function course(...gates) {
+  return Object.freeze(gates.map(Object.freeze));
+}
+
 export const MISSIONS = [
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},
@@ -19,11 +24,32 @@ export const MISSIONS = [
     start: { x: 6, y: -6, range: 49, closing: 8 },
     objective: 'Intercept from the lower right. Save enough distance to slow down.',
   },
+  {
+    id: 'halo', name: 'Halo run', gold: 15, silver: 30,
+    start: { x: 0, y: 0, range: 24 },
+    objective: 'Thread two wide gates. Hold a steady line for the final approach.',
+    gates: course(
+      { x: -0.75, y: 0.4, range: 16, radius: 2.2 },
+      { x: 0.9, y: -0.35, range: 9, radius: 1.65 },
+    ),
+  },
+  {
+    id: 'slalom', name: 'Orbital slalom', gold: 24, silver: 45,
+    start: { x: 0, y: 0, range: 40, closing: 2.5 },
+    objective: 'Weave through three narrowing gates, then brake for capture.',
+    gates: course(
+      { x: -3, y: 1.5, range: 30, radius: 1.5 },
+      { x: 1.5, y: -1.5, range: 20, radius: 1.25 },
+      { x: -1.5, y: 1.5, range: 10, radius: 1 },
+    ),
+  },
 ];
 
 /** Create a fresh attempt. The clock starts on the first flight input, even at speed. */
 export function missionFlight(mission) {
-  return { ...newFlight(), ...mission.start };
+  const flight = { ...newFlight(), ...mission.start };
+  if (mission.gates) Object.assign(flight, { gates: mission.gates, gateIndex: 0 });
+  return flight;
 }
 
 export function nextMission(mission) {
