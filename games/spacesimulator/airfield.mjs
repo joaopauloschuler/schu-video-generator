@@ -187,7 +187,7 @@ function cloudDeck(environment) {
 }
 
 /** Chase view in the plane's local frame. The scenery moves under the wheels. */
-export function createDepartureView(scene) {
+export function createDepartureView(scene, renderer) {
   const environment = new THREE.Group();
   const sky = atmosphere();
   const clouds = cloudDeck(environment);
@@ -243,12 +243,18 @@ export function createDepartureView(scene) {
     camera.position.set(horizontal * Math.sin(azimuth), behind * Math.sin(elevation), horizontal * Math.cos(azimuth));
     camera.lookAt(0, 0, 0);
 
-    // Measure the airframe at unit zoom, independent of the previous frame's lens.
     ship.object.updateWorldMatrix(true, false);
     if (flight.heat > 0 && !plasma) {
-      plasma = effects(ship, { quality: 'fast', reentry: {
-        shock: false, skin: true, wake: true, sparks: true, head: false, trail: false, length: 2, level: 0.6,
+      // The windward shock layer uses a half-float render target. Keep the
+      // heated tiles and wake even on hardware that cannot draw into one.
+      const shock = renderer.extensions.has('EXT_color_buffer_float') ||
+        renderer.extensions.has('EXT_color_buffer_half_float');
+      plasma = effects(ship, { quality: 'standard', reentry: {
+        shock, skin: true, wake: true, sparks: true, head: false, trail: false, length: 3, level: 2,
       } });
+      // Vidgen stretches the wake cylinder along negative local Z. Restore
+      // its winding so the chase camera sees the inside of the volume.
+      plasma.parts.wake.geometry.index.array.reverse();
       environment.add(plasma.object);
     }
     if (plasma && (flight.heat || plasma.state.heat)) {
@@ -256,6 +262,7 @@ export function createDepartureView(scene) {
         heating: flight.heat ?? 0, height: altitude, velocity: [0, -(flight.sink ?? 0), -Math.max(1, flight.speed)],
       });
     }
+    // Measure the airframe at unit zoom, independent of the previous frame's lens.
     camera.updateMatrixWorld();
     toCamera.multiplyMatrices(camera.matrixWorldInverse, ship.object.matrixWorld);
     const focal = height / (2 * Math.tan(degToRad(camera.fov) / 2));

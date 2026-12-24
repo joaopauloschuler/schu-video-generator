@@ -169,7 +169,7 @@ export function createView(canvas) {
   earth.update(0, { sun: SUN });
   const stars = starfield();
   const kestrel = station();
-  const departure = createDepartureView(scene);
+  const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
   scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
