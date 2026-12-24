@@ -39,6 +39,11 @@ class PhotoItem(SceneParams):
     focus: tuple[Annotated[float, Field(ge=0, le=1)], Annotated[float, Field(ge=0, le=1)]] = (0.5, 0.5)
     """[x, y] in 0-1 (0,0 = top left): the point kept nearest the middle when cover cuts the picture."""
 
+    @field_validator("label")
+    @classmethod
+    def _blank_is_no_label(cls, label: str) -> str:
+        return label if label.strip() else ""
+
     def size_in(self, width: float, height: float, aspect: float) -> tuple[float, float]:
         """The largest size at which the picture (of ``aspect``, width / height) is drawn in ``width`` x ``height``."""
         low, high = COVER_SHAPES if self.fit == "cover" else (aspect, aspect)
@@ -175,7 +180,7 @@ class Photos(NarratedScene):
         shapes = [(math.ceil(n / cols), cols) for cols in range(1, n + 1)] if grid else [(1, 1)]
         plan = self._best([self._plan(body, rows, cols, aspects) for rows, cols in shapes])
         if not plan.readable:
-            log.warning("scene '%s': the labels do not fit under the pictures at the readable size; shorten them", self.spec.id)
+            log.warning("scene '%s': the labels do not fit under the pictures at the readable size; shorten them or show fewer pictures", self.spec.id)
         labels = [fit_text(item.label, plan.cell_w, size=plan.label_size, color=p.color) if item.label else None for item in p.items]
         shown = [label for label in labels if label is not None]
         cap = self.text("H", size=plan.label_size).height

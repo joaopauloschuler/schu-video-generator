@@ -7042,8 +7042,8 @@ are spread evenly; extra beats hold.
 
 - **`layout: grid`** shows the pictures together, in the number of rows that shows them largest: in
   16:9 two or three stand in one row, four in one or two (two without a heading) and five or six in
-  two; in 9:16 two or three stand one above the other and four to six in two columns. A last row with fewer pictures is centred. A host or a
-  `side_picture` leaves less room and may change the rows.
+  two; in 9:16 two or three stand one above the other and four to six in two columns. A last row with
+  fewer pictures is centred. A host or a `side_picture` leaves less room and may change the rows.
 - **`layout: slideshow`** shows one picture at a time, large, in the same place. Each fades into the
   next in at most 0.4 s.
 

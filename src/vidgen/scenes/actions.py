@@ -129,6 +129,19 @@ def _parts(scene: NarratedScene, targets: list[Target]) -> list[tuple[Target, Mo
     return [(t, part) for t in targets for part in scene.on_screen_parts(t)]
 
 
+def _where_shown(scene: NarratedScene, repaints: list[Animation]) -> list[Animation]:
+    """The ``repaints`` of parts on screen. Parts that left meanwhile (an earlier slide of ``photos``)
+    get their colours at once: playing the animation would put them back on screen."""
+    shown = []
+    for repaint in repaints:
+        if scene.on_screen_parts(repaint.mobject):
+            shown.append(repaint)
+        else:
+            repaint.begin()
+            repaint.finish()
+    return shown
+
+
 def _targets_box(scene: NarratedScene, targets: list[Target]) -> tuple[float, float, float, float]:
     """``(left, bottom, right, top)`` round the targets: each one's own box where the scene knows
     it (``target_box``: an iso place's object, whose picture spans more than the object), else its on-screen parts' (else its mobject's)."""
@@ -263,7 +276,7 @@ class Dim(Action):
             fill, stroke = t.rest_opacity(m)
             return fill * t.scene_dim, stroke * t.scene_dim
 
-        return self.memory.restore(rgb=self.inked, alpha="saved", cap=cap)
+        return _where_shown(scene, self.memory.restore(rgb=self.inked, alpha="saved", cap=cap))
 
 
 HighlightStyle = Literal["color", "box", "underline", "fill", "flash"]
@@ -394,7 +407,7 @@ class Highlight(Action):
             anims += self.memory.restore(rgb=self.inked, alpha="keep")
         for d in self.decorations:
             d.clear_updaters()
-        return anims + [FadeOut(d) for d in self.decorations if d in scene.mobjects]
+        return _where_shown(scene, anims) + [FadeOut(d) for d in self.decorations if d in scene.mobjects]
 
 
 def _ink_paint(inks: dict[int, np.ndarray]) -> Paint:

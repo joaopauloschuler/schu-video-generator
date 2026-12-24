@@ -118,15 +118,17 @@ def test_contain_shows_whole_pictures_standing_on_one_line(make_project: Any, tm
 
 
 def test_a_long_label_shrinks_every_label(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    def capitals(label: str = "Hut") -> set[float]:
-        """The heights of the labels' first letters, an H each."""
+    def capitals(label: str, width: float, height: float) -> set[float]:
+        """The heights of the labels' first letters, an H each, in a room of that size."""
+        project = load(make_project, items=[item("wide", "Hill"), item("tall", label)])
         with frame(WIDE, tmp_path):
-            return {round(cell[1][0][0].height, 3) for cell in cells_of(load(make_project, items=[item("wide", "Hill"), item("tall", label)]))}
+            scene = registry.get("photos").cls(project.scene("s"), project, extensions.activate(project))
+            return {round(cell[1][0][0].height, 3) for cell in scene._layout(Region(0, 0, width, height))}
 
-    long = "Here is the hut in which the shepherds of the valley waited for the end of the winter, and its small garden"
-    (usual,), (small,) = capitals(), capitals(label=long * 2)
+    long = "Hut of the shepherds in the valley"
+    (usual,), (small,) = capitals("Hut", 6, 4), capitals(long, 6, 4)
     assert small < usual and not caplog.records
-    (tiny,) = capitals(label=long * 6)
+    (tiny,) = capitals(long, 2, 1)
     assert tiny < small and "the labels do not fit under the pictures at the readable size" in caplog.text
 
 
@@ -164,6 +166,23 @@ def test_upright_size(tmp_path: Path, orientation: int) -> None:
     assert upright_size(path) == open_upright(path).size == (80, 48)
 
 
+@pytest.mark.parametrize("change", [{"action": "dim"}, {"action": "highlight", "style": ["color", "box"]}], ids=["dim", "highlight"])
+def test_undoing_an_action_on_an_earlier_slide_does_not_bring_it_back(make_project: Any, tmp_path: Path, change: dict[str, Any]) -> None:
+    acts = beats([{**change, "target": "item1", "until": "s_b3"}], None, None)
+    project = load(make_project, acts, layout="slideshow", items=items(3))
+    with frame((160, 90), tmp_path):
+        scene = laid_out(project, "s")
+        first, second, _ = scene.targets
+        (use,) = scene._actions.uses
+        pixels = first.mobject[0].pixel_array.copy()
+        for animations in (lambda: scene.entrance(first), lambda: use.action.apply(scene, [first]), lambda: scene.entrance(second)):
+            scene._apply_now(animations())
+        assert not np.array_equal(first.mobject[0].pixel_array, pixels)
+        scene._apply_now(use.action.revert(scene, [first]))
+        assert [scene.is_shown(t) for t in (first, second)] == [False, True]
+        assert np.abs(first.mobject[0].pixel_array.astype(int) - pixels).max() <= 1   # as before, should it be shown again
+
+
 # ----- params, targets, files ----------------------------------------------------------------------------
 
 
@@ -182,6 +201,10 @@ def test_params_errors(params: dict[str, Any], message: str) -> None:
     with pytest.raises(Exception) as caught:
         params_of(**params)
     assert message in str(caught.value)
+
+
+def test_a_blank_label_is_no_label() -> None:
+    assert params_of(items=[item("wide", " "), item("tall", "Hut")]).item_names() == [["item1"], ["item2", "item:Hut"]]
 
 
 def test_reveal_steps_for_a_host() -> None:
