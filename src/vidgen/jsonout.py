@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from vidgen.plan_yaml import PlanResult
     from vidgen.publish import PublishResult
     from vidgen.random_cast import RandomCast
+    from vidgen.review import CheckedNote, ReviewPage
     from vidgen.screenplay import ScreenplayProject
     from vidgen.story_draft import StoryDraft
     from vidgen.shorts_suggest import Suggestions, WriteResult
@@ -1240,6 +1241,57 @@ def export_document(
         within_budget=result.within_budget,
         attempts=result.attempts,
         elapsed=round(elapsed, 3),
+    )
+
+
+def review_document(project: Project, page: ReviewPage, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen review --json`` document: the page and the video it plays."""
+    return envelope(
+        "review",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        path=_path(page.path),
+        bytes=page.bytes,
+        source=_path(page.video),
+        embedded=page.embedded,
+        duration=page.duration,
+        scenes=page.scenes,
+        beats=page.beats,
+    )
+
+
+def review_notes_document(
+    project: Project, file: Path, checked: Sequence[CheckedNote], preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, Any]:
+    """The ``vidgen review --notes FILE --json`` document: each note and what it is about now."""
+    from vidgen.review import NOTES_CAUTION
+
+    return envelope(
+        "review",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        file=_path(file),
+        caution=NOTES_CAUTION,
+        notes=[
+            {
+                "status": entry.status,
+                "scene": entry.note.scene,
+                "beat": entry.note.beat,
+                "offset": entry.note.offset,
+                "time": entry.time,
+                "text": entry.note.text,
+                "current_text": entry.current_text,
+                "reviewed_text": entry.note.beat_text,
+                "reviewed_time": entry.note.time,
+            }
+            for entry in checked
+        ],
     )
 
 

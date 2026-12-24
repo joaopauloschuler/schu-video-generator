@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 629** (the last completed step is 628). Each step raises this number in its commit.
+**Next step number: 630** (the last completed step is 629). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -334,12 +334,10 @@ with real rules (no manim), a renderer, actions timed to beats and words, valida
 errors, an accuracy lint, docs, a gallery section, an example and a review.
 
 ### Top picks
-- [ ] **Video studio (notes on whole videos).** Like the music studio's listening notes: open the
-  rendered video in a local page, pause anywhere and pin a note ("too fast here", "this label is
-  hard to read", "I want a close-up of the ribosome"); "Ask an agent" sends the notes with the
-  scene, beat and frame each points to; the agent edits the YAML, re-renders only the affected
-  scenes, and the new version plays side by side with the old one (A/B, keep/discard). Reuse the
-  studio's session/version design and MCP hand-off.
+- [~] **Video studio (notes on whole videos).** `vidgen review` writes the page to pin notes on and
+  reads them back. Left: "Ask an agent" sends the notes from the page (reuse the music studio's
+  session/version design and MCP hand-off); re-rendering only the affected scenes from the notes;
+  the new version beside the old one (A/B, keep/discard).
 - [ ] **Paper to video.** From a PDF of a paper: an outline, chapters and plain-language narration,
   the key figures (with credit) and equations as equation scenes, references collected
   automatically; run validate, lint (incl. the science rules) and a storyboard for review.

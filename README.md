@@ -159,7 +159,7 @@ draft project to refine: its `# TODO:` comments list what to check first.
 Claude Desktop, Claude Code or any MCP client calls vidgen's commands as tools — `guide`, `plan`,
 `init`, `validate`, `schema`, `list_scenes`, `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `music_plan`, `audio_check`, `motion_check`, `parts`, `space_page`, `storyboard`, `animatic`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`,
-`thumbnail`, `publish`, `export`, `subtitles`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`, `cast`, and `studio_sessions` / `studio_read` / `studio_check` / `studio_variations` / `studio_propose` (answer the listening notes a person pins in `vidgen studio`) — and gets each command's JSON document
+`thumbnail`, `publish`, `export`, `review`, `subtitles`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`, `cast`, and `studio_sessions` / `studio_read` / `studio_check` / `studio_variations` / `studio_propose` (answer the listening notes a person pins in `vidgen studio`) — and gets each command's JSON document
 back. `storyboard`, `thumbnail`, `gallery` and `character_sheet` also return their pictures, so the agent **sees** its
 video. It uses the official MCP Python SDK.
 
@@ -388,11 +388,12 @@ narration.
 | `vidgen screenplay INPUT [--out DIR\|FILE] [--cast FILE] [--species NAME ...] [--seed S] [--force] [--json]` | a cartoon project from a screenplay (no AI): one `stage` scene per `# Scene:` heading (`set:` line: background or a room, props and furniture, marks), a `card` per `# Card:` heading, one beat per `NAME (manner): line` or narrator paragraph, `[stage directions]` mapped to walks, entrances, exits, jumps, looks, gestures and effect symbols (others kept as `# TODO:`), generated looks (well contrasted; `--species`: animals) and voices for undeclared characters (`--cast`: include a series' cast and sets), `auto_direct: true`; validates the project |
 | `vidgen cast --random N [--seed S] [--species NAME ...] [--out FILE] [--provider P] [--json]` | write N original characters that differ clearly (silhouette, colours, accessories, voice kind and voice) as an include file (`cast.yaml`) for `include:` or `vidgen screenplay --cast`; the same seed gives the same cast |
 | `vidgen slides [PROJECT] [--format html\|pdf] [--variant NAME] [--preview \| --final] [--mode beat\|scene] [--per-beat N] [--overlays \| --no-overlays] [--no-dedupe] [--image-format webp\|jpeg\|png] [--quality Q] [--max-width PX] [--audio] [--separate] [--notes] [--title-page] [--paper a4\|letter] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | one self-contained HTML slide deck in `exports/`: a slide per beat (or scene) from the stills, the narration as speaker notes, keyboard navigation, overview, fullscreen, optional narrated play mode; `--format pdf`: a PDF (slide pages or `--notes` pages, `--title-page`, bookmarks by chapter) |
+| `vidgen review [PROJECT] [--variant NAME] [--preview] [--embed] [--output FILE] [--notes FILE] [--output-dir DIR] [--json]` | a page in `exports/` to watch the rendered video in and pin notes to its beats (`--embed`: with the video inside, one file to send); `--notes FILE` reads the downloaded notes: the scene, beat, time and text each is about, and whether the text changed since |
 
 `PROJECT` is a project folder or its config file (default: the current folder).
 `render` and `thumbnail` write the MP4, SRT, chapter list and thumbnail into `<project>/output/`
 (`output_dir:` in `video.yaml`, relative to the project folder, or `--output-dir DIR`, relative
-to the current directory, puts them elsewhere; `export` and `slides` read them from there with
+to the current directory, puts them elsewhere; `export`, `review` and `slides` read them from there with
 the same flag); `build/` and `exports/` do not move.
 `render` renders only the scenes whose render is missing or out of date (their config, audio,
 assets, extensions or schu-video-generator changed: the same check as `storyboard`), so a render after a
@@ -450,7 +451,7 @@ my_video/
   translations/       # optional: translation files of language variants (vidgen translate-template)
   audio/              # generated narration: <beat_id>.mp3 + .hash (keep it; it cost money)
   build/              # intermediate render files, --frames stills + layout, storyboards (safe to delete)
-  exports/            # vidgen export: GIFs and clips; vidgen slides: HTML and PDF decks
+  exports/            # vidgen export: GIFs and clips; vidgen slides: HTML and PDF decks; vidgen review: pages for notes
   output/             # the deliverables (output_dir: or --output-dir moves them):
                       #   my_video.mp4 .srt _chapters.txt _thumbnail.png, my_video_preview.mp4 ...
 ```
@@ -1013,6 +1014,9 @@ remaining rendering tests. No test needs network or keys.
   a PDF instead: a slide per page, or with `--notes` notes pages (slide, narration, page
   numbers), an optional title page, bookmarks by chapter and the `metadata:` as document
   properties ([reference](docs/CONFIG.md#pdf-deck---format-pdf)).
+- **Review page**: `vidgen review` writes a page to watch the video in and pin notes to it, on a
+  computer or a phone; `vidgen review --notes FILE` says which scene and beat each note is about
+  ([reference](docs/CONFIG.md#review-page-vidgen-review)).
 - **Burned-in captions**: `- {type: captions}` puts the narration into the picture, cut at
   phrase boundaries like the SRT, with the scenes laid out clear of it; `style: karaoke` shows a
   few big words at a time with the spoken one highlighted, for vertical / social videos. Word

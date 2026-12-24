@@ -1,5 +1,5 @@
-<!-- topic: outputs (also: slides, export, gif, thumbnail, chapters, translations, translate, languages, licence, license, rights) -->
-## Outputs: video, chapters, thumbnail, slides, GIFs, translations
+<!-- topic: outputs (also: slides, review, notes, export, gif, thumbnail, chapters, translations, translate, languages, licence, license, rights) -->
+## Outputs: video, chapters, thumbnail, slides, review page, GIFs, translations
 
 - **Video and subtitles**: `vidgen render` writes `output/<output>.mp4` and `<output>.srt`
   (`--preview`: `<output>_preview.mp4`; `--draft`: `<output>_draft.mp4`; `--variant NAME`: `<output>_<variant>.mp4`). The
@@ -96,6 +96,10 @@ scenes:
   per beat, the narration as speaker notes; `--audio` for a narrated deck); `--format pdf
   --notes` a PDF with notes pages. A video built with one reveal per beat
   is a good deck for free; check `--mode scene` for a compact one.
+- **Review page**: `vidgen review` writes `exports/<output>_review.html`, a page where the user
+  watches the rendered video and pins notes to its beats (`--preview`; `--embed`: with the video
+  inside, one file to send). They give you the copied text or the downloaded file; `vidgen review
+  --notes FILE` says what each note is about.
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.
