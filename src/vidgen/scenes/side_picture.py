@@ -55,7 +55,8 @@ class SidePicture(Overlay):
             entry = find_scene_type(kind)
             if entry is not None and not entry.cls.takes_host:
                 problems.append(f"scene '{scene_id}' (type {kind}) fills the whole frame and leaves no room for a side picture; "
-                                f"add it to the overlay's exclude, or give the scene overlays: {{ID: false}} with the overlay's id")
+                                f"put {scene_id} in the overlay's exclude, or give the scene `overlays: {{side_picture: false}}` "
+                                "(when the overlay has an id, write it instead of side_picture)")
         return problems
 
     def default_reserve(self) -> bool:

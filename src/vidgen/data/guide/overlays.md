@@ -43,7 +43,8 @@ scenes:
   `stat`): `overlays: {photo: {type: side_picture, image: assets/ada.jpg, side: right, width: 0.38,
   caption: "Portrait, 1840"}}` on the scene. The scene is laid out in the room left; in 9:16 the picture
   is a band at the top (`fit: contain` when it cuts a head). Not on `stage` or `card`; with a host set
-  `host: false` or a smaller `width` when the content gets narrow.
+  `host: false` or a smaller `width` when the content gets narrow. A `picture_in_picture` on the same scene
+  needs the other side (`side: left`).
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

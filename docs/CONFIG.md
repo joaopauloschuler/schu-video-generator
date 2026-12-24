@@ -6906,7 +6906,7 @@ whole video or a scene's `overlays:` names it, or when the project has extension
 | `recolor` | `none` \| `theme` | `none` | vector pictures only: `theme` maps each colour to the theme's — greys to the neutral (`background`, `surface`, `dim`, `text`) of nearest lightness, other colours to the theme colour (`primary`, `secondary`, `tertiary`, `accent`, `highlight`, palette) of nearest hue, keeping their lightness |
 | `simplify` | bool \| number 0–5 | `false` | vector pictures only: drop shapes smaller than this percentage of the picture's area (`true` = 0.05) so busy SVGs draw faster |
 | `caption` | str | `""` | |
-| `fit` | `contain` \| `cover` | `contain` | `contain`: whole image, caption below; `cover`: fills the frame (cropped), caption on a band |
+| `fit` | `contain` \| `cover` | `contain` | `contain`: whole image, caption below, centred in the safe area (beside a host or a `side_picture`, clear of the app's parts in a Short); `cover`: fills the frame (cropped), caption on a band |
 | `ken_burns` | bool \| mapping | `false` | slow zoom/pan over the whole scene; `true` = zoom 1.0 → 1.15 on the center |
 | `ken_burns.start_scale`, `.end_scale` | float 1–4 | `1.0`, `1.15` | |
 | `ken_burns.start_focus`, `.end_focus` | `[x, y]` in 0–1 | `[0.5, 0.5]` | point to center on (0,0 = top left) |
@@ -18396,8 +18396,10 @@ In the video's `overlays:` it stands beside every scene; a scene shows another p
 **Placement.** In 16:9 and 1:1 a column at the right or left of the safe area, in 9:16 a band along its
 top (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers). It stands above bottom captions and below
 top ones, and the scene is laid out in the room left. With `reserve: false` it lies over the scene.
-A `lower_third`, `lyrics` and a `watermark` do not make way for it: they are drawn over it. The scene's camera
-moves (`zoom`) do not move it.
+A `lower_third`, `lyrics`, a `watermark` and a `picture_in_picture` do not make way for it: they are drawn over it.
+Put the picture on the other side, or them in another corner or edge (by default a `picture_in_picture` is at the
+bottom right, over a picture on the `right`). The scene's camera moves (`zoom`) do not move the picture, and it does not
+blend in a crossfade: the next scene's picture is there from the start of the transition.
 
 **With a [host](#a-host-beside-any-scene-host)** the host stands in the room left: between the content and the picture in
 16:9, below the content in 9:16. When the content gets too narrow or small, give the scene

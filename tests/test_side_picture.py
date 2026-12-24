@@ -193,7 +193,7 @@ def test_a_full_frame_scene_type_has_no_room_for_it(make_project: Any) -> None:
         return [str(p) for p in project_problems(project) if p.location.startswith("overlays")]
 
     (found,) = problems(photo())
-    assert found.startswith("overlays[0]: scene 'end' (type card) fills the whole frame") and "exclude" in found and "{ID: false}" in found
+    assert found.startswith("overlays[0]: scene 'end' (type card) fills the whole frame") and "put end in the overlay's exclude" in found and "`overlays: {side_picture: false}`" in found
     assert problems(photo(exclude=["end"])) == problems(photo(), overlays={"photo": False}) == []
 
 
