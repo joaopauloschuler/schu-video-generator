@@ -588,7 +588,7 @@ def test_unknown_scene_type_fails_before_rendering(make_project, capsys: pytest.
     (root / "video.yaml").write_text(text, encoding="utf-8")
     assert main(["render", str(root)]) == 1
     assert "unknown scene type 'text_crad'; did you mean 'text_card'?" in capsys.readouterr().err
-    assert not (root / "build").exists()
+    assert [path.name for path in (root / "build").iterdir()] == [".locks"]
 
 
 def test_jobs_must_be_positive(make_project, capsys: pytest.CaptureFixture[str]) -> None:

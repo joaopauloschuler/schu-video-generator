@@ -19,7 +19,7 @@ import av
 import numpy as np
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import replace_file
+from vidgen.fileio import remove_file, replace_file
 
 #: Audio of every padded scene (and so of the final video): AAC, 48 kHz, stereo.
 AUDIO_RATE = 48000
@@ -438,6 +438,7 @@ def _write_video(ffmpeg: str, args: list[str], dst: Path, what: str) -> None:
     so a failure never leaves a truncated ``dst``; if ``dst`` cannot be replaced (open in a
     player on Windows) the error names the partial file, which is kept."""
     tmp = dst.with_name(f"{dst.stem}.partial{dst.suffix}")
+    remove_file(tmp)   # else the ffmpeg of a killed vidgen could still write into the new file
     try:
         run_ffmpeg(ffmpeg, [*args, str(tmp)], what)
     except BaseException:

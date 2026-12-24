@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +19,7 @@ from vidgen import hooks
 from vidgen.config import BeatConfig, VoiceConfig
 from vidgen.errors import Interrupted, VidgenError
 from vidgen.fileio import remove_file
+from vidgen.filelock import LOCKS_DIR, folder_lock
 from vidgen.imagegen import PriceQuote
 from vidgen.narration_text import narration_text_warnings
 from vidgen.project import Project
@@ -672,8 +673,20 @@ def run_tts(
     needed only when at least one beat must be synthesised. A failure or Ctrl+C after the first request raises with
     ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that voice ``remaining``).
     ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
-    voice provider (tests); ``lookup`` the OpenRouter model lookup.
+    voice provider (tests); ``lookup`` the OpenRouter model lookup. Unless ``dry_run``, a run in
+    another process that writes the same audio folder is refused (:class:`VidgenError`).
     """
+    folder = project.audio_dir.relative_to(project.root).as_posix()
+    lock_file = project.build_dir / LOCKS_DIR / f"{folder.replace('/', '_')}.lock"
+    with nullcontext() if dry_run else folder_lock(lock_file, f"the narration in {folder}/"):   # before the plan: it says what to pay for
+        return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+
+
+def _plan_and_voice(
+    project: Project, beat_ids: Sequence[str], force: bool, dry_run: bool, provider: TTSProvider | None, voices: Sequence[str],
+    out: Callable[[str], None], lookup: Callable[[list[str]], dict[str, Any]] | None,
+) -> TTSPlan:
+    """:func:`run_tts` with the audio folder locked."""
     plan = plan_tts(project, provider, beat_ids, force, voices)
     _apply_pre_tts(project, plan, force, dry_run)
     _sources_first(plan)

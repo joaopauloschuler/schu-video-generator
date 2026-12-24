@@ -147,5 +147,8 @@ install; `vidgen validate` warns when it is missing.
 - *`interview.mp4 is a file this project uses; rendering would overwrite it`*: the film (or its SRT,
   chapter list, thumbnail, sound) has the name of a file the config names. Change `output:` or
   `output_dir:`. To show the film's own earlier version, copy it to `assets/` and name the copy.
+- *`another run of vidgen (process 1234) is writing the renders in build/preview/`* (or `the
+  narration in audio/`): an earlier `render`, `storyboard`, `lint` or `tts` still runs. Wait for it to
+  finish, or stop that process, then run the command again. Do not delete `build/.locks/`.
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

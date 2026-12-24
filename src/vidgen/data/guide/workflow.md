@@ -77,7 +77,8 @@ be made again identically). Renders are slow but free: `storyboard`, `lint` and 
 only the scenes that changed (`render` reuses the storyboard's renders of the same format;
 `--force` renders everything, e.g. after editing a file that only a scene's code names); `--jobs N` renders
 several at once, and `--jobs auto` picks N from the available memory (1.5 GB per job) and the CPU
-cores and prints why; never run two vidgen commands at once, and run Kokoro `tts` alone; preview
+cores and prints why; never run two vidgen commands at once (a second render into the same render
+folder, or a second `tts` into the same audio folder, is refused), and run Kokoro `tts` alone; preview
 while iterating. `render --dry-run` says which scenes a render would draw, why and roughly how
 long (MCP: `dry_run: true`). Under a time limit per command, `render --max-scenes N` renders N scenes and
 stops (not joined while more are left); run it again until it joins — finished scenes are kept,

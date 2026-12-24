@@ -2587,6 +2587,10 @@ without a request. If the error names no such file (a full disk), an MP3 reply i
 A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an error, and the old
 recording stays.
 
+**Two runs at once.** While one `vidgen tts` writes an audio folder, a second one for the same
+folder is refused, so no beat is paid for twice. The error names the folder and the process number
+of the first run. `--dry-run` always runs.
+
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
 wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
 SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording whose hash the file does
@@ -18692,6 +18696,14 @@ render:
 - **A long WebGL film on a small disk**: `render: {intermediate: compact, keep_intermediates:
   false}` keeps one or two scenes' frames at a time (a 16-second 720p scene: about 90 MB
   compact, 420 MB lossless) instead of the whole film's; `--max-scenes N` still renders in steps.
+- **Two runs at once.** While one command renders into a render folder (`build/preview`,
+  `build/final_vertical`...), a second `render`, and a `storyboard`, `lint` or other command that
+  has scenes to render there, is refused. The error names the folder and the process number of the
+  first command. The operating system releases the lock when that command ends, also when it is
+  killed; the files in `build/.locks/` stay and need no cleaning. A folder that cannot be locked
+  (some network drives) gives a warning, and the command goes on.
+- **A stopped render** takes its scene workers with it, also when it is killed (`timeout`, a closed
+  terminal); the scenes that were finished are kept.
 
 ## Baked maps (`vidgen cache`)
 

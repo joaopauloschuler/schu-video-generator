@@ -26,7 +26,7 @@ import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import nullcontext, suppress
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -44,6 +44,7 @@ from vidgen.references import description_text
 from vidgen.render import ffmpeg as ff
 from vidgen.render.disk import BuildUsage, build_usage, expected_bytes, free_bytes, remove_frames_clips, room_warning
 from vidgen.fileio import remove_file, write_text_atomic
+from vidgen.filelock import LOCKS_DIR, folder_lock
 from vidgen.render.worker import (
     PROGRESS_PREFIX,
     scene_activity_path,
@@ -69,6 +70,8 @@ log = logging.getLogger("vidgen.render")
 
 #: Lines of a failed worker's output shown in the error.
 TAIL_LINES = 60
+#: How long a worker has to end after its standard input closes.
+WORKER_END_SECONDS = 5.0
 #: File in the build folder naming the config each joined video was made from.
 OUTPUTS_FILE = "outputs.json"
 
@@ -405,10 +408,12 @@ def _run_worker(
     on_progress: Callable[[str], None] | None = None,
 ) -> _WorkerRun:
     """Run the worker for one scene; its output is captured (and echoed to stderr if ``live``);
-    each progress line it prints (frames drawn) is passed to ``on_progress``."""
+    each progress line it prints (frames drawn) is passed to ``on_progress``. The worker ends when
+    this process does, or when this function raises (:func:`vidgen.render.worker.watch_parent`)."""
     cmd = [
         sys.executable, "-m", "vidgen.render.worker", str(project.config_file), scene_id,
         "--quality", "draft" if project.draft else "preview" if preview else "final",
+        "--watch-parent",
     ]
     if project.variant:
         cmd += ["--variant", project.variant]
@@ -433,21 +438,29 @@ def _run_worker(
     # order); the scene gallery's committed GIFs must not change on every run.
     env.setdefault("PYTHONHASHSEED", "0")
     started = time.monotonic()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=project.root)
-    assert proc.stdout is not None
+    # The same process group: Ctrl+C and the MCP server's timeout stop the whole group.
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=project.root)
+    assert proc.stdin is not None and proc.stdout is not None
     chunks: list[bytes] = []
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     pending = ""
-    while chunk := proc.stdout.read1(4096):
-        chunks.append(chunk)
-        if live:
-            sys.stderr.buffer.write(chunk)
-            sys.stderr.flush()
-        if on_progress is not None:
-            lines, pending = progress_lines(pending, decoder.decode(chunk))
-            for line in lines:
-                on_progress(line)
-    returncode = proc.wait()
+    try:
+        while chunk := proc.stdout.read1(4096):
+            chunks.append(chunk)
+            if live:
+                sys.stderr.buffer.write(chunk)
+                sys.stderr.flush()
+            if on_progress is not None:
+                lines, pending = progress_lines(pending, decoder.decode(chunk))
+                for line in lines:
+                    on_progress(line)
+        returncode = proc.wait()
+    except BaseException:
+        proc.stdin.close()
+        with suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=WORKER_END_SECONDS)
+        raise
+    proc.stdin.close()
     output = b"".join(chunks).decode("utf-8", errors="replace")
     return _WorkerRun(scene_id, returncode, output, time.monotonic() - started)
 
@@ -594,6 +607,12 @@ def _render_scenes(
     return runs
 
 
+def _render_lock(project: Project, preview: bool) -> AbstractContextManager[None]:
+    """The lock of the render folder: another process that renders into it is refused."""
+    folder = project.render_dir(preview)
+    return folder_lock(project.build_dir / LOCKS_DIR / f"{folder.name}.lock", f"the renders in {folder.relative_to(project.root).as_posix()}/")
+
+
 def render_scenes(
     project: Project, preview: bool, scene_ids: list[str], jobs: int = 1, frames: int = 0, guide_passes: tuple[str, ...] = (),
 ) -> SceneRuns:
@@ -604,7 +623,8 @@ def render_scenes(
     Checks the scenes and (if any is rendered) warns about missing/stale audio like
     :func:`render_project`, then runs
     the workers (``jobs`` at a time; the first failure raises :class:`VidgenError`) and
-    dispatches ``post_scene`` after each. ``pre_render``/``post_render`` are not dispatched (no
+    dispatches ``post_scene`` after each. A render of the same folder in another process is
+    refused. ``pre_render``/``post_render`` are not dispatched (no
     video is made). The combined ``frames/index.json`` is removed when a scene is rendered, as
     it no longer matches the scenes' stills.
     """
@@ -616,12 +636,13 @@ def render_scenes(
         _check_scenes(project)
         if not scene_ids:
             return SceneRuns()
-        warn_audio(project)
-        warn_images(project)
-        to_render = with_carried(project, preview, scene_ids)
-        check_drawn_scenes(project, to_render, theme)
-        remove_file(project.render_dir(preview) / "frames" / "index.json")
-        return _render_scenes(project, preview, to_render, no_audio=False, keep_going=False, jobs=jobs, frames=frames, guide_passes=guide_passes)
+        with _render_lock(project, preview):
+            warn_audio(project)
+            warn_images(project)
+            to_render = with_carried(project, preview, scene_ids)
+            check_drawn_scenes(project, to_render, theme)
+            remove_file(project.render_dir(preview) / "frames" / "index.json")
+            return _render_scenes(project, preview, to_render, no_audio=False, keep_going=False, jobs=jobs, frames=frames, guide_passes=guide_passes)
 
 
 @dataclass
@@ -1382,15 +1403,25 @@ def render_project(
     (:func:`changes_during_render`).
     A video made from another config of the folder that has the same output path is not replaced
     (:class:`VidgenError`, also with ``force``); neither is a file the config names, wherever the
-    render writes (:func:`vidgen.output_guard.refuse_overwriting_sources`).
+    render writes (:func:`vidgen.output_guard.refuse_overwriting_sources`). A render of the same
+    folder in another process is refused too.
     With a ``thumbnail:`` config (and ``auto``), the thumbnail is written after the join
     (:func:`vidgen.thumbnail.make_thumbnail`; its warnings are logged). ``post_render`` hooks run
     last, with every output (``thumbnail``: its path, else ``None``).
     """
+    _refuse_render(project, preview, frames, max_scenes)
+    with _render_lock(project, preview):
+        return _render_and_join(project, preview, scenes, no_audio, keep_going, jobs, frames, force, max_scenes, guide_passes)
+
+
+def _render_and_join(
+    project: Project, preview: bool, scenes: list[str] | None, no_audio: bool, keep_going: bool, jobs: int, frames: int, force: bool,
+    max_scenes: int | None, guide_passes: tuple[str, ...],
+) -> RenderResult:
+    """:func:`render_project` with the options checked and the render folder locked."""
     from vidgen import extensions
     from vidgen.render.fingerprint import _extension_source
 
-    _refuse_render(project, preview, frames, max_scenes)
     with extensions.project_session(project):
         selected = _checked_selection(project, preview, scenes)
         ffmpeg = ff.find_ffmpeg()

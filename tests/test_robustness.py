@@ -3,6 +3,7 @@ encodings, config files with a BOM, packaging of the init template, cross-versio
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -146,6 +147,8 @@ def test_worker_environment_has_no_api_key(make_project, monkeypatch: pytest.Mon
     seen: dict[str, Any] = {}
 
     class FakeProc:
+        stdin = io.BytesIO()
+
         class stdout:  # noqa: N801 - mimics Popen.stdout
             @staticmethod
             def read1(n: int) -> bytes:

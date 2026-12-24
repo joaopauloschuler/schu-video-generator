@@ -22,9 +22,11 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import shutil
 import sys
 import tempfile
+import threading
 import traceback
 from collections.abc import Sequence
 from pathlib import Path
@@ -40,6 +42,9 @@ FRAME_SHORT_SIDE = 8.0
 
 #: How a worker's progress lines start (``vidgen render`` shows them under the scene's name).
 PROGRESS_PREFIX = "progress: "
+
+#: The exit code of a worker whose parent ended (:func:`watch_parent`).
+PARENT_ENDED_EXIT_CODE = 3
 
 #: Characters that break Manim's own file handling (str.format templates, unescaped concat lists).
 _UNSAFE_FOR_MANIM = ("'", "{", "}")
@@ -369,15 +374,35 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source", action="store_true", help="render without overlays or generated takes into build/..._source")
     parser.add_argument("--guide-passes", default="", metavar="LIST", help="a 3d scene also draws these guide passes (depth,outline,mask)")
     parser.add_argument("--intermediate", choices=("lossless", "compact"), help="how a web or 3d scene keeps its drawn frames (default: the config's)")
+    parser.add_argument("--watch-parent", action="store_true", help=argparse.SUPPRESS)   # stdin: a pipe the parent holds open
     return parser
+
+
+def watch_parent() -> None:
+    """End this process as soon as the pipe on its standard input closes, which the operating
+    system does when the parent ends. Standard input becomes empty, so that no program started
+    from here inherits the pipe."""
+    pipe = os.dup(0)
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+
+    def wait_for_end() -> None:
+        while os.read(pipe, 1024):
+            pass
+        os._exit(PARENT_ENDED_EXIT_CODE)
+
+    threading.Thread(target=wait_for_end, name="watch-parent", daemon=True).start()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Worker entry point; returns the exit code."""
+    args = build_parser().parse_args(argv)
+    if args.watch_parent:
+        watch_parent()   # before the slow import
     # imported here: it loads Manim, and vidgen.lint imports this module for its path functions
     from vidgen.three_d.passes import parse_passes
 
-    args = build_parser().parse_args(argv)
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(_LevelFormatter())
     logger = logging.getLogger("vidgen")
