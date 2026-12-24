@@ -628,6 +628,7 @@ Quality (what an agent's video looks like)
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
 - [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
+- [ ] `vidgen tts` pays for the speech of `cold_open_<beat>` when the source line is the owner's own MP3 (no `.hash`) instead of copying that recording (`_cold_open_copies`, `tts/run.py`)
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
