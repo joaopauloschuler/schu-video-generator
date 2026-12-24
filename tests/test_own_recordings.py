@@ -1,0 +1,301 @@
+"""The author's own recordings: `vidgen tts` leaves them alone, `vidgen narration import` puts them in place."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from test_tts import (  # noqa: F401 (api, lock: fixtures)
+    LINES,
+    FakeAPI,
+    api,
+    edit,
+    files_of,
+    lines_config,
+    lock,
+    printed_commands,
+    put_recording,
+    recorded,
+    run,
+    says,
+    translated,
+    two_films,
+)
+from vidgen import tts
+from vidgen.cli import main
+from vidgen.project import Project
+from vidgen.sfx import write_wav
+from vidgen.speech import write_alignment
+from vidgen.tts.openrouter import convert_to_mp3
+
+
+def states(root: Path, **load: Any) -> list[str]:
+    return [status.state for status in tts.audio_status(Project.load(root, **load))]
+
+
+def audio_of(root: Path, folder: str = "audio") -> dict[str, bytes]:
+    return {mp3.stem: mp3.read_bytes() for mp3 in (root / folder).glob("*.mp3")}
+
+
+def marker(root: Path, beat_id: str = "talk_b1", folder: str = "audio") -> dict[str, Any]:
+    return json.loads((root / folder / f"{beat_id}.own.json").read_text(encoding="utf-8"))
+
+
+def set_text(root: Path, text: str) -> None:
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text=text))
+
+
+# ----- vidgen tts --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("options", [(), ("--voice", "default")])
+def test_a_plain_run_keeps_and_names_the_own_recording(make_project, api: FakeAPI, capsys, options) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B."))
+    put_recording(root, b"mine")
+    assert run(root, *options, "--dry-run") == 0 and "own recording kept: talk_b1 (" in capsys.readouterr().out
+    assert not (root / "audio" / "talk_b1.own.json").exists()
+    assert run(root, *options) == 0 and "own recording kept: talk_b1 (" in capsys.readouterr().out
+    assert api.texts() == ["B."] and audio_of(root) == {"talk_b1": b"mine", "talk_b2": b"MP3:B."}
+    assert run(root, *options, "--json") == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["own"] == ["talk_b1"] and document["up_to_date"] == ["talk_b2"] and document["beats"] == []
+    assert main(["validate", str(root)]) == 0 and "1 ok, 0 stale, 0 missing, 1 own" in capsys.readouterr().out
+
+
+def test_no_key_is_needed_when_the_author_recorded_every_line(make_project, monkeypatch) -> None:
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    assert run(root) == 0 and states(root) == ["own"]
+
+
+def test_naming_the_beat_voices_it_and_forgets_the_recording(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    kept = put_recording(root, b"mine")
+    run(root)
+    assert run(root, "--beat", "talk_b1") == 0 and recorded(root) == says("A.") and kept.read_bytes() == b"mine"
+    assert not (root / "audio" / "talk_b1.own.json").exists()
+
+
+def test_a_changed_text_is_warned_about_until_a_new_take(make_project, api: FakeAPI, capsys, monkeypatch) -> None:   # noqa: F811
+    root = make_project(lines_config("A line\n  of text."))
+    put_recording(root, b"mine")
+    run(root)
+    set_text(root, "A line of text.")   # only the line break went
+    assert main(["validate", str(root)]) == 0 and "older text" not in capsys.readouterr().err
+    set_text(root, "Another line.")
+    monkeypatch.chdir(root)
+    warning = "talk_b1: your recording says an older text; record it again, or run `vidgen tts --beat talk_b1` to voice it"
+    for command in (["validate"], ["tts", "--dry-run"], ["tts"]):
+        assert main(command) == 0 and warning in capsys.readouterr().err
+    assert api.requests == [] and audio_of(root) == {"talk_b1": b"mine"}
+    put_recording(root, b"a new take")
+    assert run(root) == 0 and "older text" not in capsys.readouterr().err
+    assert marker(root)["text"] == "Another line."
+
+
+def test_render_warns_about_a_changed_text(make_project, api: FakeAPI, caplog) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    run(root)
+    warn_audio(Project.load(root))
+    assert caplog.messages == []
+    set_text(root, "B.")
+    warn_audio(Project.load(root))
+    assert len(caplog.messages) == 1 and "talk_b1: your recording says an older text" in caplog.messages[0]
+
+
+@pytest.mark.parametrize("has_record", [True, False])
+def test_an_mp3_that_a_failed_force_leaves_is_not_the_authors(make_project, api: FakeAPI, lock, capsys, has_record: bool) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    api.responses = [b"old", b"new"]
+    run(root)
+    if not has_record:   # voiced before vidgen recorded what it writes
+        (root / "audio" / ".written.json").unlink()
+    with lock("talk_b1.mp3"):
+        assert run(root, "--force") == 1
+    assert audio_of(root) == {"talk_b1": b"old"} and states(root) == ["stale"]
+    assert run(root) == 0 and recorded(root) == [b"new"] and len(api.requests) == 2
+
+
+def test_an_mp3_without_its_hash_stays_vidgens_when_the_takes_are_deleted(make_project, api: FakeAPI, lock) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    set_text(root, "C.")
+    with lock("talk_b1.mp3"):
+        assert run(root) == 1
+    shutil.rmtree(root / "audio" / ".takes")
+    assert run(root, "--beat", "talk_b2") == 0 and states(root) == ["stale", "ok"]
+
+
+def test_a_cold_open_copies_the_authors_recording_and_follows_a_new_take(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config(*LINES[:2], cold_open=["talk_b1"]))
+    put_recording(root, b"mine")
+    assert run(root, "--dry-run", "--json") == 0
+    (copy, _) = json.loads(capsys.readouterr().out)["beats"]
+    assert (copy["beat"], copy["action"], copy["characters"]) == ("cold_open_talk_b1", "copy", 0)
+    run(root)
+    assert api.texts() == ["Two."] and audio_of(root)["cold_open_talk_b1"] == b"mine" and states(root) == ["own", "own", "ok"]
+    put_recording(root, b"a new take")
+    assert states(root) == ["stale", "own", "ok"]
+    run(root)
+    assert audio_of(root)["cold_open_talk_b1"] == b"a new take" and len(api.requests) == 1
+    run(root, "--beat", "talk_b1")   # a synthetic voice again: the opening follows without a request
+    run(root)
+    assert recorded(root) == says("One.", "One.", "Two.") and len(api.requests) == 2
+
+
+def test_a_variant_with_its_own_folder_copies_the_authors_line(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(translated("pt", "other_voice", base=("A.", "B."), lines=("A.", "Dois.")))
+    edit(root, lambda d: d["variants"]["other_voice"].update(voice={"voice_id": "someone"}))
+    put_recording(root, b"mine")
+    run(root)
+    run(root, "--variant", "pt")
+    assert api.texts() == ["B.", "Dois."] and audio_of(root, "audio/pt") == {"talk_b1": b"mine", "talk_b2": b"MP3:Dois."}
+    assert states(root, variant="pt") == ["own", "ok"] and states(root) == ["own", "ok"]
+    run(root, "--variant", "other_voice")
+    assert api.texts()[2:] == ["A.", "Dois."]
+
+
+def test_another_config_takes_the_recording_with_its_marker(make_project, api: FakeAPI) -> None:   # noqa: F811
+    coffee, tea = two_films(make_project, lines_config("Coffee.", "Mine."), lines_config("Tea.", "Mine, for tea."))
+    root = coffee.parent
+    (root / "audio").mkdir()
+    (root / "audio" / "talk_b2.mp3").write_bytes(b"mine")
+    run(coffee)
+    before = files_of(root / "audio")
+    run(tea)
+    assert audio_of(root, "audio/tea.yaml") == {"talk_b1": b"MP3:Tea.", "talk_b2": b"mine"}
+    assert marker(root, "talk_b2", "audio/tea.yaml")["text"] == "Mine." and files_of(root / "audio") == before
+
+
+# ----- vidgen narration import --------------------------------------------------------------------
+
+
+def wav(path: Path, seconds: float = 0.2, pitch: float = 220.0) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    times = np.arange(int(48000 * seconds)) / 48000
+    tone = 0.3 * np.sin(2 * np.pi * pitch * times)
+    write_wav(path, np.column_stack([tone, tone]).astype(np.float32))
+    return path
+
+
+@pytest.fixture(scope="module")
+def mp3s(tmp_path_factory) -> list[bytes]:
+    """Two short MP3s."""
+    folder = tmp_path_factory.mktemp("mp3s")
+    return [convert_to_mp3(wav(folder / f"{pitch}.wav", pitch=pitch).read_bytes(), []) for pitch in (220.0, 330.0)]
+
+
+def import_from(root: Path, path: Path, *options: str) -> int:
+    return main(["narration", "import", str(path), str(root), *options])
+
+
+def test_import_of_a_folder(make_project, api: FakeAPI, tmp_path: Path, mp3s, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B.", "C."))
+    run(root, "--beat", "talk_b1")
+    write_alignment(root / "audio", "talk_b1", "A.", b"MP3:A.", {
+        "characters": ["A", "."], "character_start_times_seconds": [0.0, 0.1], "character_end_times_seconds": [0.1, 0.2]})
+    takes = tmp_path / "takes"
+    wav(takes / "talk_b1.WAV")
+    (takes / "talk_b2.mp3").write_bytes(mp3s[0])
+    wav(takes / "talk_4.wav")
+    (takes / "notes.txt").write_text("x", encoding="utf-8")
+    before = files_of(root / "audio")
+    capsys.readouterr()
+
+    assert import_from(root, takes, "--dry-run") == 0 and files_of(root / "audio") == before
+    assert "would import talk_b1 from talk_b1.WAV (0.2 s)" in capsys.readouterr().out
+    assert import_from(root, takes, "--json") == 0
+    document = json.loads(capsys.readouterr().out)
+    assert [r["beat"] for r in document["recordings"]] == ["talk_b1", "talk_b2"]
+    assert [(Path(u["file"]).name, u["suggestion"] is None) for u in document["unknown"]] == [("talk_4.wav", False)]
+    audio = audio_of(root)
+    assert set(audio) == {"talk_b1", "talk_b2"} and audio["talk_b2"] == mp3s[0] and tts.audio_status(Project.load(root))[0].mp3.is_file()
+    assert states(root) == ["own", "own", "missing"] and marker(root)["text"] == "A."
+    assert not (root / "audio" / "talk_b1.align.json").exists() and not (root / "audio" / "talk_b1.hash").exists()
+    run(root)
+    assert api.texts() == ["A.", "C."]   # the imported lines cost nothing
+    assert run(root, "--beat", "talk_b1") == 0 and len(api.requests) == 2 and states(root)[0] == "ok"   # the take it had
+
+
+def test_importing_again_keeps_the_first_recording(make_project, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A."))
+    take = tmp_path / "talk_b1.mp3"
+    for audio in (mp3s[0], mp3s[1], mp3s[1]):
+        take.write_bytes(audio)
+        assert import_from(root, take) == 0
+    assert audio_of(root) == {"talk_b1": mp3s[1]}
+    assert [copy.read_bytes() for copy in (root / "audio" / ".replaced").glob("*.mp3")] == [mp3s[0]]
+    set_text(root, "B.")
+    assert import_from(root, take) == 0 and marker(root)["text"] == "B."   # the author says it is the line
+
+
+def test_import_marks_vidgens_old_take_as_the_authors_choice(make_project, api: FakeAPI, tmp_path: Path, mp3s, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    api.responses = [mp3s[0], mp3s[1]]
+    run(root)
+    old = tmp_path / "talk_b1.mp3"
+    old.write_bytes(mp3s[0])
+    capsys.readouterr()
+    assert import_from(root, old) == 0 and "already there, voiced by vidgen: talk_b1" in capsys.readouterr().out
+    assert states(root) == ["ok"]
+    run(root, "--force")
+    assert import_from(root, old) == 0 and run(root) == 0
+    assert audio_of(root) == {"talk_b1": mp3s[0]} and len(api.requests) == 2 and states(root) == ["own"]
+
+
+def test_import_serves_the_cold_open_too(make_project, api: FakeAPI, tmp_path: Path, mp3s) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", cold_open=["talk_b1"]))
+    run(root)
+    take = tmp_path / "talk_b1.mp3"
+    take.write_bytes(mp3s[0])
+    assert import_from(root, take) == 0 and audio_of(root) == {"talk_b1": mp3s[0], "cold_open_talk_b1": mp3s[0]}
+    (root / "audio" / "cold_open_talk_b1.mp3").write_bytes(b"said another way")
+    take.write_bytes(mp3s[1])
+    assert import_from(root, take) == 0 and audio_of(root)["cold_open_talk_b1"] == b"said another way"
+    assert len(api.requests) == 1
+
+
+def test_import_into_a_variants_folder(make_project, tmp_path: Path, mp3s) -> None:
+    root = make_project(translated("pt"))
+    (tmp_path / "talk_b1.mp3").write_bytes(mp3s[0])
+    assert import_from(root, tmp_path / "talk_b1.mp3", "--variant", "pt") == 0
+    assert audio_of(root, "audio/pt") == {"talk_b1": mp3s[0]} and marker(root, folder="audio/pt")["text"] == "Um."
+
+
+def test_import_refuses_before_it_writes(make_project, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    takes = tmp_path / "takes"
+    wav(takes / "talk_b1.wav")
+    (takes / "talk_b2.wav").write_bytes(b"not audio")
+
+    def error(path: Path, *options: str) -> str:
+        assert import_from(root, path, *options) == 1 and not (root / "audio").exists()
+        return capsys.readouterr().err
+
+    assert "nothing was imported:" in (broken := error(takes)) and "talk_b2.wav" in broken
+    (takes / "talk_b2.wav").unlink()
+    (takes / "talk_b1.mp3").write_bytes(mp3s[0])
+    assert "talk_b1: more than one file: talk_b1.mp3, talk_b1.wav" in error(takes)
+    assert "talk_b2: no file" in error(takes, "--beat", "talk_b2") and "no such beat" in error(takes, "--beat", "nobody")
+    assert "Talk_b1.wav: no beat 'Talk_b1'; did you mean 'talk_b1'?" in error(wav(tmp_path / "Talk_b1.wav"))
+    assert "no such file or folder" in error(tmp_path / "gone") and "no recording to import" in error(root)
+
+
+def test_an_import_whose_old_recording_cannot_be_kept_writes_nothing(make_project, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    put_recording(root, b"mine")
+    (root / "audio" / ".replaced").write_text("a file, not a folder", encoding="utf-8")
+    for beat_id in ("talk_b1", "talk_b2"):
+        (tmp_path / f"{beat_id}.mp3").write_bytes(mp3s[0])
+    before = files_of(root / "audio")
+    assert import_from(root, tmp_path) == 1 and "cannot keep a copy of" in capsys.readouterr().err
+    assert files_of(root / "audio") == before

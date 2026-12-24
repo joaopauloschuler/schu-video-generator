@@ -4,7 +4,7 @@
   (:mod:`vidgen.tts.elevenlabs`, the default), OpenRouter (:mod:`vidgen.tts.openrouter`) or
   Kokoro on this computer (:mod:`vidgen.tts.kokoro`); one provider per video.
 - :func:`audio_status` tells, without an API key, which beats have up-to-date, stale or missing
-  audio; ``vidgen render`` uses it to warn and ``vidgen validate`` to summarise.
+  audio, or the author's own recording; ``vidgen render`` uses it to warn and ``vidgen validate`` to summarise.
 - :func:`vidgen.tts.run.run_tts` is the ``vidgen tts`` command.
 """
 
@@ -77,7 +77,8 @@ def _plain_provider(voice: VoiceConfig, emotion: Prosody | None) -> TTSProvider:
 def tts_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about the voices (no network): OpenRouter models and voices
     not in the bundled list, Kokoro voices not in its list or of another language, the Kokoro
-    extra not installed, ``timestamps`` with a provider or language that returns no timings."""
+    extra not installed, ``timestamps`` with a provider or language that returns no timings, own
+    recordings of an older text."""
     from vidgen.tts import kokoro
     from vidgen.tts.openrouter import model_warnings
 
@@ -92,7 +93,7 @@ def tts_warnings(project: Project) -> list[str]:
             if said not in seen:
                 seen.add(said)
                 out.append(warning)
-    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project)
+    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project) + own_text_warnings(project, audio_status(project))
 
 
 def speaks_emotion_by_name(voice: VoiceConfig) -> bool:
@@ -160,6 +161,7 @@ from vidgen.tts.cache import (  # noqa: E402
     audio_status,
     format_audio_summary,
     orphaned_audio,
+    own_text_warnings,
 )
 
 __all__ = [
@@ -171,5 +173,6 @@ __all__ = [
     "format_audio_summary",
     "get_provider",
     "orphaned_audio",
+    "own_text_warnings",
     "tts_warnings",
 ]

@@ -624,10 +624,9 @@ def test_audio_warning(make_project, caplog: pytest.LogCaptureFixture, monkeypat
         "audio made for another text or voice: custom - run `vidgen tts`",
     ]
     store("intro_b2", "Green.")
-    (folder / "custom.hash").unlink()   # the owner's own recording: no command but its own replaces it
+    (folder / "custom.hash").unlink()   # the author's own recording: fine as it is
     assert warnings() == [
-        "audio/intro_b1.mp3, audio/intro_b2.mp3 speak tea.yaml's lines, not this film's - run `vidgen tts --beat intro_b1 --beat intro_b2`",
-        "audio not made by vidgen, used as it is: custom; to replace it - run `vidgen tts --beat custom`",
+        "audio/intro_b1.mp3, audio/intro_b2.mp3 speak tea.yaml's lines, not this film's - run `vidgen tts`",
     ]
 
 

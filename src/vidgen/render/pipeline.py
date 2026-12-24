@@ -184,13 +184,13 @@ def _check_as_drawn(at_start: Project, scene_ids: Collection[str], is_same_code:
 
 def warn_audio(project: Project) -> None:
     """Log one warning for each reason why beats do not have their own current narration: the beats
-    and the ``vidgen tts`` command that voices them."""
+    and the ``vidgen tts`` command that voices them. The author's own recordings are as good as
+    vidgen's while their text is the beat's."""
     from vidgen import tts
 
     statuses = tts.audio_status(project)
     owner, other_lines = tts.audio_owner(project) or ("", [])
-    unmarked = [s.beat_id for s in statuses if s.state == "stale" and not s.is_outdated]
-    outdated = [s.beat_id for s in statuses if s.is_outdated and s.beat_id not in other_lines]
+    outdated = [s.beat_id for s in statuses if s.state == "stale" and s.beat_id not in other_lines]
     missing = [s.beat_id for s in statuses if s.state == "missing"]
     folder = project_relative(project.audio_dir, project.root)
     recordings = _few([f"{folder}/{beat_id}.mp3" for beat_id in other_lines])
@@ -198,13 +198,12 @@ def warn_audio(project: Project) -> None:
     for text, beat_ids in (
         (f"{speaks}, not this film's", other_lines),
         (f"audio made for another text or voice: {_few(outdated)}", outdated),
-        (f"audio not made by vidgen, used as it is: {_few(unmarked)}; to replace it", unmarked),
         (f"audio missing for {_few(missing)}; timed from the text", missing),
     ):
         if beat_ids:
-            named = beat_ids if unmarked else ()   # else the command would replace the unmarked recordings too
-            command = tts_command(project.config_file, force=False, variant=project.variant, beat_ids=named)
-            log.warning("%s - run `%s`", text, command)
+            log.warning("%s - run `%s`", text, tts_command(project.config_file, force=False, variant=project.variant))
+    for message in tts.own_text_warnings(project, statuses):
+        log.warning(message)
 
 
 def warn_images(project: Project) -> None:

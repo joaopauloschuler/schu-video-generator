@@ -1,4 +1,5 @@
-"""``vidgen tts``: generate the narration MP3s that are missing or stale.
+"""``vidgen tts``: generate the narration MP3s that are missing or stale. The author's own
+recordings stay, unless ``--beat`` names their beat or ``--force`` is given.
 
 The caller activates the project's extensions first (so ``pre_tts``/``post_tts`` hooks are
 registered); :func:`run_tts` then plans, dispatches the hooks and generates. Each beat is voiced
@@ -8,8 +9,8 @@ by its own voice (``voices:``).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import AbstractContextManager, nullcontext, suppress
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,13 +30,16 @@ from vidgen.tts.cache import (
     TAKES_DIR,
     atomic_write,
     audio_owner,
+    audio_status,
     carry_written,
     clear_staging,
+    copy_own_recording,
     drop_takes,
     drop_written,
     find_recordings,
     hash_path,
     is_foreign,
+    is_own_recording,
     is_up_to_date,
     keep_take,
     keep_unknown_recording,
@@ -43,13 +47,18 @@ from vidgen.tts.cache import (
     mp3_path,
     orphaned_audio,
     own_folders,
+    own_marker_path,
+    own_sources,
+    own_text_warnings,
     prune_takes,
     read_hash,
+    read_own_marker,
     read_written,
     received_path,
     record_written,
     recording_folders,
     stage_recording,
+    write_own_marker,
     write_received,
     write_take,
 )
@@ -89,6 +98,10 @@ class TTSPlan:
     #: Beat id -> the copy kept of the MP3 without a valid hash, or not written by vidgen,
     #: that the new audio replaces.
     keeps: dict[str, Path] = field(default_factory=dict)
+    #: Beats this run leaves alone because the author recorded them.
+    own: list[str] = field(default_factory=list)
+    #: The beats whose ``reuse`` source is the author's recording of the same line.
+    own_copies: set[str] = field(default_factory=set)
     up_to_date: list[str] = field(default_factory=list)
     spoken: dict[str, str] = field(default_factory=dict)
     voices: dict[str, str | None] = field(default_factory=dict)
@@ -194,6 +207,7 @@ def plan_tts(
     plan.beat_voices = {beat.id: project.beat_voice(beat.id) for beat in known}
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
     plan.recordings = _find_recordings(project, plan, providers)
+    own = {status.beat_id for status in audio_status(project, provider) if status.state == "own"}
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
             continue
@@ -201,18 +215,25 @@ def plan_tts(
         if not force and is_up_to_date(beat_provider, plan.audio_dir, beat.id, plan.say(beat)):
             plan.up_to_date.append(beat.id)
             continue
+        if beat.id in own and not force and beat.id not in beat_ids:
+            plan.own.append(beat.id)
+            continue
         plan.todo.append(beat)
         if not force and beat.id in plan.recordings:
             plan.reuse[beat.id] = plan.recordings[beat.id]
     if not force:
         dry = _find_dry_speech(project, plan, providers, [beat.id for beat in plan.todo])
-        own = own_folders(plan.audio_dir)
+        folders = own_folders(plan.audio_dir)
         # A kept take with an effect or emotion may come from dry speech --force replaced: apply it
         # again. So may another folder's recording when this folder has dry speech.
         plan.reuse = {
             k: v for k, v in plan.reuse.items()
-            if k not in dry or not (v.parent.name == TAKES_DIR or (v.parent not in own and dry[k].parent in own))
+            if k not in dry or not (v.parent.name == TAKES_DIR or (v.parent not in folders and dry[k].parent in folders))
         }
+        overwritten = {mp3_path(plan.audio_dir, beat.id) for beat in plan.todo}
+        copies = {k: v for k, v in own_sources(project).items() if v not in overwritten}
+        plan.own_copies = {beat.id for beat in plan.todo if beat.id in copies and beat.id not in own}
+        plan.reuse.update((beat_id, copies[beat_id]) for beat_id in plan.own_copies)
     _reuse_cold_open(project, plan, providers)
     if not force:
         plan.dry = {k: v for k, v in dry.items() if k not in plan.reuse}
@@ -373,6 +394,7 @@ def _apply_pre_tts(project: Project, plan: TTSPlan, force: bool, dry_run: bool) 
     plan.reuse = {k: v for k, v in plan.reuse.items() if k in selected}
     plan.dry = {k: v for k, v in plan.dry.items() if k in selected}
     plan.up_to_date = [b for b in plan.up_to_date if b not in selected]
+    plan.own = [b for b in plan.own if b not in selected]
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -527,6 +549,20 @@ def _kept_text(project: Project, beat_id: str, kept: Path) -> str:
     return f"the old {beat_id}.mp3 ({why}: it may be your own recording) as {_relative(kept, project.root)}"
 
 
+def _say_own_recordings(plan: TTSPlan, out: Callable[[str], None]) -> None:
+    if plan.own:
+        out(f"own recording kept: {', '.join(plan.own)} (vidgen tts --beat ID voices one)")
+
+
+def _mark_own_recordings(project: Project, plan: TTSPlan) -> None:
+    """Record the beat text of each own recording this run keeps that has no marker yet, so that a
+    later edit of the text is noticed."""
+    for beat_id in plan.own:
+        audio = mp3_path(plan.audio_dir, beat_id).read_bytes()
+        if read_own_marker(plan.audio_dir, beat_id, audio) is None:
+            write_own_marker(plan.audio_dir, beat_id, audio, project.beat(beat_id).text)
+
+
 def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], out: Callable[[str], None]) -> None:
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
@@ -553,6 +589,7 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
             out(f"    would keep {_kept_text(project, beat.id, kept)}")
         if plan.say(beat) != beat.text:
             out(f"    says: {plan.say(beat)}{_builtin_note(plan, beat.id, '  (built-in: {})')}")
+    _say_own_recordings(plan, out)
     out(
         f"dry run: {len(plan.todo)} beat(s) to generate, {plan.characters} characters; "
         f"{len(plan.up_to_date)} up to date"
@@ -690,11 +727,23 @@ def run_tts(
     another process that writes the same audio folder is refused (:class:`VidgenError`).
     When that folder has the lines of another config, ``project`` gets its own (:func:`_leave_shared_folder`).
     """
-    with _audio_lock(project, dry_run):   # before the plan: it says what to pay for
-        if not _leave_shared_folder(project, provider, dry_run, out):
-            return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
-    with _audio_lock(project, dry_run):
+    with locked_audio_folder(project, dry_run, out, provider):   # before the plan: it says what to pay for
         return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+
+
+@contextmanager
+def locked_audio_folder(
+    project: Project, dry_run: bool, out: Callable[[str], None], provider: TTSProvider | None = None
+) -> Iterator[None]:
+    """Hold the lock of the audio folder ``project`` writes, after moving it out of a folder with
+    another config's lines (:func:`_leave_shared_folder`)."""
+    with _audio_lock(project, dry_run):
+        moved = _leave_shared_folder(project, provider, dry_run, out)
+        if not moved:
+            yield
+    if moved:
+        with _audio_lock(project, dry_run):
+            yield
 
 
 def _audio_lock(project: Project, dry_run: bool) -> AbstractContextManager[Any]:
@@ -737,6 +786,8 @@ def _plan_and_voice(
     plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
     for message in yaml_comment_warnings(project) + narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
         log.warning(message)   # before anything is paid for
+    for message in own_text_warnings(project, (s for s in audio_status(project, provider) if s.beat_id in plan.own)):
+        log.warning(message)
     where = _relative(plan.audio_dir, project.root)
 
     orphans = orphaned_audio(project)
@@ -749,7 +800,9 @@ def _plan_and_voice(
         _dry_run(project, plan, providers, out)
         return plan
 
+    _say_own_recordings(plan, out)
     _check_before_paying(plan, providers)
+    _mark_own_recordings(project, plan)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
         price_tts(plan, lookup=lookup)  # a model OpenRouter does not have: refused before paying
         if plan.problems:
@@ -796,6 +849,13 @@ def _stopped(
     return error_type(f"{message}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands})
 
 
+def _record_as_vidgens(audio_dir: Path, beat_id: str, key: str) -> None:
+    """Record the beat's MP3 as written by vidgen for the hash ``key`` when it is."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    if mp3.is_file() and not is_own_recording(audio_dir, beat_id) and not is_foreign(audio_dir, beat_id):
+        record_written(audio_dir, key, mp3.read_bytes())
+
+
 def _keep_unwritten_speech(
     project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat: BeatConfig, audio: bytes, alignment: dict[str, Any] | None, force: bool
 ) -> tuple[str, bool]:
@@ -807,6 +867,8 @@ def _keep_unwritten_speech(
     key = speaker.cache_key(text)
     take, wav = mp3_path(plan.audio_dir / TAKES_DIR, key), _received_file(plan, key)
     try:
+        if force:   # the new take can replace the only sign that the old MP3, soon without a hash, is not the author's
+            _record_as_vidgens(plan.audio_dir, beat.id, key)
         write_take(plan.audio_dir, key, text, audio, alignment)
     except (VidgenError, OSError):
         return "", False
@@ -845,6 +907,11 @@ def _voice_beats(
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
                 plan.keeps[beat.id] = kept
                 out(f"kept {_kept_text(project, beat.id, kept)}")
+            if beat.id in plan.own_copies and is_own_recording(plan.reuse[beat.id].parent, plan.reuse[beat.id].stem):
+                copy_own_recording(plan.reuse[beat.id], plan.audio_dir, beat.id, beat.text)
+                generated.append(beat.id)
+                out(f"[{n}/{total}] copied your recording to {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}")
+                continue
             source = _copy_source(plan, beat, beat_provider, staged)
             if source is not None:
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)
@@ -879,6 +946,7 @@ def _voice_beats(
             for layer in to_apply:
                 audio = layer.apply(audio)   # type: ignore[attr-defined]
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
+            remove_file(own_marker_path(plan.audio_dir, beat.id))
             key = beat_provider.cache_key(text)
             if source is not None and not to_apply:
                 carry_written(source, plan.audio_dir, key)

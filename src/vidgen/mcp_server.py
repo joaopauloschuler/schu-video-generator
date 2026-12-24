@@ -876,7 +876,7 @@ def build_server(root: Path) -> Any:
         beat: Annotated[list[str] | None, Field(description="only these beat ids")] = None,
         voice: Annotated[list[str] | None, Field(description="only the beats of these voices")] = None,
         variant: Variant = None,
-        force: Annotated[bool, Field(description="regenerate even if up to date (costs money)")] = False,
+        force: Annotated[bool, Field(description="regenerate even if up to date or the user's own recording (costs money)")] = False,
     ) -> Any:
         if not dry_run and not confirm_cost and tts_provider(where(project), variant) not in FREE_TTS:
             raise ToolError(cost_refusal("tts", "calls the paid text-to-speech API"))

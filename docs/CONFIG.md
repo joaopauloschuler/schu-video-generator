@@ -122,12 +122,12 @@ the rest there. From then on every command uses that folder for `tea.yaml`; comm
 Whichever config is voiced second moves. If an earlier run replaced a config's lines, run
 `vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
 does not load is named in a warning, and its recordings may then be replaced (a copy stays in
-`audio/.takes/`). An MP3 without a `.hash` does not say whose line it is, so it may be replaced too (a
-copy stays in `audio/.replaced/`).
+`audio/.takes/`). [Your own recording](#your-own-recordings-vidgen-narration-import) in the shared
+folder serves every config that has its beat id.
 
 `vidgen render` warns about beats without their own current recording and names the command for
-each case: the MP3 speaks another config's line, was made for another text or voice, was not made by
-vidgen (no `.hash`: used as it is), or is missing (the beat is timed from its text).
+each case: the MP3 speaks another config's line, was made for another text or voice, is your own
+recording of an older text, or is missing (the beat is timed from its text).
 
 **A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
 `video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
@@ -2584,7 +2584,7 @@ it never stores it in the config, audio, build files, logs or error messages.
 ```
 vidgen tts --dry-run          # list beats that need audio + character count (no key needed)
 vidgen tts                    # generate missing/stale beats only
-vidgen tts --beat s2_b1       # only these beats (still skipped if up to date)
+vidgen tts --beat s2_b1       # only these beats (still skipped if up to date), also ones you recorded
 vidgen tts --voice ana        # only the beats of this voice (voices:; default = the base voice)
 vidgen tts --force            # regenerate (combine with --beat to limit it)
 vidgen tts --variant spanish  # audio for a variant
@@ -2638,14 +2638,15 @@ recording stays.
 folder is refused, so no beat is paid for twice. The error names the folder and the process number
 of the first run. `--dry-run` always runs.
 
-An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
-wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
-SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording whose hash the file does
-not list counts as written by `vidgen tts`. Before `vidgen tts` replaces it (also with `--force`),
-it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and prints that
-path; if the copy fails, the beat stops before any request. `--dry-run` prints `would keep ...`.
-The folder ignores itself in git; `vidgen tts` never deletes or reuses anything in it. To use such
-a recording again, copy it back yourself.
+**Replacing an MP3 that may be yours.** This is an `audio/<beat>.mp3` without a valid `.hash`
+([your own recording](#your-own-recordings-vidgen-narration-import)), or one you put in place of the
+MP3 `vidgen tts` wrote and left its `.hash`. `vidgen tts` recognises the second by
+`audio/.written.json`, the SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording
+whose hash the file does not list counts as written by `vidgen tts`. Before `vidgen tts` replaces
+such an MP3, it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and
+prints that path; if the copy fails, the beat stops before any request. `--dry-run` prints `would
+keep ...`. The folder ignores itself in git; `vidgen tts` never deletes or reuses anything in it. To
+use such a recording again, copy it back as `audio/<beat>.mp3` and delete the `.hash` beside it.
 
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
@@ -2660,6 +2661,40 @@ with the same line still uses it, or it is your own MP3 and another variant stil
 When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
+
+### Your own recordings (`vidgen narration import`)
+
+```
+vidgen narration import takes/                  # takes/intro_b1.wav -> beat intro_b1, ...
+vidgen narration import takes/ --dry-run        # check every file, write nothing
+vidgen narration import takes/ --beat intro_b1  # one beat of the folder (repeatable)
+vidgen narration import intro_b1.m4a my_video --variant pt
+```
+
+A file belongs to the beat it is named after. MP3 files are copied as they are; WAV, M4A, FLAC and
+OGG are converted. The command reads and converts every file before it writes the first one, and
+refuses two files for one beat and a file without audio. Files named like no beat are listed (with
+the beat id that is close) and left out. A replaced recording is kept: vidgen's in `audio/.takes/`,
+yours in `audio/.replaced/`. A cold open made of beat ids gets the new recording too.
+
+You can also put an MP3 at `audio/<beat>.mp3` yourself, without a `.hash` file beside it. An MP3
+that `vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`.
+
+`vidgen tts` never pays for a beat you recorded, and never replaces it: it prints `own recording
+kept: intro_b1`. To voice the beat after all, name it (`--beat intro_b1`) or use `--force`.
+
+**Changed text.** `audio/<beat>.own.json` records the beat text the recording was made for; `vidgen
+narration import` writes it, and the next `vidgen tts` for an MP3 you put there yourself. When the
+beat's text differs, `vidgen validate`, `tts`, `render` and `publish` warn: record the line again,
+or voice it with `vidgen tts --beat ID`. If the recording fits the new text, import it again.
+Commit these files with `audio/`.
+
+**Copies.** `vidgen tts` copies your recording, for free, to the cold-open copy of its beat and to a
+variant with its own folder when text and voice of the beat are the same there. After a new take,
+the next `vidgen tts` (`--variant NAME`) replaces the copy.
+
+**Word times.** A recording has none: captions and `at: "@word"` use estimates within its speech.
+`vidgen readback` checks what it says.
 
 ## Pronunciation (`pronunciation:`)
 
@@ -20107,7 +20142,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -20122,7 +20157,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -20167,7 +20202,7 @@ and the other variants are still checked (the human output does the same since S
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, problems, language, translations}` (`problems`: how many are this variant's own; `language` / `translations` as at the top level, `null` when it does not load) |
 | `problems` | list | `{location, message, variant, file}` (as in `error.problems`); empty when the project is valid |
-| `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, stale, missing, orphaned, beats}`; `ok`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state}` in video order with `state` `ok`, `stale` or `missing` |
+| `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |
 | `pronunciation_defaults` | object \| null | beat id → the [built-in pronunciation](#built-in-pronunciation-lists) entries that change its spoken text (only such beats; `{}` when none) |
 | `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`: a bed, or a composed cue's bed without symusic); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
@@ -20686,8 +20721,8 @@ API key or model, or an unknown `--beat`, is an error.
 | `skipped` | list | `{beat, reason}`: beats not compared (no MP3) |
 | `terms` | list | `{term, entry, beats, heard, consistent, suggestion}`: written terms heard differently, most beats first; `entry` true when the term has a pronunciation entry, `heard` the different hearings, `consistent` true when heard differently in two or more beats |
 
-Each beat: `scene`, `beat`; `audio` (`ok`, or `stale` when its hash does not match the current
-text and voice); `cached` (the transcript came from the cache); `wer`; `words` (normalised words
+Each beat: `scene`, `beat`; `audio` (`ok`, `own`: your recording, or `stale` when its hash does not
+match the current text and voice); `cached` (the transcript came from the cache); `wer`; `words` (normalised words
 of the spoken text); `errors` = `substitutions` + `deletions` + `insertions`; `flagged`; `text`
 (as written), `spoken` (with the pronunciation applied), `heard` (the transcript); `edits`;
 `suggestions` (what to do, once each; empty without differences); and `flags` (the words to
@@ -20792,10 +20827,22 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
+| `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
+| `elapsed` | float | seconds |
+
+### `vidgen narration --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant`, `audio_dir` | str \| null | the project, the variant and the audio folder written |
+| `source`, `dry_run` | str, bool | the folder or file imported; whether nothing was written |
+| `recordings` | list | the beats that got a recording (dry run: would get): `{beat, file, seconds, cold_open_copy, keeps}`; `cold_open_copy` true for a cold-open copy of an imported beat; `keeps` the copy in `audio/.replaced/` of your earlier recording, else `null` |
+| `unchanged` | list | beat ids whose current audio, voiced by `vidgen tts`, already is the file |
+| `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
 | `elapsed` | float | seconds |
 
 ### `vidgen imagegen --json`

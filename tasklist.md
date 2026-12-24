@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 617** (the last completed step is 616). Each step raises this number in its commit.
+**Next step number: 618** (the last completed step is 617). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -379,7 +379,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Split music and sound into their own package, with schu-video-generator depending on it
 
 ### Reach and polish
-- [ ] `vidgen narration import reading.m4a`: one recording of the author's own voice, cut at the pauses into one file per beat, with `--dry-run`, a mark on doubtful beats and `--beat` for a retake; `vidgen tts` must keep those files (register their hashes as the user's own)
+- [ ] `vidgen narration import reading.m4a`: one recording of the author's own voice, cut at the pauses into one file per beat, with a mark on doubtful beats and `--beat` for a retake (today each file is one beat, named by its id: `narration_import.py`)
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
@@ -628,7 +628,6 @@ Quality (what an agent's video looks like)
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
 - [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
-- [ ] `vidgen tts` pays for the speech of `cold_open_<beat>` when the source line is the owner's own MP3 (no `.hash`) instead of copying that recording (`_cold_open_copies`, `tts/run.py`)
 - [ ] 16-bit greyscale PNGs are drawn almost white: `convert("RGBA")` clips them (`load_image`, `scenes/image.py`; `open_upright`, `pictures.py`)
 - [ ] A broken or empty picture in an `image` scene passes `vidgen validate` (`check_image` never opens the file); `check_pixel_picture` does it for `side_picture` and `backdrop`
 - [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
@@ -675,7 +674,6 @@ Nice-to-have / performance
 - [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
 - [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
-- [ ] Your own recording at `audio/<beat>.mp3` (no `.hash`) counts as stale for ever: the next plain `vidgen tts` pays for that line and puts the synthetic voice in the film (the file goes to `audio/.replaced/`). Add a state "own" that plain `tts` skips and names; `--force` or `--beat ID` replaces it (`plan_tts`, `keep_unknown_recording`, `audio_status`). `narration import` needs it too
 - [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
 - [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
 - [ ] `quiz` in 9:16 with karaoke captions and four options: the option text shrinks to about 60% of the theme's body size, with no lint finding
@@ -683,7 +681,7 @@ Nice-to-have / performance
 - [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
 - [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
 - [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16)
-- [ ] Two configs in one folder: a backup copy (`video_old.yaml`) counts as another film, so editing a line moves `video.yaml` to its own audio folder; `tts --force` on a line both configs share in `audio/` replaces it for both; another config's MP3 without a `.hash` can still be replaced (a copy stays in `audio/.replaced/`) (`audio_owner`, `tts/cache.py`)
+- [ ] Two configs in one folder: a backup copy (`video_old.yaml`) counts as another film, so editing a line moves `video.yaml` to its own audio folder; `tts --force` on a line both configs share in `audio/` replaces it for both; the author's own recording of a beat id serves both configs, and importing one for a config replaces the other's (a copy stays in `audio/.replaced/`) (`audio_owner`, `tts/cache.py`)
 - [ ] `carry` into a `timeline` event (`"event2 -> event1"`) leaves the carried copy standing beside the new event: `_reveal` ignores carried targets
 - [ ] `timeline` in 1:1: when about six dated events do not fit, single texts shrink until unreadable while others stay large (the render warns); shrink them together or put the axis upright. With alternating sides, a stem can cross another event's `until` bar
 - [ ] Icon search: some Lucide tags mislead (`wool`, `yarn`, `thread` find volleyball, `lead` finds guitar, `mouse` finds hand): a `drop_tags` option in `tools/icon_set.json`; and `strategy`, `family`, `window`, `airport`, `change`, `system`, `analysis`, `tax`, `population` find nothing
@@ -702,3 +700,5 @@ Nice-to-have / performance
 - [ ] Two overlapping `vidgen generate sheets --pay` (or `generate frames --pay`) runs both pay for the same pictures: take `folder_lock` before the plan, as `run_imagegen` does
 - [ ] `vidgen remote NAME imagegen`: a kept picture reply (`.received/`) that was brought back stays on this computer after the VM stored its picture, so each later remote `--force` stores the same picture again instead of asking for a new one. Skip `.received` in the upload once its picture is here, or delete it when the picture comes back
 - [ ] `generate sheets --pay` / `generate frames --pay` after a request that may have been billed (no answer): the retry reuses the ledger's job id, so only one of the two requests counts against `videogen.budget_usd` (`_pay` in `videogen/sheets.py` numbers only completed jobs)
+- [ ] An MP3 of the author's put beside a valid `.hash` is not marked as the author's: after an edit of that beat's text, a plain `vidgen tts` voices the line (a copy stays in `audio/.replaced/`)
+- [ ] `test_a_failed_run_brings_its_results_back_and_keeps_its_exit_code[rsync]` (`tests/test_remote.py`) fails now and then

@@ -272,7 +272,7 @@ BOTH = "run `vidgen tts`, then `vidgen render`"
     ("aa", "ko", {}, False, ("ok", "2 beats")),   # the owner's own recording is never old
     ("ee", "--", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; {BOTH}{OR_MEANT}")),
     ("ae", "k-", {}, False, ("error", f"no voice in out.mp4 for a_b2; {BOTH}{OR_MEANT}")),
-    ("ae", "o-", {}, False, ("error", f"no voice in out.mp4 for a_b2; run `vidgen tts --beat a_b2`, then `vidgen render`{OR_MEANT}")),
+    ("ae", "o-", {}, False, ("error", f"no voice in out.mp4 for a_b2; run `vidgen tts`, then `vidgen render`{OR_MEANT}")),
     ("ee", "kk", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; run `vidgen render`{OR_MEANT}")),   # voiced after the render
     ("e" * 10, "-" * 10, {}, False, ("error", "no voice in out.mp4 for a_b1, a_b2, a_b3, a_b4, a_b5, a_b6, a_b7, a_b8 and 2 more; ")),
     ("aa", "kk", {"audio": False}, False, ("error", f"out.mp4 was rendered with --no-audio; run `vidgen render`{OR_MEANT}")),

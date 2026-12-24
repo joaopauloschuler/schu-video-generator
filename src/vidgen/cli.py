@@ -44,7 +44,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "translate-template", "slides", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "parts", "space-page", "publish",
+    "generate", "motion", "parts", "space-page", "publish", "narration",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -854,6 +854,19 @@ def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
         plan = run_tts(project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice)
     if args.json:
         return jsonout.tts_document(project, plan, args.dry_run, args.force, time.monotonic() - started)
+    return 0
+
+
+def cmd_narration(args: argparse.Namespace) -> CommandResult:
+    """``vidgen narration import``: the author's own recordings into the audio folder, by beat id."""
+    from vidgen.narration_import import import_narration
+
+    started = time.monotonic()
+    project = Project.load(args.project, variant=args.variant)
+    source = Path(args.path)
+    result = import_narration(project, source, beat_ids=args.beat, dry_run=args.dry_run)
+    if args.json:
+        return jsonout.narration_document(project, source, result, args.dry_run, time.monotonic() - started)
     return 0
 
 
@@ -3062,13 +3075,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("tts", help="generate narration audio (ElevenLabs, or OpenRouter with voice.provider: openrouter)")
     project_arg(p)
-    p.add_argument("--force", action="store_true", help="regenerate even if up to date")
+    p.add_argument("--force", action="store_true", help="regenerate even if up to date or your own recording")
     p.add_argument("--dry-run", action="store_true", help="only list what would be generated (OpenRouter: with its estimated cost)")
-    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat, also when you recorded it (repeatable)")
     p.add_argument("--voice", action="append", default=[], metavar="NAME", help="only the beats of this voice (a voices: name or default; repeatable)")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (may have its own voice)")
     all_languages_arg(p)
     p.set_defaults(func=cmd_tts)
+
+    p = sub.add_parser("narration", help="import puts your own recordings (one file per beat, named by beat id) in the audio folder, where `vidgen tts` leaves them alone")
+    p.add_argument("action", choices=["import"], help="import: copy or convert the recordings; a replaced one is kept")
+    p.add_argument("path", help="a folder with files such as intro_b1.wav (mp3, wav, m4a, flac, ogg), or one such file")
+    project_arg(p)
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
+    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder)")
+    p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write nothing")
+    p.set_defaults(func=cmd_narration)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)

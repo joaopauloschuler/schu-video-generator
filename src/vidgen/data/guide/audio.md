@@ -95,6 +95,12 @@ voices:
 part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
 pay for the finished beats again.
 
+**The person's own voice.** They record one file per beat, named by beat id (`intro_b1.wav`), and
+`vidgen narration import takes/` puts them in `audio/` (`--dry-run` first: it checks every file).
+`vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
+`--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
+ask for a new take. Captions and `@word` times are estimates for a recording.
+
 **Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
 `vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it
 voices `tea.yaml` into `audio/tea.yaml/` and copies the lines already recorded. When `vidgen render`

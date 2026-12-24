@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
+    from vidgen.narration_import import NarrationImport
     from vidgen.readback import ReadbackResult
     from vidgen.storyboard import StoryboardResult
     from vidgen.web.still import StillResult
@@ -115,13 +116,13 @@ def audio_json(project: Project) -> dict[str, Any]:
     from vidgen import tts
 
     statuses = tts.audio_status(project)
-    counts = {state: sum(1 for s in statuses if s.state == state) for state in ("ok", "stale", "missing")}
+    counts = {state: sum(1 for s in statuses if s.state == state) for state in ("ok", "own", "stale", "missing")}
     return {
         "variant": project.variant,
         "dir": _path(project.audio_dir),
         **counts,
         "orphaned": [_path(p) for p in tts.orphaned_audio(project)],
-        "beats": [{"scene": s.scene_id, "beat": s.beat_id, "state": s.state} for s in statuses],
+        "beats": [{"scene": s.scene_id, "beat": s.beat_id, "state": s.state, "text_changed": s.text_changed} for s in statuses],
     }
 
 
@@ -367,7 +368,7 @@ def tts_document(
     a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
-    in a dry run) and up to date, and the orphaned MP3s."""
+    in a dry run), up to date and left alone as the author's own recordings, and the orphaned MP3s."""
     from vidgen.tts.cache import orphaned_audio
 
     def engine(voice: Any) -> dict[str, Any]:
@@ -440,7 +441,35 @@ def tts_document(
         beats=beats,
         generated=[] if dry_run else [b["beat"] for b in beats],
         up_to_date=list(plan.up_to_date),
+        own=list(plan.own),
         orphaned=[_path(p) for p in orphaned_audio(project)],
+        elapsed=round(elapsed, 3),
+    )
+
+
+def narration_document(project: Project, source: Path, result: NarrationImport, dry_run: bool, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen narration --json`` document: the beats that got (or, in a dry run, would get)
+    a recording, those whose audio already was the file, and the files named like no beat."""
+    return envelope(
+        "narration",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        audio_dir=_path(result.audio_dir),
+        source=_path(source),
+        dry_run=dry_run,
+        recordings=[
+            {
+                "beat": r.beat_id,
+                "file": _path(r.source),
+                "seconds": round(r.seconds, 3),
+                "cold_open_copy": r.is_copy,
+                "keeps": None if r.keeps is None else _path(r.keeps),
+            }
+            for r in result.recordings
+        ],
+        unchanged=list(result.unchanged),
+        unknown=[{"file": _path(path), "suggestion": suggestion} for path, suggestion in result.unknown.items()],
         elapsed=round(elapsed, 3),
     )
 
