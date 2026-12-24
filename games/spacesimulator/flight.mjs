@@ -2,6 +2,7 @@
 // Range measures the gap between the collars. A positive closing speed reduces it.
 export const STEP = 1 / 120;
 export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
+export const PRACTICE_LIMITS = { offset: 15, range: 60 };
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
 const STOP_EPSILON = 1e-11;
@@ -45,6 +46,11 @@ function motion(initial, command, thrust, brake, dt) {
   return { speed, distance: (initial + speed) * dt / 2, acceleration };
 }
 
+// Balanced thrust can leave a rounding residual. Preserve genuine slow coasts.
+function freeFlightSpeed({ speed, acceleration }) {
+  return acceleration !== 0 && Math.abs(speed) <= STOP_EPSILON ? 0 : speed;
+}
+
 function firstContact(range, initial, { speed, distance, acceleration }) {
   if (range <= 0) return { dt: 0, speed: initial };
   // Reverse thrust can carry the craft through the plane and back in one tick.
@@ -74,10 +80,10 @@ export function step(flight, { right = 0, up = 0, forward = 0, brake = false } =
   const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
   flight.x += horizontal.distance;
   flight.y += vertical.distance;
-  flight.vx = horizontal.speed;
-  flight.vy = vertical.speed;
+  flight.vx = contact ? horizontal.speed : freeFlightSpeed(horizontal);
+  flight.vy = contact ? vertical.speed : freeFlightSpeed(vertical);
   flight.range = contact ? 0 : flight.range - axial.distance;
-  flight.closing = contact?.speed ?? axial.speed;
+  flight.closing = contact?.speed ?? freeFlightSpeed(axial);
   flight.elapsed += dt;
 
   const { offset, drift } = telemetry(flight);
@@ -86,7 +92,7 @@ export function step(flight, { right = 0, up = 0, forward = 0, brake = false } =
     else if (overLimit(flight.closing, LIMITS.closing)) flight.result = 'Hard contact';
     else if (overLimit(drift, LIMITS.drift)) flight.result = 'Excess drift';
     else flight.result = 'Docked';
-  } else if (overLimit(offset, 15) || overLimit(flight.range, 60)) {
+  } else if (overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(flight.range, PRACTICE_LIMITS.range)) {
     flight.result = 'Out of range';
   }
 }

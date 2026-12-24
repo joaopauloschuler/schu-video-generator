@@ -21,6 +21,21 @@ test('coasting preserves velocity until opposite thrust cancels it', () => {
   near(flight.range, 12);
 });
 
+test('balanced thrust settles each axis without erasing slow coast or impact speeds', () => {
+  const flight = newFlight();
+  fly(flight, 3 * STEP, { right: 1, up: -1, forward: 1 });
+  fly(flight, 3 * STEP, { right: -1, up: 1, forward: -1 });
+  assert.deepEqual([flight.vx, flight.vy, flight.closing], [0, 0, 0]);
+
+  const slow = { ...newFlight(), vx: 1e-12, vy: -1e-12, closing: 1e-12 };
+  step(slow);
+  assert.deepEqual([slow.vx, slow.vy, slow.closing], [1e-12, -1e-12, 1e-12]);
+  const touch = { ...newFlight(), x: 0, y: 0, range: STEP / 4, closing: 0.5, vx: 0.75 * STEP + 1e-12 };
+  step(touch, { right: -1 });
+  assert.equal(touch.result, 'Docked');
+  assert.ok(touch.vx > 0 && touch.vx < 2e-12);
+});
+
 test('drift below the limit can still carry the craft past the port', () => {
   const flight = { ...newFlight(), x: 0, y: 0, range: 20, vx: 0.1, closing: 0.4 };
   assert.ok(telemetry(flight).drift < LIMITS.drift);
@@ -174,6 +189,14 @@ test('inclusive docking limits tolerate roundoff but reject real excess', () => 
 });
 
 test('departing the practice area ends the attempt, reset starts clean', () => {
+  const edge = { ...newFlight(), x: 9, y: 12, range: 60 };
+  step(edge);
+  assert.equal(edge.result, null);
+  for (const motion of [{ vx: 0.01 }, { closing: -0.01 }]) {
+    const outside = { ...edge, ...motion };
+    step(outside);
+    assert.equal(outside.result, 'Out of range');
+  }
   const flight = newFlight();
   fly(flight, 7, { forward: -1 });
   assert.equal(flight.result, 'Out of range');

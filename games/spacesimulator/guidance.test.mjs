@@ -45,6 +45,13 @@ test('capture cues use the same inclusive limits as contact and check the coasti
   assert.match(hint({ ...exact, closing: 0.501 }), /^Slow to/);
 });
 
+test('equal forward and reverse pulses clear the capture cue and ETA', () => {
+  const flight = { ...newFlight(), x: 0, y: 0 };
+  for (const forward of [1, 1, 1, -1, -1, -1]) step(flight, { forward });
+  assert.match(hint(flight), /^Aligned/);
+  assert.equal(cue(flight).contactTime, undefined);
+});
+
 test('a safe coast from off center counts down to docking at the inclusive limits', () => {
   const flight = { ...newFlight(), x: -0.65, y: 0, vx: LIMITS.drift, range: 1, closing: LIMITS.closing };
   const message = guidance(flight, telemetry(flight), false);
@@ -65,6 +72,37 @@ test('a projected miss within half a second calls for braking before steering', 
   assert.match(hint({ ...approach, range: 0.25 }), /^Brake now/);
   assert.match(hint({ ...approach, closing: 0.1 }), /^Move right/);
   assert.match(hint({ ...approach, x: -0.4, vx: 0.15 }), /^Ready for capture/);
+});
+
+test('imminent on-target contact warns about total drift after higher priority cues', () => {
+  const approach = { x: -0.37, y: 0, vx: 0.12, vy: 0.12, range: 0.25, closing: 0.5 };
+  assert.match(hint(approach), /^Brake now.*drift/i);
+  assert.equal(cue(approach).warning, true);
+  assert.match(hint({ ...approach, range: 0.251 }), /^Move right/);
+  assert.match(hint({ ...approach, vy: 0.09 }), /^Ready for capture/);
+  assert.match(hint({ ...approach, x: -0.5 }), /miss the port/);
+  assert.match(hint(approach, true), /^Braking on all axes/);
+  assert.match(hint({ ...approach, closing: 1 }), /^Brake now · Hold Space/);
+});
+
+test('practice warnings check the full stop after half a second of outward coasting', () => {
+  // At 1.5 m/s, half a second of coasting and a full stop each take 0.75 m.
+  const edge = { x: -13.5, y: 0, vx: -1.5, range: 58, closing: -2 };
+  assert.match(hint(edge), /^Move right/);
+  for (const outward of [
+    { x: -13.51 },
+    { range: 58.01 },
+    { x: 8.7, y: 11.6, vx: 0.6, vy: 0.8 },
+    { x: 14.95, vx: 0.1 },
+    { x: 14.999, vx: 0, vy: 1, closing: 0 },
+  ]) {
+    const flight = { ...edge, ...outward };
+    assert.match(hint(flight), /^Brake now.*practice area/);
+    assert.equal(cue(flight).warning, true);
+    assert.match(hint(flight, true), /^Braking on all axes/);
+  }
+  assert.match(hint({ ...edge, x: -14.99, range: 59.99, vx: 1.5, closing: 2 }), /^Move right/);
+  assert.match(hint({ ...edge, x: -14.99, range: 0.25, closing: 0.5 }), /miss the port/);
 });
 
 test('the contact estimate clears when coasting is unsafe or the pilot brakes', () => {

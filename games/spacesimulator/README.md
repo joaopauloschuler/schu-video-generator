@@ -8,7 +8,8 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - Release to coast. Apply opposite thrust or hold **Space** to brake on all axes.
 - Hold **E** to approach and **Q** to reverse thrust. Use short pulses near the port.
 - When **Ready for capture** appears, release thrust. The ETA under **Range** shows time to contact if you coast, even when the diamond is still moving into alignment.
-- If the craft will miss the port within half a second, hold **Space** to brake before steering.
+- Hold **Space** if **Brake now** warns of a miss or excess drift within half a second of contact.
+- Stay within 15 m of the approach axis and 60 m of the port. A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
 - Press **P** for pause and help or **R** to reset. The on-screen controls also support touch.
 
