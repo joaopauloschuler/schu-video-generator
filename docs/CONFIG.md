@@ -18403,7 +18403,7 @@ built-in presets and those the project registers, `theme.code_style` of the inst
 styles. Descriptions come from the field docs (the same text as `doc` in
 `vidgen list-scenes --json`).
 
-What only `vidgen validate` checks: unique scene and beat ids, action targets and `until`
+What the schema does not check and `vidgen validate` does: unique scene and beat ids, action targets and `until`
 beats, files referenced by params
 (images, code, logos), the checks written in Python (`validate_project`, pydantic validators,
 e.g. "values has one entry per label") and loading the extensions. A schema-valid config can
@@ -19220,6 +19220,19 @@ are drawn (an edit, `vidgen tts` in another window, a `post_scene` hook that wri
 the video is still joined, and a warning names the scenes that changed and the command that renders
 them again.
 
+**Checked before the first scene is drawn.** `vidgen render`, `vidgen storyboard` and `vidgen lint` check
+the params of the scenes they are about to draw, with their theme tokens, icons and files, and stop with
+one error that lists every problem where `vidgen validate` places it (also with `--keep-going`):
+
+```text
+error: invalid scenes
+  scenes[3].params.path: file not found: assets/plan.png (looked for /films/demo/assets/plan.png)
+```
+
+A render checks after its `pre_render` hooks, which may make the files, and includes the scenes that
+`--max-scenes` leaves for later. Scenes that are not drawn (with `--scene`, or reused) are not checked:
+`vidgen validate` checks the whole project.
+
 **Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
 per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
 `--all-languages`, `--draft`...) count as in the render itself:
@@ -19235,7 +19248,8 @@ the params, beats, narration audio, files and config sections that changed. A sc
 vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
 scene's last render at this quality (of a `web` or `3d` scene: the last that drew its frames), else
 the median per second of video of the scenes of its type, else of all scenes. `pre_render` hooks do
-not run; a warning names them, because they may change the list. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+not run; a warning names them, because they may change the list. A problem of the scenes to draw is an
+error here too (exit code 1), but only a warning when the project has `pre_render` hooks. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
 
 ## Motion check (`vidgen motion check`)
 

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 596** (the last completed step is 595). Each step raises this number in its commit.
+**Next step number: 597** (the last completed step is 596). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -507,7 +507,6 @@ Bugs / correctness
 - [ ] `theme.fonts.body` has no effect on text drawn without a font role, captions among them: `fit_text_sized` in `layout.py` falls back to `theme.font`, while docs/CONFIG.md ("Fonts") lists subtitles and captions under the role `body`. Seen with `fonts: {heading: Jost, body: Jost}`: the captions stay Inter; `font: Jost` works
 - [ ] `web` scenes: `ctx.duration` and `ctx.frames` count the 2 spare frames (`SPARE_FRAMES`, `scenes/web.py`) that the video cuts off, though the guide calls them the frames drawn; a page that loops back to its first picture at `ctx.duration` jumps by 2 frames. Orbit and flight data already get `frames - SPARE_FRAMES`
 - [ ] Changing `voice.voice_id` marks every scene out of date, also without new narration: `voices` is left out of the scene fingerprint, `voice` is not (`fingerprint_inputs`). Captions read the voice's colour, so keep what is drawn
-- [ ] `vidgen render` with an unknown theme preset starts a worker and fails there after several seconds; `vidgen validate` reports it at once. Check the theme before the first worker starts
 - [ ] `redact: [0.1, 0.1, 0.2, 0.2]` (the outer list is missing) prints the same error four times; say once that `redact` is a list of areas
 - [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording
 

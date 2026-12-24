@@ -1,0 +1,119 @@
+"""The checks of a scene's params that need the project: its theme, icons and files.
+
+``vidgen validate`` runs them on every scene, a render and a storyboard on the scenes they are
+about to draw (:func:`check_drawn_scenes`), before the first worker starts. Call them with the
+project's extensions active (:func:`vidgen.extensions.project_session`).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import traceback
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from pydantic import ValidationError
+
+from vidgen import registry
+from vidgen.config import SceneConfig
+from vidgen.errors import Problem, VidgenError
+from vidgen.project import Project
+from vidgen.registry import SceneType
+from vidgen.theme import Theme
+from vidgen.validation import validation_problems
+
+#: ``validate_project`` messages start with the param they are about: ``"path: file not found"``.
+_PARAM_MESSAGE = re.compile(r"^([A-Za-z_][\w.\[\]]*): (.*)$", re.DOTALL)
+
+
+def themed_params(index: int, scene: SceneConfig, entry: SceneType, theme: Theme) -> tuple[Any, list[Problem]]:
+    """The validated params of ``scene`` (``scenes[index]``), theme tokens and icons included, and
+    no problems; or ``None`` and the problems."""
+    try:
+        return entry.cls.validate_params(scene.params, theme), []
+    except ValidationError as exc:
+        return None, validation_problems(exc, ("scenes", index, "params"), entry.cls.params_model())
+
+
+def scene_file_problems(index: int, entry: SceneType, params: Any, project: Project) -> list[Problem]:
+    """What the scene type's ``validate_project`` says about the validated ``params`` of ``scenes[index]``."""
+    try:
+        return [_param_problem(index, message) for message in _project_checks(entry, params, project)]
+    except VidgenError as exc:
+        return [Problem(f"scenes[{index}]", str(exc))]
+
+
+def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Theme) -> list[Problem]:
+    """The problems of the params of ``scene_ids``, placed as ``vidgen validate`` prints them."""
+    problems: list[Problem] = []
+    for i, scene in enumerate(project.config.scenes):
+        if scene.id not in scene_ids:
+            continue
+        entry = registry.find(scene.type)
+        if entry is None:
+            problems.append(Problem(f"scenes[{i}].type", registry.unknown_type_message(scene.type)))
+            continue
+        params, param_problems = themed_params(i, scene, entry, theme)
+        problems += param_problems or scene_file_problems(i, entry, params, project)
+    return [problem.in_variant(project.variant) for problem in project.attributed(problems)]
+
+
+def check_drawn_scenes(project: Project, scene_ids: Collection[str], theme: Theme) -> None:
+    """Raise one :class:`VidgenError` listing every problem of :func:`drawn_scene_problems`."""
+    with each_warning_once():
+        problems = drawn_scene_problems(project, scene_ids, theme)
+    if problems:
+        raise VidgenError("\n".join(["invalid scenes", *(f"  {problem}" for problem in problems)]), problems=problems)
+
+
+def _param_problem(index: int, message: str) -> Problem:
+    """A ``validate_project`` message (``"<param>: <text>"`` by convention) as a Problem."""
+    match = _PARAM_MESSAGE.match(message)
+    if match is None:
+        return Problem(f"scenes[{index}].params", message)
+    return Problem(f"scenes[{index}].params.{match[1]}", match[2])
+
+
+def _project_checks(entry: SceneType, params: Any, project: Project) -> list[str]:
+    """``entry.cls.validate_project(params, project)``; a scene type whose check raises or does
+    not return a list of strings becomes a :class:`VidgenError` naming the type and its file."""
+    where = f"validate_project of scene type '{entry.name}' ({entry.origin})"
+    try:
+        result = entry.cls.validate_project(params, project)
+    except VidgenError as exc:
+        raise VidgenError(f"{where} failed: {exc}") from None
+    except Exception as exc:
+        tb = exc.__traceback__.tb_next if exc.__traceback__ is not None else None
+        details = "".join(traceback.format_exception(type(exc), exc, tb)).rstrip()
+        raise VidgenError(f"{where} failed: {type(exc).__name__}: {exc}\n{details}") from None
+    if not isinstance(result, list) or not all(isinstance(p, str) for p in result):
+        raise VidgenError(f"{where} must return a list of strings, got {result!r}")
+    return result
+
+
+@contextmanager
+def each_warning_once() -> Iterator[None]:
+    """Print a log warning only the first time: a scene type's check logs the same one again for
+    every scene of the type and every variant that keeps the scene."""
+
+    def unseen() -> Callable[[logging.LogRecord], bool]:
+        seen: set[str] = set()
+
+        def keep(record: logging.LogRecord) -> bool:
+            message = record.getMessage()
+            new = message not in seen
+            seen.add(message)
+            return new
+
+        return keep
+
+    filters = [(handler, unseen()) for handler in logging.getLogger("vidgen").handlers]
+    for handler, keep in filters:
+        handler.addFilter(keep)
+    try:
+        yield
+    finally:
+        for handler, keep in filters:
+            handler.removeFilter(keep)

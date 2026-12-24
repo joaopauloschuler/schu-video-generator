@@ -8,7 +8,6 @@ import json
 import logging
 import math
 import os
-import re
 import shutil
 import sys
 import time
@@ -32,6 +31,7 @@ from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
+from vidgen.scene_checks import each_warning_once, scene_file_problems, themed_params
 from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
 from vidgen.theme import Theme
 from vidgen.validation import validation_problems
@@ -49,9 +49,6 @@ JSON_COMMANDS: tuple[str, ...] = (
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
 CommandResult = int | dict[str, Any]
-
-#: ``validate_project`` messages start with the param they are about: ``"path: file not found"``.
-_PARAM_MESSAGE = re.compile(r"^([A-Za-z_][\w.\[\]]*): (.*)$", re.DOTALL)
 
 
 def _format_seconds(seconds: float) -> str:
@@ -402,19 +399,12 @@ def project_problems(project: Project) -> list[Problem]:
                     problems.append(Problem(f"scenes[{i}].beats", f"type '{scene.type}' {beat_problem}"))
                 if scene.host not in (None, False) and not entry.cls.takes_host:
                     problems.append(Problem(f"scenes[{i}].host", f"type '{scene.type}' draws no host (remove host: here; the video's host: skips it)"))
-                try:
-                    params = entry.cls.validate_params(scene.params, theme)
-                except ValidationError as exc:
-                    problems.extend(validation_problems(exc, ("scenes", i, "params"), entry.cls.params_model()))
-                    params = None
+                params, param_problems = themed_params(i, scene, entry, theme)
+                problems.extend(param_problems)
                 _, action_problems = scene_actions(scene.type, entry.cls, scene, params, theme)
                 problems.extend(Problem(f"scenes[{i}].{loc}", message) for loc, message in action_problems)
-                if params is None:
-                    continue
-                try:
-                    problems.extend(_param_problem(i, p) for p in _project_checks(entry, params, project))
-                except VidgenError as exc:
-                    problems.append(Problem(f"scenes[{i}]", str(exc)))
+                if params is not None:
+                    problems.extend(scene_file_problems(i, entry, params, project))
             problems.extend(overlay_problems(project, theme))
             problems.extend(voice_color_problems(project.config, theme))
             problems.extend(character_color_problems(project.config, theme))
@@ -444,58 +434,7 @@ def check_project(project: Project) -> list[str]:
     return [str(p) for p in project_problems(project)]
 
 
-def _param_problem(index: int, message: str) -> Problem:
-    """A ``validate_project`` message (``"<param>: <text>"`` by convention) as a Problem."""
-    match = _PARAM_MESSAGE.match(message)
-    if match is None:
-        return Problem(f"scenes[{index}].params", message)
-    return Problem(f"scenes[{index}].params.{match[1]}", match[2])
-
-
-def _project_checks(entry: Any, params: Any, project: Project) -> list[str]:
-    """``entry.cls.validate_project(params, project)``; a scene type whose check raises or does
-    not return a list of strings becomes a :class:`VidgenError` naming the type and its file."""
-    where = f"validate_project of scene type '{entry.name}' ({entry.origin})"
-    try:
-        result = entry.cls.validate_project(params, project)
-    except VidgenError as exc:
-        raise VidgenError(f"{where} failed: {exc}") from None
-    except Exception as exc:
-        tb = exc.__traceback__.tb_next if exc.__traceback__ is not None else None
-        details = "".join(traceback.format_exception(type(exc), exc, tb)).rstrip()
-        raise VidgenError(f"{where} failed: {type(exc).__name__}: {exc}\n{details}") from None
-    if not isinstance(result, list) or not all(isinstance(p, str) for p in result):
-        raise VidgenError(f"{where} must return a list of strings, got {result!r}")
-    return result
-
-
-@contextmanager
-def _each_warning_once() -> Iterator[None]:
-    """Print a log warning only the first time: a scene's check logs the same one again for
-    every variant that keeps the scene."""
-
-    def unseen() -> Callable[[logging.LogRecord], bool]:
-        seen: set[str] = set()
-
-        def keep(record: logging.LogRecord) -> bool:
-            message = record.getMessage()
-            new = message not in seen
-            seen.add(message)
-            return new
-
-        return keep
-
-    filters = [(handler, unseen()) for handler in logging.getLogger("vidgen").handlers]
-    for handler, keep in filters:
-        handler.addFilter(keep)
-    try:
-        yield
-    finally:
-        for handler, keep in filters:
-            handler.removeFilter(keep)
-
-
-@_each_warning_once()
+@each_warning_once()
 def validate_all(
     project: Project, keep_going: bool = False
 ) -> tuple[list[Problem], dict[str, Project | None]]:

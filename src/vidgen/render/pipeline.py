@@ -5,7 +5,7 @@ Steps of :func:`render_project`:
 1. activate the project's extensions (hooks, scene types) and check every scene's type/params;
 2. find ffmpeg; warn about missing/stale narration audio (``vidgen tts`` fixes it);
 3. decide which scenes to render (all, or ``--scene`` ones plus any without a usable render),
-   dispatch ``pre_render``;
+   dispatch ``pre_render``, check those scenes' theme tokens, icons and files;
 4. render each scene with ``python -m vidgen.render.worker`` (``jobs`` at a time), dispatching
    ``post_scene`` in this process after each successful scene;
 5. pad every scene's audio to its exact video length, concatenate in config order, write the
@@ -24,7 +24,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
@@ -38,6 +38,7 @@ from vidgen.includes import project_relative
 from vidgen.next_command import go_on_text, render_command
 from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
+from vidgen.scene_checks import check_drawn_scenes
 from vidgen.sound_design import designs_ambience
 from vidgen.references import description_text
 from vidgen.render import ffmpeg as ff
@@ -134,12 +135,14 @@ class _WorkerRun:
 
 
 def _check_scenes(project: Project) -> None:
-    """Every scene's type is registered, its params validate, its beat count fits, its beat
-    actions are valid and so are the overlays (fast, before any rendering)."""
+    """The theme's preset is known, every scene's type is registered, its params validate, its beat
+    count fits, its beat actions are valid and so are the overlays (fast, before any rendering).
+    Theme tokens, icons and files: :func:`~vidgen.scene_checks.check_drawn_scenes`."""
     from vidgen import registry, runtime
     from vidgen.actions import plan_actions
     from vidgen.overlays import check_overlays
 
+    runtime.current_theme().preset_chain()
     for spec in project.config.scenes:
         cls = registry.get(spec.type).cls
         params = cls.parse_params(spec.params, scene_id=spec.id)
@@ -164,6 +167,16 @@ def _check_scenes(project: Project) -> None:
     thumb = thumbnail_problems(project, runtime.current_theme())
     if thumb:
         raise VidgenError("\n".join(["invalid thumbnail", *(f"  {p.location}: {p.message}" for p in thumb)]))
+
+
+def _check_as_drawn(at_start: Project, scene_ids: Collection[str], is_same_code: bool) -> None:
+    """:func:`~vidgen.scene_checks.check_drawn_scenes` on ``at_start``, the project the workers load.
+    ``is_same_code``: the active session has its extensions, else they are imported again."""
+    from vidgen import extensions, runtime
+
+    own_theme = runtime.current_theme().derive(at_start.config.theme, at_start.config.format)
+    with runtime.use_context(at_start, own_theme) if is_same_code else extensions.project_session(at_start) as theme:
+        check_drawn_scenes(at_start, scene_ids, theme)
 
 
 def warn_audio(project: Project) -> None:
@@ -599,14 +612,15 @@ def render_scenes(
 
     if frames < 0:
         raise VidgenError("frames per beat must not be negative")
-    with extensions.project_session(project):
+    with extensions.project_session(project) as theme:
         _check_scenes(project)
         if not scene_ids:
             return SceneRuns()
         warn_audio(project)
         warn_images(project)
-        remove_file(project.render_dir(preview) / "frames" / "index.json")
         to_render = with_carried(project, preview, scene_ids)
+        check_drawn_scenes(project, to_render, theme)
+        remove_file(project.render_dir(preview) / "frames" / "index.json")
         return _render_scenes(project, preview, to_render, no_audio=False, keep_going=False, jobs=jobs, frames=frames, guide_passes=guide_passes)
 
 
@@ -1050,17 +1064,25 @@ def plan_render(
     max_scenes: int | None = None, guide_passes: tuple[str, ...] = (),
 ) -> list[ScenePlan]:
     """What :func:`render_project` with the same options would do with each scene, in config order;
-    writes nothing. ``pre_render`` hooks do not run: a warning names them, as they may change it."""
+    writes nothing. ``pre_render`` hooks do not run: a warning names them, as they may change it, and
+    problems of the scenes to render, which they may fix, are then a warning too."""
     from vidgen import extensions
     from vidgen.videoplan import VideoPlan
 
     _refuse_render(project, preview, frames, max_scenes)
-    with extensions.project_session(project):
+    with extensions.project_session(project) as theme:
         selected = _checked_selection(project, preview, scenes)
         warn_audio(project)
         warn_images(project)
         planned = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
         drawn = _drawn_scenes(project, preview, planned, max_scenes)
+        names = [entry.name for entry in hooks.registered("pre_render")]
+        try:
+            check_drawn_scenes(project, {*planned, *drawn}, theme)
+        except VidgenError as exc:
+            if not names:
+                raise
+            log.warning("%s\nthe render stops there unless a pre_render hook changes that", exc)
         later = [sid for sid in planned if sid not in drawn]
         types = {spec.id: spec.type for spec in project.config.scenes}
         rest = [sid for sid in types if sid not in drawn and sid not in later]
@@ -1074,7 +1096,6 @@ def plan_render(
             if _is_this_size(project, preview, meta):
                 last_runs[sid] = (meta.get("seconds"), timings.get("duration"))
         seconds = estimated_seconds(types, last_runs, {sid: timeline.scene_duration(timeline.index(sid)) for sid in [*drawn, *later]})
-        names = [entry.name for entry in hooks.registered("pre_render")]
         if names:
             log.warning("the project's pre_render hook(s) %s did not run and may change which scenes are rendered", ", ".join(names))
     status = {**dict.fromkeys(drawn, "render"), **dict.fromkeys(later, "later"), **dict.fromkeys(stale, "stale")}
@@ -1380,6 +1401,7 @@ def render_project(
         note = also_rendered_note(project, preview, selected, to_render)
         if note is not None:
             print(note, flush=True)
+        extensions_before_hooks = _extension_source(project)
         ctx = hooks.dispatch(
             "pre_render",
             project,
@@ -1395,6 +1417,7 @@ def render_project(
         # what the workers draw from, loaded after the hooks: they may write project files
         at_start, written = _loaded_as_drawn(project) if to_render else (project, project.config.render)
         extensions_at_start = _extension_source(at_start)
+        _check_as_drawn(at_start, {*planned, *to_render}, extensions_at_start == extensions_before_hooks)
         not_planned = [sid for sid in known if sid not in planned]
         stale_at_start = stale_scenes(at_start, preview, not_planned, no_audio, frames, guide_passes)
         settings = project.config.render
