@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { craftKit } from 'vidgen/space-craft';
+import { planet } from 'vidgen/space-bodies';
+import { rng } from 'vidgen/music-time';
+
+const SUN = [-0.85, 0.9, 0.75];
+const CAMERA_SETBACK = 3.8;
+
+function starfield() {
+  const random = rng(763);
+  const positions = [];
+  const colors = [];
+  for (let i = 0; i < 5800; i++) {
+    positions.push((random() - 0.5) * 68000, (random() - 0.5) * 46000, -30000);
+    const brightness = 0.03 + random() ** 5;
+    colors.push(brightness * 0.74, brightness * 0.86, brightness);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return new THREE.Points(geometry, new THREE.PointsMaterial({
+    size: 1.3, sizeAttenuation: false, vertexColors: true,
+  }));
+}
+
+function dockingCollar(kit) {
+  const collar = new THREE.Group();
+  const hatch = kit.dockingPort({ radius: 1.35 });
+  hatch.rotation.x = Math.PI / 2;
+  hatch.position.z = -0.9;
+  collar.add(hatch);
+
+  const metal = new THREE.MeshStandardMaterial({ color: 0x424c5b, metalness: 0.4 });
+  const lamp = new THREE.MeshBasicMaterial({ color: 0x70ffec });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.67, 0.23, 12, 64), metal);
+  rim.position.z = -0.65;
+  collar.add(rim);
+  const arc = new THREE.RingGeometry(1.62, 1.72, 20, 1, 0.08, Math.PI / 4 - 0.16);
+  const mount = new THREE.BoxGeometry(0.67, 0.24, 0.32);
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    const guide = new THREE.Mesh(arc, lamp);
+    guide.rotation.z = angle;
+    guide.position.z = -0.4;
+    const clamp = new THREE.Mesh(mount, metal);
+    clamp.position.set(1.81 * Math.cos(angle), 1.81 * Math.sin(angle), -0.64);
+    clamp.rotation.z = angle;
+    collar.add(guide, clamp);
+  }
+  collar.add(new THREE.PointLight(0x46ffe0, 4, 4));
+  return collar;
+}
+
+/** Assemble the station around the contact plane at z = 0. */
+export function station() {
+  const kit = craftKit({ seed: 37, accent: 0xef7026, lit: 0.9 });
+  // The interactive scene uses direct light instead of a reflection probe.
+  kit.materials.aluminium.metalness = 0.42;
+  kit.materials.steel.metalness = 0.62;
+  kit.materials.cells.emissive.setHex(0x0d1f44);
+  const structure = new THREE.Group();
+  structure.rotation.z = 0.18;
+  function place(part, x, y, z, roll = 0, pitch = 0) {
+    part.position.set(x, y, z);
+    part.rotation.set(pitch, 0, roll, 'ZXY');
+    structure.add(part);
+  }
+
+  place(dockingCollar(kit), 0, 0, 0);
+  place(kit.hull({ shape: 'taper', radius: 3, radius2: 2.15, length: 1.6, rails: 8,
+    bands: 2, stripe: 0.55 }), 0, 0, -1.7, 0, Math.PI / 2);
+  place(kit.hull({ radius: 3, length: 7, bands: 3, greebles: 1 }), 0, 0, -6, 0, Math.PI / 2);
+  place(kit.truss({ length: 40, width: 1.3 }), 0, 0, -8.4, Math.PI / 2);
+  const windows = { count: 8, rows: 2, from: 0.32, to: 0.7 };
+  for (const side of [-1, 1]) {
+    place(kit.hull({ radius: 1.52, length: 7, windows, bands: 3, stripe: 0.83,
+      rails: 6, greebles: 1 }), side * 6, 0, -5.6, -side * Math.PI / 2);
+    place(kit.hull({ radius: 1.18, length: 5, bands: 2, windows, rails: 4,
+      greebles: 0.8 }), side * 8.5, 0, -6, 0, Math.PI / 2);
+    place(kit.cupola({ radius: 0.95 }), side * 8.5, 0, -3.5, 0, Math.PI / 2);
+    place(kit.hull({ radius: 1.3, length: 3, bands: 2, greebles: 1, stripe: 0.2 }),
+      0, side * 4, -6);
+    for (const direction of [-1, 1]) {
+      for (const x of [12.4, 17.1]) {
+        place(kit.solarWing({ panels: 3, size: [3.6, 4.2], yoke: 1.25, track: false }),
+          side * x, 0, -8.4, direction * Math.PI / 2, direction * 0.32);
+      }
+    }
+  }
+  place(kit.dish({ diameter: 3.7 }), 0, 5.45, -6, -0.46, 0.62);
+  place(kit.airlock({ radius: 1, length: 2 }), 0, -5.45, -6, Math.PI);
+  return structure;
+}
+
+/** Render from a camera fixed behind the player's docking collar. */
+export function createView(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030914);
+  const camera = new THREE.PerspectiveCamera(49, 1, 0.5, 50000);
+  const sunlight = new THREE.DirectionalLight(0xfff1dc, 3.9);
+  sunlight.position.set(...SUN);
+  const earth = planet(renderer, 'earth', { quality: 'fast', size: 256 });
+  earth.object.scale.setScalar(15000);
+  earth.object.position.set(5500, -14840, -8600);
+  earth.update(0, { sun: SUN });
+  scene.add(earth.object, starfield(), station(), sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
+  const target = new THREE.Vector3();
+  return (flight) => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
+        canvas.height !== Math.floor(height * renderer.getPixelRatio())) {
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, camera.aspect)));
+      camera.updateProjectionMatrix();
+    }
+    camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
+    renderer.render(scene, camera);
+    target.set(0, 0, 0).project(camera);
+    return { x: target.x * width / 2, y: -target.y * height / 2 };
+  };
+}

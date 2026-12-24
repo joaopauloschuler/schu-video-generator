@@ -1,0 +1,165 @@
+:root {
+  color-scheme: dark;
+  --mint: #74ffe0;
+  --amber: #ffc575;
+  --inset: clamp(16px, 3.2vw, 56px);
+  --key: clamp(48px, 4.5vw, 64px);
+  --edge: 1px solid #b2dff647;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  background: #030914;
+  color: #f4faff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; user-select: none; touch-action: none }
+main, canvas, #loading { position: fixed; inset: 0; width: 100%; height: 100% }
+main {
+  background: linear-gradient(#010611d9, transparent 23%, transparent 60%, #020813de 90%, #020813);
+}
+#loading { align-content: center; text-align: center; padding: 2rem; color: var(--mint) }
+header, .controls {
+  position: absolute;
+  inset-inline: var(--inset);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header { top: max(22px, env(safe-area-inset-top)) }
+.brand, nav { display: flex; gap: 10px; align-items: center }
+.brand svg, dialog small, .mission small { color: var(--mint) }
+.brand b { font-size: 21px; letter-spacing: 5px }
+small, dt {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 1.7px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #b2c7db;
+}
+.brand small { margin-top: 3px; font-size: 10px }
+.mission { position: absolute; left: 50%; transform: translateX(-50%); text-align: center }
+time { display: block; margin-top: 5px; font: 17px var(--mono); letter-spacing: 2px }
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  min-width: 44px;
+  color: inherit;
+  font: 600 15px Arial, sans-serif;
+  background: #0a192ad9;
+  border: var(--edge);
+  border-radius: 9px;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
+@media (hover: hover) {
+  button:hover { background: #17334b; border-color: #99c3e3a6 }
+}
+button.pressed, button:active { color: #061321; background: var(--mint); border-color: var(--mint) }
+button svg, .reticle svg, #target svg {
+  width: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
+}
+.reticle, #target {
+  display: grid;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px #000);
+}
+.reticle svg { width: 54px }
+#target { color: var(--mint) }
+#target svg { width: 35px }
+#target circle { fill: currentColor }
+.controls { bottom: max(var(--inset), env(safe-area-inset-bottom)); align-items: end }
+.pad, .axial { display: grid; gap: 6px; grid-auto-rows: var(--key) }
+.pad { grid-template-columns: repeat(3, var(--key)) }
+.pad button:first-child { grid-column: 2 }
+.pad button:nth-child(2) { grid-column: 1 }
+i { font: 16px Arial, sans-serif; color: var(--mint) }
+button.pressed i { color: inherit }
+.axial button, #brake { justify-content: start; gap: 11px; padding: 0 16px }
+kbd { font: 600 13px var(--mono); padding: 3px 6px; border: var(--edge); border-radius: 4px }
+#brake {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  min-width: max-content; text-transform: uppercase; font-size: 12px; letter-spacing: 1px;
+}
+.instruments {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(600px, 54%);
+  bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + 62px);
+  text-align: center;
+  text-shadow: 0 2px 3px #03101f;
+}
+#guidance {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 17px;
+  padding: 8px 14px;
+  color: var(--mint);
+  background: #061523e6;
+  border-radius: 5px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+dl { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 }
+dl div + div { border-left: var(--edge) }
+dd { font: 12px var(--mono); margin: 4px 0; white-space: nowrap }
+dd span { font-size: clamp(20px, 2.1vw, 30px); letter-spacing: -1px }
+dl small { font: 12px var(--mono); letter-spacing: 0; text-transform: none }
+.warning, #guidance.warning { color: var(--amber) }
+dialog {
+  width: min(390px, 90vw);
+  padding: 32px;
+  border: var(--edge);
+  background: #091627;
+  border-radius: 15px;
+}
+dialog::backdrop { background: #00071399 }
+h1 { font-size: 28px; margin: 12px 0 }
+p { color: #c1d0e2; line-height: 1.55; margin: 0 0 24px }
+dialog button { color: #07182b; background: var(--mint); width: 100% }
+dialog button:hover { background: #adffea }
+@media (max-width: 900px) and (min-height: 521px) {
+  .instruments { width: min(550px, 95%); bottom: calc(2 * var(--key) + 38px + var(--inset)) }
+  #brake { bottom: 0 }
+}
+@media (max-width: 580px) {
+  :root { --inset: 12px; --key: 46px }
+  .brand svg { width: 33px }
+  .brand b { font-size: 15px; letter-spacing: 3px }
+  .brand small { display: none }
+  .brand, nav { gap: 5px }
+  .mission small, dt { font-size: 9px; letter-spacing: 1px }
+  time { font-size: 14px }
+  header { top: max(12px, env(safe-area-inset-top)) }
+  .axial button, #brake { gap: 6px; font-size: 13px; padding-inline: 9px }
+  #brake { left: 0; transform: none; bottom: calc(var(--key) + 6px); width: var(--key); min-width: 0; text-transform: none; letter-spacing: 0 }
+  #brake kbd { display: none }
+  dd, dl small { font-size: 10px }
+  dd span { font-size: 17px }
+  #guidance { font-size: 12px; margin-bottom: 10px }
+}
+@media (max-height: 650px) {
+  :root { --inset: 12px; --key: 44px }
+  header { top: 8px }
+  #guidance { padding-block: 5px; margin-bottom: 8px }
+  .instruments { bottom: calc(2 * var(--key) + 30px) }
+}
+@media (max-height: 520px) {
+  .instruments { width: calc(100% - 305px); bottom: 10px }
+  #brake { left: 0; bottom: 50px; transform: none; min-width: var(--key); padding: 0 4px; font-size: 12px; text-transform: none; letter-spacing: 0 }
+  #brake kbd { display: none }
+  #guidance { font-size: 12px }
+  dd, dl small, dt { font-size: 9px; letter-spacing: 0 }
+  dd span { font-size: 15px }
+  .axial button { padding-inline: 8px }
+  dialog { padding: 18px }
+}
