@@ -212,6 +212,8 @@ def dim_to(target: Target, part: Mobject, factor: float, *, own: bool = True, **
     (``Target.scene_dim``) so that undoing a ``dim`` action keeps it."""
     if own:
         target.scene_dim = factor if target.scene_dim is None else min(target.scene_dim, factor)
+        parts = target.scene_dimmed_parts
+        parts.update({id(m): min(factor, parts.get(id(m), factor)) for m in part.get_family()})
     background = current_theme().background
 
     def dimmed(shape: Mobject, fill: str, opacity: float) -> str:
@@ -266,15 +268,19 @@ class Dim(Action):
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Restore the opacities from before (and the colours of recoloured text; other colours
         keep what happened since). Dimming the scene did meanwhile (``bullets``
-        ``dim_previous``, a highlight step) stays."""
+        ``dim_previous``, a highlight step) stays, also where it dimmed them as parts of another
+        target (a table's column, for a row)."""
         owners = {id(m): t for t in targets for m in t.mobject.get_family()}
+        dimmed = [t for t in scene.targets if t.scene_dimmed_parts]
 
         def cap(m: Mobject) -> tuple[float, float] | None:
             t = owners.get(id(m))
-            if t is None or t.scene_dim is None:
+            factors = [other.scene_dimmed_parts[id(m)] for other in dimmed if id(m) in other.scene_dimmed_parts]
+            factors += [t.scene_dim] if t is not None and t.scene_dim is not None else []
+            if t is None or not factors:
                 return None
             fill, stroke = t.rest_opacity(m)
-            return fill * t.scene_dim, stroke * t.scene_dim
+            return fill * min(factors), stroke * min(factors)
 
         return _where_shown(scene, self.memory.restore(rgb=self.inked, alpha="saved", cap=cap))
 

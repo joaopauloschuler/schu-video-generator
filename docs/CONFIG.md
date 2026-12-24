@@ -12539,15 +12539,21 @@ in the tone colour), `tone` (`positive`, `negative` or `neutral`, the default) a
 
 ### `table`
 
-A header and rows of cells (text or numbers), fitted to the frame, revealed row by row.
+A header and rows of cells (text, numbers, or check and x marks), fitted to the frame, revealed
+row by row. An unquoted `yes` / `no` cell is a check mark in `yes_color` / an x mark in
+`no_color`; quoted, `"yes"` is text. YAML reads unquoted `true`, `false`, `on`, `off` and `NO` the
+same way, so the first column, which names the rows, refuses them (quote `"NO"` for Norway).
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
 column needs, up to 2, or more when every number is below 0.1, with thousands separators, or
 without them when all are whole numbers from 1000 to 2100, such as years; set
-a format for a column that mixes tiny and large numbers); text columns are left-aligned. Every other row is
+a format for a column that mixes tiny and large numbers); columns of marks only are centred; other columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
 header and a thin one under the last row.
 Steps with `reveal: per_beat` (default): (1) title, header, caption and row 1, (2) row 2, ...;
 with more rows than beats they are spread evenly. `reveal: all`: the whole table in beat 1.
+`highlight` adds a last step: a translucent band lies behind that row or column and the others dim;
+the header row (for a row) or the first column (for a column) stays undimmed, because it names the
+values. For emphasis at an earlier beat use the actions `highlight` and `dim`.
 [Action targets](#beat-actions): `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`,
 `col:<header>`, `cell<R>.<C>` and `caption` (1-based; rows count below the header; a row's
 first cell as shown, e.g. `row:4K`, `cell2.3`). A `highlight` with `style: fill` lays a
@@ -12565,13 +12571,16 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 
 | param | type | default | |
 |---|---|---|---|
-| `rows` | list of lists | required | 1–30 rows of cells: text or numbers (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers) |
+| `rows` | list of lists | required | 1–30 rows of cells: text, numbers or `yes` / `no` marks (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers) |
 | `header` | list[str] | `[]` | column headings; sets the number of columns (at most 8) |
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
-| `align` | str \| list | `auto` | `auto` (numbers right, text left), `left`, `center`, `right`; one for all columns or one per column |
+| `align` | str \| list | `auto` | `auto` (numbers right, marks centred, text left), `left`, `center`, `right`; one for all columns or one per column |
 | `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: up to 4 decimals, so that no number reads as a false `0` or like a different one; a smaller one is a power of ten, `3 × 10⁻⁵`; years without a thousands separator) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `highlight` | str | none | `row<N>`, `row:<first cell>`, `col<N>` or `col:<header>` (1-based) for a last step; a name that several rows or columns share is an error |
+| `highlight_color` | color | `highlight` | the highlight's band |
+| `yes_color`, `no_color` | color | `tertiary`, `accent` | check marks; x marks |
 | `zebra` | bool | `true` | stripe every other row |
 | `color`, `header_color`, `stripe_color`, `rule_color` | color | `text`, `primary`, `surface`, `dim` | cells; header text and its rule; stripes; the rule under the last row |
 | `title_color`, `caption_color` | color | `text`, `dim` | |
@@ -12597,6 +12606,18 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
     - text: "The tiny model pays for its size."
       actions:
         - {highlight: "cell3.3", color: accent}
+- id: plans
+  type: table
+  params:
+    header: ["Feature", "Free", "Pro"]
+    rows:
+      - ["Export", yes, yes]          # check marks
+      - ["Shared folders", no, yes]   # an x mark, a check mark
+    highlight: "col:Pro"              # in the last beat
+  beats:
+    - text: "Both plans export your work."
+    - text: "Only Pro shares folders."
+    - text: "So a team needs Pro."
 ```
 
 ### `timeline`

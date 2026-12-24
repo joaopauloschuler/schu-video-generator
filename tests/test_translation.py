@@ -404,7 +404,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "thousands": "T:", "decimal_mark": ",", "comparison": {"points_unit": "T:points", "value": 10, "label": "T:cmp", "word": "T:word"},
         }
     ],
-    "table": [{"rows": [["T:a", 1], ["T:b", 2.5]], "header": ["T:h1", "T:h2"], "title": "T:title", "caption": "T:caption"}],
+    "table": [{"rows": [["T:a", 1], ["T:b", 2.5]], "header": ["T:h1", "T:h2"], "title": "T:title", "caption": "T:caption", "highlight": "col:T:h2"}],
     "text_card": [{"text": "T:text"}],
     "timeline": [
         {
@@ -437,6 +437,7 @@ REFS: dict[str, dict[str, str]] = {
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
+    "table": {"params.highlight": "params.header[1]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},
     "map": {"params.arcs[0].from": "params.pins[0].label"},
 }
@@ -706,6 +707,13 @@ def test_translated_mapping_keys_lose_no_entry(texts: dict[str, str], names: lis
     assert list(out["scenes"][0]["params"]["series"].items()) == list(zip(names, ([1], [2], [3])))
     assert sorted(report.clashing) == [f'scenes.s.params.series{{"{name}"}}' for name in clashing]
     assert len(report.applied) == len(texts) - len(clashing)
+
+
+def test_a_table_highlight_follows_its_translated_header(make_project) -> None:
+    params = {"header": ["Feature", "Pro"], "rows": [["Export", True]], "highlight": "col:Pro"}
+    data = minimal_config(scenes=[{"id": "t", "type": "table", "params": params, "beats": [{"text": "Look."}]}])
+    _, project = translated_project(make_project, {"scenes.t.params.header[1]": "Profi"}, data)
+    assert project.config.scenes[0].params["highlight"] == "col:Profi"
 
 
 def test_references_follow_swapped_mapping_keys() -> None:

@@ -79,6 +79,9 @@ class Target:
     #: The scene's own dimming of the target (a factor of its full opacity), recorded by
     #: ``dim_to``; undoing a ``dim`` action (``until``) keeps it.
     scene_dim: float | None = None
+    #: The same per dimmed part, by ``id``: undoing a ``dim`` of another target that shares the
+    #: part (a table's row and column) keeps it too.
+    scene_dimmed_parts: dict[int, float] = field(default_factory=dict, repr=False)
     #: A solid drawing (an iso diagram's blocks): ``recolor(paint)`` gives the
     #: ``(fill, stroke)`` RGB (0-1) its members show when each of its colours is turned into
     #: ``paint(colour)`` with the drawing's shading kept, by member id. ``dim`` then mixes those
