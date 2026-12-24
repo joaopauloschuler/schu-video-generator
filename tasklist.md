@@ -410,7 +410,7 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `games/spacesimulator` — The target diamond can overlap the flight instruments on phones.
-- [ ] `games/spacesimulator` — Guidance gives no urgent brake warning when the craft is about to leave the practice area at 15 m offset or 60 m range.
+- [ ] `games/spacesimulator` — When stationary along the approach axis, guidance can recommend forward thrust even if outward drift will carry the craft outside alignment within half a second.
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends

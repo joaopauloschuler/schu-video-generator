@@ -94,6 +94,7 @@ test('practice warnings check the full stop after half a second of outward coast
     { range: 58.01 },
     { x: 8.7, y: 11.6, vx: 0.6, vy: 0.8 },
     { x: 14.95, vx: 0.1 },
+    { x: 14.999, vx: 0, vy: 1, closing: 0 },
   ]) {
     const flight = { ...edge, ...outward };
     assert.match(hint(flight), /^Brake now.*practice area/);

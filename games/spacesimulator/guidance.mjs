@@ -18,9 +18,9 @@ function secondsToBrake(position, velocity, stop) {
 }
 
 // Coasting before braking shifts the stop point by velocity times the delay.
-function leavingPracticeArea({ x, y, vx, vy, closing }, stop) {
+function leavingPracticeArea({ vx, vy, closing }, stop) {
   if (closing < 0 && overLimit(stop.range - closing * WARNING_SECONDS, PRACTICE_LIMITS.range)) return true;
-  if (x * vx + y * vy <= 0) return false;
+  // Even tangential motion can carry the craft outside the circular boundary.
   const offset = Math.hypot(stop.x + vx * WARNING_SECONDS, stop.y + vy * WARNING_SECONDS);
   return overLimit(offset, PRACTICE_LIMITS.offset);
 }
