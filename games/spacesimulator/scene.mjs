@@ -173,18 +173,21 @@ export function createView(canvas) {
   scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
-  return (flight, offsetY = 0) => {
+  return (flight, view) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     const resized = camera.view?.width !== width || camera.view.height !== height;
     if (resized) {
       renderer.setSize(width, height, false);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
     }
-    // Move the optical axis with the crosshair without tilting the docking camera.
-    if (resized || camera.view.offsetY !== offsetY) {
+    const chase = Boolean(departing(flight));
+    const framing = chase ? departure.follow(flight, camera, view, height) : null;
+    const offsetY = height / 2 - view.centerY + (framing?.shift ?? 0);
+    const zoom = framing?.zoom ?? 1;
+    if (resized || camera.view.offsetY !== offsetY || camera.zoom !== zoom) {
+      camera.zoom = zoom;
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
-    const chase = Boolean(departing(flight));
     departure.environment.visible = chase;
     earth.object.visible = stars.visible = !chase || flight.altitude > 3000;
     kestrel.visible = !chase;
@@ -194,7 +197,6 @@ export function createView(canvas) {
     earth.spinner.rotation.y = arc / 6371000;
     if (chase) {
       showGates({});
-      departure.follow(flight, camera);
       renderer.render(scene, camera);
       return;
     }

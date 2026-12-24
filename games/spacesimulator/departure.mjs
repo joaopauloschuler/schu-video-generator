@@ -91,10 +91,10 @@ export function departureCue(flight) {
     return { message: throttle < 0.99 ? 'Hold E for full power · Lift off at 80 m/s' : 'Runway 36 · At 80 m/s hold W to lift off' };
   }
   if (stage === 'insertion' && (Math.abs(pitch) > 5 || Math.abs(bank) > 5)) {
-    return { message: 'Hold Space to level for orbit', warning: true };
+    return { message: 'Hold Level (Space) for orbit', warning: true };
   }
   if (throttle < 0.99) return { message: 'Hold E for full power', warning: speed < ROTATE };
   if (stage === 'insertion') return { message: 'Hold level · Accelerate to 7,700 m/s for orbit' };
   if (pitch < 20) return { message: 'Hold W to pitch up to 30°', warning: pitch < 0 };
-  return { message: 'Climb to 150 km · Then hold Space to level' };
+  return { message: 'Climb to 150 km · Then hold Level (Space)' };
 }

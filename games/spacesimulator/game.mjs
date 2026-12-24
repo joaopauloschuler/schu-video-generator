@@ -109,7 +109,7 @@ function render() {
   const view = flightView(innerWidth, innerHeight,
     { left, right, bottom: Math.max(bottom, byId('route').getBoundingClientRect().bottom) },
     byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
-  const projection = draw(flight, innerHeight / 2 - view.centerY);
+  const projection = draw(flight, view);
   if (!projection) return;
   const { x, y, pixelsPerMetre } = projection;
   const radius = activeGate(flight)?.radius ?? LIMITS.offset;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { plane } from 'vidgen/space-plane';
 import { rng } from 'vidgen/music-time';
 import { RUNWAY } from './departure.mjs';
+import { chaseFrame } from './sights.mjs';
 
 const { smoothstep, degToRad } = THREE.MathUtils;
 
@@ -207,8 +208,12 @@ export function createDepartureView(scene) {
   environment.add(field, shadow, sky, mount);
   scene.add(environment);
   const fog = new THREE.Fog(0xc3c7d6, 220, 2120);
+  const { nose, tail, wingTips, finTips, nozzles } = ship.anchors;
+  const outline = [nose, tail, ...wingTips, ...finTips, ...nozzles];
+  const point = new THREE.Vector3();
+  const toCamera = new THREE.Matrix4();
 
-  function follow(flight, camera) {
+  function follow(flight, camera, view, height) {
     const { altitude, pitch, bank, throttle, distance, crossTrack, elapsed } = flight;
     const air = 1 - smoothstep(altitude, 3500, 52000);
     scene.fog = altitude < 2800 ? fog : null;
@@ -229,6 +234,21 @@ export function createDepartureView(scene) {
     const behind = 1.63 * length;
     camera.position.set(0, behind * Math.sin(elevation), behind * Math.cos(elevation));
     camera.lookAt(0, 0, 0);
+
+    // Measure the airframe at unit zoom, independent of the previous frame's lens.
+    ship.object.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    toCamera.multiplyMatrices(camera.matrixWorldInverse, ship.object.matrixWorld);
+    const focal = height / (2 * Math.tan(degToRad(camera.fov) / 2));
+    let above = 0, below = 0;
+    for (const { p } of outline) {
+      point.fromArray(p).applyMatrix4(toCamera);
+      const y = focal * point.y / point.z;
+      above = Math.max(above, -y);
+      below = Math.max(below, y);
+    }
+    // Leave room around the anchor points for the fuselage and engine bells.
+    return chaseFrame(view, above + focal * 0.045, below + focal * 0.085);
   }
   return { environment, follow };
 }

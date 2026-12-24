@@ -66,7 +66,7 @@ test('the climb requires leveling for insertion, with no transfer of held power 
   assert.equal(flight.stage, 'insertion');
   assert.ok(flight.altitude >= ORBIT_ALTITUDE);
   assert.ok(flight.speed < ORBIT_SPEED);
-  assert.match(departureCue(flight).message, /Space/);
+  assert.match(departureCue(flight).message, /Level \(Space\)/);
   const high = { ...flight };
   pilot(high, [[12000, 'KeyE']]);
   assert.equal(high.result, 'Overshot orbit');

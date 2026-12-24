@@ -13,6 +13,13 @@ export function flightView(width, height, header, cue, panel, controls) {
   };
 }
 
+/** Shift the chase view just enough to clear the HUD. Zoom out only if the plane cannot fit. */
+export function chaseFrame({ up, down }, above, below) {
+  const zoom = Math.min(1, Math.max(1, up + down) / (above + below));
+  const shift = Math.max(below * zoom - down, Math.min(0, up - above * zoom));
+  return { zoom, shift };
+}
+
 /** Clip along the port's true bearing, keeping the whole marker inside the flight view. */
 export function targetMarker(view, x, y, radius) {
   const margin = 18 * view.scale;
