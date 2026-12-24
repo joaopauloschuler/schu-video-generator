@@ -275,6 +275,18 @@ test('a tangent at the practice boundary does not preempt later contact', () => 
   near(flight.elapsed, 0.007);
 });
 
+test('braking can hold both practice limits after the axes stop mid-tick', () => {
+  const flight = { ...newFlight(), x: 15 - 0.000003, y: 0, vx: 0.003,
+    range: 60 - 0.000009, closing: -0.006 };
+  step(flight, { brake: true });
+  assert.equal(flight.result, null);
+  assert.equal(flight.elapsed, STEP);
+  near(flight.x, 15);
+  near(flight.range, 60);
+  assert.equal(flight.vx, 0);
+  assert.equal(flight.closing, 0);
+});
+
 test('departing the practice area ends the attempt, reset starts clean', () => {
   const edge = { ...newFlight(), x: 9, y: 12, range: 60 };
   step(edge);

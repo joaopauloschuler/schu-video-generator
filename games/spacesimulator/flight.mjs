@@ -75,14 +75,21 @@ function outsidePractice(offset, range) {
   return overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(range, PRACTICE_LIMITS.range);
 }
 
+// A brake can leave an axis stationary at the limit for most of a tick.
+// Equal speeds mean no acceleration anywhere in this fixed-command interval.
+function intervalAcceleration(start, end) {
+  return start?.speed === end.speed ? 0 : end.acceleration;
+}
+
 function practiceExit(sample, start, end) {
   const span = end.dt - start.dt;
   // With acceleration bounded by A, the path stays within A * span² / 8 of its
   // chord, even if a brake stops mid-tick. Only subdivide near a possible exit.
   const bend = span ** 2 / 8;
-  const lateral = Math.hypot(end.horizontal.acceleration, end.vertical.acceleration);
+  const lateral = Math.hypot(intervalAcceleration(start.horizontal, end.horizontal),
+    intervalAcceleration(start.vertical, end.vertical));
   const offset = Math.max(start.offset, end.offset) + lateral * bend;
-  const range = Math.max(start.range, end.range) + Math.max(0, end.axial.acceleration) * bend;
+  const range = Math.max(start.range, end.range) + Math.max(0, intervalAcceleration(start.axial, end.axial)) * bend;
   if (!outsidePractice(offset, range)) return null;
 
   // Keep the outside sample so the debrief identifies the breached limit.
