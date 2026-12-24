@@ -4,6 +4,7 @@ and what each note is about now, the CLI and the MCP tool."""
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from html.parser import HTMLParser
@@ -150,6 +151,41 @@ def test_refuses_to_replace_a_file_the_project_uses(film: Callable[..., Path], t
         review.make_review_page(project)
     assert [path.read_text(encoding="utf-8") for path in used] == ["mine", "mine"]
     assert review.make_review_page(project, output=tmp_path / "new" / "page.htm").path.is_file()
+
+
+@pytest.mark.slow
+def test_a_page_open_twice_loses_no_note(film: Callable[..., Path]) -> None:
+    sync_api = pytest.importorskip("playwright.sync_api")
+    url = review.make_review_page(Project.load(film())).path.as_uri()
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", "/opt/pw-browsers")
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001 - no browser installed
+            pytest.skip(f"no Chromium for Playwright: {exc}")
+        try:
+            context = browser.new_context()
+            first, second = context.new_page(), context.new_page()
+            for page in (first, second):
+                page.goto(url)
+
+            def write(page: Any, text: str) -> None:
+                page.locator("#editor-text").fill(text)
+                page.locator("#editor button[type=submit]").click()
+
+            first.locator("#add").click()
+            write(first, "one")
+            second.locator(".note").wait_for()
+            second.get_by_text("Edit", exact=True).click()   # open while the other page writes
+            first.locator("#add").click()
+            write(first, "two")
+            second.locator(".note").wait_for()
+            write(second, "one, edited")
+            first.get_by_text("one, edited").wait_for()
+            first.reload()
+            assert sorted(first.locator(".note-text").all_inner_texts()) == ["one, edited", "two"]
+        finally:
+            browser.close()
 
 
 def test_page_files_are_package_data() -> None:

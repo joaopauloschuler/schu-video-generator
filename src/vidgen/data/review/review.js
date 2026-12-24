@@ -74,6 +74,14 @@
     } catch (error) { isKept = false; }
     byId("not-kept").hidden = isKept;
   }
+  /* The page is open twice and the other one changed the notes: go on from those, or saving here would drop them. */
+  function takeOverNotes(event) {
+    if (event.key !== storageKey) { return; }
+    const open = JSON.stringify(editing);
+    notes = storedNotes();
+    editing = notes.find((note) => JSON.stringify(note) === open) || editing;
+    draw();
+  }
   function sortedNotes() { return notes.slice().sort((a, b) => timeOf(a) - timeOf(b)); }
 
   /* ----- drawing the list ----- */
@@ -242,6 +250,7 @@
   byId("delete-all").addEventListener("click", () => deleteNotes(notes));
   byId("copy").addEventListener("click", copyNotes);
   byId("download").addEventListener("click", downloadNotes);
+  window.addEventListener("storage", takeOverNotes);
   window.addEventListener("beforeunload", (event) => {
     if (editorText.value.trim() || (!isKept && notes.length)) { event.preventDefault(); }
   });
