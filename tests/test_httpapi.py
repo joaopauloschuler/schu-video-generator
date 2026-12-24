@@ -198,6 +198,17 @@ def test_request_that_cannot_be_made_has_no_billing_text(service: Service, error
     assert KEY not in message and "***" in message
 
 
+def test_tls_that_cannot_be_set_up_has_no_billing_text(service: Service, monkeypatch: pytest.MonkeyPatch) -> None:
+    error = ssl.SSLError("[ASN1: NOT_ENOUGH_DATA] not enough data")   # a damaged certificate in the Windows store
+
+    def no_context() -> ssl.SSLContext:
+        raise error
+
+    monkeypatch.setattr(ssl, "create_default_context", no_context)
+    message = service.error(error, resends=1)
+    assert service.sent == 1 and message.startswith("Acme request failed: SSLError: ") and "billed" not in message
+
+
 def test_key_is_scrubbed_from_the_warning_and_the_error(service: Service, caplog: pytest.LogCaptureFixture) -> None:
     message = service.error(ConnectionResetError(f"reset {KEY}"), resends=1)
     assert "reset ***" in message and "reset ***" in caplog.text and KEY not in message + caplog.text

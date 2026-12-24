@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import http.client
 import logging
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -113,8 +114,7 @@ def post_with_retries(
             raise failure(str(exc)) from None
         except Exception as exc:
             what = f"{type(exc).__name__}: {scrub(str(exc), secret)}"
-            if isinstance(exc, http.client.InvalidURL) or not isinstance(exc, (OSError, http.client.HTTPException)):
-                # never sent, e.g. http.client rejecting a malformed header value
+            if _never_started(exc):
                 raise failure(f"{service} request failed: {what}") from None
             no_answer = what
             message = f"{service} gave no answer ({what})"
@@ -128,6 +128,19 @@ def post_with_retries(
         delay = wait if wait is not None else backoff * 2**attempt
         sleep(min(delay, max_wait))
         attempt += 1
+
+
+def _never_started(exc: Exception) -> bool:
+    """Whether ``exc``, which urllib did not wrap, came before any connection: http.client rejects a
+    malformed header value or URL, or this computer cannot set up TLS (a damaged certificate in the
+    Windows store, an unusable ``SSLKEYLOGFILE``), which fails the same way when tried again here."""
+    if isinstance(exc, http.client.InvalidURL) or not isinstance(exc, (OSError, http.client.HTTPException)):
+        return True
+    try:
+        ssl.create_default_context()
+    except OSError:
+        return True
+    return False
 
 
 def _error_body(exc: urllib.error.HTTPError) -> str:
