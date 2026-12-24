@@ -1,3 +1,4 @@
+import { RESCUE_ROUTE, rescueFlight } from './rescue.mjs';
 import { RETURN_ROUTE, returnFlight } from './return.mjs';
 import { departure } from './departure.mjs';
 import { completed, newFlight } from './flight.mjs';
@@ -24,6 +25,11 @@ export const MISSIONS = [
     id: 'return', name: 'Kestrel to Runway 36', gold: 80, silver: 110,
     start: returnFlight(), route: RETURN_ROUTE, conditions: '150 km orbit · Unpowered landing',
     objective: 'Undock, burn retrograde and bank through reentry. Flare over Runway 36 and brake to a stop.',
+  },
+  {
+    id: 'rescue', name: 'Orbital Rescue', gold: 55, silver: 80,
+    start: rescueFlight(), route: RESCUE_ROUTE, conditions: 'Half an orbit behind · Limited oxygen',
+    objective: 'Drop into a faster orbit, intercept the disabled Lark and match velocity. Dock to save the crew.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},

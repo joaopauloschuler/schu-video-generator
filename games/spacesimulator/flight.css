@@ -327,3 +327,16 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 @media (max-height: 520px) {
   #route { display: none }
 }
+
+.chart .pad { display: none }
+.chart .controls { justify-content: center; gap: 8px }
+.chart .axial { display: flex; flex-direction: row-reverse; gap: 8px }
+.chart #brake { position: static; transform: none; width: auto; min-width: 0 }
+.chart .instruments { bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + var(--key) + 22px) }
+@media (max-width: 580px) {
+  .chart :is(.axial button, #brake) { padding-inline: 8px }
+  .chart .controls, .chart .axial { gap: 5px }
+}
+@media (max-width: 359px) {
+  .chart kbd { display: none }
+}

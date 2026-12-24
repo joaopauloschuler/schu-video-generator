@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home or practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -16,6 +16,14 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - Hold **A** or **D** to bank through peak heating until below **15 km**. **W/S** adjust pitch and drag. **Space** levels the wings and resets trim. The descent accelerates up to 18×.
 - At **225 m**, hold **Q** to slow to 90 m/s. Release to glide. Tap **A/D** to line up and hold **W** at **12 m** to flare.
 - Touch down within 24 m of the centerline at up to 110 m/s, 3 m/s sink and 8° bank. Hold **Space** to stop on the runway.
+
+## Orbital Rescue
+
+Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lark in amber and the intercept in blue. The clock measures pilot time. Oxygen follows orbital time at up to 600×.
+
+- Choose **Q** for a fast descent with about 134 seconds of oxygen left at intercept, or **E** to nearly double your docking fuel with about 53 seconds left.
+- Coast on the lower orbit. Tap **E** in the amber window to arm the assisted transfer back up. Tap **Space** in the match window to cancel relative velocity.
+- At **124 m**, dock manually before oxygen or fuel runs out. The header shows oxygen in minutes and seconds and available thrust as Δv in m/s. Braking costs fuel too.
 
 ## Flight deck
 
@@ -35,10 +43,10 @@ In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright 
 - **Exit** under **Range** counts down up to three seconds before drift carries you outside the alignment ring. If you'd drift out before reaching the port at the closing limit, brake before approaching.
 - Hold **Space** when **Brake now** warns of a miss, excess drift at contact or loss of alignment. The alignment warning turns urgent with half a second left.
 - While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
-- Stay within 15 m of the approach axis and 60 m of the port (180 m for Runway to Kestrel). A warning appears if coasting outward for another half second would leave too little room to brake.
+- Stay within 15 m of the approach axis and 60 m of the port (180 m for Runway to Kestrel and Orbital Rescue). A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
 - After a failure, **Retry** rewinds about three seconds of flight, or as far as the last retry. Press a thruster or **Brake** to resume. **Fly again** starts over.
 - Press **P** for pause and help. The on-screen controls also support touch.
-- Hold **Enter** on a focused thruster button to fire it. **Space** always brakes during flight, regardless of focus. An assistive click without a press duration fires for one physics tick (1/120 s).
+- Hold **Enter** on a focused thruster button to fire it. **Space** activates the center control regardless of focus. An assistive click without a press duration fires for one physics tick (1/120 s).
 
 Run the simulator tests from the repository root with `node --test games/spacesimulator/*.test.mjs`.

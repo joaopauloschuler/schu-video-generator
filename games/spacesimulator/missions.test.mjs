@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newFlight, step } from './flight.mjs';
+import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
 import { LANDING } from './return.mjs';
 import { returnInstruments } from './return-guidance.mjs';
-import { debrief } from './guidance.mjs';
+import { HIGH, onMap, orbitState } from './rescue.mjs';
+import { rescueInstruments } from './rescue-guidance.mjs';
+import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, home, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, rescue, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
+const longApproach = [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
+  [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]];
 const ascent = [...takeoff, [18500], [1500, 'Space'], [12500]];
 
 // Exercise actual holds, releases and coasts. Advance in chunks within the frame cap.
@@ -98,8 +102,7 @@ test('loss of lift or a dive can end the climb and rewind restores the departure
 });
 
 for (const [mission, commands] of [
-  [runway, [...ascent, [1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
-    [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]]],
+  [runway, [...ascent, ...longApproach]],
   [kestrel, [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'], [2000, 'KeyE'],
     [2900], [1800, 'KeyQ'], [1200]]],
   [final, [[1000, 'KeyE'], [800, 'KeyQ'], [1400]]],
@@ -122,6 +125,98 @@ for (const [mission, commands] of [
     assert.equal(medal(mission, flight.elapsed), 'Gold');
   });
 }
+
+const intercept = first => [[16000, first], [12000, 'KeyE'], [2500, 'Space']];
+
+test('rescue chart predicts both coasts and the closing velocity at the interception point', () => {
+  const flight = missionFlight(nextMission(home));
+  const start = orbitState(flight);
+  assert.equal(start.distance, HIGH * 2);
+  assert.ok(onMap(flight));
+  pilot(flight, [[16000, 'KeyQ']]);
+  const lower = orbitState(flight);
+  assert.equal(flight.stage, 'phase');
+  assert.match(rescueInstruments(flight, lower).message, /Press E/);
+  assert.ok(Math.abs(Math.hypot(lower.ship.x, lower.ship.y) - lower.plan.low) < 1e-8);
+  assert.deepEqual(lower.ship, start.path(lower.time));
+  pilot(flight, [[12000, 'KeyE']]);
+  assert.match(rescueInstruments(flight, orbitState(flight)).message, /Press Space/);
+  pilot(flight, [[2500, 'Space']]);
+  const arrival = orbitState(flight);
+  assert.ok(Math.abs(arrival.distance * 1000 - flight.range) < 1e-5);
+  assert.ok(Math.abs(arrival.relative * 1000 - start.plan.outer) < 1e-5);
+  assert.deepEqual(arrival.ship, start.intercept);
+  assert.equal(onMap(flight), false);
+});
+
+test('both rescue burns trade fuel against oxygen and require a manual final approach', () => {
+  const attempts = ['KeyQ', 'KeyE'].map(first => {
+    const flight = missionFlight(rescue);
+    const input = pilot(flight, intercept(first));
+    assert.equal(flight.stage, 'docking');
+    assert.equal(flight.range, 124);
+    assert.equal(flight.closing, 0);
+    assert.equal(flight.result, null);
+    assert.equal(input.held('Space'), false);
+    const budget = { fuel: flight.fuel, oxygen: flight.oxygen };
+    pilot(flight, longApproach);
+    assert.equal(flight.result, 'Rescued');
+    assert.ok(completed(flight));
+    assert.ok(flight.fuel > 0 && flight.fuel < budget.fuel);
+    assert.ok(flight.oxygen > 0 && flight.oxygen < budget.oxygen);
+    assert.equal(pilotLog(() => fakeStorage()).record(rescue, flight, false).medal, 'Gold');
+    return budget;
+  });
+  assert.ok(attempts[0].fuel < attempts[1].fuel);
+  assert.ok(attempts[0].oxygen > attempts[1].oxygen);
+});
+
+test('rescue cannot coast through a missed transfer, velocity match, resource limit or hard impact', () => {
+  for (const [commands, result] of [
+    [[[10000, 'KeyQ'], [500, 'KeyE']], 'Early transfer'],
+    [[[21000, 'KeyQ']], 'Missed transfer'],
+    [[[16000, 'KeyQ'], [15000, 'KeyE']], 'Flyby'],
+    [[...intercept('KeyQ'), [7000, 'KeyE'], [14000, 'KeyQ']], 'Fuel depleted'],
+    [[...intercept('KeyE'), [56000]], 'Oxygen depleted'],
+    [[...intercept('KeyQ'), ...longApproach.slice(0, 3), [12000, 'KeyE']], 'Hard contact'],
+  ]) {
+    const flight = missionFlight(rescue);
+    const input = pilot(flight, commands);
+    assert.equal(flight.result, result);
+    assert.ok(!completed(flight));
+    assert.ok(input.retry());
+    assert.equal(flight.result, null);
+    assert.ok(flight.oxygen > 0 && flight.fuel > 0);
+    assert.equal(flight.armed, false);
+  }
+});
+
+test('rescue accepts short control taps, pauses and can rewind into a missed match window', () => {
+  const flight = missionFlight(rescue);
+  const input = pilot(flight, [[50, 'KeyQ'], [15950], [50, 'KeyE'], [15000]]);
+  assert.equal(flight.result, 'Flyby');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'match');
+  input.press(null, 'Space', 32000);
+  input.pause(32100);
+  assert.ok(flight.armed);
+  const paused = { ...flight };
+  input.advance(42000);
+  assert.deepEqual(flight, paused);
+  input.resume(42000);
+  for (let t = 42250; t <= 45500; t += 250) input.advance(t);
+  assert.equal(flight.stage, 'docking');
+  assert.equal(flight.result, null);
+  assert.ok(input.retried);
+});
+
+test('rescue guidance warns when a slow coast or braking would outlast the remaining resources', () => {
+  const flight = { ...missionFlight(rescue), stage: 'docking', x: 0, y: 0, range: 1, closing: 0.1, oxygen: 5 };
+  assert.match(flightCue(flight, telemetry(flight), false).message, /Oxygen/);
+  Object.assign(flight, { range: 0.002, fuel: 0.001 });
+  assert.equal(brakeProjection(flight), null);
+  assert.match(flightCue(flight, telemetry(flight), true).message, /Fuel depleted/);
+});
 
 const deorbit = [[4200, 'KeyQ'], [3000, 'KeyE'], [800]];
 const entry = [...deorbit, [8000, 'KeyD'], [18000]];

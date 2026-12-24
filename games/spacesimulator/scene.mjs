@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
+import { rescuing } from './rescue.mjs';
+import { drawOrbitMap } from './orbit-map.mjs';
 import { activeGate } from './flight.mjs';
 import { returning } from './return.mjs';
 import { departing } from './departure.mjs';
@@ -55,15 +57,15 @@ function dockingCollar(kit) {
   return collar;
 }
 
-/** Assemble the station around the contact plane at z = 0. */
-export function station() {
-  const kit = craftKit({ seed: 37, accent: 0xef7026, lit: 0.9 });
+/** Both targets share a collar at z = 0 and the same lighting model. */
+function assembly(options, roll) {
+  const kit = craftKit(options);
   // The interactive scene uses direct light instead of a reflection probe.
   kit.materials.aluminium.metalness = 0.42;
   kit.materials.steel.metalness = 0.62;
   kit.materials.cells.emissive.setHex(0x0d1f44);
   const structure = new THREE.Group();
-  structure.rotation.z = 0.18;
+  structure.rotation.z = roll;
   function place(part, x, y, z, roll = 0, pitch = 0) {
     part.position.set(x, y, z);
     part.rotation.set(pitch, 0, roll, 'ZXY');
@@ -71,6 +73,38 @@ export function station() {
   }
 
   place(dockingCollar(kit), 0, 0, 0);
+  return { kit, structure, place };
+}
+
+function disabledShip() {
+  const { kit, structure, place } = assembly({ seed: 56, accent: 0xe63220, wear: 2, lit: 0 }, -0.32);
+  place(kit.hull({ shape: 'taper', radius: 3.8, radius2: 2, length: 3.2,
+    stripe: 0.42, rails: 6, bands: 3 }), 0, 0, -2.6, 0, Math.PI / 2);
+  place(kit.hull({ radius: 3.8, length: 9, bands: 4, greebles: 1, stripe: 0.8 }),
+    0, 0, -8.7, 0, Math.PI / 2);
+  for (const sign of [-1, 1]) {
+    place(kit.hull({ radius: 1.65, length: 6.5, bands: 2, rails: 4, stripe: 0.87,
+      windows: { count: 6, rows: 1 } }), 0, sign * 4.85, -6.2, 0, Math.PI / 2);
+    place(kit.cupola({ radius: 1.3 }), 0, sign * 4.85, -2.95, 0, Math.PI / 2);
+  }
+  // One array sheared at the hinge. Only a folded pair of panels remains.
+  const array = { size: [3.7, 5.2], yoke: 1.4, track: false };
+  place(kit.solarWing({ ...array, panels: 4 }), 3.7, 0, -8);
+  place(kit.solarWing({ ...array, panels: 2, deploy: 0.46 }), -3.7, 0, -8, Math.PI - 0.55, 0.43);
+  place(kit.dish({ diameter: 2.8 }), 0, 6.35, -6, -0.4, 0.74);
+  const beacon = kit.light({ kind: 'beacon', size: 0.4 });
+  place(beacon, -2.55, 2.4, -4.1, 0.7);
+  const alert = new THREE.PointLight(0xff2915, 0, 9);
+  place(alert, -2.65, 2.65, -1.5);
+  return { structure, flash(t) {
+    const lit = t % 1.25 < 0.35;
+    alert.intensity = lit ? 65 : 0;
+    beacon.userData.light.glow.visible = lit;
+  } };
+}
+
+export function station() {
+  const { kit, structure, place } = assembly({ seed: 37, accent: 0xef7026, lit: 0.9 }, 0.18);
   place(kit.hull({ shape: 'taper', radius: 3, radius2: 2.15, length: 1.6, rails: 8,
     bands: 2, stripe: 0.55 }), 0, 0, -1.7, 0, Math.PI / 2);
   place(kit.hull({ radius: 3, length: 7, bands: 3, greebles: 1 }), 0, 0, -6, 0, Math.PI / 2);
@@ -155,7 +189,7 @@ function gateDisplay(scene) {
 }
 
 /** Share one renderer and one Earth between the chase and docking cameras. */
-export function createView(canvas) {
+export function createView(canvas, orbitCanvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new THREE.Scene();
@@ -168,13 +202,19 @@ export function createView(canvas) {
   earth.object.position.set(5500, -14840, -8600);
   earth.update(0, { sun: SUN });
   const stars = starfield();
+  const mapCamera = new THREE.PerspectiveCamera(49, 1, 1, 1000000);
+  const mapStars = stars.clone();
+  mapStars.position.copy(earth.object.position);
+  mapStars.scale.setScalar(5);
+  scene.add(mapStars);
+  let lark;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
   scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
-  return (flight, view) => {
+  return (flight, view, orbit) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     const resized = camera.view?.width !== width || camera.view.height !== height;
     if (resized) {
@@ -190,10 +230,32 @@ export function createView(canvas) {
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
     departure.environment.visible = chase;
-    earth.object.visible = stars.visible = !chase || flight.altitude > 3000;
-    kestrel.visible = !chase;
+    earth.object.visible = !chase || flight.altitude > 3000;
+    stars.visible = !orbit && earth.object.visible;
+    mapStars.visible = Boolean(orbit);
+    kestrel.visible = !chase && !rescuing(flight);
+    const rescueDock = rescuing(flight) && !orbit;
+    if (rescueDock && !lark) {
+      lark = disabledShip();
+      scene.add(lark.structure);
+    }
+    if (lark) lark.structure.visible = rescueDock;
+    if (rescueDock) lark.flash(flight.elapsed);
+    if (orbit) {
+      const { centerY, earthRadius } = drawOrbitMap(orbitCanvas, orbit, view);
+      mapCamera.setViewOffset(width, height, 0, height / 2 - centerY, width, height);
+      // A sphere's apparent edge is tangent to the view ray.
+      const focal = height * mapCamera.projectionMatrix.elements[5] / 2;
+      mapCamera.position.copy(earth.object.position);
+      mapCamera.position.z += earth.object.scale.x * Math.hypot(1, focal / earthRadius);
+      earth.spinner.rotation.y = orbit.time * 2 * Math.PI / 86164;
+      scene.fog = null;
+      showGates({});
+      renderer.render(scene, mapCamera);
+      return;
+    }
     // Scroll Earth's surface with downrange travel, including accelerated orbit.
-    const arc = flight.stage ? flight.distance +
+    const arc = flight.stage && !rescueDock ? flight.distance +
       (chase ? 0 : (flight.elapsed - flight.orbitTime) * flight.speed * 12) : 0;
     earth.spinner.rotation.y = arc / 6371000;
     if (chase) {

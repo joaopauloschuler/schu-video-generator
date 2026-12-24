@@ -123,7 +123,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
       return { message: `Braking · Will miss gate ${forecast.gateIndex + 1}`,
         warning: true, contactTime: 'ETA ' + formatTime(forecast.seconds) };
     }
-    const safe = forecast.result === 'Docked';
+    const safe = forecast.result === (flight.goal ?? 'Docked');
     if (gate) return safe ? { message: 'Braking · On course through the gate' } :
       { message: 'Braking · Unsafe approach beyond gates', warning: true };
     return {
@@ -144,6 +144,9 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   const coast = coastProjection(flight);
   const willMiss = overLimit(coast.offset, LIMITS.offset);
   if (closing > 0 && !tooFast && !excessDrift && !willMiss) {
+    if (flight.oxygen !== undefined && coast.seconds >= flight.oxygen) {
+      return { message: 'Oxygen will run out before contact · Shorten the approach', warning: true };
+    }
     return { message: 'Ready for capture · Coast to the port', contactTime: 'ETA ' + formatTime(coast.seconds) };
   }
   if (coast.seconds <= WARNING_SECONDS) {

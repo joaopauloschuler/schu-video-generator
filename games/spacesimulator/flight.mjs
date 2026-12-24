@@ -1,3 +1,4 @@
+import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './rescue.mjs';
 import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
 
@@ -8,7 +9,7 @@ export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
 export const PRACTICE_LIMITS = { offset: 15, range: 60 };
 const ORBIT_LIMITS = { ...PRACTICE_LIMITS, range: 180 };
 export function practiceLimits(flight) {
-  return flight.stage === 'orbit' ? ORBIT_LIMITS : PRACTICE_LIMITS;
+  return flight.stage === 'orbit' || rescuing(flight) ? ORBIT_LIMITS : PRACTICE_LIMITS;
 }
 
 const LATERAL_ACCEL = 1.5;
@@ -182,12 +183,14 @@ export function step(flight, controls = {}, duration = STEP) {
   if (flight.result) return;
   if (departing(flight)) flyDeparture(flight, controls, duration);
   else if (returning(flight)) flyReturn(flight, controls, duration);
+  else if (onMap(flight)) flyRescue(flight, controls, duration);
+  else if (rescuing(flight)) flyRescueApproach(flight, controls, duration, advance);
   else advance(flight, controls, duration);
 }
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.result || departing(flight) || returning(flight)) return null;
+  if (flight.result || departing(flight) || returning(flight) || onMap(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.
@@ -209,7 +212,8 @@ export function brakeForecast(flight) {
 export function brakeProjection(flight) {
   if (flight.closing <= 0) return null;
   const forecast = brakeForecast(flight);
-  return forecast?.result === 'Out of range' || forecast?.result === 'Missed gate' ? null : forecast;
+  const result = forecast?.result;
+  return result === 'Out of range' || result === 'Missed gate' || exhausted(result) ? null : forecast;
 }
 
 /** Predict where full counterthrust would stop the craft. */
