@@ -610,7 +610,7 @@ Quality (what an agent's video looks like)
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] `test_own_pose_config_errors` (`tests/test_cartoon_poses.py`) fails: it expects `poses.oops.mouth.[key]:`, the message says `poses.oops.mouth: key 'mouth':`
-- [ ] A sound effect or music clip made by a mock run counts as the paid one: `plan_clip` says `cached` for the same OpenRouter request, so the synthetic clip stays in the video
+- [ ] A generated video clip (`videogen/run.py`) made by a mock run counts as the paid one: `plan_clip` says `cached` for the same OpenRouter request, so the synthetic clip stays in the video
 - [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)
 - [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
 - [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)
