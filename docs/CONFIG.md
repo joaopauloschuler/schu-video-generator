@@ -6971,7 +6971,9 @@ thumbnails taken from the video never have them.
 | `from`, `to` | seconds of the file (as in `trim`) | the whole clip | `video_clip` only: hides the area in every frame that is on screen at some moment between them, and in one frame more at each end. A frame that a screen recorder held for seconds is hidden all that time |
 
 - In a clip an area grows by a few pixels each way, because scaling and video compression blend
-  neighbouring pixels. An area does not follow something that moves: cover all of its way.
+  neighbouring pixels. In a still picture it is exact: leave a few pixels around the text (a JPEG
+  smears it up to 16 px).
+- An area does not follow something that moves: cover all of its way.
 - vidgen refuses, in `vidgen validate` and in a render, an area outside the picture or without a
   size, `from` at or after `to`, and times outside the part of the file that plays.
 - `vidgen validate` warns when the same file is shown elsewhere without `redact:` (another scene,
