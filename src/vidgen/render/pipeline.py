@@ -30,7 +30,7 @@ from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
@@ -55,6 +55,7 @@ from vidgen.render.worker import (
     write_json,
 )
 from vidgen.languages import language_rules
+from vidgen.render.reasons import estimated_seconds, input_changes, reasons_text
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
@@ -197,16 +198,35 @@ def warn_images(project: Project) -> None:
 def _recorded_render(project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
     """What the last render of the scene recorded about itself (``render`` in its timings);
     empty when there is none or its file is damaged."""
+    recorded = _recorded_timings(project, preview, scene_id).get("render")
+    return recorded if isinstance(recorded, dict) else {}
+
+
+def _recorded_timings(project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
+    """The timings of the scene's last render; empty when there are none or the file is damaged."""
     try:
-        return json.loads(scene_timings_path(project, preview, scene_id).read_text(encoding="utf-8")).get("render", {})
+        timings = json.loads(scene_timings_path(project, preview, scene_id).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return timings if isinstance(timings, dict) else {}
 
 
 def _usable_render(
     project: Project, preview: bool, scene_id: str, no_audio: bool, frames: int = 0, guide_passes: tuple[str, ...] = ()
 ) -> bool:
-    """True if a previous render of the scene exists and matches the current format/audio mode
+    """True if a previous render of the scene can be joined (:func:`_unusable_reason`), current or not."""
+    return _unusable_reason(project, preview, scene_id, no_audio, frames, guide_passes) is None
+
+
+def _is_this_size(project: Project, preview: bool, meta: dict[str, Any]) -> bool:
+    fmt = project.render_format(preview)
+    return (meta.get("width"), meta.get("height"), meta.get("fps")) == (fmt.width, fmt.height, fmt.fps)
+
+
+def _unusable_reason(
+    project: Project, preview: bool, scene_id: str, no_audio: bool, frames: int = 0, guide_passes: tuple[str, ...] = ()
+) -> str | None:
+    """Why the scene has no render that can be joined; ``None`` when a previous one exists and matches the current format/audio mode
     (and, when ``frames`` stills per beat are requested, was made with them; when
     ``guide_passes`` are requested and the scene is a ``3d`` one, it drew them and they are there;
     a scene drawn in Chromium was drawn with the WebGL backend asked for now, :func:`_same_webgl`;
@@ -214,18 +234,20 @@ def _usable_render(
     video = scene_video_path(project, preview, scene_id)
     meta = _recorded_render(project, preview, scene_id)
     if not video.is_file() or not meta:
-        return False
-    fmt = project.render_format(preview)
-    return (
-        meta.get("width") == fmt.width
-        and meta.get("height") == fmt.height
-        and meta.get("fps") == fmt.fps
-        and (no_audio or meta.get("audio") is True)
-        and (not frames or (meta.get("frames") == frames and _has_stills(project, preview, scene_id)))
-        and _has_guide_passes(project, preview, scene_id, meta, guide_passes)
-        and _same_webgl(project, scene_id, meta)
-        and _fits_config(project, scene_id, meta)
-    )
+        return "no render yet"
+    if not _is_this_size(project, preview, meta):
+        return "last rendered at another size or frame rate"
+    if not no_audio and meta.get("audio") is not True:
+        return "last rendered without sound"
+    if frames and not (meta.get("frames") == frames and _has_stills(project, preview, scene_id)):
+        return f"no stills at {frames} per beat"
+    if not _has_guide_passes(project, preview, scene_id, meta, guide_passes):
+        return "guide passes missing"
+    if not _same_webgl(project, scene_id, meta):
+        return "last rendered with another WebGL backend"
+    if not _fits_config(project, scene_id, meta):
+        return f"last rendered from {meta['config']}"
+    return None
 
 
 def _is_other_config(project: Project, name: Any) -> bool:
@@ -264,14 +286,15 @@ def _same_webgl(project: Project, scene_id: str, meta: dict[str, Any]) -> bool:
     return wanted is None or meta.get("webgl", "swiftshader") == wanted
 
 
-def _record_webgl(project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
-    """The timings the worker just wrote for ``scene_id``, with ``render.webgl`` added (and written)
-    for a scene drawn in Chromium: the backend the worker ran under (its environment is this one's)."""
+def _record_run(project: Project, preview: bool, scene_id: str, seconds: float) -> dict[str, Any]:
+    """The timings the worker just wrote for ``scene_id``, with ``render.seconds``, its wall time,
+    added (and written) and, for a scene drawn in Chromium, ``render.webgl``: the backend the
+    worker ran under (its environment is this one's)."""
     path = scene_timings_path(project, preview, scene_id)
     timings = json.loads(path.read_text(encoding="utf-8"))
     webgl = scene_webgl(project, scene_id)
-    if webgl is not None and isinstance(timings.get("render"), dict):
-        timings["render"]["webgl"] = webgl
+    if isinstance(timings.get("render"), dict):
+        timings["render"] |= {"seconds": round(seconds, 3), **({"webgl": webgl} if webgl is not None else {})}
         write_json(path, timings)
     return timings
 
@@ -488,17 +511,17 @@ def with_carried(project: Project, preview: bool, scene_ids: list[str]) -> list[
 
 def _render_scenes(
     project: Project, preview: bool, scene_ids: list[str], no_audio: bool, keep_going: bool, jobs: int, frames: int = 0,
-    guide_passes: tuple[str, ...] = (),
+    guide_passes: tuple[str, ...] = (), reasons: Mapping[str, list[str]] | None = None,
 ) -> SceneRuns:
-    """Render ``scene_ids`` with up to ``jobs`` workers (and what their carries need,
-    :func:`with_carried`; a scene that carries objects starts after the scene before it).
+    """Render ``scene_ids`` (with what their carries need: :func:`with_carried`) with up to ``jobs``
+    workers; a scene that carries objects starts after the scene before it. ``reasons``: why each is
+    rendered, for its first line.
 
     Without ``keep_going`` the first failure raises (with ``jobs > 1``, scenes already running
     finish first). ``post_scene`` is dispatched here, in the parent, after each success; then,
     with ``render.keep_intermediates: false``, the scene's frames clip is deleted.
     """
     live = jobs == 1 and sys.stderr.isatty()
-    scene_ids = with_carried(project, preview, scene_ids)
     total = len(scene_ids)
     order = {sid: i for i, sid in enumerate(scene_ids)}
     runs = SceneRuns()
@@ -509,7 +532,8 @@ def _render_scenes(
             print(message, file=sys.stderr if err else sys.stdout, flush=True)
 
     def task(index: int, scene_id: str) -> _WorkerRun:
-        say(f"[{index}/{total}] {scene_id}: rendering")
+        why = reasons_text((reasons or {}).get(scene_id, []))
+        say(f"[{index}/{total}] {scene_id}: rendering" + (f" ({why})" if why else ""))
         shown = None if live else (lambda line: say(f"[{index}/{total}] {scene_id}: {line}"))   # live: the worker's own lines show
         return _run_worker(project, preview, scene_id, no_audio, live, frames, guide_passes, shown)
 
@@ -527,7 +551,7 @@ def _render_scenes(
                 runs.warnings.append((run.scene_id, line.removeprefix("warning: ")))
                 if not live:  # re-print the worker's warnings (live output has shown them already)
                     say(line, err=True)
-        timings = _record_webgl(project, preview, run.scene_id)
+        timings = _record_run(project, preview, run.scene_id, run.seconds)
         say(
             f"[{order[run.scene_id] + 1}/{total}] {run.scene_id}: done, "
             f"{timings['duration']:.2f} s of video in {run.seconds:.1f} s"
@@ -577,7 +601,8 @@ def render_scenes(
         warn_audio(project)
         warn_images(project)
         remove_file(project.render_dir(preview) / "frames" / "index.json")
-        return _render_scenes(project, preview, scene_ids, no_audio=False, keep_going=False, jobs=jobs, frames=frames, guide_passes=guide_passes)
+        to_render = with_carried(project, preview, scene_ids)
+        return _render_scenes(project, preview, to_render, no_audio=False, keep_going=False, jobs=jobs, frames=frames, guide_passes=guide_passes)
 
 
 @dataclass
@@ -949,6 +974,104 @@ def scenes_to_render(
     return stale_scenes(project, preview, known, no_audio, frames, guide_passes)
 
 
+def _checked_selection(project: Project, preview: bool, scenes: list[str] | None) -> list[str]:
+    """The ``--scene`` ids, after the checks before a render (inside the project's session)."""
+    refuse_overwriting_sources(project, video_outputs(project, preview))
+    _check_scenes(project)
+    known = [s.id for s in project.config.scenes]
+    selected = list(dict.fromkeys(scenes or []))
+    unknown = [sid for sid in selected if sid not in known]
+    if unknown:
+        raise VidgenError(f"unknown scene(s): {', '.join(unknown)}; scenes: {', '.join(known)}")
+    return selected
+
+
+def _drawn_scenes(project: Project, preview: bool, planned: list[str], max_scenes: int | None) -> list[str]:
+    """Of the ``planned`` scenes, those one run draws: ``max_scenes`` at most, and what they need for continuity."""
+    return with_carried(project, preview, planned[:max_scenes])
+
+
+def render_reasons(
+    project: Project, preview: bool, drawn: list[str], selected: list[str], no_audio: bool = False, frames: int = 0, force: bool = False,
+    guide_passes: tuple[str, ...] = (),
+) -> dict[str, list[str]]:
+    """Why each scene of ``drawn`` is rendered, in plain words. Ask before the workers start: they
+    delete the records this reads. Empty for a scene only a ``pre_render`` hook added."""
+    from vidgen.render.fingerprint import _overlay_inputs, fingerprint_digest, fingerprint_inputs, input_digests
+
+    overlays = _overlay_inputs(project)
+    deps = carry.carried_from(project.config)
+
+    def why(scene_id: str) -> list[str]:
+        if force and (not selected or scene_id in selected):
+            return ["--force"]
+        if scene_id in selected:
+            return ["asked for with --scene"]
+        unusable = _unusable_reason(project, preview, scene_id, no_audio, frames, guide_passes)
+        if unusable is not None:
+            return [unusable]
+        recorded = _recorded_render(project, preview, scene_id)
+        inputs = fingerprint_inputs(project, scene_id, overlays)
+        if recorded.get("fingerprint") != fingerprint_digest(inputs):
+            return input_changes(recorded.get("inputs"), input_digests(inputs))
+        before = deps.get(scene_id)
+        if before in drawn and not _carry_from_current(project, preview, scene_id, before):
+            return [f"it carries objects from '{before}', which is rendered"]
+        return [f"'{after}' carries objects from it" for after, source in deps.items() if source == scene_id and after in drawn]
+
+    return {scene_id: why(scene_id) for scene_id in drawn}
+
+
+@dataclass
+class ScenePlan:
+    """What ``vidgen render`` would do with a scene: ``render`` it, leave it for a ``later`` run
+    (``max_scenes``), or reuse its render, which is ``current`` or ``stale`` (out of date, with
+    ``--scene``); why (``reasons``; none when current) and roughly how many ``seconds`` rendering it
+    takes (``None``: unknown, or reused)."""
+
+    id: str
+    type: str
+    status: Literal["render", "later", "current", "stale"]
+    reasons: list[str] = field(default_factory=list)
+    seconds: float | None = None
+
+
+def plan_render(
+    project: Project, preview: bool = False, scenes: list[str] | None = None, no_audio: bool = False, frames: int = 0, force: bool = False,
+    max_scenes: int | None = None, guide_passes: tuple[str, ...] = (),
+) -> list[ScenePlan]:
+    """What :func:`render_project` with the same options would do with each scene, in config order;
+    writes nothing. ``pre_render`` hooks do not run: a warning names them, as they may change it."""
+    from vidgen import extensions
+    from vidgen.videoplan import VideoPlan
+
+    _refuse_render(project, preview, frames, max_scenes)
+    with extensions.project_session(project):
+        selected = _checked_selection(project, preview, scenes)
+        warn_audio(project)
+        warn_images(project)
+        planned = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
+        drawn = _drawn_scenes(project, preview, planned, max_scenes)
+        later = [sid for sid in planned if sid not in drawn]
+        types = {spec.id: spec.type for spec in project.config.scenes}
+        rest = [sid for sid in types if sid not in drawn and sid not in later]
+        stale = stale_scenes(project, preview, rest, no_audio, frames, guide_passes) if selected else []
+        options = (no_audio, frames, force, guide_passes)
+        reasons = render_reasons(project, preview, [*drawn, *later], selected, *options) | render_reasons(project, preview, stale, [], no_audio, frames)
+        timeline = VideoPlan(project, project.render_format(preview).fps)
+        last_runs = {}
+        for sid in types:
+            timings, meta = _recorded_timings(project, preview, sid), _recorded_render(project, preview, sid)
+            if _is_this_size(project, preview, meta):
+                last_runs[sid] = (meta.get("seconds"), timings.get("duration"))
+        seconds = estimated_seconds(types, last_runs, {sid: timeline.scene_duration(timeline.index(sid)) for sid in [*drawn, *later]})
+        names = [entry.name for entry in hooks.registered("pre_render")]
+        if names:
+            log.warning("the project's pre_render hook(s) %s did not run and may change which scenes are rendered", ", ".join(names))
+    status = {**dict.fromkeys(drawn, "render"), **dict.fromkeys(later, "later"), **dict.fromkeys(stale, "stale")}
+    return [ScenePlan(sid, kind, status.get(sid, "current"), reasons.get(sid, []), seconds.get(sid)) for sid, kind in types.items()]
+
+
 def also_rendered_note(project: Project, preview: bool, selected: list[str], to_render: list[str]) -> str | None:
     """The line ``vidgen render --scene`` prints when it renders scenes that were not asked
     for (``to_render`` beyond ``selected``), saying which and why; ``None`` when there are none."""
@@ -1185,6 +1308,15 @@ def outdated_video_note(project: Project, timings: dict[str, Any], video: Path |
             f"run {_render_command(project, preview)}")
 
 
+def _refuse_render(project: Project, preview: bool, frames: int, max_scenes: int | None) -> None:
+    """Raise :class:`VidgenError` for options no render takes, or another config's video in the way."""
+    if frames < 0:
+        raise VidgenError("frames per beat must not be negative")
+    if max_scenes is not None and max_scenes < 1:
+        raise VidgenError("--max-scenes must be at least 1")
+    _refuse_other_video(project, preview)
+
+
 def render_project(
     project: Project,
     preview: bool = False,
@@ -1228,23 +1360,14 @@ def render_project(
     from vidgen import extensions
     from vidgen.render.fingerprint import _extension_source
 
-    if frames < 0:
-        raise VidgenError("frames per beat must not be negative")
-    if max_scenes is not None and max_scenes < 1:
-        raise VidgenError("--max-scenes must be at least 1")
-    _refuse_other_video(project, preview)
+    _refuse_render(project, preview, frames, max_scenes)
     with extensions.project_session(project):
-        refuse_overwriting_sources(project, video_outputs(project, preview))
-        _check_scenes(project)
+        selected = _checked_selection(project, preview, scenes)
         ffmpeg = ff.find_ffmpeg()
-        known = [s.id for s in project.config.scenes]
-        selected = list(dict.fromkeys(scenes or []))
-        unknown = [sid for sid in selected if sid not in known]
-        if unknown:
-            raise VidgenError(f"unknown scene(s): {', '.join(unknown)}; scenes: {', '.join(known)}")
         warn_audio(project)
         warn_images(project)
         to_render = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
+        known = [s.id for s in project.config.scenes]
         note = also_rendered_note(project, preview, selected, to_render)
         if note is not None:
             print(note, flush=True)
@@ -1258,7 +1381,8 @@ def render_project(
             render_dir=project.render_dir(preview),
         )
         planned = [sid for sid in known if sid in ctx.data["scenes"]]
-        to_render = planned[:max_scenes]
+        to_render = _drawn_scenes(project, preview, planned, max_scenes)
+        reasons = render_reasons(project, preview, to_render, selected, no_audio, frames, force, guide_passes)
         # what the workers draw from, loaded after the hooks: they may write project files
         at_start, written = _loaded_as_drawn(project) if to_render else (project, project.config.render)
         extensions_at_start = _extension_source(at_start)
@@ -1287,13 +1411,13 @@ def render_project(
             from vidgen.web.clip import forget_web_clips
             from vidgen.web.entry import is_web_type
 
-            forget_web_clips(project.render_dir(preview) / "web", [sid for sid in to_render if is_web_type(project.scene(sid).type)])
+            forget_web_clips(project.render_dir(preview) / "web", [sid for sid in planned[:max_scenes] if is_web_type(project.scene(sid).type)])
         from vidgen.web.music import prepare_music_data
 
         prepare_music_data(project, preview, to_render)   # once, before the workers
         _warn_room(project, preview, to_render, jobs)
         try:
-            runs = _render_scenes(project, preview, to_render, no_audio, keep_going, jobs, frames, guide_passes)
+            runs = _render_scenes(project, preview, to_render, no_audio, keep_going, jobs, frames, guide_passes, reasons)
         except VidgenError as exc:   # the first failure ended the run
             raise with_scenes_left(exc, exc.details.get("rendered", [])) from None
         if runs.failed:
@@ -1302,7 +1426,7 @@ def render_project(
                 f"the video was not joined ({len(runs.rendered)} scene(s) rendered)",
                 details={"failed": runs.failed, "rendered": runs.rendered},
             ), runs.rendered)
-        later = [sid for sid in planned[len(to_render):] if sid not in runs.rendered]   # a carry may have rendered one
+        later = [sid for sid in planned if sid not in to_render]
         reused = [sid for sid in known if sid not in runs.rendered and sid not in later]
         stale = stale_scenes(at_start, preview, reused, no_audio, frames, guide_passes)
         noted = [sid for sid in stale if sid in stale_at_start]   # the others changed during this run

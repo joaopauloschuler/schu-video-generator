@@ -961,7 +961,7 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
         try:
             return _render(args, variant)
         except VidgenError as exc:
-            if args.all_languages and (args.force or args.scene) and not args.audio_only:
+            if args.all_languages and (args.force or args.scene) and not args.audio_only and not args.dry_run:
                 command = partial(
                     render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
                     force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
@@ -991,6 +991,8 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
         project.config.render.intermediate = args.intermediate
     if args.clean_intermediates:
         project.config.render.keep_intermediates = False
+    if args.dry_run:
+        return _render_dry_run(args, project, started)
     result = render_project(
         project,
         preview=args.preview or args.draft,
@@ -1026,6 +1028,34 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     return 0
 
 
+def _render_dry_run(args: argparse.Namespace, project: Project, started: float) -> CommandResult:
+    """``vidgen render --dry-run``: which scenes would be rendered, why and roughly how long it takes; writes nothing."""
+    from vidgen.browser.frames_clip import duration_text
+    from vidgen.render.pipeline import plan_render
+    from vidgen.render.reasons import reasons_text
+
+    preview = args.preview or args.draft
+    plan = plan_render(
+        project, preview, args.scene or None, args.no_audio, _stills_per_beat(args), args.force, args.max_scenes, _guide_passes(args),
+    )
+    if args.json:
+        return jsonout.render_plan_document(project, plan, preview, not args.no_audio, time.monotonic() - started)
+    width = max(len(scene.id) for scene in plan)
+    said = {"render": "render", "later": "later run", "current": "current", "stale": "reused, out of date"}
+    for scene in plan:
+        time_text = f"~{duration_text(scene.seconds)}" if scene.seconds is not None else "time unknown" if scene.status in ("render", "later") else ""
+        print("  ".join(part for part in (f"{scene.id:<{width}}", said[scene.status], reasons_text(scene.reasons), time_text) if part))
+    to_render, later = ([scene for scene in plan if scene.status == status] for status in ("render", "later"))
+    total = jsonout.total_seconds(plan)
+    line = f"{len(to_render)} of {len(plan)} scene(s) to render"
+    if to_render:
+        line += f", {'time unknown' if total is None else f'~{duration_text(total)}'} with one job, without the join"
+    if later:
+        line += f"; {len(later)} more in later runs (--max-scenes), then the video is joined"
+    print(line)
+    return 0
+
+
 def _build_line(project: Project, preview: bool, result: Any) -> str:
     """The build folder's size, its frames clips, the free disk and what this run deleted."""
     from vidgen.render.disk import size_text
@@ -1054,7 +1084,7 @@ def _render_audio(args: argparse.Namespace, project: Project, started: float) ->
     video_only = [name for name, given in (
         ("--scene", args.scene), ("--no-audio", args.no_audio), ("--frames", args.frames or args.frames_per_beat),
         ("--max-scenes", args.max_scenes), ("--keep-going", args.keep_going), ("--guide-passes", args.guide_passes),
-        ("--intermediate", args.intermediate), ("--clean-intermediates", args.clean_intermediates),
+        ("--intermediate", args.intermediate), ("--clean-intermediates", args.clean_intermediates), ("--dry-run", args.dry_run),
     ) if given]
     if video_only:
         raise VidgenError(f"{', '.join(video_only)}: not with an audio-only render (no scene is rendered)")
@@ -3179,6 +3209,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--frames-per-beat", type=int, metavar="N", help="save N evenly spaced stills per beat, the last at its end (implies --frames)"
     )
     p.add_argument("--force", action="store_true", help="render every scene again, even those whose render is current (with --scene: only those scenes)")
+    p.add_argument(
+        "--dry-run", action="store_true",
+        help="render nothing: say which scenes these options would render, why, and roughly how long each takes",
+    )
     p.add_argument(
         "--guide-passes", nargs="?", const="all", metavar="LIST",
         help="also draw guide passes of every 3d scene, beside its 3D clip (build/.../three_d/<scene>.<pass>.mkv): depth (near white, "

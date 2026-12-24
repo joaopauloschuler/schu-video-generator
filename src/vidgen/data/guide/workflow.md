@@ -78,7 +78,8 @@ only the scenes that changed (`render` reuses the storyboard's renders of the sa
 `--force` renders everything, e.g. after editing a file that only a scene's code names); `--jobs N` renders
 several at once, and `--jobs auto` picks N from the available memory (1.5 GB per job) and the CPU
 cores and prints why; never run two vidgen commands at once, and run Kokoro `tts` alone; preview
-while iterating. Under a time limit per command, `render --max-scenes N` renders N scenes and
+while iterating. `render --dry-run` says which scenes a render would draw, why and roughly how
+long (MCP: `dry_run: true`). Under a time limit per command, `render --max-scenes N` renders N scenes and
 stops (not joined while more are left); run it again until it joins — finished scenes are kept,
 also when a run is interrupted. With `--force` or `--scene`, run the command it prints instead
 (MCP: pass the `remaining` ids as `scene`). Do not edit the project while it renders: the video may

@@ -825,7 +825,8 @@ def build_server(root: Path) -> Any:
     @tool("Render the video (MP4 + SRT + timings) and its thumbnail. preview=true (default) is fast and small; "
           "draft=true is faster still (about 8 fps, 240p, no idle, wind, shadows, particles or light grade; same "
           "timings) for checking timing and staging; the final render can take minutes. Scenes unchanged since "
-          "their last render (e.g. by storyboard or lint) are reused. Reports progress.", writes)
+          "their last render (e.g. by storyboard or lint) are reused. dry_run=true renders nothing: which scenes these "
+          "options would render, why, and roughly how long each takes. Reports progress.", writes)
     async def render(
         ctx: Context,
         project: Project = ".",
@@ -840,6 +841,7 @@ def build_server(root: Path) -> Any:
         jobs: Jobs = 1,
         frames: Annotated[bool, Field(description="also save a still per beat end")] = False,
         force: Annotated[bool, Field(description="render every scene again, even unchanged ones")] = False,
+        dry_run: Annotated[bool, Field(description="only list the scenes to render, with reasons and rough times")] = False,
         max_scenes: Annotated[int | None, Field(ge=1, description="render at most this many scenes, then stop without joining "
                                                 "if more are left (call again to go on; with force or scene, pass the remaining ids as scene): "
                                                 "a long final render in steps")] = None,
@@ -854,7 +856,7 @@ def build_server(root: Path) -> Any:
     ) -> Any:
         options = {
             "preview": preview and not draft, "draft": draft, "scene": scene, "variant": variant, "no-audio": no_audio,
-            "audio-only": audio_only, "keep-going": keep_going, "jobs": jobs, "frames": frames, "force": force, "max-scenes": max_scenes,
+            "audio-only": audio_only, "keep-going": keep_going, "jobs": jobs, "frames": frames, "force": force, "dry-run": dry_run, "max-scenes": max_scenes,
             "guide-passes": guide_passes, "intermediate": intermediate, "clean-intermediates": clean_intermediates,
             "all-languages": all_languages,
         }

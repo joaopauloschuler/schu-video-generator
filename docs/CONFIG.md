@@ -19044,6 +19044,23 @@ are drawn (an edit, `vidgen tts` in another window, a `post_scene` hook that wri
 the video is still joined, and a warning names the scenes that changed and the command that renders
 them again.
 
+**Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
+per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
+`--all-languages`, `--draft`...) count as in the render itself:
+
+```text
+intro  current
+demo   render  params changed: steps, title  ~40 s
+1 of 2 scene(s) to render, ~40 s with one job, without the join
+```
+
+A render prints the same reason: `[1/1] demo: rendering (params changed: steps, title)`. Reasons name
+the params, beats, narration audio, files and config sections that changed. A scene last rendered by a
+vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
+scene's last render at this quality, else the median per second of video of the scenes of its type,
+else of all scenes. `pre_render` hooks do not run; a warning names them, because they may change the
+list. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+
 ## Motion check (`vidgen motion check`)
 
 ```bash
@@ -19824,6 +19841,14 @@ commands, changed_during_render}` (finished scenes' renders are kept, as after a
 Run `commands` to go on: the same command again, or with `--force` or `--scene` one that names the
 `remaining` scenes, because the same command would start over. With `--all-languages` and `--force`
 or `--scene`, `commands` also has a command for each language not rendered yet.
+
+With `--dry-run` nothing is rendered ([which scenes, and why](#storyboard-vidgen-storyboard)): `project`,
+`variant`, `preview`, `draft`, `audio`, `format` and `elapsed` as above, `dry_run: true`,
+`total_seconds` (roughly, of the scenes to render in this run one after the other, without the join;
+`null`: unknown) and `scenes`, a list of `{id, type, status, reasons, seconds}`: `status` is `render`,
+`later` (left for a later run by `--max-scenes`), `current` (reused) or `stale` (reused with `--scene`
+although out of date), `reasons` lists why it is rendered or stale (`[]` when current), `seconds`
+is roughly its render time (`null`: unknown, or reused).
 
 An audio-only render (`--audio-only`, `audio_only: true`) answers with `audio_only: true`,
 `timing`, `left_out`, `outputs` `{audio, timings, transcript_txt, transcript_srt,

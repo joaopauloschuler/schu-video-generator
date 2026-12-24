@@ -12,6 +12,7 @@ a key, or changes a value's type, bumps :data:`SCHEMA_VERSION` (new keys do not)
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from vidgen.thumbnail import ThumbnailResult
     from vidgen.translated_subtitles import SubtitlesResult
     from vidgen.translation import TemplateResult
-    from vidgen.render.pipeline import RenderResult
+    from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
     from vidgen.readback import ReadbackResult
@@ -956,6 +957,32 @@ def render_document(
         disk=None if result.disk is None else {
             "build": result.disk.total, "frames_clips": result.disk.frames_clips, "free": result.disk.free, "removed": result.removed,
         },
+    )
+
+
+def total_seconds(plan: Sequence[ScenePlan]) -> float | None:
+    """Roughly how long the scenes to render now take one after the other; ``None`` when one is unknown."""
+    seconds = [scene.seconds for scene in plan if scene.status == "render"]
+    known = [value for value in seconds if value is not None]
+    return round(sum(known), 1) if len(known) == len(seconds) else None
+
+
+def render_plan_document(project: Project, plan: Sequence[ScenePlan], preview: bool, audio: bool, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen render --dry-run --json`` document: what a render would do with each scene."""
+    fmt = project.render_format(preview)
+    return envelope(
+        "render",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        draft=project.draft,
+        dry_run=True,
+        audio=audio,
+        format={"width": fmt.width, "height": fmt.height, "fps": fmt.fps},
+        scenes=[dataclasses.asdict(scene) for scene in plan],
+        total_seconds=total_seconds(plan),
+        elapsed=round(elapsed, 3),
     )
 
 

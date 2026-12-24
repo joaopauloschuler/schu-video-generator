@@ -379,7 +379,7 @@ def test_the_clip_follows_every_file_the_page_loaded(tmp_path: Path, monkeypatch
 
 
 def test_the_fingerprint_follows_the_files_the_page_loaded(make_project: Any) -> None:
-    from vidgen.render.fingerprint import drawn_fingerprint, fingerprint_inputs, scene_fingerprint
+    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, scene_fingerprint
 
     project = web_project(make_project, {"page": "p.html"}, {"p.html": "<p>", "s.css": "p {}"})
     root = project.root
@@ -389,7 +389,7 @@ def test_the_fingerprint_follows_the_files_the_page_loaded(make_project: Any) ->
     record.parent.mkdir(parents=True)
     loaded = {"p.html": hashlib.sha256(b"<p>").hexdigest(), "s.css": hashlib.sha256(b"p {}").hexdigest()}
     record.write_text(json.dumps({"key": "k", "loaded": loaded}), encoding="utf-8")
-    stored = drawn_fingerprint(before, project, False, "w")   # what the worker records after the first render
+    stored = fingerprint_digest(drawn_inputs(before, project, False, "w"))   # what the worker records after the first render
     assert stored == scene_fingerprint(project, "w")   # the next run: unchanged
     (root / "s.css").write_text("p { color: red }", encoding="utf-8")
     assert scene_fingerprint(project, "w") != stored

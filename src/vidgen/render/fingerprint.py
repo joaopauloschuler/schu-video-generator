@@ -25,7 +25,7 @@ its end), and for a scene that carries objects in, the fingerprint of the scene 
 With a ``web`` scene (also a scene of an extension type that subclasses
 ``Web``): its page or script file and every file its page loaded
 in the last render that drew its clip (contents; the record beside the clip lists them; the
-worker records the files as the page loaded them, :func:`drawn_fingerprint`), and the beats'
+worker records the files as the page loaded them, :func:`drawn_inputs`), and the beats'
 stored alignments (``ctx.beats`` has word times).
 With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
@@ -75,7 +75,7 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py",
-        "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
+        "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py",
@@ -400,6 +400,46 @@ def fingerprint_digest(inputs: dict[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+#: A section with more parts than this is recorded as one digest: timings stay small.
+MAX_RECORDED_PARTS = 500
+
+
+def _short_digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()[:8]
+
+
+def input_digests(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Short digests of the parts of :func:`fingerprint_inputs`, by section (``params``, ``beats``,
+    ``files``, ``config``...) and there by name. A render records them only to say later what
+    changed (:mod:`vidgen.render.reasons`); whether anything did is the fingerprint's to tell."""
+    rest = dict(inputs)
+    scene, audio = dict(rest.pop("scene")), rest.pop("audio")
+    web = dict(rest.pop("web", {}))
+    files = {f"assets/{rel}": stat for rel, stat in rest.pop("assets").items()}
+    for section in ("included_files", "fonts", "named_files"):
+        files |= rest.pop(section, {})
+    if "path" in web:
+        files[web.pop("path")] = web.pop("sha256")
+    files |= web.pop("loaded", {})
+    by_beat = [rest.pop(section, {}) for section in ("emphasis", "joins", "voice_sounds")]
+    sounds = [audio, rest.pop("visemes", {}), web.pop("align", {})]
+    beats = {beat["id"]: [beat, *(part.get(beat["id"]) for part in by_beat)] for beat in scene.pop("beats")}
+    sections = {
+        **rest,
+        "params": scene.pop("params"),
+        "scene": scene,
+        "beats": beats,
+        "audio": {beat_id: [part.get(beat_id) for part in sounds] for beat_id in beats},
+        "files": files,
+        **({"web": web} if web else {}),
+    }
+    return {
+        section: {str(name): _short_digest(part) for name, part in value.items()}
+        if isinstance(value, dict) and len(value) <= MAX_RECORDED_PARTS else _short_digest(value)
+        for section, value in sections.items()
+    }
+
+
 def _transcript_inputs(project: Project, spec: SceneConfig) -> dict[str, str | None]:
     """Hash each file a terminal comparison reads. Validation reports unreadable or invalid inputs."""
     from vidgen.scenes.terminal_transcript import TranscriptSource
@@ -456,12 +496,12 @@ def _web_music(project: Project, spec: SceneConfig) -> str | None:
     return music_data_key(project, project.config.format.fps, settings.bands)
 
 
-def drawn_fingerprint(inputs: dict[str, Any], project: Project, preview: bool, scene_id: str) -> str:
-    """The fingerprint a finished render records: :func:`fingerprint_inputs` taken when it
+def drawn_inputs(inputs: dict[str, Any], project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
+    """The inputs whose fingerprint a finished render records: :func:`fingerprint_inputs` taken when it
     started, with a ``web`` scene's loaded files as its page loaded them in this render (from
     its clip's record), so the next run compares them with the files as they are then."""
     if "web" not in inputs:
-        return fingerprint_digest(inputs)
+        return inputs
     from vidgen.web.entry import served_root
     from vidgen.web.loaded import current_loaded, record_path, recorded_loaded
 
@@ -470,7 +510,7 @@ def drawn_fingerprint(inputs: dict[str, Any], project: Project, preview: bool, s
     paths = sorted({rel for record in _web_records(project, scene_id) for rel in recorded_loaded(record)})
     now = current_loaded(served_root(project), [rel for rel in paths if rel not in drawn and rel not in before])
     loaded = {rel: drawn[rel] if rel in drawn else before[rel] if rel in before else now[rel] for rel in paths}
-    return fingerprint_digest({**inputs, "web": {**inputs["web"], "loaded": loaded}})
+    return {**inputs, "web": {**inputs["web"], "loaded": loaded}}
 
 
 def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) -> dict[str, Any]:
