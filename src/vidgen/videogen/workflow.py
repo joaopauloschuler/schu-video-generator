@@ -223,7 +223,7 @@ def run_shots(
             run = ShotRun(shot.id, status, model, item.estimate.cost if item.estimate else None, result.cost)
             if pay:
                 run.take, run.new_take = add_take(
-                    root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.provider,
+                    root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.clip_provider,
                     job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
                     warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
                     sheet=shot.sheet, seed=request.seed, continues=continued_take(shot),
@@ -275,9 +275,9 @@ def catalog_or_none() -> Catalog | None:
 
 
 def status_lines(project: Project, catalog: Catalog | None) -> tuple[list[str], dict[str, Any]]:
-    """``vidgen generate status``: per shot its takes and the one shown; the film's credit line
-    and the disclosure reminder. Returns the text and its JSON."""
-    from vidgen.videogen.compose import credit_line
+    """``vidgen generate status``: per shot its takes and the one shown; the mock takes the
+    film shows, its credit line and the disclosure reminder. Returns the text and its JSON."""
+    from vidgen.videogen.compose import credit_line, mock_takes, mock_takes_text
     from vidgen.videogen.ledger import BudgetState, Ledger, intent_text
     from vidgen.videogen.run import ledger_path
     from vidgen.videogen.shots import project_shots
@@ -308,11 +308,15 @@ def status_lines(project: Project, catalog: Catalog | None) -> tuple[list[str], 
     lines.append(budget.text())
     unresolved = ledger.unresolved_intents()
     lines += [f"unresolved submit: {intent_text(i)}" for i in unresolved]
+    mocks = mock_takes(project)
+    if mocks:
+        lines.append(f"warning: the film {mock_takes_text(mocks)}")
     credit = credit_line(project)
     if credit:
         lines += [f"credits: {credit} (added to the description file <output>_chapters.txt)", DISCLOSURE]
     doc = {"shots": shots_json, "budget_usd": budget.cap_usd, "spent_usd": budget.spent_usd, "remaining_usd": budget.remaining_usd,
-           "credit": credit or None, "disclosure": DISCLOSURE if credit else None, "unresolved_intents": [i.to_json() for i in unresolved]}
+           "credit": credit or None, "disclosure": DISCLOSURE if credit else None, "unresolved_intents": [i.to_json() for i in unresolved],
+           "mock_takes": [{"shot": t.shot, "take": t.number} for t in mocks]}
     return lines, doc
 
 

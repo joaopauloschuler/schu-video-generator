@@ -22,6 +22,7 @@ from vidgen.text_units import estimated_words
 from vidgen.translation import _few
 from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, own_text_warnings
 from vidgen.videogen.compose import credit_line as footage_line
+from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
 
 # YouTube's limits, read on 2026-12-24.
@@ -283,6 +284,12 @@ def _thumbnail_check(project: Project, film: _Film) -> PublishCheck:
     return PublishCheck("thumbnail", "reminder", "none: YouTube shows a frame of the video; `vidgen thumbnail` draws a card with the title")
 
 
+def _footage_checks(project: Project) -> list[PublishCheck]:
+    """An error when the film shows the mock provider's test clips; else nothing."""
+    mocks = mock_takes(project)
+    return [PublishCheck("footage", "error", f"the film {mock_takes_text(mocks)}, then render again")] if mocks else []
+
+
 def _disclosure_check(project: Project) -> PublishCheck:
     has_generated = bool(footage_line(project)) or any(image.request.stored for image in scene_images(project))
     reason = "the film shows AI-generated pictures; " if has_generated else ""
@@ -305,7 +312,7 @@ def write_publish(project: Project) -> PublishResult:
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
     checks = [
         *film.checks, *_voice_checks(project, film), *_text_checks(texts, has_own_text), *chapter_checks,
-        _subtitles_check(film), _thumbnail_check(project, film), _disclosure_check(project),
+        _subtitles_check(film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
     ]
     write_text_atomic(path, texts.file_text())
     return PublishResult(path, texts, checks)

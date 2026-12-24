@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from conftest import minimal_config
+from test_pictures import BLUE, RED, close, orientation_exif, save_photo
 
 from vidgen import cli, config
 from vidgen.errors import VidgenError
@@ -376,6 +377,52 @@ def test_pictures_are_sent_as_smaller_cached_copies(tmp_path: Path) -> None:
     small = tmp_path / "small.jpg"
     Image.new("RGB", (640, 480), (10, 20, 30)).save(small)
     assert sendable_picture(small, tmp_path) == small  # a JPEG within the limit is sent as it is
+
+
+@pytest.mark.parametrize("orientation", [3, 6, 8])
+@pytest.mark.parametrize("max_side", [40, 1280])
+def test_a_phone_photo_is_sent_upright(tmp_path: Path, orientation: int, max_side: int) -> None:
+    from PIL import ExifTags, Image
+
+    from vidgen.videogen.pictures import sendable_picture
+
+    copy = sendable_picture(save_photo(tmp_path / "photo.jpg", orientation), tmp_path, max_side=max_side)
+    with Image.open(copy) as image:
+        width, height = image.size
+        assert (width, height) == ((40, 24) if max_side == 40 else (80, 48)) and ExifTags.Base.Orientation not in image.getexif()
+        assert close(image.getpixel((width // 4, height // 4)), RED) and close(image.getpixel((width * 3 // 4, height * 3 // 4)), BLUE)
+
+
+def test_a_turned_transparent_png_is_sent_upright(tmp_path: Path) -> None:
+    from PIL import ExifTags, Image
+
+    from vidgen.videogen.pictures import sendable_picture
+
+    stored = Image.new("RGBA", (48, 80), (0, 0, 255, 128))
+    stored.paste((255, 0, 0, 128), (0, 0, 48, 40))   # orientation 6: the top is shown on the right
+    stored.save(tmp_path / "logo.png", exif=orientation_exif(6))
+    with Image.open(sendable_picture(tmp_path / "logo.png", tmp_path)) as image:
+        assert (image.format, image.mode, image.size) == ("PNG", "RGBA", (80, 48)) and ExifTags.Base.Orientation not in image.getexif()
+        assert image.getpixel((70, 24)) == (255, 0, 0, 128) and image.getpixel((10, 24)) == (0, 0, 255, 128)
+
+
+def test_a_small_upright_photo_is_sent_as_it_is(tmp_path: Path) -> None:
+    from vidgen.videogen.pictures import sendable_picture
+
+    photo = save_photo(tmp_path / "photo.jpg", 1)
+    assert sendable_picture(photo, tmp_path) == photo
+
+
+def test_a_copy_made_before_pictures_were_turned_is_not_reused(tmp_path: Path) -> None:
+    import hashlib
+
+    from vidgen.videogen.pictures import PICTURES_DIR, sendable_picture
+
+    photo = save_photo(tmp_path / "photo.jpg", 6)
+    old = tmp_path / PICTURES_DIR / f"{hashlib.sha256(photo.read_bytes()).hexdigest()[:24]}_1280.jpg"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"sideways")
+    assert sendable_picture(photo, tmp_path).read_bytes() != b"sideways"
 
 
 @pytest.mark.slow

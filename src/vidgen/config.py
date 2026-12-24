@@ -2014,7 +2014,7 @@ class ShortsLengthRule(RuleConfig):
 
 
 class GeneratedFootageRule(RuleConfig):
-    """``generated_footage``: a scene shows generated video takes: disclose AI-generated footage where the platform asks."""
+    """``generated_footage``: a scene shows generated video takes: disclose AI-generated footage where the platform asks (a warning for the mock provider's test clip)."""
 
 
 class ThreeDOffFrameRule(RuleConfig):

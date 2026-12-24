@@ -4,7 +4,8 @@ report) and ``<n>.contact.png`` (its contact sheet); ``takes/picks.json`` record
 per shot.
 
 Which take a shot shows (:func:`chosen_take`): the picked one; ``none`` picked: no take (vidgen's
-own picture of the beat); nothing picked: the newest take without QA errors. A clip already kept
+own picture of the beat); nothing picked: the newest take without QA errors, a mock take only when
+there is no other. A clip already kept
 as a take (same request, same provider) is never added twice. A take is also the second copy of
 a paid clip: :func:`take_of_request` finds it when ``assets/generated_video/`` no longer has it.
 """
@@ -21,7 +22,7 @@ from typing import Any
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_bytes_atomic, write_text_atomic
-from vidgen.videogen import did_you_mean
+from vidgen.videogen import MOCK_PROVIDER, did_you_mean
 from vidgen.videogen.ledger import utc_now
 
 log = logging.getLogger("vidgen.videogen")
@@ -62,6 +63,16 @@ class Take:
     def model(self) -> str:
         """The model that made it."""
         return str(self.info.get("model") or "?")
+
+    @property
+    def provider(self) -> str | None:
+        """The provider its record names (``None``: none, an older record)."""
+        return self.info.get("provider")
+
+    @property
+    def is_mock(self) -> bool:
+        """Whether it is the mock provider's test clip."""
+        return self.provider == MOCK_PROVIDER
 
     def line(self, root: Path, picked: bool = False) -> str:
         """``take 2: takes/x/2.mp4 (model, provider, $0.12[, seed 7], QA ok) [shown]``."""
@@ -125,6 +136,13 @@ def takes_of(root: Path, shot_id: str, *, skip_unreadable: bool = False) -> list
     return sorted(out, key=lambda t: t.number)
 
 
+def is_reusable(recorded: str | None, provider: str) -> bool:
+    """Whether a run with ``provider`` can use a clip already made, whose record names the provider
+    ``recorded``: any but a mock clip in a run that is not mock. No provider in the record
+    (``None``) counts as paid, so that no paid clip is paid for again."""
+    return recorded != MOCK_PROVIDER or provider == MOCK_PROVIDER
+
+
 def take_of_request(root: Path, key: str, provider: str) -> Take | None:
     """A take, of any shot, that holds the clip of request ``key`` made by ``provider`` (the key does
     not name the provider: a mock clip must not pass for a paid one); ``None``: there is none."""
@@ -152,6 +170,13 @@ def load_picks(root: Path) -> dict[str, int | str]:
     return data
 
 
+def showable_takes(takes: Sequence[Take]) -> list[Take]:
+    """The ``takes`` a shot can show without a pick: those without QA errors, mock ones only when
+    there is no other."""
+    good = [t for t in takes if not t.qa_errors]
+    return [t for t in good if not t.is_mock] or good
+
+
 def chosen_take(root: Path, shot_id: str) -> Take | None:
     """The take the shot shows (see the module docstring), ``None``: vidgen's own picture."""
     takes = takes_of(root, shot_id)
@@ -162,8 +187,8 @@ def chosen_take(root: Path, shot_id: str) -> Take | None:
         found = next((t for t in takes if t.number == pick), None)
         if found is not None:
             return found
-    good = [t for t in takes if not t.qa_errors]
-    return good[-1] if good else None
+    showable = showable_takes(takes)
+    return showable[-1] if showable else None
 
 
 def pick_take(root: Path, shot_id: str, take: str, known: list[str]) -> Take | None:
@@ -262,4 +287,4 @@ def _finish_take(take: Take, *, length: float, width: int, height: int, sound: s
     take_speed(take)
 
 
-__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "load_picks", "pick_take", "take_of_request", "take_speed", "takes_of"]
+__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "is_reusable", "load_picks", "pick_take", "showable_takes", "take_of_request", "take_speed", "takes_of"]

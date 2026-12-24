@@ -89,7 +89,7 @@ from vidgen.videogen.models import (
 )
 from vidgen.videogen.sheets import STYLE, Sheet, character_sheet, plan_sheets, style_sheet
 from vidgen.videogen.subjects import PanelSources
-from vidgen.videogen.takes import Take, chosen_take, load_picks, takes_of
+from vidgen.videogen.takes import Take, chosen_take, is_reusable, load_picks, showable_takes, takes_of
 
 #: Where the cut inputs of each shot are written, relative to the project (rebuilt any time).
 INPUTS_DIR = Path("build") / "videogen"
@@ -541,8 +541,7 @@ def _subjects_sheet(project: Project, shot: Shot, panels: PanelSources, size: tu
 def _sheet_input(project: Project, shot: Shot, panels: PanelSources | None = None) -> None:
     """Set ``shot.sheet`` from ``sheet:`` (a picture file with the clip's aspect ratio) or from
     ``subjects:`` (``panels``: their current sources), else a problem or a blocked reason."""
-    from PIL import Image
-
+    from vidgen.pictures import upright_size
     from vidgen.videogen.comfyui import find_workflow
 
     spec, where = shot.spec, f"{shot.location}.sheet"
@@ -555,8 +554,7 @@ def _sheet_input(project: Project, shot: Shot, panels: PanelSources | None = Non
     if path is None:
         return
     try:
-        with Image.open(path) as picture:
-            sheet_w, sheet_h = picture.size
+        sheet_w, sheet_h = upright_size(path)
     except OSError as exc:
         shot.problems.append(f"{where}: cannot read the picture {spec.sheet}: {exc}")
         return
@@ -629,15 +627,17 @@ def _left_out_notes(shot: Shot, sheets: dict[str, Sheet | None]) -> list[str]:
     return notes
 
 
-def _paid_under_earlier_wording(root: Path, ledger: Ledger, shot: Shot, request: VideoRequest) -> bool:
-    """Whether a clip of ``shot`` under its earlier prompt wording was paid for (a clip, a take or a
-    job of that request; ``request``'s inputs exist)."""
-    from vidgen.videogen.run import clip_path
+def _paid_under_earlier_wording(root: Path, ledger: Ledger, provider: str, shot: Shot, request: VideoRequest) -> bool:
+    """Whether a clip of ``shot`` under its earlier prompt wording was paid for (a clip or a take that
+    ``provider`` can use, or a job of that request; ``request``'s inputs exist)."""
+    from vidgen.videogen.run import clip_path, is_clip_reusable
 
     if not shot.earlier_prompt:
         return False
     key = request_hash(replace(request, prompt=shot.earlier_prompt))
-    if clip_path(root, key).is_file() or any(t.info.get("key") == key for t in takes_of(root, shot.id)):
+    if is_clip_reusable(clip_path(root, key), provider):
+        return True
+    if any(t.info.get("key") == key and is_reusable(t.provider, provider) for t in takes_of(root, shot.id)):
         return True
     return any(j.request_hash == key and j.status in (None, "completed") for j in ledger.jobs())
 
@@ -991,12 +991,12 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
 
 
 def _unpicked_takes(root: Path, shot_id: str) -> int:
-    """How many takes without QA errors shot ``shot_id`` has when there are several and none is
-    picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
+    """How many takes shot ``shot_id`` could show (:func:`~vidgen.videogen.takes.showable_takes`) when
+    there are several and none is picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
     if shot_id in load_picks(root):
         return 0
-    good = sum(1 for t in takes_of(root, shot_id) if not t.qa_errors)
-    return good if good > 1 else 0
+    showable = len(showable_takes(takes_of(root, shot_id)))
+    return showable if showable > 1 else 0
 
 
 def _fill_shot(project: Project, shot: Shot, sheets: dict[str, Sheet | None], panels: PanelSources | None) -> None:
@@ -1361,7 +1361,7 @@ def plan_shots(
                 item.unresolved_intent = clip.unresolved_intent
                 if clip.unresolved_intent is not None:
                     shot.blocked.append(intent_refusal(clip.unresolved_intent))
-                elif not clip.cached and clip.previous_job is None and _paid_under_earlier_wording(project.root, ledger, shot, item.request):
+                elif not clip.cached and clip.previous_job is None and _paid_under_earlier_wording(project.root, ledger, settings.provider, shot, item.request):
                     shot.blocked.append(EARLIER_WORDING_BLOCKED)
                 item.check = clip.check
                 item.estimate = clip.estimate or estimate(item.request, shot.model, duration=shot.priced_seconds)

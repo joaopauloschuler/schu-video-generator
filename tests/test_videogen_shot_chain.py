@@ -11,14 +11,15 @@ import pytest
 import yaml
 from conftest import write_clip
 from PIL import Image
+from test_pictures import save_photo
 from test_videogen_first_frame_in import picture_file, the_shot
 from test_videogen_input_freshness import changed, config, cut, edit, plan_of, shot_of, stub_render
 from test_videogen_shots import CATALOG
 
 from vidgen.project import Project
-from vidgen.render.ffmpeg import find_ffmpeg
+from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg
 from vidgen.videogen.inputs import frame_at, last_frame, make_inputs, make_overlay
-from vidgen.videogen.qa import OPENING_WARNING, check_clip, picture_similarity
+from vidgen.videogen.qa import OPENING_WARNING, check_clip, opening_similarity, picture_similarity
 from vidgen.videogen.shots import project_shots
 from vidgen.videogen.takes import add_take, pick_take
 
@@ -277,6 +278,21 @@ def test_the_overlay_is_half_the_picture_half_the_guide(tmp_path: Path) -> None:
     make_overlay(find_ffmpeg(), picture, guide, dest, past_fade=False)
     mean = np.asarray(Image.open(dest).convert("L")).mean()
     assert 125 < mean < 150   # (26 + 255) / 2
+
+
+@pytest.mark.slow
+def test_the_overlay_and_the_opening_match_use_the_upright_picture(tmp_path: Path) -> None:
+    photo = save_photo(tmp_path / "photo.png", 6)
+    guide = write_clip(tmp_path / "g.mp4", seconds=0.6, size="80x48", fps=5, audio=False)
+    dest = tmp_path / "out" / "overlay.png"
+    make_overlay(find_ffmpeg(), photo, guide, dest, past_fade=False)
+    overlay = np.asarray(Image.open(dest).convert("RGB")).astype(int)
+    height, width = overlay.shape[:2]
+    red = overlay[..., 0] > overlay[..., 2]
+    assert red[: height // 2 - 20, : width // 2 - 20].all() and not red[:, width // 2 + 20:].any() and not red[height // 2 + 20:].any()
+    clip = tmp_path / "clip.mp4"
+    run_ffmpeg(find_ffmpeg(), ["-loop", "1", "-i", str(save_photo(tmp_path / "shown.png", 1)), "-t", "1", "-r", "5", "-pix_fmt", "yuv420p", str(clip)], "a clip")
+    assert opening_similarity(clip, photo, 5.0) > 0.9
 
 
 @pytest.mark.slow

@@ -3,7 +3,8 @@
 :func:`generate_clip` never pays unless ``pay=True`` and a budget is set (``videogen.budget_usd``
 or ``budget_usd=``; with both, the lower). In order:
 
-1. the cache: ``assets/generated_video/<hash>.mp4`` exists -> returned, nothing sent; else a
+1. the cache: ``assets/generated_video/<hash>.mp4`` exists -> returned, nothing sent (not a mock
+   clip in a run that is not mock, :func:`vidgen.videogen.takes.is_reusable`: it is replaced); else a
    take of the same request and provider (:func:`vidgen.videogen.takes.take_of_request`) ->
    returned, and with ``pay`` copied back to the cache;
 2. a job of the same request already in the ledger, still running or completed but not
@@ -46,14 +47,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_bytes_atomic, write_text_atomic
+from vidgen.fileio import locked_message, write_bytes_atomic, write_text_atomic
 from vidgen.videogen import CLIPS_DIR, COMFYUI_PROVIDER, LEDGER_NAME, MOCK_PROVIDER, JobState, VideoRequest, canonical_request, request_hash
 from vidgen.videogen.ledger import BudgetState, Ledger, LedgerJob, SubmitIntent, intent_refusal, refusal, utc_now
 from vidgen.videogen.models import Catalog, Estimate, RequestCheck, VideoModel, check_request, estimate, load_catalog, money
 from vidgen.videogen.openrouter import OpenRouterVideoProvider, SubmitRefused, job_failure
 from vidgen.videogen.pictures import sendable_request
 from vidgen.videogen.redaction import redact_value
-from vidgen.videogen.takes import take_of_request
+from vidgen.videogen.takes import is_reusable, take_of_request
 
 if TYPE_CHECKING:
     from vidgen.config import VideogenConfig
@@ -71,6 +72,35 @@ def ledger_path(root: Path, provider: str) -> Path:
 def clip_path(root: Path, key: str) -> Path:
     """Where the clip of cache key ``key`` is stored."""
     return root / CLIPS_DIR / f"{key}.mp4"
+
+
+def _record_of(clip: Path) -> dict[str, Any]:
+    """The record ``<name>.json`` beside ``clip`` (empty when it is missing or cannot be read)."""
+    try:
+        record = json.loads(clip.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def is_clip_reusable(clip: Path, provider: str) -> bool:
+    """Whether the cache file ``clip`` exists and a run with ``provider`` can use it
+    (:func:`vidgen.videogen.takes.is_reusable`)."""
+    return clip.is_file() and is_reusable(_record_of(clip).get("provider"), provider)
+
+
+def _write_record(clip: Path, record: Mapping[str, Any]) -> None:
+    write_text_atomic(clip.with_suffix(".json"), json.dumps(record, indent=1, ensure_ascii=True) + "\n")
+
+
+def _clear_cached(clip: Path, record: Mapping[str, Any]) -> None:
+    """Make room for a new clip: delete the cache file ``clip`` and only then write the new one's
+    ``record``, so that a crash never leaves a clip beside another provider's record."""
+    try:
+        clip.unlink(missing_ok=True)
+    except OSError as exc:
+        raise VidgenError(locked_message(clip, exc)) from None
+    _write_record(clip, record)
 
 
 def get_provider(settings: VideogenConfig) -> OpenRouterVideoProvider:
@@ -97,6 +127,8 @@ class ClipPlan:
     key: str
     path: Path
     provider: str
+    #: Who made the clip: ``provider``, or for a ``cached`` clip the provider its record names.
+    clip_provider: str
     cached: bool = False
     #: The take that holds the clip while ``path`` is missing (``cached`` is true then).
     restore_from: Path | None = None
@@ -196,9 +228,11 @@ def plan_clip(
     the clip is in the cache or in a take."""
     name = provider or settings.provider
     key = request_hash(request)
-    plan = ClipPlan(request, key, clip_path(root, key), name)
-    if plan.path.is_file():
+    plan = ClipPlan(request, key, clip_path(root, key), name, name)
+    if is_clip_reusable(plan.path, name):
         plan.cached = True
+        # in a mock run an unknown maker counts as the paid one
+        plan.clip_provider = _record_of(plan.path).get("provider") or ("openrouter" if name == MOCK_PROVIDER else name)
         return plan
     take = take_of_request(root, key, name)
     if take is not None:
@@ -218,6 +252,8 @@ def plan_clip(
         plan.refusal = "the model does not take these settings (see the problems)"
         return plan
     plan.check = check_request(request, model)
+    if plan.path.is_file():
+        plan.check.notes.append("the mock clip in the cache will be replaced")
     plan.estimate = estimate(request, model, duration=duration)
     if plan.check.problems:
         plan.refusal = "the model does not take these settings (see the problems)"
@@ -243,6 +279,11 @@ def generate_clip(
     if plan.restore_from is not None:
         if not pay:
             return ClipResult(plan, plan.restore_from)
+        kept = _record_of(plan.restore_from)
+        _clear_cached(plan.path, {
+            "request": canonical_request(request), "key": plan.key, "provider": plan.clip_provider, "job_id": kept.get("job_id"),
+            "cost_usd": kept.get("cost_usd"), "restored_from": plan.restore_from.relative_to(root).as_posix(), "time": utc_now(),
+        })
         write_bytes_atomic(plan.path, plan.restore_from.read_bytes())
     if plan.cached:
         return ClipResult(plan, plan.path)
@@ -342,21 +383,21 @@ def _finish(root: Path, ledger: Ledger, provider: OpenRouterVideoProvider, plan:
         ledger.append(job.status, job_id=job.id, cost_usd=job.cost, is_byok=job.is_byok)
     if job.status != "completed":
         raise job_failure(job)
+    record: dict[str, Any] = {
+        "request": canonical_request(plan.request), "key": plan.key, "provider": provider.name, "job_id": job.id,
+        "estimate_usd": plan.estimate.cost if plan.estimate is not None else None, "cost_usd": job.cost, "time": utc_now(),
+    }
+    if job.usage:
+        record["usage"] = dict(job.usage)
     try:
-        size = provider.download(job.id, plan.path)
+        _clear_cached(plan.path, record)
+        record["bytes"] = provider.download(job.id, plan.path)
     except VidgenError as exc:
         raise VidgenError(
             f"{exc}. Job {job.id} completed and was paid; a later run downloads it again while OpenRouter keeps it "
             "(once it has expired, only again=True submits a new paid job)"
         ) from None
-    sidecar: dict[str, Any] = {
-        "request": canonical_request(plan.request), "key": plan.key, "provider": provider.name, "job_id": job.id,
-        "estimate_usd": plan.estimate.cost if plan.estimate is not None else None, "cost_usd": job.cost,
-        "bytes": size, "time": utc_now(),
-    }
-    if job.usage:
-        sidecar["usage"] = dict(job.usage)
-    write_text_atomic(plan.path.with_suffix(".json"), json.dumps(sidecar, indent=1, ensure_ascii=True) + "\n")
+    _write_record(plan.path, record)
     cost = money(job.cost) if job.cost is not None else "cost not reported"
     log.info("video job %s completed (%s): %s", job.id, cost, plan.path)
     return ClipResult(plan, plan.path, job, paid=True)

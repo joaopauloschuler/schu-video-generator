@@ -165,16 +165,16 @@ def picture_similarity(first: np.ndarray, second: np.ndarray) -> float:
 
 
 def opening_similarity(path: Path, picture: Path, rate: float) -> float:
-    """The SSIM of the first frame of the clip ``path`` (decoded at ``rate``) against ``picture``:
-    the better of cropping the picture to the frame's shape and stretching it to it (real clips:
+    """The SSIM of the first frame of the clip ``path`` (decoded at ``rate``) against the upright
+    ``picture``: the better of cropping the picture to the frame's shape and stretching it to it (real clips:
     a first frame image is cropped, a picture in a guide video reached the clip stretched)."""
     from PIL import Image, ImageOps
 
+    from vidgen.pictures import open_upright
     from vidgen.render.ffmpeg import decode_gray_frames
 
     frame = decode_gray_frames(path, OPENING_WIDTH, rate, 1.0 / rate + 0.5)[0]
-    with Image.open(picture) as opened:
-        grey = opened.convert("L")
+    grey = open_upright(picture).convert("L")
     size = (frame.shape[1], frame.shape[0])
     return max(picture_similarity(frame, np.asarray(fitted)) for fitted in (ImageOps.fit(grey, size, Image.LANCZOS), grey.resize(size, Image.LANCZOS)))
 

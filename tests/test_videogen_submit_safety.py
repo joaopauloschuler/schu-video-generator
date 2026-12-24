@@ -23,7 +23,7 @@ from vidgen.videogen import MediaInput, request_hash
 from vidgen.videogen.host import HostSettings, QuickTunnelHost, ShareOptions
 from vidgen.videogen.ledger import Ledger
 from vidgen.videogen.mock import MockOpenRouter, MockVideoProvider
-from vidgen.videogen.openrouter import Response
+from vidgen.videogen.openrouter import OpenRouterVideoProvider, Response
 from vidgen.videogen.run import clip_path, generate_clip, ledger_path, plan_clip
 from vidgen.videogen.shots import plan_shots
 from vidgen.videogen.takes import TAKES_DIR
@@ -191,7 +191,10 @@ def test_a_deleted_cache_and_an_expired_job_come_back_from_the_take(tmp_path: Pa
     result = run(pay=True)
     cache = clip_path(tmp_path, key)
     assert result.path == cache and not result.paid and api.requests == []
-    assert tree(tmp_path) == {**before, cache.relative_to(tmp_path).as_posix(): b"the paid clip"}
+    record = cache.with_suffix(".json")
+    assert tree(tmp_path) == {**before, cache.relative_to(tmp_path).as_posix(): b"the paid clip", record.relative_to(tmp_path).as_posix(): record.read_bytes()}
+    kept = json.loads(record.read_text(encoding="utf-8"))
+    assert (kept["key"], kept["provider"], kept["restored_from"]) == (key, "mock", "takes/z_other_shot/3.mp4")
     assert plan_clip(tmp_path, settings(), request(), catalog=CATALOG).restore_from is None   # the cache again
 
 
@@ -199,6 +202,68 @@ def test_a_mock_take_does_not_pass_for_a_paid_clip(tmp_path: Path) -> None:
     kept_take(tmp_path)
     plan = plan_clip(tmp_path, settings(provider="openrouter"), request(), catalog=CATALOG)
     assert not plan.cached and plan.restore_from is None and plan.estimate is not None
+
+
+# ----- a mock clip never passes for a paid one, a paid one is never paid again ---------------------
+
+
+def cached_clip(root: Path, record: str | None, content: bytes = b"cached") -> Path:
+    """The cache file of :func:`request` with ``record`` as its ``<key>.json`` (``None``: none)."""
+    path = clip_path(root, request_hash(request()))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    if record is not None:
+        path.with_suffix(".json").write_text(record, encoding="utf-8")
+    return path
+
+
+def pay_openrouter(root: Path, api: MockOpenRouter) -> Any:
+    provider = OpenRouterVideoProvider(key_via_proxy=True, transport=api, sleep=lambda seconds: None)
+    return generate_clip(root, settings(provider="openrouter"), request(), pay=True, provider=provider, catalog=CATALOG)
+
+
+def test_a_cached_mock_clip_is_replaced_by_the_paid_one(tmp_path: Path) -> None:
+    cache = cached_clip(tmp_path, '{"provider": "mock"}')
+    plan = plan_clip(tmp_path, settings(provider="openrouter"), request(), catalog=CATALOG)
+    assert not plan.cached and plan.estimate is not None and "the mock clip in the cache will be replaced" in "\n".join(plan.lines(tmp_path))
+    assert plan_clip(tmp_path, settings(), request(), catalog=CATALOG).cached   # a mock run keeps using it
+    api = MockOpenRouter(video=b"paid")
+    result = pay_openrouter(tmp_path, api)
+    assert result.paid and result.plan.clip_provider == "openrouter" and cache.read_bytes() == b"paid"
+    assert json.loads(cache.with_suffix(".json").read_text(encoding="utf-8"))["provider"] == "openrouter"
+    assert pay_openrouter(tmp_path, api).plan.cached and len(api.submits) == 1
+
+
+@pytest.mark.parametrize(("record", "maker"), [
+    ('{"provider": "openrouter"}', "openrouter"), ('{"provider": "comfyui"}', "comfyui"), ("{}", None), ("[]", None), ("{broken", None), (None, None),
+])
+def test_a_clip_not_known_to_be_mock_is_never_paid_again(tmp_path: Path, record: str | None, maker: str | None) -> None:
+    cache = cached_clip(tmp_path, record)
+    before = tree(tmp_path)
+    api = MockOpenRouter()
+    paid_run = pay_openrouter(tmp_path, api)
+    mock_run = generate_clip(tmp_path, settings(), request(), pay=True, provider=MockVideoProvider(api), catalog=CATALOG)
+    assert paid_run.path == mock_run.path == cache and api.requests == [] and tree(tmp_path) == before
+    assert paid_run.plan.clip_provider == mock_run.plan.clip_provider == (maker or "openrouter")
+
+
+def test_a_paid_take_replaces_the_cached_mock_clip(tmp_path: Path) -> None:
+    cache = cached_clip(tmp_path, '{"provider": "mock"}')
+    kept_take(tmp_path, provider="openrouter", job_id="j7", cost_usd=0.4)
+    api = MockOpenRouter()
+    assert pay_openrouter(tmp_path, api).plan.cached and api.requests == [] and cache.read_bytes() == b"the paid clip"
+    record = json.loads(cache.with_suffix(".json").read_text(encoding="utf-8"))
+    assert (record["provider"], record["job_id"], record["cost_usd"], record["restored_from"]) == ("openrouter", "j7", 0.4, "takes/s1/1.mp4")
+
+
+def test_a_failed_download_leaves_no_mock_clip_behind(tmp_path: Path) -> None:
+    cache = cached_clip(tmp_path, '{"provider": "mock"}')
+    api = MockOpenRouter(video=b"")
+    with pytest.raises(VidgenError, match="completed and was paid"):
+        pay_openrouter(tmp_path, api)
+    assert not cache.exists()
+    api.video = b"paid"
+    assert pay_openrouter(tmp_path, api).path == cache and cache.read_bytes() == b"paid" and len(api.submits) == 1   # not paid again
 
 
 # ----- a submit with no known outcome is never paid twice ------------------------------------------

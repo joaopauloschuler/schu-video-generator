@@ -46,6 +46,12 @@ def open_upright(path: str | Path) -> Image.Image:
         return image.copy() if turn is None else image.transpose(turn)
 
 
+def is_upright(path: str | Path) -> bool:
+    """Whether the picture at ``path`` is stored upright: a program that ignores EXIF shows it right."""
+    with Image.open(path) as image:
+        return _turn(image) is None
+
+
 def upright_size(path: str | Path) -> tuple[int, int]:
     """Width and height of :func:`open_upright`'s picture, without keeping its pixels in memory."""
     with Image.open(path) as image:

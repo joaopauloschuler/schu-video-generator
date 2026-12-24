@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 620** (the last completed step is 619). Each step raises this number in its commit.
+**Next step number: 621** (the last completed step is 620). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -424,8 +424,8 @@ Bugs / correctness
 - [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
 - [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
 - [ ] `vidgen music render calm.yaml` without `--out` replaces an existing `calm.wav` without asking, even one the author made; it needs a way to tell vidgen's own render from the author's file (or a refusal without `--force`)
-- [ ] `videogen/pictures.py` (`sendable_picture`) drops the EXIF orientation of a photo it scales down or re-encodes, so the video model gets it sideways. Turn it upright with `vidgen.pictures.open_upright`, and change the name of the cached copy (source hash and size limit only) so old copies are not reused. `videogen/inputs.py` (`make_overlay`) and `videogen/shots.py` (the `sheet:` size check) also open the picture unturned
-- [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
+- [ ] A `last_of:` shot can start from a mock take: when its source shows only mock takes (or one is picked), a paid run cuts the first frame from the mock provider's test clip and pays for it (`_link_last_of` in `videogen/shots.py`). Block it, unless the run is mock
+- [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `bar_chart`: `highlight: true` counts as index 1; a repeated label makes `bar:<label>` name two bars. Refuse them with a clear message
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
@@ -610,8 +610,8 @@ Quality (what an agent's video looks like)
 - [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Russian and Greek lines with descenders may sit slightly higher (`BASELINE_CHARS` in `captions.py` is Latin only); Thai without spaces counts as one long word and shrinks
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
+- [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
 - [ ] `test_own_pose_config_errors` (`tests/test_cartoon_poses.py`) fails: it expects `poses.oops.mouth.[key]:`, the message says `poses.oops.mouth: key 'mouth':`
-- [ ] A generated video clip (`videogen/run.py`) made by a mock run counts as the paid one: `plan_clip` says `cached` for the same OpenRouter request, so the synthetic clip stays in the video
 - [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)
 - [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
 - [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)

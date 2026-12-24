@@ -21,13 +21,14 @@ A beat split into parts (longer than the model's longest clip) has a take folder
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from vidgen.project import Project
 from vidgen.videogen.chain import lead_frames
-from vidgen.videogen.takes import TAKES_DIR, chosen_take
+from vidgen.videogen.takes import TAKES_DIR, Take, chosen_take
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,8 @@ class Placement:
     match_join: bool = False
     #: Frames of the take hidden at its start (a chained part, :mod:`vidgen.videogen.chain`): it is laid in from this frame on.
     lead: int = 0
+    #: The take is the mock provider's test clip (the picture is the same file either way: not in the fingerprint).
+    is_mock: bool = False
 
     def fingerprint(self, root: Path) -> list[Any]:
         """What the scene's render depends on (the take by size and modification time)."""
@@ -99,7 +102,7 @@ def scene_placements(project: Project, scene_id: str | None = None) -> list[Plac
             # transitions join scenes), not between two takes (a cut)
             fade_in = crossfade if start > 1e-6 else 0.0
             fade_out = 0.0 if to_end else crossfade
-            out.append(Placement(shot.scene_id, part, take.path, take.number, take.model, start, shown, shot.spec.fit, fade_in, fade_out, settings.color_match, placed, lead_frames(k + 1, shot.spec.first_frame_source)))
+            out.append(Placement(shot.scene_id, part, take.path, take.number, take.model, start, shown, shot.spec.fit, fade_in, fade_out, settings.color_match, placed, lead_frames(k + 1, shot.spec.first_frame_source), take.is_mock))
             placed = True
     out.sort(key=lambda p: (p.scene, p.start))
     for i in range(len(out) - 1):
@@ -119,13 +122,12 @@ def _parts(root: Path, beat_shot: str) -> list[str]:
     return parts or [beat_shot]
 
 
-def clip_takes(project: Project, scene_id: str | None = None) -> list[tuple[str, int, str]]:
-    """``(shot, take number, model)`` of the takes that ``video_clip`` scenes (of ``scene_id``, or
-    every one) play from ``takes/<shot>/<n>.mp4``: the film of ``film.yaml``,
-    which lays no generated shot over a beat. The model is ``?`` without a sidecar."""
+def clip_takes(project: Project, scene_id: str | None = None) -> list[Take]:
+    """The takes that ``video_clip`` scenes (of ``scene_id``, or every one) play from
+    ``takes/<shot>/<n>.mp4``: the film of ``film.yaml``, which lays no generated shot over a beat."""
     from vidgen.videogen.takes import takes_of
 
-    found: list[tuple[str, int, str]] = []
+    found: list[Take] = []
     for scene in project.config.scenes:
         if scene.type != "video_clip" or (scene_id is not None and scene.id != scene_id):
             continue
@@ -135,23 +137,49 @@ def clip_takes(project: Project, scene_id: str | None = None) -> list[tuple[str,
             continue
         take = next((t for t in takes_of(project.root, path.parts[1]) if t.number == int(path.stem)), None)
         if take is not None:
-            found.append((take.shot, take.number, take.model))
+            found.append(take)
     return found
 
 
+@dataclass(frozen=True)
+class ShownTake:
+    """A take the film shows; ``model`` is ``?`` when its record names none."""
+
+    shot: str
+    number: int
+    model: str
+    is_mock: bool
+
+
+def shown_takes(project: Project, scene_id: str | None = None) -> list[ShownTake]:
+    """The takes ``scene_id`` (or the film) shows: laid over beats, then played by ``video_clip`` scenes."""
+    return [ShownTake(t.shot, t.number, t.model, t.is_mock) for t in (*scene_placements(project, scene_id), *clip_takes(project, scene_id))]
+
+
+def mock_takes(project: Project, scene_id: str | None = None) -> list[ShownTake]:
+    """The mock provider's test clips among :func:`shown_takes`: they do not belong in a finished film."""
+    return [take for take in shown_takes(project, scene_id) if take.is_mock]
+
+
+def mock_takes_text(takes: Sequence[ShownTake]) -> str:
+    """What is wrong with showing the mock ``takes``, and what to do."""
+    return (f"shows the mock provider's test clip: {', '.join(f'{t.shot} (take {t.number})' for t in takes)}; make the real clip (`vidgen generate run --pay` "
+            "without provider: mock) or show another take (`vidgen generate pick`; in a video_clip scene, its path)")
+
+
 def placed_models(project: Project) -> list[str]:
-    """The models whose takes the film shows (sorted, distinct; a take without a sidecar has none)."""
-    placed = {p.model for p in scene_placements(project)} | {model for _, _, model in clip_takes(project)}
-    return sorted(placed - {"?"})
+    """The models whose takes the film shows, mock takes left out (sorted, distinct; a take without a sidecar has none)."""
+    return sorted({take.model for take in shown_takes(project) if not take.is_mock} - {"?"})
 
 
 def credit_line(project: Project) -> str:
-    """``Includes AI-generated footage (model, model).`` when the film shows takes (laid over beats
-    or played by ``video_clip`` scenes; without the models when no take names one), else ``""``."""
+    """``Includes AI-generated footage (model, model).`` when the film shows takes that
+    are not mock ones (laid over beats or played by ``video_clip`` scenes; without the models when
+    no take names one), else ``""``."""
     models = placed_models(project)
     if models:
         return f"Includes AI-generated footage ({', '.join(models)})."
-    return "Includes AI-generated footage." if clip_takes(project) or scene_placements(project) else ""
+    return "Includes AI-generated footage." if any(not take.is_mock for take in shown_takes(project)) else ""
 
 
-__all__ = ["Placement", "clip_takes", "credit_line", "placed_models", "scene_placements"]
+__all__ = ["Placement", "ShownTake", "clip_takes", "credit_line", "mock_takes", "mock_takes_text", "placed_models", "scene_placements", "shown_takes"]

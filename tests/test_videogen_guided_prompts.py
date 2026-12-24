@@ -7,16 +7,20 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from vidgen import cli
 from vidgen.project import Project
+from vidgen.videogen import VideoRequest, request_hash
+from vidgen.videogen.ledger import Ledger
 from vidgen.videogen.mock import MockOpenRouter, MockVideoProvider
-from vidgen.videogen.run import generate_clip
+from vidgen.videogen.run import clip_path, generate_clip
 from vidgen.videogen.sheets import character_sheet
-from vidgen.videogen.shots import EARLIER_WORDING_BLOCKED, GUIDE_PROMPTS, project_shots, without_framing
+from vidgen.videogen.shots import EARLIER_WORDING_BLOCKED, GUIDE_PROMPTS, _paid_under_earlier_wording, project_shots, without_framing
 from vidgen.videogen.workflow import run_shots
 from test_videogen_3d_guide import guide_config
 from test_videogen_input_freshness import config, cut, edit, plan_of, quiet, shot_of, stub_render
@@ -168,6 +172,21 @@ def test_a_new_seed_lets_the_new_wording_be_paid(make_project) -> None:
     assert plan_of(root).shot.blocked == []
     report = run_shots(Project.load(root), pay=True, provider=MockVideoProvider(api), catalog=CATALOG, out=quiet)
     assert [s.status for s in report.shots] == ["paid"] and len(api.submits) == 2
+
+
+def test_a_mock_clip_under_the_earlier_wording_is_not_a_paid_one(tmp_path: Path) -> None:
+    shot = SimpleNamespace(id="a", earlier_prompt="the earlier wording")
+    request = VideoRequest(MODEL, "the new wording")
+    ledger = Ledger(tmp_path / "ledger.jsonl")
+    key = request_hash(replace(request, prompt=shot.earlier_prompt))
+    for clip in (clip_path(tmp_path, key), tmp_path / "takes" / "a" / "1.mp4"):
+        clip.parent.mkdir(parents=True)
+        clip.write_bytes(b"clip")
+        for maker, is_paid in (("mock", False), ("openrouter", True), (None, True)):
+            clip.with_suffix(".json").write_text(json.dumps({"key": key, "provider": maker}), encoding="utf-8")
+            assert _paid_under_earlier_wording(tmp_path, ledger, "openrouter", shot, request) is is_paid
+            assert _paid_under_earlier_wording(tmp_path, ledger, "mock", shot, request)
+        clip.unlink()
 
 
 def test_a_guided_shot_never_paid_is_not_blocked(make_project) -> None:

@@ -231,6 +231,7 @@ def make_overlay(ffmpeg: str, picture: Path, guide: Path, dest: Path, *, past_fa
     import numpy as np
     from PIL import Image, ImageFilter, ImageOps
 
+    from vidgen.pictures import open_upright
     from vidgen.render.ffmpeg import run_ffmpeg
 
     with tempfile.TemporaryDirectory(prefix="vidgen-overlay-") as scratch:
@@ -250,8 +251,7 @@ def make_overlay(ffmpeg: str, picture: Path, guide: Path, dest: Path, *, past_fa
             base = opened.convert("RGB")
     size = _overlay_size(base.size)
     enlarged = base.resize(size, Image.BICUBIC)
-    with Image.open(picture) as opened:
-        top = ImageOps.fit(opened.convert("RGB"), size, Image.LANCZOS)
+    top = ImageOps.fit(open_upright(picture).convert("RGB"), size, Image.LANCZOS)
     blended = Image.blend(enlarged, top, 0.5)
     mask = changed_mask(start, base) if at_end else None
     if mask is not None:

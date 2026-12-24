@@ -404,7 +404,8 @@ publish:               # optional, as is every key
   video; the film has beats without a voice (they had no MP3 in `audio/` when it was rendered, or it
   was rendered with `--no-audio`) and `no_voice` is not set; the title is over 100 characters, the
   description over 5,000 or the tags over 500 together (commas count, a tag with a space counts 2
-  more); `<` or `>` in the title or description; the thumbnail is over 50 MB.
+  more); `<` or `>` in the title or description; the thumbnail is over 50 MB; the film shows the
+  mock provider's test clips (`videogen: {provider: mock}`).
 - **A warning**: a scene changed since the video was joined (an update of vidgen counts as a
   change of every scene); a beat's recording is of an older text or voice; a beat has no MP3 and an
   older vidgen's render does not tell whether it had one; a film without narrated beats was rendered
@@ -3253,7 +3254,10 @@ videogen:
   wait ends is polled again by the next run, not submitted again. When that file is missing,
   a take with the same key and provider (of any shot) is used instead: free, and `--pay` copies
   it back to `assets/generated_video/`. The mock provider keeps its
-  own `videogen-ledger.mock.jsonl`. Before each paid submit a `submit_intent` line is written
+  own `videogen-ledger.mock.jsonl`, and a mock clip never stands in for a paid one: a run that
+  is not mock replaces it in `assets/generated_video/` (the plan's estimate counts it, with a
+  note), while a mock run uses a paid clip as it is. A clip whose `<key>.json` is missing or names
+  no provider counts as paid. Before each paid submit a `submit_intent` line is written
   to disk. If vidgen is stopped or the answer is lost after the request is sent, that intent
   has no known outcome: the provider may have accepted and charged it, so vidgen counts it at
   its estimate and refuses to pay for that request again until you say what happened with
@@ -3261,7 +3265,9 @@ videogen:
   `assets/generated_video/` is used as usual.
 - **Inputs**: pictures (first / last frame, references) are sent inline as data URLs, as smaller
   copies (longest side at most 1280 px, JPEG quality 90, PNG only when the picture has
-  transparency) cached in `build/videogen/pictures/`; the original files are untouched. A
+  transparency; a phone photo is turned upright as its EXIF orientation says) cached in
+  `build/videogen/pictures/`; the original files are untouched. A clip or painted picture that was
+  made from a sideways photo stays cached: change its `seed:` to pay for a new one. A
   request larger than 21 MB is refused before it is sent. Audio and video references must be
   https URLs: OpenRouter refuses them inline (HTTP 400 "Only HTTPS URLs are allowed"), so with
   `inline_media: all` a shot with `audio:` or `guide:` has a problem in the plan and `run --pay`
@@ -3620,8 +3626,9 @@ scenes:
   with their findings and contact sheets: look at the sheets before picking.
 - **Pick**: `vidgen generate pick [PROJECT] --shot ID --take N | none | auto` (in
   `takes/picks.json`). A shot shows its picked take; `none`: vidgen's own picture; nothing
-  picked (`auto`): the newest take without QA errors. `vidgen generate status` lists each shot's
-  takes and the one shown, the budget, the credit line and the disclosure reminder.
+  picked (`auto`): the newest take without QA errors, a mock take only when there is no other.
+  `vidgen generate status` lists each shot's takes and the one shown, the budget, a warning for
+  mock takes the film shows, the credit line and the disclosure reminder.
 - **In the film**: `vidgen render` lays the shown take over its beat (from the beat's start to
   the next beat's; the scene's last beat keeps it to the scene's end), scaled and cropped to the
   format (`fit`), at the video's frame rate (the snapped clip is trimmed, a short one holds its
@@ -3683,7 +3690,8 @@ scenes:
 - **Credits and disclosure**: when the film shows takes, the description file
   (`<output>_chapters.txt`) ends with "Includes AI-generated footage (model, ...)." and the lint
   rule `generated_footage` (info) reminds you to disclose AI-generated footage where the platform
-  asks (YouTube's "Altered or synthetic content", TikTok's AI-generated label).
+  asks (YouTube's "Altered or synthetic content", TikTok's AI-generated label). Mock takes are not
+  credited: `generated_footage` warns about them and `vidgen publish` reports an error.
 
 ## Languages and translations
 
@@ -19322,7 +19330,7 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `shorts_safe_area` | warning | in a [Short](#cuts-and-shorts-cut-shorts) (`shorts:`; the layout dump's `shorts` box is the part of the frame the app leaves clear): text — the scene's or an overlay's — reaching more than `tolerance` (0.01 of the shorter side) into the parts the app covers (bottom 20 %, right 15 % by default); a character's face with at least `min_face` (0.25) of its box there; an overlay (a caption, the hook) over at least `min_cover` (0.1) of a face — for captions, any caption of the line being spoken (the layout dump's `reach` of the caption), not only the one in the still; for an overlay that keeps off faces (a `hud`) only its texts and panels' plates count, not its frame's lines over the whole picture. Beat-end and mid-beat stills: in a Short, `vidgen lint` renders 3 stills per beat (stills of a storyboard with 2 or more per beat are reused), so a face under the captions while a zoom is held part-way through a beat is found too. Faces of characters a `clear` shot hides are left out. Fix: a closer shot or zoom with the faces higher; the scene's own text inwards (overlays keep out of the covered parts by themselves) |
 | `overlay_face` | warning | outside a Short, a [`hud`](#hud)'s text or panel plate covering at least `min_cover` (0.15) of a character's face (the HUD places its texts clear of faces by itself; this catches what it could not: a close-up with a face in every corner). Fix: frame the face away from the corners (a shot or zoom), `compact: true`, fewer `lines` |
 | `shorts_length` | error | a Short planned longer than `shorts.max_seconds` (60): reported on the video's last scene. Fix: fewer beats or scenes in the `cut`, a shorter end card |
-| `generated_footage` | info | a scene shows generated video takes (`vidgen generate`): a reminder to disclose AI-generated footage when publishing (YouTube "Altered or synthetic content", TikTok's AI-generated label); the description file already says so |
+| `generated_footage` | info | a scene shows generated video takes (`vidgen generate`): a reminder to disclose AI-generated footage when publishing (YouTube "Altered or synthetic content", TikTok's AI-generated label); the description file already says so. A warning when the scene shows the mock provider's test clip |
 | `three_d_off_frame` | warning | in a `3d` scene, an object the beat is about (an object or camera action of the beat names it, or a stand-in whose `voice` says the line) is at least `max_off` (0.5) outside the frame, or behind the camera, at a beat-end or mid-beat still. Fix: `camera_fly_to` / `camera_look_at` it, or move it into view |
 | `three_d_hidden` | warning | in a `3d` scene, an object the beat is about is at least `max_hidden` (0.7) covered by nearer objects (estimated from the objects' spheres; floors, labels, arrows and its own group do not count). Fix: `camera_orbit` round, or move one of them |
 | `web_clipped` | error | in a [`web`](#web) scene, page text cut by more than `tolerance` (of the shorter side) by its own box or an ancestor's with `overflow` other than `visible` (named in the message: `cut by its box card (overflow: hidden) at the right`), or by the page's box where the page does not reach the frame's edge (`region: body`; at the frame's edge it is `off_frame`'s). `off_frame` and `safe_area` leave such text to this rule. Fix: shorter or smaller text, a box that grows; `data-vidgen-lint="off"` on text cut on purpose |
@@ -20688,7 +20696,7 @@ on a failed scene are as for `vidgen render --json`.
 | `variant` | str \| null | |
 | `file` | str | the text file written |
 | `title`, `description`, `tags` | str, str, list | the texts to upload |
-| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail` or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 
@@ -20975,7 +20983,8 @@ cost_usd, take, take_path, new_take, qa, contact_sheet, message}`; `status` `wou
 stops the run: `ok` false, `error.details.shots` the outcomes so far. `vidgen generate status
 --json`: `action` (`status`), `shots` (`{shot, kind, model, takes, shown, picked, blocked}`),
 `budget_usd`, `spent_usd`, `remaining_usd`, `credit` (the credit line, or `null`),
-`disclosure`, `unresolved_intents` (as `intents` above). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
+`disclosure`, `unresolved_intents` (as `intents` above), `mock_takes` (`{shot, take}`: the mock
+provider's test clips the film shows). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
 [{take, path, model, cost_usd, qa, contact_sheet}]}`; `qa`: `{width, height, fps, duration,
 audio, summary, checks: [{check, severity, message}], metrics}`). `vidgen generate pick --json`:
 `action` (`pick`), `shot`, `shown` (the take number, or `null`: vidgen's own picture).

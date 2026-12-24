@@ -26,6 +26,7 @@ from vidgen.config import LINT_RULES, RuleConfig
 
 if TYPE_CHECKING:
     from vidgen.pronunciation import Spoken
+    from vidgen.videogen.compose import ShownTake
 
 #: Severities from most to least severe (``off`` disables a rule in the config).
 SEVERITIES: tuple[str, ...] = ("error", "warning", "info")
@@ -141,8 +142,8 @@ class SceneContext:
     (:class:`vidgen.lint.science_rule.ScienceIssue`; filled when a ``science_*``, ``genetics_*``,
     ``calc_*`` or ``plot_*`` rule runs), ``video_seconds`` / ``shorts_max`` the planned length of a
     Short and its ``max_seconds`` (set on the video's last scene when ``shorts_length`` runs),
-    ``generated`` the ``(shot, take, model)`` of the generated takes the scene shows (filled when
-    ``generated_footage`` runs), ``said`` beat id -> what the TTS gets for it with where it differs
+    ``generated`` the ``(shot, take, model)`` of the generated takes the scene shows and
+    ``mock_takes`` the mock provider's ones (both filled when ``generated_footage`` runs), ``said`` beat id -> what the TTS gets for it with where it differs
     from the written text (:meth:`vidgen.project.Project.spoken`), to time the written words by
     the beat's audio (a beat not in it is timed as written).
     """
@@ -162,6 +163,7 @@ class SceneContext:
     video_seconds: float | None = None
     shorts_max: float | None = None
     generated: list[tuple[str, int, str]] = field(default_factory=list)
+    mock_takes: list[ShownTake] = field(default_factory=list)
     said: dict[str, Spoken] = field(default_factory=dict)
 
     def spoken_text(self, beat: dict[str, Any]) -> str:

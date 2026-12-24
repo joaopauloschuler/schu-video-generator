@@ -254,9 +254,11 @@ def _timing_findings(
         ctx.video_seconds = VideoPlan(project, project.render_format(preview).fps).duration
         ctx.shorts_max = zones.max_seconds
     if "generated_footage" in names and lint.rules.generated_footage.severity != "off":
-        from vidgen.videogen.compose import clip_takes, scene_placements
+        from vidgen.videogen.compose import shown_takes
 
-        ctx.generated = [(p.shot, p.number, p.model) for p in scene_placements(project, scene_id)] + clip_takes(project, scene_id)
+        shown = shown_takes(project, scene_id)
+        ctx.generated = [(t.shot, t.number, t.model) for t in shown if not t.is_mock]
+        ctx.mock_takes = [t for t in shown if t.is_mock]
     narration_rules = [n for n in ("said_before_shown", "unsaid_reveal") if n in names and getattr(lint.rules, n).severity != "off"]
     if narration_rules and layout is not None and activity["beats"]:
         from vidgen.lint.narration_rule import narration_picture
