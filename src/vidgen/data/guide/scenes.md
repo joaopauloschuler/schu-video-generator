@@ -40,7 +40,7 @@ project's own scene types, in its theme).
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
 | categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`; 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
-| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (`null` for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines` |
+| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
 | measurements and models on scientific axes: log, symlog, reversed or broken axes with units, 10ⁿ and SI prefixes, panels sharing an axis, orbits at an equal aspect; data inline or from a CSV | `plot` | `title`, `series` (name, x and y or points, style, dashed), `data` (a CSV, units in its headers: "time (s)"), `x` / `y` (label, unit, scale, min, max, reversed, format, breaks), `panels`, `aspect` |
@@ -810,6 +810,22 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "Here is the loss over four epochs."
       actions: [{trace: "series:loss", to: 3, at: "@four"}]   # a cursor dot with the value sweeps the line
     - text: "With pretraining it starts far lower."
+- id: demand
+  type: line_chart
+  params:
+    title: "Power demand of data centres"
+    x: ["2020", "2021", "2022", "2023", "2024", "2026", "2028", "2030"]
+    series: {demand: [270, 290, 320, 350, 415, 560, 740, 945]}
+    unit: " TWh"
+    periods: [{from: 2020-03, to: 2021-06, label: "lockdowns"}]   # shaded; a step of its own
+    events: [{at: 2022-11-30, label: "ChatGPT"}]                  # dashed vertical line; the next step
+    forecast_from: 2024                                           # dashed from 2024 on
+  beats:
+    - text: "Demand was already growing."
+    - text: "The lockdowns moved our lives online."
+    - text: "Then came ChatGPT."
+    - text: "And by the end of the decade it may double again."
+      actions: [{reveal: forecast, at: "@decade"}]   # without it the forecast is drawn with the line
 - id: size_vs_accuracy
   type: scatter
   params:

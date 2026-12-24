@@ -1,11 +1,11 @@
 """``line_chart``: one or more series drawn over shared x values, with end-value labels; with
 ``changes`` the lines morph to new values between beats (the y axis rescaling when needed), and
-the ``trace`` action sweeps a cursor dot along a line.
+the ``trace`` action sweeps a cursor dot along a line. ``events``, ``periods`` and a forecast mark places on
+the x axis (``chart_marks``).
 
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
 
-import datetime
 import math
 import re
 from collections.abc import Sequence
@@ -17,11 +17,12 @@ import numpy as np
 from vidgen.api import *
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
+from .chart_marks import PLOT_GAP, Event, Period, SpanLabel, XValue, add_dashes, label_rows, split_path
 from .chart_numbers import UnchangedFloat
-from .dates import increasing_date_positions, is_date_text
+from .dates import date_as_text, date_position, increasing_date_positions, is_date_text
 from .math_axes import LiveLabel, Moved
 from .pie import window
-from .reference_lines import ReferenceLine, check_reference_lines, reference_label, reference_names, stacked
+from .reference_lines import ReferenceLine, check_labels, label_names, reference_label, stacked
 
 #: Widest reference line label, as a share of the body's width.
 LINE_LABEL_SHARE = 0.25
@@ -29,6 +30,9 @@ LINE_LABEL_SHARE = 0.25
 #: Space between two labels stacked right of the plot, and the same with reference lines: their
 #: labels may wrap, and two labels must stand further apart than the text lines of one.
 NOTE_GAP, LINE_NOTE_GAP = 0.16, 0.4
+
+#: Most of the body's height that the labels above the plot (events, periods, forecast) may take.
+MARK_LABELS_SHARE = 0.3
 
 
 class Series(SceneParams):
@@ -63,6 +67,11 @@ def _auto_x_texts(xs: list[float]) -> list[str]:
     return [format_value(x, "{:,.10f}", marks=ENGLISH_MARKS).rstrip("0").rstrip(".") for x in xs]
 
 
+def _number_text(value: float) -> str:
+    """An x number as the author writes it."""
+    return str(int(value)) if float(value).is_integer() else str(value)
+
+
 def _known(values: Sequence[float | None]) -> list[float]:
     """The values without the missing ones."""
     return [v for v in values if v is not None]
@@ -82,39 +91,46 @@ class LineChart(ChangingChart, NarratedScene):
     is a step of its own: the lines morph to its values and the y axis rescales when they leave
     it or would look flat (``rescale``), or on a word with ``{reveal: change<N>, at: "@word"}``.
     ``{trace: series<N>, to: x}`` sweeps a cursor dot with the line's value along it. A missing
-    value (null) is a gap in its line, without a point target.
+    value (null) is a gap in its line, without a point target. After the series, each of
+    ``events`` and ``periods`` is a step, in the order of the x axis; from ``forecast_from`` the
+    lines are dashed.
 
     Action targets: ``title``, ``axes``, ``series<N>`` (1-based), ``series:<name>`` (a line with
     its markers and end label), ``point:<name>@<x>`` (one data point, e.g. ``point:sparse@8``;
-    ``x`` as its tick label reads), ``line<N>`` and ``line:<label>`` (a reference line with its
-    label) and ``change<N>`` (the lines; revealing it plays change N).
+    ``x`` as its tick label reads, with ``#1``, ``#2`` after one that repeats), ``line<N>`` and
+    ``line:<label>`` (a reference line with its label), ``event<N>``, ``event:<label>``,
+    ``period<N>``, ``period:<label>``, ``forecast`` (the dashed part of the lines with its label;
+    with a ``reveal`` it is drawn then) and ``change<N>`` (the lines; revealing it plays change N).
     """
 
     outro = 0.5
-    target_patterns = ("title", "axes", "series<N>", "series:<name>", "point:<name>@<x>", "line<N>", "line:<label>", "change<N>")
+    target_patterns = ("title", "axes", "series<N>", "series:<name>", "point:<name>@<x>", "line<N>", "line:<label>",
+                       "event<N>", "event:<label>", "period<N>", "period:<label>", "forecast", "change<N>")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``title`` (if any), ``axes``, then per series ``series<N>``, ``series:<name>`` and its
-        ``point:<name>@<x>``, ``line<N>`` and ``line:<label>`` per reference line, then
-        ``change<N>`` per change."""
+        ``point:<name>@<x>``, ``line<N>`` and ``line:<label>`` per reference line, the same per
+        event and period, ``forecast``, then ``change<N>`` per change."""
         names = (["title"] if params.title else []) + ["axes"]
-        xs = cls.x_texts(params)
+        xs = cls.point_texts(params)
         for i, s in enumerate(params.series_list(), start=1):
             names += [f"series{i}", f"series:{s.name}"] + [f"point:{s.name}@{x}" for x, v in zip(xs, s.values) if v is not None]
-        names += reference_names(params.reference_lines)
+        names += label_names("line", params.reference_lines) + label_names("event", params.events) + label_names("period", params.periods)
+        names += ["forecast"] if params.forecast_from is not None else []
         return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
 
     @classmethod
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """One step per series, rising or falling as its values do from first to last
-        (``reveal: all``: one step, the first series), then one per change, rising or falling
-        as the lines' last values do."""
+        (``reveal: all``: one step, the first series), then one per event and period, then one per
+        change, rising or falling as the lines' last values do."""
         series = params.series_list()
         if params.reveal == "all":
             series = series[:1]
         steps = [RevealStep(f"series{i}", value_trend(_known(s.values))) for i, s in enumerate(series, start=1)]
         ends = [sum(_known(values)[-1] for values in state) for state in params.states()]
+        steps += [RevealStep(name) for name in params.marks_in_order()]
         return steps + [RevealStep(f"change{k}", value_trend(ends[k - 1 : k + 1])) for k in range(1, len(ends))]
 
     @classmethod
@@ -158,6 +174,13 @@ class LineChart(ChangingChart, NarratedScene):
             return [format_value(x, params.x_format, marks=marks) for x in xs]
         return [localized_number(text, marks) for text in _auto_x_texts(xs)]
 
+    @classmethod
+    def point_texts(cls, params: Any) -> list[str]:
+        """What names each x value in ``point:<name>@<x>``: its tick label, with ``#1``, ``#2``...
+        after one that repeats."""
+        texts = cls.x_texts(params)
+        return [f"{text}#{texts[:i].count(text) + 1}" if texts.count(text) > 1 else text for i, text in enumerate(texts)]
+
     class Params(SceneParams):
         title: TranslatableStr = ""
         """Chart title (in the header band at the top)."""
@@ -189,6 +212,14 @@ class LineChart(ChangingChart, NarratedScene):
         """At a change the y axis rescales when the new values leave it or span less than half of it (y_min / y_max stay fixed); false: one y axis covering every change."""
         reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=3)
         """Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and the y axis covers it."""
+        events: list[Event] = Field(default_factory=list, max_length=4)
+        """Up to 4 dashed vertical lines at one x each, e.g. {at: 2020, label: launch}, labelled above the plot: at is a number or a date within the x axis, or one of the category names."""
+        periods: list[Period] = Field(default_factory=list, max_length=3)
+        """Up to 3 shaded spans of the x axis, e.g. {from: 2020, to: 2022, label: pandemic}, labelled above the plot; each event and period appears in a step of its own after the series."""
+        forecast_from: XValue | None = None
+        """The x where the forecast begins: from there on the lines are dashed. Not with changes."""
+        forecast_label: TranslatableStr = Field("Forecast", min_length=1)
+        """What stands above the forecast."""
         annotate: bool = True
         """Label the end of each line with its name and value."""
         dots: bool | None = None
@@ -215,9 +246,10 @@ class LineChart(ChangingChart, NarratedScene):
             values = []
             for i, v in enumerate(x):
                 refuse_changed_number(v, f"x[{i}]")
-                if isinstance(v, datetime.datetime):  # also a datetime.date: test it first
-                    raise ValueError(f"x[{i}]: times of day are not supported; use dates")
-                values.append(v.isoformat() if isinstance(v, datetime.date) else v)
+                try:
+                    values.append(date_as_text(v))
+                except ValueError as exc:
+                    raise ValueError(f"x[{i}]: {exc}") from None
             if any(isinstance(v, str) and "-" in v and is_date_text(v) for v in values):
                 for i, v in enumerate(values):
                     if isinstance(v, int) and 1000 <= v <= 9999:
@@ -240,6 +272,9 @@ class LineChart(ChangingChart, NarratedScene):
                 if self.changes and None in s.values:
                     raise ValueError(f"changes cannot be used with missing values (null) in series {s.name!r}")
             names = [s.name for s in series]
+            for name in names:
+                if names.count(name) > 1:
+                    raise ValueError(f"two series are named {name!r}; give each its own name")
             for k, change in enumerate(self.changes):
                 if isinstance(change, list):
                     if len(series) > 1:
@@ -263,13 +298,66 @@ class LineChart(ChangingChart, NarratedScene):
             for k, change in enumerate(self.changes):
                 for name, values in ({names[0]: change} if isinstance(change, list) else change).items():
                     self._check_in_axis(f"changes[{k}].{name}", values)
-            check_reference_lines(self.reference_lines)
+            check_labels("reference_lines", self.reference_lines)
             for i, line in enumerate(self.reference_lines):
                 if self.y_min is not None and line.value < self.y_min:
                     raise ValueError(f"reference_lines[{i}]: {line.value:g} is below y_min ({self.y_min:g}); lower y_min or leave it out")
                 if self.y_max is not None and line.value > self.y_max:
                     raise ValueError(f"reference_lines[{i}]: {line.value:g} is above y_max ({self.y_max:g}); raise y_max or leave it out")
+            self._check_marks()
             return self
+
+        def _check_marks(self) -> None:
+            """Refuse events, periods and a forecast that have no place on the x axis."""
+            check_labels("events", self.events)
+            check_labels("periods", self.periods)
+            for i, event in enumerate(self.events):
+                self.position_of(event.at, f"events[{i}].at")
+            for i, period in enumerate(self.periods):
+                if self.position_of(period.from_, f"periods[{i}].from") >= self.position_of(period.to, f"periods[{i}].to"):
+                    raise ValueError(f"periods[{i}]: from must come before to")
+            if self.forecast_from is None:
+                return
+            if self.changes:
+                raise ValueError("forecast_from cannot be used with changes")
+            start = self.position_of(self.forecast_from, "forecast_from")
+            places = [x for s in self.series_list() for x, v in zip(self.x_positions(), s.values) if v is not None]
+            if not min(places) < start < max(places):
+                raise ValueError("forecast_from must leave values of the series on both sides: before it (solid) and after it (dashed)")
+
+        def position_of(self, value: float | str, where: str = "x value") -> float:
+            """Where ``value`` lies on the x axis, as :meth:`x_positions` counts: any number on an axis
+            of numbers, any date on one of dates, else exactly one of the ``x`` texts. A
+            ``ValueError`` about ``where`` when it has no place there."""
+            text = value if isinstance(value, str) else _number_text(value)
+            xs = self.x_positions()
+            position: float | None
+            if not isinstance(self.x[0], str):
+                try:
+                    position = float(value)
+                except ValueError:
+                    advice = f"write every x as a date too, a year in quotes ('{_number_text(self.x[0])}')" if is_date_text(text) else "write a number"
+                    raise ValueError(f"{where}: {text!r} cannot be placed on an x axis of numbers; {advice}") from None
+            elif self.date_positions() is not None:
+                position = date_position(text) if is_date_text(text) else None
+                if position is None:
+                    raise ValueError(f"{where}: {text!r} is not a date that exists (YYYY, YYYY-MM or YYYY-MM-DD)")
+            else:
+                if self.x.count(text) > 1:
+                    raise ValueError(f"{where}: {text!r} stands {self.x.count(text)} times in x; give each x its own text")
+                if text not in self.x:
+                    raise ValueError(f"{where}: {text!r} is not one of the x values ({', '.join(map(str, self.x))})")
+                position = float(self.x.index(text))
+            if not xs[0] <= position <= xs[-1]:
+                ends = [v if isinstance(v, str) else _number_text(v) for v in (self.x[0], self.x[-1])]
+                raise ValueError(f"{where}: {text} is outside the x axis ({ends[0]} to {ends[1]})")
+            return position
+
+        def marks_in_order(self) -> list[str]:
+            """``period<N>`` and ``event<N>`` in the order of the x axis (a period at its start)."""
+            places = [(self.position_of(period.from_), f"period{i}") for i, period in enumerate(self.periods, start=1)]
+            places += [(self.position_of(event.at), f"event{i}") for i, event in enumerate(self.events, start=1)]
+            return [name for _, name in sorted(places, key=lambda place: place[0])]
 
         def _check_in_axis(self, where: str, values: Sequence[float | None]) -> None:
             """Refuse a value past ``y_min`` / ``y_max`` (by more than float noise): it would be
@@ -386,22 +474,40 @@ class LineChart(ChangingChart, NarratedScene):
             """Points along every reference line."""
             return [sample_path([np.array([x, ax.y_pos(v), 0.0]) for x in (ax.plot.x0, ax.plot.x1)]) for v in reference_values]
 
-        def layout(top: float = 0.0) -> list[ChartAxes]:
-            built = {id(a): chart_axes(body, x_axis, a, size=size, right=right, top=top, tick_width=tick_width) for a in distinct}
+        def event_paths(ax: ChartAxes) -> list[np.ndarray]:
+            """Points along every event's line."""
+            return [sample_path([np.array([x, y, 0.0]) for y in (ax.plot.y0, ax.plot.y1)]) for x in events_x]
+
+        def layout(labels_height: float = 0.0, legend_height: float = 0.0) -> list[ChartAxes]:
+            """The axes of every state, from the top: room for a legend, the y title, room for the
+            labels of the marks (no event's line crosses the other two), the plot."""
+            built = {id(a): chart_axes(body, x_axis, a, size=size, right=right, top=labels_height + legend_height, tick_width=tick_width) for a in distinct}
+            for ax in built.values():
+                if ax.y_title is not None:
+                    ax.y_title.shift(UP * labels_height)
             return [built[id(a)] for a in y_axes]
 
         every_axes = layout()
+        events_x = [every_axes[0].x_pos(p.position_of(event.at)) for event in p.events]
+        periods_x = [[every_axes[0].x_pos(p.position_of(x)) for x in (period.from_, period.to)] for period in p.periods]
+        forecast_x = None if p.forecast_from is None else every_axes[0].x_pos(p.position_of(p.forecast_from))
+        mark_labels, labels_height = self._mark_labels(every_axes[0].plot, events_x, periods_x, forecast_x, body)
+        if mark_labels:
+            every_axes = layout(labels_height)
         legend = None
         if show_legend:
-            lines_at = [path for ax, state in zip(every_axes, states) for path in line_paths(frame_points(ax, state)) + reference_paths(ax)]
+            lines_at = [path for ax, state in zip(every_axes, states) for path in line_paths(frame_points(ax, state)) + reference_paths(ax) + event_paths(ax)]
             legend, spot = auto_legend([(s.name, c, "line") for s, c in zip(series, colors)], every_axes[0].plot, np.vstack(lines_at), body.width, size=size)
             if spot is None:  # every corner has data: above the plot
-                every_axes = layout(top=legend.height + 0.3)
+                every_axes = layout(labels_height, legend.height + 0.3)
                 spot = np.array([body.center[0], body.y1 - legend.height / 2, 0.0])
             frame.add(legend.move_to(spot))
         axes = every_axes[0]
         grid = axes.group
         plot = axes.plot
+        for label in mark_labels:
+            label.shift(UP * (plot.y1 + PLOT_GAP))
+        forecast_label = mark_labels[-1] if forecast_x is not None else None
         self._xs, self._plot, self._grid = xs, plot, grid
         self._state_axes, self._axes_now = every_axes, axes
         # per state: every series' frame points, and where each end label and each reference
@@ -412,21 +518,28 @@ class LineChart(ChangingChart, NarratedScene):
         for k, (ax, notes, tags) in enumerate(zip(every_axes, state_notes, state_labels)):
             ends = [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)] if notes else []
             ends += [np.array([plot.x1, ax.y_pos(v), 0.0]) for v in reference_values]
-            self._place_notes([*notes, *tags], ends, plot, line_paths(self._points[k]) + reference_paths(ax), legend, bool(tags))
+            self._place_notes([*notes, *tags], ends, plot, line_paths(self._points[k]) + reference_paths(ax) + event_paths(ax), legend, bool(tags))
             spots = [np.array([n.get_left()[0], n.get_center()[1]]) for n in [*notes, *tags]]
             self._spots.append(spots[: len(notes)])
             self._reference_spots.append(spots[len(notes) :])
 
         show_dots = p.dots if p.dots is not None else len(xs) <= 12
-        lines, marks = [], []
+        lines, ahead, marks = [], [], []   # ahead: the dashed part of each line from the forecast on, with its markers
         for points, c, stretches in zip(self._points[0], colors, runs):
-            line = VMobject(stroke_color=c, stroke_width=4)
+            line, dashes = VMobject(stroke_color=c, stroke_width=4), VMobject(stroke_color=c, stroke_width=4)
             for run in stretches:
-                line.append_points(VMobject().set_points_as_corners(points[run]).points)
+                before, after = (points[run], points[:0]) if forecast_x is None else split_path(points[run], forecast_x)
+                if len(before):
+                    line.append_points(VMobject().set_points_as_corners(before).points)
+                add_dashes(dashes, after)
             alone = {run.start for run in stretches if run.stop - run.start == 1}  # no line shows these values
             # without dots, a point target is a dot of its own that appears when acted on
             marks.append([None if np.isnan(q).any() else Dot(q, radius=0.05 if show_dots else 0.08, color=c) for q in points])
-            lines.append(VGroup(line, VGroup(*[dot for j, dot in enumerate(marks[-1]) if dot is not None and (show_dots or j in alone)])))
+            shown = [dot for j, dot in enumerate(marks[-1]) if dot is not None and (show_dots or j in alone)]
+            later = [dot for dot in shown if forecast_x is not None and dot.get_x() > forecast_x + 1e-6]
+            lines.append(VGroup(line, VGroup(*[dot for dot in shown if dot not in later])))
+            ahead.append(VGroup(dashes, VGroup(*later)))
+        has_forecast = [bool(dashes.has_points() or len(later)) for dashes, later in ahead]
         notes = state_notes[0]
         self._lines, self._marks, self._notes = lines, marks, notes
         self._now_points = [pts.copy() for pts in self._points[0]]
@@ -434,12 +547,29 @@ class LineChart(ChangingChart, NarratedScene):
         self._now_spots = [spot.copy() for spot in self._spots[0]] if notes else []
         self._cursors: dict[int, _Cursor] = {}
 
+        forecast_waits = forecast_x is not None and waits_for_reveal(self, ["forecast"])
+
         def draw(i: int) -> Animation:
-            parts = [Create(lines[i][0], rate_func=linear)]
-            if len(lines[i][1]):
-                parts.append(FadeIn(lines[i][1], lag_ratio=0.2))
-            if notes:
-                parts.append(FadeIn(notes[i], shift=RIGHT * 0.15))
+            """Series i's line, markers and end label; what lies in a forecast still to be revealed
+            comes with it (:func:`draw_forecast`), the name in the end label at once."""
+            if not has_forecast[i]:
+                return draw_parts([lines[i]], notes[i] if notes else None)
+            if forecast_waits and not self.on_screen_parts(forecast_label):
+                return draw_parts([lines[i]], notes[i][0] if notes and self._named else None)
+            return draw_parts([lines[i], ahead[i]], notes[i] if notes else None)
+
+        def draw_forecast() -> list[Animation]:
+            drawn_now = [i for i in range(len(series)) if has_forecast[i] and self.is_shown(drawn[i])]
+            return [FadeIn(forecast_label)] + [draw_parts([ahead[i]], (notes[i][1] if self._named else notes[i]) if notes else None) for i in drawn_now]
+
+        def draw_parts(pieces: list[VGroup], note: Mobject | None) -> Animation:
+            """The lines of ``pieces`` (line, markers) one after the other, their markers, then ``note``."""
+            widths = [piece[0].width for piece in pieces]
+            ends = [sum(widths[:k]) / (sum(widths) or 1.0) for k in range(len(pieces))] + [1.0]
+            parts: list[Animation] = [AnimationGroup(*[Create(piece[0], rate_func=window(a, b, linear)) for piece, a, b in zip(pieces, ends, ends[1:])])]
+            parts += [FadeIn(piece[1], lag_ratio=0.2) for piece in pieces if len(piece[1])]
+            if note is not None:
+                parts.append(FadeIn(note, shift=RIGHT * 0.15))
             return AnimationGroup(*parts, lag_ratio=0.45)
 
         def intro() -> list[Animation]:
@@ -447,6 +577,8 @@ class LineChart(ChangingChart, NarratedScene):
             for line in self._reference_lines:
                 if not waits_for_reveal(self, line.names) and not self.is_shown(line):
                     anims += draw_reference_line(line)
+            if forecast_label is not None and not forecast_waits and not self.on_screen_parts(forecast_label):
+                anims.append(FadeIn(forecast_label))
             return anims
 
         def draw_reference_line(line: Target) -> list[Animation]:
@@ -457,25 +589,31 @@ class LineChart(ChangingChart, NarratedScene):
         chart = self.target("axes", grid, entrance=intro)
         if title is not None:
             self.target("title", title, entrance=intro)
-        names = reference_names(p.reference_lines)
+        names = label_names("line", p.reference_lines)
         for i, (spec, label) in enumerate(zip(p.reference_lines, state_labels[0])):
             y = axes.y_pos(spec.value)
             dashes = DashedLine([plot.x0, y, 0], [plot.x1, y, 0], dash_length=0.12, stroke_width=3, color=self.theme.color(spec.color))
             self._reference_lines.append(self.target(names[2 * i : 2 * i + 2], VGroup(dashes, label), entrance=lambda i=i: self.entrance(chart) + draw_reference_line(self._reference_lines[i])))
         drawn = []
-        x_names = self.x_texts(p)
+        x_names = self.point_texts(p)
         self._series_of: dict[int, int] = {}
         for i, s in enumerate(series):
-            group = VGroup(lines[i], notes[i]) if notes else lines[i]
+            group = VGroup(lines[i], *([ahead[i]] if has_forecast[i] else []), *([notes[i]] if notes else []))
             drawn.append(self.target([f"series{i + 1}", f"series:{s.name}"], group, entrance=lambda i=i: self.entrance(chart) + [draw(i)]))
             self._series_of[id(drawn[-1])] = i
             for j, x in enumerate(x_names):
                 dot = marks[i][j]
                 if dot is None:
                     continue
-                appear = (lambda i=i: self.entrance(drawn[i])) if dot in lines[i][1].submobjects else (lambda i=i, dot=dot: self.entrance(drawn[i]) + [FadeIn(dot, scale=0.5)])
+                if dot in ahead[i][1].submobjects:
+                    appear = lambda i=i: self.entrance(drawn[i]) or self.entrance("forecast")
+                else:
+                    appear = (lambda i=i: self.entrance(drawn[i])) if dot in lines[i][1].submobjects else (lambda i=i, dot=dot: self.entrance(drawn[i]) + [FadeIn(dot, scale=0.5)])
                 self.target(f"point:{s.name}@{x}", dot, entrance=appear)
         self._drawn = drawn
+        if forecast_label is not None:
+            self.target("forecast", VGroup(forecast_label, *[ahead[i] for i in range(len(series)) if has_forecast[i]]), entrance=lambda: self.entrance(chart) + draw_forecast())
+        self._mark_targets(plot, events_x, periods_x, mark_labels, chart)
         self.setup_changes(len(p.changes), VGroup(grid, *[d.mobject for d in drawn]))
 
         def series_steps(indices: list[int]) -> list[Animation]:  # entrance(): never drawn twice
@@ -489,8 +627,47 @@ class LineChart(ChangingChart, NarratedScene):
             steps: list = [lambda: series_steps(list(range(len(series))))]
         else:
             steps = [(lambda i=i: series_steps([i])) for i in range(len(series))]
+        steps += [(lambda name=name: self._mark_step(name)) for name in p.marks_in_order()]
         self.reveal(steps + self.change_steps(), fraction=0.8, cap=2.5)
         self.finish()
+
+    def _mark_labels(self, plot: Region, events_x: list[float], periods_x: list[list[float]], forecast_x: float | None, body: Region) -> tuple[list[Mobject], float]:
+        """The labels of the events, the periods and the forecast in rows on y = 0, and the room
+        above the plot they take (0 without any)."""
+        p = self.params
+        spans = [SpanLabel(event.label, x, x, event.color, has_line=True) for event, x in zip(p.events, events_x)]
+        spans += [SpanLabel(period.label, *ends, period.color) for period, ends in zip(p.periods, periods_x)]
+        if forecast_x is not None:
+            spans.append(SpanLabel(p.forecast_label, forecast_x, plot.x1, "dim"))
+        if not spans:
+            return [], 0.0
+        rows = label_rows(spans, plot.x0, body.x1, self._label_size, body.height * MARK_LABELS_SHARE)
+        if rows is None:
+            raise VidgenError(f"scene '{self.spec.id}': the labels above the chart (events, periods, forecast) do not fit; shorten them or mark fewer places")
+        labels, height = rows
+        return labels, height + PLOT_GAP
+
+    def _mark_targets(self, plot: Region, events_x: list[float], periods_x: list[list[float]], labels: list[Mobject], chart: Target) -> None:
+        """Draw the periods behind the grid and the events' lines behind the series, and register
+        them as targets with their ``labels`` (the events', then the periods')."""
+        p = self.params
+        names = label_names("event", p.events) + label_names("period", p.periods)
+        lines = [
+            DashedLine([x, plot.y0, 0], [x, label.get_bottom()[1] - 0.06, 0], dash_length=0.1, stroke_width=2.5, color=self.theme.color(event.color)).set_z_index(-1)
+            for event, x, label in zip(p.events, events_x, labels)
+        ]
+        bands = [
+            Rectangle(width=end - start, height=plot.height, stroke_width=0, fill_color=self.theme.color(period.color), fill_opacity=0.18).move_to([(start + end) / 2, plot.center[1], 0]).set_z_index(-2)
+            for period, (start, end) in zip(p.periods, periods_x)
+        ]
+        for i, (shape, label) in enumerate(zip([*lines, *bands], labels)):
+            draw = Create if i < len(lines) else FadeIn
+            self.target(names[2 * i : 2 * i + 2], VGroup(shape, label), entrance=lambda draw=draw, shape=shape, label=label: self.entrance(chart) + [draw(shape), FadeIn(label)])
+
+    def _mark_step(self, name: str) -> list[Animation]:
+        """The step of an event or a period (empty when a ``reveal`` action brings it in)."""
+        target = self.find_targets(name)[0]
+        return [] if waits_for_reveal(self, target.names) else self.entrance(target)
 
     def _notes_for(self, state: list[list[float | None]]) -> list[Mobject]:
         """The end labels of every series at a state's values: ``name value``, or (names in a

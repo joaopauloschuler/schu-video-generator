@@ -3,6 +3,7 @@
 import datetime
 import re
 from collections.abc import Sequence
+from typing import Any
 
 _NUMBER = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _ISO_DATE = re.compile(r"^(\d{1,4})-(\d{1,2})(?:-(\d{1,2}))?$")
@@ -28,6 +29,13 @@ def date_position(date: str | int | float) -> float | None:
         return None
     days = 366 if (year % 4 == 0 and year % 100 != 0) or year % 400 == 0 else 365
     return year + (when.timetuple().tm_yday - 1) / days
+
+
+def date_as_text(value: Any) -> Any:
+    """``value`` with a date YAML read as text again; a time of day is a ``ValueError``."""
+    if isinstance(value, datetime.datetime):  # also a datetime.date: test it first
+        raise ValueError("times of day are not supported; use dates")
+    return value.isoformat() if isinstance(value, datetime.date) else value
 
 
 def is_date_text(text: str) -> bool:

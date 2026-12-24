@@ -297,8 +297,9 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     ],
     "image": [{"path": "x.png", "caption": "T:caption", "labels": [{"text": "T:part", "at": [0.5, 0.5]}]}],
     "line_chart": [
-        {"x": ["T:jan", "T:feb"], "series": {"T:s1": [1, 2]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
-         "reference_lines": [{"value": 1, "label": "T:line"}]},
+        {"x": ["T:jan", "T:feb", "T:mar"], "series": {"T:s1": [1, 2, 1]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
+         "reference_lines": [{"value": 1, "label": "T:line"}], "events": [{"at": "T:feb", "label": "T:event"}],
+         "periods": [{"from": "T:jan", "to": "T:feb", "label": "T:period"}], "forecast_from": "T:feb", "forecast_label": "T:forecast"},
         {"x": [1, 2], "series": [{"name": "T:named", "values": [1, 2]}]},
     ],
     "map": [
@@ -431,6 +432,7 @@ REFS: dict[str, dict[str, str]] = {
     "bar_chart": {"params.highlight": "params.labels[1]"},
     "heatmap": {"params.highlight[0]": "params.rows[0]"},
     "icon_grid": {"params.groups[1][0]": "params.items[1].label", "params.highlight": "params.items[0].label"},
+    "line_chart": {"params.events[0].at": "params.x[1]", "params.periods[0].from": "params.x[0]", "params.periods[0].to": "params.x[1]", "params.forecast_from": "params.x[1]"},
     "photos": {"params.highlight": "params.items[1].label"},
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},

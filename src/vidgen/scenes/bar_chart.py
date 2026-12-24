@@ -13,7 +13,7 @@ from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
 from .chart_numbers import UnchangedFloat
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
 from .math_axes import Moved
-from .reference_lines import ReferenceLine, check_reference_lines, reference_label, reference_names, stacked
+from .reference_lines import ReferenceLine, check_labels, label_names, reference_label, stacked
 
 
 #: How much a bar's labels fade (at most, half way) while it moves to another slot.
@@ -81,7 +81,7 @@ class BarChart(ChangingChart, NarratedScene):
             return names + series_names(params)
         for i, label in enumerate(params.labels, start=1):
             names += [f"bar{i}", f"bar:{label}"]
-        names += reference_names(params.reference_lines)
+        names += label_names("line", params.reference_lines)
         return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
 
     @classmethod
@@ -171,7 +171,7 @@ class BarChart(ChangingChart, NarratedScene):
                 raise ValueError(f"highlight index {self.highlight} out of range (0..{n - 1})")
             if isinstance(self.highlight, str) and self.highlight not in self.labels:
                 raise ValueError(f"highlight {self.highlight!r} is not one of the labels")
-            check_reference_lines(self.reference_lines)
+            check_labels("reference_lines", self.reference_lines)
             return self
 
         def states(self) -> list[list[float]]:
@@ -404,7 +404,7 @@ class BarChart(ChangingChart, NarratedScene):
             half = max(m.height for m in labels) / 2
             for i, y in zip(order, stacked([ends[i][1][1] for i in order], 2 * half + LINE_COLUMN_GAP, area.y0 + half, area.y1 - half)):
                 labels[i].move_to([ends[i][1][0] + LINE_LABEL_GAP + labels[i].width / 2, y, 0])
-        names = reference_names(p.reference_lines)
+        names = label_names("line", p.reference_lines)
         targets = []
         for i, (line, label) in enumerate(zip(p.reference_lines, labels)):
             dashes = DashedLine(*ends[i], dash_length=0.12, stroke_width=3, color=self.theme.color(line.color)).set_z_index(1)

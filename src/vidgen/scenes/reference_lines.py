@@ -3,6 +3,7 @@ as a target or a limit. The params, their checks and target names, the label, an
 labels beside the plot."""
 
 from collections.abc import Sequence
+from typing import Any
 
 from vidgen.api import *
 
@@ -20,17 +21,17 @@ class ReferenceLine(SceneParams):
     """Color of the line and its label."""
 
 
-def check_reference_lines(lines: Sequence[ReferenceLine]) -> None:
-    """Refuse two lines with one label, since ``line:<label>`` names a target."""
-    labels = [line.label for line in lines]
+def check_labels(where: str, marks: Sequence[Any]) -> None:
+    """Refuse two of the ``marks`` of the param ``where`` with one label, since ``<kind>:<label>`` names a target."""
+    labels = [mark.label for mark in marks]
     for i, label in enumerate(labels):
         if label in labels[:i]:
-            raise ValueError(f"reference_lines[{i}]: the label {label!r} is used twice; give each line its own")
+            raise ValueError(f"{where}[{i}]: the label {label!r} is used twice; give each line its own")
 
 
-def reference_names(lines: Sequence[ReferenceLine]) -> list[str]:
-    """The target names: ``line1``, ``line:<label>``, ``line2``, ..."""
-    return [name for i, line in enumerate(lines, start=1) for name in (f"line{i}", f"line:{line.label}")]
+def label_names(kind: str, marks: Sequence[Any]) -> list[str]:
+    """The target names of labelled marks: ``<kind>1``, ``<kind>:<label>``, ``<kind>2``, ..."""
+    return [name for i, mark in enumerate(marks, start=1) for name in (f"{kind}{i}", f"{kind}:{mark.label}")]
 
 
 def reference_label(line: ReferenceLine, value_format: str | None, unit: str, size: float, max_width: float, align: str) -> Mobject:

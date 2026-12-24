@@ -2545,7 +2545,7 @@ host directs itself in every scene with a host:
 What each scene type reveals: `bullets` an item per step (`reveal: all`: `item1`), `bar_chart` a
 bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, up or down from
 the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
-`line_chart` a series per step (up or down from its first value to its last) and each of its
+`line_chart` a series per step (up or down from its first value to its last), each event and period and each of its
 `changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
 `image` with `labels` the picture and then a label per step.
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
@@ -6183,15 +6183,18 @@ Two series side by side, one per beat:
 ### `line_chart`
 
 Steps: one per series (`reveal: per_beat`, default; the axes come with the first) or all
-series in beat 1 (`all`), then one per entry of `changes`. Each line ends with a `name value` label
+series in beat 1 (`all`), then one per event and period in the order of the x axis, then one per
+entry of `changes`. Each line ends with a `name value` label
 (for a line that ends before the last x, where it covers the least of the lines and labels); when those labels would be
 too wide (e.g. in portrait) the names move to a legend, placed in a corner of the plot that no
 line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick labels that
 would collide are thinned to every second (third...) one, those of dates one by one.
 [Action targets](#beat-actions): `title`, `axes`, `series<N>` (1-based), `series:<name>` (a line with its markers
 and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads in an English video:
-`point:sparse@8`; without `dots` the point appears as a dot when an action uses it),
-`line<N>` and `line:<label>` (a reference line with its label) and
+`point:sparse@8`; without `dots` the point appears as a dot when an action uses it; when several `x`
+read alike, `point:a@J#1`, `point:a@J#2`...),
+`line<N>` and `line:<label>` (a reference line with its label), `event<N>` and `event:<label>`,
+`period<N>` and `period:<label>`, `forecast` (the dashed part of the lines and its label) and
 `change<N>` (the axes and lines; revealing it plays change N).
 
 **Dates**: when every `x` is a date (`2024`, `2024-03` or `2024-03-15`, quoted or not, also
@@ -6235,6 +6238,21 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 **Reference lines**: `reference_lines` draws a target or a limit across the plot, see
 [charts](#charts-common-to-all-chart-types).
 
+**Events, periods and a forecast** mark places on the x axis:
+
+- `events` are dashed vertical lines at one x, `periods` shaded spans behind the lines. Each appears in
+  its own step, or on a word with `{reveal: "event:<label>", at: "@word"}`.
+- From `forecast_from` on every line is dashed, split at that very x, and `forecast_label` stands above.
+  The dashed part is drawn with its line; with a `reveal: forecast` action in the scene, both the
+  dashed parts and the end values wait for that action. The series need values on both sides of it, and the
+  chart takes no `changes`.
+- A place is a number within an axis of numbers, or a date within one of dates (also between two `x`;
+  a year or month alone is its first day). With category names or `x_spacing: even` it is one of the `x`
+  texts, and one that stands only once. Anything else is an error; a date on an axis of numbers needs the
+  `x` written as dates (`["2021", "2022"]`).
+- The labels stand above the plot in one or two rows, wrapped, each at its mark. Labels that do not fit
+  stop the render with an error: shorten them or mark fewer places. In 9:16, two or three short ones fit.
+
 | param | type | default | |
 |---|---|---|---|
 | `x` | list[float] \| list[str] | required | numbers (increasing), dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, increasing) or category names |
@@ -6251,6 +6269,10 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values, within `y_min` / `y_max` when set; `label` is required and unique, `color` defaults to `text` |
+| `events` | list | `[]` | up to 4 of `{at, label, color}`; labels are unique, `color` defaults to `text` |
+| `periods` | list | `[]` | up to 3 of `{from, to, label, color}`; `from` before `to`, labels unique, `color` defaults to `accent` |
+| `forecast_from` | number, date or `x` text | none | from this x on the lines are dashed |
+| `forecast_label` | str | `Forecast` | the text above the forecast |
 | `annotate` | bool | `true` | end-of-line labels |
 | `dots` | bool | auto | markers at the data points (default: up to 12 points) |
 | `changes` | list of `{name: [values]}` (or `[values]` with one series) | `[]` | values the lines change to, one entry per change; see above |
@@ -6303,6 +6325,27 @@ A target line that appears on a word:
   beats:
     - text: "Coverage climbs, but still misses the target."
       actions: [{reveal: "line:target", at: "@target"}]
+```
+
+An event, a period and a forecast that appears on a word:
+
+```yaml
+- id: demand
+  type: line_chart
+  params:
+    title: "Power demand of data centres"
+    x: ["2020", "2021", "2022", "2023", "2024", "2026", "2028", "2030"]
+    series: {demand: [270, 290, 320, 350, 415, 560, 740, 945]}
+    unit: " TWh"
+    periods: [{from: 2020-03, to: 2021-06, label: "lockdowns"}]
+    events: [{at: 2022-11-30, label: "ChatGPT", color: secondary}]
+    forecast_from: 2024
+  beats:
+    - text: "Demand was already growing."
+    - text: "The lockdowns moved our lives online."
+    - text: "Then came ChatGPT."
+    - text: "And by the end of the decade it may double again."
+      actions: [{reveal: forecast, at: "@decade"}]
 ```
 
 ### Charts: common to all chart types
@@ -18046,7 +18089,7 @@ a title card, a `transform` of a bar).
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
 | `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | with `series` only `title` and the last three; a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
-| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
+| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `event<N>`, `event:<label>`, `period<N>`, `period:<label>`, `forecast`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `event:<label>`, `period:<label>` a mark on the x axis with its label; `forecast` the dashed part of the lines; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |
