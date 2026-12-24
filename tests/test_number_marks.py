@@ -116,11 +116,21 @@ def test_plot_numbers() -> None:
     english = shown()
     with in_marks(GERMAN):
         assert shown() == [
-            ["0,0", "0,5", "1,0"], ["v. 0,0", "v. 2,5"], ["1,5 kHz", "20 kHz"], "v. max = 1,25 fl. oz", "1,234 ± 0,012 a.u.", "y = 0,5·max(x, 2)",
+            ["0,0", "0,5", "1,0"], ["v. 0,0", "v. 2,5"], ["1,5 kHz", "20 kHz"], "v. max = 1,25 fl. oz", "1,234 ± 0,012 a.u.", "y = 0,5·max(x; 2)",
         ]
     assert english == [
         ["0.0", "0.5", "1.0"], ["v. 0.0", "v. 2.5"], ["1.5 kHz", "20 kHz"], "v. max = 1.25 fl. oz", "1.234 ± 0.012 a.u.", "y = 0.5·max(x, 2)",
     ]
+
+
+def test_counter_writes_the_marks_of_the_video(make_project: Callable[..., Path]) -> None:
+    from manim import ValueTracker
+
+    from vidgen.helpers import counter
+    from vidgen.runtime import use_context
+
+    with use_context(Project.load(make_project(minimal_config()))), in_marks(GERMAN):
+        assert counter(ValueTracker(1234.5), "v. {:,.1f}").original_text == "v. 1.234,5"
 
 
 # ----- scenes ---------------------------------------------------------------------------------------

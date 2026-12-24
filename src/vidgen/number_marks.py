@@ -106,7 +106,9 @@ def localized_number(text: str, marks: NumberMarks | None = None) -> str:
 
 def localized_formula(text: str) -> str:
     """``text``, a formula made from an expression (``y = 0.5·max(x, 2)``), with the active
-    decimal mark in its numbers; the commas between arguments stay."""
+    decimal mark in its numbers; beside a decimal comma, ``;`` separates the arguments."""
+    if _active.decimal == ",":
+        text = re.sub(r"\s*,\s*", "; ", text)
     return re.sub(r"\.(?=\d)", _active.decimal, text)
 
 

@@ -15,6 +15,7 @@ from manim import NORMAL, Animation, Dot, Group, Line, MarkupText, Mobject, Text
 
 from vidgen.drawable import prose_text
 from vidgen.fonts import register_bundled_fonts
+from vidgen.number_marks import marked_number
 from vidgen.rtl_text import RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
@@ -189,13 +190,14 @@ def counter(
 ) -> Mobject:
     """Text redrawn from a ``ValueTracker`` every frame (no LaTeX needed).
 
-    ``fmt`` is a ``str.format`` pattern (``"{:.0f}%"``). With ``anchor`` (a mobject, point or a
-    callable returning one) the text is moved onto it, or placed next to it on ``edge``.
+    ``fmt`` is a ``str.format`` pattern (``"{:.0f}%"``); the number gets the marks of the video.
+    With ``anchor`` (a mobject, point or a callable returning one) the text is moved onto it, or
+    placed next to it on ``edge``.
     """
     theme = current_theme()
 
     def make() -> Text:
-        m = styled(Text, theme, fmt.format(tracker.get_value()), size, color, weight)
+        m = styled(Text, theme, fmt.format(marked_number(tracker.get_value())), size, color, weight)
         if anchor is not None:
             target = anchor() if callable(anchor) else anchor
             if edge is None:

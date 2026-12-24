@@ -532,12 +532,12 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit, marks=None)`,
   `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
-  `format_value`, `tick_texts`, `short_number`, `LinearFit` and the `plotcore` axes and readouts write a number with the
+  `format_value`, `tick_texts`, `short_number`, `LinearFit`, `counter` and the `plotcore` axes and readouts write a number with the
   [marks of the video](CONFIG.md#number-marks-number_marks) (`1.234,5` in German; English outside a scene). Pass
   `marks=ENGLISH_MARKS` where your code reads the text again or uses it in a target name. A scene
   that writes other numbers with f-strings passes each through `localized_number(f"{v:,.1f}")` (the number alone, not
   the text around it), or a value through `marked_number(v)` into a user's `str.format` pattern; `localized_formula(text)`
-  changes the decimal marks in a formula. Or it sets `local_numbers = False` on its class: then all its numbers are English.
+  changes the decimal marks in a formula (`max(0,5; x)`). Or it sets `local_numbers = False` on its class: then all its numbers are English.
 - `refuse_changed_number(value, where="", *, field="text")` — for a `mode="before"` validator: a
   `ValueError` for an unquoted `10:30` (YAML reads 630) or `02134` (1116); numbers written plainly
   pass. The message says to put it in quotes, for a param that takes text or a number and draws it as
