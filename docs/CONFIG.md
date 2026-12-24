@@ -2692,9 +2692,11 @@ earlier beat: the last complete take that keeps the beats in order is used. The 
 | `not found` | no complete take in order; the beat keeps the audio it had, and the exit code is 1 |
 
 A take said out of order (a line read again at the end) is named with its time and never used by
-itself: `--beat ID` uses the beat's last complete take in the whole recording. Words of a short beat
-inside a longer beat's line do not count as a take. One take is used whole: no parts of two takes
-are joined, and noise is not removed.
+itself: `--beat ID` uses the beat's last complete take in the whole recording. Words that fit
+another beat better (a short beat's words inside a longer line, a line that differs in one word) do
+not count as a take. One take is used whole: no parts of two takes are joined, and noise is not
+removed. In Thai, Lao, Khmer and Burmese, written without spaces, beats are not found: import one
+file per beat.
 
 You can also put an MP3 at `audio/<beat>.mp3` yourself, without a `.hash` file beside it. An MP3
 that `vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`.

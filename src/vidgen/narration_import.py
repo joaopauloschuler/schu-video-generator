@@ -221,10 +221,10 @@ def _cut_reading(
         if take is None:
             found.notes = _why_not_found(beat_id, takes[beat_id], chosen, words)
             continue
-        found.start, found.end = span = cut.cut_span(take, words, levels)
+        found.start, found.end = span = cut.cut_span(take, words, levels, language)
         found.error_rate = take.comparison.wer
         found.differences = [edit.describe() for edit in take.comparison.edits]
-        unheard = cut.unheard_sound(take, words, levels, span)
+        unheard = cut.unheard_sound(take, words, levels, span, language)
         doubts = ["its first or last word was heard differently"] if take.ends_differ else []
         if cut.is_cut_in_speech(levels, span):
             doubts.append("no pause before or after it: listen to the cut")
@@ -260,7 +260,7 @@ def _why_not_found(beat_id: str, takes: Sequence[cut.Take], chosen: Mapping[str,
     if nearest.usable:
         return [f"its words at {place} are used for another beat"]
     if nearest.complete:
-        return [f"its words at {place} are part of the longer line of {nearest.inside}"]
+        return [f"its words at {place} fit {nearest.better_fit} better"]
     return [f"the closest words, at {place}: {'; '.join(edit.describe() for edit in nearest.comparison.edits)}"]
 
 
@@ -302,8 +302,9 @@ def import_narration(
     project: Project, path: Path, *, beat_ids: Sequence[str] = (), dry_run: bool = False, out: Callable[[str], None] = print
 ) -> NarrationImport:
     """Import the recordings at ``path``, a folder, one file or a reading of several beats, which
-    is cut; ``beat_ids``: only these beats. A beat not found in a reading keeps what it has. Raises before anything is written when a file cannot be used. A recording that is in place for
-    an older text counts as one of the current text only when its file or beat is named."""
+    is cut; ``beat_ids``: only these beats. A beat not found in a reading keeps what it has. Raises
+    before anything is written when a file cannot be used. A recording that is in place for an older
+    text counts as one of the current text only when its file or beat is named."""
     texts = {beat.id: beat.text for _, beat in project.beats()}
     if path.is_dir() and path.resolve() == project.audio_dir.resolve():
         raise VidgenError(f"{path} is the video's own audio folder: vidgen tts already keeps your recordings there")

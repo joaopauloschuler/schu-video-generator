@@ -72,7 +72,19 @@ def test_a_short_beat_is_not_taken_out_of_a_longer_line() -> None:
     texts = ("We tried it and it works.", "It works.")
     assert heard_at(texts, texts[0]) == {"b1": 0} and heard_at(texts, *texts) == {"b1": 0, "b2": 1}
     (_, take) = cut.find_takes(lines_of(*texts), words_of(*texts), "en")["b2"]
-    assert take.usable and take.inside is None
+    assert take.usable and take.better_fit is None
+
+
+def test_a_line_that_differs_in_one_word_is_not_taken_for_the_other() -> None:
+    first = "The first model has ten million parameters in total and it runs well."
+    second = first.replace("first", "second")
+    assert heard_at((first, second), first, second, second) == {"b1": 0, "b2": 2}
+    assert heard_at((first, second), second) == {"b2": 0} and heard_at((first, second), first) == {"b1": 0}
+
+
+def test_an_exact_line_is_not_taken_for_a_worse_match_of_a_longer_one() -> None:
+    texts = ("Then the first model wins big.", "The first model wins big.")
+    assert heard_at(texts, THREE, texts[1]) == {"b2": 1}
 
 
 def test_a_name_heard_as_a_similar_word_at_an_end_is_still_found() -> None:
@@ -118,6 +130,23 @@ def test_a_word_stretched_over_the_pause_does_not_bring_the_false_start_in() -> 
     levels = np.full(400, 0.3)
     levels[60:290] = 0.001   # the wrong word ends at 0.6 s, "small" starts at 2.9 s
     assert cut.cut_span(one_take(words, 1, 2), words, levels)[0] == pytest.approx(2.9 - cut.MARGIN, abs=0.011)
+
+
+def test_the_next_word_stretched_over_the_pause_does_not_cut_the_last_sound_off() -> None:
+    words = [TranscriptWord("small", 0.5, 1.0), TranscriptWord("models", 1.0, 1.5), TranscriptWord("They", 1.5, 3.4)]
+    levels = np.full(400, 0.001)
+    levels[50:180] = levels[310:340] = 0.3   # "models" sounds until 1.8 s, "They" starts at 3.1 s
+    assert cut.cut_span(one_take(words, 0, 1), words, levels)[1] == pytest.approx(1.8 + cut.MARGIN, abs=0.011)
+
+
+def test_a_long_number_at_an_end_is_kept_whole() -> None:
+    words = [TranscriptWord("sold", 0.5, 1.0), TranscriptWord("1,234,567.", 1.0, 4.6)]
+    levels = np.full(700, 0.001)
+    levels[50:460] = 0.3
+    levels[285:291] = 0.0005   # a stop inside the number
+    take = one_take(words, 0, 1)
+    span = cut.cut_span(take, words, levels, "en")
+    assert span[1] == pytest.approx(4.6 + cut.MARGIN, abs=0.011) and cut.unheard_sound(take, words, levels, span, "en") == 0
 
 
 def test_sound_without_a_heard_word_is_measured() -> None:

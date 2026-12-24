@@ -4,8 +4,8 @@ functions on the words a speech-to-text provider heard and on the sound's levels
 1. :func:`find_takes`: for every beat, the stretches of heard words closest to its spoken text (an
    alignment free to start and end anywhere), compared as ``vidgen readback`` compares. A take is
    *complete* when its first and last word were heard and its error rate is at most
-   :data:`MAX_ERROR_RATE`. A take inside a longer beat's line is not used: a short beat's words
-   there prove nothing.
+   :data:`MAX_ERROR_RATE`. A take whose words fit another beat better is not used: a short beat's
+   words inside a longer line, or a line that differs from another beat's in one word.
 2. :func:`choose_takes`: at most one complete take per beat, in the order of the video, that cover
    the most words, each the latest possible. So the last of several takes wins, also after "start
    again from beat 9", and a beat is never placed out of order.
@@ -24,7 +24,7 @@ import numpy as np
 
 from vidgen.pronunciation import Spoken
 from vidgen.readback import BeatReadback, Edit, align, compare_beat
-from vidgen.speech import estimate_word_times
+from vidgen.speech import estimate_word_times, syllables
 from vidgen.stt import Transcript, TranscriptWord
 from vidgen.text_units import timing_units, word_spans
 from vidgen.textnorm import normalize_words
@@ -44,8 +44,9 @@ MARGIN = 0.15
 #: Seconds from a take's words within which the cut is made.
 CUT_REACH = 1.0
 #: Speech to text often stretches a word over the pause beside it: of a longer word only this many
-#: seconds, away from that pause, count.
+#: seconds (or seconds per syllable, for a number such as 1,234,567), away from that pause, count.
 LONGEST_WORD = 1.0
+LONGEST_SYLLABLE = 0.3
 #: Seconds of clear sound without a heard word that make a take doubtful.
 MAX_UNHEARD = 0.5
 
@@ -61,7 +62,7 @@ class Line(NamedTuple):
 @dataclass(frozen=True)
 class Take:
     """Heard words ``first`` to ``last`` (indices) as a take of a beat. ``ends_differ``: its first
-    or last word was heard as a similar word; ``inside``: the beat whose longer line it is part of."""
+    or last word was heard as a similar word; ``better_fit``: another beat that matches more of its words."""
 
     beat_id: str
     first: int
@@ -69,11 +70,16 @@ class Take:
     comparison: BeatReadback
     complete: bool
     ends_differ: bool
-    inside: str | None = None
+    better_fit: str | None = None
 
     @property
     def usable(self) -> bool:
-        return self.complete and self.inside is None
+        return self.complete and self.better_fit is None
+
+    @property
+    def matched(self) -> int:
+        """How many words of the beat were heard, less the extra ones."""
+        return self.comparison.words - self.comparison.errors
 
     def overlaps(self, other: Take) -> bool:
         return self.first <= other.last and other.first <= self.last
@@ -160,12 +166,13 @@ def find_takes(lines: Sequence[Line], words: Sequence[TranscriptWord], language:
                 takes.append(take)
         found[line.beat_id] = sorted(takes, key=lambda t: t.first)
     everything = [take for takes in found.values() for take in takes]
-    return {beat_id: [replace(take, inside=_longer_line(take, everything)) for take in takes] for beat_id, takes in found.items()}
+    return {beat_id: [replace(take, better_fit=_better_fit(take, everything)) for take in takes] for beat_id, takes in found.items()}
 
 
-def _longer_line(take: Take, others: Iterable[Take]) -> str | None:
+def _better_fit(take: Take, others: Iterable[Take]) -> str | None:
+    """The beat of a take that has all the words of ``take`` and matches more of them, if any."""
     for other in others:
-        if other.first <= take.first and take.last <= other.last and other.last - other.first > take.last - take.first:
+        if other.first <= take.first and take.last <= other.last and other.matched > take.matched:
             return other.beat_id
     return None
 
@@ -217,14 +224,24 @@ def _quietest(levels: np.ndarray, start: float, end: float, *, latest: bool) -> 
     return (low + at + size / 2) * LEVEL_SECONDS
 
 
-def cut_span(take: Take, words: Sequence[TranscriptWord], levels: np.ndarray) -> tuple[float, float]:
+def _latest_start(word: TranscriptWord, language: str | None) -> float:
+    """When ``word`` starts if its time is stretched over a pause before it."""
+    return max(word.start, word.end - max(LONGEST_WORD, LONGEST_SYLLABLE * syllables(word.text, language)))
+
+
+def _earliest_end(word: TranscriptWord, language: str | None) -> float:
+    """When ``word`` ends if its time is stretched over a pause after it."""
+    return min(word.end, word.start + max(LONGEST_WORD, LONGEST_SYLLABLE * syllables(word.text, language)))
+
+
+def cut_span(take: Take, words: Sequence[TranscriptWord], levels: np.ndarray, language: str | None = None) -> tuple[float, float]:
     """Start and end (seconds) of the audio of ``take``, with at most :data:`MARGIN` of silence at
     each end. ``words``: all heard words, so that no other take gets into it."""
     total = len(levels) * LEVEL_SECONDS
-    first = max(words[take.first].start, words[take.first].end - LONGEST_WORD)
-    last = min(words[take.last].end, words[take.last].start + LONGEST_WORD)
-    before = words[take.first - 1].end if take.first else 0.0
-    after = words[take.last + 1].start if take.last + 1 < len(words) else total
+    first, last = _latest_start(words[take.first], language), _earliest_end(words[take.last], language)
+    # the times of neighbouring words may overlap
+    before = min(_earliest_end(words[take.first - 1], language), first) if take.first else 0.0
+    after = max(_latest_start(words[take.last + 1], language), last) if take.last + 1 < len(words) else total
     start = _quietest(levels, max(before, first - CUT_REACH), first, latest=False)
     end = _quietest(levels, last, min(after, last + CUT_REACH), latest=True)
     low = round(start / LEVEL_SECONDS)
@@ -245,7 +262,9 @@ def is_cut_in_speech(levels: np.ndarray, span: tuple[float, float]) -> bool:
     return bool(part.size) and max(part[:5].min(), part[-5:].min()) > 0.1 * part.max()
 
 
-def unheard_sound(take: Take, words: Sequence[TranscriptWord], levels: np.ndarray, span: tuple[float, float]) -> float:
+def unheard_sound(
+    take: Take, words: Sequence[TranscriptWord], levels: np.ndarray, span: tuple[float, float], language: str | None = None
+) -> float:
     """Seconds of clear sound in ``span`` away from every heard word of ``take``: perhaps a false
     start that speech-to-text left out."""
     low, high = (round(seconds / LEVEL_SECONDS) for seconds in span)
@@ -254,7 +273,7 @@ def unheard_sound(take: Take, words: Sequence[TranscriptWord], levels: np.ndarra
         return 0.0
     clear = part > 0.06 * part.max()
     for word in words[take.first : take.last + 1]:
-        begin = max(word.start, word.end - LONGEST_WORD)
+        begin = _latest_start(word, language)
         clear[max(0, round((begin - 0.3) / LEVEL_SECONDS) - low) : max(0, round((word.end + 0.3) / LEVEL_SECONDS) - low)] = False
     return float(clear.sum() * LEVEL_SECONDS)
 

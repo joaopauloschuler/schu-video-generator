@@ -702,3 +702,4 @@ Nice-to-have / performance
 - [ ] `line_chart`: a series dimmed before a `reveal: forecast` action gets its dashed part undimmed
 - [ ] `line_chart` in 9:16: the most marks allowed (four events, three periods, a forecast) with long labels take about 11 s to lay out (`scenes/chart_marks.py`)
 - [ ] `line_chart` at 5 fps with four steps in a beat under 1 s: the axes stay invisible (at 30 fps they show)
+- [ ] `vidgen narration import reading.m4a` finds no beat in Thai, Lao, Khmer or Burmese: the text without spaces is one word and never equals the shorter words speech to text gives (`closest_windows`, `narration_cut.py`); compare letters there
