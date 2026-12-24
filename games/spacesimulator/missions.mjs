@@ -1,3 +1,4 @@
+import { stormFlight, stormScore } from './storm.mjs';
 import { RESCUE_ROUTE, rescueFlight } from './rescue.mjs';
 import { RETURN_ROUTE, returnFlight } from './return.mjs';
 import { FUEL, cargoScore, lunarFlight } from './lunar.mjs';
@@ -36,6 +37,18 @@ export const MISSIONS = [
     id: 'lunar', name: 'Lunar Cargo Landing', gold: 7200, silver: 5400, points: cargoScore,
     start: lunarFlight(), conditions: `Moon · ${FUEL} m/s Δv`,
     objective: 'Guide a four-legged lander onto the lit pad. Score for a soft, accurate delivery with fuel left.',
+  },
+  {
+    id: 'jupiter', name: 'Jupiter Stormrider', gold: 7400, silver: 5600, points: stormScore,
+    start: stormFlight(false), route: ['dive', 'collect', 'lift', 'catch'],
+    conditions: 'Great Red Spot · Pressure limit 2.72 bar',
+    objective: 'Scoop rare gases beneath the red clouds. Ride a thermal to the carrier and hook on.',
+  },
+  {
+    id: 'saturn', name: 'Saturn Stormrider', gold: 7200, silver: 5400, points: stormScore,
+    start: stormFlight(true), route: ['dive', 'collect', 'lift', 'jet', 'catch'],
+    conditions: 'Ammonia clouds · Reversing winds',
+    objective: 'Dive under the rings for samples. Cross the wind shear between two rising jets and catch the carrier.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},

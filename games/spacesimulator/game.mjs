@@ -1,3 +1,5 @@
+import { storm, stormLeg } from './storm.mjs';
+import { stormHelp, stormInstruments, stormReport } from './storm-guidance.mjs';
 import { exhausted, rescuing, onMap, orbitState } from './rescue.mjs';
 import { approachBudget, rescueHelp, rescueInstruments, rescueResults } from './rescue-guidance.mjs';
 import { LIMITS, activeGate, completed, targetFrame, telemetry } from './flight.mjs';
@@ -26,6 +28,7 @@ let draw;
 let renderPending = false;
 
 function activeLeg() {
+  if (storm(flight)) return stormLeg(flight);
   return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
 }
 
@@ -35,6 +38,7 @@ function showStage() {
   const home = returning(flight);
   const chart = onMap(flight);
   const moon = lunar(flight);
+  const riding = storm(flight);
   const runway = stage === 'runway';
   const orbit = stage === 'orbit';
   const leg = activeLeg();
@@ -50,7 +54,7 @@ function showStage() {
     return item;
   }));
   main.dataset.stage = leg;
-  const alternate = home || chart || moon;
+  const alternate = home || chart || moon || riding;
   main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart);
   byId('orbitMap').hidden = !chart;
@@ -60,8 +64,8 @@ function showStage() {
   byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
   const steering = runway || stage === 'rollout';
-  const horizontal = steering ? 'Steer' : launch || home ? 'Bank' : 'Move';
-  const vertical = launch || home ? 'Pitch' : 'Move';
+  const horizontal = steering ? 'Steer' : launch || home || riding ? 'Bank' : 'Move';
+  const vertical = launch || home || riding ? 'Pitch' : 'Move';
   const enabled = {
     drop: ['KeyQ', 'KeyE'],
     phase: ['KeyQ', 'KeyE'],
@@ -78,6 +82,15 @@ function showStage() {
     ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  if (riding) {
+    buttons.get('KeyE').disabled = flight.sample === 1;
+    buttons.get('Space').disabled = !flight.breakout;
+    buttons.get('KeyW').disabled = buttons.get('KeyS').disabled = flight.breakout;
+    buttons.get('KeyE').querySelector('span').textContent = 'Scoop';
+    buttons.get('KeyQ').querySelector('span').textContent = 'Trim';
+    byId('brake').querySelector('span').textContent = 'Hook';
+    return;
+  }
   if (moon) {
     buttons.get('KeyE').querySelector('span').textContent = 'Lift';
     buttons.get('KeyQ').querySelector('span').textContent = 'Hold rate';
@@ -158,7 +171,8 @@ function instruments(orbit, touchdown) {
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = touchdown ? readouts(lunarInstruments(flight, touchdown)) :
+  const cue = storm(flight) ? readouts(stormInstruments(flight)) :
+    touchdown ? readouts(lunarInstruments(flight, touchdown)) :
     orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
     departing(flight) ? launchInstruments() : dockingInstruments();
   if (touchdown) byId('missionName').textContent = cue.prediction;
@@ -200,7 +214,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || departing(flight) || onMap(flight)
+  table.hidden = !flight.result || departing(flight) || onMap(flight) || storm(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
@@ -304,12 +318,13 @@ function showPanel() {
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   const home = returning(flight);
-  byId('destination').textContent = mission.name + (lunar(flight) ? ' / Moon' :
+  byId('destination').textContent = mission.name + (storm(flight) ? ' / Skyhook' : lunar(flight) ? ' / Moon' :
     home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
+  byId('detail').textContent = storm(flight) ? (result ? stormReport(flight) : stormHelp(flight)) :
+    lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
     home ? (result ? returnResults[result] : returnHelp) :
     result ? messages[result] : onMap(flight) ? rescueHelp : departing(flight) ?
     'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :

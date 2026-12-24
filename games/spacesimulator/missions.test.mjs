@@ -12,7 +12,7 @@ import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, home, rescue, moon, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, rescue, moon, jupiter, saturn, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
 const longApproach = [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
   [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]];
@@ -519,4 +519,63 @@ test('lunar medals and saved records prefer higher scores for precision, speed a
   }
   assert.equal(pilotLog(() => storage).best(moon), top);
   assert.equal(log.best(home), null);
+});
+
+const sampleStorm = [[6900, 'KeyS'], [2300, 'KeyE']];
+const redSpot = [[2600, 'KeyD', 'KeyW'], [6000, 'KeyW', 'KeyQ'], [4500, 'KeyA', 'KeyQ']];
+const ringFlight = [[3600, 'KeyA', 'KeyW', 'KeyQ'], [3600, 'KeyW', 'KeyQ'],
+  [3800, 'KeyD', 'KeyW', 'KeyQ'], [4100, 'KeyW', 'KeyQ'], [2900, 'KeyD', 'KeyQ']];
+const hook = [4000, 'KeyQ', 'Space'];
+
+for (const [mission, climb] of [[jupiter, redSpot], [saturn, ringFlight]]) {
+  test(mission.name + ' can sample, surf every jet and recover for gold', () => {
+    const flight = missionFlight(mission);
+    const input = pilot(flight, [...sampleStorm, ...climb, hook]);
+    assert.ok(completed(flight));
+    assert.equal(flight.sample, 1);
+    assert.equal(flight.hook, 1);
+    assert.equal(flight.secondJet, flight.saturn);
+    assert.equal(input.retrySeconds(), 0);
+    const log = pilotLog(() => fakeStorage());
+    assert.equal(log.record(mission, flight, false).medal, 'Gold');
+    assert.equal(log.best(mission === jupiter ? saturn : jupiter), null);
+  });
+}
+
+test('stormrider rewards deeper samples and enforces the pressure limit on the way down', () => {
+  const shallow = missionFlight(jupiter), deep = missionFlight(jupiter);
+  pilot(shallow, [[4300, 'KeyS'], [2300, 'KeyE']]);
+  pilot(deep, sampleStorm);
+  assert.equal(shallow.sample, 1);
+  assert.ok(jupiter.points(deep) > jupiter.points(shallow));
+  const dive = missionFlight(saturn);
+  const input = pilot(dive, [[11000, 'KeyS']]);
+  assert.equal(dive.result, 'Pressure failure');
+  assert.ok(input.retry());
+  assert.equal(dive.result, null);
+  assert.ok(dive.depth < 1 && dive.sample === 0);
+  assert.equal(input.held('KeyS'), false);
+});
+
+test('stormrider requires the scoop, the lift column and an aligned catch', () => {
+  const above = missionFlight(jupiter);
+  pilot(above, [[3500, 'KeyE']]);
+  assert.equal(above.sample, 0);
+  const outside = missionFlight(jupiter);
+  pilot(outside, [...sampleStorm, [46000, 'KeyW', 'KeyQ']]);
+  assert.equal(outside.result, 'Carrier departed');
+  assert.equal(outside.breakout, false);
+  const early = missionFlight(jupiter);
+  pilot(early, [...sampleStorm, ...redSpot.slice(0, 2), hook]);
+  assert.equal(early.breakout, true);
+  assert.equal(early.hook, 0);
+  assert.equal(early.result, null);
+});
+
+test('stormrider on Saturn has a second jet across the wind shear', () => {
+  const flight = missionFlight(saturn);
+  pilot(flight, [...sampleStorm, ...ringFlight.slice(0, 2), [6000, 'KeyW', 'KeyQ']]);
+  assert.equal(flight.secondJet, true);
+  assert.equal(flight.breakout, false);
+  assert.ok(flight.depth > 0);
 });

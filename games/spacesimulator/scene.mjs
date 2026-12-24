@@ -1,3 +1,5 @@
+import { storm } from './storm.mjs';
+import { createStormView } from './storm-view.mjs';
 import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
@@ -206,7 +208,7 @@ export function createView(canvas, orbitCanvas) {
   mapStars.position.set(5500, -14840, -8600);
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
-  let lark, lunarSite;
+  let lark, lunarSite, stormView;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
@@ -219,6 +221,15 @@ export function createView(canvas, orbitCanvas) {
     if (resized) {
       renderer.setSize(width, height, false);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
+    }
+    if (storm(flight)) {
+      stormView ??= createStormView();
+      const center = view.centerY - view.up + 0.62 * (view.up + view.down);
+      camera.zoom = 1;
+      camera.setViewOffset(width, height, 0, height / 2 - center, width, height);
+      renderer.shadowMap.enabled = false;
+      renderer.render(stormView(flight, camera), camera);
+      return;
     }
     const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
     const moon = Boolean(touchdown);
