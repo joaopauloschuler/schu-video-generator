@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 594** (the last completed step is 593). Each step raises this number in its commit.
+**Next step number: 598** (the last completed step is 597). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -422,14 +422,12 @@ Bugs / correctness
 - [ ] An `.svg` file as the `path` of `screenshot`, the `logo` of `end_card` or the `image` of the watermark overlay or the designed thumbnail passes `vidgen validate`, then Pillow stops with `UnidentifiedImageError` (`load_image` and `design_thumbnail` read pixels only): draw it with `load_vector` where possible, else refuse it in validation
 - [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
-- [ ] Numeric fields of charts and `stat` accept a number that YAML changed: unquoted `1:45` is drawn as 105 and `2:05:30` as 7530 (`stat`, `bar_chart`, `pie`, `line_chart`, `scatter`), while `table` and `timeline` refuse it (`refuse_changed_number`). `highlight: true` counts as index 1; two `line_chart` series with one name both take that name's `changes`; a repeated `bar_chart` label makes `bar:<label>` name two bars. Refuse them with a clear message
+- [ ] Charts: `highlight: true` counts as index 1; two `line_chart` series with one name both take that name's `changes`; a repeated `bar_chart` label makes `bar:<label>` name two bars. Refuse them with a clear message
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] An action or `sfx` anchored to a word plus seconds (`at: "@stop+2.0s"`) that falls into the beat's `pause` plays when the line's narration ends instead, and `vidgen validate` says nothing (`word_anchors.py` limits the anchor to the narration): let it reach into the pause, or warn
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
-- [ ] `vidgen imagegen --force` that fails part-way says "run again to continue", but the same command pays for the finished pictures again. Name the scenes left in the next command, as `vidgen tts --force` does
-- [ ] Ctrl+C during `vidgen tts --force` ends in a traceback without the command for the beats left; the same command then pays for the finished beats again
 - [ ] `vidgen tts`: when a file in `audio/` cannot be written (full disk, locked MP3) after a paid MP3 reply, the speech is lost and the next run pays for it again. Keep it first, as PCM and WAV speech is kept
 - [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
@@ -453,7 +451,6 @@ Bugs / correctness
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
-- [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
 - [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
@@ -510,11 +507,13 @@ Bugs / correctness
 - [ ] `theme.fonts.body` has no effect on text drawn without a font role, captions among them: `fit_text_sized` in `layout.py` falls back to `theme.font`, while docs/CONFIG.md ("Fonts") lists subtitles and captions under the role `body`. Seen with `fonts: {heading: Jost, body: Jost}`: the captions stay Inter; `font: Jost` works
 - [ ] `web` scenes: `ctx.duration` and `ctx.frames` count the 2 spare frames (`SPARE_FRAMES`, `scenes/web.py`) that the video cuts off, though the guide calls them the frames drawn; a page that loops back to its first picture at `ctx.duration` jumps by 2 frames. Orbit and flight data already get `frames - SPARE_FRAMES`
 - [ ] Changing `voice.voice_id` marks every scene out of date, also without new narration: `voices` is left out of the scene fingerprint, `voice` is not (`fingerprint_inputs`). Captions read the voice's colour, so keep what is drawn
-- [ ] `vidgen render` with an unknown theme preset starts a worker and fails there after several seconds; `vidgen validate` reports it at once. Check the theme before the first worker starts
 - [ ] `redact: [0.1, 0.1, 0.2, 0.2]` (the outer list is missing) prints the same error four times; say once that `redact` is a list of areas
 - [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording
 
 Quality (what an agent's video looks like)
+- [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
+- [ ] `vidgen lint --final` after an unchanged `vidgen render` draws every scene again, because `render` does not write the layout and stills that lint reads (a 34 s three.js Short: stopped after 9 minutes). Let `render` record them, or let lint draw only its stills
+- [ ] No key for the delivered picture's quality or size: pages with fine texture (newsprint halftone, grain) make large files (37 MB for 37 s at 1080x1920; `libx264 -preset slower -crf 25` gave 25 MB with hardly a difference), and the author has to re-encode by hand. A key such as `format: {crf: 25}`, or a size budget, would do
 - [ ] Charts that change (Step 162): no caption or title per change; bars cannot enter or leave a race (labels fixed), `x` cannot change; no guide line from a line chart's cursor to the axes; `pie` / `heatmap` / `scatter` do not change; no example re-sorts bars (`examples/gradient-descent` shows a line chart's changes and cursor); a rescaled axis' ticks keep the decimals of the unlabelled ticks (`5.0`, `10.0`)
 - [ ] `function_plot` (Step 160): a function of a parameter animated over beats (`a` in `a x^2`); parametric / polar curves; LaTeX labels; a dot's label plate does not avoid other curves; `trace` moves in x only
 - [ ] `terminal` (Step 159): no general split with another scene type (only the `code` pane); a long session does not scroll (`clear` starts a new page); one colour per output (`code_morph`'s `reveal` uses `entrance_time` since Step 164)

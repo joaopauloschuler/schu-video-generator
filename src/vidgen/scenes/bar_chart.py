@@ -8,6 +8,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
@@ -105,11 +106,11 @@ class BarChart(ChangingChart, NarratedScene):
         """Chart title (in the header band at the top)."""
         labels: list[TranslatableStr] = Field(min_length=1)
         """Bar labels (with series: the categories)."""
-        values: list[float] = Field(default_factory=list, min_length=1)
+        values: list[UnchangedFloat] = Field(default_factory=list, min_length=1)
         """One value per label; negatives allowed. Required without series."""
         series: list[BarSeries] = Field(default_factory=list)
         """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them. Not with changes, sort, reference_lines or colors."""
-        changes: list[list[float]] = Field(default_factory=list)
+        changes: list[list[UnchangedFloat]] = Field(default_factory=list)
         """Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare."""
         sort: bool = False
         """Order the bars by value, largest first (at the top when horizontal); they re-sort at each change."""

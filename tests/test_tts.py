@@ -21,7 +21,7 @@ from conftest import minimal_config, write_files
 from vidgen import tts
 from vidgen.cli import main
 from vidgen.config import VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.next_command import tts_command
 from vidgen.project import Project, find_config_file
 from vidgen.tts.elevenlabs import ElevenLabsProvider
@@ -658,17 +658,19 @@ def test_force_voices_moved_beats_but_a_failed_force_keeps_them(make_project, ap
     assert api.texts()[5:] == list(LINES) and recorded(root) == says(*LINES)
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
 @pytest.mark.parametrize("failing", [1, 2, 3])
-def test_the_command_after_a_failed_force_pays_for_no_beat_twice(make_project, api: FakeAPI, capsys, failing: int) -> None:
+def test_the_command_after_a_stopped_force_pays_for_no_beat_twice(make_project, api: FakeAPI, capsys, failing: int, interrupted: bool) -> None:
     root = make_project(lines_config(*LINES))
     api.responses = [b"old 1", b"old 2", b"old 3"]
     run(root)
     new = [b"new 1", b"new 2", b"new 3"]
-    api.responses = [*new[: failing - 1], http_error(422, "no credits")]
+    api.responses = [*new[: failing - 1], KeyboardInterrupt() if interrupted else http_error(422, "no credits")]
     capsys.readouterr()
-    assert run(root, "--force") == 1
+    assert run(root, "--force") == (130 if interrupted else 1)
     err = capsys.readouterr().err
     (command,) = printed_commands(err)
+    assert (f"error: beat 'talk_b{failing}': interrupted\n" in err) == interrupted
     ids = [f"talk_b{i}" for i in (1, 2, 3)]
     assert f"{failing - 1} of 3 done before the error; go on with: vidgen tts" in err and "run again" not in err
     assert command == ["tts", str(root), "--force", *(word for beat in ids[failing - 1:] for word in ("--beat", beat))]
@@ -690,11 +692,12 @@ def test_a_failed_clean_up_after_force_does_not_pay_again(make_project, api: Fak
     assert [main(command) for command in commands] == [0, 0] and recorded(root) == [b"new A", b"new B"] and len(api.requests) == 4
 
 
-def test_a_failed_run_lists_its_beats_in_json(make_project, api: FakeAPI, capsys) -> None:
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_a_stopped_run_lists_its_beats_in_json(make_project, api: FakeAPI, capsys, interrupted: bool) -> None:
     root = make_project(lines_config(*LINES))
     for options in ((), ("--force",)):
-        api.responses = [b"1", http_error(422, "no credits")]
-        assert run(root, "--json", *options) == 1
+        api.responses = [b"1", KeyboardInterrupt() if interrupted else http_error(422, "no credits")]
+        assert run(root, "--json", *options) == (130 if interrupted else 1)
         error = json.loads(capsys.readouterr().out)["error"]
         details = error["details"]
         shutil.rmtree(root / "audio")
@@ -757,6 +760,92 @@ def test_the_command_keeps_the_users_own_recording_once(make_project, api: FakeA
     (command,) = printed_commands(capsys.readouterr().err)
     assert main(command) == 0 and recorded(root) == says("A.", "B.")
     assert [p.name for p in kept.parent.glob("*.mp3")] == [kept.name] and kept.read_bytes() == b"mine"
+
+
+def test_an_interrupted_run_goes_on_with_the_beats_left(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config(*LINES))
+    api.responses = [b"1", KeyboardInterrupt()]
+    assert run(root) == 130
+    assert capsys.readouterr().err == "error: beat 'talk_b2': interrupted\n(1 of 3 done before the error; run again to continue)\n"
+    assert run(root) == 0 and api.texts() == ["One.", "Two.", "Two.", "Three."]
+
+
+@pytest.mark.parametrize("event", ["progress line", "post_tts"])
+def test_an_interruption_after_a_finished_beat_does_not_name_it(make_project, api: FakeAPI, monkeypatch, event: str) -> None:
+    from vidgen import hooks
+    from vidgen.tts.run import run_tts
+
+    def out(line: str) -> None:
+        if event == "progress line" and line.startswith("[1/3]"):
+            raise KeyboardInterrupt
+
+    def dispatch(name: str, project: Project, **data: Any) -> hooks.HookContext:
+        if name == event:
+            raise KeyboardInterrupt
+        return hooks.HookContext(project=project, event=name, data=data)
+
+    monkeypatch.setattr(hooks, "dispatch", dispatch)
+    root = make_project(lines_config(*LINES))
+    with pytest.raises(Interrupted) as stopped:
+        run_tts(Project.load(root), force=True, out=out)
+    if event == "post_tts":
+        assert str(stopped.value) == "interrupted (all 3 beat(s) were voiced)"
+        assert stopped.value.details == {"generated": ["talk_b1", "talk_b2", "talk_b3"], "remaining": []}
+    else:
+        assert stopped.value.details["generated"] == ["talk_b1"] and stopped.value.details["remaining"] == ["talk_b2", "talk_b3"]
+        (command,) = printed_commands(str(stopped.value))
+        assert command[2:] == ["--force", "--beat", "talk_b2", "--beat", "talk_b3"]
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), VidgenError("no duration")], ids=["interrupted", "failed"])
+def test_a_stop_while_the_visemes_are_made_keeps_the_paid_speech(
+    make_project, api: FakeAPI, monkeypatch, capsys, stop: BaseException, force: bool
+) -> None:
+    from vidgen.tts import run as tts_run
+
+    root = make_project(lines_config("A.", "B.", characters=[{"name": "Ana"}]))
+    made: list[str] = []
+
+    def store_visemes(project: Project, audio_dir: Path, beat_id: str, *rest: Any) -> None:
+        made.append(beat_id)
+        if len(made) == 1:
+            raise stop
+
+    monkeypatch.setattr(tts_run, "_store_visemes", store_visemes)
+    monkeypatch.setattr(tts_run, "_store_missing_visemes", lambda project, plan, out: made.extend(plan.up_to_date))
+    assert run(root, *(["--force"] if force else [])) == (130 if isinstance(stop, KeyboardInterrupt) else 1)
+    commands = [["tts", str(root)]]
+    if force:
+        commands = printed_commands(capsys.readouterr().err)
+        assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
+    assert all(main(command) == 0 for command in commands)
+    assert api.texts() == ["A.", "B."] and sorted(made) == ["talk_b1", "talk_b1", "talk_b2"]
+
+
+def test_an_interrupted_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    variants = {name: {"language": name, "voice": {"voice_id": name}} for name in ("es", "pt")}
+    root = make_project(lines_config("A.", "B.", language="en", variants=variants))
+    api.responses = [b"1", b"2", b"3", KeyboardInterrupt()]
+    assert run(root, "--force", "--all-languages", "--json") == 130
+    error = json.loads(capsys.readouterr().out)["error"]
+    commands = printed_commands(error["message"])
+    assert commands == [
+        ["tts", str(root), "--force", "--variant", "es", "--beat", "talk_b2"], ["tts", str(root), "--force", "--variant", "pt"],
+    ]
+    assert [shlex.split(command)[1:] for command in error["details"]["commands"]] == commands
+    assert [main(command) for command in commands] == [0, 0] and len(api.requests) == 6 + 1
+
+    def interrupted_check(plan: Any, providers: Any) -> None:
+        if plan.audio_dir.name == "es":
+            raise KeyboardInterrupt
+
+    capsys.readouterr()
+    monkeypatch.setattr("vidgen.tts.run._check_before_paying", interrupted_check)
+    assert run(root, "--force", "--all-languages") == 130   # before the first request in es
+    err = capsys.readouterr().err
+    assert "error: interrupted\nlanguages not voiced yet: 2; go on with:" in err
+    assert printed_commands(err) == [["tts", str(root), "--force", "--variant", name] for name in ("es", "pt")]
 
 
 def test_a_failed_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
@@ -1297,6 +1386,133 @@ def test_tts_variant(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[s
     assert "audio [spanish]: 3 ok, 0 stale, 0 missing" in out
     assert "audio [edited]: 3 ok, 0 stale, 0 missing" in out
     assert "[vertical]" not in out
+
+
+def translated(*names: str, base: tuple[str, ...] = ("A.", "B."), lines: tuple[str, ...] = ("Um.", "Dois.")) -> dict[str, Any]:
+    """A config whose variants ``names`` all say ``lines`` (each in a folder of its own)."""
+    scenes = lines_config(*lines)["scenes"]
+    return lines_config(*base, variants={name: {"scenes": scenes} for name in names})
+
+
+def written_in(folder: Path) -> list[list[str]]:
+    return list(json.loads((folder / ".written.json").read_text(encoding="utf-8")).values())
+
+
+def test_a_variant_copies_what_another_variant_recorded(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(translated("pt", "pt_short"))
+    run(root, "--variant", "pt")
+    capsys.readouterr()
+    run(root, "--variant", "pt_short", "--dry-run")
+    assert "copy from audio/pt/talk_b1.mp3" in capsys.readouterr().out
+    run(root, "--variant", "pt_short")
+    assert api.texts() == ["Um.", "Dois."] and recorded(root, variant="pt_short") == says("Um.", "Dois.")
+
+
+def test_a_renamed_variant_pays_for_nothing(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt"))
+    run(root, "--variant", "pt")
+    make_project(translated("brazil"))
+    run(root, "--variant", "brazil")
+    assert len(api.requests) == 2 and recorded(root, variant="brazil") == says("Um.", "Dois.")
+
+
+def test_the_base_copies_what_a_variant_recorded(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt"))
+    run(root, "--variant", "pt")
+    make_project(translated("pt", base=("Dois.", "B.")))
+    run(root)
+    assert api.texts() == ["Um.", "Dois.", "B."] and recorded(root) == says("Dois.", "B.")
+
+
+def test_a_new_variant_gets_the_take_force_recorded(make_project, api: FakeAPI) -> None:
+    """``a_copy`` keeps the replaced take and is searched before ``pt``."""
+    root = make_project(translated("a_copy", "pt", "z_new"))
+    for variant in ("pt", "a_copy"):
+        run(root, "--variant", variant)
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--beat", "talk_b1", "--force")
+    run(root, "--variant", "a_copy")
+    assert recorded(root, variant="a_copy") == says("Um.", "Dois.")   # its own copy stays
+    run(root, "--variant", "z_new")
+    assert recorded(root, variant="z_new") == [b"new", b"MP3:Dois."] and len(api.requests) == 3
+
+
+def test_a_replaced_take_left_in_another_variant_is_not_reused(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("a_copy", "pt", "z_new", lines=("Um.",)))
+    for variant in ("pt", "a_copy"):
+        run(root, "--variant", variant)
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--force")
+    (root / "audio" / "pt" / "talk_b1.mp3").unlink()
+    run(root, "--variant", "z_new")
+    assert api.texts() == ["Um."] * 3
+
+
+def test_a_replaced_take_under_an_old_beat_id_is_not_reused(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Um.",)))
+    run(root, "--variant", "pt")
+    make_project(translated("pt", lines=("Dois.", "Um.")))
+    run(root, "--variant", "pt", "--beat", "talk_b2")
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--beat", "talk_b2", "--force")   # talk_b1.mp3 still has the replaced take
+    make_project(translated("pt_short", lines=("Um.",)))
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"new"] and len(api.requests) == 2
+
+
+def test_a_variant_copies_every_take_of_a_repeated_line(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", "pt_short", lines=("Sim.", "Sim.")))
+    api.responses = [b"first", b"second", b"third"]
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--beat", "talk_b1", "--force")
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"third", b"second"] and len(api.requests) == 3
+
+
+def test_deleting_the_files_of_a_repeated_line_does_not_reject_the_other_take(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Sim.", "Sim.")))
+    api.responses = [b"first", b"second"]
+    run(root, "--variant", "pt")
+    for path in (root / "audio" / "pt").glob("talk_b2.*"):
+        path.unlink()
+    make_project(translated("pt_short", lines=("Sim.",)))
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"first"] and len(api.requests) == 2
+
+
+def test_a_moved_line_keeps_the_take_of_its_own_folder(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("a_other", "pt", lines=("Um.",)))
+    api.responses = [b"mine", b"other"]
+    run(root, "--variant", "pt")
+    run(root, "--variant", "a_other", "--force")
+    make_project(translated("a_other", "pt", lines=("Novo.", "Um.")))
+    for variant in ("a_other", "pt"):   # a_other now has "Um." as talk_b2, the id pt needs
+        run(root, "--variant", variant)
+    assert recorded(root, variant="a_other")[1] == b"other" and recorded(root, variant="pt")[1] == b"mine"
+
+
+def test_a_swapped_in_recording_stays_known_when_another_variant_copies_it(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", "pt_short", lines=("Um.",)))
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--force")
+    swap_in(root, folder="audio/pt")
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"mine"]
+    assert written_in(root / "audio" / "pt_short") == written_in(root / "audio" / "pt")
+    run(root, "--variant", "pt_short", "--force")
+    assert [p.read_bytes() for p in (root / "audio" / "pt_short" / ".replaced").glob("*.mp3")] == [b"mine"]
+
+
+def test_other_files_and_folders_in_audio_are_no_recordings(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Um.",)))
+    for folder in ("music", ".cache"):
+        (root / "audio" / folder).mkdir(parents=True)
+        (root / "audio" / folder / "talk_b1.mp3").write_bytes(b"song")
+    key = tts.get_provider(VoiceConfig()).cache_key("Um.")
+    (root / "audio" / ".cache" / "talk_b1.hash").write_text(key, encoding="utf-8")
+    (root / "audio" / "music" / ".written.json").write_text("[", encoding="utf-8")
+    (root / "audio" / "notes").write_text("x", encoding="utf-8")
+    assert run(root, "--variant", "pt") == 0 and recorded(root, variant="pt") == says("Um.")
 
 
 def test_unknown_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:

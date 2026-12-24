@@ -87,13 +87,43 @@ def is_up_to_date(provider: TTSProvider, audio_dir: Path, beat_id: str, text: st
     return mp3_path(audio_dir, beat_id).is_file() and stored is not None and provider.matches(text, stored)
 
 
-def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, base_dir: Path) -> dict[str, Path]:
+def own_folders(audio_dir: Path) -> tuple[Path, Path, Path]:
+    """``audio_dir``, its :data:`STAGING_DIR` and its :data:`TAKES_DIR`."""
+    return audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR
+
+
+def recording_folders(audio_dir: Path, base_dir: Path) -> list[Path]:
+    """The folders to search for the recordings of ``audio_dir``, in order: :func:`own_folders`,
+    ``base_dir``, then its subfolders by name (the variants', also of a variant since renamed);
+    each of these with its :data:`TAKES_DIR`."""
+    variants = sorted(path for path in base_dir.glob("*") if path.is_dir() and not path.name.startswith("."))
+    others = [path for folder in (base_dir, *variants) for path in (folder, folder / TAKES_DIR)]
+    return list(dict.fromkeys((*own_folders(audio_dir), *others)))
+
+
+def _rejected_digests(folder: Path, stored_hash: str, files: Iterable[Path], beat_ids: Iterable[str]) -> set[str]:
+    """The digests ``folder`` lists for ``stored_hash`` before the newest: ``--force`` replaced
+    them. ``files``: the stored MP3s with that hash; ``beat_ids``: the beats that say its text.
+    What those beats' files in ``folder`` hold is not rejected when they hold the newest too (a
+    repeated line: one take per beat), or when ``folder`` no longer has the newest."""
+    digests = read_written(folder).get(stored_hash, [])
+    if len(digests) < 2:
+        return set()
+    held = {mp3: audio_digest(mp3.read_bytes()) for mp3 in files if mp3.parent in own_folders(folder)}
+    in_use = {held[mp3] for mp3 in held if mp3 in {mp3_path(folder, beat_id) for beat_id in beat_ids}}
+    keeps_in_use = digests[-1] in in_use or digests[-1] not in held.values()
+    return set(digests[:-1]) - (in_use if keeps_in_use else set())
+
+
+def find_recordings(
+    providers: Mapping[str, TTSProvider], texts: Mapping[str, str], audio_dir: Path, folders: Iterable[Path]
+) -> dict[str, Path]:
     """Beat id -> a stored MP3, under any id, that says its text in its voice, for each beat of
     ``texts`` (beat id -> spoken text, in video order) whose own audio in ``audio_dir`` is not
-    current. Looks in ``audio_dir``, its :data:`STAGING_DIR`, ``base_dir`` and the
-    :data:`TAKES_DIR` of both; prefers the beat's own id (in ``base_dir``), then a recording no
-    other beat uses, in video order. A take kept in ``audio_dir`` goes before ``base_dir`` and
-    before files no beat uses: those may hold the take that ``--force`` replaced."""
+    current. Looks in ``folders`` (:func:`recording_folders`); prefers a recording no other beat
+    uses, then one of :func:`own_folders`, then the beat's own id, then the order of ``folders``.
+    In ``audio_dir``, files no beat uses go last: they may hold the take that ``--force`` replaced.
+    A recording of another folder that ``--force`` replaced in any folder is never returned."""
     current = {beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text)}
     if len(current) == len(texts):
         return {}
@@ -103,7 +133,8 @@ def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, st
         return order.get(mp3.stem, len(order)), len(mp3.stem), mp3.stem   # b2 before b10
 
     stored: list[tuple[Path, str]] = []
-    for folder in dict.fromkeys((audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR, base_dir, base_dir / TAKES_DIR)):
+    folders, own = list(folders), own_folders(audio_dir)
+    for folder in folders:
         for mp3 in sorted(folder.glob("*.mp3"), key=position):
             stored_hash = read_hash(hash_path(folder, mp3.stem))
             if stored_hash:
@@ -114,14 +145,25 @@ def find_recordings(providers: Mapping[str, TTSProvider], texts: Mapping[str, st
     if staged:   # a copy that already reached its beat counts as used: another take of the line goes first
         takes = {mp3.read_bytes() for mp3 in used}
         used.update(mp3 for mp3 in staged if mp3.read_bytes() in takes)
+    rejected: dict[str, set[str]] = {}
+
+    def is_rejected(mp3: Path, stored_hash: str) -> bool:
+        if mp3.parent in own:
+            return False
+        if stored_hash not in rejected:
+            files = [other for other, other_hash in stored if other_hash == stored_hash]
+            saying = [beat_id for beat_id, text in texts.items() if providers[beat_id].matches(text, stored_hash)]
+            listing = [folder for folder in folders if folder.name not in (STAGING_DIR, TAKES_DIR)]
+            rejected[stored_hash] = set().union(*(_rejected_digests(folder, stored_hash, files, saying) for folder in listing))
+        return bool(rejected[stored_hash]) and audio_digest(mp3.read_bytes()) in rejected[stored_hash]
+
     found: dict[str, Path] = {}
     for beat_id, text in texts.items():
         if beat_id in current:
             continue
-        matching = [mp3 for mp3, stored_hash in stored if providers[beat_id].matches(text, stored_hash)]
+        matching = [mp3 for mp3, stored_hash in stored if providers[beat_id].matches(text, stored_hash) and not is_rejected(mp3, stored_hash)]
         if matching:
-            has_take = any(mp3.parent == audio_dir / TAKES_DIR for mp3 in matching)
-            found[beat_id] = min(matching, key=lambda mp3: (has_take or mp3.stem != beat_id, mp3 in used))
+            found[beat_id] = min(matching, key=lambda mp3: (mp3 in used, mp3.parent not in own, mp3.stem != beat_id))
             used.add(found[beat_id])
     return found
 
@@ -217,8 +259,7 @@ def drop_written(audio_dir: Path) -> None:
     """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR` or its
     :data:`TAKES_DIR` has any more; none while a hash file cannot be read (locked)."""
     record = read_written(audio_dir)
-    folders = (audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR)
-    stored = {read_hash(path) for folder in folders for path in folder.glob("*.hash")}
+    stored = {read_hash(path) for folder in own_folders(audio_dir) for path in folder.glob("*.hash")}
     kept = {key: digests for key, digests in record.items() if key in stored}
     if kept != record and None not in stored:
         _write_written(audio_dir, kept)

@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
 
@@ -59,9 +60,9 @@ class HistogramCompare(SceneParams):
 
     name: TranslatableStr = ""
     """Its legend name."""
-    values: list[float] = Field(default_factory=list)
+    values: list[UnchangedFloat] = Field(default_factory=list)
     """Raw values (binned like the main ones; values outside the bins are left out)."""
-    counts: list[float] = Field(default_factory=list)
+    counts: list[UnchangedFloat] = Field(default_factory=list)
     """Counts per bin instead of values (one per bin)."""
     color: ThemeColor = "secondary"
     """Outline color."""
@@ -122,7 +123,7 @@ class Histogram(NarratedScene):
         return problems
 
     class Params(SceneParams):
-        values: list[float] = Field(default_factory=list)
+        values: list[UnchangedFloat] = Field(default_factory=list)
         """Raw values to bin (or give counts and edges)."""
         bins: int | Literal["auto", "sturges", "sqrt", "fd"] = "auto"
         """Number of equal bins over the range, or a rule (auto, sturges, sqrt, fd: Freedman-Diaconis) whose bin width is rounded to 1, 2, 2.5 or 5 x 10^k with edges on its multiples. auto gives whole numbers in a small range one bin each."""
@@ -130,9 +131,9 @@ class Histogram(NarratedScene):
         """Bin width (edges on its multiples, or from bin_range's start); overrides bins. 1 gives whole numbers one bin each."""
         bin_range: list[float] | None = Field(default=None, min_length=2, max_length=2)
         """[low, high] of the bins; default: the values' range. Values outside are left out."""
-        counts: list[float] = Field(default_factory=list)
+        counts: list[UnchangedFloat] = Field(default_factory=list)
         """Counts per bin, instead of values (with edges)."""
-        edges: list[float] = Field(default_factory=list)
+        edges: list[UnchangedFloat] = Field(default_factory=list)
         """Bin edges for counts: one more than counts, increasing."""
         name: TranslatableStr = ""
         """Legend name of the distribution (shown with compare)."""

@@ -17,7 +17,7 @@ from typing import Any
 
 from vidgen import hooks
 from vidgen.config import BeatConfig, VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.fileio import remove_file
 from vidgen.imagegen import PriceQuote
 from vidgen.narration_text import narration_text_warnings
@@ -39,11 +39,13 @@ from vidgen.tts.cache import (
     keep_unknown_recording,
     mp3_path,
     orphaned_audio,
+    own_folders,
     prune_takes,
     read_hash,
     read_written,
     received_path,
     record_written,
+    recording_folders,
     stage_recording,
     write_received,
     write_take,
@@ -60,7 +62,7 @@ class TTSPlan:
 
     ``todo``: beats to generate, in video order. ``reuse``: beat id -> stored MP3 to copy
     instead of calling the API (the same text in the same voice, recorded under another beat id
-    or in the base ``audio/``). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
+    or in the folder of the base config or another variant). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
     -> the text sent to the TTS (the beat's text with its pronunciation applied).
     ``voices``: beat id -> the name of the voice that says it (``None``: the base voice).
     ``builtin``: beat id -> the built-in pronunciation entries that changed its spoken text
@@ -197,8 +199,13 @@ def plan_tts(
             plan.reuse[beat.id] = plan.recordings[beat.id]
     if not force:
         dry = _find_dry_speech(project, plan, providers, [beat.id for beat in plan.todo])
-        # A kept take with an effect or emotion may come from dry speech --force replaced: apply it again.
-        plan.reuse = {k: v for k, v in plan.reuse.items() if k not in dry or v.parent.name != TAKES_DIR}
+        own = own_folders(plan.audio_dir)
+        # A kept take with an effect or emotion may come from dry speech --force replaced: apply it
+        # again. So may another folder's recording when this folder has dry speech.
+        plan.reuse = {
+            k: v for k, v in plan.reuse.items()
+            if k not in dry or not (v.parent.name == TAKES_DIR or (v.parent not in own and dry[k].parent in own))
+        }
     _reuse_cold_open(project, plan, providers)
     if not force:
         plan.dry = {k: v for k, v in dry.items() if k not in plan.reuse}
@@ -243,18 +250,21 @@ def _names(layers: Iterable[TTSProvider]) -> str:
 def _find_dry_speech(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: Iterable[str]) -> dict[str, Path]:
     """Beat id -> a stored recording of its text in its voice without the effect, or without the
     effect and the emotion, for the beats of ``beat_ids`` whose provider keeps dry speech. The
-    beat's own audio goes first, then a take kept in this folder, then any other recording (the
-    emotional speech first), then a take of the base folder. Of the takes, the plain speech goes
-    before the emotional: ``--force`` may have replaced what that was made from."""
-    found: dict[str, list[tuple[tuple[bool, bool, bool, int], Path]]] = {}
+    beat's own audio goes first, then a take kept in this folder, then any other recording of this
+    folder, then one of another folder (the emotional speech first), then another folder's take.
+    Of the takes, the plain speech goes before the emotional: ``--force`` may have replaced what
+    that was made from."""
+    folders = recording_folders(plan.audio_dir, project.root / "audio")
+    found: dict[str, list[tuple[tuple[bool, bool, bool, bool, int], Path]]] = {}
     layers = {beat_id: _layers(providers[beat_id]) for beat_id in beat_ids}
     for depth in range(1, max(map(len, layers.values()), default=0)):
         inner = {beat_id: chain[depth] for beat_id, chain in layers.items() if depth < len(chain)}
         texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
         own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
-        for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")).items():
+        for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, folders)).items():
             is_take = mp3.parent.name == TAKES_DIR
-            rank = (beat_id not in own, mp3.parent != plan.audio_dir / TAKES_DIR, is_take, -depth if is_take else depth)
+            in_this_folder = mp3.parent in own_folders(plan.audio_dir)
+            rank = (beat_id not in own, not (is_take and in_this_folder), not in_this_folder, is_take, -depth if is_take else depth)
             found.setdefault(beat_id, []).append((rank, mp3))
     return {beat_id: min(ranked)[1] for beat_id, ranked in found.items()}
 
@@ -275,7 +285,7 @@ def _find_recordings(project: Project, plan: TTSPlan, providers: Mapping[str, TT
     recording of its source beat."""
     copies = _cold_open_copies(project, plan, providers)
     texts = {beat_id: text for beat_id, text in plan.spoken.items() if beat_id not in copies}
-    found = find_recordings(providers, texts, plan.audio_dir, project.root / "audio")
+    found = find_recordings(providers, texts, plan.audio_dir, recording_folders(plan.audio_dir, project.root / "audio"))
     return found | {copy_id: found[source_id] for copy_id, source_id in copies.items() if source_id in found}
 
 
@@ -658,7 +668,7 @@ def run_tts(
 
     ``dry_run`` only prints what would be generated (no API key needed; OpenRouter prices are
     looked up online, see :func:`price_tts`). The API key (Kokoro: the installed extra) is
-    needed only when at least one beat must be synthesised. A failure after the first request raises with
+    needed only when at least one beat must be synthesised. A failure or Ctrl+C after the first request raises with
     ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that voice ``remaining``).
     ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
     voice provider (tests); ``lookup`` the OpenRouter model lookup.
@@ -703,6 +713,37 @@ def run_tts(
     except OSError as exc:
         raise VidgenError(f"cannot keep the recordings that move to other beats: {exc} (nothing was changed)") from None
     generated: list[str] = []
+    try:
+        _voice_beats(project, plan, providers, context, staged, lip_sync, force, generated, out)
+    except KeyboardInterrupt:
+        raise _stopped(project, plan, generated, Interrupted(), force) from None
+    return plan
+
+
+def _stopped(
+    project: Project, plan: TTSPlan, generated: list[str], cause: VidgenError | OSError, force: bool, speech_kept: bool = False
+) -> VidgenError:
+    """The error of a run that ``cause`` stopped at the first beat not ``generated``: how much is
+    done, and how to go on without paying for it again (``speech_kept``: that beat's new speech is stored)."""
+    error_type = Interrupted if isinstance(cause, Interrupted) else VidgenError
+    remaining = [beat.id for beat in plan.todo if beat.id not in generated]
+    details: dict[str, Any] = {"generated": generated, "remaining": remaining}
+    if not remaining:
+        return error_type(f"{cause} (all {len(generated)} beat(s) were voiced)" if generated else str(cause), details=details)
+    message = f"beat '{remaining[0]}': {cause}"
+    done = f"{len(generated)} of {len(plan.todo)} done before the error"
+    if not force:
+        return error_type(f"{message}\n({done}; run again to continue)", details=details)
+    commands = commands_after_failed_force(project.config_file, project.variant, remaining, speech_kept)
+    return error_type(f"{message}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands})
+
+
+def _voice_beats(
+    project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], context: Mapping[str, tuple[str | None, str | None]],
+    staged: Mapping[str, Path], lip_sync: bool, force: bool, generated: list[str], out: Callable[[str], None],
+) -> None:
+    """Voice ``plan.todo``, adding the id of each finished beat to ``generated``, then tidy the
+    audio folder and run the ``post_tts`` hooks."""
     total = len(plan.todo)
     for n, beat in enumerate(plan.todo, start=1):
         text = plan.say(beat)
@@ -720,8 +761,10 @@ def run_tts(
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)
                 action = f"copied {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}"
             elif beat.id in plan.dry:
-                # Looked up again: this run may have replaced the planned file (and kept its take).
-                source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
+                source = plan.dry[beat.id]
+                if source.parent in own_folders(plan.audio_dir):
+                    # Looked up again: this run may have replaced the planned file (and kept its take).
+                    source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)
                 to_apply = _layers_to_apply(beat_provider, text, source)
                 action = f"generated {beat.id}.mp3 ({_names(to_apply)} on stored speech, no request)"
@@ -753,24 +796,20 @@ def run_tts(
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
-            if lip_sync:
-                retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
-                _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             new_speech_kept = force
             if received is not None:
                 remove_file(received)
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
+            if lip_sync:   # after the hash: when this fails, the next run keeps the paid speech and only adds the visemes
+                retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
+                _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
+            generated.append(beat.id)
         except (VidgenError, OSError) as exc:
-            remaining = [later.id for later in plan.todo[n - 1:]]
-            details: dict[str, Any] = {"generated": generated, "remaining": remaining}
-            done = f"{len(generated)} of {total} done before the error"
-            if not force:
-                raise VidgenError(f"beat '{beat.id}': {exc}\n({done}; run again to continue)", details=details) from None
-            commands = commands_after_failed_force(project.config_file, project.variant, remaining, new_speech_kept)
-            raise VidgenError(f"beat '{beat.id}': {exc}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands}) from None
-        generated.append(beat.id)
+            raise _stopped(project, plan, generated, exc, force, new_speech_kept) from None
+        except KeyboardInterrupt:
+            raise _stopped(project, plan, generated, Interrupted(), force, new_speech_kept and beat.id not in generated) from None
         out(f"[{n}/{total}] {action}")
 
     with suppress(VidgenError, OSError):   # a locked file: a later run clears it
@@ -786,6 +825,7 @@ def run_tts(
         note = f"\n(all {total} beat(s) were voiced before the error)" if generated else ""
         raise VidgenError(f"{exc}{note}", details={"generated": generated, "remaining": []}) from exc
     spent = _reported_cost(plan, providers.values())
+    where = _relative(plan.audio_dir, project.root)
     if generated:
         out(
             f"done: {len(generated)} beat(s) generated ({plan.characters} characters{spent}), "
@@ -793,4 +833,3 @@ def run_tts(
         )
     else:
         out(f"nothing to do: {len(plan.up_to_date)} beat(s) up to date in {where}/")
-    return plan

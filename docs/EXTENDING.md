@@ -385,8 +385,9 @@ params:
 ```
 
 **Project-aware checks.** Override the classmethod `validate_project(params, project)` for
-checks a `Params` model cannot do (a file exists, a data file parses...). It runs in `vidgen
-validate` after the params validated; return one message per problem, starting with the param
+checks a `Params` model cannot do (a file exists, a data file parses...). It runs after the params
+validated, in `vidgen validate` and before `vidgen render`, `storyboard` or `lint` draws the scene (a
+problem stops them before any scene is drawn; keep it fast); return one message per problem, starting with the param
 name. Messages are reported as `scenes[i].params.<message>` (in `vidgen validate --json`, the
 part before the first `: ` becomes the problem's `location`, e.g. `scenes[2].params.data`). Log warnings with `logging` (they
 are printed as `warning: ...`). Repeat the check in `construct()` if rendering cannot work

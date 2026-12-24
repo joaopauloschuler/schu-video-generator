@@ -2498,19 +2498,20 @@ of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a s
 text and voice, the newest), so going back to an earlier text or voice needs no request. A
 recording replaced with `--force` is deleted once the new one is written and does not come back.
 The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
-first. Deleting it only means paying again for a text you go back to.
+first. Deleting it only means paying again for a text you go back to. A [variant](#variants) that
+already has its own copy of a recording keeps that copy after `--force` elsewhere.
 
 OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
 MP3. If the conversion fails, the error names that file and the same command (with `--force`: the
 command it prints) converts it without a request; delete the file to request the speech again.
 
 **After an error.** Without `--force`, run the same command again: it voices only the beats that are
-left. A `--force` run that fails part-way prints the commands for the beats left (and, with
-`--all-languages`, for the languages left). Use those: the same command would pay for the finished
-beats again, and one without `--force` would keep the old recordings. If the new speech was
-received and only its effect or emotion failed, the first command has no `--force`: it uses that
-speech without a request. A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an
-error, and the old recording stays.
+left. A `--force` run that fails part-way or that you stop with Ctrl+C prints the commands for the
+beats left (and, with `--all-languages`, for the languages left). Use those: the same command would
+pay for the finished beats again, and one without `--force` would keep the old recordings. If the
+new speech was received and the run stopped at its effect, emotion or visemes, the first command has
+no `--force`: it uses that speech without a request. A reply of ElevenLabs or OpenRouter that is not
+audio (an error page) is an error, and the old recording stays.
 
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
 wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
@@ -2524,8 +2525,13 @@ a recording again, copy it back yourself.
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
-audio goes to `audio/<variant>/`. Beats that are the same in both are copied from `audio/`
-instead of being paid for again. When two variants add a beat with the same id that the base
+audio goes to `audio/<variant>/`. `vidgen tts` copies a beat that is already recorded with the same
+text and voice elsewhere in the project instead of paying again. It looks in the variant's own
+folder, then in `audio/`, then in the other folders in `audio/` by name, so `pt_short` copies from
+`pt`, a renamed variant from its old folder, and the base config from a variant. It does not copy a
+recording from another folder after `--force` replaced it, with two exceptions: another beat there
+with the same line still uses it, or it is your own MP3 and another variant still has a copy.
+When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
 
@@ -2849,7 +2855,7 @@ $ vidgen imagegen my_video
 | option | |
 |---|---|
 | `--dry-run` | list the pictures to generate with their prompts and an estimated cost, saying what it is based on (OpenAI: its list prices when this was written; OpenRouter: its prices of today, looked up online; no key needed) |
-| `--force` | generate again even when the picture exists (a new picture replaces it) |
+| `--force` | generate again even when the picture exists (a new picture replaces it). If the run fails or you stop it with Ctrl+C, go on with the command it prints: it names the scenes left, and the same command would pay for the finished pictures again. A scene with several pictures is made again as a whole; the message says so |
 | `--scene ID` | only this scene's pictures (repeatable) |
 | `--variant NAME` | a variant: its format, prompts and `imagegen` settings |
 
@@ -6101,7 +6107,8 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   cell) switches between the theme's text and background colour so it keeps 4.5:1 contrast.
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
-  function's `domain`, a `plot` fit's `range` and `title_over.end`.
+  function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
+  in the data (also of `stat` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### `scatter`
 
@@ -18397,7 +18404,7 @@ built-in presets and those the project registers, `theme.code_style` of the inst
 styles. Descriptions come from the field docs (the same text as `doc` in
 `vidgen list-scenes --json`).
 
-What only `vidgen validate` checks: unique scene and beat ids, action targets and `until`
+What the schema does not check and `vidgen validate` does: unique scene and beat ids, action targets and `until`
 beats, files referenced by params
 (images, code, logos), the checks written in Python (`validate_project`, pydantic validators,
 e.g. "values has one entry per label") and loading the extensions. A schema-valid config can
@@ -19214,6 +19221,20 @@ are drawn (an edit, `vidgen tts` in another window, a `post_scene` hook that wri
 the video is still joined, and a warning names the scenes that changed and the command that renders
 them again.
 
+**Checked before the first scene is drawn.** `vidgen render`, `vidgen storyboard` and `vidgen lint` check
+the params of the scenes they are about to draw, with their theme tokens, icons and files, and stop with
+one error that lists every problem where `vidgen validate` places it (also with `--keep-going`):
+
+```text
+error: invalid scenes
+  scenes[3].params.path: file not found: assets/plan.png (looked for /films/demo/assets/plan.png)
+```
+
+A render checks after its `pre_render` hooks, which may make the files, and includes the scenes that
+`--max-scenes` leaves for later. Scenes that are not drawn (with `--scene`, or reused) are checked only
+for an unknown type and params the type does not accept, which stop every render before its hooks:
+`vidgen validate` checks the whole project.
+
 **Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
 per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
 `--all-languages`, `--draft`...) count as in the render itself:
@@ -19229,7 +19250,8 @@ the params, beats, narration audio, files and config sections that changed. A sc
 vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
 scene's last render at this quality (of a `web` or `3d` scene: the last that drew its frames), else
 the median per second of video of the scenes of its type, else of all scenes. `pre_render` hooks do
-not run; a warning names them, because they may change the list. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+not run; a warning names them, because they may change the list. A problem of the scenes to draw is an
+error here too (exit code 1), but only a warning when the project has `pre_render` hooks. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
 
 ## Motion check (`vidgen motion check`)
 
@@ -19717,7 +19739,8 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 | `jobs` | object | only with [`--jobs auto`](#parallel-renders---jobs): `{requested: "auto", jobs, cores, per_job_bytes, available_bytes, memory_source, reason}` (`available_bytes` / `memory_source` `null` when the memory could not be read) |
 
 **Errors.** `error.kind` is `usage` (bad command line; exit code 2), `error` (something the user
-can fix: config, missing file, unknown scene, failed scene...; exit code 1) or `internal` (an
+can fix: config, missing file, unknown scene, failed scene...; exit code 1, or
+130 when Ctrl+C stopped the command) or `internal` (an
 unexpected exception; exit code 1, `details.traceback` holds the traceback). `message` is the
 text the human output prints after `error: `. `problems` lists config problems as
 `{location, message, variant, file}` (`location` is a config path such as `scenes[2].params.title`,
@@ -20357,9 +20380,10 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 ### `vidgen tts --json`
 
 The same document for a dry run (`--dry-run`, nothing sent, no key needed) and a run; the progress
-lines (`[2/5] generated ...`) go to stderr. A run that fails part-way is an error document whose
-message says how many beats were done (their MP3s are kept). `error.details` holds the beat ids
-`generated` and `remaining` (the failed beat first; empty if a `post_tts` hook failed). Without `--force`, run again to continue. With
+lines (`[2/5] generated ...`) go to stderr. A run that fails part-way or is stopped with Ctrl+C is
+an error document whose message says how many beats were done (their MP3s are kept). `error.details`
+holds the beat ids `generated` and `remaining` (the failed beat first; empty if every beat was
+voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to continue. With
 `--force`, the same command would pay for the finished beats again: run the `commands` of
 `error.details` in order instead (the message prints them too).
 
@@ -20384,7 +20408,10 @@ message says how many beats were done (their MP3s are kept). `error.details` hol
 
 ### `vidgen imagegen --json`
 
-The same document for a dry run (`--dry-run`, no key needed) and a run.
+The same document for a dry run (`--dry-run`, no key needed) and a run. A run that fails part-way
+or is stopped with Ctrl+C is an error document; `error.details.remaining` lists the scenes whose
+pictures are left. Without `--force`, run again to continue; with `--force`, run the `commands` of
+`error.details` instead (the message prints them too).
 
 | key | type | |
 |---|---|---|

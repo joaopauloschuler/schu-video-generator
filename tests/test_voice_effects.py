@@ -243,6 +243,30 @@ def test_force_replaces_the_dry_speech_too(make_project, api: FakeAPI, effects) 
     assert run(root) == 0 and recorded(root) == [b"hall(better)"] and len(api.requests) == 3
 
 
+@pytest.mark.parametrize("copy", ["base", "other variant"])
+def test_after_a_failed_force_the_new_speech_goes_before_another_folders_recording(make_project, api: FakeAPI, effects, copy: str) -> None:   # noqa: F811
+    lines = lines_config("Um.", "Dois.")["scenes"]   # pt/ has no recording of its own yet
+    variants = {name: {"scenes": lines} for name in ("a_copy", "pt")}
+    root = make_project(lines_config("Um." if copy == "base" else "A.", "B.", voice={"effect": "hall"}, variants=variants))
+    options = [] if copy == "base" else ["--variant", "a_copy"]
+    api.responses = [b"rejected"]
+    assert run(root, *options, "--beat", "talk_b1") == 0
+    api.responses, effects["effect"] = [b"good"], "ffmpeg failed"
+    assert run(root, "--variant", "pt", "--beat", "talk_b1", "--force") == 1
+    effects["effect"] = None
+    assert run(root, "--variant", "pt") == 0 and recorded(root, variant="pt") == [b"hall(good)", b"hall(MP3:Dois.)"]
+    assert api.texts() == ["Um.", "Um.", "Dois."]
+
+
+def test_a_variant_with_another_effect_uses_the_speech_of_a_variant(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    lines = lines_config("Sim.", "Sim.")["scenes"]
+    root = make_project(lines_config("A.", variants={"pt": {"scenes": lines}, "robot": {"scenes": lines, "voice": {"effect": "robot"}}}))
+    api.responses = [b"first", b"second"]
+    run(root, "--variant", "pt")
+    assert run(root, "--variant", "robot") == 0 and len(api.requests) == 2
+    assert recorded(root, variant="robot") == [b"robot(first)", b"robot(second)"]
+
+
 # ----- a real run (ffmpeg) over the fake Kokoro ---------------------------------------------------
 
 

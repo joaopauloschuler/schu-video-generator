@@ -15,6 +15,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .dates import increasing_date_positions, is_date_text
@@ -35,7 +36,7 @@ class Series(SceneParams):
 
     name: TranslatableStr
     """Series name (end label / legend)."""
-    values: list[float | None]
+    values: list[UnchangedFloat | None]
     """One value per x; null for a missing one (the line has a gap there)."""
     color: ThemeColor | None = None
     """Line color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position."""
@@ -163,7 +164,7 @@ class LineChart(ChangingChart, NarratedScene):
         """X values: increasing numbers, dates (YYYY, YYYY-MM or YYYY-MM-DD, each after the one before) or category names."""
         x_spacing: Literal["auto", "even"] = "auto"
         """auto: when every x is a date, each stands at its true position in time; even: dates stand at equal distances, as categories do, in any order. Numbers always stand at their values."""
-        series: dict[TranslatableStr, list[float | None]] | list[Series] = Field(min_length=1)
+        series: dict[TranslatableStr, list[UnchangedFloat | None]] | list[Series] = Field(min_length=1)
         """{name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there)."""
         x_label: TranslatableStr = ""
         """X axis label."""
@@ -181,7 +182,7 @@ class LineChart(ChangingChart, NarratedScene):
         """Appended to y values."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: series i is drawn at beat i; all: every series in beat 1."""
-        changes: list[dict[TextRef, list[float]] | list[float]] = Field(default_factory=list)
+        changes: list[dict[TextRef, list[UnchangedFloat]] | list[UnchangedFloat]] = Field(default_factory=list)
         """Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}."""
         rescale: bool = True
         """At a change the y axis rescales when the new values leave it or span less than half of it (y_min / y_max stay fixed); false: one y axis covering every change."""
@@ -207,18 +208,18 @@ class LineChart(ChangingChart, NarratedScene):
         @field_validator("x", mode="before")
         @classmethod
         def _date_texts(cls, x: Any) -> Any:
-            """``x`` with the dates YAML reads as text again, and the years beside a date too."""
+            """``x`` with the dates YAML reads as text again, and the years beside a date too; a number YAML changed is refused."""
             if not isinstance(x, list):
                 return x
             values = []
             for i, v in enumerate(x):
+                refuse_changed_number(v, f"x[{i}]")
                 if isinstance(v, datetime.datetime):  # also a datetime.date: test it first
                     raise ValueError(f"x[{i}]: times of day are not supported; use dates")
                 values.append(v.isoformat() if isinstance(v, datetime.date) else v)
             if any(isinstance(v, str) and "-" in v and is_date_text(v) for v in values):
                 for i, v in enumerate(values):
                     if isinstance(v, int) and 1000 <= v <= 9999:
-                        refuse_changed_number(v, f"x[{i}]")
                         values[i] = str(v)
             return values
 

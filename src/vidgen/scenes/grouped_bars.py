@@ -7,6 +7,7 @@ from functools import partial
 from typing import Any
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .line_chart import LineChart
 
@@ -37,7 +38,7 @@ class BarSeries(SceneParams):
 
     name: TranslatableStr = Field(min_length=1)
     """Series name (in the legend)."""
-    values: list[float]
+    values: list[UnchangedFloat]
     """One value per label; negatives allowed."""
     color: ThemeColor | None = None
     """Bar color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position (the next one when another series has it)."""
