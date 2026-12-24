@@ -348,7 +348,7 @@ class IconArray(NarratedScene):
 
     def _number(self, n: int, size: float, color: Any = "text") -> Mobject:
         """A count as ``count_format`` writes it."""
-        return self.text(self.params.count_format.format(count=n, total=self.params.total), size=size, color=color, weight=BOLD)
+        return self.text(self.params.count_format.format(count=marked_number(n), total=marked_number(self.params.total)), size=size, color=color, weight=BOLD)
 
     def _layout(self, body: Region) -> tuple[list[_Array], list[list[Mobject]], list[list[VGroup]]]:
         """Per panel, placed in ``body``: its icons, its heading (none for a single array) and its

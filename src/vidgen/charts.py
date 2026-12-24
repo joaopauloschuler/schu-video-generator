@@ -30,6 +30,7 @@ from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
 from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
+from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, localized_number
 from vidgen.plotcore.figure import label_greedy, label_stride
 from vidgen.plotcore.numbers import MINUS, exponent_of, sci_number
 from vidgen.regions import Region, orientation, place, readable_size, region
@@ -81,11 +82,16 @@ def _clean(value: float) -> float:
     return float(f"{value:.12g}")
 
 
-def short_number(value: float, decimals: int | None = None) -> str:
+def short_number(value: float, decimals: int | None = None, *, marks: NumberMarks | None = None) -> str:
     """A compact number: ``1500`` -> ``1.5k``, ``2_000_000`` -> ``2M``, ``0.05`` -> ``0.05``
     (suffixes k, M, B, T). ``decimals`` fixes the decimals shown after scaling; by default as
     many as needed, up to 1 (suffixed) or 3, and below 0.001 three significant digits
-    (``0.0005``; a power of ten below 1e-6: ``2 × 10⁻⁸``)."""
+    (``0.0005``; a power of ten below 1e-6: ``2 × 10⁻⁸``). ``marks`` as for ``format_value``."""
+    return localized_number(_short_number(value, decimals), marks)
+
+
+def _short_number(value: float, decimals: int | None) -> str:
+    """:func:`short_number` with English marks."""
     v = float(value)
     if decimals is None and 0 < abs(v) < 1e-6:
         return sci_number(float(f"{v:.3g}"))
@@ -95,7 +101,7 @@ def short_number(value: float, decimals: int | None = None) -> str:
     for next_divisor, next_suffix in reversed(_SUFFIXES):
         if round(abs(v) / divisor, places) >= 1000:  # as shown: 999 950 is 1M, not 1000k
             divisor, suffix, places = next_divisor, next_suffix, 1 if decimals is None else decimals
-    text = format_value(v / divisor, f"{{:.{places}f}}")
+    text = format_value(v / divisor, f"{{:.{places}f}}", marks=ENGLISH_MARKS)
     return (_strip(text) if decimals is None else text) + suffix
 
 
@@ -103,7 +109,7 @@ def _strip(text: str) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False, years: bool = False) -> list[str]:
+def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False, years: bool = False, marks: NumberMarks | None = None) -> list[str]:
     """Labels for ``ticks``: ``fmt`` (a ``str.format`` pattern) if given; else on a log axis
     :func:`short_number`; else with one shared number of decimals
     (:func:`~vidgen.layout.auto_format`; more where a label would be noticeably off its tick:
@@ -111,27 +117,27 @@ def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *
     ticks that would share a label are written in full (``20,001``), and ticks too small for 10
     decimals as powers of ten (``2 × 10⁻¹¹``). ``unit`` is appended to
     each. ``years``: linear ticks without ``fmt`` or ``unit`` that all lie in 1000..2100 have no
-    thousands separator (``2015``)."""
+    thousands separator (``2015``). ``marks`` as for ``format_value``."""
     if fmt:
-        return [format_value(t, fmt, unit) for t in ticks]
+        return [format_value(t, fmt, unit, marks=marks) for t in ticks]
     if log:
-        return [short_number(t) + unit for t in ticks]
+        return [short_number(t, marks=marks) + unit for t in ticks]
     texts = _linear_texts(ticks)
     if years and not unit and reads_as_years(ticks, whole=False):
-        return [text.replace(",", "") for text in texts]
-    return [text + unit for text in texts]
+        texts = [text.replace(",", "") for text in texts]
+    return [localized_number(text, marks) + unit for text in texts]
 
 
 def _linear_texts(ticks: Sequence[float]) -> list[str]:
-    """:func:`tick_texts` on a linear axis without ``fmt`` or ``unit``."""
+    """:func:`tick_texts` on a linear axis without ``fmt`` or ``unit``, with English marks."""
     top = max((abs(t) for t in ticks), default=0.0)
     divisor, suffix = next(((d, s) for d, s in _SUFFIXES if top >= 10_000 and top >= d), (1.0, ""))
     scaled = [t / divisor for t in ticks]
 
     def written(pattern: str) -> list[str]:
         if not suffix:
-            return [format_value(s, pattern) for s in scaled]
-        return [format_value(s, pattern.replace(",", ""), suffix) if s else "0" for s in scaled]
+            return [format_value(s, pattern, marks=ENGLISH_MARKS) for s in scaled]
+        return [format_value(s, pattern.replace(",", ""), suffix, marks=ENGLISH_MARKS) if s else "0" for s in scaled]
 
     texts = written(auto_format(scaled))
     if len(set(texts)) < len(set(ticks)):
@@ -161,7 +167,7 @@ def _faithful_decimals(ticks: Sequence[float]) -> int | None:
 def _full_texts(ticks: Sequence[float]) -> list[str] | None:
     """Plain numbers with :func:`_faithful_decimals`; ``None`` if there are none."""
     decimals = _faithful_decimals(ticks)
-    return None if decimals is None else [format_value(t, f"{{:,.{decimals}f}}") for t in ticks]
+    return None if decimals is None else [format_value(t, f"{{:,.{decimals}f}}", marks=ENGLISH_MARKS) for t in ticks]
 
 
 def _power_texts(ticks: Sequence[float]) -> list[str] | None:
@@ -180,24 +186,25 @@ class LinearFit(NamedTuple):
     def __call__(self, x: float) -> float:
         return self.slope * x + self.intercept
 
-    def equation(self, digits: int = 3) -> str:
+    def equation(self, digits: int = 3, *, marks: NumberMarks | None = None) -> str:
         """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus);
         a larger number is a grouped whole number (``1,234``), and from 1e9 on or when very
-        small it is a power of ten (``1.23×10⁻⁵``). A term that is 0 is left out (``y = 2x``)."""
+        small it is a power of ten (``1.23×10⁻⁵``). A term that is 0 is left out (``y = 2x``).
+        ``marks`` as for ``format_value``."""
         def num(v: float) -> str:
             text = f"{v:.{digits}g}"
             if "e" in text:
                 text = f"{v:,.0f}" if 1 <= abs(v) < 1e9 else sci_number(float(text)).replace(" ", "")
-            return text.replace("-", "−")
+            return localized_number(text.replace("-", "−"), marks)
 
         if not self.slope or not self.intercept:
             return f"y = {num(self.slope)}x" if self.slope else f"y = {num(self.intercept)}"
         sign = "−" if self.intercept < 0 else "+"
         return f"y = {num(self.slope)}x {sign} {num(abs(self.intercept))}"
 
-    def r2_text(self) -> str:
+    def r2_text(self, *, marks: NumberMarks | None = None) -> str:
         """``"R² = 0.87"``: 2 decimals, up to 4 when 2 would write a false 0 or 1 (``0.998``)."""
-        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4))}f}}")
+        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4))}f}}", marks=marks)
 
 
 def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:

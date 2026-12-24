@@ -115,9 +115,9 @@ class PlotFigure:
             out.append((f"series{i}", name, colors[i], swatch))
         for j, f in enumerate(fits):
             if f.panel == k:
-                out.append((f"fit{j}", str(f.spec.name) or f.result.model.formula, fit_colors[j], "dashed" if f.spec.dashed else "line"))
+                out.append((f"fit{j}", str(f.spec.name) or localized_formula(f.result.model.formula), fit_colors[j], "dashed" if f.spec.dashed else "line"))
                 if f.spec.band != "none":
-                    out.append((f"band{j}", f"{f.spec.level * 100:g} % {f.spec.band} band", fit_colors[j], "band"))
+                    out.append((f"band{j}", f"{localized_number(f'{f.spec.level * 100:g}')} % {f.spec.band} band", fit_colors[j], "band"))
         return out
 
     @staticmethod

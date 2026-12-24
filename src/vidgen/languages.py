@@ -8,6 +8,7 @@ A video's ``language:`` (``en``, ``pt-BR``...; top level or per variant) chooses
   Italian; any other language is cut at punctuation only (a neutral rule set);
 - how word times are estimated (:func:`vidgen.speech.syllables`: a silent final ``e`` only in
   English and French);
+- the decimal and thousands marks of numbers on screen (:mod:`vidgen.number_marks`);
 - the narration speed ``vidgen lint`` accepts (words per second per language, or characters per
   second for languages without a word range);
 - the ``language_code`` sent to ElevenLabs for models that accept one;

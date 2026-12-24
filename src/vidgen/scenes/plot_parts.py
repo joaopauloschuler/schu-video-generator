@@ -463,15 +463,15 @@ class ResolvedFit:
         r = self.result
         out = []
         if "formula" in wanted:
-            out.append(r.model.formula)
+            out.append(localized_formula(r.model.formula))
         if "params" in wanted:
             chosen = self.spec.parameters
             out += [line for name, line in zip(r.model.names, r.parameter_lines(self.x_unit, self.y_unit)) if chosen is None or name in chosen]
         if "r2" in wanted and not self.is_distribution:
-            out.append(f"R² = {r.r2:.4f}" if r.r2 > 0.99 else f"R² = {r.r2:.3f}")
+            out.append("R² = " + localized_number(f"{r.r2:.4f}" if r.r2 > 0.99 else f"{r.r2:.3f}"))
         chi = self.reduced_chi2()
         if "chi2" in wanted and chi is not None:
-            out.append(f"χ²/ν = {chi:.2f}")
+            out.append(f"χ²/ν = {localized_number(f'{chi:.2f}')}")
         if "n" in wanted:
             out.append(f"n = {int(r.extra.get('n', r.n))}")
         return out

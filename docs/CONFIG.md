@@ -49,7 +49,8 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `terms` | `{}` | one colour per concept: `{loss: tertiary, gradient: "#E07A5F"}` (theme colour tokens or hex), or `{term: {color, tex}}`; the term is drawn in its colour wherever it is on-screen text, its `tex` parts in equations; see [one colour per concept](#one-colour-per-concept-terms) |
 | `pronunciation_file` | none | YAML/JSON file(s) with more pronunciation entries |
 | `pronunciation_defaults` | `true` | use schu-video-generator's [built-in pronunciation list](#built-in-pronunciation-lists) of each beat's TTS engine and language (`false`: only the project's entries) |
-| `language` | none (English rules) | the video's language, a BCP-47 tag (`en`, `pt-BR`, `es-419`): caption and SRT line breaks, the `narration_speed` lint, ElevenLabs `language_code`, the MP4's audio language; see [languages and translations](#languages-and-translations) |
+| `language` | none (English rules) | the video's language, a BCP-47 tag (`en`, `pt-BR`, `es-419`): caption and SRT line breaks, the `narration_speed` lint, ElevenLabs `language_code`, the MP4's audio language, the [number marks](#number-marks-number_marks); see [languages and translations](#languages-and-translations) |
+| `number_marks` | `auto` | decimal and thousands marks of the numbers schu-video-generator formats on screen: `auto` (as the `language` writes them), `english` (`1,234.5`) or `{decimal: ",", thousands: " "}`; see [number marks](#number-marks-number_marks) |
 | `translations` | none | a translation file (YAML, `vidgen translate-template`) whose texts replace beat texts and on-screen texts, usually in a variant; see [languages and translations](#languages-and-translations) |
 | `extensions` | `[extensions]` | folders whose `*.py` files and packages are imported (see docs/EXTENDING.md); the default may be missing, a folder you list must exist |
 | `web_root` | none (the project folder) | the folder `web` scenes' pages are served from: the project folder or a folder (relative to the project) that holds it. With `web_root: ..`, projects side by side share a page or script: `script: ../shared/orch.js` (written from the project folder, as every path) must lie inside that folder, and a page may load any file in it. `vidgen validate` names a `web_root` that is missing or does not hold the project, and a page or script outside it. Example: [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) (seven films, one `shared/orch.js`, with `extensions: [../shared]` for their `web_cut` type) |
@@ -3511,6 +3512,7 @@ variants:
 | `narration_speed` lint | the language's words-per-second range, or characters per second for languages without one (see [lint](#lint-vidgen-lint)) |
 | ElevenLabs | `language_code` for models that accept one (see [voice](#voice-voice)) |
 | the MP4 | the audio stream's `language` tag (ISO 639-2: `por`, `eng`...) |
+| numbers on screen | their decimal and thousands marks: [number marks](#number-marks-number_marks) |
 | `timings.json` | `language` |
 | [pronunciation](#pronunciation-pronunciation) | entries with a `language` apply only to videos in it |
 
@@ -3518,6 +3520,31 @@ A video without `language` follows the English rules and sends no language, exac
 languages existed. Each variant's outputs are its own (`<output>_<variant>.mp4`, `.srt`,
 `_chapters.txt`, `_thumbnail.png`), so a translated variant's subtitles, chapter titles and
 thumbnail are in its language when their texts are translated.
+
+#### Number marks (`number_marks`)
+
+The charts, `table`, `stat`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+legend of `map` and extensions that use `format_value` write their numbers with the marks of the
+video's `language`:
+
+| languages | example |
+|---|---|
+| en, zh, ja, ko, he, ar, hi and other languages of South Asia, es-MX and most of Latin America (es-419) | `1,234.5` |
+| de, es, it, pt, nl, da, tr, id... | `1.234,5` |
+| fr, ru, pl, cs, sv, nb, fi, hu, uk..., pt-PT, de-AT | `1 234,5` (a narrow no-break space) |
+| de-CH, it-CH | `1’234.5` |
+
+`number_marks: english` keeps `1,234.5` in every language; `number_marks: {decimal: ",",
+thousands: ""}` sets the marks (two different characters, no digits; `""`: no thousands mark). A
+variant can have its own. A `stat`'s `thousands` and `decimal_mark` win for that scene.
+
+- Formats stay Python formats (`"{:,.1f}"`): the marks replace the `,` and `.` of the number, not
+  the text around it. Text you type (`"1,234 km"` in a cell, a `unit`, a `label`) stays as typed.
+- Names stay English in every video: write `point:a@0.5`, `row:2,015` and
+  `highlight: "1,000-2,000"` (a histogram's bin), whatever the axis shows.
+- With a decimal comma, write a point's label as `"P({x}; {y})"`: `P(0,5; 1,5)`.
+- Always English: `calculation`, `equation`, the science scenes that write sentences of their own
+  (`orbit`, `gwas`, `population`, `mass_spectrum`...) and `web` pages.
 
 **Translation files.** `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
 [--json]` lists every translatable text of the variant in a YAML file (the variant's
@@ -3609,9 +3636,9 @@ another language keeps. It prints `language [pt]: pt-BR (translations/pt.yaml: 5
 `validate --json` has `language` and `translations` (top level and per variant). `vidgen tts` and
 `vidgen render` warn too, before they start, when beats of a variant in another language still have the source text.
 
-Known limits: translations change texts that exist in the config (a default such as a stat's
-`decimal_mark` cannot be added by a translation file; set it in the scene); number formats
-(`value_format`, `x_format`) and the bundled country names of the `map` scene are not
+Known limits: translations change texts that exist in the config (a default such as a histogram's
+`mean_label` cannot be added by a translation file; set it in the scene); number formats
+(`value_format`, `x_format`) stay as written, only their [marks](#number-marks-number_marks) follow the language; the bundled country names of the `map` scene are not
 localised (give a country an explicit `label`); a `map` arc written `"A -> B"` naming a pin's
 label, `lint_ignore` patterns and `point:<series>@<label>` targets naming a translated point
 label are not followed; Chinese and Japanese cues may break inside a word (words are not
@@ -5968,7 +5995,7 @@ too wide (e.g. in portrait) the names move to a legend, placed in a corner of th
 line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick labels that
 would collide are thinned to every second (third...) one, those of dates one by one.
 [Action targets](#beat-actions): `title`, `axes`, `series<N>` (1-based), `series:<name>` (a line with its markers
-and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads:
+and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads in an English video:
 `point:sparse@8`; without `dots` the point appears as a dot when an action uses it),
 `line<N>` and `line:<label>` (a reference line with its label) and
 `change<N>` (the axes and lines; revealing it plays change N).
@@ -11898,8 +11925,8 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`); a minus goes before a currency sign (`−$5`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
 | `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as a power of ten (`1.6 × 10⁻¹⁹`), which the count keeps; with `decimals` given, never |
-| `thousands` | str | `","` | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
-| `decimal_mark` | str | `"."` | `"."` or `","` (e.g. `thousands: "."`, `decimal_mark: ","` for German) |
+| `thousands` | str | the video's [mark](#number-marks-number_marks) | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
+| `decimal_mark` | str | the video's [mark](#number-marks-number_marks) | `"."` or `","`. When only one of the two is given and it is the video's other mark, that one becomes the free one of `.` and `,` |
 | `count` | bool | `true` | count up in beat 1; `false`: the number fades in |
 | `count_from` | float | `0` | where the count starts; with a `kind: before` comparison, its value; a number written as a power of ten fades in when this is over 1000 times it |
 | `comparison` | number \| mapping | none | a value to compare with (below); a plain number is `{value: N}` |
@@ -19667,7 +19694,7 @@ maths, and more beats than a scene has steps (dead air).
 | `--title TEXT` | the video's title (default: the outline's top heading, else the file name) |
 | `--format 16:9\|9:16` | landscape 1920x1080 (preview 854x480, the default) or vertical 1080x1920 (preview 480x854) |
 | `--preset NAME` | the theme preset (default `dark_tech`; `vidgen list-themes`) |
-| `--language TAG` | the language of the text (BCP-47, e.g. `pt-BR`): sentence, phrase and compression rules, a decimal comma for a `stat`, and `language:` in the config |
+| `--language TAG` | the language of the text (BCP-47, e.g. `pt-BR`): sentence, phrase and compression rules, and `language:` in the config (which also sets the [number marks](#number-marks-number_marks)) |
 | `--force` | write into a folder that is not empty (its `video.yaml` replaced, other files kept) or over an existing config file |
 | `--json` | print the summary as JSON ([below](#vidgen-plan---json)) |
 

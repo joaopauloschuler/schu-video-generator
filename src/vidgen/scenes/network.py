@@ -243,7 +243,7 @@ class Network(NarratedScene):
             if layer.label:
                 rows.append(fit_text(layer.label, width, size=size, color=p.label_color, weight=BOLD, align=align, balance=True))
             if p.counts == "all" or (p.counts == "auto" and p.truncated(k)):
-                rows.append(fit_text(p.count_format.format(n=layer.size), width, size=size, color=p.count_color, align=align))
+                rows.append(fit_text(p.count_format.format(n=marked_number(layer.size)), width, size=size, color=p.count_color, align=align))
             edge = ORIGIN if self.horizontal else RIGHT
             out.append(VGroup(*rows).arrange(DOWN, buff=0.08, aligned_edge=edge) if rows else None)
         return out

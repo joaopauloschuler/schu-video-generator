@@ -21,6 +21,7 @@ from vidgen.drawable import prose_text
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
+from vidgen.number_marks import NumberMarks, localized_number, marked_number
 from vidgen.plotcore.numbers import MINUS, minus_first, sci_number
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
@@ -599,21 +600,22 @@ def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, 
     return pattern
 
 
-def format_value(value: float, fmt: str | None = None, unit: str = "") -> str:
+def format_value(value: float, fmt: str | None = None, unit: str = "", *, marks: NumberMarks | None = None) -> str:
     """Format a number for a label: ``fmt`` (``str.format`` pattern, default ``"{:,.0f}"``)
     then ``unit`` appended verbatim (``format_value(0.5, "{:.0%}")`` -> ``"50%"``,
-    ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``).
+    ``format_value(12.5, "{:.1f}", " ms")`` -> ``"12.5 ms"``). The number gets the decimal and
+    thousands ``marks`` (default: the video's; text typed in ``fmt`` and ``unit`` stays as it is).
     A minus goes before a currency sign in ``fmt`` (:func:`minus_first`); a negative value that rounds
     to zero is written without its minus sign, or with a pattern of :func:`honest_format` as a
     power of ten."""
     pattern = fmt or "{:,.0f}"
     try:
-        text = minus_first(pattern.format(value))
+        text = minus_first(pattern.format(marked_number(value, marks)))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {pattern!r}: {exc}") from None
     rounds_to_zero = "0" in text and not re.search("[1-9]", text)  # "-inf" has no digit at all
     if rounds_to_zero and value != 0 and isinstance(fmt, _HonestFormat) and not fmt.is_noise(value):
-        return sci_number(float(f"{value:.3g}")).replace(MINUS, "-") + unit
+        return localized_number(sci_number(float(f"{value:.3g}")).replace(MINUS, "-"), marks) + unit
     if text.startswith("-") and rounds_to_zero and math.copysign(1, value) < 0:  # -0.0 too
         text = text[1:]
     return text + unit

@@ -1,6 +1,7 @@
 """``table``: a header and rows of cells, fitted to the frame and revealed row by row."""
 
 import logging
+import re
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple
 
@@ -12,6 +13,8 @@ log = logging.getLogger("vidgen.scenes")
 
 Align = Literal["auto", "left", "center", "right"]
 Cell = TranslatableStr | int | float
+#: A piece of a cell that no line break divides: a narrow no-break space (U+202F) groups digits.
+_WORD = re.compile(r"[\S\u202f]+")
 
 
 class _Fit(NamedTuple):
@@ -143,14 +146,15 @@ class Table(NarratedScene):
             a = self.align[column] if isinstance(self.align, list) else self.align
             return ("right" if self.numeric(column) else "left") if a == "auto" else a
 
-        def texts(self) -> list[list[str]]:
-            """Every body cell as shown: numbers formatted per column."""
+        def texts(self, marks: NumberMarks = ENGLISH_MARKS) -> list[list[str]]:
+            """Every body cell as shown: numbers formatted per column. With English marks the
+            first cells name the rows, in every video."""
             n = self.column_count()
             formats: list[str | None] = self.number_format if isinstance(self.number_format, list) else [self.number_format] * n
             for c in range(n):
                 if formats[c] is None:
                     formats[c] = honest_format([row[c] for row in self.rows if is_number(row[c])] or [0], years=True)
-            return [[format_value(cell, formats[c]) if is_number(cell) else str(cell) for c, cell in enumerate(row)] for row in self.rows]
+            return [[format_value(cell, formats[c], marks=marks) if is_number(cell) else str(cell) for c, cell in enumerate(row)] for row in self.rows]
 
     #: Cell padding as multiples of the text's cap height (horizontal, vertical).
     pad_x = 0.75
@@ -204,7 +208,7 @@ class Table(NarratedScene):
         p = self.params
         cap = self.text("H", size=size).height
         pad = 2 * self.pad_x * cap
-        body = p.texts()
+        body = p.texts(active_number_marks())
         n = p.column_count()
 
         def cells(c: int) -> list[tuple[str, bool]]:  # (text, bold) of every cell of a column
@@ -216,7 +220,7 @@ class Table(NarratedScene):
         floor = []
         for c in range(n):
             # headings wrap at any space; short body cells ('1920 x 1080') and numbers stay whole
-            pieces = [(w, bold) for t, bold in cells(c) for w in (t.split() if bold or len(t) > self.unbroken else [t])]
+            pieces = [(w, bold) for t, bold in cells(c) for w in (_WORD.findall(t) if bold or len(t) > self.unbroken else [t])]
             floor.append(max(self._line_width(w, size, bold) for w, bold in pieces) + pad)
         widths = list(natural)
         pool, left = set(range(n)), width
@@ -340,7 +344,7 @@ class Table(NarratedScene):
         rows: list[list[Mobject | None]] = []
         stripes: list[Mobject | None] = []
         row_boxes: list[Mobject] = []
-        for r, texts in enumerate(p.texts()):
+        for r, texts in enumerate(p.texts(active_number_marks())):
             cells, bottom = row_cells(texts, top, header=False)
             box = Rectangle(width=total_w, height=top - bottom).move_to(np.array([total_w / 2, (top + bottom) / 2, 0.0]))
             stripe = None

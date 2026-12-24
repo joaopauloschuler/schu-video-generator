@@ -15,15 +15,13 @@ MINUS = "−"
 TIMES = f" {plotcore.TIMES} "
 
 
-def format_number(value: float, decimals: int, thousands: str = ",", decimal_mark: str = ".") -> str:
-    """``value`` with ``decimals`` decimals, ``thousands`` between digit groups and
-    ``decimal_mark`` before the decimals; negatives get a typographic minus
-    (``format_number(-12345.6, 1, ".", ",")`` -> ``"−12.345,6"``)."""
+def format_number(value: float, decimals: int, marks: NumberMarks = ENGLISH_MARKS) -> str:
+    """``value`` with ``decimals`` decimals and ``marks``; negatives get a typographic minus
+    (``format_number(-12345.6, 1, NumberMarks(",", "."))`` -> ``"−12.345,6"``)."""
     text = f"{abs(value):,.{decimals}f}"
     if round(abs(value), decimals) == 0:
         value = 0.0
-    text = text.replace(",", "\0").replace(".", decimal_mark).replace("\0", thousands)
-    return (MINUS if value < 0 else "") + text
+    return (MINUS if value < 0 else "") + localized_number(text, marks)
 
 
 def _unbroken(text: str) -> str:
@@ -123,10 +121,10 @@ class Stat(NarratedScene):
         """Decimals shown (also while counting); default: what value and comparison need,
         up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over
         5% off. A number that 6 decimals cannot show is written as 1.6 × 10⁻¹⁹ (never when this is set)."""
-        thousands: TranslatableStr = Field(default=",", max_length=2)
-        """Thousands separator: ',', '.', ' ', \"'\" or '' for none."""
-        decimal_mark: TranslatableStr = Field(default=".", min_length=1, max_length=1)
-        """Decimal mark: '.' or ','."""
+        thousands: TranslatableStr | None = Field(default=None, max_length=2)
+        """Thousands separator: ',', '.', ' ', \"'\" or '' for none; default: the video's (number_marks, language)."""
+        decimal_mark: TranslatableStr | None = Field(default=None, min_length=1, max_length=1)
+        """Decimal mark: '.' or ','; default: the video's (number_marks, language)."""
         count: bool = True
         """Count up to the value in beat 1; false: the value fades in."""
         count_from: UnchangedFloat | None = None
@@ -164,9 +162,22 @@ class Stat(NarratedScene):
         def _separators(self) -> SceneParams:
             if self.thousands and self.thousands == self.decimal_mark:
                 raise ValueError(f"thousands and decimal_mark are both {self.decimal_mark!r}")
-            if any(c.isdigit() for c in self.thousands + self.decimal_mark):
+            if any(c.isdigit() for c in (self.thousands or "") + (self.decimal_mark or "")):
                 raise ValueError("thousands and decimal_mark cannot be digits")
             return self
+
+        def marks(self) -> NumberMarks:
+            """The marks given, the others those of the video; a mark of the video that is the
+            one given for the other place becomes ``,`` or ``.``, whichever is free."""
+            decimal, thousands = active_number_marks()
+            if self.decimal_mark is not None:
+                decimal = self.decimal_mark
+            if self.thousands is not None:
+                thousands = self.thousands
+            if decimal == thousands:
+                free = "." if decimal == "," else ","
+                decimal, thousands = (decimal, free) if self.thousands is None else (free, thousands)
+            return NumberMarks(decimal, thousands)
 
     #: Default number size relative to the theme's ``title`` size.
     value_scale = 3.0
@@ -249,7 +260,7 @@ class Stat(NarratedScene):
         if alone:
             power = None if _is_close(value, 6) else _power(value)
             decimals = _close_decimals([_mantissa(value, power)])
-        text = format_number(_mantissa(value, power), decimals, p.thousands, p.decimal_mark)
+        text = format_number(_mantissa(value, power), decimals, p.marks())
         return text if power is None else text + TIMES + plotcore.power_of_ten(power)
 
     def amount(self, value: float, *, alone: bool = False) -> str:
@@ -295,7 +306,7 @@ class Stat(NarratedScene):
             pct = abs(diff) / abs(c.value) * 100
             fewest = 0 if pct >= 10 else 1
             decimals = next((d for d in range(fewest, 7) if round(pct, d) != 0), fewest)
-            text = format_number(pct, decimals, p.thousands, p.decimal_mark) + "%"
+            text = format_number(pct, decimals, p.marks()) + "%"
         elif (p.suffix + p.unit).strip() == "%":
             text = f"{p.prefix}{self.number(abs(diff), alone=not self.shares_power)} {c.points_unit}"
         else:

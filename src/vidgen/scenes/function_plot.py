@@ -529,7 +529,7 @@ class FunctionPlot(NarratedScene):
         out: list[Mobject | None] = []
         for k, name in enumerate(names):
             spec = self.params.functions[k]
-            text = spec.label if spec.label is not None else f"{name}(x) = {pretty_expression(expressions[name].text)}"
+            text = spec.label if spec.label is not None else f"{name}(x) = {localized_formula(pretty_expression(expressions[name].text))}"
             if not text or not len(curves[k]):
                 out.append(None)
                 continue

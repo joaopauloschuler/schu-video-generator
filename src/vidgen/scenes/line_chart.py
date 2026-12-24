@@ -44,23 +44,23 @@ class Series(SceneParams):
 
 def _auto_x_texts(xs: list[float]) -> list[str]:
     """The labels of numeric x values without ``x_format``: the first way of writing them that
-    tells them all apart (they also name the points). Plain ``{:g}`` unless it needs an
+    tells them all apart (they also name the points), with English marks. Plain ``{:g}`` unless it needs an
     exponent (years stay ``2020``), then like the ticks of the other charts (``1M``), then
     each on its own (``0.00001``, ``0.5``), then with up to 10 decimals."""
 
     def distinct(texts: list[str]) -> bool:
         return len(set(texts)) == len(texts)
 
-    plain = [format_value(x, "{:g}") for x in xs]
+    plain = [format_value(x, "{:g}", marks=ENGLISH_MARKS) for x in xs]
     if distinct(plain) and not any("e" in t for t in plain):
         return plain
-    shared = tick_texts(xs)
+    shared = tick_texts(xs, marks=ENGLISH_MARKS)
     if distinct(shared) and all(x == 0 or re.search("[1-9]", t) for x, t in zip(xs, shared)):
         return shared
-    short = [short_number(x) for x in xs]
+    short = [short_number(x, marks=ENGLISH_MARKS) for x in xs]
     if distinct(short):
         return short
-    return [format_value(x, "{:,.10f}").rstrip("0").rstrip(".") for x in xs]
+    return [format_value(x, "{:,.10f}", marks=ENGLISH_MARKS).rstrip("0").rstrip(".") for x in xs]
 
 
 def _known(values: Sequence[float | None]) -> list[float]:
@@ -148,14 +148,15 @@ class LineChart(ChangingChart, NarratedScene):
         return self._cursors[i]
 
     @staticmethod
-    def x_texts(params: Any) -> list[str]:
-        """The x values as their tick labels read."""
+    def x_texts(params: Any, marks: NumberMarks = ENGLISH_MARKS) -> list[str]:
+        """The x values as their tick labels read; with English marks they name the points, in
+        every video."""
         if all(isinstance(v, str) for v in params.x):
             return [str(v) for v in params.x]
         xs = [float(v) for v in params.x]
         if params.x_format is not None:
-            return [format_value(x, params.x_format) for x in xs]
-        return _auto_x_texts(xs)
+            return [format_value(x, params.x_format, marks=marks) for x in xs]
+        return [localized_number(text, marks) for text in _auto_x_texts(xs)]
 
     class Params(SceneParams):
         title: TranslatableStr = ""
@@ -360,7 +361,7 @@ class LineChart(ChangingChart, NarratedScene):
         note_w = max((n.width for notes in [*state_notes, labels] for n in notes), default=0.0)
 
         xs = p.x_positions()
-        x_axis = ChartAxis(xs[0], xs[-1], tuple(xs), tuple(self.x_texts(p)), title=p.x_label, uneven=p.date_positions() is not None)
+        x_axis = ChartAxis(xs[0], xs[-1], tuple(xs), tuple(self.x_texts(p, active_number_marks())), title=p.x_label, uneven=p.date_positions() is not None)
         right = note_w + 0.25 if p.annotate or labels else 0.1
 
         def y_axis(values: list[float]) -> ChartAxis:
@@ -462,12 +463,13 @@ class LineChart(ChangingChart, NarratedScene):
             dashes = DashedLine([plot.x0, y, 0], [plot.x1, y, 0], dash_length=0.12, stroke_width=3, color=self.theme.color(spec.color))
             self._reference_lines.append(self.target(names[2 * i : 2 * i + 2], VGroup(dashes, label), entrance=lambda i=i: self.entrance(chart) + draw_reference_line(self._reference_lines[i])))
         drawn = []
+        x_names = self.x_texts(p)
         self._series_of: dict[int, int] = {}
         for i, s in enumerate(series):
             group = VGroup(lines[i], notes[i]) if notes else lines[i]
             drawn.append(self.target([f"series{i + 1}", f"series:{s.name}"], group, entrance=lambda i=i: self.entrance(chart) + [draw(i)]))
             self._series_of[id(drawn[-1])] = i
-            for j, x in enumerate(x_axis.labels):
+            for j, x in enumerate(x_names):
                 dot = marks[i][j]
                 if dot is None:
                     continue

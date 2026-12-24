@@ -91,6 +91,7 @@ scenes have a `duration` instead of beats (show each chapter card for about 3.5 
 and title). Every header-band type
 accepts `heading` and `title` alike.
 A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
+Chart, table, plot and `stat` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
 Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.

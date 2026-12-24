@@ -47,6 +47,7 @@ from vidgen.references import draws_overlays
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
 from vidgen.speech import audio_duration
 from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, stage_voice
+from vidgen.number_marks import ENGLISH_MARKS, set_active_number_marks, video_marks
 from vidgen.terms import scene_terms, set_active_terms
 from vidgen.theme import Theme
 from vidgen.transitions import IRIS_HEAD_SCALE, ColorFade, IrisPoint, effective, has_transitions, resolve_color
@@ -272,6 +273,11 @@ class NarratedScene(MovingCameraScene):
     ``duration``).
     """
 
+    #: Whether the shared formatters (``format_value``, plot axes...) write the scene's numbers with
+    #: the decimal and thousands marks of the video. ``False``: with English marks, for a scene
+    #: that also writes numbers of its own the English way.
+    local_numbers: ClassVar[bool] = True
+
     def __init__(
         self,
         spec: SceneConfig,
@@ -290,6 +296,7 @@ class NarratedScene(MovingCameraScene):
         self.theme = theme
         # one colour per concept: text built from here on draws the terms
         set_active_terms(scene_terms(self.project.config, spec, theme))
+        set_active_number_marks(video_marks(self.project.config) if self.local_numbers else ENGLISH_MARKS)
         self.params = type(self).parse_params(spec.params, scene_id=spec.id, theme=self.theme)
         self.outro = type(self).outro_seconds(spec.params)
         spec = with_auto_actions(spec, type(self).auto_actions(self.project, spec, self.params))
@@ -1163,6 +1170,7 @@ class NarratedScene(MovingCameraScene):
         self._stop_lingering()
         self._record_carry()
         set_active_terms(())
+        set_active_number_marks(ENGLISH_MARKS)
         narrated = {entry.beat_id for entry in self.beat_log}
         missing = [b.id for b in self.beats if b.id not in narrated]
         if missing:

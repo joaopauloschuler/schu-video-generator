@@ -61,6 +61,9 @@ class MassSpectrum(Plot):
     Action targets: those of ``plot`` — ``axes``, ``series:simulated data``, ``fit:fit``,
     ``residuals:fit``, ``annotation:significance``, ``legend``, ``title``."""
 
+    #: It writes numbers of its own in its English sentences.
+    local_numbers = False
+
     class Params(Plot.Params):
         channel: Literal["z_to_mumu", "h_to_gammagamma", "h_to_4l", "custom"] = "h_to_gammagamma"
         """The resonance and decay: z_to_mumu (Z → μ⁺μ⁻, 70–110 GeV), h_to_gammagamma (H → γγ, 100–160 GeV), h_to_4l (H → ZZ* → 4ℓ, few events), custom (give mass, window and the rest)."""

@@ -529,9 +529,15 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
   `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
   0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
-  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
+  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit, marks=None)`,
   `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
+  `format_value`, `tick_texts`, `short_number`, `LinearFit` and the `plotcore` axes and readouts write a number with the
+  [marks of the video](CONFIG.md#number-marks-number_marks) (`1.234,5` in German; English outside a scene). Pass
+  `marks=ENGLISH_MARKS` where your code reads the text again or uses it in a target name. A scene
+  that writes other numbers with f-strings passes each through `localized_number(f"{v:,.1f}")` (the number alone, not
+  the text around it), or a value through `marked_number(v)` into a user's `str.format` pattern; `localized_formula(text)`
+  changes the decimal marks in a formula. Or it sets `local_numbers = False` on its class: then all its numbers are English.
 - `refuse_changed_number(value, where="", *, field="text")` — for a `mode="before"` validator: a
   `ValueError` for an unquoted `10:30` (YAML reads 630) or `02134` (1116); numbers written plainly
   pass. The message says to put it in quotes, for a param that takes text or a number and draws it as
@@ -568,7 +574,7 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
 - `value_axis(values, lo=None, hi=None, max_ticks=6, log=False, fmt=None, unit="", title="",
   include_zero=False, years=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title, uneven)` with round ticks
   (`axis_ticks(lo, hi, max_ticks, log=)`; decades on a log axis) and their labels
-  (`tick_texts(ticks, fmt, unit, log=, years=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
+  (`tick_texts(ticks, fmt, unit, log=, years=, marks=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
   with `years=True` `2015` instead of `2,015` when all ticks lie in 1000–2100,
   `short_number(v)`). Build a `ChartAxis` yourself for other ticks (categories: positions 0..n-1
   with their names as labels; ticks at irregular distances, such as dates: `uneven=True` leaves

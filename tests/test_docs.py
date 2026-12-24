@@ -34,6 +34,7 @@ MODELS: list[type[BaseModel]] = [
     config.SubtitlesConfig,
     config.PublishConfig,
     config.PublishLink,
+    config.NumberMarksConfig,
     config.NarrationConfig,
     config.PronunciationEntry,
     config.SceneConfig,

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 601** (the last completed step is 600). Each step raises this number in its commit.
+**Next step number: 602** (the last completed step is 601). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -438,7 +438,7 @@ Bugs / correctness
 - [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: `_at_entry` in `validation.py` writes a wrong dict key as `mouth: key 'mouth': ...` (with pydantic 2.13.5 too), and the test still expects `mouth.[key]: ...`; update its regex
 - [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
 - [ ] A bad action target gives `storyboard --json` an empty `problems` list, with the place only in the message: `plan_actions` (`actions.py`) raises without `problems=`
-- [ ] Numbers on screen ignore the video's language: a German chart, `stat` or table shows `1,234.5`, which its viewers read as 1.234. Apply `textnorm.number_marks(language)` in `layout.format_value` and as the defaults of `stat`, with a project key to keep English marks
+- [ ] Numbers still with English marks in every language: `calculation` (LaTeX needs `{,}`, and its term matching reads the TeX), the scenes that write English sentences (`orbit`, `gwas`, `population`, `mass_spectrum`: `local_numbers = False`; other science scenes format their own), `web` pages with their HUD. Not done either: Indian 2-digit groups, no group mark below 10 000 (es, it, pl, pt-PT), a space before `%` (de, fr)
 - [ ] Axis and bin settings of the charts (`y_min`, `y_max`, `x_min`, `x_max`, `baseline`, `bin_range`, `bin_width`, `scale_min`, `scale_max`, `center`) still take an unquoted `1:45` as 105: use `UnchangedFloat` (`scenes/chart_numbers.py`)
 - [ ] `comparison` draws mirrored text out of the frame when very little height is left (9:16 with captions and a `side_picture` of `width: 0.5`); it only logs "do not fit"
 - [ ] 9:16 captions can leave one word alone on a line ("Wait / while the coffee swells."): the line-break costs in `cues.py`
@@ -534,7 +534,7 @@ Quality (what an agent's video looks like)
 - [ ] A frame thumbnail's text is not measured (`min_font` / `contrast` at 320x180 from a `--frames` render or lint stills) (Step 50)
 - [ ] `translate-template`: translating the label of a `diagram` or `iso_diagram` node written as a shorthand or without a label renames the action target (`node:Data` -> `node:Dados`) while the id stays, so the variant fails validation (`_scene_texts` in `translation.py`)
 - [ ] `shorts suggest`: two files both written by the command (`shorts.yaml` and a second `--out`) reuse `short1`, and the variants merge
-- [ ] Locale: number formats, `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
+- [ ] Locale: `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
 - [ ] A storyboard / lint view of the frames around each transition and carry (Steps 47–48)
 - [ ] Cartoon lint: a speaker wholly out of view (the camera still on a flying prop, a pan not yet back) is not reported; no `depth` in the layout dump (characters at different depths overlap like same-depth ones); boxes, not pixels, decide what hides a face; keyed moves and jumps count as standing (Steps 84, 88)
 - [ ] `examples/cartoon` with real Kokoro audio: three beats still read at 3.54–3.68 words/s (`narration_speed`) at `speed: 0.8` / `0.85` (Step 88)

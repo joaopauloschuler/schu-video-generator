@@ -43,8 +43,8 @@ From the author guide (`vidgen guide scenes`):
 | `suffix` | `str` |  | After the number, same size (e.g. '%', 'x', 'k'). |
 | `unit` | `str` |  | After the number, smaller, on its baseline (e.g. 'ms', 'users'). |
 | `decimals` | `int \| None` |  | Decimals shown (also while counting); default: what value and comparison need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as 1.6 × 10⁻¹⁹ (never when this is set). |
-| `thousands` | `str` | `','` | Thousands separator: ',', '.', ' ', "'" or '' for none. |
-| `decimal_mark` | `str` | `'.'` | Decimal mark: '.' or ','. |
+| `thousands` | `str \| None` |  | Thousands separator: ',', '.', ' ', "'" or '' for none; default: the video's (number_marks, language). |
+| `decimal_mark` | `str \| None` |  | Decimal mark: '.' or ','; default: the video's (number_marks, language). |
 | `count` | `bool` | `True` | Count up to the value in beat 1; false: the value fades in. |
 | `count_from` | `float \| None` |  | Where the count starts; default 0, or the comparison value with kind: before. |
 | `comparison` | `float \| StatComparison \| None` |  | Optional value to compare with: a number or {value, label, kind, word, delta, points_unit, better}. |

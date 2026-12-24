@@ -1190,6 +1190,7 @@ def _column(texts: Sequence[str], language: str | None) -> list[str | int | floa
     """The cells of a table column, its numbers read; ``None`` when reading them loses something
     written (``02134``, ``3.10`` beside ``3.9``), so the column must stay text."""
     from vidgen.layout import format_value, honest_format  # imports manim
+    from vidgen.number_marks import ENGLISH_MARKS
 
     plain = [plain_number(text, language) for text in texts]
     cells = [text if number is None else tidy(float(number)) for text, number in zip(texts, plain)]
@@ -1199,7 +1200,7 @@ def _column(texts: Sequence[str], language: str | None) -> list[str | int | floa
         return None
     drawn = str(honest_format(list(numbers.values())))  # as decimals: a power of ten is not what was written
     for number, cell in numbers.items():
-        same = Decimal(number) == Decimal(format_value(cell, drawn).replace(",", ""))
+        same = Decimal(number) == Decimal(format_value(cell, drawn, marks=ENGLISH_MARKS).replace(",", ""))
         if not same or re.match(r"\+|-?0\d", number):
             return None
     return cells
@@ -1227,9 +1228,6 @@ def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
         params["decimals"] = decimals
     if label:
         params["label"] = label
-    if primary_language(language) in ("pt", "es", "fr", "de", "it"):
-        params["decimal_mark"] = ","
-        params["thousands"] = "."
     return params
 
 

@@ -869,9 +869,9 @@ def test_portuguese_and_german_changes() -> None:
     assert params is not None and (params["value"], params["comparison"]["value"]) == (9, 5)
 
 
-def test_portuguese_stat_uses_decimal_comma() -> None:
+def test_portuguese_stat_leaves_its_marks_to_the_language() -> None:
     scene = one("## Números\n\nO tempo caiu para 3,5 vezes menos.\n", "stat", language="pt-BR")
-    assert scene.params["value"] == 3.5 and scene.params["decimal_mark"] == "," and scene.params["thousands"] == "."
+    assert scene.params["value"] == 3.5 and not {"decimal_mark", "thousands"} & scene.params.keys()
 
 
 # ----- lists keep the order of the document ---------------------------------------------------------

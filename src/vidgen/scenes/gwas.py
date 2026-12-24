@@ -59,6 +59,8 @@ class GwasScene(NarratedScene):
     ``simulated``."""
 
     outro = 0.5
+    #: It writes numbers of its own in its English sentences.
+    local_numbers = False
     target_patterns = ("title", "manhattan", "points", "chromosome:<n>", "thresholds", "significance", "suggestive", "peaks",
                        "peak:<label>", "qq", "lambda", "regional", "simulated")
     #: The action regional acts on this scene type.

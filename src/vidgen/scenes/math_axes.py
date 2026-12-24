@@ -28,11 +28,11 @@ MAX_TALL = 1.5
 
 def _number(value: float, decimals: int, spec: str = "") -> str:
     """``value`` as a label shows it: with ``spec`` (``.3f``) or ``decimals`` places, never
-    ``-0``, a typographic minus."""
+    ``-0``, a typographic minus and the marks of the video."""
     text = format(value, spec) if spec else f"{value:.{decimals}f}"
     if text.startswith("-") and float(text) == 0:
         text = text[1:]
-    return text.replace("-", "−")
+    return localized_number(text.replace("-", "−"))
 
 
 def ends_places(*values: float, most: int = 3) -> int:
@@ -164,7 +164,7 @@ def tick_labels(ticks: Sequence[float], label: Callable[[str], Mobject]) -> dict
         decimal = "." in text and plotcore.TIMES not in text   # the 0 of "1.2 × 10⁻¹⁰" is not a trailing one
         return (re.sub(r"\.?0+(\D*)$", r"\1", text) if decimal else text).replace("-", "−")
 
-    return {t: label(written(text)) for t, text in zip(ticks, tick_texts(ticks, years=True))}
+    return {t: label(localized_number(written(text))) for t, text in zip(ticks, tick_texts(ticks, years=True, marks=ENGLISH_MARKS))}
 
 
 def _shaped(region: Region, x_range: tuple[float, float], y_range: tuple[float, float], aspect: str) -> Region:

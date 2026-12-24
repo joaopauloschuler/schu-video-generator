@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from vidgen.number_marks import localized_number
+
 from .axis import Axis, AxisSpec, build_axis
 from .numbers import plain_number, sci_number
 
@@ -229,8 +231,8 @@ def readout_number(value: float, digits: int = 3, *, integer: bool = False) -> s
 
 
 def readout_text(label: str, value: float, unit: str = "", digits: int = 3, *, integer: bool = False) -> str:
-    """``label = value unit`` (a live readout line)."""
-    return f"{label} = {readout_number(value, digits, integer=integer)}" + (f" {unit}" if unit else "")
+    """``label = value unit`` (a live readout line), the value with the marks of the video."""
+    return f"{label} = {localized_number(readout_number(value, digits, integer=integer))}" + (f" {unit}" if unit else "")
 
 
 __all__ = [

@@ -283,7 +283,7 @@ class Histogram(NarratedScene):
         def in_years(self) -> bool:
             """Whether the x axis reads as years: no thousands separator in its numbers."""
             numbers = self.axis_numbers()
-            return not self.x_format and not self.x_unit and tick_texts(numbers, years=True) != tick_texts(numbers)
+            return not self.x_format and not self.x_unit and tick_texts(numbers, years=True, marks=ENGLISH_MARKS) != tick_texts(numbers, marks=ENGLISH_MARKS)
 
         def axis_numbers(self) -> list[float]:
             """The numbers that name the bins: the whole numbers with one bin each, else the edges."""
@@ -291,8 +291,8 @@ class Histogram(NarratedScene):
             return [float(n) for n in range(whole[0], whole[1] + 1)] if whole else self.bin_edges()
 
         def axis_texts(self) -> list[str]:
-            """:meth:`axis_numbers` as the axis writes them (without the unit)."""
-            return tick_texts(self.axis_numbers(), self.x_format, years=self.in_years())
+            """:meth:`axis_numbers` as the axis of an English video writes them (without the unit)."""
+            return tick_texts(self.axis_numbers(), self.x_format, years=self.in_years(), marks=ENGLISH_MARKS)
 
         def bin_labels(self) -> list[str]:
             """The name of each bin: its range ``"10-20"``, or its whole number ``"3"``."""

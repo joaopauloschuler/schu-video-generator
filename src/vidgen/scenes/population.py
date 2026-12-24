@@ -56,6 +56,8 @@ class PopulationScene(NarratedScene):
     ``fixed``, ``lost``, ``heterozygosity``, ``generation:<t>`` (simulations)."""
 
     outro = 0.5
+    #: It writes numbers of its own in its English sentences.
+    local_numbers = False
     target_patterns = ("title", "population", "alleles", "expected", "carriers", "chi_square", "plot", "lines", "line:<n>",
                        "deterministic", "fixed", "lost", "heterozygosity", "generation:<t>")
     #: The actions simulate and resample act on this scene type.

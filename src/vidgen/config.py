@@ -4278,6 +4278,23 @@ def _case_clash(kind: str, first: str, second: str, first_place: str, second_pla
     )
 
 
+class NumberMarksConfig(_Strict):
+    """``number_marks:`` as a mapping: the marks of the numbers vidgen writes on screen."""
+
+    decimal: str = Field(min_length=1, max_length=1)
+    """The mark before the decimals: '.' or ','."""
+    thousands: str = Field(max_length=1)
+    """The mark between groups of three digits: ',', '.', ' ', "’" or '' for none."""
+
+    @model_validator(mode="after")
+    def _different(self) -> NumberMarksConfig:
+        if self.decimal == self.thousands:
+            raise ValueError(f"decimal and thousands are both {self.decimal!r}")
+        if any(mark.isdigit() for mark in (self.decimal, self.thousands)):
+            raise ValueError("decimal and thousands cannot be digits")
+        return self
+
+
 class VideoConfig(_Strict):
     """The whole ``video.yaml``."""
 
@@ -4324,7 +4341,9 @@ class VideoConfig(_Strict):
     pronunciation_defaults: bool = True
     """Use schu-video-generator's built-in pronunciation list of each beat's TTS engine and language (e.g. kokoro-en-us: epoch, README, JSON); project entries win over it and term: null removes one; `vidgen list-pronunciation` shows it. false: only the project's entries."""
     language: LanguageTag | None = None
-    """Language of the narration and on-screen text (BCP-47: en, pt-BR, es...): caption cutting, narration-speed lint, ElevenLabs language_code, the MP4's audio language; default: English rules, no language sent."""
+    """Language of the narration and on-screen text (BCP-47: en, pt-BR, es...): caption cutting, number marks on screen, narration-speed lint, ElevenLabs language_code, the MP4's audio language; default: English rules, no language sent."""
+    number_marks: Literal["auto", "english"] | NumberMarksConfig = "auto"
+    """Decimal and thousands marks of the numbers schu-video-generator formats on screen (chart, table and plot numbers, stat): auto: as the language writes them (1.234,5 in German), english: 1,234.5, or {decimal, thousands}."""
     translations: str | None = Field(default=None, min_length=1)
     """Translation file (YAML, relative to the project; `vidgen translate-template`) whose texts replace the beat texts and on-screen texts, usually set in a variant."""
     extensions: list[str] = Field(default_factory=lambda: ["extensions"])

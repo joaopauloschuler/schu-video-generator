@@ -17,6 +17,7 @@ from vidgen import extensions, registry, schema
 from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.layout import honest_decimals, needed_decimals
+from vidgen.number_marks import NumberMarks
 from vidgen.scenes.stat import MINUS, format_number
 from vidgen.theme import Theme
 
@@ -32,12 +33,12 @@ TWO = [{"text": "one two three four five six"}, {"text": "seven eight nine ten"}
     ("args", "expected"),
     [
         ((1234567, 0), "1,234,567"),
-        ((1234567, 0, ""), "1234567"),
-        ((1234567.25, 2, " "), "1 234 567.25"),
-        ((-12345.6, 1, ".", ","), f"{MINUS}12.345,6"),
+        ((1234567, 0, NumberMarks(".", "")), "1234567"),
+        ((1234567.25, 2, NumberMarks(".", " ")), "1 234 567.25"),
+        ((-12345.6, 1, NumberMarks(",", ".")), f"{MINUS}12.345,6"),
         ((-0.004, 2), "0.00"),            # no "minus zero"
         ((0.5, 0), "0"),
-        ((3, 2, "'"), "3.00"),
+        ((3, 2, NumberMarks(".", "'")), "3.00"),
     ],
 )
 def test_format_number(args: tuple, expected: str) -> None:

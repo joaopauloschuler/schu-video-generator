@@ -221,7 +221,7 @@ class Pie(NarratedScene):
             total = sum(s.value for s in drawn)
             shares = [100 * s.value / total for s in drawn]
             if self.percent_decimals is not None:
-                return [f"{p:.{self.percent_decimals}f}%" for p in shares]
+                return [f"{localized_number(f'{p:.{self.percent_decimals}f}')}%" for p in shares]
             alone = sum(p > 0 for p in shares) == 1   # the only share that really is 100%
 
             def misleads(share: float, decimals: int) -> bool:
@@ -235,7 +235,7 @@ class Pie(NarratedScene):
 
             def texts(decimals: int) -> list[str]:
                 return [
-                    ("<0.001%" if p < 50 else ">99.999%") if misleads(p, decimals) else f"{round(p, 9):.{decimals}f}%"
+                    localized_number(("<0.001" if p < 50 else ">99.999") if misleads(p, decimals) else f"{round(p, 9):.{decimals}f}") + "%"
                     for p in shares
                 ]
 

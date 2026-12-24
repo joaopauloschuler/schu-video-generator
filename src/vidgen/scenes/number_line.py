@@ -167,7 +167,7 @@ def signed(value: float, decimals: int = 1) -> str:
     """``+3``, ``−2``, ``+0.5``: a step with its sign (whole numbers without decimals; trailing
     zeros dropped)."""
     text = f"{abs(value):.0f}" if float(value).is_integer() else f"{abs(value):.{decimals}f}".rstrip("0").rstrip(".")
-    return ("+" if value > 0 else "−") + text
+    return ("+" if value > 0 else "−") + localized_number(text)
 
 
 def jump_heights(spans: list[tuple[float, float]], lengths: list[float]) -> list[float]:

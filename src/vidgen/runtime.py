@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from vidgen.errors import VidgenError
+from vidgen.number_marks import ENGLISH_MARKS, set_active_number_marks
 from vidgen.terms import set_active_terms
 from vidgen.theme import Theme
 
@@ -31,15 +32,17 @@ def set_context(project: Project, theme: Theme | None = None) -> Theme:
     _project = project
     _theme = theme if theme is not None else Theme.for_format(project.config.theme, project.config.format)
     set_active_terms(())  # a scene of the project sets its own
+    set_active_number_marks(ENGLISH_MARKS)  # so do these
     return _theme
 
 
 def clear_context() -> None:
-    """Unset the current project and theme (and the terms of its scene)."""
+    """Unset the current project and theme (and the terms and number marks of its scene)."""
     global _project, _theme
     _project = None
     _theme = None
     set_active_terms(())
+    set_active_number_marks(ENGLISH_MARKS)
 
 
 def current_project() -> Project:
