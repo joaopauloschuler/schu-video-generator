@@ -212,3 +212,16 @@ def test_a_beat_without_letters_is_no_translation(rendered: Callable[..., Path])
         subtitles(root)
     write_translations(root, {"intro_b1": PT["intro_b1"]})
     assert subtitles(root).untranslated == ["custom"]
+
+
+@pytest.mark.parametrize("named_in", ["the base", "the variant"])
+def test_a_named_lyrics_file_is_not_replaced(rendered: Callable[..., Path], named_in: str) -> None:
+    lyrics = {"overlays": [{"type": "lyrics", "file": "output/out.pt-BR.vtt"}]}
+    data = config(**lyrics) if named_in == "the base" else config()
+    data["variants"]["pt"].update(lyrics if named_in == "the variant" else {"overlays": []})
+    root = rendered(data)
+    named = root / "output" / "out.pt-BR.vtt"
+    named.write_text("mine", encoding="utf-8")
+    with pytest.raises(VidgenError, match="out.pt-BR.vtt is a file this project uses"):
+        subtitles(root)
+    assert named.read_text(encoding="utf-8") == "mine" and not named.with_suffix(".srt").exists()

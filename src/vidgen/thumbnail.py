@@ -18,6 +18,7 @@ designed card's text at that size and its contrast (WCAG ratio from :mod:`vidgen
 
 from __future__ import annotations
 
+import glob
 import io
 import json
 import math
@@ -187,6 +188,20 @@ def make_thumbnail(
         remove_file(jpeg_path)  # it would show another thumbnail
     result.checks += _size_checks(result)
     return result
+
+
+def is_own_thumbnail(project: Project, path: Path) -> bool:
+    """Whether the PNG ``path`` is as :func:`make_thumbnail` wrote it: a small review copy in ``build/`` shows the same picture."""
+    if path.suffix != ".png":
+        return False
+    for copy in project.build_dir.glob(f"*/thumbnail/{glob.escape(path.stem)}_small.png"):
+        try:
+            with Image.open(copy) as small, Image.open(path) as image:
+                if image.mode == small.mode and image.resize(small.size, Image.Resampling.LANCZOS).tobytes() == small.tobytes():
+                    return True
+        except OSError:   # one of them is no picture
+            continue
+    return False
 
 
 def _encode(image: Image.Image, fmt: str, **options: Any) -> bytes:

@@ -9,11 +9,13 @@ from typing import Any
 
 import pytest
 from conftest import write_files
+from PIL import Image
 
 from vidgen import delivery
 from vidgen.animatic import make_animatic
 from vidgen.audio_only import render_audio
 from vidgen.cli import main, project_problems, validate_all
+from vidgen.config import ThumbnailConfig
 from vidgen.errors import VidgenError
 from vidgen.output_guard import audio_outputs, named_files, overwrite_problems, possible_outputs, refuse_overwriting_sources, video_outputs
 from vidgen.project import Project
@@ -114,6 +116,17 @@ def test_thumbnail_counts_only_when_a_render_writes_it(make_project: MakeProject
     for thumbnail, expected in ((None, []), ({"title": "T", "auto": False}, []), ({"title": "T"}, ["scenes[0].params.path"])):
         project = project_with(make_project, config(picture, thumbnail=thumbnail), "interview_thumbnail.png")
         assert found(project) == expected, thumbnail
+
+
+def test_the_thumbnail_vidgen_made_may_be_shown_and_written_again(make_project: MakeProject) -> None:
+    picture = {"id": "still", "type": "image", "params": {"path": "interview_thumbnail.png"}, "duration": 1}
+    project = project_with(make_project, config(picture, thumbnail={"title": "T"}))
+    path = make_thumbnail(project).path
+    assert found(project) == []
+    assert make_thumbnail(project, spec=ThumbnailConfig(title="Other")).path == path
+    assert found(project) == []
+    Image.new("RGB", (1280, 720), "red").save(path)   # the user's own picture took its place
+    assert found(project) == ["scenes[0].params.path"]
 
 
 def test_split_audio_outputs_are_the_written_parts(make_project: MakeProject) -> None:

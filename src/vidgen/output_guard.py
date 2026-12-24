@@ -9,6 +9,7 @@ name of one of them. ``vidgen validate`` reports that (:func:`overwrite_problems
 from __future__ import annotations
 
 import copy
+import os
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -99,21 +100,21 @@ def possible_outputs(project: Project) -> list[Path]:
     return [*(path for render, preview in renders for path in video_outputs(render, preview)), project.animatic_path()]
 
 
-def _is_same_file(path: Path, other: Path) -> bool:
-    """Whether two existing paths are one file: also through links, or in another letter case on Windows and macOS."""
-    return path.resolve() == other.resolve() or path.samefile(other)
-
-
 def overwrite_problems(project: Project, outputs: Iterable[Path]) -> list[Problem]:
-    """One problem, at the location that names the file, for each of ``outputs`` that is a file the config names."""
-    existing = [path for path in outputs if path.is_file()]
+    """One problem, at the location that names the file, for each of ``outputs`` that is a file the config names;
+    a thumbnail :func:`~vidgen.thumbnail.make_thumbnail` wrote may be shown and written again."""
+    from vidgen.thumbnail import is_own_thumbnail
+
+    existing = [(path, path.stat()) for path in outputs if path.is_file()]
     if not existing:
         return []
-    named = named_files(project)
+    # one stat per file finds links too, and another letter case on Windows and macOS
+    named = [(path.stat(), location) for path, location in named_files(project).items()]
     setting = "change output: or output_dir:" if project.output_dir_override is None else "change output: or --output-dir"
     return [
         Problem(location, f"{project_relative(output, project.root)} is a file this project uses; rendering would overwrite it: {setting}")
-        for output in existing for path, location in named.items() if _is_same_file(output, path)
+        for output, output_stat in existing for stat, location in named
+        if os.path.samestat(output_stat, stat) and not is_own_thumbnail(project, output)
     ]
 
 

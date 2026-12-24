@@ -16,6 +16,7 @@ from typing import Any
 from vidgen.errors import VidgenError
 from vidgen.export import source_video
 from vidgen.fileio import write_text_atomic
+from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.subtitles import cues_from_timings, format_srt
 from vidgen.text_units import has_letter
@@ -98,6 +99,8 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
     cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
     srt = video.with_name(f"{video.stem}.{language}.srt")
     vtt = srt.with_suffix(".vtt")
+    for project in (base, variant):
+        refuse_overwriting_sources(project, [srt, vtt])
     write_text_atomic(srt, format_srt(cues))
     write_text_atomic(vtt, format_vtt(cues))
     if untranslated:
