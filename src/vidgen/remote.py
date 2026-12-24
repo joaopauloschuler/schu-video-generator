@@ -215,7 +215,7 @@ class RemoteRun:
             raise ColabError(f"no Colab session {session!r} (colab sessions); create and set it up: {setup_command(session)}")
         begin = self.clock()
         args, asked_json = with_json(self.args, self.json_commands)
-        run_id = f"{time.time():.3f}-{secrets.token_hex(3)}"   # fetch() reads the time
+        run_id = f"{time.time():.6f}-{secrets.token_hex(3)}"   # fetch() reads the time
         rsync = self.colab.via == "ssh" and colab_rsync.available()
         if rsync:
             unreturned = self.colab.vm("leftover", VIDGEN_PROJECT=self.remote_dir).get("leftover")
