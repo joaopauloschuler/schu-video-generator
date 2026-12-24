@@ -39,11 +39,13 @@ from vidgen.tts.cache import (
     keep_unknown_recording,
     mp3_path,
     orphaned_audio,
+    own_folders,
     prune_takes,
     read_hash,
     read_written,
     received_path,
     record_written,
+    recording_folders,
     stage_recording,
     write_received,
     write_take,
@@ -60,7 +62,7 @@ class TTSPlan:
 
     ``todo``: beats to generate, in video order. ``reuse``: beat id -> stored MP3 to copy
     instead of calling the API (the same text in the same voice, recorded under another beat id
-    or in the base ``audio/``). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
+    or in the folder of the base config or another variant). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
     -> the text sent to the TTS (the beat's text with its pronunciation applied).
     ``voices``: beat id -> the name of the voice that says it (``None``: the base voice).
     ``builtin``: beat id -> the built-in pronunciation entries that changed its spoken text
@@ -197,8 +199,13 @@ def plan_tts(
             plan.reuse[beat.id] = plan.recordings[beat.id]
     if not force:
         dry = _find_dry_speech(project, plan, providers, [beat.id for beat in plan.todo])
-        # A kept take with an effect or emotion may come from dry speech --force replaced: apply it again.
-        plan.reuse = {k: v for k, v in plan.reuse.items() if k not in dry or v.parent.name != TAKES_DIR}
+        own = own_folders(plan.audio_dir)
+        # A kept take with an effect or emotion may come from dry speech --force replaced: apply it
+        # again. So may another folder's recording when this folder has dry speech.
+        plan.reuse = {
+            k: v for k, v in plan.reuse.items()
+            if k not in dry or not (v.parent.name == TAKES_DIR or (v.parent not in own and dry[k].parent in own))
+        }
     _reuse_cold_open(project, plan, providers)
     if not force:
         plan.dry = {k: v for k, v in dry.items() if k not in plan.reuse}
@@ -243,18 +250,21 @@ def _names(layers: Iterable[TTSProvider]) -> str:
 def _find_dry_speech(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: Iterable[str]) -> dict[str, Path]:
     """Beat id -> a stored recording of its text in its voice without the effect, or without the
     effect and the emotion, for the beats of ``beat_ids`` whose provider keeps dry speech. The
-    beat's own audio goes first, then a take kept in this folder, then any other recording (the
-    emotional speech first), then a take of the base folder. Of the takes, the plain speech goes
-    before the emotional: ``--force`` may have replaced what that was made from."""
-    found: dict[str, list[tuple[tuple[bool, bool, bool, int], Path]]] = {}
+    beat's own audio goes first, then a take kept in this folder, then any other recording of this
+    folder, then one of another folder (the emotional speech first), then another folder's take.
+    Of the takes, the plain speech goes before the emotional: ``--force`` may have replaced what
+    that was made from."""
+    folders = recording_folders(plan.audio_dir, project.root / "audio")
+    found: dict[str, list[tuple[tuple[bool, bool, bool, bool, int], Path]]] = {}
     layers = {beat_id: _layers(providers[beat_id]) for beat_id in beat_ids}
     for depth in range(1, max(map(len, layers.values()), default=0)):
         inner = {beat_id: chain[depth] for beat_id, chain in layers.items() if depth < len(chain)}
         texts = {beat_id: plan.spoken[beat_id] for beat_id in inner}
         own = {b: mp3_path(plan.audio_dir, b) for b, text in texts.items() if is_up_to_date(inner[b], plan.audio_dir, b, text)}
-        for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, project.root / "audio")).items():
+        for beat_id, mp3 in (own | find_recordings(inner, texts, plan.audio_dir, folders)).items():
             is_take = mp3.parent.name == TAKES_DIR
-            rank = (beat_id not in own, mp3.parent != plan.audio_dir / TAKES_DIR, is_take, -depth if is_take else depth)
+            in_this_folder = mp3.parent in own_folders(plan.audio_dir)
+            rank = (beat_id not in own, not (is_take and in_this_folder), not in_this_folder, is_take, -depth if is_take else depth)
             found.setdefault(beat_id, []).append((rank, mp3))
     return {beat_id: min(ranked)[1] for beat_id, ranked in found.items()}
 
@@ -275,7 +285,7 @@ def _find_recordings(project: Project, plan: TTSPlan, providers: Mapping[str, TT
     recording of its source beat."""
     copies = _cold_open_copies(project, plan, providers)
     texts = {beat_id: text for beat_id, text in plan.spoken.items() if beat_id not in copies}
-    found = find_recordings(providers, texts, plan.audio_dir, project.root / "audio")
+    found = find_recordings(providers, texts, plan.audio_dir, recording_folders(plan.audio_dir, project.root / "audio"))
     return found | {copy_id: found[source_id] for copy_id, source_id in copies.items() if source_id in found}
 
 
@@ -751,8 +761,10 @@ def _voice_beats(
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)
                 action = f"copied {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}"
             elif beat.id in plan.dry:
-                # Looked up again: this run may have replaced the planned file (and kept its take).
-                source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
+                source = plan.dry[beat.id]
+                if source.parent in own_folders(plan.audio_dir):
+                    # Looked up again: this run may have replaced the planned file (and kept its take).
+                    source = _find_dry_speech(project, plan, providers, [beat.id])[beat.id]
                 audio, alignment = source.read_bytes(), _stored_alignment(source, text)
                 to_apply = _layers_to_apply(beat_provider, text, source)
                 action = f"generated {beat.id}.mp3 ({_names(to_apply)} on stored speech, no request)"

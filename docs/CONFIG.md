@@ -2498,7 +2498,8 @@ of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a s
 text and voice, the newest), so going back to an earlier text or voice needs no request. A
 recording replaced with `--force` is deleted once the new one is written and does not come back.
 The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
-first. Deleting it only means paying again for a text you go back to.
+first. Deleting it only means paying again for a text you go back to. A [variant](#variants) that
+already has its own copy of a recording keeps that copy after `--force` elsewhere.
 
 OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
 MP3. If the conversion fails, the error names that file and the same command (with `--force`: the
@@ -2524,8 +2525,11 @@ a recording again, copy it back yourself.
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
-audio goes to `audio/<variant>/`. Beats that are the same in both are copied from `audio/`
-instead of being paid for again. When two variants add a beat with the same id that the base
+audio goes to `audio/<variant>/`. `vidgen tts` copies a beat that is already recorded with the same
+text and voice elsewhere in the project instead of paying again. It looks in the variant's own
+folder, then in `audio/`, then in the other folders in `audio/` by name, so `pt_short` copies from
+`pt`, a renamed variant from its old folder, and the base config from a variant. It never copies a
+recording that `--force` replaced. When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
 

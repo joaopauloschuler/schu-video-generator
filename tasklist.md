@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 595** (the last completed step is 594). Each step raises this number in its commit.
+**Next step number: 596** (the last completed step is 595). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -451,7 +451,6 @@ Bugs / correctness
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
-- [ ] The same line in the same voice is paid for again in another variant (`pt` and `pt_short`), or after a variant is renamed: `find_recordings` (`tts/cache.py`) searches only the variant's own folder and `audio/`
 - [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)

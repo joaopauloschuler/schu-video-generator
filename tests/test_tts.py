@@ -1388,6 +1388,133 @@ def test_tts_variant(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[s
     assert "[vertical]" not in out
 
 
+def translated(*names: str, base: tuple[str, ...] = ("A.", "B."), lines: tuple[str, ...] = ("Um.", "Dois.")) -> dict[str, Any]:
+    """A config whose variants ``names`` all say ``lines`` (each in a folder of its own)."""
+    scenes = lines_config(*lines)["scenes"]
+    return lines_config(*base, variants={name: {"scenes": scenes} for name in names})
+
+
+def written_in(folder: Path) -> list[list[str]]:
+    return list(json.loads((folder / ".written.json").read_text(encoding="utf-8")).values())
+
+
+def test_a_variant_copies_what_another_variant_recorded(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(translated("pt", "pt_short"))
+    run(root, "--variant", "pt")
+    capsys.readouterr()
+    run(root, "--variant", "pt_short", "--dry-run")
+    assert "copy from audio/pt/talk_b1.mp3" in capsys.readouterr().out
+    run(root, "--variant", "pt_short")
+    assert api.texts() == ["Um.", "Dois."] and recorded(root, variant="pt_short") == says("Um.", "Dois.")
+
+
+def test_a_renamed_variant_pays_for_nothing(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt"))
+    run(root, "--variant", "pt")
+    make_project(translated("brazil"))
+    run(root, "--variant", "brazil")
+    assert len(api.requests) == 2 and recorded(root, variant="brazil") == says("Um.", "Dois.")
+
+
+def test_the_base_copies_what_a_variant_recorded(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt"))
+    run(root, "--variant", "pt")
+    make_project(translated("pt", base=("Dois.", "B.")))
+    run(root)
+    assert api.texts() == ["Um.", "Dois.", "B."] and recorded(root) == says("Dois.", "B.")
+
+
+def test_a_new_variant_gets_the_take_force_recorded(make_project, api: FakeAPI) -> None:
+    """``a_copy`` keeps the replaced take and is searched before ``pt``."""
+    root = make_project(translated("a_copy", "pt", "z_new"))
+    for variant in ("pt", "a_copy"):
+        run(root, "--variant", variant)
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--beat", "talk_b1", "--force")
+    run(root, "--variant", "a_copy")
+    assert recorded(root, variant="a_copy") == says("Um.", "Dois.")   # its own copy stays
+    run(root, "--variant", "z_new")
+    assert recorded(root, variant="z_new") == [b"new", b"MP3:Dois."] and len(api.requests) == 3
+
+
+def test_a_replaced_take_left_in_another_variant_is_not_reused(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("a_copy", "pt", "z_new", lines=("Um.",)))
+    for variant in ("pt", "a_copy"):
+        run(root, "--variant", variant)
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--force")
+    (root / "audio" / "pt" / "talk_b1.mp3").unlink()
+    run(root, "--variant", "z_new")
+    assert api.texts() == ["Um."] * 3
+
+
+def test_a_replaced_take_under_an_old_beat_id_is_not_reused(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Um.",)))
+    run(root, "--variant", "pt")
+    make_project(translated("pt", lines=("Dois.", "Um.")))
+    run(root, "--variant", "pt", "--beat", "talk_b2")
+    api.responses = [b"new"]
+    run(root, "--variant", "pt", "--beat", "talk_b2", "--force")   # talk_b1.mp3 still has the replaced take
+    make_project(translated("pt_short", lines=("Um.",)))
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"new"] and len(api.requests) == 2
+
+
+def test_a_variant_copies_every_take_of_a_repeated_line(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", "pt_short", lines=("Sim.", "Sim.")))
+    api.responses = [b"first", b"second", b"third"]
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--beat", "talk_b1", "--force")
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"third", b"second"] and len(api.requests) == 3
+
+
+def test_deleting_the_files_of_a_repeated_line_does_not_reject_the_other_take(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Sim.", "Sim.")))
+    api.responses = [b"first", b"second"]
+    run(root, "--variant", "pt")
+    for path in (root / "audio" / "pt").glob("talk_b2.*"):
+        path.unlink()
+    make_project(translated("pt_short", lines=("Sim.",)))
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"first"] and len(api.requests) == 2
+
+
+def test_a_moved_line_keeps_the_take_of_its_own_folder(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("a_other", "pt", lines=("Um.",)))
+    api.responses = [b"mine", b"other"]
+    run(root, "--variant", "pt")
+    run(root, "--variant", "a_other", "--force")
+    make_project(translated("a_other", "pt", lines=("Novo.", "Um.")))
+    for variant in ("a_other", "pt"):   # a_other now has "Um." as talk_b2, the id pt needs
+        run(root, "--variant", variant)
+    assert recorded(root, variant="a_other")[1] == b"other" and recorded(root, variant="pt")[1] == b"mine"
+
+
+def test_a_swapped_in_recording_stays_known_when_another_variant_copies_it(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", "pt_short", lines=("Um.",)))
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--force")
+    swap_in(root, folder="audio/pt")
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"mine"]
+    assert written_in(root / "audio" / "pt_short") == written_in(root / "audio" / "pt")
+    run(root, "--variant", "pt_short", "--force")
+    assert [p.read_bytes() for p in (root / "audio" / "pt_short" / ".replaced").glob("*.mp3")] == [b"mine"]
+
+
+def test_other_files_and_folders_in_audio_are_no_recordings(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", lines=("Um.",)))
+    for folder in ("music", ".cache"):
+        (root / "audio" / folder).mkdir(parents=True)
+        (root / "audio" / folder / "talk_b1.mp3").write_bytes(b"song")
+    key = tts.get_provider(VoiceConfig()).cache_key("Um.")
+    (root / "audio" / ".cache" / "talk_b1.hash").write_text(key, encoding="utf-8")
+    (root / "audio" / "music" / ".written.json").write_text("[", encoding="utf-8")
+    (root / "audio" / "notes").write_text("x", encoding="utf-8")
+    assert run(root, "--variant", "pt") == 0 and recorded(root, variant="pt") == says("Um.")
+
+
 def test_unknown_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(make_project(), "--variant", "nope", "--dry-run") == 1
     assert "unknown variant 'nope'" in capsys.readouterr().err
