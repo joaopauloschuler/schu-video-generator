@@ -415,12 +415,15 @@ def input_digests(inputs: dict[str, Any]) -> dict[str, Any]:
     rest = dict(inputs)
     scene, audio = dict(rest.pop("scene")), rest.pop("audio")
     web = dict(rest.pop("web", {}))
-    files = {f"assets/{rel}": stat for rel, stat in rest.pop("assets").items()}
-    for section in ("included_files", "fonts", "named_files"):
-        files |= rest.pop(section, {})
-    if "path" in web:
-        files[web.pop("path")] = web.pop("sha256")
-    files |= web.pop("loaded", {})
+    web.pop("kind", None)   # page or script: the params say so
+    if "carry" in rest:
+        scene["carry"] = rest.pop("carry")
+    files: dict[str, list[Any]] = {}   # a file may be told by its date and, loaded by a page, by its contents
+    for named in ({f"assets/{rel}": stat for rel, stat in rest.pop("assets").items()},
+                  *(rest.pop(section, {}) for section in ("included_files", "fonts", "named_files")),
+                  {web.pop("path"): web.pop("sha256")} if "path" in web else {}, web.pop("loaded", {})):
+        for rel, state in named.items():
+            files.setdefault(rel, []).append(state)
     by_beat = [rest.pop(section, {}) for section in ("emphasis", "joins", "voice_sounds")]
     sounds = [audio, rest.pop("visemes", {}), web.pop("align", {})]
     beats = {beat["id"]: [beat, *(part.get(beat["id"]) for part in by_beat)] for beat in scene.pop("beats")}

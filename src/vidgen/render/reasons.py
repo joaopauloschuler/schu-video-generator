@@ -29,6 +29,9 @@ _SECTIONS = {
     "audio": "narration audio changed",
     "scene": "scene settings changed",
     "files": "files changed",
+    "transcripts": "transcript files changed",
+    "generated": "generated takes changed",
+    "web": "the music data of its page changed",
     "config": "config changed",
     "readable": _LINT,
     "caption_contrast": _LINT,
@@ -36,12 +39,16 @@ _SECTIONS = {
     "next_transition": "the next scene or the transition into it changed",
     "next_carry": _KEPT_BY_NEXT,
     "next_host": _KEPT_BY_NEXT,
-    "carry": _CONTINUES,
     "carry_from": _CONTINUES,
     "match_previous": _CONTINUES,
+    "staging": "where its voices sound from changed",
+    "name_tags": "the voices its name tags show changed",
+    "citations": "the video's citations changed",
     "overlays": "what the overlays follow in the video changed",
 }
-_NAMED = {"params", "beats", "audio", "scene", "files", "config"}
+_NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config"}
+#: Sections a scene has only with a param or setting that is told by name when it comes or goes.
+_WITH_SETTING = {"carry_from", "match_previous"}
 
 
 def _changed(before: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
@@ -57,6 +64,8 @@ def input_changes(recorded: Any, now: Mapping[str, Any]) -> list[str]:
     changed = _changed(recorded, now)
     reasons = []
     for section in (section for section in _SECTIONS if section in changed):
+        if section in _WITH_SETTING and not (section in recorded and section in now):
+            continue
         before, after = recorded.get(section, {}), now.get(section, {})
         text = _SECTIONS[section]
         if section in _NAMED and isinstance(before, dict) and isinstance(after, dict):
@@ -81,7 +90,8 @@ def reasons_text(reasons: Sequence[str]) -> str:
     return "; ".join([*reasons[:SHOWN_REASONS], *([f"+{more} more"] if more > 0 else [])])
 
 
-def _is_seconds(value: Any) -> bool:
+def is_seconds(value: Any) -> bool:
+    """Whether a recorded ``value`` is a usable time (a damaged or older record may hold anything)."""
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
@@ -92,8 +102,8 @@ def estimated_seconds(
     as long as its last render; else the median time per second of video of the last renders of its
     type, else of all; ``None`` when nothing was timed yet. ``last_runs``: ``(render seconds,
     seconds of video)`` as recorded, by scene id."""
-    timed = {sid: run for sid, run in last_runs.items() if _is_seconds(run[0])}
-    rates = {sid: seconds / video for sid, (seconds, video) in timed.items() if _is_seconds(video)}
+    timed = {sid: run for sid, run in last_runs.items() if is_seconds(run[0])}
+    rates = {sid: seconds / video for sid, (seconds, video) in timed.items() if is_seconds(video)}
     estimates: dict[str, float | None] = {}
     for sid, video_seconds in planned.items():
         if sid in timed:

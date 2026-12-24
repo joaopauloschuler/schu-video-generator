@@ -50,6 +50,9 @@ def test_scenes_drawn_in_chromium_record_the_backend_after_a_render(make_project
     assert scene_webgl(project, "w") == "gpu" and scene_webgl(project, "t") is None
     assert _record_run(project, False, "w", 1.23456)["render"]["webgl"] == "gpu"
     assert "webgl" not in _record_run(project, False, "t", 2.0)["render"]
+    assert _record_run(project, False, "w", 2.0, 60.0)["render"]["seconds"] == 60.0   # its clip was reused
+    assert _record_run(project, False, "t", 2.0, 60.0)["render"]["seconds"] == 2.0
+    _record_run(project, False, "w", 1.23456)
     saved = json.loads(scene_timings_path(project, False, "w").read_text(encoding="utf-8"))
     assert saved["render"]["webgl"] == "gpu" and saved["render"]["seconds"] == 1.235 and saved["render"]["width"] == project.render_format(False).width
 

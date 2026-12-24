@@ -83,6 +83,7 @@ def beats(config: dict[str, Any]) -> list[dict[str, Any]]:
     (lambda c: c["scenes"][1].update(sfx=["pop"]), ["scene settings changed: sfx"]),
     (lambda c: c.update(theme={"background": "#112233"}), ["config changed: theme"]),
     (lambda c: c["scenes"][2].update(transition="crossfade"), ["the next scene or the transition into it changed"]),
+    (lambda c: c["scenes"][1].update(carry=["text"]), ["scene settings changed: carry"]),
     (lambda c: c.update(overlays=[{"id": "o", "type": "progress_bar"}]), ["config changed: overlays", "what the overlays follow in the video changed"]),
     (lambda c: c.update(lint={"rules": {"min_font": {"min_size": 0.9}}}), ["lint settings that rendering uses changed"]),
 ])
@@ -139,9 +140,9 @@ def test_a_missing_or_damaged_record_counts_as_no_render(film: Path, damaged: st
 
 
 def test_a_vidgen_update_and_unknown_sections_have_general_words() -> None:
-    now = {"vidgen": "a", "vidgen_source": "b", "staging": "c", "beats": {}, "params": {"x": "1"}}
+    now = {"vidgen": "a", "vidgen_source": "b", "unheard": "c", "beats": {}, "params": {"x": "1"}}
     assert input_changes({**now, "vidgen": "0", "vidgen_source": "0"}, now) == ["vidgen itself updated"]
-    assert input_changes({**now, "staging": "0", "params": "0"}, now) == ["params changed", "other inputs changed: staging"]
+    assert input_changes({**now, "unheard": "0", "params": "0"}, now) == ["params changed", "other inputs changed: unheard"]
     assert reasons_text(["a", "b", "c"]) == "a; b; c" and reasons_text(list("abcde")) == "a; b; c; +2 more"
 
 
@@ -155,6 +156,14 @@ def test_the_record_holds_short_digests_and_no_values(film: Path) -> None:
     assert isinstance(digests["params"], str)   # too many parts: one digest
     assert "private" not in json.dumps(digests) and "One two" not in json.dumps(digests)
     assert all(len(d) == 8 for value in digests.values() for d in (value.values() if isinstance(value, dict) else [value]))
+
+
+def test_a_file_a_page_loaded_is_told_by_its_date_too(film: Path) -> None:
+    project = write_film(film)
+    with extensions.project_session(project):
+        inputs = {**fingerprint_inputs(project, "demo"), "web": {"path": "p.html", "sha256": "a", "loaded": {"assets/photo.png": "b"}}}
+    touched = input_digests({**inputs, "assets": {**inputs["assets"], "photo.png": [1, 2]}})
+    assert input_changes(input_digests(inputs), touched) == ["files changed: assets/photo.png"]
 
 
 def test_seconds_are_the_last_time_else_the_types_median_else_all() -> None:

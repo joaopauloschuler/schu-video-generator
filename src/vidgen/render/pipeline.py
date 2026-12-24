@@ -55,7 +55,7 @@ from vidgen.render.worker import (
     write_json,
 )
 from vidgen.languages import language_rules
-from vidgen.render.reasons import estimated_seconds, input_changes, reasons_text
+from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
@@ -286,13 +286,16 @@ def _same_webgl(project: Project, scene_id: str, meta: dict[str, Any]) -> bool:
     return wanted is None or meta.get("webgl", "swiftshader") == wanted
 
 
-def _record_run(project: Project, preview: bool, scene_id: str, seconds: float) -> dict[str, Any]:
+def _record_run(project: Project, preview: bool, scene_id: str, seconds: float, earlier: Any = None) -> dict[str, Any]:
     """The timings the worker just wrote for ``scene_id``, with ``render.seconds``, its wall time,
     added (and written) and, for a scene drawn in Chromium, ``render.webgl``: the backend the
-    worker ran under (its environment is this one's)."""
+    worker ran under (its environment is this one's). ``earlier``: the seconds recorded before, given when
+    this run drew no page frames; a scene drawn in Chromium then reused its clip and keeps the longer time."""
     path = scene_timings_path(project, preview, scene_id)
     timings = json.loads(path.read_text(encoding="utf-8"))
     webgl = scene_webgl(project, scene_id)
+    if webgl is not None and is_seconds(earlier):
+        seconds = max(seconds, earlier)
     if isinstance(timings.get("render"), dict):
         timings["render"] |= {"seconds": round(seconds, 3), **({"webgl": webgl} if webgl is not None else {})}
         write_json(path, timings)
@@ -524,6 +527,7 @@ def _render_scenes(
     live = jobs == 1 and sys.stderr.isatty()
     total = len(scene_ids)
     order = {sid: i for i, sid in enumerate(scene_ids)}
+    earlier = {sid: _recorded_render(project, preview, sid).get("seconds") for sid in scene_ids}
     runs = SceneRuns()
     print_lock = threading.Lock()
 
@@ -551,7 +555,8 @@ def _render_scenes(
                 runs.warnings.append((run.scene_id, line.removeprefix("warning: ")))
                 if not live:  # re-print the worker's warnings (live output has shown them already)
                     say(line, err=True)
-        timings = _record_run(project, preview, run.scene_id, run.seconds)
+        drew_frames = any(line.startswith(PROGRESS_PREFIX) for line in run.output.splitlines())
+        timings = _record_run(project, preview, run.scene_id, run.seconds, None if drew_frames else earlier[run.scene_id])
         say(
             f"[{order[run.scene_id] + 1}/{total}] {run.scene_id}: done, "
             f"{timings['duration']:.2f} s of video in {run.seconds:.1f} s"

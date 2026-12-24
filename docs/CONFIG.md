@@ -19057,9 +19057,9 @@ demo   render  params changed: steps, title  ~40 s
 A render prints the same reason: `[1/1] demo: rendering (params changed: steps, title)`. Reasons name
 the params, beats, narration audio, files and config sections that changed. A scene last rendered by a
 vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
-scene's last render at this quality, else the median per second of video of the scenes of its type,
-else of all scenes. `pre_render` hooks do not run; a warning names them, because they may change the
-list. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+scene's last render at this quality (of a `web` or `3d` scene: the last that drew its frames), else
+the median per second of video of the scenes of its type, else of all scenes. `pre_render` hooks do
+not run; a warning names them, because they may change the list. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
 
 ## Motion check (`vidgen motion check`)
 
