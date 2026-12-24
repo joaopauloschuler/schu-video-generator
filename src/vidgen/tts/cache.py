@@ -285,7 +285,8 @@ def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = Fal
     """Copy the beat's MP3 without a valid hash or not written by vidgen (:func:`is_foreign`),
     about to be replaced, to :data:`REPLACED_DIR`; returns the copy (``dry_run``: writes nothing),
     or ``None`` when there is no such MP3. One without a valid hash is not copied when
-    :data:`TAKES_DIR` holds the same audio (a failed ``--force`` removes the hash)."""
+    :data:`TAKES_DIR` holds the same audio, or a newer take of what vidgen wrote it for (a failed
+    ``--force`` removes the hash)."""
     mp3 = mp3_path(audio_dir, beat_id)
     if not mp3.is_file():
         return None
@@ -297,7 +298,11 @@ def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = Fal
         takes = (audio_dir / TAKES_DIR).glob("*.mp3")
         if not foreign and any(take.stat().st_size == len(audio) and take.read_bytes() == audio for take in takes):
             return None
-        copy = audio_dir / REPLACED_DIR / f"{beat_id}-{audio_digest(audio)[:12]}.mp3"
+        digest = audio_digest(audio)
+        replaced_by = [mp3_path(audio_dir / TAKES_DIR, key) for key, digests in read_written(audio_dir).items() if digest in digests[:-1]]
+        if not foreign and any(take.is_file() for take in replaced_by):
+            return None
+        copy = audio_dir / REPLACED_DIR / f"{beat_id}-{digest[:12]}.mp3"
         if not dry_run and not (copy.is_file() and copy.read_bytes() == audio):
             atomic_write(_git_ignored_folder(audio_dir, REPLACED_DIR) / copy.name, audio)
     except (VidgenError, OSError) as exc:

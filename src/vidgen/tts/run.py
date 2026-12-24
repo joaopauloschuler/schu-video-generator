@@ -721,21 +721,49 @@ def run_tts(
 
 
 def _stopped(
-    project: Project, plan: TTSPlan, generated: list[str], cause: VidgenError | OSError, force: bool, speech_kept: bool = False
+    project: Project, plan: TTSPlan, generated: list[str], cause: VidgenError | OSError, force: bool, speech_kept: bool = False, note: str = ""
 ) -> VidgenError:
     """The error of a run that ``cause`` stopped at the first beat not ``generated``: how much is
-    done, and how to go on without paying for it again (``speech_kept``: that beat's new speech is stored)."""
+    done, and how to go on without paying for it again (``speech_kept``: that beat's new speech is
+    stored, and a run without ``--force`` uses it). ``note`` goes after ``cause``."""
     error_type = Interrupted if isinstance(cause, Interrupted) else VidgenError
     remaining = [beat.id for beat in plan.todo if beat.id not in generated]
     details: dict[str, Any] = {"generated": generated, "remaining": remaining}
     if not remaining:
         return error_type(f"{cause} (all {len(generated)} beat(s) were voiced)" if generated else str(cause), details=details)
-    message = f"beat '{remaining[0]}': {cause}"
+    message = f"beat '{remaining[0]}': {cause}{note}"
     done = f"{len(generated)} of {len(plan.todo)} done before the error"
     if not force:
         return error_type(f"{message}\n({done}; run again to continue)", details=details)
     commands = commands_after_failed_force(project.config_file, project.variant, remaining, speech_kept)
     return error_type(f"{message}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands})
+
+
+def _keep_unwritten_speech(
+    project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], beat: BeatConfig, audio: bytes, alignment: dict[str, Any] | None, force: bool
+) -> tuple[str, bool]:
+    """Keep the paid speech of ``beat``, whose files could not all be written, as a take. Returns
+    the note for the error (empty: it could not be kept) and whether a run without ``--force``
+    uses the take."""
+    text = plan.say(beat)
+    speaker = _layers(providers[beat.id])[-1]
+    key = speaker.cache_key(text)
+    take = mp3_path(plan.audio_dir / TAKES_DIR, key)
+    try:
+        write_take(plan.audio_dir, key, text, audio, alignment)
+    except (VidgenError, OSError):
+        return "", False
+    with suppress(VidgenError, OSError):
+        remove_file(received_path(plan.audio_dir, key))
+    kept = f"\nThe paid speech is kept in {_relative(take, project.root)}"
+    if not force:
+        return f"{kept}: the next run uses it without a request", True
+    with suppress(VidgenError, OSError):
+        remove_file(hash_path(plan.audio_dir, beat.id))   # else the old MP3 counts as up to date
+        drop_takes(speaker, plan.audio_dir, text, keep=key)
+        if _find_recordings(project, plan, providers).get(beat.id) == take:
+            return f"{kept}: the command below uses it without a request", True
+    return f"{kept}, but the command below requests the speech again", False
 
 
 def _voice_beats(
@@ -751,6 +779,7 @@ def _voice_beats(
         to_apply: list[TTSProvider] = []
         received: Path | None = None
         new_speech_kept = False   # by --force: a run without it uses this speech
+        unwritten: tuple[bytes, dict[str, Any] | None] | None = None   # a paid reply that no file has yet
         try:
             keep_take(plan.audio_dir, beat.id)
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
@@ -783,6 +812,8 @@ def _voice_beats(
                             drop_takes(layer, plan.audio_dir, text, keep=key)
                         new_speech_kept = True
                     to_apply = outer[::-1]
+                elif speaker.name != "kokoro":   # free, and its lip sync needs the phonemes of the synthesis
+                    unwritten = audio, alignment
                 said = "stored speech, no request" if is_received else f"{len(text)} chars"
                 action = f"generated {beat.id}.mp3 ({said}{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
             for layer in to_apply:
@@ -797,6 +828,7 @@ def _voice_beats(
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
+            unwritten = None
             new_speech_kept = force
             if received is not None:
                 remove_file(received)
@@ -806,10 +838,12 @@ def _voice_beats(
                 retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
                 _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             generated.append(beat.id)
-        except (VidgenError, OSError) as exc:
-            raise _stopped(project, plan, generated, exc, force, new_speech_kept) from None
-        except KeyboardInterrupt:
-            raise _stopped(project, plan, generated, Interrupted(), force, new_speech_kept and beat.id not in generated) from None
+        except (VidgenError, OSError, KeyboardInterrupt) as exc:
+            note = ""
+            if unwritten is not None:
+                note, new_speech_kept = _keep_unwritten_speech(project, plan, providers, beat, *unwritten, force)
+            cause = Interrupted() if isinstance(exc, KeyboardInterrupt) else exc
+            raise _stopped(project, plan, generated, cause, force, new_speech_kept and beat.id not in generated, note) from None
         out(f"[{n}/{total}] {action}")
 
     with suppress(VidgenError, OSError):   # a locked file: a later run clears it

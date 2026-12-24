@@ -6,11 +6,14 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shlex
 import shutil
 import subprocess
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from email.message import Message
 from pathlib import Path
 from typing import Any
@@ -462,6 +465,113 @@ def test_failed_request_keeps_the_old_audio_current(make_project, api: FakeAPI, 
     monkeypatch.setattr(ElevenLabsProvider, "synthesize", failing)
     assert run(root, "--beat", "intro_b1", "--force") == 1
     assert tts.audio_status(Project.load(root))[0].state == "ok"
+
+
+@pytest.fixture
+def lock(monkeypatch: pytest.MonkeyPatch):
+    """``with lock("a.mp3", ...):`` files with these names cannot be replaced; ``with lock():`` no file can."""
+    replace = os.replace
+
+    @contextmanager
+    def locked(*names: str, error: BaseException | None = None) -> Iterator[None]:
+        def failing(src: Any, dst: Any) -> None:
+            if not names or Path(dst).name in names:
+                raise error or PermissionError(13, "Permission denied")
+            replace(src, dst)
+
+        with monkeypatch.context() as patch:
+            patch.setattr("vidgen.fileio.os.replace", failing)
+            patch.setattr("vidgen.fileio.RETRY_DELAYS", ())
+            yield
+
+    return locked
+
+
+def timed_reply(text: str) -> bytes:
+    times = [float(i) for i in range(len(text))]
+    alignment = {"characters": list(text), "character_start_times_seconds": times, "character_end_times_seconds": times}
+    return json.dumps({"audio_base64": base64.b64encode(f"MP3:{text}".encode()).decode(), "alignment": alignment}).encode()
+
+
+@pytest.mark.parametrize("name", ["talk_b1.mp3", "talk_b1.align.json", "talk_b1.hash"])
+def test_speech_whose_file_is_locked_is_not_paid_for_again(make_project, api: FakeAPI, lock, capsys, name: str) -> None:
+    from vidgen.speech import read_alignment
+
+    root = make_project(lines_config("A.", voice={"timestamps": True}))
+    api.responses = [timed_reply("A."), timed_reply("B.")]
+    say(root, "A.")
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="B."))
+    capsys.readouterr()
+    with lock(name):
+        errors = [capsys.readouterr().err for _ in range(3) if run(root) == 1]
+    assert len(errors) == 3 and all(name in err and "run again to continue" in err for err in errors)
+    (take,) = [path for path in (root / "audio" / ".takes").glob("*.mp3") if path.read_bytes() == b"MP3:B."]
+    assert f"\nThe paid speech is kept in audio/.takes/{take.name}: the next run uses it without a request\n" in errors[0]
+    assert run(root) == 0 and recorded(root) == says("B.") and api.texts() == ["A.", "B."]
+    stored = read_alignment(root / "audio", "talk_b1", "B.")
+    assert stored is not None and stored["characters"] == ["B", "."]
+    assert not (root / "audio" / ".replaced").exists()
+
+
+@pytest.mark.parametrize("error", [None, KeyboardInterrupt()], ids=["locked", "interrupted"])
+def test_the_command_after_a_locked_force_uses_the_new_take(make_project, api: FakeAPI, lock, capsys, error) -> None:
+    root = make_project(lines_config("A.", "B."))
+    api.responses = [b"old A", b"old B", b"new A", b"new B"]
+    run(root)
+    capsys.readouterr()
+    with lock("talk_b1.mp3", error=error):
+        assert run(root, "--force") == (130 if error else 1)
+        err = capsys.readouterr().err
+        commands = printed_commands(err)
+        assert "The paid speech is kept in audio/.takes/" in err and "the command below uses it without a request" in err
+        assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
+        assert main(commands[0]) == (130 if error else 1)   # still locked
+    assert [main(command) for command in commands] == [0, 0] and recorded(root) == [b"new A", b"new B"]
+    assert len(api.requests) == 4 and not (root / "audio" / ".replaced").exists()
+
+
+def test_a_locked_force_replaces_a_take_with_an_older_hash(make_project, api: FakeAPI, lock, capsys) -> None:
+    root = make_project(lines_config("D."))   # its older hash sorts before the current one
+    api.responses = [b"old", b"new"]
+    run(root)
+    (root / "audio" / "talk_b1.hash").write_text(str(ElevenLabsProvider(VoiceConfig()).legacy_cache_key("D.")), encoding="utf-8")
+    capsys.readouterr()
+    with lock("talk_b1.mp3"):
+        assert run(root, "--force") == 1
+    (command,) = printed_commands(capsys.readouterr().err)
+    assert main(command) == 0 and recorded(root) == [b"new"] and len(api.requests) == 2
+
+
+def test_a_force_that_cannot_remove_the_old_hash_does_not_claim_to_reuse_the_speech(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    root = make_project(lines_config("A."))
+    api.responses = [b"old", b"new"]
+    run(root)
+    capsys.readouterr()
+
+    def locked(path: Path) -> None:
+        raise VidgenError(f"cannot write {path}")
+
+    monkeypatch.setattr("vidgen.tts.run.remove_file", locked)
+    assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    assert "is kept in audio/.takes/" in err and "but the command below requests the speech again" in err
+    assert printed_commands(err) == [["tts", str(root), "--force", "--beat", "talk_b1"]] and recorded(root) == [b"old"]
+
+
+def test_speech_that_no_file_can_keep_is_not_called_kept(make_project, api: FakeAPI, lock, capsys) -> None:
+    root = make_project(lines_config("A."))
+    with lock():
+        assert run(root) == 1
+    err = capsys.readouterr().err
+    assert "cannot write" in err and "kept" not in err
+
+
+def test_vidgens_mp3_whose_hash_was_deleted_is_still_kept(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = put_recording(root, b"MP3:A.")
+    api.responses = [b"new"]
+    assert run(root) == 0 and recorded(root) == [b"new"] and kept.read_bytes() == b"MP3:A."
 
 
 def test_hash_written_only_after_mp3(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
@@ -950,17 +1060,10 @@ def test_going_back_to_an_earlier_text_needs_no_request(make_project, api: FakeA
 
 
 def test_timings_survive_going_back(make_project, api: FakeAPI) -> None:
-    import base64
-
     from vidgen.speech import read_alignment
 
-    def timed(text: str) -> bytes:
-        times = [float(i) for i in range(len(text))]
-        alignment = {"characters": list(text), "character_start_times_seconds": times, "character_end_times_seconds": times}
-        return json.dumps({"audio_base64": base64.b64encode(text.encode()).decode(), "alignment": alignment}).encode()
-
     root = make_project(lines_config("A.", voice={"timestamps": True}))
-    api.responses = [timed("A."), timed("B.")]
+    api.responses = [timed_reply("A."), timed_reply("B.")]
     for text in ("A.", "B.", "A."):
         say(root, text)
     stored = read_alignment(root / "audio", "talk_b1", "A.")

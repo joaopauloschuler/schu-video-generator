@@ -361,6 +361,17 @@ def test_failures_are_vidgen_errors(make_project, fake: Factory, monkeypatch: py
     assert "beat 'intro_b1': cannot download Kokoro-82M from Hugging Face" in err and "0 of 3 done before the error" in err
 
 
+def test_speech_that_cannot_be_written_is_made_again(make_project, fake: Factory, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """Kokoro is free, and a kept copy would lose the phonemes the lip sync uses."""
+    def failing(*args: Any) -> None:
+        raise OSError("disk full")
+
+    root = make_project(kokoro_config())
+    monkeypatch.setattr("vidgen.tts.run.write_alignment", failing)
+    assert run(root, "--beat", "intro_b1") == 1
+    assert "paid speech" not in capsys.readouterr().err and not (root / "audio" / ".takes").exists()
+
+
 def test_stdout_stays_clean_for_json(make_project, fake: Factory, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> None:
     import os
 
