@@ -2531,7 +2531,8 @@ What each scene type reveals: `bullets` an item per step (`reveal: all`: `item1`
 bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, up or down from
 the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
 `line_chart` a series per step (up or down from its first value to its last) and each of its
-`changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights).
+`changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
+`image` with `labels` the picture and then a label per step.
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
 it adds is lint-safe by construction (the hand stays in its room; no pointer line). `vidgen
 direct` and the storyboard's `auto:` lines show the added actions; `examples/host-explainer`
@@ -7025,7 +7026,8 @@ than 1, up to 4).
 
 ### `image`
 
-Steps: (1) the image, (2) the caption. `vidgen validate` reports a missing or unsupported file
+Steps: (1) the image, (2) the caption; with `labels`: (1) the image and its caption, then one per
+label. `vidgen validate` reports a missing or unsupported file
 (png, jpg, jpeg, gif, bmp, webp, tif, svg). A phone photo is turned as its EXIF orientation says.
 Instead of a file, `generate:` asks for a
 [generated picture](#generated-images-imagegen-vidgen-imagegen): `vidgen imagegen` makes it once
@@ -7033,7 +7035,19 @@ Instead of a file, `generate:` asks for a
 An `.svg` file or `generate: {format: svg}` is a [vector picture](#vector-svg-pictures-format-svg):
 sanitised, then drawn as shapes (`draw`, `recolor`, `simplify` below; the layout dump and lint
 see it as one object of kind `vector`).
-[Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it).
+[Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it),
+`label<N>` (1-based) and `label:<text>` (a label with its line and dot).
+
+**Labels** name parts of the picture: each has a dot on its part and a line to its text. They need a
+whole, still picture, so `fit: cover` and `ken_burns` are refused.
+
+- **16:9 and square:** a column at each side of the picture, which gets smaller to make room. A label
+  stands in the nearer column, or where its `side` says. Labels without a `side` that lie nearest the
+  middle change over until the columns differ by at most one. A side without labels takes no room.
+- **Vertical:** up to two rows above and two below the picture; `side` is not used. Six short labels fit well.
+- All labels have one size, reduced when space is short. The render logs a warning when it is below the
+  readable size, and when a line still crosses another line or a text.
+
 Changing a picture under `assets/` re-renders the scenes whose params, beats or `backdrop:` name it, and `web`,
 `space` and `3d` scenes. It re-renders every scene when no scene names it, when a setting of the
 whole video or a scene's `overlays:` names it, or when the project has extension code.
@@ -7051,6 +7065,8 @@ whole video or a scene's `overlays:` names it, or when the project has extension
 | `ken_burns.start_scale`, `.end_scale` | float 1–4 | `1.0`, `1.15` | |
 | `ken_burns.start_focus`, `.end_focus` | `[x, y]` in 0–1 | `[0.5, 0.5]` | point to center on (0,0 = top left) |
 | `caption_color`, `caption_size` | color, size | `text`, `caption` | |
+| `labels` | list (up to 10) | `[]` | `{text, at, side}`: `text`, `at` (`[x, y]` in 0–1 of the picture as shown, 0,0 = top left), `side` (`left` \| `right`, default: the nearer one) |
+| `label_size` | size | `caption` | |
 | `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the picture's pixels: `[x, y, w, h]` or `{area, style}`; not with `generate` or an `.svg` |
 | `units` | `fraction` \| `px` | `fraction` | how `redact` areas are written |
 
@@ -7071,6 +7087,19 @@ whole video or a scene's `overlays:` names it, or when the project has extension
     fit: cover
   beats:
     - text: "It started in a small harbour town."
+- id: engine
+  type: image
+  params:
+    path: assets/engine.png
+    labels:
+      - {text: "Piston", at: [0.48, 0.55]}
+      - {text: "Valve", at: [0.40, 0.18], side: left}
+      - {text: "Spark plug", at: [0.52, 0.08]}
+  beats:
+    - text: "This is an engine, cut open."
+    - text: "The piston moves up and down."
+    - text: "The valve lets the fuel in."
+    - text: "And the spark plug lights it."
 ```
 
 ### `photos`
@@ -17924,7 +17953,7 @@ a title card, a `transform` of a bar).
 | `icon_array` | `title`, `group<N>`, `group:<label>`, `panel<N>`, `rest` | reveal, dim, highlight, zoom | a group is its coloured icons, number and label (a `box` frames the number and label); revealing one brings its panel's icons and plays the count; `group:<label>` only for a label used once; `panel<N>` with `compare`; `rest` is the icons not coloured, when some stay outside every group |
 | `heatmap` | `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`, `col:<label>`, `cell<R>.<C>` | reveal, dim, highlight, zoom | a row / column is its cells and label (`box` and `fill` cover its cells edge to edge); `cell2.3` is row 2, column 3; `style: box` keeps the data colours (`color` paints the cells, `fill` tints them); values are recoloured to stay readable on dimmed, painted or tinted cells |
 | `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
-| `image` | `image`, `caption` | dim, highlight, zoom | `dim` fades the picture, `highlight` tints it |
+| `image` | `image`, `caption`, `label<N>`, `label:<text>` | reveal, dim, highlight, zoom | `dim` fades the picture, `highlight` tints it; a label is its text, line and dot |
 | `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
 | `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |

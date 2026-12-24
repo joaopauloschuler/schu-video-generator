@@ -50,7 +50,7 @@ project's own scene types, in its theme).
 | a risk or share people can count: "9 in 100 people", with and without a treatment | `icon_array` | `title`, `total` (1-1000), `groups` (1-4: `count`, `label`; whole numbers, no overlap; one per beat) or `compare` (2-3 panels: `label`, `groups`), `icon`, `rest_label` |
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
 | where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
-| a photo or illustration | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact` |
+| a photo or illustration, the parts of a picture named one per beat | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact`, `labels` (up to 10: text, at: [x, y] in 0-1 of the picture, side: left / right; not with `fit: cover` or `ken_burns`) |
 | two to six photos with a label each: places, people, products, before and after | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
 | a user interface, a web page | `screenshot` | `path`, `steps`, `frame`, `url`, `caption`, `redact` (hides areas) |
 | footage, a screen recording | `video_clip` | `path`, `steps` (`at`: the second of the file a beat starts at; `freeze`), `pace` (hold, fit), `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
@@ -1353,6 +1353,17 @@ screenshot and recording for names, e-mail addresses, keys and faces, and hide t
   type: image
   params: {path: assets/lab.png, caption: "The training cluster"}
   beats: [{text: "Everything ran on this machine."}]
+- id: rack
+  type: image
+  params:
+    path: assets/lab.png
+    labels:                                         # the picture first, then one per beat
+      - {text: "Fan", at: [0.3, 0.2]}               # at: [x, y] in 0-1 of the picture, 0,0 = top left
+      - {text: "Power supply", at: [0.7, 0.8], side: right}
+  beats:
+    - text: "This is one of the machines."
+    - text: "The fan sits at the top."
+    - text: "The power supply is at the bottom."
 - id: valley
   type: photos
   params:
