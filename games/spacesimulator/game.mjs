@@ -1,4 +1,5 @@
-import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
+import { LIMITS, newFlight, telemetry } from './flight.mjs';
+import { flightInput } from './input.mjs';
 import { flightCue, reading } from './guidance.mjs';
 
 const byId = id => document.getElementById(id);
@@ -6,16 +7,12 @@ const dialog = document.querySelector('dialog');
 const header = document.querySelector('header');
 const panel = document.querySelector('.instruments');
 const controls = document.querySelector('.controls');
-const keys = new Set();
-const pointers = new Map();
 const buttons = new Map([...document.querySelectorAll('[data-code]')].map(b => [b.dataset.code, b]));
-const held = code => keys.has(code) || [...pointers.values()].includes(code);
 
 let flight = newFlight();
-let running = false;
-let previous;
-let remainder = 0;
+let input = flightInput(flight);
 let draw;
+let renderPending = false;
 
 function instruments() {
   const data = telemetry(flight);
@@ -28,7 +25,7 @@ function instruments() {
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const { message, warning = false, contactTime } = flightCue(flight, data, held('Space'));
+  const { message, warning = false, contactTime } = flightCue(flight, data, input.held('Space'));
   byId('contactTime').textContent = contactTime ?? 'to port';
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
@@ -36,6 +33,7 @@ function instruments() {
 }
 
 function render() {
+  renderPending = false;
   instruments();
   const { x, y, pixelsPerMetre } = draw(flight);
   const cx = innerWidth / 2;
@@ -60,13 +58,7 @@ function render() {
 }
 
 function updateButtons() {
-  for (const [code, button] of buttons) button.classList.toggle('pressed', held(code));
-}
-
-function release() {
-  keys.clear();
-  pointers.clear();
-  updateButtons();
+  for (const [code, button] of buttons) button.classList.toggle('pressed', input.held(code));
 }
 
 function showDebrief() {
@@ -86,7 +78,9 @@ function showDebrief() {
 }
 
 function showPanel() {
-  release();
+  input.pause(performance.now());
+  updateButtons();
+  render();
   const { result } = flight;
   const messages = {
     'Docked': 'Capture confirmed. All docking checks passed.',
@@ -104,10 +98,9 @@ function showPanel() {
 }
 
 function reset() {
-  release();
   flight = newFlight();
-  running = false;
-  remainder = 0;
+  input = flightInput(flight);
+  updateButtons();
   if (dialog.open) dialog.close();
   render();
 }
@@ -115,37 +108,23 @@ function reset() {
 function resume() {
   if (flight.result) return reset();
   dialog.close();
-  previous = performance.now();
+  input.resume(performance.now());
 }
 
-function advance(now) {
-  if (dialog.open || !running) return;
-  remainder += Math.min(0.25, Math.max(0, now - previous) / 1000);
-  previous = now;
-  if (remainder < STEP) return;
-  const commands = {
-    right: held('KeyD') - held('KeyA'),
-    up: held('KeyW') - held('KeyS'),
-    forward: held('KeyE') - held('KeyQ'),
-    brake: held('Space'),
-  };
-  while (remainder >= STEP) {
-    step(flight, commands);
-    remainder -= STEP;
-  }
-  render();
-  if (flight.result) showPanel();
+function refresh() {
+  if (flight.result) return showPanel();
+  updateButtons();
+  renderPending = true;
 }
 
 function frame() {
-  advance(performance.now());
+  if (input.advance(performance.now())) refresh();
+  if (renderPending) render();
   requestAnimationFrame(frame);
 }
 
-function press() {
-  if (!running) previous = performance.now();
-  running = true;
-  updateButtons();
+function release(source) {
+  if (input.release(source, performance.now())) refresh();
 }
 
 function bindControls() {
@@ -161,40 +140,36 @@ function bindControls() {
     const { code, repeat } = event;
     if (code === 'KeyR' && !repeat) return reset();
     if (code === 'KeyP' && !repeat) return dialog.open ? resume() : showPanel();
-    if (dialog.open || !buttons.has(code)) return;
+    if (dialog.open) return;
+    const activate = code === 'Enter' || code === 'NumpadEnter';
+    const command = activate ? event.target?.dataset?.code : code;
+    if (!buttons.has(command)) return;
     event.preventDefault();
     if (!repeat) {
-      advance(performance.now());
-      if (dialog.open) return;
-      keys.add(code);
-      press();
+      input.press(code, command, performance.now());
+      refresh();
     }
   });
-  window.addEventListener('keyup', event => {
-    if (!keys.has(event.code)) return;
-    advance(performance.now());
-    keys.delete(event.code);
-    updateButtons();
-  });
+  window.addEventListener('keyup', event => release(event.code));
   for (const [code, button] of buttons) {
     button.oncontextmenu = event => event.preventDefault();
     button.onpointerdown = event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || dialog.open) return;
       event.preventDefault();
-      advance(performance.now());
-      if (dialog.open) return;
-      button.setPointerCapture(event.pointerId);
-      pointers.set(event.pointerId, code);
-      press();
+      if (input.press(event.pointerId, code, performance.now())) button.setPointerCapture(event.pointerId);
+      refresh();
     };
-    button.onlostpointercapture = event => {
-      advance(performance.now());
-      pointers.delete(event.pointerId);
-      updateButtons();
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture =
+      event => release(event.pointerId);
+    button.onclick = event => {
+      // Pointer clicks already have a measured hold. Assistive clicks have no duration.
+      if (event.detail !== 0 || dialog.open) return;
+      input.press(null, code, performance.now());
+      refresh();
     };
   }
   window.addEventListener('blur', () => {
-    if (running && !dialog.open) showPanel();
+    if (input.running && !dialog.open) showPanel();
   });
   window.addEventListener('resize', render);
 }

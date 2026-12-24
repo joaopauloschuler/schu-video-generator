@@ -95,9 +95,9 @@ function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, dura
   }
 }
 
-/** Advance one fixed interval, truncating motion at first contact. */
-export function step(flight, controls = {}) {
-  if (!flight.result) advance(flight, controls, STEP);
+/** Advance one tick or a fraction of it (seconds), stopping at first contact. */
+export function step(flight, controls = {}, duration = STEP) {
+  if (!flight.result) advance(flight, controls, duration);
 }
 
 /** Forecast the first contact or practice exit under continuous braking. */
