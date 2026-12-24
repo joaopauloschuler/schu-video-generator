@@ -25,10 +25,20 @@ function leavingPracticeArea({ vx, vy, closing }, stop) {
   return overLimit(offset, PRACTICE_LIMITS.offset);
 }
 
-function contactTime(seconds) {
-  if (seconds < 0.1) return 'ETA <0.1 s';
-  if (seconds >= 3600) return 'ETA ≥1 h';
-  return 'ETA ' + seconds.toFixed(seconds < 100 ? 1 : 0) + ' s';
+// From inside the alignment circle, the later root of |position + velocity*t| = radius is the exit.
+function secondsToExit({ x, y, vx, vy }, offset, drift) {
+  if (drift === 0) return Infinity;
+  const dot = x * vx + y * vy;
+  const gap = Math.max(0, LIMITS.offset ** 2 - offset ** 2);
+  const root = Math.sqrt(dot ** 2 + drift ** 2 * gap);
+  // Avoid subtracting nearly equal numbers when moving outward near the edge.
+  return dot > 0 ? gap / (root + dot) : (root - dot) / drift ** 2;
+}
+
+function formatTime(seconds) {
+  if (overLimit(0.1, seconds)) return '<0.1 s';
+  if (seconds >= 3600) return '≥1 h';
+  return seconds.toFixed(seconds < 100 ? 1 : 0) + ' s';
 }
 
 export function flightCue(flight, { offset, drift, closing }, braking) {
@@ -44,7 +54,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   const coast = coastProjection(flight);
   const willMiss = overLimit(coast.offset, LIMITS.offset);
   if (closing > 0 && !tooFast && !excessDrift && !willMiss) {
-    return { message: 'Ready for capture · Coast to the port', contactTime: contactTime(coast.seconds) };
+    return { message: 'Ready for capture · Coast to the port', contactTime: 'ETA ' + formatTime(coast.seconds) };
   }
   if (coast.seconds <= WARNING_SECONDS) {
     if (willMiss) return { message: 'Brake now · On course to miss the port', warning: true };
@@ -74,8 +84,12 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
     return { message: `Move ${direction} to center the diamond` };
   }
   if (excessDrift) return { message: 'Hold Brake to cancel sideways drift' };
-  if (closing <= 0) return { message: 'Aligned · Use short forward pulses to approach' };
   if (tooFast) return { message: 'Slow to the closing limit before contact' };
+  const exit = secondsToExit(flight, offset, drift);
+  if (!overLimit(exit, WARNING_SECONDS)) {
+    return { message: 'Brake now · Losing alignment', warning: true, contactTime: 'Exit ' + formatTime(exit) };
+  }
+  if (closing <= 0) return { message: 'Aligned · Use short forward pulses to approach' };
   return { message: 'Drifting off target · Brake to cancel drift' };
 }
 

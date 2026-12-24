@@ -409,7 +409,9 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `games/spacesimulator` — The target diamond can overlap the flight instruments on phones.
-- [ ] `games/spacesimulator` — When stationary along the approach axis, guidance can recommend forward thrust even if outward drift will carry the craft outside alignment within half a second.
+- [ ] `games/spacesimulator` — At 375 × 500 px the flight instruments are squeezed into 70 px of width.
+- [ ] `games/spacesimulator` — Clamping the diamond on each axis independently distorts the bearing to the port.
+- [ ] `games/spacesimulator` — Reversing past 60 m can show all docking checks as OK without identifying the range limit exceeded.
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends

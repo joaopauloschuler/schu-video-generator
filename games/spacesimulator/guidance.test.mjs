@@ -52,6 +52,42 @@ test('equal forward and reverse pulses clear the capture cue and ETA', () => {
   assert.equal(cue(flight).contactTime, undefined);
 });
 
+test('slow diagonal drift warns at half a second and counts down outside the live message', () => {
+  const flight = { ...newFlight(), x: -0.18, y: 0.24, vx: -0.06, vy: 0.08 };
+  const warning = { message: 'Brake now · Losing alignment', warning: true };
+  assert.deepEqual(cue(flight), { ...warning, contactTime: 'Exit 0.5 s' });
+  for (let i = 0; i < 0.1 / STEP; i++) step(flight);
+  assert.deepEqual(cue(flight), { ...warning, contactTime: 'Exit 0.4 s' });
+  for (let i = 0; i < 0.3 / STEP; i++) step(flight);
+  assert.deepEqual(cue(flight), { ...warning, contactTime: 'Exit 0.1 s' });
+  for (let i = 0; i < 0.1 / STEP; i++) step(flight);
+  assert.deepEqual(cue(flight), { ...warning, contactTime: 'Exit <0.1 s' });
+  step(flight);
+  assert.deepEqual(cue(flight), { message: 'Move down to center the diamond' });
+});
+
+test('tangential drift can leave alignment while reversing, but stationary and inward motion stay aligned', () => {
+  const tangent = { x: Math.sqrt(LIMITS.offset ** 2 - 0.04 ** 2), y: 0, vy: -0.1, closing: -0.2 };
+  assert.equal(cue(tangent).contactTime, 'Exit 0.4 s');
+  for (const changes of [
+    { x: LIMITS.offset, y: 0 },
+    { x: LIMITS.offset, y: 0, vx: -LIMITS.drift },
+    { x: 0.2999, y: 0, vx: 0.1 },
+  ]) {
+    assert.deepEqual(cue(changes), { message: 'Aligned · Use short forward pulses to approach' });
+  }
+});
+
+test('an imminent alignment exit yields to safe capture, braking and higher priority warnings', () => {
+  const flight = { x: 0.32, y: 0, vx: LIMITS.drift, closing: 0.5 };
+  assert.equal(cue(flight).contactTime, 'Exit 0.2 s');
+  assert.equal(cue({ ...flight, range: 0.1 }).contactTime, 'ETA 0.2 s');
+  assert.deepEqual(cue(flight, true), { message: 'Braking on all axes' });
+  assert.deepEqual(cue({ ...flight, result: 'Docked' }), { message: '' });
+  assert.deepEqual(cue({ ...flight, range: 0.15 }), { message: 'Brake now · On course to miss the port', warning: true });
+  assert.deepEqual(cue({ ...flight, range: 60, closing: -1 }), { message: 'Brake now · Stay in the practice area', warning: true });
+});
+
 test('a safe coast from off center counts down to docking at the inclusive limits', () => {
   const flight = { ...newFlight(), x: -0.65, y: 0, vx: LIMITS.drift, range: 1, closing: LIMITS.closing };
   const message = guidance(flight, telemetry(flight), false);
