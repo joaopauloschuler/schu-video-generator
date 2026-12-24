@@ -2528,8 +2528,10 @@ pronunciation of a word in it) differs from the base config; then its
 audio goes to `audio/<variant>/`. `vidgen tts` copies a beat that is already recorded with the same
 text and voice elsewhere in the project instead of paying again. It looks in the variant's own
 folder, then in `audio/`, then in the other folders in `audio/` by name, so `pt_short` copies from
-`pt`, a renamed variant from its old folder, and the base config from a variant. It never copies a
-recording that `--force` replaced. When two variants add a beat with the same id that the base
+`pt`, a renamed variant from its old folder, and the base config from a variant. It does not copy a
+recording from another folder after `--force` replaced it, with two exceptions: another beat there
+with the same line still uses it, or it is your own MP3 and another variant still has a copy.
+When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
 
