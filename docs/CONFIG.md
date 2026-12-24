@@ -2705,9 +2705,11 @@ leave it out.
   write your own entry for the term (`epoch: <respelling>`) or drop it (`epoch: null`).
 
 **Housekeeping.** MP3s of beats that no longer exist are reported as orphaned but never deleted.
-Failed requests show the HTTP status and ElevenLabs' message; rate limits and server errors are
-retried a few times automatically. Rendering uses whatever audio exists; stale or missing audio
-is reported as a warning.
+Failed requests show the HTTP status and the provider's message; rate limits, server errors and
+requests that never reached the provider are retried a few times automatically. A request that was
+sent and got no answer (a timeout, a dropped connection, HTTP 504 or 524) is sent again once, with
+a warning, because both may be billed; if that fails too, the error says to check your usage.
+Rendering uses whatever audio exists; stale or missing audio is reported as a warning.
 
 ## Readback (`vidgen readback`)
 
@@ -2937,8 +2939,11 @@ $ vidgen imagegen my_video
 | `--scene ID` | only this scene's pictures (repeatable) |
 | `--variant NAME` | a variant: its format, prompts and `imagegen` settings |
 
-Requests are retried on rate limits and server errors (honouring `Retry-After`), not on an
-exhausted quota or a refused prompt; the provider's error message is shown.
+Requests are retried on rate limits, server errors (honouring `Retry-After`) and when the provider
+cannot be reached, not on an exhausted quota or a refused prompt; the provider's error message is
+shown. A request that was sent and got no answer (a timeout, a dropped connection, HTTP 504 or 524)
+is never sent again: the picture may be billed. The run stops and says to check your usage with
+the provider before you run it again.
 
 ### OpenRouter provider (`provider: openrouter`)
 

@@ -41,7 +41,8 @@ APP_URL = "https://github.com/joaopauloschuler/schu-video-generator"
 APP_HEADERS: dict[str, str] = {"HTTP-Referer": APP_URL, "X-OpenRouter-Title": DIST_NAME}
 #: Seconds a free lookup (price list) may take before the dry run says "price unknown".
 LOOKUP_TIMEOUT = 5.0
-#: HTTP statuses retried: rate limit, server errors, edge timeout (524), provider overloaded (529).
+#: HTTP statuses of a passing problem: rate limit, server errors, edge timeout (524), provider overloaded
+#: (529). A paid POST treats :data:`vidgen.httpapi.NO_ANSWER_STATUS` among them apart.
 TRANSIENT_STATUS = frozenset({429, 500, 502, 503, 504, 524, 529})
 #: Media types of vector pictures (stored as SVG when ``format: svg`` asked for one).
 VECTOR_TYPES = frozenset({"image/svg+xml"})
@@ -448,10 +449,11 @@ def policy_message(model: str, svg: bool = False, zdr: Callable[..., list[str] |
 class OpenRouterImageProvider:
     """Generate pictures with OpenRouter's image API (any of its image models).
 
-    ``retries`` transient failures (HTTP 429 / 5xx / 524 / 529, timeouts, dropped connections)
-    are retried with exponential backoff (``backoff * 2**attempt`` seconds, or the server's
-    ``Retry-After``, capped at ``max_wait``). ``sleep``, ``fetch`` (the model-record lookup) and
-    ``zdr`` (:func:`zdr_image_models`, for the data-policy message) are injectable for tests.
+    ``retries`` transient failures (HTTP 429 / 5xx / 529, OpenRouter not reached) are retried
+    with exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
+    capped at ``max_wait``); a request that was sent and got no answer is not sent again: it may
+    be billed. ``sleep``, ``fetch`` (the model-record lookup) and ``zdr``
+    (:func:`zdr_image_models`, for the data-policy message) are injectable for tests.
     """
 
     name = "openrouter"
@@ -523,7 +525,7 @@ class OpenRouterImageProvider:
         try:
             body = httpapi.post_with_retries(
                 API_URL, data, headers=headers, service=SERVICE, secret=key, timeout=self.timeout, retries=self.retries,
-                backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, transient=_transient,
+                resends=0, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, transient=_transient,
             )
         except VidgenError as exc:
             if is_policy_error(str(exc)):

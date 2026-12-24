@@ -403,7 +403,7 @@ def ask_openrouter(prompt: str, model: str) -> str:
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "application/json", **APP_HEADERS}
     raw = httpapi.post_with_retries(
         f"{API_BASE}/chat/completions", json.dumps(body).encode("utf-8"), headers=headers, service=SERVICE, secret=key,
-        timeout=PROVIDER_TIMEOUT, retries=2, backoff=2.0, max_wait=30.0, sleep=time.sleep,
+        timeout=PROVIDER_TIMEOUT, retries=2, resends=1, backoff=2.0, max_wait=30.0, sleep=time.sleep,
         transient=lambda status, _body: status in TRANSIENT_STATUS,
     )
     try:

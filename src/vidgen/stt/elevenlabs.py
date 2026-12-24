@@ -82,7 +82,7 @@ class ElevenLabsSTTProvider:
         body, content_type = multipart_body(self.form_fields(), "file", path.name, audio, "audio/mpeg")
         reply = post_with_retries(
             STT_URL, body, content_type=content_type, accept="application/json", timeout=self.timeout,
-            retries=self.retries, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
+            retries=self.retries, resends=1, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
         )
         return parse_response(reply)
 

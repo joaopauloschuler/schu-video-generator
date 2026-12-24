@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 608** (the last completed step is 607). Each step raises this number in its commit.
+**Next step number: 609** (the last completed step is 608). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -617,7 +617,6 @@ Quality (what an agent's video looks like)
 - [ ] `also_rendered_note` (`render/pipeline.py`) does not name "another WebGL backend" as a reason, although `_unusable_reason` has it
 - [ ] A value format with no number field passes: `value_format: "0.0"` writes `0.0` on every label and `",.1f"` writes `,.1f` (`check_format`, `layout.py`). Refuse such patterns
 - [ ] Narration with sound effects but no music and no normalisation has no limiter: `mix_audio` (`mix.py`) writes no mix and `_audio_inputs` adds the tracks with `normalize=0`, so loud effects can clip
-- [ ] `post_with_retries` (`httpapi.py`) sends a paid speech request again after a timeout, up to 3 times; a request the service had finished may be billed again, and nothing tells the user
 - [ ] `{type: highlight, target: "item3"}` gets the advice to remove `target` (`config.py`), which leads to "unknown action 'type'"; suggest `{highlight: "item3"}`
 - [ ] The guide's entry page says a bar appears at beat *i*, but `bar_chart` shows all its bars at once unless `reveal` is set
 - [ ] `vidgen translate-template` leaves out `publish.tags`, `publish.hashtags` and link labels without saying so

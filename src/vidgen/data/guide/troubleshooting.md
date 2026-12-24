@@ -150,5 +150,9 @@ install; `vidgen validate` warns when it is missing.
 - *`another run of vidgen (process 1234) is writing the renders in build/preview/`* (or `the
   narration in audio/`): an earlier `render`, `storyboard`, `lint` or `tts` still runs. Wait for it to
   finish, or stop that process, then run the command again. Do not delete `build/.locks/`.
+- *`... may have been billed: check your usage with OpenAI ...`* (or ElevenLabs, OpenRouter): the paid
+  service got the request, but no answer came back. Look at the usage page of your account there,
+  then run the command again (after `--force`, the command the message prints): it pays for that
+  request again.
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

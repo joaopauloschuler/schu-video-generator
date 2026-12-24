@@ -457,9 +457,10 @@ class OpenRouterTTSProvider:
     speed). Neighbouring beats are not sent (the API has no context fields) and no character
     timings come back.
 
-    ``retries`` transient failures (HTTP 429 / 5xx / 524 / 529, timeouts, dropped connections)
-    are retried with exponential backoff (``backoff * 2**attempt`` seconds, or ``Retry-After``,
-    capped at ``max_wait``). ``sleep``, ``zdr`` (TTS models with a ZDR endpoint, for the
+    ``retries`` transient failures (HTTP 429 / 5xx / 529, OpenRouter not reached) are retried
+    with exponential backoff (``backoff * 2**attempt`` seconds, or ``Retry-After``, capped at
+    ``max_wait``); a request that was sent and got no answer is sent again once, with a warning
+    (it may be billed twice). ``sleep``, ``zdr`` (TTS models with a ZDR endpoint, for the
     data-policy message) and ``ffmpeg`` are injectable for tests. ``generations`` collects the
     ``X-Generation-Id`` of each request (for :meth:`reported_cost`; ``sleep`` also paces its
     waits).
@@ -643,7 +644,7 @@ class OpenRouterTTSProvider:
         got: dict[str, str] = {}
         data = httpapi.post_with_retries(
             API_URL, json.dumps(self.request_body(text)).encode("utf-8"), headers=headers, service=SERVICE, secret=key,
-            timeout=self.timeout, retries=self.retries, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
+            timeout=self.timeout, retries=self.retries, resends=1, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
             transient=lambda status, body: status in TRANSIENT_STATUS, response_headers=got,
         )
         return data, got

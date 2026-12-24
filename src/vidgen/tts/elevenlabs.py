@@ -60,9 +60,10 @@ class ElevenLabsProvider:
     """Synthesise speech with one ElevenLabs voice configuration, speaking with ``emotion``
     through ``voice_settings`` on models other than v3.
 
-    ``retries`` transient failures (HTTP 429/5xx, timeouts, dropped connections) are retried
-    with exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
-    capped at ``max_wait``). ``sleep`` is injectable for tests.
+    ``retries`` transient failures (HTTP 429/5xx, ElevenLabs not reached) are retried with
+    exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
+    capped at ``max_wait``); a request that was sent and got no answer is sent again once, with a
+    warning (it may be billed twice). ``sleep`` is injectable for tests.
     """
 
     name = "elevenlabs"
@@ -191,7 +192,7 @@ class ElevenLabsProvider:
         got: dict[str, str] = {}
         body = post_with_retries(
             url, data, content_type="application/json", accept=accept, timeout=self.timeout,
-            retries=self.retries, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, response_headers=got,
+            retries=self.retries, resends=1, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, response_headers=got,
         )
         return body, got.get("content-type")
 
@@ -204,19 +205,19 @@ def post_with_retries(
     accept: str,
     timeout: float,
     retries: int,
+    resends: int = 0,
     backoff: float,
     max_wait: float,
     sleep: Callable[[float], None],
     response_headers: dict[str, str] | None = None,
 ) -> bytes:
     """POST ``data`` to an ElevenLabs ``url`` with the API key from the environment; the
-    response body. Transient failures are retried ``retries`` times (``backoff * 2**attempt``
-    seconds or ``Retry-After``, at most ``max_wait``); every failure becomes a
-    :class:`VidgenError` without the key in it (shared by text to speech and speech to text;
-    the loop itself is :func:`vidgen.httpapi.post_with_retries`, which fills ``response_headers``)."""
+    response body. Every failure becomes a :class:`VidgenError` without the key in it (shared by
+    text to speech and speech to text; :func:`vidgen.httpapi.post_with_retries` does the work and
+    describes the other parameters)."""
     key = read_api_key()
     return httpapi.post_with_retries(
         url, data, headers={"xi-api-key": key, "Content-Type": content_type, "Accept": accept}, service="ElevenLabs",
-        secret=key, timeout=timeout, retries=retries, backoff=backoff, max_wait=max_wait, sleep=sleep,
+        secret=key, timeout=timeout, retries=retries, resends=resends, backoff=backoff, max_wait=max_wait, sleep=sleep,
         response_headers=response_headers,
     )

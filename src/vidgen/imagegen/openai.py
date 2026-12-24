@@ -85,9 +85,10 @@ def parse_response(body: bytes) -> GeneratedPicture:
 class OpenAIImageProvider:
     """Generate pictures with the OpenAI Images API (gpt-image-1, dall-e-3, dall-e-2).
 
-    ``retries`` transient failures (HTTP 429 / 5xx, timeouts, dropped connections) are retried
-    with exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
-    capped at ``max_wait``). ``sleep`` is injectable for tests.
+    ``retries`` transient failures (HTTP 429 / 5xx, OpenAI not reached) are retried with
+    exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
+    capped at ``max_wait``); a request that was sent and got no answer is not sent again: it may
+    be billed. ``sleep`` is injectable for tests.
     """
 
     name = "openai"
@@ -129,6 +130,6 @@ class OpenAIImageProvider:
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "application/json"}
         body = httpapi.post_with_retries(
             API_URL, data, headers=headers, service="OpenAI", secret=key, timeout=self.timeout, retries=self.retries,
-            backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, transient=_transient,
+            resends=0, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, transient=_transient,
         )
         return parse_response(body)
