@@ -67,6 +67,38 @@ test('contact during braking freezes each axis at the time of impact', () => {
   near(flight.closing, 0.002);
 });
 
+for (const [range, closing] of [[0.25, 1], [1, 2]]) {
+  test(`a stop exactly at the port from ${range} m registers a zero-speed touch`, () => {
+    for (const controls of [{ brake: true }, { forward: -1 }]) {
+      const flight = { ...newFlight(), x: 0, y: 0, range, closing };
+      const stopTime = closing / 2;
+      fly(flight, stopTime - STEP, controls);
+      assert.equal(flight.result, null);
+      const before = flight.elapsed;
+      step(flight, controls);
+      assert.equal(flight.result, 'Docked');
+      assert.equal(flight.closing, 0);
+      assert.equal(flight.range, 0);
+      assert.ok(flight.elapsed <= before + STEP);
+      near(flight.elapsed, stopTime);
+    }
+  });
+}
+
+test('a small real difference in stopping distance still separates misses from crossings', () => {
+  const start = { ...newFlight(), x: 0, y: 0, closing: 1 };
+  const gap = 1e-9;
+  const short = { ...start, range: 0.25 + gap };
+  fly(short, 0.5, { brake: true });
+  assert.equal(short.result, null);
+  assert.ok(short.range > 0);
+  const crossing = { ...start, range: 0.25 - gap };
+  fly(crossing, 0.5, { forward: -1 });
+  assert.equal(crossing.result, 'Docked');
+  near(crossing.closing, 2 * Math.sqrt(gap));
+  near(crossing.elapsed, 0.5 - Math.sqrt(gap));
+});
+
 test('the starting position can be docked using only pilot commands', () => {
   const flight = newFlight();
   fly(flight, 1, { right: 1 });
