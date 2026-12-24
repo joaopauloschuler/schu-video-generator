@@ -277,3 +277,39 @@ test('contact still checks offset, drift and closing speed against docking limit
     closing: { text: '>0.50', limit: '0.50', exceeded: true },
   });
 });
+
+test('gate guidance uses the active radius and restores docking advice after clearance', () => {
+  const gates = [{ x: 1.5, y: 0, range: 8, radius: 1 }];
+  const flight = { ...newFlight(), x: 0, y: 0, gates, gateIndex: 0, range: 9 };
+  assert.match(hint(flight), /^Move right/);
+  assert.match(hint({ ...flight, x: 0.5 }), /Pulse forward through the gate/);
+  const inbound = { ...flight, x: 0.5, closing: 1 };
+  assert.deepEqual(cue(inbound), { message: 'On course · Coast through the gate', contactTime: 'ETA 1.0 s' });
+  assert.match(hint({ ...flight, gateIndex: 1, closing: 0.5 }), /^Ready for capture/);
+});
+
+test('clearing a gate under braking does not hide an unsafe impact beyond it', () => {
+  const approach = { x: 0, y: 0, range: 9, gateIndex: 0,
+    gates: [{ x: 0, y: 0, range: 8, radius: 1 }] };
+  // Braking from 6 m/s takes exactly 9 m. A faster pass still clears the gate.
+  assert.deepEqual(cue({ ...approach, closing: 6 }, true), {
+    message: 'Braking · On course through the gate',
+  });
+  assert.deepEqual(cue({ ...approach, closing: 6.1 }, true), {
+    message: 'Braking · Unsafe approach beyond gates', warning: true,
+  });
+});
+
+test('a predicted gate miss warns the pilot and checks only the aperture in the debrief', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, range: 8.16, closing: 1, gateIndex: 0,
+    gates: [{ x: 1.001, y: 0, range: 8, radius: 1 }] };
+  assert.match(hint(flight), /^Brake now.*gate/);
+  assert.deepEqual(cue(flight, true), {
+    message: 'Braking · Will miss gate 1', warning: true, contactTime: 'ETA 0.2 s',
+  });
+  for (let i = 0; i < 30; i++) step(flight, { brake: true });
+  assert.equal(flight.result, 'Missed gate');
+  const { caption, checks } = debrief(flight);
+  assert.match(caption, /Gate 1\/1/);
+  assert.deepEqual(checks, { offset: { text: '>1.00', limit: '1.00', exceeded: true } });
+});

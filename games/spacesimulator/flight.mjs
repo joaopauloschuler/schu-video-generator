@@ -17,6 +17,17 @@ export function newFlight() {
   return { x: -3, y: -1.5, range: 20, vx: 0, vy: 0, closing: 0, elapsed: 0, result: null };
 }
 
+export function activeGate(flight) {
+  return flight.gates?.[flight.gateIndex];
+}
+
+/** Express position in metres relative to the next aperture or the docking port. */
+export function targetFrame(flight) {
+  const gate = activeGate(flight);
+  if (!gate) return flight;
+  return { ...flight, x: flight.x - gate.x, y: flight.y - gate.y, range: flight.range - gate.range };
+}
+
 export function telemetry(flight) {
   const { x, y, vx, vy, closing } = flight;
   return { offset: Math.hypot(x, y), drift: Math.hypot(vx, vy), closing };
@@ -98,14 +109,19 @@ function practiceExit(sample, start, end) {
   return practiceExit(sample, start, middle) ?? practiceExit(sample, middle, end);
 }
 
-function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, duration) {
+function advance(flight, controls, duration) {
+  const { right = 0, up = 0, forward = 0, brake = false } = controls;
   const start = { dt: 0, offset: Math.hypot(flight.x, flight.y), range: flight.range };
   if (outsidePractice(start.offset, start.range)) {
     flight.result = 'Out of range';
     return;
   }
   const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, duration);
-  const contact = firstContact(flight.range, flight.closing, axial, duration);
+  const gate = activeGate(flight);
+  const plane = gate?.range ?? 0;
+  const gap = flight.range - plane;
+  const departing = gate && gap <= 0 && flight.closing <= 0 && axial.speed <= 0;
+  const contact = departing ? null : firstContact(gap, flight.closing, axial, duration);
   function sample(dt) {
     const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
     const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
@@ -129,8 +145,17 @@ function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, dura
   if (exit) {
     flight.result = 'Out of range';
   } else if (contact) {
-    flight.range = 0;
+    flight.range = plane;
     flight.closing = contact.speed;
+    if (gate) {
+      if (overLimit(telemetry(targetFrame(flight)).offset, gate.radius)) {
+        flight.result = 'Missed gate';
+        return;
+      }
+      flight.gateIndex++;
+      if (final.dt < duration) advance(flight, controls, duration - final.dt);
+      return;
+    }
     const { offset, drift } = telemetry(flight);
     if (overLimit(offset, LIMITS.offset)) flight.result = 'Missed port';
     else if (overLimit(flight.closing, LIMITS.closing)) flight.result = 'Hard contact';
@@ -139,12 +164,12 @@ function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, dura
   }
 }
 
-/** Advance up to one tick (seconds), stopping at the first contact or practice exit. */
+/** Advance up to one tick (seconds), stopping at a miss, contact or practice exit. */
 export function step(flight, controls = {}, duration = STEP) {
   if (!flight.result) advance(flight, controls, duration);
 }
 
-/** Forecast the first contact or practice exit under continuous braking. */
+/** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
   if (flight.result) return null;
   const projected = { ...flight, elapsed: 0 };
@@ -153,7 +178,12 @@ export function brakeForecast(flight) {
   while (projected.vx || projected.vy || projected.closing) {
     step(projected, { brake: true });
     if (projected.result) {
-      return { seconds: projected.elapsed, result: projected.result, ...telemetry(projected) };
+      const forecast = { seconds: projected.elapsed, result: projected.result, ...telemetry(projected) };
+      if (projected.result === 'Missed gate') {
+        forecast.gateIndex = projected.gateIndex;
+        forecast.offset = telemetry(targetFrame(projected)).offset;
+      }
+      return forecast;
     }
   }
   return null;
@@ -163,7 +193,7 @@ export function brakeForecast(flight) {
 export function brakeProjection(flight) {
   if (flight.closing <= 0) return null;
   const forecast = brakeForecast(flight);
-  return forecast?.result === 'Out of range' ? null : forecast;
+  return forecast?.result === 'Out of range' || forecast?.result === 'Missed gate' ? null : forecast;
 }
 
 /** Predict where full counterthrust would stop the craft. */
