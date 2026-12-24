@@ -1,6 +1,6 @@
-import { LIMITS, coastProjection, overLimit, stopPoint } from './flight.mjs';
+import { LIMITS, PRACTICE_LIMITS, coastProjection, overLimit, stopPoint } from './flight.mjs';
 
-const MISS_WARNING_SECONDS = 0.5;
+const WARNING_SECONDS = 0.5;
 
 /** Show small violations even when rounding would hide them. */
 export function reading(value, limit) {
@@ -15,6 +15,14 @@ export function reading(value, limit) {
 function secondsToBrake(position, velocity, stop) {
   if (position * velocity >= 0) return Infinity;
   return -stop / velocity;
+}
+
+// Coasting before braking shifts the stop point by velocity times the delay.
+function leavingPracticeArea({ x, y, vx, vy, closing }, stop) {
+  if (closing < 0 && overLimit(stop.range - closing * WARNING_SECONDS, PRACTICE_LIMITS.range)) return true;
+  if (x * vx + y * vy <= 0) return false;
+  const offset = Math.hypot(stop.x + vx * WARNING_SECONDS, stop.y + vy * WARNING_SECONDS);
+  return overLimit(offset, PRACTICE_LIMITS.offset);
 }
 
 function contactTime(seconds) {
@@ -38,8 +46,12 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   if (closing > 0 && !tooFast && !excessDrift && !willMiss) {
     return { message: 'Ready for capture · Coast to the port', contactTime: contactTime(coast.seconds) };
   }
-  if (willMiss && coast.seconds <= MISS_WARNING_SECONDS) {
-    return { message: 'Brake now · On course to miss the port', warning: true };
+  if (coast.seconds <= WARNING_SECONDS) {
+    if (willMiss) return { message: 'Brake now · On course to miss the port', warning: true };
+    if (excessDrift) return { message: 'Brake now · Excess drift at contact', warning: true };
+  }
+  if (leavingPracticeArea(flight, stop)) {
+    return { message: 'Brake now · Stay in the practice area', warning: true };
   }
   if (excessDrift) {
     if (!overLimit(Math.hypot(stop.x, stop.y), LIMITS.offset)) {
@@ -50,7 +62,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
       secondsToBrake(flight.y, flight.vy, stop.y),
     );
     if (remaining <= 0) return { message: 'Brake now to limit overshoot', warning: true };
-    if (remaining <= 0.5) return { message: 'Prepare to brake · Approaching center' };
+    if (remaining <= WARNING_SECONDS) return { message: 'Prepare to brake · Approaching center' };
   }
   if (overLimit(offset, LIMITS.offset)) {
     const horizontal = flight.x < 0 ? 'right' : 'left';
