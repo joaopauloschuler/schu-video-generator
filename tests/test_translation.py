@@ -295,7 +295,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "heading": "T:heading", "groups": [[0], ["T:b"]], "highlight": "T:a",
         }
     ],
-    "image": [{"path": "x.png", "caption": "T:caption"}],
+    "image": [{"path": "x.png", "caption": "T:caption", "labels": [{"text": "T:part", "at": [0.5, 0.5]}]}],
     "line_chart": [
         {"x": ["T:jan", "T:feb"], "series": {"T:s1": [1, 2]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
          "reference_lines": [{"value": 1, "label": "T:line"}]},

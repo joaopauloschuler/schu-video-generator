@@ -674,3 +674,5 @@ Nice-to-have / performance
 - [ ] Before there is audio, lint can report vidgen's own time estimate as too fast ("4.12 words/s") when a text has a number: the estimate counts "2020" as one word, lint as spoken words
 - [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
 - [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
+- [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
+- [ ] Two overlapping `vidgen imagegen` runs both pay for the same pictures: take `folder_lock` (`filelock.py`) as `run_tts` does
