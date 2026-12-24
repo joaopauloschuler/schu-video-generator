@@ -5,12 +5,13 @@ labels beside the plot."""
 from collections.abc import Sequence
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 
 class ReferenceLine(SceneParams):
     """A dashed line across the plot at a fixed value, labelled with its name and value."""
 
-    value: float
+    value: UnchangedFloat
     """The value the line marks; it is part of the chart's scale."""
     label: TranslatableStr = Field(min_length=1)
     """Its name, e.g. target; the value is written after it."""

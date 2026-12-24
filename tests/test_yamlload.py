@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
+import vidgen.scenes  # noqa: F401 - registers the built-in scenes
+from vidgen import registry
 from vidgen.cli import project_problems
 from vidgen.errors import VidgenError
 from vidgen.icons import _project_manifest
@@ -21,6 +24,7 @@ from vidgen.screenplay import parse_screenplay
 from vidgen.studio.score_file import load_music_score
 from vidgen.studio_app.app import check_text
 from vidgen.translation import read_translation_file
+from vidgen.validation import validation_problems
 from vidgen.yamlload import ChangedInt, DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml, unshared_copy
 
 TWICE = "title: a\ntempo: 1\ntitle: b\n"
@@ -244,6 +248,96 @@ def test_a_changed_number_is_refused_through_a_variant_of_an_include(tmp_path: P
     _file(tmp_path, "short.yaml", f"variants: {{short: {{scenes: [{scene % '10:30'}]}}}}\n")
     assert _problems(config) == []
     assert _problems(config, "short") == [("scenes[0].params.rows", f"rows[0][0]: {READ_AS_630}")]
+
+
+def _param_problems(scene_type: str, text: str) -> list[tuple[str, str]]:
+    """Every problem of the YAML mapping ``text`` as params of ``scene_type``: place and message."""
+    cls = registry.get(scene_type).cls
+    try:
+        cls.validate_params(load_yaml(text))
+    except ValidationError as error:
+        return [(p.location, p.message) for p in validation_problems(error, model=cls.params_model())]
+    return []
+
+
+AS_105 = "1:45 is read as the number 105; write 105, or the number you mean in one unit (such as 1.75)"
+
+
+@pytest.mark.parametrize(
+    ("scene_type", "text", "place"),
+    [
+        ("bar_chart", "{labels: [a, b], values: [3, 1:45]}", "values[1]"),
+        ("bar_chart", "{labels: [a], values: [3], changes: [[4], [1:45]]}", "changes[1][0]"),
+        ("bar_chart", "{labels: [a], series: [{name: x, values: [1]}, {name: y, values: [1:45]}]}", "series[1].values[0]"),
+        ("bar_chart", "{labels: [a], values: [3], reference_lines: [{value: 1:45, label: goal}]}", "reference_lines[0].value"),
+        ("stat", "{value: 1:45}", "value"),
+        ("stat", "{value: 3, count_from: 1:45}", "count_from"),
+        ("stat", "{value: 3, comparison: 1:45}", "comparison.value"),
+        ("stat", "{value: 3, comparison: {value: 1:45}}", "comparison.value"),
+        ("pie", "{labels: [a, b], values: [1:45, 3]}", "values[0]"),
+        ("line_chart", "{x: [1, 2], series: {a: [null, 1:45]}}", "series.a[1]"),
+        ("line_chart", "{x: [1, 2], series: [{name: a, values: [1, 1:45]}]}", "series[0].values[1]"),
+        ("line_chart", "{x: [1, 2], series: {a: [1, 2]}, changes: [[1, 1:45]]}", "changes[0][1]"),
+        ("line_chart", "{x: [1, 2], series: {a: [1, 2]}, changes: [{a: [1, 1:45]}]}", "changes[0].a[1]"),
+        ("line_chart", "{x: [1, 2], series: {a: [1, 2]}, reference_lines: [{value: 1:45, label: goal}]}", "reference_lines[0].value"),
+        ("scatter", "{series: {a: [[1, 2], [1:45, 2]]}}", "series.a[1].x"),
+        ("scatter", "{series: {a: [{x: 1, y: 1:45}]}}", "series.a[0].y"),
+        ("scatter", "{series: [{name: a, points: [[1, 1:45, label]]}]}", "series[0].points[0].y"),
+        ("histogram", "{values: [1, 2, 1:45]}", "values[2]"),
+        ("histogram", "{counts: [1:45], edges: [0, 1]}", "counts[0]"),
+        ("histogram", "{counts: [3], edges: [0, 1:45]}", "edges[1]"),
+        ("histogram", "{values: [1, 2], compare: {values: [1:45]}}", "compare.values[0]"),
+        ("histogram", "{values: [1, 2], compare: {counts: [1:45]}}", "compare.counts[0]"),
+        ("heatmap", "{values: [[1, null], [2, 1:45]]}", "values[1][1]"),
+        ("icon_array", "{total: 1:45, groups: [{count: 1, label: a}]}", "total"),
+        ("icon_array", "{total: 200, groups: [{count: 1:45, label: a}]}", "groups[0].count"),
+    ],
+)
+def test_a_number_field_of_a_chart_refuses_a_changed_number_with_one_message(scene_type: str, text: str, place: str) -> None:
+    assert _param_problems(scene_type, text) == [(place, AS_105)]
+
+
+@pytest.mark.parametrize(
+    ("written", "message"),
+    [
+        ("2:05:30", "2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit (such as 125.5)"),
+        ("-1:30.5", "-1:30.5 is read as the number -90.5; write -90.5, or the number you mean in one unit (such as -1.51)"),
+        ("010", "010 is read as the number 8; write 8, or the number without the leading zero"),
+    ],
+)
+def test_the_message_of_a_number_field_says_which_number_to_write(written: str, message: str) -> None:
+    assert _param_problems("stat", f"{{value: {written}}}") == [("value", message)]
+
+
+@pytest.mark.parametrize("xs", ["[1:30, 2:00]", "[a, 1:30]", "[2024-01-01, 1:30]"])
+def test_line_chart_x_may_be_text_so_a_changed_number_goes_in_quotes(xs: str) -> None:
+    i = 0 if xs.startswith("[1:30") else 1
+    assert _param_problems("line_chart", f"{{x: {xs}, series: {{a: [1, 2]}}}}") == [("x", f"x[{i}]: 1:30 is read as the number 90; put it in quotes")]
+
+
+@pytest.mark.parametrize(
+    ("scene_type", "text"),
+    [
+        ("bar_chart", '{labels: ["1:45", "010"], values: [1_000, -2.5], changes: [[0, 0x1F]]}'),
+        ("line_chart", '{x: ["1:30", "2:00"], series: {"1:45": [1_000, null], b: [0, 1e+3]}}'),
+        ("line_chart", "{x: [2023, 2024-06-01], series: {a: [0.5, 1]}}"),
+        ("scatter", '{series: {a: [[1_000, 0, "1:45"]]}}'),
+        ("stat", "{value: 1_000, count_from: 0, comparison: 12.5}"),
+        ("icon_array", '{total: 100, groups: [{count: 0, label: "1:45"}]}'),
+    ],
+)
+def test_plain_numbers_and_quoted_names_of_a_chart_pass(scene_type: str, text: str) -> None:
+    assert _param_problems(scene_type, text) == []
+
+
+def test_a_changed_number_in_a_chart_is_refused_in_a_translated_variant(tmp_path: Path) -> None:
+    scene = "{id: a, type: bar_chart, duration: 2, params: {title: Times, labels: [x], values: [%s]}}"
+    variant = f"{{language: pt-BR, translations: pt.yaml, scenes: [{scene % '1:45'}]}}"
+    config = _file(tmp_path, "video.yaml", f"title: t\nscenes: [{scene % 100}]\nvariants: {{pt: {variant}}}\n")
+    _file(tmp_path, "pt.yaml", 'language: pt-BR\nentries: {scenes.a.params.title: Tempos}\n')
+    assert Project.load(config, "pt").scene("a").params["title"] == "Tempos"
+    assert _problems(config) == []
+    assert _problems(config, "pt") == [("scenes[0].params.values[0]", AS_105)]
 
 
 def test_unshared_copy_separates_aliases_and_keeps_the_numbers_source() -> None:

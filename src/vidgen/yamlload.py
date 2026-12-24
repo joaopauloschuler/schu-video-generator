@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Hashable
-from typing import Any
+from typing import Annotated, Any
 
 import yaml
+from pydantic import BeforeValidator
 
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
@@ -66,10 +67,27 @@ def changed_number_message(value: Any) -> str | None:
 def refuse_changed_number(value: Any, where: str = "") -> None:
     """Raise a ``ValueError`` that says to quote ``value`` when it is a number YAML changed (an
     unquoted ``10:30`` or ``02134``); ``where`` names the item of a list (``rows[0][1]``). Call it in
-    a ``mode="before"`` validator of a field drawn as written: later the value is a plain number."""
+    a ``mode="before"`` validator of a field drawn as written: later the value is a plain number.
+    A field that takes only a number uses :func:`unchanged_number`."""
     message = changed_number_message(value)
     if message is not None:
         raise ValueError(f"{where}: {message}" if where else message)
+
+
+def unchanged_number(value: Any) -> Any:
+    """``value``, given for a field that takes only a number. A number YAML changed raises a
+    ``ValueError`` that says to write the number: in quotes ``1:45`` is no number either."""
+    if not isinstance(value, (ChangedInt, ChangedFloat)):
+        return value
+    if ":" in value.source:
+        other = f"the number you mean in one unit (such as {round(value / 60, 2):.15g})"
+    else:
+        other = "the number without the leading zero"
+    raise ValueError(f"{value.source} is read as the number {value}; write {value}, or {other}")
+
+
+#: A number of a chart: a ``float`` that refuses a number YAML changed (:func:`unchanged_number`).
+UnchangedFloat = Annotated[float, BeforeValidator(unchanged_number)]
 
 
 class UniqueKeyLoader(yaml.SafeLoader):

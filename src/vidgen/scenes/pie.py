@@ -7,6 +7,7 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
 
@@ -73,7 +74,7 @@ class Pie(NarratedScene):
     class Params(SceneParams):
         labels: list[TranslatableStr] = Field(min_length=1)
         """Slice names (unique)."""
-        values: list[float] = Field(min_length=1)
+        values: list[UnchangedFloat] = Field(min_length=1)
         """One value per label (0 or more); each slice's share is its value / the total."""
         title: TranslatableStr = ""
         """Chart title (in the header band at the top)."""

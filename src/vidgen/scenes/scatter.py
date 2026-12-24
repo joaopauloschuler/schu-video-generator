@@ -5,6 +5,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
 
@@ -18,9 +19,9 @@ class ScatterPoint(SceneParams):
     also_accepts = (list,)
     text_shorthand = {list: ("fields", ("x", "y", "label"))}
 
-    x: float
+    x: UnchangedFloat
     """Horizontal value."""
-    y: float
+    y: UnchangedFloat
     """Vertical value."""
     label: TranslatableStr = ""
     """Name written beside the point (see show_labels); also names its target point:<series>@<label>."""

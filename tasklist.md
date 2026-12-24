@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 597** (the last completed step is 596). Each step raises this number in its commit.
+**Next step number: 598** (the last completed step is 597). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -422,7 +422,7 @@ Bugs / correctness
 - [ ] An `.svg` file as the `path` of `screenshot`, the `logo` of `end_card` or the `image` of the watermark overlay or the designed thumbnail passes `vidgen validate`, then Pillow stops with `UnidentifiedImageError` (`load_image` and `design_thumbnail` read pixels only): draw it with `load_vector` where possible, else refuse it in validation
 - [ ] `vidgen generate`: the name `assets/generated_video/<key>.mp4` leaves out the provider, so a cached mock clip counts as the OpenRouter clip of the same request: nothing is generated and the mock clip is shown. Tell them apart (the `<key>.json` beside it names the provider)
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
-- [ ] Numeric fields of charts and `stat` accept a number that YAML changed: unquoted `1:45` is drawn as 105 and `2:05:30` as 7530 (`stat`, `bar_chart`, `pie`, `line_chart`, `scatter`), while `table` and `timeline` refuse it (`refuse_changed_number`). `highlight: true` counts as index 1; two `line_chart` series with one name both take that name's `changes`; a repeated `bar_chart` label makes `bar:<label>` name two bars. Refuse them with a clear message
+- [ ] Charts: `highlight: true` counts as index 1; two `line_chart` series with one name both take that name's `changes`; a repeated `bar_chart` label makes `bar:<label>` name two bars. Refuse them with a clear message
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] An action or `sfx` anchored to a word plus seconds (`at: "@stop+2.0s"`) that falls into the beat's `pause` plays when the line's narration ends instead, and `vidgen validate` says nothing (`word_anchors.py` limits the anchor to the narration): let it reach into the pause, or warn
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do

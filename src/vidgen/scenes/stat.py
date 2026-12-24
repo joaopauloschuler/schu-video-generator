@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 MINUS = "−"
 #: Between a mantissa and its power of ten.
@@ -55,7 +56,7 @@ class StatComparison(SceneParams):
 
     also_accepts = (float,)
 
-    value: float
+    value: UnchangedFloat
     """The other value (same prefix, suffix and unit as the stat)."""
     label: TranslatableStr = ""
     """Words after the other value, e.g. 'last year'."""
@@ -105,7 +106,7 @@ class Stat(NarratedScene):
         return [name for name, there in present.items() if there]
 
     class Params(SceneParams):
-        value: float
+        value: UnchangedFloat
         """The number shown."""
         label: TranslatableStr = ""
         """What the number is, under it (e.g. 'of developers use AI tools')."""
@@ -127,7 +128,7 @@ class Stat(NarratedScene):
         """Decimal mark: '.' or ','."""
         count: bool = True
         """Count up to the value in beat 1; false: the value fades in."""
-        count_from: float | None = None
+        count_from: UnchangedFloat | None = None
         """Where the count starts; default 0, or the comparison value with kind: before."""
         comparison: StatComparison | None = None
         """Optional value to compare with: a number or {value, label, kind, word, delta, points_unit, better}."""

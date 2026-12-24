@@ -19,6 +19,7 @@ and `lint` stop with `invalid scenes` and the same lines for the scenes they are
 | `unknown theme color 'x'` | use a token (`primary`, `highlight`...) or quoted hex `"#0B5FFF"`, or add it to `theme.colors` |
 | `invalid hex color` | `#RGB`, `#RRGGBB` or `#RRGGBBAA`, in quotes (YAML reads `#` as a comment) |
 | `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
+| `2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit` | chart data are numbers: write a time in one unit (`125.5`, with `unit: " min"`); quotes do not help |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |
 | `🚀 cannot be drawn (left out)` / `(shown as □)` | an `icon:` where the scene has one, or no emoji (✅ ❌ ⚠️ ⭐ are drawn as symbols) |
 | `the voice may read '**fast**' literally` | plain words in the beat's `text`: no Markdown, tags or TODO; `[pause]` is the beat's `pause:`, `[warmly]` its `emotion:`; a URL as it is spoken, or a `pronunciation:` entry |

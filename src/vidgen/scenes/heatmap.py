@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
 from .pie import window
@@ -55,7 +56,7 @@ class Heatmap(NarratedScene):
         return names + [f"cell{r + 1}.{c + 1}" for r in range(n_rows) for c in range(n_cols)]
 
     class Params(SceneParams):
-        values: list[list[float | None]] = Field(min_length=1)
+        values: list[list[UnchangedFloat | None]] = Field(min_length=1)
         """The matrix, row by row (null: no data, drawn as an empty cell)."""
         rows: list[TranslatableStr] = Field(default_factory=list)
         """Row labels (left of the rows; unique)."""
