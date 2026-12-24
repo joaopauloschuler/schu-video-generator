@@ -1,5 +1,5 @@
 import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
-import { guidance, reading } from './guidance.mjs';
+import { flightCue, reading } from './guidance.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
@@ -25,10 +25,11 @@ function instruments() {
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const message = guidance(flight, data, held('Space'));
+  const { message, warning = false, contactTime } = flightCue(flight, data, held('Space'));
+  byId('contactTime').textContent = contactTime ?? 'to port';
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
-  hint.classList.toggle('warning', message.startsWith('Brake now'));
+  hint.classList.toggle('warning', warning);
 }
 
 function render() {

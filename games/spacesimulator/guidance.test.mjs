@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIMITS, newFlight, telemetry } from './flight.mjs';
-import { guidance, reading } from './guidance.mjs';
+import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
+import { flightCue, guidance, reading } from './guidance.mjs';
+
+function cue(changes, braking = false) {
+  const flight = { ...newFlight(), ...changes };
+  return flightCue(flight, telemetry(flight), braking);
+}
 
 function hint(changes, braking = false) {
-  const flight = { ...newFlight(), ...changes };
-  return guidance(flight, telemetry(flight), braking);
+  return cue(changes, braking).message;
 }
 
 test('approaching an axis warns before its stopping point crosses center', () => {
@@ -39,6 +43,37 @@ test('capture cues use the same inclusive limits as contact and check the coasti
   assert.match(hint({ ...exact, x: 0, vx: LIMITS.drift + Number.EPSILON, range: 0.1 }), /^Ready for capture/);
   assert.match(hint({ ...exact, x: 0, vx: 0.1 }), /^Drifting off target/);
   assert.match(hint({ ...exact, closing: 0.501 }), /^Slow to/);
+});
+
+test('a safe coast from off center counts down to docking at the inclusive limits', () => {
+  const flight = { ...newFlight(), x: -0.65, y: 0, vx: LIMITS.drift, range: 1, closing: LIMITS.closing };
+  const message = guidance(flight, telemetry(flight), false);
+  assert.match(message, /^Ready for capture/);
+  assert.equal(cue(flight).contactTime, 'ETA 2.0 s');
+  for (let i = 0; i < 1 / STEP; i++) step(flight);
+  assert.deepEqual(cue(flight), { message, contactTime: 'ETA 1.0 s' });
+  for (let i = 0; i <= 1 / STEP; i++) step(flight);
+  assert.equal(flight.result, 'Docked');
+  assert.equal(cue(flight).contactTime, undefined);
+});
+
+test('a projected miss within half a second calls for braking before steering', () => {
+  const approach = { x: -2, y: 0, range: 0.2, closing: 0.5 };
+  assert.match(hint(approach), /^Brake now/);
+  assert.equal(cue(approach).warning, true);
+  assert.match(hint(approach, true), /^Braking on all axes/);
+  assert.match(hint({ ...approach, range: 0.25 }), /^Brake now/);
+  assert.match(hint({ ...approach, closing: 0.1 }), /^Move right/);
+  assert.match(hint({ ...approach, x: -0.4, vx: 0.15 }), /^Ready for capture/);
+});
+
+test('the contact estimate clears when coasting is unsafe or the pilot brakes', () => {
+  const approach = { x: 0, y: 0, range: 0.01, closing: 0.5 };
+  assert.equal(cue(approach).contactTime, 'ETA <0.1 s');
+  assert.equal(cue(approach, true).contactTime, undefined);
+  for (const change of [{ x: 0.351 }, { vx: 0.151 }, { closing: 0.501 }, { closing: 0 }, { closing: -0.1 }]) {
+    assert.equal(cue({ ...approach, ...change }).contactTime, undefined);
+  }
 });
 
 test('small violations stay visible on the HUD and in the debrief', () => {

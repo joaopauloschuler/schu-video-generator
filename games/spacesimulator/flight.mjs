@@ -20,11 +20,15 @@ export function telemetry(flight) {
   return { offset: Math.hypot(x, y), drift: Math.hypot(vx, vy), closing };
 }
 
-/** Radial offset at the contact plane if no further thrust is applied. */
-export function coastOffset({ x, y, vx, vy, range, closing }) {
-  if (closing <= 0) return Infinity;
+/** Time and radial offset at the contact plane without further thrust. */
+export function coastProjection({ x, y, vx, vy, range, closing }) {
+  if (closing <= 0) return { seconds: Infinity, offset: Infinity };
   const seconds = range / closing;
-  return Math.hypot(x + vx * seconds, y + vy * seconds);
+  return { seconds, offset: Math.hypot(x + vx * seconds, y + vy * seconds) };
+}
+
+export function coastOffset(flight) {
+  return coastProjection(flight).offset;
 }
 
 function stopDistance(speed, thrust) {

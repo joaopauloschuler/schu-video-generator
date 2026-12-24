@@ -1,4 +1,6 @@
-import { LIMITS, coastOffset, overLimit, stopPoint } from './flight.mjs';
+import { LIMITS, coastProjection, overLimit, stopPoint } from './flight.mjs';
+
+const MISS_WARNING_SECONDS = 0.5;
 
 /** Show small violations even when rounding would hide them. */
 export function reading(value, limit) {
@@ -15,22 +17,40 @@ function secondsToBrake(position, velocity, stop) {
   return -stop / velocity;
 }
 
-export function guidance(flight, { offset, drift, closing }, braking) {
+function contactTime(seconds) {
+  if (seconds < 0.1) return 'ETA <0.1 s';
+  if (seconds >= 3600) return 'ETA ≥1 h';
+  return 'ETA ' + seconds.toFixed(seconds < 100 ? 1 : 0) + ' s';
+}
+
+export function flightCue(flight, { offset, drift, closing }, braking) {
+  if (flight.result) return { message: '' };
   const stop = stopPoint(flight);
-  if (overLimit(closing, LIMITS.closing) && stop.range < Math.max(1, closing * 0.75)) {
-    return 'Brake now · Hold Space to slow down';
+  const tooFast = overLimit(closing, LIMITS.closing);
+  if (tooFast && stop.range < Math.max(1, closing * 0.75)) {
+    return { message: 'Brake now · Hold Space to slow down', warning: true };
   }
-  if (braking) return drift || closing ? 'Braking on all axes' : 'Holding position';
-  if (overLimit(drift, LIMITS.drift)) {
+  if (braking) return { message: drift || closing ? 'Braking on all axes' : 'Holding position' };
+
+  const excessDrift = overLimit(drift, LIMITS.drift);
+  const coast = coastProjection(flight);
+  const willMiss = overLimit(coast.offset, LIMITS.offset);
+  if (closing > 0 && !tooFast && !excessDrift && !willMiss) {
+    return { message: 'Ready for capture · Coast to the port', contactTime: contactTime(coast.seconds) };
+  }
+  if (willMiss && coast.seconds <= MISS_WARNING_SECONDS) {
+    return { message: 'Brake now · On course to miss the port', warning: true };
+  }
+  if (excessDrift) {
     if (!overLimit(Math.hypot(stop.x, stop.y), LIMITS.offset)) {
-      return 'Brake now to stop over the port';
+      return { message: 'Brake now to stop over the port', warning: true };
     }
     const remaining = Math.min(
       secondsToBrake(flight.x, flight.vx, stop.x),
       secondsToBrake(flight.y, flight.vy, stop.y),
     );
-    if (remaining <= 0) return 'Brake now to limit overshoot';
-    if (remaining <= 0.5) return 'Prepare to brake · Approaching center';
+    if (remaining <= 0) return { message: 'Brake now to limit overshoot', warning: true };
+    if (remaining <= 0.5) return { message: 'Prepare to brake · Approaching center' };
   }
   if (overLimit(offset, LIMITS.offset)) {
     const horizontal = flight.x < 0 ? 'right' : 'left';
@@ -39,11 +59,14 @@ export function guidance(flight, { offset, drift, closing }, braking) {
       Math.abs(flight.x) > 0.24 && horizontal,
       Math.abs(flight.y) > 0.24 && vertical,
     ].filter(Boolean).join(' and ');
-    return `Move ${direction} to center the diamond`;
+    return { message: `Move ${direction} to center the diamond` };
   }
-  if (overLimit(drift, LIMITS.drift)) return 'Hold Brake to cancel sideways drift';
-  if (closing <= 0) return 'Aligned · Use short forward pulses to approach';
-  if (overLimit(closing, LIMITS.closing)) return 'Slow to the closing limit before contact';
-  if (overLimit(coastOffset(flight), LIMITS.offset)) return 'Drifting off target · Brake to cancel drift';
-  return 'Ready for capture · Coast to the port';
+  if (excessDrift) return { message: 'Hold Brake to cancel sideways drift' };
+  if (closing <= 0) return { message: 'Aligned · Use short forward pulses to approach' };
+  if (tooFast) return { message: 'Slow to the closing limit before contact' };
+  return { message: 'Drifting off target · Brake to cancel drift' };
+}
+
+export function guidance(flight, data, braking) {
+  return flightCue(flight, data, braking).message;
 }

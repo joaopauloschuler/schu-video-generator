@@ -7,7 +7,9 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - Hold **W A S D** to move up, left, down or right. Center the green diamond on the crosshair.
 - Release to coast. Apply opposite thrust or hold **Space** to brake on all axes.
 - Hold **E** to approach and **Q** to reverse thrust. Use short pulses near the port.
+- When **Ready for capture** appears, release thrust. The ETA under **Range** shows time to contact if you coast, even when the diamond is still moving into alignment.
+- If the craft will miss the port within half a second, hold **Space** to brake before steering.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
 - Press **P** for pause and help or **R** to reset. The on-screen controls also support touch.
 
-Run the flight tests from the repository root with `node --test games/spacesimulator/flight.test.mjs`.
+Run the flight and guidance tests from the repository root with `node --test games/spacesimulator/*.test.mjs`.
