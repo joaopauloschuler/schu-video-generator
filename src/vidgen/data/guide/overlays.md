@@ -1,4 +1,4 @@
-<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture) -->
+<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture, side_picture) -->
 ## Overlays, transitions and continuity
 
 **Overlays** draw on top of every scene and stay fixed through camera moves:
@@ -39,6 +39,11 @@ scenes:
   as its scene (`duration` in `build/final/timings/intro.json` after a render). It is muted,
   starts with the scene and sits above the captions; `corner`, `size`, `shape: rounded` (with
   `aspect`), `after: hold` (keep the last frame of a clip that is too short).
+- `side_picture` for a still picture beside a scene (a portrait beside `bullets`, a product beside a
+  `stat`): `overlays: {photo: {type: side_picture, image: assets/ada.jpg, side: right, width: 0.38,
+  caption: "Portrait, 1840"}}` on the scene. The scene is laid out in the room left; in 9:16 the picture
+  is a band at the top (`fit: contain` when it cuts a head). Not on `stage` or `card`; with a host set
+  `host: false` or a smaller `width` when the content gets narrow.
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

@@ -6,20 +6,17 @@ from functools import cached_property
 from typing import Any, Literal
 
 import numpy as np
-from PIL import Image as PILImage
-from PIL import ImageDraw
 
 from vidgen.api import *
 
 from .overlays import Corner
+from .pixel_pictures import rounded_mask, shift_to_whole_pixels, stretch_over
 from .video_clip import check_clip
 
 #: Seconds over which the picture fades as its clip ends (``after: hide``).
 FADE = 0.3
 #: Corner radius of the ``rounded`` shape, as a share of the picture's height.
 ROUNDED_RADIUS = 0.12
-#: How many times larger the shape's mask is drawn before it is scaled down (a smooth edge).
-MASK_SCALE = 4
 
 
 @overlay("picture_in_picture")
@@ -111,14 +108,11 @@ class PictureInPicture(Overlay):
         free = self.clear_area(area, border)   # e.g. above bottom captions
         if free is not area:
             place(border, free, fit="none", align=o.corner)
-        left, top = border.get_corner(UL)[:2]   # on whole pixels, so that the picture is not resampled
-        column, row = (left + config.frame_width / 2) / pixel, (config.frame_height / 2 - top) / pixel
-        border.shift([(round(column) - column) * pixel, (row - round(row)) * pixel, 0])
+        shift_to_whole_pixels(border)   # so that the picture is not resampled
         self._reader = ClipReader(path, (columns, rows), cover_crop(info.aspect, columns / rows))
-        self._mask = _rounded_mask(columns, rows, radius)
+        self._mask = rounded_mask(columns, rows, radius)
         picture = ImageMobject(np.zeros((1, 1, 4), dtype=np.uint8))
-        # a hair larger: Manim rounds an image's corners down to pixels, which may cost a row or a column
-        picture.stretch_to_fit_width(border.width + 0.02 * pixel).stretch_to_fit_height(border.height + 0.02 * pixel).move_to(border)
+        stretch_over(picture, border)
         return Group(picture, border)
 
     def state(self, t: float) -> Hashable | None:
@@ -149,10 +143,3 @@ class PictureInPicture(Overlay):
     def close(self) -> None:
         """Release the clip file."""
         self._reader.close()
-
-
-def _rounded_mask(width: int, height: int, radius: float) -> np.ndarray:
-    """A ``height`` x ``width`` rectangle with round corners as opacities (0..1), its edge smooth."""
-    large = PILImage.new("L", (width * MASK_SCALE, height * MASK_SCALE))
-    ImageDraw.Draw(large).rounded_rectangle((0, 0, large.width - 1, large.height - 1), radius * MASK_SCALE, fill=255)
-    return np.asarray(large.resize((width, height), PILImage.Resampling.BOX), dtype=float) / 255

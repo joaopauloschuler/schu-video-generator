@@ -21,7 +21,7 @@ convert; ``orbit_actions``: sweep, launch, burn, flyby, pause, coast; ``scene_3d
 host_enter, host_exit) and the
 built-in overlays (``overlays``: lower_third, hook, watermark; ``progress``: progress_bar,
 chapter_indicator; ``captions``: captions; ``lyrics``: lyrics; ``hud``: hud;
-``picture_in_picture``: picture_in_picture).
+``picture_in_picture``: picture_in_picture; ``side_picture``: side_picture).
 """
 
 from vidgen.scenes import (  # noqa: F401
@@ -115,6 +115,7 @@ from vidgen.scenes import (  # noqa: F401
     riding,
     scatter,
     shot_action,
+    side_picture,
     scene_3d,
     scene_3d_actions,
     sitting,

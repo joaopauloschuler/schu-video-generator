@@ -190,14 +190,16 @@ class Image(NarratedScene):
                 band.set_fill(self.theme.background, opacity=0.72).move_to([0, -fh / 2 + band_h / 2, 0])
                 caption = Group(band, caption)
         else:
-            # the image box is the image at its largest scale; box + caption are centered
+            # the image box is the image at its largest scale; box + caption are centered in the
+            # room that overlays and the host leave
+            middle = self.safe_area.center
             cap_h = caption.height + 0.35 if caption is not None else 0.0
             box_w = min(self.safe_width, (self.safe_height - cap_h) * aspect)
             box_h = box_w / aspect
-            box_c = np.array([0.0, cap_h / 2, 0.0])
+            box_c = middle + UP * cap_h / 2
             base_w = box_w / (max(motion.start_scale, motion.end_scale) if motion else 1.0)
             if caption is not None:
-                caption.move_to([0, box_c[1] - box_h / 2 - 0.35 - caption.height / 2, 0])
+                caption.move_to([middle[0], box_c[1] - box_h / 2 - 0.35 - caption.height / 2, 0])
 
         def frame_at(progress: float) -> None:
             s0, s1 = (motion.start_scale, motion.end_scale) if motion else (1.0, 1.0)

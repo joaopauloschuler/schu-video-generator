@@ -249,7 +249,7 @@ def _overlay_inputs(project: Project) -> Any:
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
     named voices when it is not alphabetical (a speaker's default colour is its position's; the
     digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
-    with picture_in_picture the scenes' own clips (:func:`_clip_inputs`);
+    with picture_in_picture or side_picture the scenes' own clips and pictures (:func:`_clip_inputs`);
     ``None`` without overlays."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
@@ -297,11 +297,12 @@ def _lyrics_inputs(project: Project) -> dict[str, Any]:
 
 
 def _clip_inputs(project: Project) -> dict[str, Any]:
-    """With a ``picture_in_picture`` overlay: the files the scenes' own overlays name, as with
-    lyrics. Empty without them."""
+    """With a ``picture_in_picture`` or ``side_picture`` overlay: the files the scenes' own overlays
+    name, as with lyrics. Empty without them."""
     from vidgen.overlays import overlay_entries
 
-    if not any(_is_overlay(entry, ("picture_in_picture",), "vidgen.scenes.picture_in_picture", "PictureInPicture") for entry in overlay_entries(project)[0]):
+    types = {"picture_in_picture": "PictureInPicture", "side_picture": "SidePicture"}
+    if not any(_is_overlay(entry, (name,), f"vidgen.scenes.{name}", cls) for entry in overlay_entries(project)[0] for name, cls in types.items()):
         return {}
     files = _named_files(project, [s.overlays for s in project.config.scenes], set())
     return {"clip_files": files} if files else {}

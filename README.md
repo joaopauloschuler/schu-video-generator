@@ -978,7 +978,8 @@ remaining rendering tests. No test needs network or keys.
 - **Overlays**: a video-level `overlays:` list draws lower thirds (`- {type: lower_third, scene:
   intro, at: 1.5, name: Ada Lovelace}`), a watermark (logo, icon or text in a corner), a progress
   bar and a chapter indicator ("2 · Results") over the scenes, fixed to the screen through camera
-  moves and fades and seamless across cuts; per scene on/off or overridden
+  moves and fades and seamless across cuts, or a picture beside a scene, which is laid out in the
+  room left (`side_picture`); per scene on/off or overridden
   ([reference](docs/CONFIG.md#overlays)). Chapters come from `chapter` cards or a scene's
   `chapter:` key ([chapters](docs/CONFIG.md#chapters)).
 - **Chapters in the outputs**: `vidgen render` writes the chapters into the MP4 (players list
