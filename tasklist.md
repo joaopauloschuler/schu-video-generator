@@ -684,3 +684,4 @@ Nice-to-have / performance
 - [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
 - [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
 - [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16)
+- [ ] Two configs in one folder: a backup copy (`video_old.yaml`) counts as another film, so editing a line moves `video.yaml` to its own audio folder; `tts --force` on a line both configs share in `audio/` replaces it for both; another config's MP3 without a `.hash` can still be replaced (a copy stays in `audio/.replaced/`) (`audio_owner`, `tts/cache.py`)
