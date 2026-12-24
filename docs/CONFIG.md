@@ -3754,8 +3754,8 @@ variants:
 - When the config has a variant in that language, the command updates that variant's file; when it
   has several, choose one with `--variant`. `pt` and `pt-BR` count as the same language, `pt-BR` and
   `pt-PT` do not.
-- The new variant is named `pt`, or `pt_PT` when another language uses `pt`. `--variant NAME`
-  with `--lang` chooses another name (letters, digits and `_`).
+- The new variant is named `pt`, or `pt_PT` when another language, or another config in the folder,
+  uses `pt`. `--variant NAME` with `--lang` chooses another name (letters, digits and `_`).
 - Running the command again before you add the entry keeps the translations.
 - The base config gets a file of its own only when it has `translations:` or `--lang` is its own
   language (none: English).

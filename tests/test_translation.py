@@ -1069,6 +1069,24 @@ def test_template_does_not_take_a_file_in_another_language(make_project, capsys:
     assert load_doc(root / "translations" / "pt.yaml").language == "pt-BR"
 
 
+@pytest.mark.parametrize("pasted", [True, False])
+def test_template_does_not_take_the_file_of_another_config(make_project, capsys: pytest.CaptureFixture[str], pasted: bool) -> None:
+    root = make_project()
+    entry = template_json(capsys, root, "--lang", "pt-BR")["variants_entry"]
+    if pasted:
+        make_project(minimal_config(variants=entry))
+    path = root / "translations" / "pt.yaml"
+    before = path.read_bytes()
+    write_yaml(root / "tea.yaml", minimal_config(title="Tea"))
+    tea = root / "tea.yaml"
+    assert main(["translate-template", str(tea), "--variant", "pt", "--lang", "pt-BR"]) == 1
+    assert "--variant pt: translations/pt.yaml holds the translations of video.yaml; give another name" in capsys.readouterr().err
+    for _ in range(2):   # again: its own file, not a third name
+        assert template_json(capsys, tea, "--lang", "pt-BR")["new_variant"] == "pt_BR"
+    assert path.read_bytes() == before
+    assert template_json(capsys, root, "--lang", "pt-BR")["rel"] == "translations/pt.yaml"
+
+
 def test_template_of_a_base_config_with_translations(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config(translations="mine.yaml"))
     (root / "mine.yaml").write_text("entries: {}\n", encoding="utf-8")

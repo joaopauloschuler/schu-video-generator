@@ -1049,9 +1049,31 @@ def _variants_in(base: Project, language: str) -> dict[str, str]:
     return {name: tag for name, tag in same.items() if tag.lower() == language.lower()} or same
 
 
+def _other_config_of(base: Project, new_variant: str) -> str | None:
+    """The other config in the project folder whose translations the file of ``new_variant`` holds:
+    it names the file, or (its entry not added yet) it has the title the file translates."""
+    path, rel = template_path(base, new_variant)
+    if not path.is_file():
+        return None
+    entry = read_translation_file(path, rel).entries.get("title")
+    title = entry.source if entry is not None and entry.source != base.source_config.title else None
+    for sibling, data in base.sibling_configs():
+        if not isinstance(data, Mapping):
+            continue
+        variants = data.get("variants")
+        parts = [data, *(variants.values() if isinstance(variants, Mapping) else ())]
+        files = [part.get("translations") for part in parts if isinstance(part, Mapping)]
+        if any(isinstance(file, str) and (base.root / file).resolve() == path.resolve() for file in files):
+            return sibling.name
+        if title is not None and data.get("title") == title:
+            return sibling.name
+    return None
+
+
 def _new_variant_name(base: Project, language: str) -> str:
     """The name of a new variant in ``language``: ``pt``, else ``pt_PT``. A name is taken when a
-    variant has it or its translation file is in another language (a variant not yet in the config)."""
+    variant has it or its translation file is in another language (a variant not yet in the config)
+    or belongs to another config in the folder."""
     from vidgen.languages import primary_language
 
     names = list(dict.fromkeys([primary_language(language), language.replace("-", "_")]))
@@ -1060,7 +1082,7 @@ def _new_variant_name(base: Project, language: str) -> str:
             continue
         path, rel = template_path(base, name)
         file_language = read_translation_file(path, rel).language if path.is_file() else None
-        if file_language is None or _same_language(file_language, language):
+        if (file_language is None or _same_language(file_language, language)) and _other_config_of(base, name) is None:
             return name
     raise VidgenError(f"--lang {language}: a variant or translation file already uses the name {' and '.join(repr(n) for n in names)}; give a new one with --variant NAME")
 
@@ -1149,6 +1171,8 @@ def write_template(project: Project, language: str | None = None, output: Path |
             rel = path.resolve().relative_to(project.root.resolve()).as_posix()
         except ValueError:
             rel = str(path)
+    elif new_variant is not None and (other := _other_config_of(project, new_variant)) is not None:
+        raise VidgenError(f"--variant {new_variant}: {rel} holds the translations of {other}; give another name, or another file with --output FILE")
     with extensions.project_session(project):
         items, references = project_texts(project)
     existing = read_translation_file(path, rel) if path.is_file() else None
