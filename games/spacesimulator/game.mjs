@@ -1,5 +1,6 @@
 import { LIMITS, activeGate, targetFrame, telemetry } from './flight.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
+import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { flightInput } from './input.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
@@ -18,7 +19,56 @@ let mission, flight, input;
 let draw;
 let renderPending = false;
 
-function instruments() {
+function activeLeg() {
+  return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
+}
+
+function showStage() {
+  const stage = flight.stage ?? 'docking';
+  const launch = Boolean(departing(flight));
+  const runway = stage === 'runway';
+  const orbit = stage === 'orbit';
+  const leg = activeLeg();
+  const route = byId('route');
+  route.hidden = !flight.stage;
+  const current = ['runway', 'climb', 'insertion', 'orbit', 'docking'].indexOf(leg);
+  Array.from(route.children).forEach((item, index) => {
+    item.classList.toggle('done', index < current);
+    if (index === current) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+  main.dataset.stage = leg;
+  main.classList.toggle('departing', launch);
+  byId('departure').hidden = !launch;
+  byId('docking').hidden = launch;
+  byId('missionName').textContent = orbit ?
+    `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
+  const horizontal = !launch ? 'Move' : runway ? 'Steer' : 'Bank';
+  const vertical = launch ? 'Pitch' : 'Move';
+  for (const [key, name] of [
+    ['W', vertical + ' up'], ['S', vertical + ' down'],
+    ['A', horizontal + ' left'], ['D', horizontal + ' right'],
+  ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  buttons.get('KeyE').querySelector('span').textContent = launch ? 'Power +' : 'Forward';
+  buttons.get('KeyQ').querySelector('span').textContent = launch ? 'Power −' : 'Reverse';
+  byId('brake').querySelector('span').textContent = launch && !runway ? 'Level' : 'Brake';
+}
+
+function launchInstruments() {
+  const runway = flight.stage === 'runway';
+  byId('airspeed').textContent = Math.floor(flight.speed);
+  byId('altitude').textContent = (flight.altitude / 1000).toFixed(flight.altitude < 10000 ? 2 : 1);
+  byId('pitch').textContent = Math.round(flight.pitch);
+  byId('throttle').textContent = Math.round(flight.throttle * 100);
+  byId('speedGoal').textContent = runway ? `↑ ${ROTATE} m/s` : `↑ ${ORBIT_SPEED} m/s`;
+  byId('heightGoal').textContent = runway ? Math.max(0, Math.ceil(RUNWAY - flight.distance)) + ' m left' :
+    `↑ ${ORBIT_ALTITUDE / 1000} km`;
+  byId('pitchGoal').textContent = flight.stage === 'insertion' ? 'Level ±5°' : 'Aim 30°';
+  byId('scale').textContent = timeScale(flight).toFixed(1) + '× sim';
+  return departureCue(flight);
+}
+
+function dockingInstruments() {
   const gate = activeGate(flight);
   const target = targetFrame(flight);
   const data = telemetry(target);
@@ -34,12 +84,18 @@ function instruments() {
     byId(name + 'Limit').textContent = limit === undefined ? (name === 'closing' ? 'axial' : 'lateral') :
       '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
   }
+  const cue = flightCue(flight, data, input.held('Space'));
+  byId('contactTime').textContent = cue.contactTime ?? (gate ? 'to gate' : 'to port');
+  return cue;
+}
+
+function instruments() {
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const { message, warning = false, contactTime } = input.waitingForRetry
-    ? { message: 'Rewound · Press a thruster or Brake to resume' }
-    : flightCue(flight, data, input.held('Space'));
-  byId('contactTime').textContent = contactTime ?? (gate ? 'to gate' : 'to port');
+  const cue = departing(flight) ? launchInstruments() : dockingInstruments();
+  const { message, warning = false } = input.waitingForRetry
+    ? { message: 'Rewound · Press a flight control to resume' }
+    : cue;
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
   hint.classList.toggle('warning', warning);
@@ -47,10 +103,15 @@ function instruments() {
 
 function render() {
   renderPending = false;
+  if (main.dataset.stage !== activeLeg()) showStage();
   instruments();
-  const view = flightView(innerWidth, innerHeight, header.getBoundingClientRect(),
+  const { left, right, bottom } = header.getBoundingClientRect();
+  const view = flightView(innerWidth, innerHeight,
+    { left, right, bottom: Math.max(bottom, byId('route').getBoundingClientRect().bottom) },
     byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
-  const { x, y, pixelsPerMetre } = draw(flight, innerHeight / 2 - view.centerY);
+  const projection = draw(flight, view);
+  if (!projection) return;
+  const { x, y, pixelsPerMetre } = projection;
   const radius = activeGate(flight)?.radius ?? LIMITS.offset;
   const marker = targetMarker(view, x, y, radius * pixelsPerMetre);
   main.style.setProperty('--sight-y', `${view.centerY}px`);
@@ -67,7 +128,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result;
+  table.hidden = !flight.result || Boolean(departing(flight));
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
   table.caption.textContent = caption;
@@ -97,7 +158,9 @@ function missionCard(item, index, best) {
   }
   field('strong').textContent = item.name;
   const route = item.gates ? ` · ${item.gates.length} gates` : '';
-  field('.conditions').textContent = `${start.range} m · ${start.closing} m/s closing` + route;
+  button.classList.toggle('featured', Boolean(start.stage));
+  field('.conditions').textContent = (start.stage ? 'Runway 36 · 150 km orbit' :
+    `${start.range} m · ${start.closing} m/s closing`) + route;
   field('.objective').textContent = item.objective;
   field('.targets .Gold').textContent = `Gold ≤ ${item.gold} s`;
   field('.targets .Silver').textContent = `Silver ≤ ${item.silver} s`;
@@ -150,6 +213,10 @@ function showPanel() {
   pauseFlight();
   const { result } = flight;
   const messages = {
+    'Left runway': 'Steer along the centerline with A and D. Pull up with W once you reach 80 m/s.',
+    'Runway overrun': 'The runway is 2 km long. Hold E for full power and rotate with W at 80 m/s.',
+    'Ground impact': 'Hold full power and raise the nose with W. Keep a positive pitch in the climb.',
+    'Overshot orbit': 'Hold Space at 150 km to level out before you pass 300 km.',
     'Docked': 'Capture confirmed. All docking checks passed.',
     'Hard contact': 'Start braking earlier. Use a short forward pulse for the last metre.',
     'Excess drift': 'Brake to cancel sideways drift before the final approach.',
@@ -161,7 +228,8 @@ function showPanel() {
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = result ? messages[result] :
+  byId('detail').textContent = result ? messages[result] : departing(flight) ?
+    'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
   showAward();
   showDebrief();
@@ -181,12 +249,12 @@ function showFlight() {
   byId('practice').hidden = !input.retried;
   if (board.open) board.close();
   if (dialog.open) dialog.close();
+  showStage();
   render();
 }
 
 function reset(selected = mission) {
   mission = selected;
-  byId('missionName').textContent = mission.name;
   flight = missionFlight(mission);
   input = flightInput(flight);
   showFlight();

@@ -1,4 +1,4 @@
-import { LIMITS, PRACTICE_LIMITS, activeGate, brakeForecast, coastProjection, overLimit, stopPoint,
+import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, overLimit, stopPoint,
   targetFrame, telemetry } from './flight.mjs';
 import { missionTime } from './missions.mjs';
 
@@ -19,7 +19,7 @@ export function debrief(flight) {
   const practice = flight.result === 'Out of range';
   const gate = flight.result === 'Missed gate' && activeGate(flight);
   const data = { ...telemetry(gate ? targetFrame(flight) : flight), range: flight.range };
-  const limits = gate ? { offset: gate.radius } : practice ? PRACTICE_LIMITS : LIMITS;
+  const limits = gate ? { offset: gate.radius } : practice ? practiceLimits(flight) : LIMITS;
   const checks = {};
   for (const [name, limit] of Object.entries(limits)) {
     checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
@@ -41,11 +41,13 @@ function secondsToBrake(position, velocity, stop) {
 }
 
 // Coasting before braking shifts the stop point by velocity times the delay.
-function leavingPracticeArea({ vx, vy, closing }, stop) {
-  if (closing < 0 && overLimit(stop.range - closing * WARNING_SECONDS, PRACTICE_LIMITS.range)) return true;
+function leavingPracticeArea(flight, stop) {
+  const { vx, vy, closing } = flight;
+  const limits = practiceLimits(flight);
+  if (closing < 0 && overLimit(stop.range - closing * WARNING_SECONDS, limits.range)) return true;
   // Even tangential motion can carry the craft outside the circular boundary.
   const offset = Math.hypot(stop.x + vx * WARNING_SECONDS, stop.y + vy * WARNING_SECONDS);
-  return overLimit(offset, PRACTICE_LIMITS.offset);
+  return overLimit(offset, limits.offset);
 }
 
 // From inside the alignment circle, the later root of |position + velocity*t| = radius is the exit.

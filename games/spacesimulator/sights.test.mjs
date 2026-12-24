@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { flightView, targetMarker } from './sights.mjs';
+import { chaseFrame, flightView, targetMarker } from './sights.mjs';
 
 function compact(width) {
   return flightView(width, 360, { left: 12, right: width - 12, bottom: 52 },
     { top: 56, bottom: 94 }, { top: 203 }, { top: 254 });
 }
+
+test('the chase camera keeps a pitched or banked plane between the route and instruments', () => {
+  const view = { up: 246, down: 141 };
+  assert.deepEqual(chaseFrame(view, 100, 130), { zoom: 1, shift: 0 });
+  assert.deepEqual(chaseFrame(view, 120, 230), { zoom: 1, shift: 89 });
+  assert.deepEqual(chaseFrame(view, 260, 100), { zoom: 1, shift: -14 });
+
+  const short = compact(320);
+  const { zoom, shift } = chaseFrame(short, 75, 120);
+  assert.ok(zoom < 1 && zoom > 0);
+  assert.ok(short.centerY - shift - 75 * zoom >= 94 - 1e-8);
+  assert.ok(short.centerY - shift + 120 * zoom <= 203 + 1e-8);
+});
 
 test('two-row controls leave room below the crosshair for both a diamond and a chevron', () => {
   for (const width of [320, 360]) {

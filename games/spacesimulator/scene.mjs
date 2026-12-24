@@ -3,6 +3,8 @@ import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { activeGate } from './flight.mjs';
+import { departing } from './departure.mjs';
+import { createDepartureView } from './airfield.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -151,7 +153,7 @@ function gateDisplay(scene) {
   };
 }
 
-/** Render from a camera fixed behind the player's docking collar. */
+/** Share one renderer and one Earth between the chase and docking cameras. */
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -164,20 +166,42 @@ export function createView(canvas) {
   earth.object.scale.setScalar(15000);
   earth.object.position.set(5500, -14840, -8600);
   earth.update(0, { sun: SUN });
-  scene.add(earth.object, starfield(), station(), sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
+  const stars = starfield();
+  const kestrel = station();
+  const departure = createDepartureView(scene);
+  earth.object.traverse(child => { child.renderOrder = -2; });
+  scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
-  return (flight, offsetY = 0) => {
+  return (flight, view) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     const resized = camera.view?.width !== width || camera.view.height !== height;
     if (resized) {
       renderer.setSize(width, height, false);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
     }
-    // Move the optical axis with the crosshair without tilting the docking camera.
-    if (resized || camera.view.offsetY !== offsetY) {
+    const chase = Boolean(departing(flight));
+    const framing = chase ? departure.follow(flight, camera, view, height) : null;
+    const offsetY = height / 2 - view.centerY + (framing?.shift ?? 0);
+    const zoom = framing?.zoom ?? 1;
+    if (resized || camera.view.offsetY !== offsetY || camera.zoom !== zoom) {
+      camera.zoom = zoom;
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
+    departure.environment.visible = chase;
+    earth.object.visible = stars.visible = !chase || flight.altitude > 3000;
+    kestrel.visible = !chase;
+    // Scroll Earth's surface with downrange travel, including accelerated orbit.
+    const arc = flight.stage ? flight.distance +
+      (chase ? 0 : (flight.elapsed - flight.orbitTime) * flight.speed * 12) : 0;
+    earth.spinner.rotation.y = arc / 6371000;
+    if (chase) {
+      showGates({});
+      renderer.render(scene, camera);
+      return;
+    }
+    scene.fog = null;
+    camera.rotation.set(0, 0, 0);
     camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
     showGates(flight);
     renderer.render(scene, camera);

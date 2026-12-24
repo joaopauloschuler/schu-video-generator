@@ -1,0 +1,100 @@
+// The ascent uses flight-path hold. Pilot controls run in real time even when
+// the air gets thin and the simulation speeds up.
+export const RUNWAY = 2000;
+export const ROTATE = 80;
+export const ORBIT_ALTITUDE = 150000;
+export const ORBIT_SPEED = 7700;
+const DEG = Math.PI / 180;
+const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+
+export function departure() {
+  return {
+    stage: 'runway', speed: 0, altitude: 0, pitch: 0, bank: 0, throttle: 0,
+    distance: 0, crossTrack: 0, orbitTime: 0,
+  };
+}
+
+export function departing(flight) {
+  return flight.stage && flight.stage !== 'orbit';
+}
+
+export function timeScale({ altitude }) {
+  return 1 + 11 * clamp(altitude / 2000, 0, 1);
+}
+
+function level(angle, rate) {
+  return angle - clamp(angle, -rate, rate);
+}
+
+/** Advance a simplified assisted spaceplane in metres, seconds and degrees. */
+export function flyDeparture(flight, { right = 0, up = 0, forward = 0, brake = false }, dt) {
+  const ground = flight.stage === 'runway';
+  const seconds = dt * timeScale(flight);
+  flight.elapsed += dt;
+  flight.throttle = brake && ground ? 0 : clamp(flight.throttle + forward * dt, 0, 1);
+  const rotate = !ground || flight.speed >= ROTATE;
+  flight.pitch = !rotate ? 0 : brake ? level(flight.pitch, 30 * dt) :
+    clamp(flight.pitch + up * 30 * dt, ground ? 0 : -20, ground ? 10 : 35);
+  flight.bank = ground ? 0 : brake || !right ? level(flight.bank, 40 * dt) :
+    clamp(flight.bank + right * 35 * dt, -45, 45);
+
+  const density = Math.exp(-flight.altitude / 8000);
+  const gravity = 9.81 * (6371000 / (6371000 + flight.altitude)) ** 2;
+  const pitch = flight.pitch * DEG;
+  const bank = flight.bank * DEG;
+  const drag = 0.00007 * density * flight.speed ** 2;
+  const resistance = ground ? (brake ? 16 : 0.8) : gravity * Math.sin(pitch);
+  const acceleration = flight.throttle * 27 - drag - resistance;
+  flight.speed = clamp(flight.speed + acceleration * seconds, 0, 7900);
+
+  const travel = flight.speed * seconds;
+  flight.distance += travel * Math.cos(pitch);
+  if (ground) {
+    flight.crossTrack += right * travel * 0.18;
+    if (Math.abs(flight.crossTrack) > 24) flight.result = 'Left runway';
+    else if (flight.distance >= RUNWAY) flight.result = 'Runway overrun';
+    else if (flight.speed >= ROTATE && flight.pitch >= 7) flight.stage = 'climb';
+    return;
+  }
+
+  // At low speed the wings lose lift. Banking redirects some lift sideways.
+  const lift = clamp((flight.speed / ROTATE) ** 2, 0, 1);
+  flight.altitude += travel * (Math.sin(pitch) * Math.cos(bank) - (1 - lift) * 0.6)
+    - (1 - lift) * 10 * seconds;
+  flight.crossTrack += travel * Math.sin(bank) * 0.25;
+  if (flight.altitude <= 0) {
+    flight.altitude = 0;
+    flight.result = 'Ground impact';
+  } else if (flight.altitude > 300000) {
+    flight.result = 'Overshot orbit';
+  } else if (flight.altitude >= ORBIT_ALTITUDE) {
+    flight.stage = 'insertion';
+    if (Math.abs(flight.pitch) <= 5 && Math.abs(flight.bank) <= 5 && flight.speed >= ORBIT_SPEED) {
+      // Navigation takes out the remaining radial velocity. From here the pilot
+      // controls motion relative to the station in the docking camera.
+      flight.stage = 'orbit';
+      flight.orbitTime = flight.elapsed;
+      flight.throttle = 0;
+    }
+  } else flight.stage = 'climb';
+}
+
+/** One actionable cue for each part of the launch, including recoverable errors. */
+export function departureCue(flight) {
+  const { stage, speed, pitch, throttle, bank } = flight;
+  if (stage === 'runway') {
+    if (Math.abs(flight.crossTrack) > 15) {
+      const turn = flight.crossTrack > 0 ? 'A · Steer left' : 'D · Steer right';
+      return { message: turn + ' toward the centerline', warning: true };
+    }
+    if (speed >= ROTATE) return { message: 'Rotate now · Hold W to pitch up to 30°', warning: true };
+    return { message: throttle < 0.99 ? 'Hold E for full power · Lift off at 80 m/s' : 'Runway 36 · At 80 m/s hold W to lift off' };
+  }
+  if (stage === 'insertion' && (Math.abs(pitch) > 5 || Math.abs(bank) > 5)) {
+    return { message: 'Hold Level (Space) for orbit', warning: true };
+  }
+  if (throttle < 0.99) return { message: 'Hold E for full power', warning: speed < ROTATE };
+  if (stage === 'insertion') return { message: 'Hold level · Accelerate to 7,700 m/s for orbit' };
+  if (pitch < 20) return { message: 'Hold W to pitch up to 30°', warning: pitch < 0 };
+  return { message: 'Climb to 150 km · Then hold Level (Space)' };
+}

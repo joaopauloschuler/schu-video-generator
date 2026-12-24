@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Orbital docking · schu-space-simulator</title>
+  <title>Runway to Kestrel · schu-space-simulator</title>
   <link rel="stylesheet" href="flight.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
@@ -13,6 +13,7 @@
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
       "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js",
       "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js"
     }
@@ -20,8 +21,8 @@
   </script>
 </head>
 <body>
-  <canvas id="space" aria-label="View from your docking camera"></canvas>
-  <div id="loading" role="status">Starting docking camera…</div>
+  <canvas id="space" aria-label="Spaceplane chase and docking cameras"></canvas>
+  <div id="loading" role="status">Preparing flight deck…</div>
   <main hidden>
     <header>
       <button class="brand" id="openMissions" title="Mission board (M)" aria-keyshortcuts="M" aria-haspopup="dialog">
@@ -46,6 +47,10 @@
       </nav>
     </header>
 
+    <ol id="route" aria-label="Flight plan" hidden>
+      <li>Runway</li><li>Climb</li><li>Insertion</li><li>Orbit</li><li>Dock</li>
+    </ol>
+
     <svg class="reticle" width="54" height="54" aria-hidden="true">
       <circle id="offsetRing" cx="50%" cy="50%"/>
       <svg viewBox="-30 -30 60 60">
@@ -65,14 +70,20 @@
 
     <section class="instruments" aria-label="Flight instruments">
       <div id="guidance" role="status"></div>
-      <dl>
+      <dl id="departure" hidden>
+        <div><dt>Speed</dt><dd><span id="airspeed"></span> m/s</dd><small id="speedGoal"></small></div>
+        <div><dt>Altitude</dt><dd><span id="altitude"></span> km</dd><small id="heightGoal"></small></div>
+        <div><dt>Pitch</dt><dd><span id="pitch"></span>°</dd><small id="pitchGoal"></small></div>
+        <div><dt>Power</dt><dd><span id="throttle"></span>%</dd><small id="scale"></small></div>
+      </dl>
+      <dl id="docking">
         <div><dt id="rangeLabel">Range</dt><dd><span id="range"></span> m</dd><small id="contactTime">to port</small></div>
         <div><dt>Closing</dt><dd><span id="closing"></span> m/s</dd><small id="closingLimit"></small></div>
         <div><dt>Offset</dt><dd><span id="offset"></span> m</dd><small id="offsetLimit"></small></div>
         <div><dt>Drift</dt><dd><span id="drift"></span> m/s</dd><small id="driftLimit"></small></div>
       </dl>
     </section>
-    <section class="controls" aria-label="Thrusters">
+    <section class="controls" aria-label="Flight controls">
       <div class="pad">
         <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i></button>
         <button data-code="KeyA" aria-label="Move left, A">A <i>←</i></button>
@@ -80,10 +91,10 @@
         <button data-code="KeyD" aria-label="Move right, D">D <i>→</i></button>
       </div>
       <div class="axial">
-        <button data-code="KeyE"><kbd>E</kbd>Forward</button>
-        <button data-code="KeyQ"><kbd>Q</kbd>Reverse</button>
+        <button data-code="KeyE"><kbd>E</kbd><span>Forward</span></button>
+        <button data-code="KeyQ"><kbd>Q</kbd><span>Reverse</span></button>
       </div>
-      <button id="brake" data-code="Space"><kbd>Space</kbd>Brake</button>
+      <button id="brake" data-code="Space"><kbd>Space</kbd><span>Brake</span></button>
     </section>
   </main>
   <dialog id="panel" aria-labelledby="heading">
@@ -112,7 +123,7 @@
   <dialog id="board" aria-labelledby="boardHeading">
     <div class="board-heading">
       <div>
-        <small>Kestrel &nbsp;/&nbsp; Port 03</small>
+        <small>Flight deck &nbsp;/&nbsp; Kestrel</small>
         <h1 id="boardHeading">Mission board</h1>
       </div>
       <button id="back" class="secondary">Back</button>
