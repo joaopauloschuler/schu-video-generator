@@ -58,11 +58,11 @@ class TimelineEvent(SceneParams):
 
     def shown_period(self, now_label: str) -> str:
         """The date row on screen: ``1939–1945``, ``1991–Now``, ``2024-03 – 2024-06``; only the
-        date, as written, without ``until`` or with ``at``."""
+        date, as written, without ``until`` or with ``at``. A line may break only after the dash."""
         if self.until is None or self.at is not None:
             return self.shown()
         ends = (self.shown(), now_label if self.is_until_now else self._written(self.until))
-        return (" – " if any(c in end for end in ends for c in "- ") else "–").join(ends)
+        return ("\u00a0– " if any(c in end for end in ends for c in "- ") else "–").join(ends)
 
     def position(self) -> float | None:
         """Where the event sits on a proportional axis: ``at``, else :func:`date_position`."""
@@ -211,8 +211,9 @@ class Timeline(NarratedScene):
             if end is None:
                 raise ValueError(f"{where}: until: {event.until!r} is not a number, a year, YYYY-MM(-DD) or now")
             if end <= event.position():  # type: ignore[operator]
-                named = f"now ({self.events[self.event_index(self.now)].shown()!r})" if event.is_until_now else repr(event.until)  # type: ignore[arg-type]
-                raise ValueError(f"{where}: until: {named} is not after the event")
+                if event.is_until_now:
+                    raise ValueError(f"{where}: until: now ({self.events[self.event_index(self.now)].shown()!r}) is not after the event")  # type: ignore[arg-type]
+                raise ValueError(f"{where}: until: {event.until!r} is not after the event (a year or month counts from its first day)")
 
         def _end(self, event: TimelineEvent) -> float | None:
             """Where the period of ``event`` ends, in the unit of the dates (``None``: nowhere)."""

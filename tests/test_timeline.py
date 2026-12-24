@@ -101,7 +101,7 @@ def test_spread_moves_only_crowded_neighbours(wanted: list[float], need: float, 
 
 def test_periods_dates_and_positions() -> None:
     p = params(events=STATIONS, spacing="proportional", now=4, now_label="Today")
-    assert [e.shown_period(p.now_label) for e in p.events] == ["1971–1986", "1973–1979", "1986 – 2001-03", "1998–Today", "2026", "2028–2040"]
+    assert [e.shown_period(p.now_label) for e in p.events] == ["1971–1986", "1973–1979", "1986\u00a0– 2001-03", "1998–Today", "2026", "2028–2040"]
     assert [e.shown() for e in p.events][:2] == ["1971", "1973"]   # targets and lookups keep the date
     assert "event:1971" in cls_of("timeline").target_names(p)
     assert p.positions() == pytest.approx([(y - 1971) / 69 for y in (1971, 1973, 1986, 1998, 2026, 2028)])   # 1: the last end
@@ -132,7 +132,7 @@ def test_events_are_referenced_by_index_date_or_title() -> None:
         ({"events": SPACE[::-1], "spacing": "proportional"}, r"in time order; events\[1\] \('1961'\) comes before events\[0\]"),
         ({"events": [{**SPACE[0], "until": 1960}, SPACE[1]]}, r"events\[0\] \('1957'\): until needs spacing: proportional"),
         ({"events": [SPACE[0], {**SPACE[1], "until": "later"}], "spacing": "proportional"}, r"events\[1\] \('1961'\): until: 'later' is not a number, a year"),
-        ({"events": [{**SPACE[0], "until": "1957"}, SPACE[1]], "spacing": "proportional"}, r"events\[0\] \('1957'\): until: '1957' is not after the event"),
+        ({"events": [{**SPACE[0], "until": "1957"}, SPACE[1]], "spacing": "proportional"}, r"events\[0\] \('1957'\): until: '1957' is not after the event \(a year or month counts from its first day"),
         ({"events": [{**SPACE[0], "until": "now"}, SPACE[1]], "spacing": "proportional"}, r"events\[0\] \('1957'\): until: now needs the timeline's now"),
         ({"events": [SPACE[0], {**SPACE[1], "until": "now"}], "spacing": "proportional", "now": 0}, r"events\[1\] \('1961'\): until: now \('1957'\) is not after"),
         ({"events": [{**SPACE[0], "until": " "}, SPACE[1]], "spacing": "proportional"}, "until must not be empty"),

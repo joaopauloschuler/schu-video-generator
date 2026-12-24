@@ -12420,7 +12420,8 @@ texts are pulled apart, as little as lets every text keep its size.
 
 **Periods.** With `spacing: proportional`, an event with `until` is a period: a bar beside the
 axis from `date` to `until`, which grows with its event. `until` is a number, a year,
-`YYYY-MM(-DD)` or `now` (the date of the `now` event). The date row shows both ends:
+`YYYY-MM(-DD)` or `now` (the date of the `now` event); a year or month counts from its first
+day, so a bar with `until: 2024-06` ends when June begins. The date row shows both ends:
 `1939–1945`, `1991–Now` (with `now_label`); with `at`, the date stays as written. Periods that
 overlap get lanes side by side; one that starts when another ends shares its lane. The bars are
 below a horizontal axis or left of a vertical one, or opposite the texts when these all stand on
