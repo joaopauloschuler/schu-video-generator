@@ -634,6 +634,9 @@ Quality (what an agent's video looks like)
 - [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
 - [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
+- [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
+- [ ] `_baseline` puts a label too high when most of its letters descend ("a gypsy quay"); fix it in the one copy that moves to `layout.py`
+- [ ] Two `slow` table tests fail: `test_every_builtin_type_has_targets_and_the_docs_table_matches` (the `bar_chart` row of CONFIG.md) and `test_scene_chooser_names_every_type_and_real_params` (`null` in the `line_chart` row of `scenes.md`)
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
