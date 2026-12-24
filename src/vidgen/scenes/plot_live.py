@@ -464,9 +464,7 @@ class LivePlot:
         intro = self._intro(list(spans), targets)
         slot = self._slot or 3.0
         start = float(self.renderer.time)
-        if intro and self.settling:
-            self._apply_now(intro)
-        elif intro:
+        if intro:
             self.play(*intro, run_time=min(0.8, 0.25 * slot))
         if not spans:
             return []

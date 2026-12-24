@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from conftest import minimal_config, write_clip
+from conftest import minimal_config, write_clip, write_files
 from test_actions import BULLETS, FPS, beats, render
 from test_clip_pace import INFO
 from test_quiz import PLANETS as QUIZ
@@ -211,3 +211,30 @@ def test_kept_beats_look_as_in_the_full_video(scene_type: str, scene_params: dic
     assert len(frames) == len(expected)
     differences = [float(np.abs(a.astype(int) - b.astype(int)).mean()) for a, b in zip(frames, expected)]
     assert max(differences) < 0.2, differences
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_a_step_that_plays_by_itself_settles_without_a_frame_or_a_sound(make_project, tmp_path: Path) -> None:
+    root = make_project(cut_config("dots", {}, 3, {"beats": ["s_b3"]}))
+    write_files(root, {"extensions/dots.py": '''
+        from vidgen.api import *
+
+
+        @scene("dots")
+        class Dots(NarratedScene):
+            def construct(self):
+                self.dots = VGroup(*[Dot() for _ in range(3)]).arrange(RIGHT)
+                self.reveal([lambda dot=dot: self.show(dot) for dot in self.dots])
+                self.finish()
+
+            def show(self, dot):
+                self.sfx("pop")
+                self.play(FadeIn(dot), run_time=0.4)
+                self.wait_seconds(0.2)
+                self.wait(0.2)
+    '''})
+    scene = render(Project.load(root, "short"), "s", tmp_path)
+    assert all(scene.on_screen_parts(dot) for dot in scene.dots)
+    assert float(scene.renderer.time) == pytest.approx(scene.beat_window(0).window, abs=0.5 / FPS)
+    assert [event.time for event in scene.sfx_log] == [0.0] and [p.start for p in scene.play_log if not p.wait] == [0.0]

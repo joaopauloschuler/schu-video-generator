@@ -993,7 +993,8 @@ class NarratedScene(MovingCameraScene):
 
     def settle_steps(self, steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]]) -> None:
         """Put ``steps`` (as :meth:`play_steps` takes them) on screen as they end, one after another,
-        without a frame: what a beat the cut leaves out has shown."""
+        without a frame or a sound, also when a step plays by itself: what a beat the cut leaves
+        out has shown."""
         if not steps:
             return
         self.settling = True
@@ -1001,7 +1002,7 @@ class NarratedScene(MovingCameraScene):
             for step in steps:
                 animations = self._step_animations(step)
                 if animations:
-                    self._apply_now(self.compile_animations(*animations, *self._carried_leftovers(animations)))
+                    self.play(*animations)
         finally:
             self.settling = False
         self._drop_camera_frame()
@@ -1082,10 +1083,14 @@ class NarratedScene(MovingCameraScene):
             self.remove(frame)
 
     def play(self, *args: Any, **kwargs: Any) -> None:
-        """Manim's ``play``, also recorded in :attr:`play_log` (scene times, beat, names)."""
+        """Manim's ``play``, also recorded in :attr:`play_log` (scene times, beat, names). While
+        steps are settled (:meth:`settle_steps`) it only jumps to the end."""
         start = float(self.renderer.time)
         if self._carried:
             args = (*args, *self._carried_leftovers(args))
+        if self.settling:
+            self._apply_now(self.compile_animations(*args, **kwargs))
+            return
         super().play(*args, **kwargs)
         self._drop_camera_frame()
         waiting = bool(args) and all(isinstance(a, Wait) for a in args)
@@ -1107,7 +1112,7 @@ class NarratedScene(MovingCameraScene):
         drift by a frame per wait. Beat actions due meanwhile are played inside the wait.
         """
         frames = round(seconds * config.frame_rate)
-        if frames <= 0:
+        if frames <= 0 or self.settling:
             return
         if self._actions is not None and self._actions.pending:
             self._actions.wait(frames)
@@ -1117,6 +1122,8 @@ class NarratedScene(MovingCameraScene):
     def wait(self, duration: float = DEFAULT_WAIT_TIME, stop_condition: Callable[[], bool] | None = None, frozen_frame: bool | None = None) -> None:
         """Manim's ``wait``; inside a beat with actions due, they are played within it (rounded to
         whole frames)."""
+        if self.settling:
+            return
         if stop_condition is None and self._actions is not None and self._actions.pending:
             self._actions.wait(round(duration * config.frame_rate))
             return
@@ -1262,7 +1269,8 @@ class NarratedScene(MovingCameraScene):
         if problems:
             raise VidgenError(f"scene '{self.spec.id}' {where}: " + "; ".join(f"{key}: {message}" for key, message in problems))
         event = SfxEvent(round(cue.at, 6), cue.sound, cue.gain, cue.pan_value, cue.align, given, self._current_beat, duck, room)
-        self.sfx_log.append(event)
+        if not self.settling:   # a left-out beat's sound
+            self.sfx_log.append(event)
         return event
 
     def auto_sfx(self, action: str) -> None:
