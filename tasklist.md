@@ -429,6 +429,7 @@ Bugs / correctness
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
 - [ ] An action or `sfx` anchored to a word plus seconds (`at: "@stop+2.0s"`) that falls into the beat's `pause` plays when the line's narration ends instead, and `vidgen validate` says nothing (`word_anchors.py` limits the anchor to the narration): let it reach into the pause, or warn
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
+- [ ] `vidgen render --scene ID` promises to join the other scenes' existing renders as they are, but after the join it draws the whole `thumbnail: {scene: X}` scene again when X is out of date (`_frame_thumbnail` in `thumbnail.py`; a three.js scene: 10 more minutes), and stopping it there leaves X without its clip. With `--scene`, take the frame from X's existing clip and say that it is out of date
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
 - [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
