@@ -91,6 +91,10 @@ voices:
   guest: {voice: Puck, instructions: "curious guest, a little faster, rising tone on questions", label: Guest}
 ```
 
+**Another take.** `vidgen tts --force --beat ID` voices a beat again. If a `--force` run fails
+part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
+pay for the finished beats again.
+
 **Pronunciation.** Write the text as it should be **read** on screen and in subtitles; fix
 how it is **said** with `pronunciation:` (applied to the TTS text only). Run
 `vidgen tts --dry-run` and read every `says:` line; after `vidgen tts`, `vidgen readback` finds

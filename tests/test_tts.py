@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
+import shlex
 import shutil
+import subprocess
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -19,16 +22,18 @@ from vidgen import tts
 from vidgen.cli import main
 from vidgen.config import VoiceConfig
 from vidgen.errors import VidgenError
-from vidgen.project import Project
+from vidgen.project import Project, find_config_file
 from vidgen.tts.elevenlabs import ElevenLabsProvider
+from vidgen.tts.next_command import tts_command
 
 KEY = "sk_test_SECRET_key_1234567890"
 KPHI3 = Path("/home/claude/work/kphi3_paper_video")
 
 
 class FakeResponse:
-    def __init__(self, body: bytes) -> None:
+    def __init__(self, body: bytes, content_type: str | None = None) -> None:
         self.body = body
+        self.headers = {"Content-Type": content_type} if content_type else {}
 
     def read(self) -> bytes:
         return self.body
@@ -48,7 +53,7 @@ def http_error(code: int, body: str, headers: dict[str, str] | None = None) -> u
 
 
 class FakeAPI:
-    """Replaces urllib.request.urlopen. ``responses`` is a list of exceptions/bytes consumed in
+    """Replaces urllib.request.urlopen. ``responses`` is a list of exceptions/bytes/FakeResponse consumed in
     order; when exhausted, each call returns ``b"MP3:" + text``."""
 
     def __init__(self) -> None:
@@ -63,7 +68,7 @@ class FakeAPI:
             item = self.responses.pop(0)
             if isinstance(item, BaseException):
                 raise item
-            return FakeResponse(item)
+            return item if isinstance(item, FakeResponse) else FakeResponse(item)
         return FakeResponse(b"MP3:" + self.body(-1)["text"].encode())
 
     def body(self, i: int) -> dict[str, Any]:
@@ -186,6 +191,49 @@ def test_empty_response(api: FakeAPI) -> None:
         provider().synthesize("x")
 
 
+HTML = b"  <html><body>Service moved " + KEY.encode() + b" " + b"x" * 500 + b"</body></html>"
+JSON_ERROR = json.dumps({"detail": f"no credits for {KEY}"}).encode()
+
+
+@pytest.mark.parametrize("timestamps", [False, True], ids=["plain", "timestamps"])
+@pytest.mark.parametrize(
+    ("body", "content_type", "named"),
+    [
+        (HTML, "text/html; charset=utf-8", "text/html"),
+        (HTML, None, "no content type"),
+        (HTML, "audio/mpeg", "audio/mpeg"),
+        (JSON_ERROR, "application/json", "application/json"),
+        (b"Maintenance", "text/plain", "text/plain"),
+    ],
+)
+def test_a_reply_without_audio_changes_no_file(make_project, api: FakeAPI, capsys, timestamps: bool, body: bytes, content_type, named: str) -> None:
+    root = make_project(lines_config("A.", voice={"timestamps": timestamps}))
+    old = FakeResponse(json.dumps({"audio_base64": base64.b64encode(b"old").decode()}).encode()) if timestamps else b"old"
+    api.responses = [old, FakeResponse(body, content_type)]
+    assert run(root) == 0
+    before = {p: p.read_bytes() for p in (root / "audio").glob("*.*") if p.is_file()}
+    assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    quoted = body.decode().strip().replace(KEY, "***")[:200]
+    assert f"ElevenLabs returned no audio ({named}): {quoted}\n" in err and KEY not in err
+    assert len(api.requests) == 2   # not sent again
+    assert {p: p.read_bytes() for p in (root / "audio").glob("*.*") if p.is_file()} == before and recorded(root) == [b"old"]
+
+
+@pytest.mark.parametrize("body", [HTML, JSON_ERROR], ids=["html", "json"])
+def test_an_error_page_inside_the_timestamps_reply_is_refused(api: FakeAPI, body: bytes) -> None:
+    api.responses = [json.dumps({"audio_base64": base64.b64encode(body).decode()}).encode()]
+    with pytest.raises(VidgenError, match="ElevenLabs returned no audio") as info:
+        provider().synthesize_timed("x")
+    assert KEY not in str(info.value)
+
+
+@pytest.mark.parametrize("audio", [b"OggS\x00\x02opus", b"<\xff\x01\x02", b"{\xfe\xff\xff"], ids=["opus", "pcm <", "pcm {"])
+def test_audio_other_than_mp3_is_accepted(api: FakeAPI, audio: bytes) -> None:
+    api.responses = [FakeResponse(audio, "application/octet-stream")]
+    assert provider().synthesize("x") == audio
+
+
 def test_cache_key_format() -> None:
     p = provider(voice_id="v", model_id="m", output_format="f")
     settings = json.dumps(
@@ -235,6 +283,11 @@ def test_kphi3_hash_files_are_accepted(tmp_path: Path) -> None:
 
 def run(root: Path, *args: str) -> int:
     return main(["tts", str(root), *args])
+
+
+def printed_commands(err: str) -> list[list[str]]:
+    """The arguments of each ``vidgen`` command that an error says to go on with, as a shell reads them."""
+    return [shlex.split(line.partition("vidgen ")[2]) for line in err.splitlines() if "go on with: vidgen " in line or line.startswith("  vidgen ")]
 
 
 @pytest.mark.slow
@@ -603,6 +656,128 @@ def test_force_voices_moved_beats_but_a_failed_force_keeps_them(make_project, ap
     make_project(lines_config(*LINES))
     run(root, "--force")
     assert api.texts()[5:] == list(LINES) and recorded(root) == says(*LINES)
+
+
+@pytest.mark.parametrize("failing", [1, 2, 3])
+def test_the_command_after_a_failed_force_pays_for_no_beat_twice(make_project, api: FakeAPI, capsys, failing: int) -> None:
+    root = make_project(lines_config(*LINES))
+    api.responses = [b"old 1", b"old 2", b"old 3"]
+    run(root)
+    new = [b"new 1", b"new 2", b"new 3"]
+    api.responses = [*new[: failing - 1], http_error(422, "no credits")]
+    capsys.readouterr()
+    assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    (command,) = printed_commands(err)
+    ids = [f"talk_b{i}" for i in (1, 2, 3)]
+    assert f"{failing - 1} of 3 done before the error; go on with: vidgen tts" in err and "run again" not in err
+    assert command == ["tts", str(root), "--force", *(word for beat in ids[failing - 1:] for word in ("--beat", beat))]
+    api.responses = new[failing - 1:]
+    assert main(command) == 0 and recorded(root) == new
+    assert len(api.requests) == 3 + 3 + 1 and api.responses == []   # one request failed
+
+
+def test_a_failed_clean_up_after_force_does_not_pay_again(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    api.responses = [b"new A", b"new B"]
+    capsys.readouterr()
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.tts.run.drop_takes", lambda *args: fail_check())
+        assert run(root, "--force") == 1
+    commands = printed_commands(capsys.readouterr().err)
+    assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
+    assert [main(command) for command in commands] == [0, 0] and recorded(root) == [b"new A", b"new B"] and len(api.requests) == 4
+
+
+def test_a_failed_run_lists_its_beats_in_json(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config(*LINES))
+    for options in ((), ("--force",)):
+        api.responses = [b"1", http_error(422, "no credits")]
+        assert run(root, "--json", *options) == 1
+        error = json.loads(capsys.readouterr().out)["error"]
+        details = error["details"]
+        shutil.rmtree(root / "audio")
+        assert (details["generated"], details["remaining"]) == (["talk_b1"], ["talk_b2", "talk_b3"])
+        assert ("run again to continue" in error["message"]) == (not options)
+        assert ("commands" in details) == bool(options) and all(c in error["message"] for c in details.get("commands", []))
+
+
+def test_the_command_keeps_the_variant_and_only_the_chosen_voices_beats(make_project, api: FakeAPI, capsys) -> None:
+    data = lines_config(*LINES, voices={"ana": {"voice_id": "ana"}}, variants={"es": {"voice": {"voice_id": "es"}}})
+    for beat in data["scenes"][0]["beats"][1:]:
+        beat["voice"] = "ana"
+    root = make_project(data)
+    api.responses = [http_error(422, "no credits")]
+    assert run(root, "--force", "--variant", "es", "--voice", "ana") == 1
+    (command,) = printed_commands(capsys.readouterr().err)
+    assert command == ["tts", str(root), "--force", "--variant", "es", "--beat", "talk_b2", "--beat", "talk_b3"]
+
+
+def test_the_command_names_the_project_as_seen_from_the_current_folder(tmp_path: Path, monkeypatch) -> None:
+    folder = tmp_path / "Ana's $film"
+    for name in ("video.yaml", "short.yaml"):
+        write_files(folder, {name: "{}"})
+    (folder / "assets").mkdir()
+
+    def words(here: Path, name: str) -> list[str]:
+        monkeypatch.chdir(here)
+        command = tts_command(folder / name, force=True, beat_ids=["b1"])
+        found = shlex.split(command)[2:-3]
+        assert find_config_file(found[0] if found else ".").resolve() == folder / name
+        return found
+
+    assert words(folder, "video.yaml") == [] and words(folder, "short.yaml") == ["short.yaml"]
+    assert words(tmp_path, "video.yaml") == [folder.name] and words(tmp_path, "short.yaml") == [str(Path(folder.name, "short.yaml"))]
+    assert words(folder / "assets", "video.yaml") == [str(folder)]
+    line = tts_command(folder / "video.yaml", force=True, beat_ids=["b1"])
+    done = subprocess.run(["sh", "-c", line.replace("vidgen tts", "printf '%s|'", 1)], capture_output=True, check=True)
+    assert done.stdout.decode() == f"{folder}|--force|--beat|b1|"
+
+
+def test_a_failed_force_of_a_cold_open_copy_goes_on_with_its_source_first(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config(*LINES, cold_open=["talk_b2"]))
+    run(root)
+    api.responses = [b"new 1", http_error(422, "no credits")]
+    capsys.readouterr()
+    assert run(root, "--force") == 1
+    (command,) = printed_commands(capsys.readouterr().err)
+    assert command[3:] == ["--beat", "talk_b2", "--beat", "cold_open_talk_b2", "--beat", "talk_b3"]
+    api.responses = [b"new 2", b"new 3"]
+    assert main(command) == 0 and recorded(root) == [b"new 2", b"new 1", b"new 2", b"new 3"]
+
+
+def test_the_command_keeps_the_users_own_recording_once(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    kept = swap_in(root)
+    api.responses = [http_error(422, "no credits")]
+    capsys.readouterr()
+    assert run(root, "--force") == 1 and kept.read_bytes() == b"mine"
+    (command,) = printed_commands(capsys.readouterr().err)
+    assert main(command) == 0 and recorded(root) == says("A.", "B.")
+    assert [p.name for p in kept.parent.glob("*.mp3")] == [kept.name] and kept.read_bytes() == b"mine"
+
+
+def test_a_failed_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    variants = {name: {"language": name, "voice": {"voice_id": name}} for name in ("es", "pt")}
+    root = make_project(lines_config("A.", "B.", language="en", variants=variants))
+    api.responses = [b"1", b"2", b"3", http_error(422, "no credits")]
+    assert run(root, "--force", "--all-languages") == 1
+    commands = printed_commands(capsys.readouterr().err)
+    assert commands == [
+        ["tts", str(root), "--force", "--variant", "es", "--beat", "talk_b2"], ["tts", str(root), "--force", "--variant", "pt"],
+    ]
+    assert [main(command) for command in commands] == [0, 0] and len(api.requests) == 6 + 1
+
+    capsys.readouterr()
+    monkeypatch.setattr("vidgen.tts.run._check_before_paying", lambda plan, providers: plan.audio_dir.name == "es" and fail_check())
+    assert run(root, "--force", "--all-languages", "--beat", "talk_b1") == 1   # fails before the first request in es
+    assert printed_commands(capsys.readouterr().err) == [["tts", str(root), "--force", "--variant", name, "--beat", "talk_b1"] for name in ("es", "pt")]
+
+
+def fail_check() -> None:
+    raise VidgenError("not possible now")
 
 
 def test_changed_voice_is_voiced_and_timings_move_along(make_project) -> None:

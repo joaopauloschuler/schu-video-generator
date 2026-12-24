@@ -2442,8 +2442,16 @@ The folder ignores itself in git, stays on this computer and holds at most 200 M
 first. Deleting it only means paying again for a text you go back to.
 
 OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
-MP3. If the conversion fails, the error names that file and the same command, also with `--force`,
-converts it without a request; delete the file to request the speech again.
+MP3. If the conversion fails, the error names that file and the same command (with `--force`: the
+command it prints) converts it without a request; delete the file to request the speech again.
+
+**After an error.** Without `--force`, run the same command again: it voices only the beats that are
+left. A `--force` run that fails part-way prints the commands for the beats left (and, with
+`--all-languages`, for the languages left). Use those: the same command would pay for the finished
+beats again, and one without `--force` would keep the old recordings. If the new speech was
+received and only its effect or emotion failed, the first command has no `--force`: it uses that
+speech without a request. A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an
+error, and the old recording stays.
 
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
 wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the
@@ -20135,7 +20143,10 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 
 The same document for a dry run (`--dry-run`, nothing sent, no key needed) and a run; the progress
 lines (`[2/5] generated ...`) go to stderr. A run that fails part-way is an error document whose
-message says how many beats were done (their MP3s are kept: run again to continue).
+message says how many beats were done (their MP3s are kept). `error.details` holds the beat ids
+`generated` and `remaining` (the failed beat first). Without `--force`, run again to continue. With
+`--force`, the same command would pay for the finished beats again: run the `commands` of
+`error.details` in order instead (the message prints them too).
 
 | key | type | |
 |---|---|---|

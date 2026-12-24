@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from conftest import minimal_config
-from test_tts import FakeAPI, edit, lines_config, recorded, run
+from test_tts import FakeAPI, edit, lines_config, printed_commands, recorded, run
 from test_tts import KEY as ELEVENLABS_KEY
 from test_tts_openrouter import KEY as OPENROUTER_KEY
 from test_tts_openrouter import MODEL, VOICE, FakeOpenRouter, make_audio
@@ -284,6 +284,20 @@ def test_a_failed_force_does_not_restore_the_rejected_take(make_project, routed:
         make_project(data)
         assert run(root) == 0 and recorded(root) == [expected]
     assert len(routed.posts()) == 2
+
+
+def test_after_a_failed_step_of_force_the_printed_commands_pay_for_nothing_twice(make_project, routed: FakeOpenRouter, steps, capsys) -> None:
+    root = make_project(lines_config("One.", "Two.", "Three.", voice={**VOICE, "effect": "hall"}))
+    routed.speech = [f"ID3-{i}".encode() for i in range(6)]
+    assert run(root) == 0
+    steps.add("effect")
+    capsys.readouterr()
+    assert run(root, "--force", "--beat", "talk_b2", "--beat", "talk_b3") == 1
+    commands = printed_commands(capsys.readouterr().err)
+    assert commands == [["tts", str(root), "--beat", "talk_b2"], ["tts", str(root), "--force", "--beat", "talk_b3"]]
+    steps.clear()
+    assert [main(command) for command in commands] == [0, 0] and len(routed.posts()) == 5
+    assert recorded(root) == [b"hall(ID3-0)", b"hall(ID3-3)", b"hall(ID3-4)"]
 
 
 def test_force_without_the_emotion_replaces_the_emotional_takes(make_project, routed: FakeOpenRouter, steps) -> None:

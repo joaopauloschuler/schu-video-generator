@@ -22,6 +22,7 @@ import pytest
 import yaml
 
 from conftest import LIVE_ZDR_404, minimal_config
+from test_tts import printed_commands
 from vidgen import tts
 from vidgen.cli import main, validate_warnings
 from vidgen.config import VoiceConfig
@@ -551,17 +552,20 @@ def test_force_converts_kept_speech_once(make_project, api: FakeOpenRouter, conv
     assert run(root, "--force") == 0 and len(api.posts()) == 3   # a new take again
 
 
-def test_failed_force_keeps_the_old_mp3_until_the_same_command_runs_again(make_project, api: FakeOpenRouter, conversion, capsys) -> None:
+def test_failed_force_keeps_the_old_mp3_until_the_printed_command_runs(make_project, api: FakeOpenRouter, conversion, capsys) -> None:
     root = make_project(one_beat(PCM_VOICE))
     conversion["fails"] = None
     api.speech = [ortts.as_wav(PCM[:2000], None, "pcm"), PCM]
     assert run(root) == 0
     old = (root / "audio" / "b1.mp3").read_bytes()
     conversion["fails"] = VidgenError("disk full")
-    assert run(root, "--force") == 1 and "run the same command again" in capsys.readouterr().err
+    assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    assert "the command below converts it without a request" in err and "same command" not in err
+    (command,) = printed_commands(err)
     conversion["fails"] = None
     assert run(root) == 0 and (root / "audio" / "b1.mp3").read_bytes() == old and len(kept_wavs(root)) == 1
-    assert run(root, "--force") == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert main(command) == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
     assert len(api.posts()) == 2 and not (root / "audio" / ".replaced").exists()
 
 

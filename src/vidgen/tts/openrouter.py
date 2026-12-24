@@ -61,6 +61,7 @@ from vidgen.imagegen.openrouter import (
     read_api_key,
 )
 from vidgen.tts import prosody
+from vidgen.tts.audio_reply import is_markup
 
 API_URL = f"{API_BASE}/audio/speech"
 #: Every text-to-speech model with ``supported_voices`` and list ``pricing`` (public).
@@ -317,18 +318,6 @@ def policy_message(model: str, zdr: Callable[..., list[str] | None] | None = Non
 # ----- audio --------------------------------------------------------------------------------------
 
 
-def _is_markup(data: bytes) -> bool:
-    """Whether ``data`` is JSON or HTML text. PCM can start with the same byte, but speech has
-    small negative samples, whose high byte (0xFF) UTF-8 never has."""
-    if data.lstrip()[:1] not in (b"{", b"<"):
-        return False
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    return True
-
-
 def audio_kind(data: bytes, content_type: str | None, requested: str) -> str:
     """``mp3``, ``wav``, ``pcm`` or ``unknown`` for a response body: by an ID3 or WAV header, then
     a PCM ``Content-Type`` (samples can look like an MP3 frame), then an MP3 frame, then the
@@ -337,7 +326,7 @@ def audio_kind(data: bytes, content_type: str | None, requested: str) -> str:
         return "mp3"
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
         return "wav"
-    if _is_markup(data):
+    if is_markup(data):
         return "unknown"
     kind = (content_type or "").lower()
     if "pcm" in kind or "l16" in kind:

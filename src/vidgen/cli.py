@@ -850,7 +850,35 @@ def each_language(args: argparse.Namespace, command: str, run: Callable[[str | N
 def cmd_tts(args: argparse.Namespace) -> CommandResult:
     """Generate narration audio for beats whose MP3 is missing or stale (``--all-languages``: for
     every language, :func:`each_language`)."""
-    return each_language(args, "tts", lambda variant: _tts(args, variant))
+
+    def run(variant: str | None) -> CommandResult:
+        try:
+            return _tts(args, variant)
+        except VidgenError as exc:
+            if args.all_languages and args.force and not args.dry_run:
+                raise _with_languages_left(args, variant, exc) from None
+            raise
+
+    return each_language(args, "tts", run)
+
+
+def _with_languages_left(args: argparse.Namespace, failed: str | None, error: VidgenError) -> VidgenError:
+    """``error`` of ``tts --all-languages --force`` in the variant ``failed``, with the commands for
+    the languages not finished: the same command would pay for the finished ones again."""
+    from vidgen.dubbing import language_variants
+    from vidgen.tts.next_command import go_on_text, tts_command
+
+    base = Project.load(args.project)
+    order = [None, *(name for name, _ in language_variants(base))]
+    left = order[order.index(failed):]
+    started = error.details.get("commands", [])   # the beats left in the failed language
+    if started:
+        left = left[1:]
+    if not left or left == order:   # the error says how to go on, or nothing was voiced
+        return error
+    commands = [tts_command(base.config_file, force=True, variant=name, beat_ids=args.beat, voices=args.voice) for name in left]
+    text = f"{error}\nlanguages not voiced yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
+    return VidgenError(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
 
 
 def _log_untranslated(project: Project) -> None:

@@ -48,6 +48,7 @@ from vidgen.tts.cache import (
     write_received,
     write_take,
 )
+from vidgen.tts.next_command import commands_after_failed_force, go_on_text
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 
 log = logging.getLogger(__name__)
@@ -596,10 +597,11 @@ def _speak(provider: TTSProvider, timestamps: bool, text: str, context: tuple[st
 
 
 def _request_or_convert(
-    project: Project, plan: TTSPlan, beat: BeatConfig, speaker: TTSProvider, context: tuple[str | None, str | None]
+    project: Project, plan: TTSPlan, beat: BeatConfig, speaker: TTSProvider, context: tuple[str | None, str | None], force: bool
 ) -> tuple[bytes, dict[str, Any] | None]:
     """``beat``'s speech by ``speaker`` and its timings: from the received speech an earlier run
-    could not convert, else from a request, whose speech is kept until it is converted."""
+    could not convert, else from a request, whose speech is kept until it is converted. With
+    ``force`` the error points to the command :func:`run_tts` prints."""
     text = plan.say(beat)
     key = speaker.cache_key(text)
     wav = received_path(plan.audio_dir, key)
@@ -622,8 +624,9 @@ def _request_or_convert(
     except (VidgenError, OSError) as exc:
         if not wav.is_file():
             raise
+        how = "the command below converts it" if force else "run the same command again to convert it"
         raise VidgenError(
-            f"{exc}\nThe received speech is kept in {_relative(wav, project.root)}: run the same command again to convert it "
+            f"{exc}\nThe received speech is kept in {_relative(wav, project.root)}: {how} "
             "without a request, or delete the file to request the speech again"
         ) from None
 
@@ -655,8 +658,10 @@ def run_tts(
 
     ``dry_run`` only prints what would be generated (no API key needed; OpenRouter prices are
     looked up online, see :func:`price_tts`). The API key (Kokoro: the installed extra) is
-    needed only when at least one beat must be synthesised. ``voices`` restricts it to the beats of those voices; ``provider``
-    replaces every beat's own voice provider (tests); ``lookup`` the OpenRouter model lookup.
+    needed only when at least one beat must be synthesised. A failure part-way raises with
+    ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that go on).
+    ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
+    voice provider (tests); ``lookup`` the OpenRouter model lookup.
     """
     plan = plan_tts(project, provider, beat_ids, force, voices)
     _apply_pre_tts(project, plan, force, dry_run)
@@ -704,6 +709,7 @@ def run_tts(
         beat_provider = providers[beat.id]
         to_apply: list[TTSProvider] = []
         received: Path | None = None
+        new_speech_kept = False   # by --force: a run without it uses this speech
         try:
             keep_take(plan.audio_dir, beat.id)
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
@@ -724,7 +730,7 @@ def run_tts(
                 key = speaker.cache_key(text)
                 received = received_path(plan.audio_dir, key)
                 is_received = received.is_file()
-                audio, alignment = _request_or_convert(project, plan, beat, speaker, context[beat.id])
+                audio, alignment = _request_or_convert(project, plan, beat, speaker, context[beat.id], force)
                 if outer:
                     write_take(plan.audio_dir, key, text, audio, alignment)   # paid: kept before ffmpeg can fail
                     remove_file(received)
@@ -732,6 +738,7 @@ def run_tts(
                     if force:   # the beat's own take goes last: until then it shows that the old MP3 is no recording of the user's
                         for layer in (*outer[1:], speaker):
                             drop_takes(layer, plan.audio_dir, text, keep=key)
+                        new_speech_kept = True
                     to_apply = outer[::-1]
                 said = "stored speech, no request" if is_received else f"{len(text)} chars"
                 action = f"generated {beat.id}.mp3 ({said}{', with timings' if alignment else ''}{_builtin_note(plan, beat.id, ', built-in pronunciation: {}')})"
@@ -750,13 +757,19 @@ def run_tts(
                 retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
                 _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
+            new_speech_kept = force
             if received is not None:
                 remove_file(received)
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
         except (VidgenError, OSError) as exc:
-            done = f"{len(generated)} of {total} done before the error; run again to continue"
-            raise VidgenError(f"beat '{beat.id}': {exc}\n({done})") from None
+            remaining = [later.id for later in plan.todo[n - 1:]]
+            details: dict[str, Any] = {"generated": generated, "remaining": remaining}
+            done = f"{len(generated)} of {total} done before the error"
+            if not force:
+                raise VidgenError(f"beat '{beat.id}': {exc}\n({done}; run again to continue)", details=details) from None
+            commands = commands_after_failed_force(project.config_file, project.variant, remaining, new_speech_kept)
+            raise VidgenError(f"beat '{beat.id}': {exc}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands}) from None
         generated.append(beat.id)
         out(f"[{n}/{total}] {action}")
 

@@ -487,7 +487,7 @@ def test_synthesize_timed_uses_the_timestamps_endpoint(monkeypatch: pytest.Monke
     req = fake.requests[0]
     assert req.full_url == "https://api.elevenlabs.io/v1/text-to-speech/abc/with-timestamps?output_format=mp3_44100_128"
     assert req.get_header("Accept") == "application/json" and fake.body(0)["next_text"] == "Next."
-    with pytest.raises(VidgenError, match="unreadable with-timestamps"):
+    with pytest.raises(VidgenError, match="ElevenLabs returned no audio .*not json"):
         p.synthesize_timed("Hi.")
     assert p.synthesize_timed("Hi.") == (b"ABC", None)   # audio without timings
 
