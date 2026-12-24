@@ -6,8 +6,8 @@ function fly(flight, seconds, controls) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) step(flight, controls);
 }
 
-function near(value, expected) {
-  assert.ok(Math.abs(value - expected) < 1e-8, `${value} differs from ${expected}`);
+function near(value, expected, tolerance = 1e-8) {
+  assert.ok(Math.abs(value - expected) < tolerance, `${value} differs from ${expected}`);
 }
 
 test('coasting preserves velocity until opposite thrust cancels it', () => {
@@ -234,6 +234,45 @@ test('inclusive docking limits tolerate roundoff but reject real excess', () => 
       assert.equal(flight.result, result);
     }
   }
+});
+
+test('only an earlier practice exit preempts contact within a partial tick', () => {
+  // Coast radially along a 3:4 diagonal, reaching the practice circle at 2 ms.
+  const start = { ...newFlight(), x: 9 - 0.0012, y: 12 - 0.0016, vx: 0.6, vy: 0.8, closing: 1 };
+  for (const range of [0.001, 0.002, 0.003]) {
+    const flight = { ...start, range };
+    step(flight, {}, 0.004);
+    const time = Math.min(range, 0.002);
+    assert.equal(flight.result, range > 0.002 ? 'Out of range' : 'Missed port');
+    near(flight.elapsed, time);
+    near(flight.range, range - time);
+    near(flight.x, start.x + start.vx * time);
+    near(flight.y, start.y + start.vy * time);
+  }
+});
+
+test('thrust cannot undo an exit by returning inside the boundary within one tick', () => {
+  // Each path is outside between 2 and 6 ms. The lateral path reaches the port at 7 ms.
+  const lateral = { ...newFlight(), x: 15 - 0.000009, y: 0, vx: 0.006, range: 0.007, closing: 1 };
+  step(lateral, { right: -1 });
+  assert.equal(lateral.result, 'Out of range');
+  // At a few mm/s, the inclusive boundary tolerance takes tens of nanoseconds to cross.
+  near(lateral.elapsed, 0.002, 1e-7);
+  near(lateral.vx, 0.003, 1e-7);
+  near(lateral.range, 0.005, 1e-7);
+
+  const reverse = { ...newFlight(), range: 60 - 0.000012, closing: -0.008 };
+  step(reverse, { forward: 1 });
+  assert.equal(reverse.result, 'Out of range');
+  near(reverse.elapsed, 0.002, 1e-7);
+  near(reverse.closing, -0.004, 1e-7);
+});
+
+test('a tangent at the practice boundary does not preempt later contact', () => {
+  const flight = { ...newFlight(), x: 15 - 0.000012, y: 0, vx: 0.006, range: 0.007, closing: 1 };
+  step(flight, { right: -1 });
+  assert.equal(flight.result, 'Missed port');
+  near(flight.elapsed, 0.007);
 });
 
 test('departing the practice area ends the attempt, reset starts clean', () => {

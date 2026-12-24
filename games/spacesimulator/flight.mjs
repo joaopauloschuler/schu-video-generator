@@ -6,6 +6,7 @@ export const PRACTICE_LIMITS = { offset: 15, range: 60 };
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
 const STOP_EPSILON = 1e-11;
+const EXIT_TIME_EPSILON = 1e-11;
 
 /** Allow for accumulated floating-point error at inclusive limits. */
 export function overLimit(value, limit) {
@@ -70,32 +71,68 @@ function firstContact(range, initial, { speed, distance, acceleration }, duratio
   return { dt: Math.min(duration, dt), speed: impact };
 }
 
+function outsidePractice(offset, range) {
+  return overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(range, PRACTICE_LIMITS.range);
+}
+
+function practiceExit(sample, start, end) {
+  const span = end.dt - start.dt;
+  // With acceleration bounded by A, the path stays within A * span² / 8 of its
+  // chord, even if a brake stops mid-tick. Only subdivide near a possible exit.
+  const bend = span ** 2 / 8;
+  const lateral = Math.hypot(end.horizontal.acceleration, end.vertical.acceleration);
+  const offset = Math.max(start.offset, end.offset) + lateral * bend;
+  const range = Math.max(start.range, end.range) + Math.max(0, end.axial.acceleration) * bend;
+  if (!outsidePractice(offset, range)) return null;
+
+  // Keep the outside sample so the debrief identifies the breached limit.
+  if (span <= EXIT_TIME_EPSILON) return outsidePractice(end.offset, end.range) ? end : null;
+  const middle = sample(start.dt + span / 2);
+  return practiceExit(sample, start, middle) ?? practiceExit(sample, middle, end);
+}
+
 function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, duration) {
+  const start = { dt: 0, offset: Math.hypot(flight.x, flight.y), range: flight.range };
+  if (outsidePractice(start.offset, start.range)) {
+    flight.result = 'Out of range';
+    return;
+  }
   const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, duration);
   const contact = firstContact(flight.range, flight.closing, axial, duration);
-  const dt = contact?.dt ?? duration;
-  const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
-  const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
-  flight.x += horizontal.distance;
-  flight.y += vertical.distance;
-  flight.vx = contact ? horizontal.speed : freeFlightSpeed(horizontal);
-  flight.vy = contact ? vertical.speed : freeFlightSpeed(vertical);
-  flight.range = contact ? 0 : flight.range - axial.distance;
-  flight.closing = contact?.speed ?? freeFlightSpeed(axial);
-  flight.elapsed += dt;
+  function sample(dt) {
+    const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
+    const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
+    const depth = dt === duration ? axial : motion(flight.closing, forward, AXIAL_ACCEL, brake, dt);
+    const x = flight.x + horizontal.distance;
+    const y = flight.y + vertical.distance;
+    return { dt, x, y, offset: Math.hypot(x, y), range: flight.range - depth.distance,
+      horizontal, vertical, axial: depth };
+  }
+  const end = sample(contact?.dt ?? duration);
+  const exit = practiceExit(sample, start, end);
+  const final = exit ?? end;
+  flight.x = final.x;
+  flight.y = final.y;
+  flight.vx = contact || exit ? final.horizontal.speed : freeFlightSpeed(final.horizontal);
+  flight.vy = contact || exit ? final.vertical.speed : freeFlightSpeed(final.vertical);
+  flight.range = final.range;
+  flight.closing = exit ? final.axial.speed : freeFlightSpeed(final.axial);
+  flight.elapsed += final.dt;
 
-  const { offset, drift } = telemetry(flight);
-  if (contact) {
+  if (exit) {
+    flight.result = 'Out of range';
+  } else if (contact) {
+    flight.range = 0;
+    flight.closing = contact.speed;
+    const { offset, drift } = telemetry(flight);
     if (overLimit(offset, LIMITS.offset)) flight.result = 'Missed port';
     else if (overLimit(flight.closing, LIMITS.closing)) flight.result = 'Hard contact';
     else if (overLimit(drift, LIMITS.drift)) flight.result = 'Excess drift';
     else flight.result = 'Docked';
-  } else if (overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(flight.range, PRACTICE_LIMITS.range)) {
-    flight.result = 'Out of range';
   }
 }
 
-/** Advance one tick or a fraction of it (seconds), stopping at first contact. */
+/** Advance up to one tick (seconds), stopping at the first contact or practice exit. */
 export function step(flight, controls = {}, duration = STEP) {
   if (!flight.result) advance(flight, controls, duration);
 }

@@ -67,14 +67,19 @@ test('held brakes show contact only if the practice boundary does not end the fl
   const edge = { ...newFlight(), x: 14.99, y: 0, vx: 1, closing: 1 };
   for (const [range, result, eta] of [
     [0.16, 'Out of range', 'Exit <0.1 s'],
-    // The second tick crosses both limits. Contact takes priority in that tick.
-    [0.012, 'Missed port', 'ETA <0.1 s'],
+    // Both events fall within the second tick. Their order depends on the range.
+    [0.012, 'Out of range', 'Exit <0.1 s'],
+    [0.009, 'Missed port', 'ETA <0.1 s'],
   ]) {
     const flight = { ...edge, range };
     assert.equal(cue(flight, true).contactTime, eta);
     step(flight, { brake: true });
     step(flight, { brake: true });
     assert.equal(flight.result, result);
+    if (result === 'Out of range') {
+      assert.ok(flight.range > 0);
+      assert.deepEqual(debrief(flight).checks.offset, { text: '>15.00', limit: '15.00', exceeded: true });
+    }
   }
 });
 
