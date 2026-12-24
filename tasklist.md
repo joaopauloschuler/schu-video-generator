@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 627** (the last completed step is 626). Each step raises this number in its commit.
+**Next step number: 628** (the last completed step is 627). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -694,9 +694,7 @@ Nice-to-have / performance
 - [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
 - [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
 - [ ] `vidgen remote --exclude DIR NAME ...`: a file the run makes or changes in `DIR` without naming it in its JSON document is not brought back, and the next command without that `--exclude` deletes it on the VM (rsync `--delete`). Let `colab_vm.results` cover the user's own excluded folders, or keep them excluded until fetched
-- [ ] Two overlapping `vidgen generate sheets --pay` (or `generate frames --pay`) runs both pay for the same pictures: take `folder_lock` before the plan, as `run_imagegen` does
 - [ ] `vidgen remote NAME imagegen`: a kept picture reply (`.received/`) that was brought back stays on this computer after the VM stored its picture, so each later remote `--force` stores the same picture again instead of asking for a new one. Skip `.received` in the upload once its picture is here, or delete it when the picture comes back
-- [ ] `generate sheets --pay` / `generate frames --pay` after a request that may have been billed (no answer): the retry reuses the ledger's job id, so only one of the two requests counts against `videogen.budget_usd` (`_pay` in `videogen/sheets.py` numbers only completed jobs)
 - [ ] An MP3 of the author's put beside a valid `.hash` is not marked as the author's: after an edit of that beat's text, a plain `vidgen tts` voices the line (a copy stays in `audio/.replaced/`)
 - [ ] `line_chart`: a series dimmed before a `reveal: forecast` action gets its dashed part undimmed
 - [ ] `line_chart` in 9:16: the most marks allowed (four events, three periods, a forecast) with long labels take about 11 s to lay out (`scenes/chart_marks.py`)

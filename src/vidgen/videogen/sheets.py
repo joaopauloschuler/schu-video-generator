@@ -10,10 +10,11 @@ approved): with a changed prompt it is blocked until ``approved: false``.
 
 Making pictures costs money: :func:`run_sheets` is a dry run (pictures, estimated price) unless
 ``pay``; paying needs ``videogen.budget_usd`` (checked against the estimate before paying) and
-records each picture in the video ledger (``image-<key>`` jobs, with the cost OpenRouter reported
-in ``usage.cost`` or, without one, counted at the estimate: ``cost_source``), so the cap covers
-sheets and clips together. A picture stored from a kept reply (:mod:`vidgen.imagegen.received`) is
-not recorded again.
+records each request in the video ledger as its own job (``image-<key>``, ``image-<key>-2``, ...),
+so the cap covers sheets and clips together. A job counts the cost OpenRouter reported in
+``usage.cost``; without one its estimate, also when no answer came; and $0 when the request was
+refused or never sent (``cost_source``). A picture stored from a kept reply
+(:mod:`vidgen.imagegen.received`) is not recorded again.
 """
 
 from __future__ import annotations
@@ -22,18 +23,20 @@ import dataclasses
 import re
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from vidgen.config import ReferenceSheet, StyleSheet
 from vidgen.errors import Interrupted, VidgenError
+from vidgen.httpapi import NotBilled
 from vidgen.imagegen import GenerateImage, ImageProvider, ImageRequest, get_image_provider, image_request, style_words
 from vidgen.imagegen.received import Reply, find_kept, request_reply
 from vidgen.imagegen.run import ImagegenPlan, check_before_paying, cost_words, price_plan, store_picture
 from vidgen.project import Project
 from vidgen.videogen import MOCK_PROVIDER, did_you_mean
-from vidgen.videogen.ledger import BudgetState, Ledger, refusal
+from vidgen.videogen.ledger import BudgetState, Ledger, paid_run_lock, refusal
 from vidgen.videogen.models import money
 
 #: Where sheet pictures are stored, relative to the project.
@@ -302,22 +305,24 @@ def run_sheets(
 ) -> SheetsPlan:
     """Plan the selected sheets and, with ``pay``, make their missing pictures (one request
     each, no retries), each recorded in the video ledger. Refuses (:class:`VidgenError`) without
-    a budget, with a price unknown or above what the budget has left, or with a problem."""
+    a budget, with a price unknown or above what the budget has left, with a problem, or while
+    another paid run of the project goes on."""
     from vidgen.videogen.run import ledger_path
 
     name = provider.name if provider is not None else "openrouter"
     ledger = Ledger(ledger_path(project.root, MOCK_PROVIDER if name == MOCK_PROVIDER else "openrouter"))
     chosen = provider if provider is not None else get_image_provider(project)
-    result = plan_sheets(project, owners, lookup=lookup, ledger=ledger, provider=chosen)
-    for line in sheet_lines(result, project.root):
-        out(line)
-    if not pay or not result.plan.todo:
+    with paid_run_lock(project) if pay else nullcontext():   # before the plan: it says what to pay for
+        result = plan_sheets(project, owners, lookup=lookup, ledger=ledger, provider=chosen)
+        for line in sheet_lines(result, project.root):
+            out(line)
+        if not pay or not result.plan.todo:
+            return result
+        plan = result.plan
+        if project.config.videogen.key_via_proxy and hasattr(chosen, "key_via_proxy"):
+            chosen.key_via_proxy = True   # the proxy adds the OpenRouter key for the sheets too
+        result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, what="sheet picture", then="look at them, then set approved: true")
         return result
-    plan = result.plan
-    if project.config.videogen.key_via_proxy and hasattr(chosen, "key_via_proxy"):
-        chosen.key_via_proxy = True   # the proxy adds the OpenRouter key for the sheets too
-    result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, what="sheet picture", then="look at them, then set approved: true")
-    return result
 
 
 def pay_for_pictures(
@@ -365,11 +370,14 @@ def pay_for_pictures(
 
 def _pay(chosen: ImageProvider, ledger: Ledger, request: ImageRequest, estimate: float | None) -> Reply:
     """Request the picture of ``request``, with its cost in the ledger, also when the reply is refused."""
-    paid = sum(j.request_hash == request.key and j.status == "completed" for j in ledger.jobs())
-    job = f"image-{request.key}" + (f"-{paid + 1}" if paid else "")   # a new line for a picture paid for again: both count
+    earlier = sum(j.request_hash == request.key for j in ledger.jobs())
+    job = f"image-{request.key}" + (f"-{earlier + 1}" if earlier else "")   # its own id: each request counts
     ledger.append("submit", job_id=job, provider=chosen.name, model=request.model, request_hash=request.key, estimate_usd=estimate)
     try:
         reply = request_reply(chosen, request)
+    except NotBilled:
+        ledger.append("failed", job_id=job, cost_usd=0.0, cost_source="not_billed")
+        raise
     except (VidgenError, OSError, KeyboardInterrupt):
         ledger.append("failed", job_id=job, cost_usd=None, cost_source="estimate")
         raise

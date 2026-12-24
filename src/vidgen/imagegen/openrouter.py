@@ -533,7 +533,7 @@ class OpenRouterImageProvider:
             )
         except VidgenError as exc:
             if is_policy_error(str(exc)):
-                raise VidgenError(policy_message(request.model, request.format == "svg", self._zdr)) from None
+                raise type(exc)(policy_message(request.model, request.format == "svg", self._zdr)) from None
             raise
         return httpapi.scrub_reply(body, key)
 

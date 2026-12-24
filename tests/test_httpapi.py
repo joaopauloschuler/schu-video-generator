@@ -209,6 +209,25 @@ def test_tls_that_cannot_be_set_up_has_no_billing_text(service: Service, monkeyp
     assert service.sent == 1 and message.startswith("Acme request failed: SSLError: ") and "billed" not in message
 
 
+@pytest.mark.parametrize(("answers", "is_not_billed"), [
+    ([http_error(402)], True),
+    ([urllib.error.URLError(ConnectionRefusedError("refused"))], True),
+    ([ValueError("bad header")], True),
+    ([http_error(429), http_error(402)], True),
+    ([TimeoutError("timed out")], False),
+    ([http_error(408)], False),
+    ([http_error(500)], False),
+    ([http_error(504)], False),
+    ([Response(b"")], False),
+    ([http_error(500), http_error(402)], False),
+    ([TimeoutError("timed out"), http_error(402)], False),
+], ids=["402", "unreachable", "not made", "429 then 402", "timeout", "408", "500", "504", "empty", "500 then 402", "timeout then 402"])
+def test_only_a_request_refused_or_never_sent_is_not_billed(service: Service, answers: list[Response | Exception], is_not_billed: bool) -> None:
+    with pytest.raises(VidgenError) as info:
+        service.post(*answers, resends=1)
+    assert isinstance(info.value, httpapi.NotBilled) is is_not_billed
+
+
 def test_key_is_scrubbed_from_the_warning_and_the_error(service: Service, caplog: pytest.LogCaptureFixture) -> None:
     message = service.error(ConnectionResetError(f"reset {KEY}"), resends=1)
     assert "reset ***" in message and "reset ***" in caplog.text and KEY not in message + caplog.text
@@ -237,6 +256,13 @@ def test_openrouter_picture_without_an_answer_is_requested_once(service: Service
     with pytest.raises(VidgenError, match="OpenRouter gave no answer .* sent once and may have been billed"):
         provider.generate(picture("openrouter", "a/one"))
     assert service.sent == 1
+
+
+def test_openrouter_data_policy_refusal_is_not_billed(service: Service) -> None:
+    service.answers = [http_error(404, b"No endpoints found matching your data policy")]
+    provider = OpenRouterImageProvider(fetch=lambda *args, **kwargs: LookupFailure("offline"), zdr=lambda **kwargs: None)
+    with pytest.raises(httpapi.NotBilled, match="ZDR"):
+        provider.generate(picture("openrouter", "a/one"))
 
 
 def _transcribe(folder: Path) -> object:
