@@ -18,6 +18,13 @@ test('approaching an axis warns before its stopping point crosses center', () =>
   assert.match(hint({ x: -0.7, vx: -1.5 }), /^Move right/);
 });
 
+test('diagonal braking cues depend on total drift, even when each component is below the limit', () => {
+  const approach = { x: -0.04, y: -1.5, vx: 0.125, vy: 0.125 };
+  assert.match(hint(approach), /^Prepare to brake/);
+  assert.match(hint({ ...approach, x: -0.004 }), /^Brake now/);
+  assert.match(hint({ ...approach, vy: 0 }), /^Move up/);
+});
+
 test('urgent axial braking, active brakes, and a stop on target take priority', () => {
   const approach = { x: -0.5, vx: 1.5 };
   assert.match(hint({ ...approach, range: 1, closing: 2 }, true), /^Brake now · Hold Space/);
