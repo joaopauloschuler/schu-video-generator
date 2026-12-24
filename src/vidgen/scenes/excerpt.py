@@ -13,6 +13,8 @@ from .actions import dim_to
 log = logging.getLogger("vidgen.scenes")
 
 LINE_SPACING = 0.9
+#: Typographic characters and the ones a keyboard gives for them, to name the text's spelling of a mark.
+_TYPED = str.maketrans("‘’“”„–—‑−\u00a0\u202f", "''\"\"\"----  ")
 
 
 def _flat(text: str) -> str:
@@ -61,9 +63,9 @@ class ExcerptMark(SceneParams):
 
     @staticmethod
     def _hint(words: str, passage: str) -> str:
-        other_case = re.search(whole_word_pattern(words), passage, re.IGNORECASE) if words else None
-        if other_case:
-            return f"; the text has {other_case[0]!r} (write capitals as there)"
+        close = re.search(whole_word_pattern(words.translate(_TYPED)), passage.translate(_TYPED), re.IGNORECASE) if words else None
+        if close:
+            return f"; the text has {passage[slice(*close.span())]!r} (capitals, quotes, dashes and spaces as there)"
         if words and words in passage:
             return " as whole words; mark whole words"
         return "; copy the words exactly (in a translation: the words of the translated text)"

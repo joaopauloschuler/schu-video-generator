@@ -9594,7 +9594,7 @@ beat shows the passage and then mark 1. To draw a mark as its words are spoken:
 **Marks** are the words exactly as in the passage (capitals too), whole words, or
 `{text, style, color, occurrence}`. Words that the passage has several times need `occurrence: 2`
 (counted from 1) or a neighbouring word; words that it has once ignore `occurrence`. Marks may not
-overlap. `vidgen validate` reports a mark that is not in the passage; in a
+overlap; a [`terms:`](#one-colour-per-concept-terms) word in a mark has the passage's color. `vidgen validate` reports a mark that is not in the passage; in a
 [translation](#languages-and-translations) translate each mark with the words of the translated passage.
 
 **Length.** Text starts at `size` and shrinks to the readable minimum: up to about 200 characters stay
@@ -17780,7 +17780,7 @@ a title card, a `transform` of a bar).
 | `web` | `view`, `title` | dim, highlight, zoom | `view` is the whole page. The optional heading has its own target. |
 | `space` | `view` | dim, highlight, zoom | `view` covers the whole space scene. |
 | `quote` | `mark`, `quote`, `author`, `source` | reveal, dim, highlight, zoom | |
-| `excerpt` | `title`, `text`, `mark<N>`, `source` | reveal, dim, highlight, zoom | `{reveal: mark2, at: "@word"}` draws a mark on that word and fades the marks before it |
+| `excerpt` | `title`, `text`, `mark<N>`, `source` | reveal, dim, highlight, zoom | `{reveal: mark2, at: "@word"}` draws a mark on that word and fades the marks before it; `highlight: mark1` brings a faded mark back |
 | `equation` | `step<N>`, `caption`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each of the `terms` param, in the step on screen; `transform: step1` + `into: step3` jumps ahead |
 | `equation_derivation` | `title`, `step<N>`, `note<N>`, `result`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each part in `terms`, `colors`, `match` or marked `{{ }}`, in the current step only; `step2` is also its dimmed line; `note2` (revealing it plays step 2); `result` is the last step with its box |
 | `function_plot` | `title`, `axes`, `function<N>`, `function:<name>`, `dot<N>`, `tangent<N>`, `area<N>`, `point<N>`, `point:<name>`, `vector<N>`, `vector:<name>`, `segment<N>`, `brace<N>`, `angle<N>`, `dimension<N>` | reveal, dim, highlight, zoom, trace | a function is its curve and label, a dot its dot, label and guides; `{trace: dot1, to: 2}` moves a dot along its curve (label and tangent follow), `{trace: area1, to: 4}` an area's right end, `{trace: "point:C", to: [4, 4]}` a point, `{trace: "vector:a", scale: 2}` a vector (`to: [x, y]` moves its tip), everything drawn from them following; `{reveal: tangent1, at: "@word"}` draws a tangent on that word; marks are numbered by kind (`brace2` is the second brace) |

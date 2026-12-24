@@ -332,19 +332,24 @@ def _wrapped(normalized: str, lines: list[str], font_size: float, kwargs: dict[s
 def _paragraph(lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Paragraph:
     """``Paragraph(*lines)``, built again without ligatures when the font draws some (e.g. "fi"
     in a serif heading font): Manim splits the glyphs into lines by counting characters, so one
-    glyph for two letters would move a letter onto the next line ("fibrosis i / n a family"; Inter
-    joins "->" and "=>"). One line, and lines without ligatures, are built exactly as before.
-    Lines with right-to-left letters are an :class:`RtlParagraph`."""
-    if any(has_rtl(line) for line in lines):
+    glyph for two letters would move a letter onto the next line ("fibrosis i / n a family"). One
+    line, and lines without ligatures, are built exactly as before. Lines with right-to-left letters,
+    and lines that have fewer glyphs than letters even so (Inter's "->", Hindi, combining accents,
+    soft hyphens), are an :class:`RtlParagraph`, which builds each line by itself."""
+
+    def line_by_line() -> Paragraph:
         _, pitch = _line_metrics(kwargs["font"], kwargs["weight"], kwargs["slant"], kwargs["line_spacing"])
         return RtlParagraph(*lines, pitch=pitch * font_size / _REF_SIZE, font_size=font_size, **kwargs)
+
+    if any(has_rtl(line) for line in lines):
+        return line_by_line()
     block = Paragraph(*lines, font_size=font_size, **kwargs)
     letters = sum(1 for line in lines for ch in line if not ch.isspace())
     if len(lines) > 1 and len(block.lines_text.chars) != letters:
         try:
             block = Paragraph(*lines, font_size=font_size, disable_ligatures=True, **kwargs)
-        except ValueError:          # glyphs missing for another reason (Manim refuses): keep the first build
-            pass
+        except ValueError:          # Manim refuses: still fewer glyphs than letters
+            return line_by_line()
     return block
 
 

@@ -64,7 +64,8 @@ def test_marks_are_found_as_whole_words(text: str, mark: Any, found: list[str]) 
     ("text", "marks", "message"),
     [
         ("Free press", ["Free", "speech"], "mark2: 'speech' is not in the text; copy the words exactly (in a translation"),
-        ("Free Press", ["free press"], "mark1: 'free press' is not in the text; the text has 'Free Press'"),
+        ("Free Press", ["free press"], "mark1: 'free press' is not in the text; the text has 'Free Press' (capitals, quotes, dashes and spaces as there)"),
+        ("the author\u2019s 5\u202fkm", ["author's 5 km"], "mark1: \"author's 5 km\" is not in the text; the text has 'author\u2019s 5\\u202fkm'"),
         ("The category", ["cat"], "mark1: 'cat' is not in the text as whole words"),
         ("Free press", ["\U0001f600"], "mark1: '\U0001f600' is not in the text; copy"),
         ("a cat, a cat", ["cat"], "mark1: 'cat' is in the text 2 times; add occurrence: 1 to 2, or the words beside it"),
@@ -149,6 +150,15 @@ def test_marks_break_over_lines_in_japanese_and_arabic(tmp_path: Path) -> None:
         _, (whole,) = marked(ARABIC, "قدرة الآلات على محاكاة الذكاء", width=50)
         _, (box,) = marked(ARABIC, "قدرة الآلات على محاكاة الذكاء", width=4.0)
         assert len(whole) == 1 and len(box) >= 2 and box[0].get_y() > box[-1].get_y()
+
+
+def test_marks_are_found_where_a_line_has_fewer_glyphs_than_letters(tmp_path: Path) -> None:
+    """Inter draws "->" as one glyph, and an accent typed after its letter with it, also without ligatures."""
+    text = "If a -> b and b -> c then a -> c, says the re\u0301sume\u0301 of the paper on the table."
+    with tempconfig({"media_dir": str(tmp_path)}):
+        block, (box, last) = marked(text, "the re\u0301sume\u0301 of", "table.", width=4.0)
+        assert len(block.chars) > 2 and sum(glyphs_in(block, line) for line in (*box, *last)) == len("therésuméoftable.")
+        assert all(line.height < 1.6 * max(g.height for g in block.chars[0]) for line in (*box, *last))
 
 
 # ----- layout and rendering --------------------------------------------------------------------------------
