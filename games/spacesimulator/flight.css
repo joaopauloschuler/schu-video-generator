@@ -288,3 +288,41 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
     .controls { inset-inline: max(4px, var(--safe-side)); gap: 4px }
   }
 }
+
+#route {
+  position: absolute;
+  top: calc(max(22px, env(safe-area-inset-top)) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  max-width: 98%;
+  padding: 6px 9px;
+  margin: 0;
+  list-style: none;
+  border-radius: 6px;
+  background: #041423aa;
+}
+#route li {
+  padding: 3px 8px 0;
+  border-top: 2px solid currentColor;
+  color: #b6cadd;
+  font: bold 10px var(--mono);
+  text-transform: uppercase;
+}
+#route li[aria-current] { color: var(--mint) }
+#route li.done { color: #6ea3ac }
+#route[hidden], dl[hidden], .departing :is(.reticle, #target) { display: none }
+.mission-card.featured { grid-column: 1 / -1 }
+.departing {
+  background: linear-gradient(#011225ce, transparent 22%, transparent 58%, #020813ee 90%, #020813);
+}
+.departing .instruments { color: white; text-shadow: 0 1px 5px #020515, 0 0 4px #020515 }
+.departing :is(dt, dl small) { color: #e5eeff }
+@media (max-width: 580px), (max-height: 650px) {
+  #route { top: calc(max(12px, env(safe-area-inset-top)) + 50px) }
+  #route li { padding-inline: 5px; font-size: 9px }
+}
+@media (max-height: 520px) {
+  #route { display: none }
+}

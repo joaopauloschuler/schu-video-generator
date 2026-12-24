@@ -1,3 +1,4 @@
+import { departure } from './departure.mjs';
 import { newFlight } from './flight.mjs';
 
 // Flight snapshots share the route and keep only their own progress.
@@ -5,7 +6,17 @@ function course(...gates) {
   return Object.freeze(gates.map(Object.freeze));
 }
 
+const HALO = course(
+  { x: -0.75, y: 0.4, range: 16, radius: 2.2 },
+  { x: 0.9, y: -0.35, range: 9, radius: 1.65 },
+);
+
 export const MISSIONS = [
+  {
+    id: 'runway', name: 'Runway to Kestrel', gold: 80, silver: 130,
+    start: { ...departure(), range: 124 }, gates: HALO,
+    objective: 'Take off, climb above the clouds and enter orbit. Fly through two gates to dock at Port 03.',
+  },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},
     objective: 'Line up from below the port, then close the gap for a soft capture.',
@@ -28,10 +39,7 @@ export const MISSIONS = [
     id: 'halo', name: 'Halo run', gold: 15, silver: 30,
     start: { x: 0, y: 0, range: 24 },
     objective: 'Thread two wide gates. Hold a steady line for the final approach.',
-    gates: course(
-      { x: -0.75, y: 0.4, range: 16, radius: 2.2 },
-      { x: 0.9, y: -0.35, range: 9, radius: 1.65 },
-    ),
+    gates: HALO,
   },
   {
     id: 'slalom', name: 'Orbital slalom', gold: 24, silver: 45,

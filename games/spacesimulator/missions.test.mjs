@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newFlight } from './flight.mjs';
+import { newFlight, step } from './flight.mjs';
+import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
 import { debrief } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
+const ascent = [...takeoff, [18500], [1500, 'Space'], [12500]];
 
 // Exercise actual holds, releases and coasts. Advance in chunks within the frame cap.
 function pilot(flight, commands) {
@@ -23,7 +26,7 @@ function pilot(flight, commands) {
   return input;
 }
 
-test('the original approach opens the campaign and each mission has a distinct replay', () => {
+test('the featured departure and direct missions each start a fresh replay', () => {
   assert.deepEqual(missionFlight(kestrel), newFlight());
   assert.equal(new Set(MISSIONS.map(m => m.id)).size, MISSIONS.length);
   MISSIONS.forEach((mission, index) => {
@@ -36,7 +39,65 @@ test('the original approach opens the campaign and each mission has a distinct r
   });
 });
 
+test('rotation needs speed and pitch, and full power alone runs off the far end', () => {
+  const flight = missionFlight(runway);
+  pilot(flight, [[2000, 'KeyW', 'KeyE']]);
+  assert.equal(flight.stage, 'runway');
+  assert.equal(flight.pitch, 0);
+  const input = pilot(flight, [[15000, 'KeyE']]);
+  assert.equal(flight.result, 'Runway overrun');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'runway');
+  assert.equal(flight.result, null);
+  assert.equal(flight.throttle, 1);
+  assert.ok(flight.distance > 0);
+  assert.match(departureCue(flight).message, /Rotate/);
+  const fresh = missionFlight(runway);
+  assert.equal(fresh.speed, 0);
+  assert.equal(fresh.distance, 0);
+  assert.equal(fresh.throttle, 0);
+  pilot(fresh, [[5500, 'KeyE', 'KeyA']]);
+  assert.equal(fresh.result, 'Left runway');
+});
+
+test('the climb requires leveling for insertion, with no transfer of held power to the thrusters', () => {
+  const flight = missionFlight(runway);
+  pilot(flight, [...takeoff, [18500]]);
+  assert.equal(flight.stage, 'insertion');
+  assert.ok(flight.altitude >= ORBIT_ALTITUDE);
+  assert.ok(flight.speed < ORBIT_SPEED);
+  assert.match(departureCue(flight).message, /Space/);
+  const high = { ...flight };
+  pilot(high, [[12000, 'KeyE']]);
+  assert.equal(high.result, 'Overshot orbit');
+  const input = pilot(flight, [[1500, 'Space'], [14500, 'KeyE']]);
+  assert.equal(flight.stage, 'orbit');
+  assert.ok(flight.speed >= ORBIT_SPEED);
+  assert.equal(input.held('KeyE'), false);
+  assert.equal(flight.closing, 0);
+  assert.equal(flight.range, 124);
+  assert.ok(flight.elapsed > flight.orbitTime);
+  assert.equal(flight.gates, halo.gates);
+  flight.range = 180;
+  flight.closing = -0.5;
+  step(flight);
+  assert.equal(flight.result, 'Out of range');
+  assert.equal(debrief(flight).checks.range.limit, '180.00');
+});
+
+test('loss of lift or a dive can end the climb and rewind restores the departure', () => {
+  const flight = missionFlight(runway);
+  const input = pilot(flight, [...takeoff, [2200, 'KeyS'], [5000]]);
+  assert.equal(flight.result, 'Ground impact');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'climb');
+  assert.ok(flight.altitude > 0);
+  assert.ok(flight.pitch > 0);
+});
+
 for (const [mission, commands] of [
+  [runway, [...ascent, [1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
+    [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]]],
   [kestrel, [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'], [2000, 'KeyE'],
     [2900], [1800, 'KeyQ'], [1200]]],
   [final, [[1000, 'KeyE'], [800, 'KeyQ'], [1400]]],

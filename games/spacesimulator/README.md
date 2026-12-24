@@ -1,14 +1,22 @@
 # schu-space-simulator
 
-Dock with Kestrel at Port 03. The camera looks straight down the approach axis. The craft holds its attitude while you control translation along all three axes.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
-Open **Missions** (**M**) to choose a flight. Try a short final approach, recover from cross-drift or intercept at 8 m/s. The clock starts on your first control input. **R** restarts the selected mission. After docking, **Next** launches the next mission.
+## Runway to orbit
+
+- Hold **E** to reach full power. Release to keep that setting or press **Q** to reduce it. Steer with **A/D** and brake with **Space**.
+- At **80 m/s**, hold **W** to raise the nose to **30°**. **S** lowers it. In flight, **A/D** bank the plane. Flight assistance holds pitch and the climb accelerates to 12×.
+- At **150 km**, hold **Space** to level out. Stay within 5° of level and reach **7,700 m/s** before passing 300 km. Assisted insertion switches to the docking camera 124 m from Kestrel. Release the controls and use fresh presses to maneuver.
+
+## Approach and docking
+
+The clock starts on your first control input. **R** restarts the selected mission. After docking, **Next** launches the next mission.
 
 Dock for bronze or meet the board’s silver and gold times. Your browser keeps each mission’s best time locally when storage is available. Rewinding turns the attempt into practice until you restart.
 
-In **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Blue gates show the route ahead. The diamond, distance, offset and dashed ring follow the active gate. Keep the offset within its radius at the crossing. Once you clear the last gate, the sights and speed limits switch to the docking port.
+In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Blue gates show the route ahead. The diamond, distance, offset and dashed ring follow the active gate. Keep the offset within its radius at the crossing. Once you clear the last gate, the sights and speed limits switch to the docking port.
 
 - Hold **W A S D** to move up, left, down or right. If the port is outside the flight view, follow the green chevron until the diamond appears. Center the diamond on the crosshair.
 - At the port, the dashed ring marks the 0.35 m offset limit. Aim to keep the diamond’s center inside it. The ring hides when it would be too small or clipped, or when the chevron appears.
@@ -18,7 +26,7 @@ In **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Bl
 - **Exit** under **Range** counts down up to three seconds before drift carries you outside the alignment ring. If you'd drift out before reaching the port at the closing limit, brake before approaching.
 - Hold **Space** when **Brake now** warns of a miss, excess drift at contact or loss of alignment. The alignment warning turns urgent with half a second left.
 - While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
-- Stay within 15 m of the approach axis and 60 m of the port. A warning appears if coasting outward for another half second would leave too little room to brake.
+- Stay within 15 m of the approach axis and 60 m of the port (180 m for Runway to Kestrel). A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
 - After a failure, **Retry** rewinds about three seconds of flight, or as far as the last retry. Press a thruster or **Brake** to resume. **Fly again** starts over.
 - Press **P** for pause and help. The on-screen controls also support touch.

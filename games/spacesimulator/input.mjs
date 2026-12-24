@@ -56,6 +56,7 @@ export function flightInput(flight) {
     let moved = false;
     while (remainder >= STEP || (flush && remainder > 0)) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
+      const previousStage = flight.stage;
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
@@ -66,6 +67,11 @@ export function flightInput(flight) {
       if (flight.result) {
         clear();
         break;
+      }
+      // Throttle and pitch holds must not turn into docking thrust on insertion.
+      if (flight.stage === 'orbit' && previousStage !== 'orbit') {
+        holds.clear();
+        pulses.clear();
       }
       record();
       remainder -= dt;

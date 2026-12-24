@@ -1,8 +1,15 @@
+import { departing, flyDeparture } from './departure.mjs';
+
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
 export const STEP = 1 / 120;
 export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
 export const PRACTICE_LIMITS = { offset: 15, range: 60 };
+const ORBIT_LIMITS = { ...PRACTICE_LIMITS, range: 180 };
+export function practiceLimits(flight) {
+  return flight.stage === 'orbit' ? ORBIT_LIMITS : PRACTICE_LIMITS;
+}
+
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
 const STOP_EPSILON = 1e-11;
@@ -82,8 +89,8 @@ function firstContact(range, initial, { speed, distance, acceleration }, duratio
   return { dt: Math.min(duration, dt), speed: impact };
 }
 
-function outsidePractice(offset, range) {
-  return overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(range, PRACTICE_LIMITS.range);
+function outsidePractice(offset, range, limits) {
+  return overLimit(offset, limits.offset) || overLimit(range, limits.range);
 }
 
 // A brake can leave an axis stationary at the limit for most of a tick.
@@ -92,7 +99,7 @@ function intervalAcceleration(start, end) {
   return start?.speed === end.speed ? 0 : end.acceleration;
 }
 
-function practiceExit(sample, start, end) {
+function practiceExit(sample, start, end, limits) {
   const span = end.dt - start.dt;
   // With acceleration bounded by A, the path stays within A * span² / 8 of its
   // chord, even if a brake stops mid-tick. Only subdivide near a possible exit.
@@ -101,18 +108,19 @@ function practiceExit(sample, start, end) {
     intervalAcceleration(start.vertical, end.vertical));
   const offset = Math.max(start.offset, end.offset) + lateral * bend;
   const range = Math.max(start.range, end.range) + Math.max(0, intervalAcceleration(start.axial, end.axial)) * bend;
-  if (!outsidePractice(offset, range)) return null;
+  if (!outsidePractice(offset, range, limits)) return null;
 
   // Keep the outside sample so the debrief identifies the breached limit.
-  if (span <= EXIT_TIME_EPSILON) return outsidePractice(end.offset, end.range) ? end : null;
+  if (span <= EXIT_TIME_EPSILON) return outsidePractice(end.offset, end.range, limits) ? end : null;
   const middle = sample(start.dt + span / 2);
-  return practiceExit(sample, start, middle) ?? practiceExit(sample, middle, end);
+  return practiceExit(sample, start, middle, limits) ?? practiceExit(sample, middle, end, limits);
 }
 
 function advance(flight, controls, duration) {
   const { right = 0, up = 0, forward = 0, brake = false } = controls;
   const start = { dt: 0, offset: Math.hypot(flight.x, flight.y), range: flight.range };
-  if (outsidePractice(start.offset, start.range)) {
+  const limits = practiceLimits(flight);
+  if (outsidePractice(start.offset, start.range, limits)) {
     flight.result = 'Out of range';
     return;
   }
@@ -132,7 +140,7 @@ function advance(flight, controls, duration) {
       horizontal, vertical, axial: depth };
   }
   const end = sample(contact?.dt ?? duration);
-  const exit = practiceExit(sample, start, end);
+  const exit = practiceExit(sample, start, end, limits);
   const final = exit ?? end;
   flight.x = final.x;
   flight.y = final.y;
@@ -166,12 +174,14 @@ function advance(flight, controls, duration) {
 
 /** Advance up to one tick (seconds), stopping at a miss, contact or practice exit. */
 export function step(flight, controls = {}, duration = STEP) {
-  if (!flight.result) advance(flight, controls, duration);
+  if (flight.result) return;
+  if (departing(flight)) flyDeparture(flight, controls, duration);
+  else advance(flight, controls, duration);
 }
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.result) return null;
+  if (flight.result || departing(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.
