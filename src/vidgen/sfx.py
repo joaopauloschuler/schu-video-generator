@@ -1447,6 +1447,16 @@ def wav_bytes(samples: np.ndarray) -> bytes:
     return buffer.getvalue()
 
 
+def faded(x: np.ndarray, fade_in: float, fade_out: float) -> np.ndarray:
+    """``x`` (``(n, c)``, 48 kHz) with raised-cosine fades of so many seconds at its ends, as a new array."""
+    y = x.copy()
+    for seconds, part in ((fade_in, slice(None, None)), (fade_out, slice(None, None, -1))):
+        m = min(int(seconds * RATE), len(y))
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / max(m, 1))
+        y[part][:m] *= ramp[:, None]
+    return y
+
+
 def write_wav(path: Path, samples: np.ndarray) -> None:
     """Write float samples (mono ``(n,)`` or ``(n, c)``, 48 kHz) as a 16-bit PCM WAV."""
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -21,7 +21,7 @@ from test_builtin_scenes import cls_of
 from test_redact import SECRET, reddest, write_secret_clip
 from test_schema import errors
 from test_video_clip import FPS, clip_scene, grey, load, movie_frames, params
-from vidgen import extensions, registry, schema
+from vidgen import clips, extensions, registry, schema
 from vidgen.audio_only import plan_audio, scene_slots
 from vidgen.cli import check_project
 from vidgen.clip_pace import PacedTiming, paced_audio, paced_timing, warn_cuts
@@ -130,6 +130,21 @@ def test_fit_duration_fits_the_time_the_beats_really_take(make_project, clip: Pa
     with tempconfig({"frame_rate": FPS}):
         assert built(project, "v")._window() == pytest.approx(12.4)
         assert built(project, "plain")._window() == pytest.approx(6.4)
+
+
+def test_an_audio_only_render_fits_and_fades_a_clip_as_the_scene_does(make_project, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Path, ClipTiming, dict[str, float]]] = []
+    monkeypatch.setattr(clips, "clip_audio", lambda path, out, timing, **settings: calls.append((path, timing, settings)))
+    quiet = {**clip_scene(scene_id="silent", trim=[0, 3], fit_duration=True), "beats": [], "duration": 2.5}
+    project = load(make_project, clip, [joined_beats(fit_duration=True, fit_range=[0.25, 4]), quiet, clip_scene(scene_id="cut", fit_duration=True, fade=False, fade_out=1.2)],
+                   pacing={"timing": "video"}, format={"width": 160, "height": 90, "fps": FPS})
+    with extensions.project_session(project), tempconfig({"frame_rate": FPS}):
+        for slot in scene_slots(project, plan_audio(project).scenes):
+            clip_sound(project, slot, tmp_path)
+            path, timing, settings = calls.pop()
+            made = built(project, slot.spec.id)
+            assert timing.speed == pytest.approx(made._timing(clips.probe_clip(path), made._window()).speed, rel=0.01)
+            assert settings["length"] == pytest.approx(made._window() + made.outro, abs=1 / FPS) and settings["fade"] == (made.params.fade_out or made.outro)
 
 
 # ----- sound --------------------------------------------------------------------------------------------

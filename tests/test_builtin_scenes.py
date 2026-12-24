@@ -155,7 +155,8 @@ SCENE_MODULES = sorted(p.name for p in (Path(__file__).resolve().parents[1] / "s
 #: ``tasklist.md`` backlog): the fix adds names to ``vidgen.api``, which is the owner's decision.
 PRIVATE_IMPORTS = {
     "video_clip.py": "since Step 325 (match_previous) it imports MatchPrevious, match_previous_problem, opening_treatment (vidgen.clip_join), "
-    "FrameTreatment, clip_timing (vidgen.clips) and VideoPlan (vidgen.videoplan), none of which vidgen.api exports",
+    "FrameTreatment, clip_timing (vidgen.clips) and VideoPlan (vidgen.videoplan), and also what it uses of vidgen.clip_pace and ClipRedaction (vidgen.redact), "
+    "none of which vidgen.api exports",
 }
 
 

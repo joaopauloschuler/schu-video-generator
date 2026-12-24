@@ -7,7 +7,6 @@ from typing import Annotated, Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.redact import Redaction, redact_pixels, redact_problems, redacted_areas
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".svg"}
 #: Seconds a ``draw: true`` reveal takes at most (a fade takes 1).
@@ -76,7 +75,7 @@ def load_image(path: Any, redact: Sequence[Redaction] = (), units: str = "fracti
 
     pixels = np.array(open_upright(path).convert("RGBA"))
     if redact:
-        pixels = redact_pixels(pixels, redacted_areas(redact, units, (pixels.shape[1], pixels.shape[0])))
+        pixels = redact_picture(pixels, redact, units)
     return ImageMobject(pixels)
 
 

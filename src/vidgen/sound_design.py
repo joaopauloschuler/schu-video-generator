@@ -391,44 +391,42 @@ def _cue(time: float, sound: str, gain: float, params: dict[str, float] | None =
 
 def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
     """A ``video_clip`` scene's own sound as it would play (``audio.scene_sounds``): its trim,
-    speed (fitted to the scene with ``fit_duration``), loop and volume (default 0.25 under
-    narration, 1 in a silent scene), or the parts its steps with ``at`` play, faded out over the
-    scene's last half second, written to ``folder/<scene>.wav``; ``None`` when muted, silent or the
-    file has no sound."""
+    speed (fitted to its beats with ``fit_duration``), loop and volume (default 0.25 under
+    narration, 1 in a silent scene), or the parts its steps with ``at`` play, faded out as in the
+    scene, written to ``folder/<scene>.wav``; ``None`` when muted, silent or the file has no sound."""
     from vidgen.clip_join import clip_params
     from vidgen.clip_pace import paced_audio, paced_timing, warn_cuts
-    from vidgen.clips import ClipTiming, clip_audio, fit_speed, probe_clip
+    from vidgen.clips import clip_audio, clip_timing, probe_clip
     from vidgen.errors import VidgenError
-    from vidgen.scenes.video_clip import UNDER_NARRATION
+    from vidgen.scenes.video_clip import UNDER_NARRATION, VideoClip
 
-    params = slot.spec.params
-    if slot.spec.type != "video_clip" or params.get("mute") or not params.get("path"):
+    spec = slot.spec
+    params = clip_params(spec)
+    if params is None or params.mute:
         return None
-    volume = params.get("volume")
-    volume = float(volume) if volume is not None else UNDER_NARRATION if slot.spec.beats else 1.0
-    path = project.root / str(params["path"])
+    volume = params.volume if params.volume is not None else UNDER_NARRATION if spec.beats else 1.0
+    path = project.root / params.path
     try:
         info = probe_clip(path)
     except VidgenError as exc:
-        log.warning("scene '%s': %s; its sound is left out", slot.spec.id, exc)
+        log.warning("scene '%s': %s; its sound is left out", spec.id, exc)
         return None
     if volume <= 0 or not info.audio:
         return None
-    out = folder / f"{slot.spec.id}.wav"
-    checked = clip_params(slot.spec)
-    if checked is not None and checked.paced:
-        try:
-            timing = paced_timing(checked, info, _clip_beat_starts(slot, project.config.narration.pad))
-        except VidgenError as exc:
-            raise VidgenError(f"scene '{slot.spec.id}': {exc}") from None
-        warn_cuts(slot.spec.id, checked, timing)
-        paced_audio(path, out, timing, length=slot.duration, volume=volume, fade=0.5)
+    out = folder / f"{spec.id}.wav"
+    outro = VideoClip.outro_seconds(spec.params)
+    beat_starts = _clip_beat_starts(slot, project.config.narration.pad)
+    settings = {"length": slot.duration, "volume": volume, "fade": params.fade_out or outro}
+    if not params.paced:
+        window = beat_starts[-1] if slot.beats else max(min(spec.duration or 0.0, slot.duration) - outro, 0.1)
+        clip_audio(path, out, clip_timing(params, info, window), **settings)
         return out
-    start, end = params.get("trim") or (0.0, info.duration)
-    end = min(float(end), info.duration)
-    fit = params.get("fit_range") or (0.5, 2.0)
-    speed = fit_speed(end - float(start), slot.duration, *fit) if params.get("fit_duration") else float(params.get("speed", 1.0))
-    clip_audio(path, out, ClipTiming(float(start), end, speed, bool(params.get("loop"))), length=slot.duration, volume=volume, fade=0.5)
+    try:
+        timing = paced_timing(params, info, beat_starts)
+    except VidgenError as exc:
+        raise VidgenError(f"scene '{spec.id}': {exc}") from None
+    warn_cuts(spec.id, params, timing)
+    paced_audio(path, out, timing, **settings)
     return out
 
 

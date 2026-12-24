@@ -22,7 +22,7 @@ import numpy as np
 from vidgen.clip_join import clip_params
 from vidgen.clips import ClipInfo, ClipTiming, clip_audio, clip_timing, fit_speed, probe_clip
 from vidgen.errors import Problem, VidgenError
-from vidgen.sfx import RATE, decode_audio, write_wav
+from vidgen.sfx import RATE, decode_audio, faded, write_wav
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -146,18 +146,6 @@ def paced_audio(path: Path, out: Path, timing: PacedTiming, *, length: float, vo
             clip_audio(path, part, segment.timing, length=seconds, volume=volume, fade=0.0)
             first = round(segment.start * RATE)
             samples = decode_audio(part)[: len(sound) - first]
-            sound[first : first + len(samples)] = samples * _ramps(len(samples), SOUND_RAMP, SOUND_RAMP)
-    write_wav(out, sound * _ramps(len(sound), 0.0, fade))
+            sound[first : first + len(samples)] = faded(samples, SOUND_RAMP, SOUND_RAMP)
+    write_wav(out, faded(sound, 0.0, fade))
     return True
-
-
-def _ramps(samples: int, fade_in: float, fade_out: float) -> np.ndarray:
-    """``samples`` gains (as a column): 1, rising from 0 over ``fade_in`` seconds and falling to 0
-    over ``fade_out`` seconds at the ends."""
-    seconds = np.arange(samples, dtype=np.float32) / RATE
-    gain = np.ones(samples, dtype=np.float32)
-    if fade_in > 0:
-        gain = np.minimum(gain, seconds / fade_in)
-    if fade_out > 0:
-        gain = np.minimum(gain, seconds[::-1] / fade_out)
-    return gain[:, None]

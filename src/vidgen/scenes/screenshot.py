@@ -14,7 +14,6 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.redact import Redaction
 
 from .actions import MoveCamera
 from .image import check_picture, load_image

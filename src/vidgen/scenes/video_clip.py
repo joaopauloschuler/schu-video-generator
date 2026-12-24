@@ -25,7 +25,7 @@ from vidgen.api import *
 from vidgen.clip_join import MatchPrevious, clip_redaction, match_previous_problem, opening_treatment
 from vidgen.clip_pace import PacedTiming, at_problems, paced_audio, paced_timing, warn_cuts
 from vidgen.clips import FrameTreatment, clip_timing
-from vidgen.redact import ClipRedaction, redact_problems
+from vidgen.redact import ClipRedaction
 from vidgen.videoplan import VideoPlan
 
 from .screenshot import CAPTION_GAP, KINDS, CalloutSpec, Screenshot, ScreenshotStep

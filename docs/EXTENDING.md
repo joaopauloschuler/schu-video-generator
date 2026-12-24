@@ -683,6 +683,11 @@ class ClipAndNote(NarratedScene):
         super().tear_down()
 ```
 
+**Hidden areas.** A scene that shows a picture file can offer `redact:` as the built-ins do
+([areas](CONFIG.md#redacted-areas-redact)): a param `redact: list[Redaction] = []`,
+`redact_picture(pixels, redact, units="fraction")` for the RGBA array with the areas hidden, and in
+`validate_project` the messages of `redact_problems(redact, units, (width, height))`.
+
 **Maps.** The bundled world map (Natural Earth 1:110m countries, the data behind the `map`
 scene) is open to project scenes. `find_country(name)` looks a country up by ISO code, name or
 alias and returns a `Country` (`a3`, `a2`, `name`, `label` point and `main` box in lon/lat,

@@ -4,7 +4,7 @@ never have the hidden pixels.
 
 :class:`Redaction` and :class:`ClipRedaction` are the params, :func:`redacted_areas` checks them
 and gives the :class:`RedactedArea` objects that :func:`redact_pixels` paints (still pictures:
-``load_image``; clips: ``vidgen.clips.ClipReader``).
+:func:`redact_picture`; clips: ``vidgen.clips.ClipReader``).
 """
 
 from __future__ import annotations
@@ -161,6 +161,12 @@ def redact_pixels(
             else:
                 _pixelate(out, (x0, y0, x1, y1), max(math.ceil(max(x1 - x0, y1 - y0) / MAX_BLOCKS), math.ceil(block)))
     return out
+
+
+def redact_picture(pixels: np.ndarray, redact: Sequence[Redaction], units: str = "fraction") -> np.ndarray:
+    """The whole still picture ``pixels`` (RGBA, uint8) with the areas ``redact`` hidden, as a new array.
+    Raises :class:`VidgenError` for an area outside it."""
+    return redact_pixels(pixels, redacted_areas(redact, units, (pixels.shape[1], pixels.shape[0])))
 
 
 def _covered(at: float, extent: float, length: int, margin: float, origin: int) -> tuple[int, int]:

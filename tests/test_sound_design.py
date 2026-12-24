@@ -380,9 +380,10 @@ def test_clip_sound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         {"id": "s", "type": "video_clip", "params": {"path": "assets/a.mp4"}, "duration": 2.0}]}
     project = Project.load(_write(tmp_path / "p", data))
     slots = [SceneSlot(spec, 0.0, 4.0) for spec in project.config.scenes]
+    slots[0].beats.append(BeatSlot(project.config.scenes[0].beats[0], 0.0, 2.0, 2.0))
     assert clip_sound(project, slots[1], tmp_path / "clips") is None
     assert clip_sound(project, slots[0], tmp_path / "clips") == tmp_path / "clips" / "c.wav"
-    assert calls[0]["timing"].speed == pytest.approx(1.0) and calls[0]["volume"] == 0.25 and calls[0]["timing"].start == 1.0
+    assert calls[0]["timing"].speed == pytest.approx(4 / 2.3) and calls[0]["volume"] == 0.25 and calls[0]["timing"].start == 1.0
     clip_sound(project, slots[2], tmp_path / "clips")
     assert calls[1]["volume"] == 1.0                                                                                    # a silent scene: as recorded
     _voice_all(project)
