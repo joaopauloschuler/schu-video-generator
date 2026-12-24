@@ -35,6 +35,36 @@ def scene_at(value: float | str) -> float | str:
     return value
 
 
+def scene_at_problem(project: Any, scene_id: str, at: float | str) -> str | None:
+    """What is wrong with an overlay's ``at`` in scene ``scene_id`` (``"at: ..."``): a beat the scene
+    does not have, or a word none of its beats says; ``None`` when it is right."""
+    if not isinstance(at, str):
+        return None
+    beats = [b.id for b in project.scene(scene_id).beats]
+    if is_word_anchor(at):
+        try:
+            locate_word_anchor(project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b, None) for b in beats])
+        except ValueError as exc:
+            return str(exc)
+    elif at not in beats:
+        return f"at: scene '{scene_id}' has no beat '{at}' (beats: {', '.join(beats) or 'none'})"
+    return None
+
+
+def start_in_scene(context: OverlayContext, scene_id: str, at: float | str) -> float:
+    """Seconds from the start of scene ``scene_id`` to an overlay's ``at``: its number, its beat's
+    start or its word's."""
+    if not isinstance(at, str):
+        return float(at)
+    slot = context.plan.scene(scene_id)
+    starts = {b.id: b.start for b in slot.beats}
+    if not is_word_anchor(at):
+        return starts.get(at, 0.0)
+    beat_id, seconds = locate_word_anchor(
+        context.project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
+    return starts[beat_id] + seconds
+
+
 @overlay("lower_third")
 class LowerThird(Overlay):
     """A name and title on a plate in the lower third of the frame (the way a speaker or a place
@@ -101,19 +131,8 @@ class LowerThird(Overlay):
         if options.scene is not None and options.scene not in scenes:
             return [f"scene: the overlay is not drawn on scene '{options.scene}' (see its scenes / exclude, or the scene's overlays)"]
         anchor = options.scene or (scenes[0] if scenes else None)
-        if anchor is None or not isinstance(options.at, str):
-            return []
-        if is_word_anchor(options.at):
-            spec = project.scene(anchor)
-            try:
-                locate_word_anchor(project, anchor, parse_word_anchor(options.at, beat_allowed=True), [(b.id, None) for b in spec.beats])
-            except ValueError as exc:
-                return [str(exc)]
-            return []
-        beats = [b.id for b in project.scene(anchor).beats]
-        if options.at not in beats:
-            return [f"at: scene '{anchor}' has no beat '{options.at}' (beats: {', '.join(beats) or 'none'})"]
-        return []
+        problem = scene_at_problem(project, anchor, options.at) if anchor is not None else None
+        return [problem] if problem is not None else []
 
     def window(self) -> tuple[float, float]:
         """From ``at`` in its scene for ``duration`` seconds (by the scene's end, unless
@@ -121,21 +140,9 @@ class LowerThird(Overlay):
         o = self.options
         anchor = o.scene or (self.scenes[0] if self.scenes else self.context.scene_id)
         slot = self.context.plan.scene(anchor)
-        start = slot.start + self._start_in_scene(anchor, slot)
+        start = slot.start + start_in_scene(self.context, anchor, o.at)
         end = start + o.duration
         return start, end if o.across_cuts else min(end, slot.cut)
-
-    def _start_in_scene(self, anchor: str, slot: Any) -> float:
-        """Seconds from its scene's start: ``at``'s number, its beat's start or its word's."""
-        o = self.options
-        if not isinstance(o.at, str):
-            return float(o.at)
-        if not is_word_anchor(o.at):
-            return next((b.start for b in slot.beats if b.id == o.at), 0.0)
-        starts = {b.id: b.start for b in slot.beats}
-        beat_id, seconds = locate_word_anchor(
-            self.context.project, anchor, parse_word_anchor(o.at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
-        return starts[beat_id] + seconds
 
     def build(self) -> Mobject:
         o = self.options

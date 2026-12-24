@@ -1305,7 +1305,8 @@ model) being the extra keys of the `overlays:` entry. The built-ins are in
 `src/vidgen/scenes/overlays.py` (`lower_third`, `watermark`), `src/vidgen/scenes/progress.py`
 (`progress_bar`, `chapter_indicator`), `src/vidgen/scenes/captions.py` (`captions`),
 `src/vidgen/scenes/lyrics.py` (`lyrics`), `src/vidgen/scenes/picture_in_picture.py`
-(`picture_in_picture`) and `src/vidgen/scenes/side_picture.py` (`side_picture`).
+(`picture_in_picture`), `src/vidgen/scenes/side_picture.py` (`side_picture`) and
+`src/vidgen/scenes/side_notes.py` (`side_notes`).
 
 ```python
 # extensions/badge.py
@@ -1371,7 +1372,9 @@ overlays:
   way through a scene's slot, which leaves it out of that scene's render: nothing drawn, nothing
   reserved (the chapter indicator on chapter cards). Default `True`.
 - classmethod `validate_project(options, project, scenes) -> list[str]`: checks `vidgen
-  validate` runs (a file exists, a beat id exists), one `"option: message"` per problem.
+  validate` runs (a file exists, a beat id exists), one `"option: message"` per problem (`"option[1]: message"`
+  for an item of a list). `scenes` are all the scenes the overlay is drawn on; with the class attribute
+  `checked_per_scene = True` a scene's own options are checked with that scene only, and the entry's with the others.
 - Class attributes: `layer` (drawing order between overlays, default 0), `lint_skip` (rules not
   applied to its objects, e.g. `("contrast",)` for something faint on purpose), `yields`
   (default `False`; `True`: built after the scene's other overlays, with `self.clear_of` = the
@@ -1379,8 +1382,8 @@ overlays:
   area without the boxes the placed mobject comes near — place it again there, as the built-in
   `lower_third` does to move above bottom captions).
 - `default_reserve()`: whether scenes keep clear of it when the entry gives no `reserve`
-  (default `False`; the built-in `captions` and `lyrics` say `True` at the top or bottom, `picture_in_picture` and
-  `side_picture` always); `self.reserves` is
+  (default `False`; the built-in `captions` and `lyrics` say `True` at the top or bottom, `picture_in_picture`,
+  `side_picture` and `side_notes` always); `self.reserves` is
   the answer for this entry and scene.
 - `close()`: releases what the overlay holds open (a clip file), after the scene's last frame.
 

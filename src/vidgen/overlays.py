@@ -14,6 +14,7 @@ so an overlay looks the same on both sides of a cut.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -37,6 +38,9 @@ if TYPE_CHECKING:
 
 #: Gap (units) kept between a reserved overlay and the scene's shrunken safe area.
 RESERVE_GAP = 0.2
+
+#: What a ``validate_project`` message names before its ``": "``: an option or an item of a list option.
+_OPTION_PATH = re.compile(r"[^\W\d]\w*(\[\d+\](\.[^\W\d]\w*)?)?")
 
 
 class OverlayOptions(BaseModel):
@@ -133,6 +137,10 @@ class Overlay:
     #: Whether it keeps its texts off the characters' faces: the layer then
     #: gives it :attr:`faces`, and the layout dump marks it for lint ``overlay_face``.
     avoids_faces: ClassVar[bool] = False
+    #: Whether its options are checked against each scene they apply to: :meth:`validate_project`
+    #: then gets a scene's own options with that scene only, and the entry's options with the
+    #: scenes that do not change them (default: always all the scenes the entry is drawn on).
+    checked_per_scene: ClassVar[bool] = False
     #: How many pieces it is drawn in (0: one). With pieces, :meth:`state` returns a tuple of one
     #: state per piece (``None``: that piece hidden) and :meth:`pose_piece` draws each: a piece
     #: whose state stays the same is drawn once and reused (a HUD's frame while its meters move).
@@ -482,23 +490,26 @@ def overlay_problems(project: Project, theme: Theme | None) -> list[Problem]:
         options, found = _validate_options(entry, entry.raw, theme)
         add(entry.location, found)
         written = {(p.location, p.message) for p in found}
-        if options is not None:
-            add(entry.location, _type_checks(entry, options, project, scenes))
+        overrides = {}
         for j, spec in enumerate(specs):
             override = entry.override(spec)
-            if override is None or not entry.selects(spec):
-                continue
-            merged, found = _validate_options(entry, {**entry.raw, **{k: v for k, v in override.items() if k not in OVERLAY_KEYS}}, theme)
+            if override is not None and entry.selects(spec):
+                overrides[j] = _validate_options(entry, {**entry.raw, **{k: v for k, v in override.items() if k not in OVERLAY_KEYS}}, theme)
+        per_scene = entry.kind.cls.checked_per_scene
+        changed = {specs[j].id for j, (merged, _) in overrides.items() if merged != options} if per_scene else set()
+        if options is not None:
+            add(entry.location, _type_checks(entry, options, project, [s for s in scenes if s not in changed]))
+        for j, (merged, found) in overrides.items():
             where = f"scenes[{j}].overlays.{entry.id}"
             add(where, [p for p in found if (p.location, p.message) not in written])
             if merged is not None and merged != options:
-                add(where, _type_checks(entry, merged, project, scenes))
+                add(where, _type_checks(entry, merged, project, [specs[j].id] if per_scene else scenes))
     return problems
 
 
 def _type_checks(entry: OverlayEntry, options: OverlayOptions, project: Project, scenes: Sequence[str]) -> list[Problem]:
     """The type's ``validate_project`` messages as problems (``"<option>: <text>"`` → location
-    ``<option>``)."""
+    ``<option>``, also an item of a list: ``notes[1]``, ``notes[1].at``)."""
     assert entry.kind is not None
     where = f"validate_project of overlay type '{entry.kind.name}' ({entry.kind.origin})"
     try:
@@ -510,7 +521,7 @@ def _type_checks(entry: OverlayEntry, options: OverlayOptions, project: Project,
     out = []
     for message in result:
         head, sep, rest = message.partition(": ")
-        out.append(Problem(head, rest) if sep and head.isidentifier() else Problem("", message))
+        out.append(Problem(head, rest) if sep and _OPTION_PATH.fullmatch(head) else Problem("", message))
     return out
 
 

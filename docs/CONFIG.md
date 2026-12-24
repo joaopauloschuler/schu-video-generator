@@ -18544,13 +18544,13 @@ Keys every overlay entry has (any other key is an option of its type):
 
 | key | default | |
 |---|---|---|
-| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, `side_picture`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
+| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, `side_picture`, `side_notes`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
 | `id` | the type | the name a scene's `overlays:` refers to; when several entries share a type and have no `id`, they are `<type>1`, `<type>2`, ... (ids must be unique) |
 | `scenes` | `all` | the scenes it is drawn on: `all` or a list of scene ids |
 | `exclude` | `[]` | scenes it is not drawn on |
 | `from` | the video's start | where it starts: seconds in the video, or a scene id (that scene's start) |
 | `to` | the video's end | where it ends: seconds in the video, or a scene id (that scene's end) |
-| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom, `picture_in_picture` and `side_picture` `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
+| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom, `picture_in_picture`, `side_picture` and `side_notes` `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
 
 **On a scene** (`overlays:` of the scene): `false` turns every overlay off there; a mapping
 turns single ones off (`{draft: false}`) or overrides their options and `reserve` for that scene
@@ -19009,6 +19009,41 @@ laid out beside it: the picture lies over that side of the scene.
 | `width` | `0.38` | width of the column, as a share of the safe area's width (0.2-0.5); in 9:16 the height of the band, as a share of the safe area's height |
 | `fit` | `cover` | `cover`: fills the column or band, what does not fit is cut equally from both sides; `contain`: the whole picture, centred in it (use it when 9:16 cuts a portrait's head) |
 | `caption` | `""` | a short text under the picture, inside the column or band |
+
+### `side_notes`
+
+Short takeaways in a column beside any scene, one appearing per beat: a chart left, three points right.
+
+```yaml
+scenes:
+  - id: cost
+    type: bar_chart
+    params: {title: Cost of a training run, labels: [Small, Medium, Large], values: [3, 8, 31]}
+    beats: [{text: "Small models are cheap."}, {text: "Medium ones do most jobs."}, {text: "The largest costs ten times more."}]
+    overlays:
+      takeaways:
+        type: side_notes
+        heading: Remember
+        notes: ["Cost grows faster than size", {text: Medium is often enough, icon: check}, {text: Measure first, at: "@largest"}]
+```
+
+**Timing.** Note 1 appears at the start of the scene's beat 1, note 2 at beat 2, and so on; `at` gives a note
+another moment. A note fades in over 0.4 s and stays to the scene's end. The scene keeps clear of the whole column
+from its first frame, so nothing moves when a note appears. In the video's `overlays:` the notes start again in every
+scene, and `vidgen validate` reports each scene with fewer beats than notes: give that scene its own
+`overlays: {takeaways: {notes: [...]}}`, or `false`.
+
+**Placement** is [`side_picture`](#side_picture)'s: a column in 16:9 and 1:1, a band along the top in 9:16, clear of
+captions, not on `stage` or `card`. All notes have one text size, smaller (down to the readable size) when they are
+long; keep them to a few words. Give a scene a `side_picture` or `side_notes` on one side, not both.
+
+| param | default | |
+|---|---|---|
+| `notes` | required | 1-6 notes: a text, or `{text, icon, at}` with an [icon](ICONS.md) instead of the bullet and `at`: seconds from the scene's start, a beat id of the scene or a word it says (`"@word"`) |
+| `heading` | `""` | a short heading over the notes, shown from the scene's start |
+| `side` | `right` | `right` or `left` of the scene; no effect in 9:16 |
+| `width` | `0.36` | width of the column, as a share of the safe area's width (0.2-0.5); in 9:16 the height of the band, as a share of the safe area's height |
+| `color` | `primary` | icons and bullets |
 
 ## JSON Schema (`vidgen schema`)
 

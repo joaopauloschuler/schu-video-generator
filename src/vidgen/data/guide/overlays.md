@@ -1,4 +1,4 @@
-<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture, side_picture) -->
+<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture, side_picture, side_notes) -->
 ## Overlays, transitions and continuity
 
 **Overlays** draw on top of every scene and stay fixed through camera moves:
@@ -45,6 +45,11 @@ scenes:
   is a band at the top (`fit: contain` when it cuts a head). Not on `stage` or `card`; with a host set
   `host: false` or a smaller `width` when the content gets narrow. A `picture_in_picture` on the same scene
   needs the other side (`side: left`).
+- `side_notes` for up to six short takeaways beside a scene (three points beside a `bar_chart`), one per
+  beat: `overlays: {takeaways: {type: side_notes, heading: Remember, notes: ["Cost grows fast",
+  {text: "Medium is enough", icon: check, at: "@medium"}]}}` on the scene. Without `at`, note 2 appears at
+  beat 2, so give the scene a beat per note. A few words each; `side`, `width` and the 9:16 band as
+  `side_picture`. Not beside `bullets`, which already is a list.
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

@@ -7,6 +7,7 @@ from vidgen.api import *
 
 from .image import check_pixel_picture
 from .pixel_pictures import rounded_picture, shift_to_whole_pixels
+from .side_column import full_frame_problems, side_column
 
 #: Corner radius of the picture (units).
 CORNER_RADIUS = 0.15
@@ -44,15 +45,7 @@ class SidePicture(Overlay):
     @classmethod
     def validate_project(cls, options: Any, project: Any, scenes: Sequence[str]) -> list[str]:
         """The picture must be a file with pixels, and its scenes leave room for it."""
-        problems = check_pixel_picture(project, options.image, "image", "this overlay")
-        for scene_id in scenes:
-            kind = project.scene(scene_id).type
-            entry = find_scene_type(kind)
-            if entry is not None and not entry.cls.takes_host:
-                problems.append(f"scene '{scene_id}' (type {kind}) fills the whole frame and leaves no room for a side picture; "
-                                f"put {scene_id} in the overlay's exclude, or give the scene `overlays: {{side_picture: false}}` "
-                                "(when the overlay has an id, write it instead of side_picture)")
-        return problems
+        return check_pixel_picture(project, options.image, "image", "this overlay") + full_frame_problems(project, scenes, "side_picture", "a side picture")
 
     def default_reserve(self) -> bool:
         """Scenes keep clear of it."""
@@ -60,24 +53,11 @@ class SidePicture(Overlay):
 
     def build(self) -> Mobject:
         o = self.options
-        area = shorts_area(self.context.project)
-        above = orientation() == "portrait"
-        size = o.width * (area.height if above else area.width)
-        align = "top" if above else o.side
-
-        def column_in(room: Region) -> Mobject:
-            """The column, invisible: it reserves its whole room also when the picture is smaller."""
-            width, height = (room.width, min(size, room.height)) if above else (min(size, room.width), room.height)
-            return place(Rectangle(width=width, height=height).set_fill(opacity=0).set_stroke(width=0), room, fit="none", align=align)
-
-        column = column_in(area)
-        free = self.clear_area(area, column)   # e.g. above bottom captions
-        if free is not area:
-            column = column_in(free)
+        column = side_column(self, o.side, o.width)
         caption = None
         if o.caption:
             caption = readable_text(o.caption, Region(0, 0, column.width, CAPTION_SHARE * column.height), size="caption")
-        margin = CAPTION_MARGIN if above and caption is not None else 0.0
+        margin = CAPTION_MARGIN if orientation() == "portrait" and caption is not None else 0.0
         room = column.height - margin - (caption.height + CAPTION_GAP if caption is not None else 0.0)
         shown = Group(self._picture(column.width, room))
         if caption is not None:

@@ -2412,7 +2412,7 @@ class OverlayConfig(BaseModel):
     model_config = ConfigDict(extra="allow", use_attribute_docstrings=True, populate_by_name=True)
 
     type: Identifier
-    """Overlay type: lower_third, watermark, captions, lyrics, picture_in_picture, side_picture..., or a project overlay (`vidgen list-scenes`)."""
+    """Overlay type: lower_third, watermark, captions, lyrics, picture_in_picture, side_picture, side_notes..., or a project overlay (`vidgen list-scenes`)."""
     id: Identifier | None = None
     """Name for scene overrides (`overlays: {ID: false}` on a scene); default the type, or <type><n> when several entries share a type."""
     scenes: Literal["all"] | list[Identifier] = "all"
@@ -2424,7 +2424,7 @@ class OverlayConfig(BaseModel):
     to: OverlayTime | None = None
     """Where it ends: seconds in the video, or a scene id (that scene's end); default the video's end."""
     reserve: bool | None = None
-    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions and lyrics at the top or bottom, picture_in_picture and side_picture: true)."""
+    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions and lyrics at the top or bottom, picture_in_picture, side_picture and side_notes: true)."""
 
     @property
     def options(self) -> dict[str, Any]:
