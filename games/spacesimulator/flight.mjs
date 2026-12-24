@@ -4,6 +4,7 @@ export const STEP = 1 / 120;
 export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
+const STOP_EPSILON = 1e-12;
 
 /** Allow for accumulated floating-point error at inclusive limits. */
 export function overLimit(value, limit) {
@@ -43,13 +44,20 @@ function motion(initial, command, thrust, brake, dt) {
 function firstContact(range, initial, { speed, distance, acceleration }) {
   if (range <= 0) return { dt: 0, speed: initial };
   // Reverse thrust can carry the craft through the plane and back in one tick.
-  const reach = initial > 0 && speed < 0 ? stopDistance(initial, -acceleration) : distance;
+  let reach = distance;
+  if (initial > 0 && acceleration < 0 && speed <= STOP_EPSILON) {
+    reach = stopDistance(initial, -acceleration);
+    // At a tangent, roundoff can look like either a gap or a nonzero impact.
+    if (Math.abs(range - reach) <= STOP_EPSILON) {
+      return { dt: Math.min(STEP, -initial / acceleration), speed: 0 };
+    }
+  }
   if (range > reach) return null;
 
   // Choose the inbound root of range = v*t + a*t²/2 without cancellation.
   const impact = Math.sqrt(Math.max(0, initial ** 2 + 2 * acceleration * range));
   const dt = initial < 0 ? (impact - initial) / acceleration : 2 * range / (initial + impact);
-  return { dt, speed: impact };
+  return { dt: Math.min(STEP, dt), speed: impact };
 }
 
 /** Advance one fixed interval, truncating motion at first contact. */
