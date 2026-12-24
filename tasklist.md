@@ -625,6 +625,9 @@ Quality (what an agent's video looks like)
 - [ ] `heatmap`: column labels are aligned by their bottoms, not their baselines ("Noon" sits lower than "Morning")
 - [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` with many bars
 - [ ] `end_card`: a long web address shrinks to an unreadable size instead of breaking at a slash
+- [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
+- [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
+- [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
