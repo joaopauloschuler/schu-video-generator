@@ -1,4 +1,4 @@
-import { LIMITS, PRACTICE_LIMITS, coastProjection, overLimit, stopPoint } from './flight.mjs';
+import { LIMITS, PRACTICE_LIMITS, brakeProjection, coastProjection, overLimit, stopPoint } from './flight.mjs';
 
 const WARNING_SECONDS = 0.5;
 
@@ -43,12 +43,22 @@ function formatTime(seconds) {
 
 export function flightCue(flight, { offset, drift, closing }, braking) {
   if (flight.result) return { message: '' };
+  if (braking) {
+    const contact = brakeProjection(flight);
+    if (!contact) return { message: drift || closing ? 'Braking on all axes' : 'Holding position' };
+    const safe = contact.result === 'Docked';
+    return {
+      message: `Braking · ${safe ? 'Docking' : contact.result} predicted`,
+      warning: !safe,
+      contactTime: 'ETA ' + formatTime(contact.seconds),
+    };
+  }
+
   const stop = stopPoint(flight);
   const tooFast = overLimit(closing, LIMITS.closing);
   if (tooFast && stop.range < Math.max(1, closing * 0.75)) {
     return { message: 'Brake now · Hold Space to slow down', warning: true };
   }
-  if (braking) return { message: drift || closing ? 'Braking on all axes' : 'Holding position' };
 
   const excessDrift = overLimit(drift, LIMITS.drift);
   const coast = coastProjection(flight);

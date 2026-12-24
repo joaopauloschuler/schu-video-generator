@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIMITS, STEP, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
 
 function fly(flight, seconds, controls) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) step(flight, controls);
@@ -80,6 +80,41 @@ test('contact during braking freezes each axis at the time of impact', () => {
   near(flight.y, -0.00002025);
   near(flight.vy, -0.0045);
   near(flight.closing, 0.002);
+});
+
+test('brake projection agrees with repeated steps at first contact', () => {
+  for (const [changes, result] of [
+    // A tangent after both lateral axes stop, then a crossing at all three limits.
+    [{ range: 1, closing: 2, vx: 0.9, vy: -0.2 }, 'Docked'],
+    [{ range: 0.1875, x: 0.265625, vx: 0.525 }, 'Docked'],
+    // One axis stops before contact, or two small residual speeds combine.
+    [{ range: 0.000015, closing: 0.008, vx: 0.003, vy: -0.009 }, 'Docked'],
+    [{ range: 0.21, vx: 0.09, vy: -0.61 }, 'Excess drift'],
+    [{ range: 0.21, vx: 0.56, vy: -0.56 }, 'Excess drift'],
+    // Closing speed takes priority over drift, and offset takes priority over both.
+    [{ range: 0.16, vx: 0.8 }, 'Hard contact'],
+    [{ range: 0.16, x: 0.3, vx: 0.8 }, 'Missed port'],
+  ]) {
+    const start = Object.freeze({ ...newFlight(), x: 0, y: 0, closing: 1, elapsed: 12, ...changes });
+    const prediction = brakeProjection(start);
+    const actual = { ...start };
+    fly(actual, 1, { brake: true });
+    assert.equal(actual.result, result);
+    assert.equal(prediction.result, actual.result);
+    near(prediction.seconds, actual.elapsed - start.elapsed);
+    for (const [name, value] of Object.entries(telemetry(actual))) near(prediction[name], value);
+  }
+});
+
+test('brake projection gives no contact when stopping short, holding or reversing', () => {
+  for (const closing of [1, 0, -1]) {
+    const flight = { ...newFlight(), range: 0.25 + 1e-9, closing };
+    assert.equal(brakeProjection(flight), null);
+    fly(flight, 1, { brake: true });
+    assert.equal(flight.result, null);
+    assert.equal(flight.closing, 0);
+    assert.ok(flight.range > 0);
+  }
 });
 
 for (const [range, closing] of [[0.25, 1], [1, 2], [49, 14], [56.25, 15]]) {

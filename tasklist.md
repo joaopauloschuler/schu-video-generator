@@ -407,7 +407,6 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
-- [ ] `games/spacesimulator` — When braking cannot prevent contact, the generic braking cue can hide a predicted miss or excess drift.
 - [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
 - [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.
 - [ ] `games/spacesimulator` — Reversing past 60 m can show all docking checks as OK without identifying the range limit exceeded.
@@ -710,3 +709,4 @@ Nice-to-have / performance
 - [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
 - [ ] Chart legends: a name with a letter below the line (`Groups`) stands a little higher than the names beside it (`chart_legend`, `charts.py`)
 - [ ] Captions jump up and down between cues: `Captions.build` (`scenes/captions.py`) places each cue by the bottom of its ink, so with `position: bottom` a cue with p, y, g, q, j or a comma in its last line stands higher than one without (about 30 px at size 56 in 1080x1920; seen with `style: karaoke, background: null`, "two hundred" against "play one chord"). Place the baseline of the last line at one height instead; `x-horse-made-of-silence/extensions/captions_brief.py` in video-projects does it from outside
+- [ ] `games/spacesimulator` — Held-brake ETA can survive a brief exit and re-entry of the 15 m circle. At (11, 10.1833) m with velocity (2, −2.25) m/s, range 4 m and closing 4 m/s, flight ends before the predicted 2 s contact.

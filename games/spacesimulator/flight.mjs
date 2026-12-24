@@ -51,7 +51,7 @@ function freeFlightSpeed({ speed, acceleration }) {
   return acceleration !== 0 && Math.abs(speed) <= STOP_EPSILON ? 0 : speed;
 }
 
-function firstContact(range, initial, { speed, distance, acceleration }) {
+function firstContact(range, initial, { speed, distance, acceleration }, duration) {
   if (range <= 0) return { dt: 0, speed: initial };
   // Reverse thrust can carry the craft through the plane and back in one tick.
   let reach = distance;
@@ -59,7 +59,7 @@ function firstContact(range, initial, { speed, distance, acceleration }) {
     reach = stopDistance(initial, -acceleration);
     // At a tangent, roundoff can look like either a gap or a nonzero impact.
     if (Math.abs(range - reach) <= STOP_EPSILON) {
-      return { dt: Math.min(STEP, -initial / acceleration), speed: 0 };
+      return { dt: Math.min(duration, -initial / acceleration), speed: 0 };
     }
   }
   if (range > reach) return null;
@@ -67,15 +67,13 @@ function firstContact(range, initial, { speed, distance, acceleration }) {
   // Choose the inbound root of range = v*t + a*t²/2 without cancellation.
   const impact = Math.sqrt(Math.max(0, initial ** 2 + 2 * acceleration * range));
   const dt = initial < 0 ? (impact - initial) / acceleration : 2 * range / (initial + impact);
-  return { dt: Math.min(STEP, dt), speed: impact };
+  return { dt: Math.min(duration, dt), speed: impact };
 }
 
-/** Advance one fixed interval, truncating motion at first contact. */
-export function step(flight, { right = 0, up = 0, forward = 0, brake = false } = {}) {
-  if (flight.result) return;
-  const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, STEP);
-  const contact = firstContact(flight.range, flight.closing, axial);
-  const dt = contact?.dt ?? STEP;
+function advance(flight, { right = 0, up = 0, forward = 0, brake = false }, duration) {
+  const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, duration);
+  const contact = firstContact(flight.range, flight.closing, axial, duration);
+  const dt = contact?.dt ?? duration;
   const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
   const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
   flight.x += horizontal.distance;
@@ -95,6 +93,27 @@ export function step(flight, { right = 0, up = 0, forward = 0, brake = false } =
   } else if (overLimit(offset, PRACTICE_LIMITS.offset) || overLimit(flight.range, PRACTICE_LIMITS.range)) {
     flight.result = 'Out of range';
   }
+}
+
+/** Advance one fixed interval, truncating motion at first contact. */
+export function step(flight, controls = {}) {
+  if (!flight.result) advance(flight, controls, STEP);
+}
+
+/** Predict first contact if braking continues until axial motion stops. */
+export function brakeProjection(flight) {
+  if (flight.result || flight.closing <= 0) return null;
+  const projected = { ...flight, elapsed: 0 };
+  advance(projected, { brake: true }, flight.closing / AXIAL_ACCEL);
+  if (projected.range !== 0) return null;
+  const impact = telemetry(projected);
+  if (overLimit(impact.offset, PRACTICE_LIMITS.offset) && projected.elapsed > STEP) {
+    // Contact takes priority on its own tick. Check the preceding tick for an earlier exit.
+    const previous = { ...flight };
+    advance(previous, { brake: true }, (Math.ceil(projected.elapsed / STEP) - 1) * STEP);
+    if (previous.result === 'Out of range') return null;
+  }
+  return { seconds: projected.elapsed, result: projected.result, ...impact };
 }
 
 /** Predict where full counterthrust would stop the craft. */

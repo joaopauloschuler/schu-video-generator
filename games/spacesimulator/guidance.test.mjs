@@ -31,10 +31,51 @@ test('diagonal braking cues depend on total drift, even when each component is b
 
 test('urgent axial braking, active brakes, and a stop on target take priority', () => {
   const approach = { x: -0.5, vx: 1.5 };
-  assert.match(hint({ ...approach, range: 1, closing: 2 }, true), /^Brake now · Hold Space/);
+  assert.match(hint({ ...approach, range: 1, closing: 2 }), /^Brake now · Hold Space/);
+  assert.deepEqual(cue({ ...approach, range: 1.1, closing: 2 }, true), { message: 'Braking on all axes' });
   assert.match(hint(approach, true), /^Braking on all axes/);
   assert.match(hint({ ...approach, y: 0 }), /stop over the port/);
   assert.match(hint({}, true), /^Holding position/);
+});
+
+test('held brakes replace the axial warning with a countdown to a safe touch', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, range: 1, closing: 2 };
+  const safe = { message: 'Braking · Docking predicted', warning: false };
+  assert.deepEqual(cue(flight, true), { ...safe, contactTime: 'ETA 1.0 s' });
+  for (let i = 0; i < 0.5 / STEP; i++) step(flight, { brake: true });
+  assert.deepEqual(cue(flight, true), { ...safe, contactTime: 'ETA 0.5 s' });
+  assert.match(hint(flight), /^Brake now · Hold Space/);
+  for (let i = 0; i < 0.5 / STEP; i++) step(flight, { brake: true });
+  assert.equal(flight.result, 'Docked');
+  assert.deepEqual(cue(flight, true), { message: '' });
+});
+
+test('held brakes highlight each predicted contact failure and show its ETA', () => {
+  const approach = { x: 0, y: 0, range: 0.16, closing: 1, vx: 0.8 };
+  for (const [changes, result, contactTime] of [
+    [{ x: 0.3 }, 'Missed port', 'ETA 0.2 s'],
+    [{}, 'Hard contact', 'ETA 0.2 s'],
+    [{ range: 0.21 }, 'Excess drift', 'ETA 0.3 s'],
+  ]) {
+    assert.deepEqual(cue({ ...approach, ...changes }, true), {
+      message: `Braking · ${result} predicted`, warning: true, contactTime,
+    });
+  }
+});
+
+test('held brakes show contact only if the practice boundary does not end the flight first', () => {
+  const edge = { ...newFlight(), x: 14.99, y: 0, vx: 1, closing: 1 };
+  for (const [range, result, eta] of [
+    [0.16, 'Out of range', undefined],
+    // The second tick crosses both limits. Contact takes priority in that tick.
+    [0.012, 'Missed port', 'ETA <0.1 s'],
+  ]) {
+    const flight = { ...edge, range };
+    assert.equal(cue(flight, true).contactTime, eta);
+    step(flight, { brake: true });
+    step(flight, { brake: true });
+    assert.equal(flight.result, result);
+  }
 });
 
 test('capture cues use the same inclusive limits as contact and check the coasting path', () => {
@@ -141,10 +182,11 @@ test('practice warnings check the full stop after half a second of outward coast
   assert.match(hint({ ...edge, x: -14.99, range: 0.25, closing: 0.5 }), /miss the port/);
 });
 
-test('the contact estimate clears when coasting is unsafe or the pilot brakes', () => {
+test('the contact estimate clears when coasting is unsafe or braking prevents contact', () => {
   const approach = { x: 0, y: 0, range: 0.01, closing: 0.5 };
   assert.equal(cue(approach).contactTime, 'ETA <0.1 s');
-  assert.equal(cue(approach, true).contactTime, undefined);
+  assert.equal(cue(approach, true).contactTime, 'ETA <0.1 s');
+  assert.equal(cue({ ...approach, range: 0.1 }, true).contactTime, undefined);
   for (const change of [{ x: 0.351 }, { vx: 0.151 }, { closing: 0.501 }, { closing: 0 }, { closing: -0.1 }]) {
     assert.equal(cue({ ...approach, ...change }).contactTime, undefined);
   }
