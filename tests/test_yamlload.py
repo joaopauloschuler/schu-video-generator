@@ -289,12 +289,18 @@ AS_105 = "1:45 is read as the number 105; write 105, or the number you mean in o
         ("histogram", "{values: [1, 2], compare: {values: [1:45]}}", "compare.values[0]"),
         ("histogram", "{values: [1, 2], compare: {counts: [1:45]}}", "compare.counts[0]"),
         ("heatmap", "{values: [[1, null], [2, 1:45]]}", "values[1][1]"),
-        ("icon_array", "{total: 1:45, groups: [{count: 1, label: a}]}", "total"),
-        ("icon_array", "{total: 200, groups: [{count: 1:45, label: a}]}", "groups[0].count"),
     ],
 )
 def test_a_number_field_of_a_chart_refuses_a_changed_number_with_one_message(scene_type: str, text: str, place: str) -> None:
     assert _param_problems(scene_type, text) == [(place, AS_105)]
+
+
+@pytest.mark.parametrize(
+    ("text", "place"),
+    [("{total: 1:45, groups: [{count: 1, label: a}]}", "total"), ("{total: 200, groups: [{count: 1:45, label: a}]}", "groups[0].count")],
+)
+def test_the_message_of_a_whole_number_field_has_no_example_with_a_fraction(text: str, place: str) -> None:
+    assert _param_problems("icon_array", text) == [(place, AS_105.removesuffix(" (such as 1.75)"))]
 
 
 @pytest.mark.parametrize(

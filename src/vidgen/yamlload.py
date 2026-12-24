@@ -74,13 +74,14 @@ def refuse_changed_number(value: Any, where: str = "") -> None:
         raise ValueError(f"{where}: {message}" if where else message)
 
 
-def unchanged_number(value: Any) -> Any:
+def unchanged_number(value: Any, *, whole: bool = False) -> Any:
     """``value``, given for a field that takes only a number. A number YAML changed raises a
-    ``ValueError`` that says to write the number: in quotes ``1:45`` is no number either."""
+    ``ValueError`` that says to write the number: in quotes ``1:45`` is no number either.
+    ``whole``: the field takes whole numbers, so the message has no example with a fraction."""
     if not isinstance(value, (ChangedInt, ChangedFloat)):
         return value
     if ":" in value.source:
-        other = f"the number you mean in one unit (such as {round(value / 60, 2):.15g})"
+        other = "the number you mean in one unit" + ("" if whole else f" (such as {round(value / 60, 2):.15g})")
     else:
         other = "the number without the leading zero"
     raise ValueError(f"{value.source} is read as the number {value}; write {value}, or {other}")
