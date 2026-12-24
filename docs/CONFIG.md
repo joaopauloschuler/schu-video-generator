@@ -3295,8 +3295,11 @@ videogen:
 - **Spending**: `videogen-ledger.jsonl` in the project records every paid job (submit with
   its estimate, then the reported cost). Before each job vidgen estimates its price from the
   model list and refuses it when the estimate is above what the budget has left; a job without
-  a reported cost counts at its estimate. Jobs are never retried automatically, and the same
-  request (model, prompt, settings, input files by content) is cached in
+  a reported cost counts at its estimate. Each picture request (sheets, painted frames) is a job
+  of its own: one that may have been billed counts at its estimate, one that was refused or never
+  sent counts $0. Only one of `generate sheets`, `generate frames` and `generate run` can run with
+  `--pay` in a project at a time; a second one is refused before it plans. Jobs are never
+  retried automatically, and the same request (model, prompt, settings, input files by content) is cached in
   `assets/generated_video/<key>.mp4`: it is never paid twice. A job still running when the
   wait ends is polled again by the next run, not submitted again. When that file is missing,
   a take with the same key and provider (of any shot) is used instead: free, and `--pay` copies

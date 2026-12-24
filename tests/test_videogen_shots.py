@@ -6,10 +6,14 @@ provider a stub."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
 import time
+import urllib.error
+import urllib.request
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +23,8 @@ from conftest import minimal_config, write_clip
 
 from vidgen import cli
 from vidgen.errors import VidgenError
+from vidgen.filelock import LOCKS_DIR
+from vidgen.httpapi import NotBilled
 from vidgen.imagegen import GeneratedPicture, ImageRequest
 from vidgen.project import Project
 from vidgen.videogen.inputs import SceneRender, cut_audio, first_frame, make_inputs
@@ -27,6 +33,7 @@ from vidgen.videogen.models import Catalog, parse_models
 from vidgen.videogen.run import ledger_path
 from vidgen.videogen.sheets import character_sheet, project_sheets, run_sheets, style_sheet
 from vidgen.videogen.shots import pick_aspect, plan_shots, project_shots, shot_problems
+from test_run_locks import is_locked
 from test_videogen_host import fake_cloudflared  # noqa: F401 - the fixture
 
 DATA = Path(__file__).parent / "data" / "openrouter_video_models.json"
@@ -289,6 +296,63 @@ def test_a_refused_sheet_reply_counts_and_blocks_until_it_is_deleted(make_projec
     next((root / "assets" / "sheets" / ".received").glob("*.json")).unlink()
     run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
     assert len(stub.made) == 2 and len(ledger.jobs()) == 2 and ledger.spent() > 0.05   # both replies count
+
+
+class FailingOnce(StubImages):
+    """Its first request ends with ``failure``."""
+
+    def __init__(self, failure: BaseException, lock: Path) -> None:
+        super().__init__()
+        self.failure, self.lock = failure, lock
+
+    def generate(self, request: ImageRequest) -> GeneratedPicture:
+        assert is_locked(self.lock)
+        picture = super().generate(request)
+        if len(self.made) == 1:
+            raise self.failure
+        return picture
+
+
+@pytest.mark.parametrize(("failure", "first_cost", "source"), [
+    (VidgenError("gave no answer"), 0.063, "estimate"), (KeyboardInterrupt(), 0.063, "estimate"), (NotBilled("HTTP 402"), 0.0, "not_billed"),
+], ids=["no answer", "Ctrl+C", "refused"])
+def test_each_request_of_a_retried_picture_is_its_own_job(make_project, failure: BaseException, first_cost: float, source: str) -> None:
+    root = make_project(shot_config(TALK))
+    stub = FailingOnce(failure, root / "build" / LOCKS_DIR / "videogen_paid.lock")
+    with pytest.raises(VidgenError, match="0 of 1 made"):
+        run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "mock"))
+    first, second = ledger.jobs()
+    assert (first.status, second.status, second.job_id) == ("failed", "completed", f"{first.job_id}-2")
+    assert next(e for e in ledger.events() if e["event"] == "failed")["cost_source"] == source
+    assert first.charged == pytest.approx(first_cost) and ledger.spent() == pytest.approx(first_cost + 0.04)
+
+
+def test_a_request_that_may_be_billed_uses_up_the_budget(make_project) -> None:
+    root = make_project(shot_config(TALK, videogen={"provider": "mock", "budget_usd": 0.1}))   # one picture, not two
+    stub = FailingOnce(VidgenError("gave no answer"), root / "build" / LOCKS_DIR / "videogen_paid.lock")
+    for message in ("gave no answer", "more than the budget has left"):
+        with pytest.raises(VidgenError, match=message):
+            run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    assert len(stub.made) == 1
+
+
+def test_a_sheet_request_the_service_fails_is_sent_once(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> None:
+        sent.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 500, "", Message(), io.BytesIO(b"server error"))
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    root = make_project(shot_config(TALK))
+    with pytest.raises(VidgenError, match="HTTP 500"):
+        run_sheets(Project.load(root), ["style"], pay=True, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "openrouter"))
+    assert len(sent) == len(ledger.jobs()) == 1 and ledger.spent() == pytest.approx(0.063)
 
 
 def test_pay_refuses_over_budget(make_project) -> None:

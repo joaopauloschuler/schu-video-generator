@@ -33,6 +33,7 @@ to ``out``.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -40,6 +41,7 @@ from typing import TYPE_CHECKING, Any
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.videogen import COMFYUI_PROVIDER
+from vidgen.videogen.ledger import paid_run_lock
 from vidgen.videogen.models import Catalog, load_catalog, money
 from vidgen.videogen.openrouter import OpenRouterVideoProvider
 from vidgen.videogen.takes import Take, add_take, chosen_take, load_picks, takes_of
@@ -143,7 +145,17 @@ def run_shots(
 ) -> RunReport:
     """Generate the project's shots (see the module docstring). ``share`` replaces how audio / video
     inputs are hosted (default: ``videogen.host``). Raises :class:`VidgenError` when a paid run is
-    refused (nothing paid) or stopped by a failure (``details``: the outcomes)."""
+    refused (nothing paid; also while another paid run of the project goes on) or stopped by a
+    failure (``details``: the outcomes)."""
+    with paid_run_lock(project) if pay else nullcontext():   # before the plan: it says what to pay for
+        return _plan_and_generate(project, pay, budget_usd, shot_ids, out, provider, catalog, share, seeds)
+
+
+def _plan_and_generate(
+    project: Project, pay: bool, budget_usd: float | None, shot_ids: Sequence[str], out: Callable[[str], None],
+    provider: OpenRouterVideoProvider | None, catalog: Catalog | None, share: ShareOptions | None, seeds: Sequence[int],
+) -> RunReport:
+    """:func:`run_shots`, with :func:`~vidgen.videogen.ledger.paid_run_lock` held when it pays."""
     from vidgen.videogen.ledger import intent_refusal
     from vidgen.videogen.run import _cap, generate_clip, get_provider
     from vidgen.videogen.shots import plan_shots

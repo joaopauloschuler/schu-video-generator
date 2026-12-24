@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ from vidgen.imagegen.run import ImagegenPlan, price_plan
 from vidgen.project import Project
 from vidgen.videogen import did_you_mean
 from vidgen.videogen.inputs import SceneRender, layout_picture
-from vidgen.videogen.ledger import BudgetState, Ledger
+from vidgen.videogen.ledger import BudgetState, Ledger, paid_run_lock
 from vidgen.videogen.models import money
 from vidgen.videogen.pictures import sendable_picture
 from vidgen.videogen.sheets import Sheet, pay_for_pictures
@@ -257,30 +258,32 @@ def run_frames(
 ) -> FramesPlan:
     """Plan the painted pictures of ``shots`` and, with ``pay``, make the missing ones (one request
     each, no automatic retries), each in the video ledger. Refuses (:class:`VidgenError`) without a
-    budget, with a price unknown or above what the budget has left, or with a problem."""
+    budget, with a price unknown or above what the budget has left, with a problem, or while another
+    paid run of the project goes on."""
     from vidgen.videogen.run import ledger_path
 
     name = provider.name if provider is not None else "openrouter"
     ledger = Ledger(ledger_path(project.root, name))
-    result = plan_frames(project, shots, ledger=ledger, lookup=lookup, render=render, out=out, provider=provider)
-    for line in frame_lines(result, project.root):
-        out(line)
-    painted = [r.path.relative_to(project.root).as_posix() for r in (f.request for f in result.frames) if r is not None]
-    if not pay or not result.plan.todo:
-        if result.plan.todo:
-            out("dry run: nothing was sent or paid; `--pay` paints these pictures. Look at each picture before paying for a clip.")
+    with paid_run_lock(project) if pay else nullcontext():   # before the plan: it says what to pay for
+        result = plan_frames(project, shots, ledger=ledger, lookup=lookup, render=render, out=out, provider=provider)
+        for line in frame_lines(result, project.root):
+            out(line)
+        painted = [r.path.relative_to(project.root).as_posix() for r in (f.request for f in result.frames) if r is not None]
+        if not pay or not result.plan.todo:
+            if result.plan.todo:
+                out("dry run: nothing was sent or paid; `--pay` paints these pictures. Look at each picture before paying for a clip.")
+            else:
+                out(f"nothing to paint; a shot uses its picture with first_frame: painted ({', '.join(painted) or 'none'}). Look at it before paying for a clip.")
+            return result
+        chosen: ImageProvider
+        if provider is not None:
+            chosen = provider
         else:
-            out(f"nothing to paint; a shot uses its picture with first_frame: painted ({', '.join(painted) or 'none'}). Look at it before paying for a clip.")
+            chosen = OpenRouterImageProvider(retries=0)   # a retry of a dropped paid request could pay twice
+            chosen.key_via_proxy = project.config.videogen.key_via_proxy
+        then = "LOOK at each picture before paying for a clip. A shot uses it with first_frame: painted, or first_frame: <its file>"
+        result.paid = pay_for_pictures(result.plan, result.budget, chosen, ledger, out, what="painted frame", then=then)
         return result
-    chosen: ImageProvider
-    if provider is not None:
-        chosen = provider
-    else:
-        chosen = OpenRouterImageProvider(retries=0)   # a retry of a dropped paid request could pay twice
-        chosen.key_via_proxy = project.config.videogen.key_via_proxy
-    then = "LOOK at each picture before paying for a clip. A shot uses it with first_frame: painted, or first_frame: <its file>"
-    result.paid = pay_for_pictures(result.plan, result.budget, chosen, ledger, out, what="painted frame", then=then)
-    return result
 
 
 __all__ = ["FRAMES_DIR", "LAYOUT_INSTRUCTION", "LAYOUT_NAME", "NO_TEXT_IN_PICTURE", "FramesPlan", "PaintedFrame", "frame_lines", "layout_path", "paint_prompt", "paint_references", "paint_request", "painted_picture", "plan_frames", "run_frames", "select_paint_shots"]

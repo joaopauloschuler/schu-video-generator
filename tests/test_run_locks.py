@@ -10,7 +10,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,8 @@ from vidgen.render import pipeline
 from vidgen.render.worker import PARENT_ENDED_EXIT_CODE
 from vidgen.tts import get_provider
 from vidgen.tts import run as tts_run
+from vidgen.videogen import frames, sheets, shots, workflow
+from vidgen.videogen.models import Catalog
 
 
 @contextmanager
@@ -154,6 +156,42 @@ def test_renders_of_one_folder_are_refused(make_project: Any, monkeypatch: pytes
         for render in (lambda: pipeline.render_scenes(project, True, ["intro"]), lambda: pipeline.render_project(project, preview=True)):
             with pytest.raises(VidgenError, match=r"process 4321\) is writing the renders in build/preview/;"):
                 render()
+
+
+def _pay_for_sheets(project: Project) -> None:
+    sheets.run_sheets(project, pay=True, out=lambda line: None)
+
+
+def _pay_for_frames(project: Project) -> None:
+    frames.run_frames(project, [], pay=True, out=lambda line: None)
+
+
+def _pay_for_shots(project: Project) -> None:
+    workflow.run_shots(project, pay=True, out=lambda line: None, catalog=Catalog((), 0.0, "cache"))
+
+
+@pytest.mark.parametrize(("pay", "planner"), [
+    (_pay_for_sheets, (sheets, "plan_sheets")), (_pay_for_frames, (frames, "plan_frames")), (_pay_for_shots, (shots, "plan_shots")),
+], ids=["sheets", "frames", "shots"])
+def test_a_second_paid_run_is_refused_before_it_plans(
+    make_project: Any, monkeypatch: pytest.MonkeyPatch, pay: Callable[[Project], None], planner: tuple[Any, str],
+) -> None:
+    project = Project.load(make_project())
+    monkeypatch.setattr(*planner, lambda *args, **kwargs: pytest.fail("planned"))
+    with held_by_another_run(project.build_dir / LOCKS_DIR / "videogen_paid.lock"), pytest.raises(VidgenError) as error:
+        pay(project)
+    assert str(error.value) == (
+        "another run of vidgen (process 4321) is writing the paid pictures and clips (videogen-ledger.jsonl); wait for it to finish, or stop it"
+    )
+
+
+def test_a_dry_run_of_the_sheets_takes_no_lock(make_project: Any) -> None:
+    project = Project.load(make_project())
+    lock = project.build_dir / LOCKS_DIR / "videogen_paid.lock"
+    sheets.run_sheets(project, out=lambda line: None)
+    assert not lock.exists()
+    with held_by_another_run(lock):
+        sheets.run_sheets(project, out=lambda line: None)
 
 
 def test_an_old_partial_video_is_removed_before_ffmpeg_starts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

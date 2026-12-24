@@ -14,8 +14,15 @@ vidgen versions can still read this file (they do not count intents).
 Spent (conservative): each job counts its reported cost; a job without one (still running,
 timed out, or finished without ``usage``) counts its estimate. An intent with no known outcome
 counts its estimate, because the provider may have accepted and charged it; once resolved it
-counts what was charged (0 when nothing was). The mock provider keeps its own ledger
+counts what was charged (0 when nothing was). A picture's request has no intent: its ``submit``
+line is written before it is sent, and its terminal line says where the cost comes from
+(``cost_source``: ``reported``, ``estimate`` or, for a request refused or never sent,
+``not_billed`` with a cost of 0). The mock provider keeps its own ledger
 (``videogen-ledger.mock.jsonl``), so its pretend costs never mix with real spending.
+
+``run_sheets``, ``run_frames`` and ``run_shots`` hold :func:`paid_run_lock` when they pay, from
+before the plan until the last picture or clip is stored, so two of them never pay for the same
+request or spend the same money of the budget.
 """
 
 from __future__ import annotations
@@ -25,19 +32,30 @@ import os
 import secrets
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vidgen.errors import VidgenError
-from vidgen.videogen import TERMINAL_STATUSES
+from vidgen.filelock import LOCKS_DIR, folder_lock
+from vidgen.videogen import LEDGER_NAME, TERMINAL_STATUSES
 from vidgen.videogen.models import money
 from vidgen.videogen.redaction import redact_shared_addresses, redact_value
+
+if TYPE_CHECKING:
+    from vidgen.project import Project
 
 
 def utc_now() -> str:
     """The current UTC time as ``2026-11-07T14:02:03Z``."""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def paid_run_lock(project: Project) -> AbstractContextManager[None]:
+    """The lock that every paid run of ``project`` (sheets, painted frames, shots) holds; entering it
+    raises :class:`VidgenError` while another process does."""
+    return folder_lock(project.build_dir / LOCKS_DIR / "videogen_paid.lock", f"the paid pictures and clips ({LEDGER_NAME})")
 
 
 @dataclass(frozen=True)

@@ -29,6 +29,10 @@ NO_ANSWER_STATUS = frozenset({504, 524})
 MAX_BODY_IN_ERROR = 500
 
 
+class NotBilled(VidgenError):
+    """A failed request that cost nothing: every attempt was refused by the service or never sent."""
+
+
 def scrub(text: str, secret: str) -> str:
     """``text`` with ``secret`` replaced by ``***`` (defensive: it should never be there), also
     as Python escapes it in a ``repr`` (http.client quotes a rejected header value that way)."""
@@ -81,11 +85,14 @@ def post_with_retries(
     again at most ``resends`` times, within ``retries``, with a logged warning.
 
     Every failure becomes a :class:`VidgenError` naming ``service`` without ``secret`` in it,
-    which says so when a request may have been billed. A ``response_headers`` dict receives the
-    successful response's headers (names lower case).
+    which says so when a request may have been billed. It is :class:`NotBilled` only when each
+    attempt was refused (HTTP 4xx, but not 408) or never fully sent: after a server error the
+    service may have done the work. A ``response_headers`` dict receives the successful response's
+    headers (names lower case).
     """
     is_transient = transient if transient is not None else (lambda status, body: status in TRANSIENT_STATUS)
     attempt = sent = unanswered = 0
+    maybe_billed = False
 
     def failure(message: str) -> VidgenError:
         if unanswered:
@@ -93,7 +100,7 @@ def post_with_retries(
             message += (
                 f"; the request was sent {times} and may have been billed: check your usage with {service} before you run this again"
             )
-        return VidgenError(message)
+        return VidgenError(message) if maybe_billed else NotBilled(message)
 
     while True:
         wait: float | None = None
@@ -105,6 +112,7 @@ def post_with_retries(
             body = scrub(_error_body(exc), secret)
             again = is_transient(exc.code, body)
             wait = retry_after(exc.headers)
+            maybe_billed = maybe_billed or exc.code == 408 or not 400 <= exc.code < 500
             if exc.code in NO_ANSWER_STATUS:
                 no_answer = f"HTTP {exc.code}"
             if len(body) > MAX_BODY_IN_ERROR:
@@ -116,12 +124,14 @@ def post_with_retries(
             again = isinstance(reason, (TimeoutError, ConnectionError))
             what = f"{type(reason).__name__}: {reason}" if isinstance(reason, BaseException) else str(reason)
             message = f"cannot reach {service}: {scrub(what, secret)}"
-        except VidgenError as exc:
+        except VidgenError as exc:  # an empty HTTP 200
+            maybe_billed = True
             raise failure(str(exc)) from None
         except Exception as exc:
             what = f"{type(exc).__name__}: {scrub(str(exc), secret)}"
             if _never_started(exc):
                 raise failure(f"{service} request failed: {what}") from None
+            maybe_billed = True
             no_answer = what
             message = f"{service} gave no answer ({what})"
         if no_answer is not None:
