@@ -121,8 +121,9 @@ def test_in_the_guide_the_role_sentences_name_the_finished_render_and_the_soundt
     assert template.soundtrack.format(audio="@audio1") in shot.prompt and MIX_PROMPT not in shot.prompt
 
 
-def test_audio_mix_needs_the_rendered_film(make_project) -> None:
+def test_audio_mix_needs_the_rendered_film(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
     project = Project.load(make_project(config(guide=False)))
+    monkeypatch.chdir(project.root)
     with pytest.raises(VidgenError, match="run `vidgen render` first"):
         make_inputs(project, project_shots(project, CATALOG), out=quiet)
 

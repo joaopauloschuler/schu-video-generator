@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from vidgen import cli, export, extensions
 from vidgen import motion_check as mc
 from vidgen.errors import VidgenError
 from vidgen.project import CONFINE_ENV, Project
+from vidgen.render import pipeline
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import OUTPUTS_FILE, _record_join, _update_video_record, _video_record, joined_video, last_join, outdated_video_note
 from vidgen.render.worker import scene_timings_path, scene_video_path
@@ -351,25 +353,27 @@ def test_only_the_other_configs_video_is_refused(two_configs: Path) -> None:
     assert clips.clips and [scene.id for scene in clips.scenes] == ["a"] and "was made from teaser.yaml" in clips.notes[0]
 
 
+def forget_config(project: Project) -> None:
+    """Take the config out of the last join's timings, as an older vidgen wrote them."""
+    path = project.render_dir(False) / "timings.json"
+    timings = json.loads(path.read_text(encoding="utf-8"))
+    del timings["config"]
+    path.write_text(json.dumps(timings), encoding="utf-8")
+
+
 def test_timings_of_an_older_vidgen_are_told_apart_by_outputs_json(two_configs: Path) -> None:
     film, teaser = Project.load("film.yaml"), Project.load("teaser.yaml")
 
-    def forget_config() -> None:
-        path = film.render_dir(False) / "timings.json"
-        timings = json.loads(path.read_text(encoding="utf-8"))
-        del timings["config"]
-        path.write_text(json.dumps(timings), encoding="utf-8")
-
     join(teaser, "a teaser")
-    forget_config()
+    forget_config(film)
     assert all("was made from teaser.yaml" in text for text in refusals(film))
     video = join(film, "the film")   # sets the teaser's older timings aside
     assert export.source_video(teaser, False)[0] == teaser.output_path()
-    forget_config()
+    forget_config(film)
     join(teaser, "a teaser")
     assert export.source_video(film, False)[0] == video
     (two_configs / "build" / OUTPUTS_FILE).unlink()   # as `vidgen remote` leaves a folder: the timings name the config
-    forget_config()
+    forget_config(film)
     join(film, "the film")   # nothing tells whose the last timings were: they are not kept
     assert all("was made from film.yaml" in text for text in refusals(teaser))
 
@@ -404,6 +408,65 @@ def test_a_deleted_configs_video_does_not_replace_ones_own(two_configs: Path) ->
     join(Project.load("teaser.yaml"), "a teaser")
     (two_configs / "teaser.yaml").unlink()
     assert export.source_video(film, False)[0] == video
+
+
+def test_a_deleted_configs_video_is_refused_when_ones_own_is_known(two_configs: Path, tmp_path: Path) -> None:
+    film = Project.load("film.yaml")
+    video = join(film, "the film")
+    teaser = Project.load("teaser.yaml")
+    join(teaser, "a teaser")
+    (film.render_dir(False) / "joined" / "film.yaml.json").unlink()   # as an older vidgen left them
+    forget_config(teaser)
+    (two_configs / "teaser.yaml").rename(two_configs / "promo.yaml")
+    assert video.is_file() and all("was made from teaser.yaml" in text for text in refusals(film))
+    assert export.source_video(Project.load("promo.yaml"), False)[0] == teaser.output_path()
+
+    film = Project.load("film.yaml", output_dir=tmp_path / "deliver")
+    join(film, "the film")
+    data = yaml.safe_load((two_configs / "promo.yaml").read_text(encoding="utf-8"))
+    (two_configs / "promo.yaml").write_text(yaml.safe_dump({**data, "output": "film"}), encoding="utf-8")
+    join(Project.load("promo.yaml", output_dir=tmp_path / "deliver"), "a teaser")   # replaces the film
+    (two_configs / "promo.yaml").unlink()
+    assert all("was made from promo.yaml" in text for text in refusals(film))
+
+
+def test_a_join_stopped_while_it_records_mixes_no_configs(two_configs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    film, teaser = Project.load("film.yaml"), Project.load("teaser.yaml")
+    video = join(film, "the film")
+    write = pipeline.write_json
+
+    def stop(path: Path, data: Any) -> None:
+        if path.name == "timings.json":
+            raise KeyboardInterrupt
+        write(path, data)
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(pipeline, "write_json", stop)
+        join(teaser, "a teaser")
+    assert last_join(teaser, False) is None and export.source_video(film, False)[0] == video
+    join(teaser, "a teaser")
+    assert export.source_video(film, False)[0] == video and export.source_video(teaser, False)[0] == teaser.output_path()
+
+
+def test_a_locked_record_is_tried_again(two_configs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    film = Project.load("film.yaml")
+    video = join(film, "the film")
+    replace, refused = os.replace, []
+
+    def locked_once(source: Path, target: Path) -> None:
+        if Path(target).name == "film.yaml.json" and not refused:   # a virus scanner on Windows
+            refused.append(target)
+            raise PermissionError("locked")
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", locked_once)
+    join(Project.load("teaser.yaml"), "a teaser")
+    assert refused and export.source_video(film, False)[0] == video
+
+
+def test_a_film_not_rendered_yet_names_its_own_command(two_configs: Path) -> None:
+    for text in refusals(Project.load("film.yaml")):
+        assert "vidgen render film.yaml" in text
 
 
 def test_the_size_after_post_render_is_kept_when_set_aside(two_configs: Path) -> None:

@@ -18,6 +18,7 @@ from vidgen.export import source_video
 from vidgen.fileio import write_text_atomic
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
+from vidgen.render.pipeline import _render_command
 from vidgen.subtitles import cues_from_timings, format_srt
 from vidgen.text_units import has_letter
 from vidgen.transcripts import format_vtt
@@ -77,12 +78,12 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
     if places != _video_places(timings):
         raise VidgenError(
             f"{video.name} has other scenes or beats than the config ({_difference(places, _video_places(timings))}); "
-            f"run `vidgen render{' --preview' if preview else ''}` again (and remove a beat that its custom scene never narrates)"
+            f"run `{_render_command(base, preview)}` again (and remove a beat that its custom scene never narrates)"
         )
     if places != _places(variant):
         raise VidgenError(
             f"variant '{name}' has other scenes or beats than {video.name} ({_difference(places, _places(variant))}), "
-            f"so its texts do not fit that video; it needs its own render: `vidgen render --variant {name}`"
+            f"so its texts do not fit that video; it needs its own render: `{_render_command(variant, False)}`"
         )
     untranslated, stale = source_text_beats(base, variant)
     texts = {beat.id: beat.text for _, beat in variant.beats()}

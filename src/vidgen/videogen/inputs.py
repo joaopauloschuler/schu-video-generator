@@ -554,10 +554,10 @@ def layout_picture(project: Project, shot: Shot, *, render: Callable[[Project, s
 def film_sound(project: Project, shot: Shot) -> tuple[Path, float, str | None]:
     """The rendered film whose sound ``audio: mix`` cuts, the second of ``shot``'s part in it (its
     beat's start in the film plus the part's offset) and the note of :func:`~vidgen.render.pipeline.joined_video`."""
-    from vidgen.render.pipeline import joined_video, last_join
+    from vidgen.render.pipeline import _render_command, joined_video, last_join
 
-    film = project.output_path(False)
-    not_rendered = f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `vidgen render` first"
+    film, command = project.output_path(False), _render_command(project, False)
+    not_rendered = f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `{command}` first"
     try:
         join = last_join(project, False)
         if join is not None:
@@ -570,11 +570,11 @@ def film_sound(project: Project, shot: Shot) -> tuple[Path, float, str | None]:
     try:
         starts = {b["id"]: float(b["start"]) for scene in timings["scenes"] for b in scene["beats"]}
     except (ValueError, KeyError, TypeError):
-        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings_file.name}: run `vidgen render` again") from None
+        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings_file.name}: run `{command}` again") from None
     if not film.is_file():
         raise VidgenError(not_rendered)
     if shot.beat.id not in starts:
-        raise VidgenError(f"shot {shot.id}: audio: mix: the rendered film has no beat {shot.beat.id} (it is older than the config): run `vidgen render` again")
+        raise VidgenError(f"shot {shot.id}: audio: mix: the rendered film has no beat {shot.beat.id} (it is older than the config): run `{command}` again")
     return film, starts[shot.beat.id] + shot.offset, note
 
 

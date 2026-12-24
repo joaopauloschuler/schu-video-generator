@@ -147,17 +147,19 @@ def test_speaker_names_are_the_variants(rendered: Callable[..., Path]) -> None:
         ),
     ],
 )
-def test_refusals_write_nothing(rendered: Callable[..., Path], variant: dict[str, Any], message: str) -> None:
+def test_refusals_write_nothing(rendered: Callable[..., Path], variant: dict[str, Any], message: str, monkeypatch: pytest.MonkeyPatch) -> None:
     root = rendered(config(variants={"pt": variant}))
+    monkeypatch.chdir(root)   # the commands named need no project argument
     with pytest.raises(VidgenError, match=message):
         subtitles(root)
     assert not list((root / "output").iterdir())
 
 
-def test_a_base_with_other_beats_than_the_video_must_be_rendered_again(rendered: Callable[..., Path]) -> None:
+def test_a_base_with_other_beats_than_the_video_must_be_rendered_again(rendered: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
     data = config()
     data["scenes"][1]["beats"].append({"id": "added", "text": "New."})
     root = rendered(data)
+    monkeypatch.chdir(root)
     with pytest.raises(VidgenError, match=r"out_preview.mp4 .*missing: main.added.*`vidgen render --preview` again .*never narrates"):
         subtitles(root, preview=True)
     data["scenes"] = config()["scenes"][::-1]

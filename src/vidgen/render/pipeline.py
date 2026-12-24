@@ -43,7 +43,7 @@ from vidgen.sound_design import designs_ambience
 from vidgen.references import description_text
 from vidgen.render import ffmpeg as ff
 from vidgen.render.disk import BuildUsage, build_usage, expected_bytes, free_bytes, remove_frames_clips, room_warning
-from vidgen.fileio import remove_file, write_text_atomic
+from vidgen.fileio import remove_file, replace_file, write_text_atomic
 from vidgen.filelock import LOCKS_DIR, folder_lock
 from vidgen.render.worker import (
     PROGRESS_PREFIX,
@@ -1350,7 +1350,7 @@ def _record_join(project: Project, preview: bool, video: Path, timings: dict[str
     if maker is not None and _is_other_config(project, maker):
         kept = _set_aside_path(project, preview, maker)
         kept.parent.mkdir(parents=True, exist_ok=True)
-        timings_file.replace(kept)
+        replace_file(timings_file, kept)
     write_json(timings_file, timings)
     remove_file(_set_aside_path(project, preview, project.config_file.name))
     return timings_file
@@ -1360,23 +1360,25 @@ def last_join(project: Project, preview: bool) -> tuple[Path, dict[str, Any]] | 
     """The file and content of the combined timings of this config's last join: ``timings.json``, or
     the ones :func:`_record_join` set aside when another config of the folder joined its video since;
     ``None`` when nothing was joined. :class:`VidgenError` when only another config's join is on
-    record, or a record is damaged."""
+    record, or a record is damaged. A config that is gone counts as this one, renamed, unless this one has a join of its own."""
     own_name = project.config_file.name
     latest_file, own_file = project.render_dir(preview) / "timings.json", _set_aside_path(project, preview, own_name)
     latest, own = _read_join(project, preview, latest_file), _read_join(project, preview, own_file)
+    has_joined = own is not None or any(
+        name == own_name and Path(path).name == project.output_path(preview).name for path, name in _recorded_configs(project).items())
     if own is not None:
         is_replaced = latest is not None and _joined_path(latest) == _joined_path(own)
         if is_replaced or _is_other_config(project, _video_maker(project, own)):
             own = None
     maker = _timings_maker(project, latest) if latest is not None else None
-    if latest is not None and not _is_other_config(project, maker) and (own is None or maker in (None, own_name)):
+    if latest is not None and (maker in (None, own_name) or not has_joined and not _is_other_config(project, maker)):
         return latest_file, latest
     if own is not None:
         return own_file, own
     if latest is None:
         return None
-    raise VidgenError(f"the video that was joined last in {latest_file.parent} was made from {maker}, and build/ has no record "
-                      f"of a video made from {own_name} that is still there; run {_render_command(project, preview)}")
+    raise VidgenError(f"the video that was joined last in {latest_file.parent} was made from {maker}, and build/ has no "
+                      f"up-to-date record of one made from {own_name}; run {_render_command(project, preview)}")
 
 
 def _refuse_other_video(project: Project, preview: bool) -> None:

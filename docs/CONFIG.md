@@ -116,6 +116,8 @@ video to replace it. `--output-dir` skips this check. The configs share `build/`
 `vidgen export`, `publish`, `subtitles`, `motion check` and a shot's `audio: mix` read the video of the
 config they are given, also after another config was rendered. They stop with an error that names the `vidgen render`
 command when `build/` only knows another config's video or that video replaced this config's.
+When the config file of the video joined last is gone, vidgen takes it for renamed: a config without a video of its
+own uses that video, with a message when its name or folder is not the expected one.
 
 They also share `audio/`, as long as no beat id says different things in two of them. When
 `vidgen tts tea.yaml` finds `video.yaml`'s current recording of one of its beats there, it leaves it

@@ -362,8 +362,9 @@ def test_export_never_writes_over_its_source(kind: str, make_project, monkeypatc
     assert sorted(f.name for f in folder.iterdir()) == sorted([video.name, partial.name, link.name])
 
 
-def test_export_without_a_render(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+def test_export_without_a_render(make_project, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_project(minimal_config())
+    monkeypatch.chdir(root)
     assert main(["export", "gif", str(root), "--scene", "intro"]) == 1
     assert "run `vidgen render` first" in capsys.readouterr().err
     assert main(["export", "gif", str(root), "--with-audio"]) == 1
