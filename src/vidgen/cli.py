@@ -28,7 +28,7 @@ from vidgen.describe import describe_params
 from vidgen.errors import Interrupted, Problem, VidgenError
 from vidgen.includes import project_relative
 from vidgen.next_command import go_on_text, render_command, tts_command
-from vidgen.project import CONFIG_NAMES, Project, find_config_file
+from vidgen.project import CONFIG_NAMES, CONFIG_SUFFIXES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
 from vidgen.scene_checks import backdrop_problems, each_warning_once, reveals_problems, scene_file_problems, themed_params
@@ -1211,7 +1211,7 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
 
     target = Path(args.target)
     thresholds = motion_check.Thresholds().with_overrides(args.threshold)
-    if target.is_dir() or target.name in CONFIG_NAMES:
+    if target.is_dir() or target.suffix.lower() in CONFIG_SUFFIXES:
         project = Project.load(target, variant=args.variant, output_dir=args.output_dir, draft=args.draft)
         preview = args.preview or args.draft
         source = motion_check.project_source(project, preview, args.source)

@@ -14,13 +14,14 @@ import yaml
 from test_json_output import run_json
 from test_web_extension_cache import film_project
 
-from vidgen import export, extensions
+from vidgen import cli, export, extensions
 from vidgen import motion_check as mc
 from vidgen.errors import VidgenError
 from vidgen.project import CONFINE_ENV, Project
 from vidgen.render.fingerprint import scene_fingerprint
-from vidgen.render.pipeline import _video_record, joined_video, outdated_video_note
+from vidgen.render.pipeline import OUTPUTS_FILE, _record_join, _update_video_record, _video_record, joined_video, last_join, outdated_video_note
 from vidgen.render.worker import scene_timings_path, scene_video_path
+from vidgen.publish import write_publish
 from vidgen.videogen.inputs import film_sound
 
 
@@ -255,3 +256,174 @@ def test_every_reader_takes_the_last_joined_video(
     clip_timings.write_text(json.dumps({"duration": 1.0}), encoding="utf-8")
     clips = mc.project_source(project, False)   # auto: the scene clips instead, with the reason
     assert clips.clips and "is not the video that was joined last" in clips.notes[0]
+
+
+# ----- several configs in one folder -------------------------------------------------------------
+
+SHOT = SimpleNamespace(id="s", beat=SimpleNamespace(id="b1"), offset=0.5)
+
+
+@pytest.fixture
+def two_configs(make_project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder with ``film.yaml`` (3 scenes) and ``teaser.yaml`` (its scene ``a``, with another text); the current folder."""
+    root = make_project(config(ABC, output="film"), name="film.yaml")
+    make_project(config({"a": "Soon"}, output="teaser"), name="teaser.yaml")
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(export.ff, "probe", lambda path: SimpleNamespace(duration=1.0 if "teaser" in Path(path).name else 3.0))
+    monkeypatch.setattr(mc, "probe", lambda _path: (160, 90, 10.0))
+    return root
+
+
+def join(project: Project, content: str) -> Path:
+    """What a join of ``project`` leaves, with the text ``content`` as the video; beat ``b1`` starts at 1 s."""
+    video = project.output_path()
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_text(content, encoding="utf-8")
+    timings = joined_timings(project)
+    timings["scenes"][0]["beats"] = [{"id": "b1", "start": 1.0, "end": 2.0, "source": "audio", "text": "x"}]
+    _record_join(project, False, video, timings)
+    return video
+
+
+def refusals(project: Project) -> list[str]:
+    """What each reader of the joined video says when it refuses."""
+    texts = []
+    for read in (lambda: export.source_video(project, False), lambda: mc.project_source(project, False, "video"), lambda: film_sound(project, SHOT)):
+        with pytest.raises(VidgenError) as refused:
+            read()
+        texts.append(str(refused.value))
+    [check] = [check for check in write_publish(project).checks if check.name == "video"]
+    assert check.status == "error"
+    return [*texts, check.message]
+
+
+def test_every_reader_takes_its_own_configs_video(two_configs: Path, caplog: pytest.LogCaptureFixture) -> None:
+    film, teaser = Project.load("film.yaml"), Project.load("teaser.yaml")
+    films = {film.config_file.name: join(film, "the film"), teaser.config_file.name: join(teaser, "a teaser")}
+    for project in (film, teaser):
+        video, scene_ids = films[project.config_file.name], [scene.id for scene in project.config.scenes]
+        source, timings = export.source_video(project, False)
+        assert source == video and [scene["id"] for scene in timings["scenes"]] == scene_ids
+        watched = mc.project_source(project, False)
+        assert watched.label == str(video) and [scene.id for scene in watched.scenes] == scene_ids and watched.notes == []
+        assert film_sound(project, SHOT) == (video, 1.5, None)
+        [check] = [check for check in write_publish(project).checks if check.name == "video"]
+        assert check.status == "ok" and check.message.startswith(video.name)
+    assert caplog.records == []
+
+    join(film, "the film, longer")   # joined again: one record each, the latest
+    assert export.source_video(film, False)[0] == films["film.yaml"] and export.source_video(teaser, False)[0] == films["teaser.yaml"]
+    assert [path.name for path in (two_configs / "build/final/joined").iterdir()] == ["teaser.yaml.json"]
+
+
+def test_motion_check_takes_a_config_file_of_any_name(two_configs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    film = join(Project.load("film.yaml"), "the film")
+    join(Project.load("teaser.yaml"), "a teaser")
+    watched: list[str] = []
+
+    def run_check(source: mc.Source, *_: Any) -> Any:
+        watched.append(source.label)
+        raise VidgenError("stop")
+
+    monkeypatch.setattr(mc, "run_check", run_check)
+    assert cli.main(["motion", "check", "film.yaml"]) == 1 and watched == [str(film)]
+
+
+def test_only_the_other_configs_video_is_refused(two_configs: Path) -> None:
+    teaser = Project.load("teaser.yaml")
+    join(teaser, "a teaser")
+    film = Project.load("film.yaml")
+    for text in refusals(film):
+        assert "was made from teaser.yaml" in text and text.endswith("run vidgen render film.yaml")
+    assert refusals(film)[2].startswith("shot s: audio: mix: ")
+
+    clip, record = scene_video_path(film, False, "a"), scene_timings_path(film, False, "a")
+    for path in (clip, record):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    clip.write_text("the teaser's scene a", encoding="utf-8")
+    record.write_text(json.dumps({"duration": 1.0, "render": {"config": "teaser.yaml", "fingerprint": "of the teaser"}}), encoding="utf-8")
+    with pytest.raises(VidgenError, match="was made from teaser.yaml"):
+        mc.project_source(film, False)
+    with extensions.project_session(film):
+        shared = scene_fingerprint(film, "a")   # the same scene in both: its clip is the film's too
+    record.write_text(json.dumps({"duration": 1.0, "render": {"config": "teaser.yaml", "fingerprint": shared}}), encoding="utf-8")
+    clips = mc.project_source(film, False)
+    assert clips.clips and [scene.id for scene in clips.scenes] == ["a"] and "was made from teaser.yaml" in clips.notes[0]
+
+
+def test_timings_of_an_older_vidgen_are_told_apart_by_outputs_json(two_configs: Path) -> None:
+    film, teaser = Project.load("film.yaml"), Project.load("teaser.yaml")
+
+    def forget_config() -> None:
+        path = film.render_dir(False) / "timings.json"
+        timings = json.loads(path.read_text(encoding="utf-8"))
+        del timings["config"]
+        path.write_text(json.dumps(timings), encoding="utf-8")
+
+    join(teaser, "a teaser")
+    forget_config()
+    assert all("was made from teaser.yaml" in text for text in refusals(film))
+    video = join(film, "the film")   # sets the teaser's older timings aside
+    assert export.source_video(teaser, False)[0] == teaser.output_path()
+    forget_config()
+    join(teaser, "a teaser")
+    assert export.source_video(film, False)[0] == video
+    (two_configs / "build" / OUTPUTS_FILE).unlink()   # as `vidgen remote` leaves a folder: the timings name the config
+    forget_config()
+    join(film, "the film")   # nothing tells whose the last timings were: they are not kept
+    assert all("was made from film.yaml" in text for text in refusals(teaser))
+
+
+def test_a_replaced_video_is_refused(two_configs: Path, tmp_path: Path) -> None:
+    film = Project.load("film.yaml", output_dir=tmp_path / "deliver")
+    join(film, "the film")
+    data = yaml.safe_load((two_configs / "teaser.yaml").read_text(encoding="utf-8"))
+    (two_configs / "teaser.yaml").write_text(yaml.safe_dump({**data, "output": "film"}), encoding="utf-8")
+    join(Project.load("teaser.yaml", output_dir=tmp_path / "deliver"), "a teaser")
+    assert all("was made from teaser.yaml" in text for text in refusals(film))
+    (two_configs / "third.yaml").write_text(yaml.safe_dump({**data, "output": "third"}), encoding="utf-8")
+    join(Project.load("third.yaml"), "a third")   # the last timings are of another path now
+    assert all("was made from third.yaml" in text for text in refusals(film))
+
+
+def test_each_config_in_its_own_output_dir(two_configs: Path, tmp_path: Path) -> None:
+    video = join(Project.load("film.yaml", output_dir=tmp_path / "films"), "the film")
+    join(Project.load("teaser.yaml", output_dir=tmp_path / "teasers"), "a teaser")
+    assert export.source_video(Project.load("film.yaml"), False)[0] == video.resolve()
+
+
+def test_a_renamed_config_keeps_its_video(two_configs: Path) -> None:
+    video = join(Project.load("film.yaml"), "the film")
+    (two_configs / "film.yaml").rename(two_configs / "movie.yaml")
+    assert export.source_video(Project.load("movie.yaml"), False)[0] == video
+
+
+def test_a_deleted_configs_video_does_not_replace_ones_own(two_configs: Path) -> None:
+    film = Project.load("film.yaml")
+    video = join(film, "the film")
+    join(Project.load("teaser.yaml"), "a teaser")
+    (two_configs / "teaser.yaml").unlink()
+    assert export.source_video(film, False)[0] == video
+
+
+def test_the_size_after_post_render_is_kept_when_set_aside(two_configs: Path) -> None:
+    film = Project.load("film.yaml")
+    video = join(film, "the film")
+    video.write_text("the film with a logo", encoding="utf-8")
+    timings_file = film.render_dir(False) / "timings.json"
+    _update_video_record(film, video, timings_file, json.loads(timings_file.read_text(encoding="utf-8")))
+    join(Project.load("teaser.yaml"), "a teaser")
+    found = last_join(film, False)
+    assert found is not None and joined_video(film, False, found[1]) == (video, None)
+
+
+@pytest.mark.parametrize("damaged", ["{", "[]"])
+def test_damaged_timings_are_refused_and_replaced_by_the_next_join(two_configs: Path, damaged: str) -> None:
+    film = Project.load("film.yaml")
+    assert last_join(film, False) is None
+    join(film, "the film")
+    timings_file = film.render_dir(False) / "timings.json"
+    timings_file.write_text(damaged, encoding="utf-8")
+    assert all(f"{timings_file}, the record of the joined video, is damaged; run vidgen render film.yaml" in text for text in refusals(film))
+    video = join(film, "the film")
+    assert export.source_video(film, False)[0] == video

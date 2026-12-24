@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 623** (the last completed step is 622). Each step raises this number in its commit.
+**Next step number: 624** (the last completed step is 623). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -455,7 +455,8 @@ Bugs / correctness
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
 - [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
 - [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
-- [ ] `vidgen export gif teaser.yaml` cuts from the video of the other config in the folder when that one was joined last: `build/final/timings.json` is shared. It only warns. Use the record in `build/outputs.json`
+- [ ] `build/<quality>/audio/timings.json` (`vidgen render --audio-only`) is shared by the configs of a folder: `vidgen audio check` can read another config's sound (`delivery.rendered_files`)
+- [ ] `vidgen audio check film.yaml` treats the config as a sound file: `cmd_audio` (`cli.py`) knows only the names in `CONFIG_NAMES`; `cmd_motion` uses `CONFIG_SUFFIXES`
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`

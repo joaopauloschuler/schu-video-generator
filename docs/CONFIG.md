@@ -113,6 +113,9 @@ writes the same video. `vidgen render` stops, also with `--force`, before it rep
 made from such a config (`build/outputs.json` records which config made each video); delete the
 video to replace it. `--output-dir` skips this check. The configs share `build/`:
 `vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
+`vidgen export`, `publish`, `subtitles`, `motion check` and a shot's `audio: mix` read the video of the
+config they are given, also after another config was rendered. They stop with an error that names the `vidgen render`
+command when `build/` only knows another config's video or that video replaced this config's.
 
 They also share `audio/`, as long as no beat id says different things in two of them. When
 `vidgen tts tea.yaml` finds `video.yaml`'s current recording of one of its beats there, it leaves it
@@ -138,9 +141,11 @@ file and name its new place. A scene may show the thumbnail PNG that vidgen made
 variant or another config may show the finished film: each is checked against its own outputs only,
 so do not give a film the name of a recording that only one of its variants names.
 
-`build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
-relative to the project folder when the video is inside it). `vidgen export`, `vidgen publish`, `vidgen subtitles`,
-`vidgen motion check` and a shot's `audio: mix` use that video:
+`build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
+relative to the project folder when the video is inside it) and the config file it was made from
+(`config`). When another config joins its video, `vidgen render` first moves the file to
+`build/.../joined/<config file>.json`. `vidgen export`, `vidgen publish`, `vidgen subtitles`,
+`vidgen motion check` and a shot's `audio: mix` use the video recorded for their config:
 
 - After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
   `--output-dir` too, and a message names it.
@@ -150,6 +155,7 @@ relative to the project folder when the video is inside it). `vidgen export`, `v
 - When the recorded video is gone or changed, or `--output-dir` names a folder without
   that video, they stop with an error that names both files and the `vidgen render` command.
   `motion check --source auto` watches the scene clips instead and notes the reason.
+- When the record is damaged, they stop and name the file and the `vidgen render` command.
 
 It also records whether the film has sound (`audio`: `false` with `--no-audio`) and, for each beat of
 `scenes[].beats`, `{id, start, end, source, text}`: `source` is `audio` when the beat had an MP3 at the
@@ -19825,6 +19831,7 @@ error here too (exit code 1), but only a warning when the project has `pre_rende
 
 ```bash
 vidgen motion check                          # this project's rendered video (else its scene clips in build/)
+vidgen motion check teaser.yaml              # another config of the folder
 vidgen motion check output/my_video.mp4      # any video file
 vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on warning --json
 ```
@@ -19841,7 +19848,8 @@ banding and nearly empty frames. It renders nothing.
   `_preview` / `_draft` one with `--preview` / `--draft`) with its scenes from the render's
   `timings.json`; or, when that video is missing or not the one joined last (or with
   `--source scenes`), the scene clips in
-  `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays). Nothing
+  `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays; a clip
+  that shows another config's scene is left out). Nothing
   rendered: the message names the `vidgen render` command. A note names the scenes changed since
   the rendered video was joined.
 - **How.** ffmpeg decodes the video once at 160 px wide (area scaling) and pipes the raw frames;

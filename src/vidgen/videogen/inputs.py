@@ -554,22 +554,23 @@ def layout_picture(project: Project, shot: Shot, *, render: Callable[[Project, s
 def film_sound(project: Project, shot: Shot) -> tuple[Path, float, str | None]:
     """The rendered film whose sound ``audio: mix`` cuts, the second of ``shot``'s part in it (its
     beat's start in the film plus the part's offset) and the note of :func:`~vidgen.render.pipeline.joined_video`."""
-    from vidgen.render.pipeline import joined_video
+    from vidgen.render.pipeline import joined_video, last_join
 
     film = project.output_path(False)
-    timings = project.render_dir(False) / "timings.json"
     not_rendered = f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `vidgen render` first"
-    if not timings.is_file():
-        raise VidgenError(not_rendered)
     try:
-        doc = json.loads(timings.read_text(encoding="utf-8"))
-        starts = {b["id"]: float(b["start"]) for scene in doc["scenes"] for b in scene["beats"]}
-    except (OSError, ValueError, KeyError, TypeError):
-        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings.name}: run `vidgen render` again") from None
-    try:
-        film, note = joined_video(project, False, doc)
+        join = last_join(project, False)
+        if join is not None:
+            film, note = joined_video(project, False, join[1])
     except VidgenError as exc:
         raise VidgenError(f"shot {shot.id}: audio: mix: {exc}") from None
+    if join is None:
+        raise VidgenError(not_rendered)
+    timings_file, timings = join
+    try:
+        starts = {b["id"]: float(b["start"]) for scene in timings["scenes"] for b in scene["beats"]}
+    except (ValueError, KeyError, TypeError):
+        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings_file.name}: run `vidgen render` again") from None
     if not film.is_file():
         raise VidgenError(not_rendered)
     if shot.beat.id not in starts:

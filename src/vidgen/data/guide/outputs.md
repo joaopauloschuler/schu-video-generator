@@ -7,6 +7,7 @@
   or `--output-dir DIR` moves them; `export`, `subtitles` and `motion check` then read the video
   where the last render wrote it. `build/` and `exports/` stay put. A second config in the folder
   (`teaser.yaml`) needs its own `output:`: `vidgen render` does not replace another config's video.
+  Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
 - **Chapters**: with `chapter` cards or `chapter:` keys the MP4 gets chapter marks and
   `<output>_chapters.txt` the YouTube list (`0:00 Intro`...); `vidgen validate` warns when
   YouTube would ignore it (fewer than 3 chapters, one under 10 s). `metadata:` adds tags. The

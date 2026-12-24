@@ -3,7 +3,6 @@ and a checklist of what is still missing. Nothing is uploaded and no address is 
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,7 +16,7 @@ from vidgen.imagegen import scene_images
 from vidgen.next_command import render_command, thumbnail_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
-from vidgen.render.pipeline import description_sources, joined_video, outdated_video_note
+from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
 from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, own_text_warnings
@@ -130,17 +129,14 @@ def _final_render_command(project: Project) -> str:
 
 
 def _final_film(project: Project) -> _Film:
-    path = project.output_path()
+    path, timings, note = project.output_path(), None, None
     try:
-        timings = json.loads((project.render_dir(False) / "timings.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        timings = None
-    note = None
-    if timings is not None:
-        try:
+        join = last_join(project, False)
+        if join is not None:
+            _, timings = join
             path, note = joined_video(project, False, timings)
-        except VidgenError as exc:
-            return _Film(path, None, [PublishCheck("video", "error", str(exc))])
+    except VidgenError as exc:
+        return _Film(path, None, [PublishCheck("video", "error", str(exc))])
     if not path.is_file():
         return _Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{_final_render_command(project)}`, then `vidgen publish` again")])
     if timings is None:

@@ -1217,23 +1217,27 @@ def music_events(project: Any, starts: dict[str, float], ends: dict[str, float])
 def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     """A project's rendered video (with its scenes from the render's ``timings.json``), or, when
     that is missing or another film (a note says so) or ``prefer`` is ``scenes``, its rendered
-    scene clips in order. Nothing is rendered: :class:`VidgenError` naming the command when neither exists."""
+    scene clips in order (none that shows another config's scene). Nothing is rendered:
+    :class:`VidgenError` naming the command when neither exists."""
     import json
 
-    from vidgen.render.pipeline import joined_video, outdated_video_note
+    from vidgen.next_command import render_command
+    from vidgen.render.pipeline import joined_video, last_join, outdated_video_note, scenes_of_other_configs
     from vidgen.render.worker import scene_timings_path, scene_video_path
 
     video = project.output_path(preview)
-    timings_file = project.render_dir(preview) / "timings.json"
     quality = "draft" if project.draft else "preview" if preview else "final"
-    flag = {"draft": " --draft", "preview": " --preview", "final": ""}[quality]
+    command = render_command(
+        project.config_file, variant=project.variant, preview=preview, draft=project.draft, output_dir=project.output_dir_override)
     notes: list[str] = []
-    data: dict[str, Any] | None = None
+    join: tuple[Path, dict[str, Any]] | None = None
     usable = prefer in ("auto", "video")
-    if usable and timings_file.is_file():
-        data = json.loads(timings_file.read_text(encoding="utf-8"))
+    if usable:
+        note = None
         try:
-            video, note = joined_video(project, preview, data)
+            join = last_join(project, preview)
+            if join is not None:
+                video, note = joined_video(project, preview, join[1])
         except VidgenError as exc:
             if prefer == "video":
                 raise
@@ -1245,7 +1249,8 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
         scenes: list[SceneSpan] = []
         starts: dict[str, float] = {}
         ends: dict[str, float] = {}
-        if data is not None:
+        if join is not None:
+            timings_file, data = join
             if timings_file.stat().st_mtime + 1 < video.stat().st_mtime:
                 notes.append(f"{timings_file.name} is older than the video: scene times may be off")
             outdated = outdated_video_note(project, data, video)
@@ -1259,17 +1264,19 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
         hits, names, more = music_events(project, starts, ends) if starts else (np.zeros(0), None, [])
         return Source(str(video), [Segment(video)], fps, scenes, hits * fps, names, notes + more)
     if prefer == "video":
-        raise VidgenError(f"{video}: not rendered yet (vidgen render {project.root}{flag}); or watch its scene clips: --source scenes")
+        raise VidgenError(f"{video}: not rendered yet ({command}); or watch its scene clips: --source scenes")
     clips = [(spec.id, scene_video_path(project, preview, spec.id)) for spec in project.config.scenes]
-    found = [(sid, path) for sid, path in clips if path.is_file()]
+    others = scenes_of_other_configs(project, preview)
+    found = [(sid, path) for sid, path in clips if path.is_file() and sid not in others]
     if not found:
         if notes:   # why the joined video is not used
             raise VidgenError(notes[0])
         raise VidgenError(f"{project.root}: nothing rendered at {quality} quality (no {video.name}, no scene clips in "
-                          f"{project.render_dir(preview) / 'scenes'}); render it first (vidgen render {project.root}{flag}) or give a video file")
-    missing = [sid for sid, path in clips if not path.is_file()]
+                          f"{project.render_dir(preview) / 'scenes'}); render it first ({command}) or give a video file")
+    missing = [sid for sid, path in clips if (sid, path) not in found]
     if missing:
-        notes.append(f"{len(missing)} scene(s) not rendered, left out: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
+        not_rendered = "not rendered or last rendered from another config" if others else "not rendered"
+        notes.append(f"{len(missing)} scene(s) {not_rendered}, left out: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
     _, _, fps = probe(found[0][1])
     scenes, starts, ends = [], {}, {}
     t = 0.0

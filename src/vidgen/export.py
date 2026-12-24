@@ -19,7 +19,6 @@ from the scene's start and default to its whole length; without one they are tim
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 from dataclasses import dataclass, field
@@ -73,19 +72,18 @@ class ExportResult:
 
 
 def source_video(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]:
-    """The joined video and its combined timings; a :class:`VidgenError` when there is none
-    or another film is in its place, a logged warning when it is elsewhere, changed or out of date."""
-    from vidgen.render.pipeline import joined_video, outdated_video_note
+    """The joined video and its combined timings; a :class:`VidgenError` when there is none,
+    only another config's, or another film is in its place, a logged warning when it is elsewhere, changed or out of date."""
+    from vidgen.render.pipeline import joined_video, last_join, outdated_video_note
 
     video, note = project.output_path(preview), None
-    timings_file = project.render_dir(preview) / "timings.json"
-    timings: dict[str, Any] = {}
-    if timings_file.is_file():
-        timings = json.loads(timings_file.read_text(encoding="utf-8"))
-        video, note = joined_video(project, preview, timings)
-    if not video.is_file() or not timings:
+    join = last_join(project, preview)
+    if join is not None:
+        video, note = joined_video(project, preview, join[1])
+    if not video.is_file() or join is None:
         hint = " (or add --preview to export from the preview render)" if not preview and project.output_path(True).is_file() else ""
         raise VidgenError(f"no rendered video {video.name} to export from; run `vidgen render{' --preview' if preview else ''}` first{hint}")
+    timings_file, timings = join
     duration = ff.probe(video).duration
     if abs(duration - float(timings["duration"])) > 0.1:
         raise VidgenError(f"{timings_file} does not describe {video.name} (another render?); render it again")

@@ -73,6 +73,8 @@ log = logging.getLogger("vidgen.render")
 TAIL_LINES = 60
 #: File in the build folder naming the config each joined video was made from.
 OUTPUTS_FILE = "outputs.json"
+#: Folder in a render folder with the ``timings.json`` of configs whose join another config's followed.
+JOINED_DIR = "joined"
 
 
 @dataclass
@@ -287,6 +289,18 @@ def _fits_config(project: Project, scene_id: str, meta: dict[str, Any]) -> bool:
     from vidgen.render.fingerprint import scene_fingerprint
 
     return not _is_other_config(project, meta.get("config")) or meta.get("fingerprint") == scene_fingerprint(project, scene_id)
+
+
+def scenes_of_other_configs(project: Project, preview: bool) -> list[str]:
+    """The scenes last rendered from another config of the folder with other inputs than this config's."""
+    from vidgen import extensions
+
+    recorded = {spec.id: _recorded_render(project, preview, spec.id) for spec in project.config.scenes}
+    others = {sid: meta for sid, meta in recorded.items() if _is_other_config(project, meta.get("config"))}
+    if not others:
+        return []
+    with extensions.project_session(project):   # a fingerprint needs the project's scene types
+        return [sid for sid, meta in others.items() if not _fits_config(project, sid, meta)]
 
 
 def scene_webgl(project: Project, scene_id: str) -> str | None:
@@ -1284,6 +1298,87 @@ def _record_config(project: Project, video: Path) -> None:
     write_json(project.build_dir / OUTPUTS_FILE, {**others, _recorded_path(project, video): project.config_file.name})
 
 
+def _set_aside_path(project: Project, preview: bool, config_name: str) -> Path:
+    """Where the combined timings of ``config_name``'s last join are kept once another config joined its own."""
+    return project.render_dir(preview) / JOINED_DIR / f"{config_name}.json"
+
+
+def _read_join(project: Project, preview: bool, timings_file: Path) -> dict[str, Any] | None:
+    """The combined timings in ``timings_file``; ``None`` when it is missing, :class:`VidgenError` when it is damaged."""
+    if not timings_file.is_file():
+        return None
+    try:
+        timings = json.loads(timings_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        timings = None
+    if not isinstance(timings, dict):
+        raise VidgenError(f"{timings_file}, the record of the joined video, is damaged; run {_render_command(project, preview)}")
+    return timings
+
+
+def _joined_path(timings: dict[str, Any] | None) -> str | None:
+    """The :func:`_recorded_path` of the video ``timings`` describe; ``None`` when they do not tell."""
+    match timings:
+        case {"video": {"path": str(path)}}:
+            return path
+    return None
+
+
+def _video_maker(project: Project, timings: dict[str, Any]) -> str | None:
+    """The config whose video is now at the path ``timings`` record, by ``build/outputs.json``."""
+    path = _joined_path(timings)
+    return None if path is None else _recorded_configs(project).get(path)
+
+
+def _timings_maker(project: Project, timings: dict[str, Any]) -> str | None:
+    """The config whose join wrote ``timings``; ``None`` when nothing tells."""
+    recorded = timings.get("config")
+    return recorded if isinstance(recorded, str) else _video_maker(project, timings)
+
+
+def _record_join(project: Project, preview: bool, video: Path, timings: dict[str, Any]) -> Path:
+    """Record that ``video`` was joined from this config with the combined ``timings``, which gain
+    ``config`` and ``video``; returns their file. Another config's timings there are set aside for :func:`last_join`."""
+    _record_config(project, video)
+    timings.update(config=project.config_file.name, video=_video_record(project, video))
+    timings_file = project.render_dir(preview) / "timings.json"
+    try:
+        before = _read_join(project, preview, timings_file)
+    except VidgenError:   # damaged: replaced
+        before = None
+    maker = _timings_maker(project, before) if before is not None else None
+    if maker is not None and _is_other_config(project, maker):
+        kept = _set_aside_path(project, preview, maker)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        timings_file.replace(kept)
+    write_json(timings_file, timings)
+    remove_file(_set_aside_path(project, preview, project.config_file.name))
+    return timings_file
+
+
+def last_join(project: Project, preview: bool) -> tuple[Path, dict[str, Any]] | None:
+    """The file and content of the combined timings of this config's last join: ``timings.json``, or
+    the ones :func:`_record_join` set aside when another config of the folder joined its video since;
+    ``None`` when nothing was joined. :class:`VidgenError` when only another config's join is on
+    record, or a record is damaged."""
+    own_name = project.config_file.name
+    latest_file, own_file = project.render_dir(preview) / "timings.json", _set_aside_path(project, preview, own_name)
+    latest, own = _read_join(project, preview, latest_file), _read_join(project, preview, own_file)
+    if own is not None:
+        is_replaced = latest is not None and _joined_path(latest) == _joined_path(own)
+        if is_replaced or _is_other_config(project, _video_maker(project, own)):
+            own = None
+    maker = _timings_maker(project, latest) if latest is not None else None
+    if latest is not None and not _is_other_config(project, maker) and (own is None or maker in (None, own_name)):
+        return latest_file, latest
+    if own is not None:
+        return own_file, own
+    if latest is None:
+        return None
+    raise VidgenError(f"the video that was joined last in {latest_file.parent} was made from {maker}, and build/ has no record "
+                      f"of a video made from {own_name} that is still there; run {_render_command(project, preview)}")
+
+
 def _refuse_other_video(project: Project, preview: bool) -> None:
     """Raise :class:`VidgenError` when the video this render would write is there and was made from
     another config of the folder that still has the same output path. ``--output-dir`` is never refused."""
@@ -1311,7 +1406,7 @@ def _update_video_record(project: Project, video: Path, timings_file: Path, timi
 
 
 def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tuple[Path, str | None]:
-    """The video the combined ``timings`` describe, and a note when it is not simply the file at
+    """The video the combined ``timings`` (:func:`last_join`) describe, and a note when it is not simply the file at
     :meth:`~vidgen.project.Project.output_path`: the last join may have written elsewhere
     (``--output-dir``, another ``output:``). :class:`VidgenError` when the file asked for is another
     film or missing. Without a readable ``video`` entry, or when the recorded file is the one asked for: that path,
@@ -1522,12 +1617,9 @@ def _render_and_join(
             log.warning("%s, so the video may mix two versions; run %s (it renders only what is out of date)", changes, next_command())
         print("joining scenes", flush=True)
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
-        _record_config(project, output)
+        timings_file = _record_join(project, preview, output, timings)
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)
-        timings_file = project.render_dir(preview) / "timings.json"
-        timings["video"] = _video_record(project, output)
-        write_json(timings_file, timings)
         srt = project.srt_path(preview)
         write_text_atomic(srt, format_srt(video_cues(project, timings)))
         chapters_file = write_chapter_list(project, preview, timings)
