@@ -37,7 +37,7 @@ From the author guide (`vidgen guide scenes`):
 
 | param | type | default | notes |
 |---|---|---|---|
-| `path` | `str` | required | Image file relative to the project folder, e.g. assets/app.png. |
+| `path` | `str` | required | Image file relative to the project folder, e.g. assets/app.png (not an .svg). |
 | `title` | `str` |  | Heading above the picture. (also: heading) |
 | `caption` | `str` |  | Line under the picture. |
 | `caption_size` | `size` | `'caption'` | Caption text size. |

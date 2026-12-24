@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from vidgen.api import *
 
-from .image import check_image, load_image
+from .image import check_image, load_picture
 
 #: In portrait the lower third sits this share of the safe height above the safe area's bottom
 #: (phone apps put their own controls over the bottom of a vertical video).
@@ -304,7 +304,7 @@ class Watermark(Overlay):
 
     class Options(OverlayOptions):
         image: str | None = None
-        """Image file relative to the project (e.g. assets/logo.png)."""
+        """Image file relative to the project (e.g. assets/logo.png; an .svg is drawn as shapes, in its own colours)."""
         text: TranslatableStr | None = None
         """A short text instead of an image."""
         icon: IconName | None = None
@@ -340,7 +340,8 @@ class Watermark(Overlay):
         o = self.options
         short = min(config.frame_width, config.frame_height)
         if o.image:
-            mark: Mobject = load_image(self.context.project.asset(o.image))
+            source = self.context.project.asset(o.image)
+            mark = load_picture(source, where=f"overlay '{self.id}' ({source.name})")
             mark.scale_to_fit_height(o.size * short)
             if mark.width > 0.3 * config.frame_width:
                 mark.scale_to_fit_width(0.3 * config.frame_width)

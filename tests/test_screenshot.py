@@ -262,6 +262,13 @@ def test_pixel_areas_are_checked_against_the_image(make_project) -> None:
     assert check_project(load(make_project, [shot([{"box": [10, 10, 80, 20]}], units="px")])) == []
 
 
+@pytest.mark.parametrize("name", ["assets/app.svg", "assets/APP.SVG"])
+def test_an_svg_is_refused(make_project, name: str) -> None:
+    project = load(make_project, [shot([{"box": [10, 10, 80, 20]}], units="px", path=name)])
+    message = f"path: {name} is an .svg, and screenshot marks areas of pixels; save it as a PNG (or show it with an image scene)"
+    assert check_project(project) == [f"scenes[0].params.{message}"]
+
+
 def test_target_names() -> None:
     cls = cls_of("screenshot")
     assert cls.target_names(params(title="T")) == ["title", "image", "callout1", "callout:Search", "callout2", "callout:New",

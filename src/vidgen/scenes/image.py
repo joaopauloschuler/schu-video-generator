@@ -79,6 +79,12 @@ def load_image(path: Any, redact: Sequence[Redaction] = (), units: str = "fracti
     return ImageMobject(pixels)
 
 
+def load_picture(path: Any, where: str) -> Mobject:
+    """The picture file ``path`` in its own colours: an SVG as shapes (:func:`load_vector`), any
+    other as pixels (:func:`load_image`). ``where`` names it in the SVG's warnings and errors."""
+    return load_vector(path, where=where) if is_vector(path) else load_image(path)
+
+
 @scene("image")
 class Image(NarratedScene):
     """Beat 1 fades the image in, beat 2 the caption (both in beat 1 if there is only one).

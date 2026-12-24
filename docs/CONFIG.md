@@ -436,7 +436,7 @@ thumbnail:                    # a frame of a scene
 | `title` | the video's `title` | designed: the title, bold, as large as fits in 3 lines (4 in 9:16), font role `heading` |
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
-| `image` | none | designed: a picture (path relative to the project) filling the right part (the top part in 9:16 / square), turned as its EXIF orientation says, the card's background showing through transparent parts; `icon` or `image`, not both |
+| `image` | none | designed: a picture (path relative to the project; not an `.svg`) filling the right part (the top part in 9:16 / square), turned as its EXIF orientation says, the card's background showing through transparent parts; `icon` or `image`, not both |
 | `preset` | the video's theme | designed: a [theme preset](#theme-presets)'s colours and fonts alone (not the video's own theme values) |
 | `background` | the theme's | designed: background colour (theme token or hex); the title is `text`, or black / white when `text` would not reach 4.5:1 on it |
 | `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit; without it an old JPEG is removed |
@@ -6995,7 +6995,7 @@ step, with the camera); a step whose callouts are all on screen already is skipp
 
 | param | type | default | |
 |---|---|---|---|
-| `path` | str | required | relative to the project folder, e.g. `assets/app.png` |
+| `path` | str | required | relative to the project folder, e.g. `assets/app.png`; not an `.svg` (save it as a PNG, or show it with an [`image`](#image) scene) |
 | `title` | str | `""` | heading above the picture |
 | `caption` | str | `""` | a line under the picture (as in `video_clip`; callout labels keep clear of it; it fades out while a `focus` step has the camera in, and back) |
 | `caption_size` | size | `caption` | |
@@ -14456,7 +14456,7 @@ Steps: (1) logo, icon and title, (2) lines. Fades out over 1 s.
 |---|---|---|---|
 | `title` | str | `""` | at least one of `title`, `lines`, `logo`, `icon` |
 | `lines` | list[str] | `[]` | links, credits; short lines shrink together instead of wrapping |
-| `logo` | str | none | image file in the project (checked by `vidgen validate`) |
+| `logo` | str | none | image file in the project (checked by `vidgen validate`). An `.svg` is drawn as shapes in its own colours; what it paints in `currentColor` is black, so it disappears on a dark background: write the colour into the file |
 | `icon` | icon | none | icon above the title (below the logo, if both) |
 | `icon_color` | color | `primary` | |
 | `title_color`, `color` | color | `highlight`, `text` | |
@@ -18128,7 +18128,7 @@ avoid it; it is not checked for contrast.
 
 | param | default | |
 |---|---|---|
-| `image` | none | image file relative to the project (`assets/logo.png`); exactly one of `image`, `text`, `icon` |
+| `image` | none | image file relative to the project (`assets/logo.png`); exactly one of `image`, `text`, `icon`. An `.svg` is drawn as shapes in its own colours, `currentColor` as black (see [`end_card`](#end_card)) |
 | `text` | none | a short text instead |
 | `icon` | none | an icon instead |
 | `corner` | `bottom_right` | `top_left`, `top_right`, `bottom_left`, `bottom_right` |

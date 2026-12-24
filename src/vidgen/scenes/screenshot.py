@@ -16,7 +16,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .image import check_picture, load_image
+from .image import check_picture, is_vector, load_image
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -136,6 +136,13 @@ def chrome_sizes(kind: str, width: float, bar: float) -> tuple[float, float, flo
     return 0.0, 0.0, 0.0, 0.0
 
 
+def screenshot_problems(project: Any, params: Any) -> list[str]:
+    """What is wrong with a screenshot's file (an SVG has no pixels to mark) and its ``redact``."""
+    if is_vector(params.path):
+        return [f"path: {params.path} is an .svg, and screenshot marks areas of pixels; save it as a PNG (or show it with an image scene)"]
+    return check_picture(project, params)
+
+
 @scene("screenshot")
 class Screenshot(NarratedScene):
     """Beat 1 shows the picture (in its frame) and then step 1's callouts; step *i* (an entry
@@ -157,7 +164,7 @@ class Screenshot(NarratedScene):
 
     class Params(SceneParams):
         path: str
-        """Image file relative to the project folder, e.g. assets/app.png."""
+        """Image file relative to the project folder, e.g. assets/app.png (not an .svg)."""
         title: TranslatableStr = ""
         """Heading above the picture."""
         caption: TranslatableStr = ""
@@ -213,7 +220,7 @@ class Screenshot(NarratedScene):
 
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
-        problems = super().validate_project(params, project) + check_picture(project, params)
+        problems = super().validate_project(params, project) + screenshot_problems(project, params)
         if problems or params.units != "px":
             return problems
         from vidgen.pictures import open_upright
@@ -230,7 +237,7 @@ class Screenshot(NarratedScene):
 
     def construct(self) -> None:
         p = self.params
-        problems = check_picture(self.project, p)
+        problems = screenshot_problems(self.project, p)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
         self._body = self.safe_area

@@ -3220,7 +3220,7 @@ class ThumbnailConfig(_Strict):
     icon: str | None = Field(default=None, min_length=1)
     """Designed thumbnail: an icon (vidgen list-icons) beside the title (above it in 9:16)."""
     image: str | None = Field(default=None, min_length=1)
-    """Designed thumbnail: a picture (path relative to the project) beside the title (above it in 9:16)."""
+    """Designed thumbnail: a picture (path relative to the project, not an .svg) beside the title (above it in 9:16)."""
     preset: Identifier | None = None
     """Designed thumbnail: draw it in this theme preset's colours and fonts instead of the video's theme."""
     background: ColorRef | None = None

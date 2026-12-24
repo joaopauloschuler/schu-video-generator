@@ -3,7 +3,7 @@
 from typing import Any
 
 from vidgen.api import *
-from .image import check_image, load_image
+from .image import check_image, load_picture
 
 
 @scene("end_card")
@@ -32,7 +32,7 @@ class EndCard(NarratedScene):
         lines: list[TranslatableStr] = []
         """Links, credits; short lines shrink together instead of wrapping."""
         logo: str | None = None
-        """Image file in the project."""
+        """Image file in the project (an .svg is drawn as shapes, in its own colours)."""
         icon: IconName | None = None
         """Icon above the title (below the logo, if both)."""
         icon_color: ThemeColor = "primary"
@@ -66,7 +66,8 @@ class EndCard(NarratedScene):
             problems = check_image(self.project, p.logo, "logo")
             if problems:
                 raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-            logo = load_image(self.project.asset(p.logo))
+            source = self.project.asset(p.logo)
+            logo = load_picture(source, where=f"scene '{self.spec.id}' ({source.name})")
             shrink_to_fit(logo.scale_to_fit_height(self.safe_height * 0.2), width, None)
             head.add(logo)
             names.append("logo")

@@ -127,8 +127,9 @@ def thumbnail_problems(project: Project, theme: Theme) -> list[Problem]:
         icons = available_icons(project.root)
         if resolve_icon(spec.icon, icons) is None:
             problems.append(Problem("thumbnail.icon", unknown_icon_message(spec.icon, icons)))
-    if spec.image is not None and not (project.root / spec.image).is_file():
-        problems.append(Problem("thumbnail.image", f"file not found: {spec.image} (looked for {project.root / spec.image})"))
+    image_problem = _image_problem(project, spec)
+    if image_problem is not None:
+        problems.append(image_problem)
     try:
         design_theme = _design_theme(theme, spec, project.config.format)
     except VidgenError as exc:
@@ -139,6 +140,19 @@ def thumbnail_problems(project: Project, theme: Theme) -> list[Problem]:
         except VidgenError as exc:
             problems.append(Problem("thumbnail.background", str(exc)))
     return problems
+
+
+def _image_problem(project: Project, spec: ThumbnailConfig) -> Problem | None:
+    """Why a designed thumbnail cannot draw its ``image`` (an SVG, a missing file), if so."""
+    from vidgen.scenes.image import is_vector
+
+    if spec.image is None:
+        return None
+    if is_vector(spec.image):
+        return Problem("thumbnail.image", f"{spec.image} is an .svg, and the designed thumbnail draws pixels; save it as a PNG")
+    if not (project.root / spec.image).is_file():
+        return Problem("thumbnail.image", f"file not found: {spec.image} (looked for {project.root / spec.image})")
+    return None
 
 
 # ----- the thumbnail -----------------------------------------------------------------------------
@@ -548,6 +562,9 @@ def design_thumbnail(
         text = _Box(margin, 0.5 * height, width - margin, height - margin)
 
     if spec.image is not None:
+        problem = _image_problem(project, spec)
+        if problem is not None:
+            raise VidgenError(str(problem))
         panel = (round(0.58 * width), 0, width, height) if side else (0, 0, width, round(0.46 * height))
         picture = open_upright(project.root / spec.image).convert("RGBA")
         fitted = ImageOps.fit(picture, (panel[2] - panel[0], panel[3] - panel[1]), method=Image.Resampling.LANCZOS)

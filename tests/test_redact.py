@@ -251,7 +251,7 @@ BAD_PROJECTS = [
     (still("s", "screenshot", units="px", redact=[SECRET_PX, [150, 0, 20, 5]]), "redact[1].area: [150.0, 0.0, 20.0, 5.0] is not inside the image (160 x 90 px)"),
     (still("s", "image", redact=[[0.0, 1.0, 0.1, 0.1]]), "is not inside the image (fractions"),
     (still("s", "image", path="assets/logo.svg", redact=[SECRET]), "redact: hides pixels, and an .svg has none"),
-    (still("s", "screenshot", path="assets/logo.svg", redact=[SECRET]), "redact: hides pixels, and an .svg has none"),
+    (still("s", "screenshot", path="assets/logo.svg", redact=[SECRET]), "path: assets/logo.svg is an .svg, and screenshot marks areas of pixels"),
     (take("s", units="px", redact=[[0, 80, 10, 20]]), "is not inside the clip (160 x 90 px)"),
     (take("s", redact=[{"area": SECRET, "from": 4.5}]), "redact[0].from: 4.5 s is after the part of the file that plays (0-3.84 s)"),
     (take("s", trim=[2, 3], redact=[{"area": SECRET, "to": 0.5}]), "redact[0].to: 0.5 s is before the part of the file that plays (2-3 s)"),

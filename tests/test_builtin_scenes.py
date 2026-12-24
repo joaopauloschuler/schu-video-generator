@@ -460,6 +460,16 @@ def test_hebrew_labels_render(scene_type: str, params: dict[str, Any], make_proj
 
 
 @pytest.mark.render
+def test_an_end_card_draws_an_svg_logo(asset_project, shared_media: Path) -> None:
+    project = asset_project([{"id": "end", "type": "end_card", "params": {"logo": "assets/logo.svg"}, "duration": 1.2}])
+    logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#38A169"/></svg>'
+    (project.root / "assets" / "logo.svg").write_text(logo, encoding="utf-8")
+    scene, _, _ = render_scene(project, "end", shared_media, 160, 90)
+    drawn = scene.find_targets("logo")[0].mobject
+    assert type(drawn).__name__ == "VectorPicture" and drawn.width == pytest.approx(2 * drawn.height)
+
+
+@pytest.mark.render
 def test_image_missing_at_render_is_a_clear_error(render_project: Project, shared_media: Path, tmp_path: Path) -> None:
     import yaml
 

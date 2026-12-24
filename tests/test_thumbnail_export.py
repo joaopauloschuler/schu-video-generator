@@ -257,6 +257,21 @@ def test_designed_thumbnail_with_image(make_project) -> None:
         assert image.getpixel((5, 5)) != (200, 30, 30)
 
 
+@pytest.mark.parametrize(("name", "message"), [
+    ("assets/logo.svg", "assets/logo.svg is an .svg, and the designed thumbnail draws pixels; save it as a PNG"),
+    ("assets/gone.png", "file not found: assets/gone.png"),
+])
+def test_an_image_the_card_cannot_draw_is_refused(make_project, capsys: pytest.CaptureFixture[str], name: str, message: str) -> None:
+    root = make_project(minimal_config(thumbnail={"title": "Logo", "image": name}))
+    (root / "assets").mkdir()
+    (root / "assets" / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>', encoding="utf-8")
+    assert main(["validate", str(root), "--json"]) == 1
+    [problem] = json.loads(capsys.readouterr().out)["problems"]
+    assert problem["location"] == "thumbnail.image" and problem["message"].startswith(message)
+    assert main(["thumbnail", str(root)]) == 1   # it does not validate first
+    assert f"thumbnail.image: {message}" in capsys.readouterr().err
+
+
 def test_cli_thumbnail_json_and_usage(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config(output="out"))
     assert main(["thumbnail", str(root), "--json", "--jpeg"]) == 0

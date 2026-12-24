@@ -524,6 +524,20 @@ def test_reserve_shrinks_the_safe_area_and_the_layout_dump(make_project, media: 
     assert all(t["bbox"][3] <= lower[1] for t in texts)   # the bullets stay above it
 
 
+def test_an_svg_watermark_is_drawn_as_faint_shapes(make_project) -> None:
+    p = project(make_project, [bullets("s")], [{"type": "watermark", "image": "assets/wide.svg", "opacity": 0.5, "size": 0.1}])
+    body = '<rect width="1000" height="50" fill="#38A169"/><path d="M0 25H1000" stroke="#FFFFFF" stroke-width="10"/>'
+    (p.root / "assets" / "wide.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 50">{body}</svg>', encoding="utf-8")
+    assert check_project(p) == []
+    mark = built(p, "s")[0].built
+    frame_width = frame_size(320, 180)[0]
+    assert mark.width == pytest.approx(0.3 * frame_width) and mark.height == pytest.approx(0.3 * frame_width / 20)
+    plate, line = mark.parts
+    assert plate.get_fill_color().to_hex() == "#38A169" and plate.get_fill_opacity() == pytest.approx(0.5)
+    assert line.get_stroke_opacity() == pytest.approx(0.5)
+    assert line.get_stroke_width() == pytest.approx(10 * 0.3 * frame_width / 1000 / 0.01)   # scaled with the picture
+
+
 @pytest.mark.render
 @pytest.mark.parametrize("size", [(320, 180), (180, 320)])
 @pytest.mark.slow

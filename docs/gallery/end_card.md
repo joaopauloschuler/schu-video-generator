@@ -31,7 +31,7 @@ From the author guide (`vidgen guide scenes`):
 |---|---|---|---|
 | `title` | `str` |  | Closing message; at least one of title, lines, logo, icon. |
 | `lines` | `list[str]` |  | Links, credits; short lines shrink together instead of wrapping. |
-| `logo` | `str \| None` |  | Image file in the project. |
+| `logo` | `str \| None` |  | Image file in the project (an .svg is drawn as shapes, in its own colours). |
 | `icon` | `icon \| None` |  | Icon above the title (below the logo, if both). |
 | `icon_color` | `color` | `'primary'` | Icon color. |
 | `title_color` | `color` | `'highlight'` | Title color. |

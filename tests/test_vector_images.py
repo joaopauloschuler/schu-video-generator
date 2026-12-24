@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from manim import DrawBorderThenFill
+from manim import DrawBorderThenFill, ImageMobject
+from PIL import Image
 from pydantic import ValidationError
 
 from conftest import LIVE_ZDR_404, minimal_config
@@ -382,6 +383,16 @@ def test_layout_dump_reports_one_vector_object(small_config: None) -> None:  # n
     pic = load_vector(HILLS, height=3.0)
     [item] = objects(FakeScene(pic))
     assert (item["kind"], item["class"], item["parts"], item["fill"]["color"]) == ("vector", "VectorPicture", 7, "#5E9CD2")
+
+
+def test_load_picture_draws_shapes_or_pixels(small_config: None, tmp_path: Path) -> None:  # noqa: F811 - fixture
+    from vidgen.scenes.image import load_picture
+
+    drawn = load_picture(HILLS, where="scene 's' (hills.svg)")
+    assert (type(drawn).__name__, drawn.source, drawn.parts[2].get_fill_color().to_hex()) == ("VectorPicture", "scene 's' (hills.svg)", "#38A169")
+    Image.new("RGB", (8, 4), (10, 200, 30)).save(tmp_path / "logo.png")
+    pixels = load_picture(tmp_path / "logo.png", where="scene 's' (logo.png)")
+    assert isinstance(pixels, ImageMobject) and pixels.pixel_array[0, 0].tolist() == [10, 200, 30, 255]
 
 
 # ----- the image scene -----------------------------------------------------------------------------------
