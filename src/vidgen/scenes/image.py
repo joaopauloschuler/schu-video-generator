@@ -1,11 +1,13 @@
 """``image``: a picture from the project's assets (or a generated one) with an optional caption
 and Ken Burns move."""
 
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
+from vidgen.redact import Redaction, redact_pixels, redact_problems, redacted_areas
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".svg"}
 #: Seconds a ``draw: true`` reveal takes at most (a fade takes 1).
@@ -55,12 +57,27 @@ def is_vector(path: Any) -> bool:
     return str(path).lower().endswith(".svg")
 
 
-def load_image(path: Any) -> ImageMobject:
-    """An ``ImageMobject`` from a file, turned upright (EXIF) and converted to RGBA first (palette
-    PNGs would otherwise be resampled without smoothing)."""
+def check_picture(project: Any, params: Any) -> list[str]:
+    """:func:`check_image` of a scene's ``path`` and what is wrong with its ``redact``."""
+    problems = check_image(project, params.path, "path")
+    if problems or not params.redact:
+        return problems
+    if is_vector(params.path):
+        return ["redact: hides pixels, and an .svg has none; save the picture as a PNG"]
     from vidgen.pictures import open_upright
 
-    return ImageMobject(np.array(open_upright(path).convert("RGBA")))
+    return redact_problems(params.redact, params.units, open_upright(project.root / params.path).size)
+
+
+def load_image(path: Any, redact: Sequence[Redaction] = (), units: str = "fraction") -> ImageMobject:
+    """An ``ImageMobject`` from a file, turned upright (EXIF) and converted to RGBA first (palette
+    PNGs would otherwise be resampled without smoothing), with the areas ``redact`` hidden."""
+    from vidgen.pictures import open_upright
+
+    pixels = np.array(open_upright(path).convert("RGBA"))
+    if redact:
+        pixels = redact_pixels(pixels, redacted_areas(redact, units, (pixels.shape[1], pixels.shape[0])))
+    return ImageMobject(pixels)
 
 
 @scene("image")
@@ -98,6 +115,10 @@ class Image(NarratedScene):
         """contain: whole image, caption below; cover: fills the frame (cropped), caption on a band."""
         ken_burns: KenBurns | bool = False
         """Slow zoom/pan over the whole scene; true = zoom 1.0 -> 1.15 on the center."""
+        redact: list[Redaction] = []
+        """Areas to hide in the picture's pixels, whatever is drawn from it: [x, y, w, h], or {area, style: solid | pixelate} (not with generate or an .svg)."""
+        units: Literal["fraction", "px"] = "fraction"
+        """Redact areas in fractions of the image (0-1) or in its pixels."""
         caption_color: ThemeColor = "text"
         """Caption color."""
         caption_size: ThemeSize = "caption"
@@ -113,6 +134,8 @@ class Image(NarratedScene):
         def _one_source(self) -> SceneParams:
             if (self.path is None) == (self.generate is None):
                 raise ValueError("give either path (an image file) or generate (a picture to generate), not both" if self.path else "path or generate is required: an image file, or a picture to generate")
+            if self.redact and self.generate is not None:
+                raise ValueError("redact: hides areas of an image file (path); a generated picture has nothing to hide")
             used = [n for n in ("draw", "recolor", "simplify") if getattr(self, n) not in (False, "none", 0)]
             if used and not self.vector():
                 raise ValueError(f"{', '.join(used)} work on vector pictures only: an .svg path or generate: {{format: svg}}")
@@ -131,14 +154,14 @@ class Image(NarratedScene):
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         problems = super().validate_project(params, project)
-        return problems if params.path is None else problems + check_image(project, params.path, "path")
+        return problems if params.path is None else problems + check_picture(project, params)
 
     def construct(self) -> None:
         p = self.params
         if p.generate is not None:  # the stored picture, or a placeholder card until it is made
             source = self.generated_picture(p.generate)
         else:
-            problems = check_image(self.project, p.path, "path")
+            problems = check_picture(self.project, p)
             if problems:
                 raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
             source = self.project.asset(p.path)
@@ -147,7 +170,7 @@ class Image(NarratedScene):
             name = f"scene '{self.spec.id}' ({source.name})"
             img = load_vector(source, recolor=p.recolor, theme=self.theme, simplify=p.simplify, where=name)
         else:
-            img = load_image(source)
+            img = load_image(source, p.redact, p.units)
         aspect = img.width / img.height
         fw, fh = self.frame_width, self.frame_height
         motion = p.motion()

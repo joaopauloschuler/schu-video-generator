@@ -49,18 +49,24 @@ def _free_form_strings(data: Mapping[str, Any]) -> Iterator[ConfigString]:
                     yield from config_strings(options, f"scenes[{k}].overlays.{name}")
 
 
-def named_files(project: Project) -> dict[Path, str]:
-    """The existing files the config (with its variant) names -> the config location of each.
+def config_files(project: Project) -> Iterator[tuple[Path, str]]:
+    """Every existing file the config (with its variant) names, with the config location that names it.
 
     A string of a built-in scene or setting counts only under a key that takes a file, so a text
     on screen may say ``output/film.mp4``."""
     data = {key: value for key, value in project.source_data.items() if key not in _NOT_SOURCES}
     strings = [text for text in config_strings(data) if text.names_file]
-    files: dict[Path, str] = {}
     for text in [*strings, *_free_form_strings(data)]:
         path = project.named_file(text.value)
         if path is not None:
-            files.setdefault(path, text.location)
+            yield path, text.location
+
+
+def named_files(project: Project) -> dict[Path, str]:
+    """The files of :func:`config_files` -> the first config location of each."""
+    files: dict[Path, str] = {}
+    for path, location in config_files(project):
+        files.setdefault(path, location)
     return files
 
 

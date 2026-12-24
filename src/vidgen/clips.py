@@ -20,7 +20,7 @@ shown by a Manim mobject while the scene renders, and the clip's sound for the s
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Hashable, Iterator
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +33,7 @@ from PIL import Image as PILImage
 
 from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
+from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
 
 #: File types accepted as clips (anything PyAV decodes works; these are checked by validate).
@@ -42,6 +43,9 @@ MIN_SPEED, MAX_SPEED = 0.25, 4.0
 #: How far before a part's ``end`` its last shown moment is (seconds; less than a frame at
 #: 200 fps, more than the reader's frame-time tolerance), so the frame at ``end`` never shows.
 END_GAP = 5e-3
+#: How far a redacted area grows each way: pixels of the frame shown, and pixels of the file
+#: (scaling and the file's coarser colour samples blend that many neighbours).
+REDACT_MARGIN, REDACT_FILE_MARGIN = 2.0, 4.0
 #: The modulation of a clip shown as it is: black stays black, white stays white, opaque.
 _IDENTITY = np.array([[[0, 0, 0, 255], [255, 255, 255, 255]]], dtype=np.uint8)
 
@@ -306,7 +310,8 @@ class ClipReader:
     the picture. Going back (a loop) or far ahead seeks; only the current frame is kept. A
     compact clip of drawn frames keeps its alpha in a second video stream
     titled ``alpha``: a second reader (``stream``: its index among the video streams, read as
-    ``gray``) follows it and its picture becomes the alpha channel."""
+    ``gray``) follows it and its picture becomes the alpha channel. Every frame that shows at
+    some moment of an area of ``redact`` (or one frame before or after) comes with it hidden."""
 
     #: Jumps further ahead than this (seconds) seek instead of decoding every frame between.
     SEEK_AHEAD = 2.0
@@ -315,10 +320,11 @@ class ClipReader:
     TOLERANCE = 2e-3
 
     def __init__(self, path: Path, size: tuple[int, int], crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
-                 stream: int = 0) -> None:
+                 stream: int = 0, redact: Sequence[RedactedArea] = ()) -> None:
         self.path = path
         self.size = (max(1, int(size[0])), max(1, int(size[1])))
         self.crop = crop
+        self.redact = tuple(redact)
         self._index = stream
         self._alpha: ClipReader | None = None
         self._container: Any = None
@@ -328,8 +334,8 @@ class ClipReader:
         self._current: Any = None  # the av.VideoFrame showing
         self._next: Any = None  # the one after it (None at the end of the file)
         self._pixels: np.ndarray | None = None
-        self._pixels_of: Any = None
-        #: Counts the frames converted, so a picture made from the current one can be reused.
+        self._pixels_of: Any = None  # the frame they are of, and the areas hidden in them
+        #: Counts the pictures made, so what is made from the current one can be reused.
         self.serial = 0
 
     def _open(self) -> None:
@@ -387,26 +393,50 @@ class ClipReader:
     def frame(self, t: float) -> np.ndarray:
         """The picture showing ``t`` seconds after the clip's first moment (the last frame after the end)."""
         frame = self._frame(t)
-        if frame is not self._pixels_of:
-            self._pixels = self._convert(frame)
+        hidden = self._hidden(t) if self.redact else ()
+        if self._pixels_of is None or frame is not self._pixels_of[0] or hidden != self._pixels_of[1]:
+            pixels = self._convert(frame)
             if self._alpha is not None:
-                self._pixels[..., 3] = self._alpha.frame(t)
-            self._pixels_of = frame
+                pixels[..., 3] = self._alpha.frame(t)
+            self._pixels = self._redacted(pixels, frame, hidden) if hidden else pixels
+            self._pixels_of = (frame, hidden)
             self.serial += 1
         assert self._pixels is not None
         return self._pixels
+
+    def _hidden(self, t: float) -> tuple[RedactedArea, ...]:
+        """The areas hidden in the current frame, shown at ``t``. A screen recording holds a frame
+        for seconds: what it shows during an area's time it also shows before and after it."""
+        shown_from = min(t, self._current.time - self._start)
+        shown_to = math.inf if self._next is None else max(t, self._next.time - self._start)
+        rate = self._stream.average_rate or self._stream.guessed_rate
+        one_frame = 1.0 / float(rate) if rate else 0.04
+        return tuple(a for a in self.redact if shown_to >= a.start - one_frame and shown_from <= a.end + one_frame)
+
+    def _picture_layout(self) -> tuple[int, int, int, int]:
+        """The size in pixels of the whole picture whose crop is ``size``, and the crop's left and top in it."""
+        w, h = self.size
+        cx, cy, cw, ch = self.crop
+        full_w, full_h = max(w, round(w / cw)), max(h, round(h / ch))
+        return full_w, full_h, min(max(round(cx * full_w), 0), full_w - w), min(max(round(cy * full_h), 0), full_h - h)
+
+    def _redacted(self, pixels: np.ndarray, frame: Any, hidden: tuple[RedactedArea, ...]) -> np.ndarray:
+        """The converted ``frame`` with ``hidden`` painted over, wider than written (:data:`REDACT_MARGIN`)."""
+        full_w, full_h, x0, y0 = self._picture_layout()
+        file_w, file_h = (frame.height, frame.width) if _swaps_axes(_display_matrix(frame)) else (frame.width, frame.height)
+        scale = max(full_w / file_w, full_h / file_h)
+        return redact_pixels(
+            pixels, hidden, picture=(full_w, full_h), origin=(x0, y0), margin=max(REDACT_MARGIN, REDACT_FILE_MARGIN * scale), block=MIN_BLOCK * max(scale, 1.0),
+        )
 
     def _convert(self, frame: Any) -> np.ndarray:
         """Scale (FFmpeg) so the crop is ``size``, turn the picture as a player shows it, then
         cut the crop out."""
         w, h = self.size
-        cx, cy, cw, ch = self.crop
-        full_w, full_h = max(w, round(w / cw)), max(h, round(h / ch))
+        full_w, full_h, x0, y0 = self._picture_layout()
         matrix = _display_matrix(frame)
         stored_w, stored_h = (full_h, full_w) if _swaps_axes(matrix) else (full_w, full_h)
         pixels = _orient(frame.to_ndarray(width=stored_w, height=stored_h, format="rgba" if self._index == 0 else "gray"), matrix)
-        x0 = min(max(round(cx * full_w), 0), full_w - w)
-        y0 = min(max(round(cy * full_h), 0), full_h - h)
         return np.ascontiguousarray(pixels[y0 : y0 + h, x0 : x0 + w])
 
     def close(self) -> None:
@@ -423,10 +453,11 @@ class _Playback:
     """What every copy of a :class:`ClipMobject` shares: the reader, the timing, the clock.
     ``copy.deepcopy`` (Manim's ``Mobject.copy``) returns it as it is."""
 
-    def __init__(self, path: Path, info: ClipInfo, timing: ClipTiming) -> None:
+    def __init__(self, path: Path, info: ClipInfo, timing: ClipTiming, redact: Sequence[RedactedArea]) -> None:
         self.path = path
         self.info = info
         self.timing = timing
+        self.redact = tuple(redact)
         self.crop = (0.0, 0.0, 1.0, 1.0)
         self.size: tuple[int, int] | None = None
         self.reader: ClipReader | None = None
@@ -445,7 +476,7 @@ class _Playback:
     def pixels(self, shown: tuple[int, int]) -> tuple[np.ndarray, int]:
         """The frame showing now and its serial number (see :attr:`ClipReader.serial`)."""
         if self.reader is None:
-            self.reader = ClipReader(self.path, self.size or shown, self.crop)
+            self.reader = ClipReader(self.path, self.size or shown, self.crop, redact=self.redact)
         frame = self.reader.frame(self.timing.source_time(self.played()))
         return frame, self.reader.serial
 
@@ -463,19 +494,20 @@ def _playing(mob: ImageMobject, dt: float) -> None:
 class ClipMobject(ImageMobject):
     """A video clip as an image whose picture follows the scene's clock (see the module doc).
 
-    ``ClipMobject(path, timing=None, height=2.0)``: ``timing`` defaults to the whole clip at
-    normal speed, holding its last frame. Size and place it like any mobject (its aspect ratio
+    ``ClipMobject(path, timing=None, height=2.0, redact=())``: ``timing`` defaults to the whole
+    clip at normal speed, holding its last frame; ``redact``: the areas hidden in its frames
+    (:func:`vidgen.redact.redacted_areas`). Size and place it like any mobject (its aspect ratio
     is the clip's; :meth:`fit_box` fits or fills a box), call :meth:`set_resolution` if it will
     be zoomed (default: decoded at the size it has on screen when it is first drawn), then
     :meth:`play` with the scene before the frames it should play in; :meth:`close` after
     rendering. Copies share the playback.
     """
 
-    def __init__(self, path: Path | str, timing: ClipTiming | None = None, *, height: float = 2.0, **kwargs: Any) -> None:
+    def __init__(self, path: Path | str, timing: ClipTiming | None = None, *, height: float = 2.0, redact: Sequence[RedactedArea] = (), **kwargs: Any) -> None:
         path = Path(path)
         info = probe_clip(path)
         super().__init__(_IDENTITY.copy(), **kwargs)  # the modulation (get_pixel_array shows frames once live)
-        self.playback = _Playback(path, info, timing or ClipTiming(0.0, info.duration))
+        self.playback = _Playback(path, info, timing or ClipTiming(0.0, info.duration), redact)
         self.stretch_to_fit_height(height)
         self.stretch_to_fit_width(height * info.aspect)
         self.add_updater(_playing)

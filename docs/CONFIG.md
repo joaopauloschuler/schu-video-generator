@@ -6814,6 +6814,8 @@ whole video or a scene's `overlays:` names it, or when the project has extension
 | `ken_burns.start_scale`, `.end_scale` | float 1–4 | `1.0`, `1.15` | |
 | `ken_burns.start_focus`, `.end_focus` | `[x, y]` in 0–1 | `[0.5, 0.5]` | point to center on (0,0 = top left) |
 | `caption_color`, `caption_size` | color, size | `text`, `caption` | |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the picture's pixels: `[x, y, w, h]` or `{area, style}`; not with `generate` or an `.svg` |
+| `units` | `fraction` \| `px` | `fraction` | how `redact` areas are written |
 
 ```yaml
 - id: lab
@@ -6906,7 +6908,8 @@ step, with the camera); a step whose callouts are all on screen already is skipp
 | `steps[].previous` | `fade` \| `dim` \| `keep` | the scene's | what happens to earlier callouts at this step |
 | `frame` | `none` \| `browser` \| `window` \| `phone` | `none` | drawn around the picture |
 | `url` | str | `""` | text of a `browser` frame's address field |
-| `units` | `fraction` \| `px` | `fraction` | how areas are written |
+| `units` | `fraction` \| `px` | `fraction` | how callout and `redact` areas are written |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the picture's pixels: `[x, y, w, h]` or `{area, style}` |
 | `color` | color | `highlight` | default callout colour |
 | `label_size` | size | `caption` | label text size (never below the readable size) |
 | `previous` | `fade` \| `dim` \| `keep` | `fade` | what happens to a step's callouts when the next starts |
@@ -6940,6 +6943,42 @@ Project scenes draw the same callouts with the `callout_*` helpers of `vidgen.ap
 ([EXTENDING.md](EXTENDING.md#2-building-blocks-params-layout-timing-validation), "Callouts").
 Callouts on any other scene type (a chart, a diagram) are the [`callout` beat
 action](#beat-actions).
+
+#### Redacted areas: `redact`
+
+`redact:` hides names, addresses, tokens and faces in a `screenshot`, an `image` or a `video_clip`:
+
+```yaml
+- id: account
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    redact:
+      - [0.1, 0.2, 0.3, 0.05]                                        # the whole clip
+      - {area: [0.5, 0.6, 0.2, 0.1], style: pixelate, from: 3, to: 8.5}
+  beats:
+    - text: "Open your account page."
+```
+
+vidgen replaces the pixels before anything draws the picture, so focus, `zoom`, Ken Burns,
+magnifiers, `fit: cover`, dissolves (`match_previous`), a held last frame, stills, slides and
+thumbnails taken from the video never have them.
+
+| key | type | default | |
+|---|---|---|---|
+| `area` | `[x, y, w, h]` | required | from the top-left corner of the whole upright picture, in the scene's `units`; the area alone is a short form of the entry |
+| `style` | `solid` \| `pixelate` | `solid` | `solid`: opaque black. `pixelate`: at most 12 blocks along the longer side. Text and faces can be guessed from the blocks: **use `solid` for secrets** |
+| `from`, `to` | seconds of the file (as in `trim`) | the whole clip | `video_clip` only: hides the area in every frame that is on screen at some moment between them, and in one frame more at each end. A frame that a screen recorder held for seconds is hidden all that time |
+
+- In a clip an area grows by a few pixels each way, because scaling and video compression blend
+  neighbouring pixels. An area does not follow something that moves: cover all of its way.
+- vidgen refuses, in `vidgen validate` and in a render, an area outside the picture or without a
+  size, `from` at or after `to`, and times outside the part of the file that plays.
+- `vidgen validate` warns when the same file is shown elsewhere without `redact:` (another scene,
+  an overlay, the thumbnail, a placed take), or when the next clip continues a redacted one without its
+  own. It does not see copies under another name, or files that a `web` page or extension code opens.
+- The file itself, the clip's sound, and renders, takes and exports made before you added `redact:`
+  are not changed. Render again and delete the old ones.
 
 ### `video_clip`
 
@@ -7020,7 +7059,8 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `continues` | bool | `false` | `true`: this clip is a take made with `continue_frames: N` that continues the clip of the scene before. vidgen reads N from the take's record (`takes/<shot>/<n>.json`, next to the clip) and sets both trims: the previous clip ends where the repeated frames begin (frame P − N of its P frames), this one plays from its frame 1 to its end; and `match_previous: {follow: true, seconds: 2}` unless this clip has its own `match_previous`. See below |
 | `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |
-| `units` | `fraction` \| `px` | `fraction` | how callout areas are written (of the whole picture) |
+| `units` | `fraction` \| `px` | `fraction` | how callout and `redact` areas are written (of the whole picture) |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the clip's pixels: `[x, y, w, h]` or `{area, style, from, to}` (seconds of the file) |
 | `color`, `label_size` | color, size | `highlight`, `caption` | callout colour and label size |
 | `previous` | `fade` \| `dim` \| `keep` | `fade` | what happens to a step's callouts when the next starts |
 | `focus_scale` | number (1–4) | `2.0` | largest magnification of `focus: true` |

@@ -21,8 +21,9 @@ from manim import config as render_config
 from pydantic import StrictBool
 
 from vidgen.api import *
-from vidgen.clip_join import MatchPrevious, match_previous_problem, opening_treatment
+from vidgen.clip_join import MatchPrevious, clip_redaction, match_previous_problem, opening_treatment
 from vidgen.clips import FrameTreatment, clip_timing
+from vidgen.redact import ClipRedaction, redact_problems
 from vidgen.videoplan import VideoPlan
 
 from .screenshot import CAPTION_GAP, CalloutSpec, Screenshot
@@ -137,7 +138,9 @@ class VideoClip(Screenshot):
         continues: StrictBool = False
         """true: this clip is a take made with continue_frames: that continues the clip of the scene before (the take its record names). vidgen sets both trims from the record's frame count and the frame rate (the previous clip ends where the repeated frames begin, this one starts at its frame 1) and match_previous: {follow: true, seconds: 2} unless this clip has its own; a written trim: must agree at the join, and the scene before must last as long as its clip plays."""
         units: Literal["fraction", "px"] = "fraction"
-        """Callout areas in fractions of the clip's picture (0-1, from its top-left corner, before any cover crop) or in its pixels."""
+        """Callout and redact areas in fractions of the clip's picture (0-1, from its top-left corner, before any cover crop) or in its pixels."""
+        redact: list[ClipRedaction] = []
+        """Areas to hide in the clip's pixels: [x, y, w, h], or {area, style: solid | pixelate, from, to} with from and to in seconds of the file (as trim)."""
         picture_word: ClassVar[str] = "clip"
 
         @model_validator(mode="after")
@@ -173,6 +176,8 @@ class VideoClip(Screenshot):
             start, end = params.trim
             if end > info.duration + 1.0 / info.fps:
                 problems.append(f"trim: {list(params.trim)} ends after the clip ({info.duration:.2f} s)")
+        timing = clip_timing(params, info, 0.0)
+        problems += redact_problems(params.redact, params.units, (info.width, info.height), (timing.start, timing.end), "clip")
         if params.units == "px":
             for k, step in enumerate(params.steps):
                 for j, c in enumerate(step.callouts):
@@ -190,8 +195,13 @@ class VideoClip(Screenshot):
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
         path = self.project.asset(p.path)
         window = self._window()
-        timing = self._timing(probe_clip(path), window)
-        self._img = clip = ClipMobject(path, timing)
+        info = probe_clip(path)
+        timing = self._timing(info, window)
+        try:
+            redact = clip_redaction(p, info, timing)
+        except VidgenError as exc:
+            raise VidgenError(f"scene '{self.spec.id}': {exc}") from None
+        self._img = clip = ClipMobject(path, timing, redact=redact)
         title, caption = self._place(clip)
         self._caption = caption
         self._cameras = [self._camera(k) for k in range(len(p.steps))]

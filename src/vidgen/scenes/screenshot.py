@@ -14,9 +14,10 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.redact import Redaction
 
 from .actions import MoveCamera
-from .image import check_image, load_image
+from .image import check_picture, load_image
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -173,7 +174,9 @@ class Screenshot(NarratedScene):
         url: str = ""
         """browser: the text of the address field."""
         units: Literal["fraction", "px"] = "fraction"
-        """Callout areas in fractions of the image (0-1) or in its pixels."""
+        """Callout and redact areas in fractions of the image (0-1) or in its pixels."""
+        redact: list[Redaction] = []
+        """Areas to hide in the picture's pixels, whatever is drawn from it: [x, y, w, h], or {area, style: solid | pixelate}."""
         color: ThemeColor = "highlight"
         """Default colour of the callouts and their label plates."""
         label_size: ThemeSize = "caption"
@@ -211,7 +214,7 @@ class Screenshot(NarratedScene):
 
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
-        problems = super().validate_project(params, project) + check_image(project, params.path, "path")
+        problems = super().validate_project(params, project) + check_picture(project, params)
         if problems or params.units != "px":
             return problems
         from vidgen.pictures import open_upright
@@ -228,7 +231,7 @@ class Screenshot(NarratedScene):
 
     def construct(self) -> None:
         p = self.params
-        problems = check_image(self.project, p.path, "path")
+        problems = check_picture(self.project, p)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
         self._body = self.safe_area
@@ -241,7 +244,7 @@ class Screenshot(NarratedScene):
         if p.caption:
             caption = fit_text(p.caption, room.width, room.height * 0.2, size=p.caption_size, color=p.caption_color)
             room = room.above(room.y0 + caption.height, gap=CAPTION_GAP)
-        self._img = load_image(self.project.asset(p.path))
+        self._img = load_image(self.project.asset(p.path), p.redact, p.units)
         self._picture = self._layout(room)
         if caption is not None:  # under the picture; callout labels keep off it
             caption.next_to(self._picture, DOWN, buff=CAPTION_GAP).set_x(self._img.get_x())
