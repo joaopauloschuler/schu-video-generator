@@ -233,6 +233,7 @@ Viewers only see a frame for a few seconds. Every label must make sense on its o
 | `icon_grid` | arguments, recap | `groups: [[0,1],[2,3,4],[5]]` reveals per beat |
 | `timeline` | a sequence of events | |
 | `image` | photos | `ken_burns: true`, `caption` = the credit |
+| `video_clip` | a screen recording, step by step | one beat per action, `steps: [{at: 4.2}, ...]` with the second of the file where it happens; `pace: fit` for slow parts, `freeze: true` to explain a dialog; `redact` for names and keys |
 | `code_walkthrough` | a code snippet | `steps: [{lines: "4-8", note: ...}]` |
 | `text_card` | a single neutral statement | |
 | `end_card` | sources (7 s) and image credits (5 s) | silent, `lines:` list, `icon: book-open` |

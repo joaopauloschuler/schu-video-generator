@@ -52,7 +52,7 @@ project's own scene types, in its theme).
 | where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
 | a photo or illustration | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact` |
 | a user interface, a web page | `screenshot` | `path`, `steps`, `frame`, `url`, `caption`, `redact` (hides areas) |
-| footage, a screen recording | `video_clip` | `path`, `steps`, `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
+| footage, a screen recording | `video_clip` | `path`, `steps` (`at`: the second of the file a beat starts at; `freeze`), `pace` (hold, fit), `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
 | simple 3D: shapes, labels and character stand-ins seen by a camera that stands still or moves on words (orbit, push in, fly to an object), objects that move, turn, appear, glow and walk on words, groups that move together | `3d` | `title`, `objects` (id, shape: box, sphere, cylinder, cone, torus, plane, arrow, label, group, standin; size, color, position, rotation in degrees, spin in degrees per second, parent, text, to, visible, name, voice, screen_size), `floor`, `camera` (position, look_at: a point or an object id, fov), `light` (ambient, sun, sun_from, color), `background`, `guide_passes` (depth / outline / mask videos of the 3D picture beside its clip, off by default; true or all for all three, or one name, a comma list such as depth,mask or a list, read like the render option --guide-passes), `depth_range`; the actions camera_orbit, camera_dolly, camera_fly_to, camera_look_at, camera_move, object_move, object_path, object_rotate, object_spin, object_scale, object_show, object_hide, object_highlight, object_walk, object_face |
 | a picture or animation no built-in draws, written yourself in HTML, CSS and JavaScript: a bespoke layout, CSS or SVG animation, a canvas drawing, your own three.js scene (`vidgen guide web`) | `web` | `page` (an HTML file of the project: any HTML, CSS, JavaScript) or `script` (a JavaScript module drawn on one canvas), `region` (bleed, body), `title`, `data` (values for the page); CSS animations, requestAnimationFrame, timers and the page's frame hook all follow the video's time; no internet while rendering |
 | space with no code: a sky, a sun, planets with rings and air, craft on a real transfer, a black hole, a jump to warp, giant ships, planes over sea, ground and clouds, a descent from orbit, camera moves on bar lines; true positions and timing from orbit data (`vidgen guide space-scenes`) | `space` | `sky`, `sun`, `bodies` (name, world or type, at, radius), `orbits` (the orbit scene's words), `scale`, `light`, `craft` (kind, fly), `phenomena` (kind), `camera` (move, subject, over in seconds or bars, cut), `finish`, `music` (track, pulse / glow / glint), `title`, `end_card`, `script` (your code); a surface scene: `world` (planet, at, sun, air, sea, land, clouds), `flights`; `craft` (with plane, hull, parts, effects); `flash` |
@@ -1356,6 +1356,19 @@ screenshot and recording for names, e-mail addresses, keys and faces, and hide t
       - [0.1, 0.2, 0.3, 0.05]
       - {area: [0.5, 0.6, 0.2, 0.1], from: 1, to: 2.5}   # clips only: seconds of the file
   beats: [{text: "The account page hides the address."}]
+- id: walkthrough   # a screen recording explained step by step: each beat starts at its moment of the file
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    pace: hold   # play, then hold the last frame until the next beat; fit: change the speed to fill the beat
+    steps:       # a beat each; note the seconds while you watch the recording
+      - {at: 0}
+      - {at: 1.5, callouts: [{box: [0.1, 0.2, 0.3, 0.1], label: "Save"}]}   # with at, callouts go under callouts:
+      - {at: 3, freeze: true}   # a still frame
+  beats:
+    - text: "Open the editor and change the title."
+    - text: "Then press Save."
+    - text: "This message says that the file is on the server."
 - id: crate
   type: 3d
   params:

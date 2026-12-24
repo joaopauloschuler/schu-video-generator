@@ -381,7 +381,7 @@ def _shown_aspect(clip: ShownClip) -> float:
 # ----- the two scenes of a join --------------------------------------------------------------------
 
 
-def _clip_params(spec: Any) -> Any:
+def clip_params(spec: Any) -> Any:
     """The validated params of the ``video_clip`` scene ``spec``; ``None`` for another scene
     type or params that do not validate (reported by the params check)."""
     from vidgen import registry
@@ -407,7 +407,9 @@ def match_previous_problem(config: Any, index: int) -> str | None:
     if transition.type != "cut":
         return f"needs a cut from the scene before; the transition here is {transition.type}"
     for spec in (before, config.scenes[index]):
-        params = _clip_params(spec)
+        params = clip_params(spec)
+        if params is not None and params.paced:
+            return f"scene '{spec.id}' has steps with at:, which cut its clip into parts"
         if params is not None and (params.fade or params.region != "bleed"):
             return f"scene '{spec.id}' needs fade: false and region: bleed (the two clips must meet at a plain cut, each filling the frame)"
     return None
@@ -418,7 +420,7 @@ def match_previous_problems(config: Any) -> list[Problem]:
     scene that is not a ``video_clip``, with a transition, a fade or a region)."""
     problems: list[Problem] = []
     for index, spec in enumerate(config.scenes):
-        params = _clip_params(spec)
+        params = clip_params(spec)
         if params is None or not params.match_previous:
             continue
         problem = match_previous_problem(config, index)
@@ -445,7 +447,7 @@ def shown_clip(project: Any, plan: VideoPlan, index: int, frame_aspect: float) -
     scene shows it in a frame of ``frame_aspect`` (width / height), timed by the planned
     timeline ``plan``."""
     spec = project.config.scenes[index]
-    params = _clip_params(spec)
+    params = clip_params(spec)
     path = project.asset(params.path)
     info = probe_clip(path)
     seconds = plan.scene_duration(index)
@@ -464,12 +466,12 @@ def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: f
     The scene before is asked the same first when its own treatment still shows at its last
     frame (``hold``, or a scene shorter than the easing or the dissolve), so held corrections do
     not drift. A dissolve counts frames at ``plan.fps``."""
-    params = _clip_params(project.config.scenes[index])
+    params = clip_params(project.config.scenes[index])
     settings = _match_settings(params)
     if settings is None or match_previous_problem(project.config, index) is not None:
         return None, "match_previous is off or cannot apply here"
     previous = shown_clip(project, plan, index - 1, frame_aspect)
-    before = _match_settings(_clip_params(project.config.scenes[index - 1]))
+    before = _match_settings(clip_params(project.config.scenes[index - 1]))
     previous_treatment = None
     if before is not None and _shows_at(before, previous.last_played, plan.fps):
         previous_treatment, _ = opening_treatment(project, plan, index - 1, frame_aspect)
@@ -514,10 +516,12 @@ def _join_cut(root: Path, config: Any, index: int) -> tuple[float, float] | str:
     before = config.scenes[index - 1]
     if before.type != CLIP_SCENE:
         return f"the scene before ('{before.id}') is a {before.type}, not a video_clip"
-    params, before_params = _clip_params(config.scenes[index]), _clip_params(before)
+    params, before_params = clip_params(config.scenes[index]), clip_params(before)
     unknown = (float("nan"), float("nan"))
     if params is None or before_params is None:
         return unknown
+    if before_params.paced:
+        return f"the scene before ('{before.id}') has steps with at:, which cut its clip into parts"
     clip, before_clip = root / params.path, root / before_params.path
     if not (clip.is_file() and before_clip.is_file()):
         return unknown
@@ -562,7 +566,7 @@ def join_continuations(root: Path, config: Any) -> tuple[Any, list[Problem]]:
     scenes = list(config.scenes)
     for index in sorted(starts.keys() | ends.keys()):
         spec = scenes[index]
-        params = _clip_params(spec)
+        params = clip_params(spec)
         written = params.trim
         start, end = written if written is not None else (0.0, probe_clip(root / params.path).duration)
         where = f"scenes[{index}].params"

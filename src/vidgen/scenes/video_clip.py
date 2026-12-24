@@ -5,7 +5,8 @@ looped or held on its last frame, its sound mixed under the narration, and callo
 step by step like the ``screenshot`` scene's. With ``match_previous`` a clip that continues the
 clip of the scene before (a generated take made from that take's last frame) starts in its
 brightness and colour and, on request, dissolves out of its last frame over a few frames;
-``continues: true`` also sets the trims of such a join (``vidgen.clip_join``).
+``continues: true`` also sets the trims of such a join (``vidgen.clip_join``). Steps with ``at``
+tie beats to moments of the file (``vidgen.clip_pace``).
 
 The clip is a ``ClipMobject`` (``vidgen.api``): its frames are decoded as the render reaches
 them, so stills, the layout dump, ``vidgen lint`` and beat actions see it like any picture.
@@ -22,11 +23,12 @@ from pydantic import StrictBool
 
 from vidgen.api import *
 from vidgen.clip_join import MatchPrevious, clip_redaction, match_previous_problem, opening_treatment
+from vidgen.clip_pace import PacedTiming, at_problems, paced_audio, paced_timing, warn_cuts
 from vidgen.clips import FrameTreatment, clip_timing
 from vidgen.redact import ClipRedaction, redact_problems
 from vidgen.videoplan import VideoPlan
 
-from .screenshot import CAPTION_GAP, CalloutSpec, Screenshot
+from .screenshot import CAPTION_GAP, KINDS, CalloutSpec, Screenshot, ScreenshotStep
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -76,6 +78,29 @@ class TitleOver(SceneParams):
         return min(1.0, (seconds - self.start) / self.fade, (self.end - seconds) / self.fade)
 
 
+class ClipStep(ScreenshotStep):
+    """A step: ``{at, freeze, callouts, focus, previous}``, or just its callouts (a list), or one callout."""
+
+    at: float | None = Field(default=None, ge=0.0)
+    """Seconds of the file: when this step's beat starts, the clip goes to this moment and plays on from it to the next step's at (the last one to the end of trim or of the file). Later than the at before it. Steps with at need a beat each."""
+    freeze: StrictBool = False
+    """true: show the frame at at: still and without sound until the next step with at (which may start from the same moment)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _callouts_key(cls, data: Any) -> Any:
+        kind = next((k for k in data if k in KINDS or k == "kind"), None) if isinstance(data, dict) else None
+        if kind is not None and ("at" in data or "freeze" in data):
+            raise ValueError(f"{kind}: a step with at: or freeze: takes its callouts under callouts: (callouts: [{{...}}])")
+        return data
+
+    @model_validator(mode="after")
+    def _freeze_has_a_moment(self) -> SceneParams:
+        if self.freeze and self.at is None:
+            raise ValueError("freeze: needs at:, the moment of the file to show")
+        return self
+
+
 @scene("video_clip")
 class VideoClip(Screenshot):
     """Beat 1 fades the clip in (with its title and caption) and then step 1's callouts; step *i*
@@ -84,6 +109,9 @@ class VideoClip(Screenshot):
     narration (plus the fade-out), whatever the clip's length. A shorter clip holds its last
     frame (``loop: true`` starts it again; ``fit_duration: true`` changes its speed to fit); a
     longer one is cut by the fade-out. ``fade: false`` is a hard cut: no fade in, no fade-out.
+    With ``at`` on steps, each such step's beat starts at that moment of the file instead, and the
+    part up to the next one holds its last frame or is cut (``pace: hold``), or changes its speed to
+    fit (``pace: fit``).
 
     Action targets: ``title``, ``clip`` (the picture with its frame), ``caption``,
     ``callout<N>``, ``callout:<label>``, ``step<N>``.
@@ -122,7 +150,11 @@ class VideoClip(Screenshot):
         fit_duration: bool = False
         """Change the speed so the clip lasts as long as the narration, within fit_range."""
         fit_range: tuple[float, float] = (0.5, 2.0)
-        """Slowest and fastest speed fit_duration may choose (0.25-4)."""
+        """Slowest and fastest speed fit_duration or pace: fit may choose (0.25-4)."""
+        steps: list[ClipStep] = []
+        """Step i at beat i: {callouts, focus, previous}, a list of callouts, or one callout; {at: 12.5, callouts: [...]} also starts the beat at that second of the file."""
+        pace: Literal["hold", "fit"] = "hold"
+        """How the part from one step's at to the next fills the time between their beats. hold: at speed, then its last frame holds (cut, with a warning, when the time is shorter). fit: at the speed that fills the time, within fit_range."""
         loop: bool = False
         """Start the clip again when it ends before the scene does (else its last frame holds)."""
         volume: float | None = Field(default=None, ge=0.0, le=2.0)
@@ -166,6 +198,32 @@ class VideoClip(Screenshot):
                         raise ValueError(f"steps[{k}].callouts[{j}]: a magnifier needs a still picture; use a box, or focus: true to look closer")
             return self
 
+        @property
+        def paced(self) -> bool:
+            """Whether a step names a moment of the file (``at``)."""
+            return any(step.at is not None for step in self.steps)
+
+        @model_validator(mode="after")
+        def _pace_checks(self) -> SceneParams:
+            if not self.paced:
+                if "pace" in self.model_fields_set:
+                    raise ValueError("pace: is for steps with at:, and no step has one")
+                return self
+            for name in ("loop", "fit_duration", "continues", "match_previous"):
+                if getattr(self, name):
+                    raise ValueError(f"{name}: does not go with steps that have at:, which say what plays when")
+            if self.pace == "fit" and "speed" in self.model_fields_set:
+                raise ValueError("speed: pace: fit chooses the speed; give one or the other (fit_range limits it)")
+            before = None if self.steps[0].at is not None else self.trim[0] if self.trim is not None else 0.0
+            frozen = False
+            for k, step in enumerate(self.steps):
+                if step.at is None:
+                    continue
+                if before is not None and (step.at < before or (step.at == before and not frozen)):
+                    raise ValueError(f"steps[{k}].at: {step.at:g} s is not after {before:g} s, where the part before it starts (only after a freeze: true may it be the same moment)")
+                before, frozen = step.at, step.freeze
+            return self
+
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         problems = super(Screenshot, cls).validate_project(params, project) + check_clip(project, params.path, "path")
@@ -176,6 +234,7 @@ class VideoClip(Screenshot):
             start, end = params.trim
             if end > info.duration + 1.0 / info.fps:
                 problems.append(f"trim: {list(params.trim)} ends after the clip ({info.duration:.2f} s)")
+        problems += at_problems(params, info)
         timing = clip_timing(params, info, 0.0)
         problems += redact_problems(params.redact, params.units, (info.width, info.height), (timing.start, timing.end), "clip")
         if params.units == "px":
@@ -196,11 +255,13 @@ class VideoClip(Screenshot):
         path = self.project.asset(p.path)
         window = self._window()
         info = probe_clip(path)
-        timing = self._timing(info, window)
         try:
-            redact = clip_redaction(p, info, timing)
+            timing = paced_timing(p, info, self.beat_starts()) if p.paced else self._timing(info, window)
+            redact = clip_redaction(p, info, clip_timing(p, info, window))
         except VidgenError as exc:
             raise VidgenError(f"scene '{self.spec.id}': {exc}") from None
+        if isinstance(timing, PacedTiming):
+            warn_cuts(self.spec.id, p, timing)
         self._img = clip = ClipMobject(path, timing, redact=redact)
         title, caption = self._place(clip)
         self._caption = caption
@@ -242,11 +303,11 @@ class VideoClip(Screenshot):
     # ----- timing and sound --------------------------------------------------------------------
 
     def _window(self) -> float:
-        """Seconds the clip plays before the fade-out: the narration (beats + pads), or a
-        silent scene's duration minus the fade-out."""
+        """Seconds the clip plays before the fade-out: until the last beat ends, or a silent
+        scene's duration minus the fade-out."""
         if not self.beats:
             return max((self.spec.duration or 0.0) - self.outro, 0.1)
-        return sum(self.beat_duration(i) + self.pad for i in range(len(self.beats)))
+        return self.beat_starts()[-1]
 
     def _timing(self, info: ClipInfo, window: float) -> ClipTiming:
         """The trim, the speed (fitted to ``window`` with ``fit_duration``) and the loop; warns
@@ -300,7 +361,7 @@ class VideoClip(Screenshot):
             log.info("scene '%s': match_previous: %s", self.spec.id, measured)
         return treatment
 
-    def _sound(self, path: Path, timing: ClipTiming, window: float) -> None:
+    def _sound(self, path: Path, timing: ClipTiming | PacedTiming, window: float) -> None:
         """Mix the clip's own sound into the scene's (under the narration), unless muted."""
         p = self.params
         volume = p.volume if p.volume is not None else UNDER_NARRATION if self.beats else 1.0
@@ -308,7 +369,11 @@ class VideoClip(Screenshot):
             return
         with tempfile.TemporaryDirectory(prefix="vidgen_clip_") as folder:
             wav = Path(folder) / "clip.wav"
-            clip_audio(path, wav, timing, length=window + self.outro, volume=volume, fade=p.fade_out or self.outro)
+            settings: dict[str, float] = {"length": window + self.outro, "volume": volume, "fade": p.fade_out or self.outro}
+            if isinstance(timing, PacedTiming):
+                paced_audio(path, wav, timing, **settings)
+            else:
+                clip_audio(path, wav, timing, **settings)
             self.add_sound(str(wav))
 
     def _magnification(self) -> float:

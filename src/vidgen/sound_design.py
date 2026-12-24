@@ -392,8 +392,11 @@ def _cue(time: float, sound: str, gain: float, params: dict[str, float] | None =
 def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
     """A ``video_clip`` scene's own sound as it would play (``audio.scene_sounds``): its trim,
     speed (fitted to the scene with ``fit_duration``), loop and volume (default 0.25 under
-    narration, 1 in a silent scene), faded out over the scene's last half second, written to
-    ``folder/<scene>.wav``; ``None`` when muted, silent or the file has no sound."""
+    narration, 1 in a silent scene), or the parts its steps with ``at`` play, faded out over the
+    scene's last half second, written to ``folder/<scene>.wav``; ``None`` when muted, silent or the
+    file has no sound."""
+    from vidgen.clip_join import clip_params
+    from vidgen.clip_pace import paced_audio, paced_timing, warn_cuts
     from vidgen.clips import ClipTiming, clip_audio, fit_speed, probe_clip
     from vidgen.errors import VidgenError
     from vidgen.scenes.video_clip import UNDER_NARRATION
@@ -411,13 +414,32 @@ def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
         return None
     if volume <= 0 or not info.audio:
         return None
+    out = folder / f"{slot.spec.id}.wav"
+    checked = clip_params(slot.spec)
+    if checked is not None and checked.paced:
+        try:
+            timing = paced_timing(checked, info, _clip_beat_starts(slot, project.config.narration.pad))
+        except VidgenError as exc:
+            raise VidgenError(f"scene '{slot.spec.id}': {exc}") from None
+        warn_cuts(slot.spec.id, checked, timing)
+        paced_audio(path, out, timing, length=slot.duration, volume=volume, fade=0.5)
+        return out
     start, end = params.get("trim") or (0.0, info.duration)
     end = min(float(end), info.duration)
     fit = params.get("fit_range") or (0.5, 2.0)
     speed = fit_speed(end - float(start), slot.duration, *fit) if params.get("fit_duration") else float(params.get("speed", 1.0))
-    out = folder / f"{slot.spec.id}.wav"
     clip_audio(path, out, ClipTiming(float(start), end, speed, bool(params.get("loop"))), length=slot.duration, volume=volume, fade=0.5)
     return out
+
+
+def _clip_beat_starts(slot: SceneSlot, pad: float) -> list[float]:
+    """Seconds from the scene's start to each beat's start, then to the end of the last beat (its
+    pad or ``pause:`` included, not the fade-out)."""
+    starts = [beat.start - slot.start for beat in slot.beats]
+    if not starts:
+        return [0.0]
+    last = slot.beats[-1]
+    return [*starts, min(starts[-1] + last.body + (pad if last.beat.pause is None else last.beat.pause), slot.duration)]
 
 
 def cue_events(project: Project, spec: SceneConfig, sound: str, at: float, *, gain: float, pan: Any, align: str,

@@ -739,6 +739,15 @@ class NarratedScene(MovingCameraScene):
             self._windows = {x.id: w for x, w in zip(self.beats, beat_windows(lines, self.pad, config.frame_rate))}
         return self._windows[b.id]
 
+    def beat_starts(self) -> list[float]:
+        """Seconds from the start of the first beat to the start of each beat, then to the end of
+        the last (its pad or ``pause:`` included), in whole frames as :meth:`narrate` plays them."""
+        fps = config.frame_rate
+        frames = [0]
+        for b in self.beats:
+            frames.append(frames[-1] + round(self.beat_window(b).window * fps))
+        return [frame / fps for frame in frames]
+
     def beat_visemes(self, beat: str | int | BeatConfig) -> VisemeTrack:
         """The beat's viseme track over its :meth:`beat_duration`, for
         :meth:`~vidgen.cartoon.character.Character.lip_sync` (stored by ``vidgen tts``, else
@@ -821,12 +830,8 @@ class NarratedScene(MovingCameraScene):
         if self._actions is None or not self.beats:
             return []
         fps = config.frame_rate
-        frame = round((float(self.renderer.time) if start is None else start) * fps)
-        starts: dict[str, tuple[int, Any]] = {}
-        for b in self.beats:
-            window = self.beat_window(b)
-            starts[b.id] = (frame, window)
-            frame += round(window.window * fps)
+        begin = round((float(self.renderer.time) if start is None else start) * fps)
+        starts = {b.id: (begin + round(seconds * fps), self.beat_window(b)) for b, seconds in zip(self.beats, self.beat_starts())}
         out = []
         for u in self._actions.uses:
             if u.kind.name == name and u.beat in starts:

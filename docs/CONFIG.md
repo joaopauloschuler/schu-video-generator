@@ -5290,7 +5290,7 @@ sections:
   footsteps of `walk_to` / `run_to` / `enter` / `exit` on a plain stage (panned where the walk
   goes; each character's `cartoon_motion`), doors opening and closing, `knock`, light switches,
   `jump`, a surprised `emote` / `react` and `effect` sounds, in the scene's room with
-  `sfx_room`; and a `video_clip`'s own sound (its trim, speed, loop and `volume`). The same
+  `sfx_room`; and a `video_clip`'s own sound (its trim, speed, loop, steps with `at` and `volume`). The same
   events as the video's scene code makes, within about 50 ms. Still left out, and named in the
   warning: moves on a platform `level` or an iso place, vehicles, thrown props, pours,
   lightning, alarms, fires and ringing phones (cue those with `sfx`).
@@ -7006,6 +7006,42 @@ that makes one pass last exactly as long as the narration, kept within `fit_rang
 `[0.5, 2.0]`, so a clip is never sped up or slowed down beyond recognition; outside it the clip
 holds or is cut as above).
 
+**Beats at moments of the recording: `at`.** A step `{at: 12.5}` makes its beat start at second
+12.5 of the file, so what the voice explains is what the viewer sees, however long each line is:
+
+```yaml
+- id: save
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    pace: hold              # or fit
+    steps:
+      - {at: 0}
+      - {at: 1.5, callouts: [{box: [0.1, 0.2, 0.3, 0.1], label: "Save"}]}
+      - {at: 3, freeze: true}
+  beats:
+    - text: "Open the editor and change the title."
+    - text: "Then press Save."
+    - text: "This message says that the file is on the server."
+```
+
+- The clip plays from a step's `at` until the next step's `at` in the file; the last one plays to
+  the end of `trim` or of the file. Beats and steps without `at` go on with what plays. When step 1
+  has no `at`, the clip starts at the start of `trim` or of the file.
+- `pace: hold` (default) plays at `speed` and holds the last frame before the next `at` until the
+  next beat. When the narration is too short, the next beat cuts in and a render warns with the
+  seconds of the file that are not shown.
+- `pace: fit` picks for each part the speed that fills its time, within `fit_range`; outside it the
+  part holds or is cut in the same way. Set `trim` so that the last part ends where you want it to.
+- `freeze: true` shows the frame at `at` still until the next step with `at`. That step may have the
+  same `at`: `{at: 3, freeze: true}, {at: 3}` waits on a frame and then plays on from it.
+- The sound changes with the picture and is silent while a frame holds or is frozen.
+- With `at` or `freeze`, a step's callouts go under `callouts:`.
+- `vidgen validate` refuses an `at` that is not after the one before, or that is outside `trim` or
+  the file; more steps than beats, or a silent scene; `at` together with `loop`, `fit_duration`,
+  `match_previous` or `continues` (the last two also on the scene after); `speed` with `pace: fit`;
+  and `pace` without any `at`.
+
 **Sound.** The clip's own sound plays as the picture does (trimmed, at its speed with its pitch
 kept, looped, silent while the last frame holds) and is mixed **under the narration** into the
 scene's sound: `volume` 0.25 by default in a narrated scene, 1 in a silent one; `mute: true` (or
@@ -7051,7 +7087,8 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `trim` | [start, end] | the whole clip | seconds of the file that play |
 | `speed` | number (0.25–4) | `1.0` | playback speed; the sound keeps its pitch |
 | `fit_duration` | bool | `false` | choose the speed so one pass lasts as long as the narration (not with `speed`) |
-| `fit_range` | [slowest, fastest] | `[0.5, 2.0]` | limits of `fit_duration` (within 0.25–4) |
+| `fit_range` | [slowest, fastest] | `[0.5, 2.0]` | limits of `fit_duration` and `pace: fit` (within 0.25–4) |
+| `pace` | `hold` \| `fit` | `hold` | with `at` on steps: how the part from one `at` to the next fills the time between their beats (see above) |
 | `loop` | bool | `false` | start again when the scene outlasts the clip (else the last frame holds) |
 | `volume` | number (0–2) | 0.25 narrated, 1 silent | the clip's own sound, under the narration (linear; 1 = as recorded, a mono recording at that level on both channels) |
 | `mute` | bool | `false` | leave the clip's sound out |
@@ -7059,7 +7096,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `fade_out` | seconds (up to 10) | none | with `fade: false`: the scene's last `fade_out` seconds fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music ends by its own `fade_out:`) |
 | `match_previous` | bool \| `{seconds, hold, dissolve, level, follow}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. `follow: true`: a gain per frame takes the clip's mean colour smoothly over `seconds` from that last frame's to the clip's own at `seconds`, so a clip that darkens by itself just after the cut (a 9-frame LTX continuation) changes gradually; not with `hold` or `level: false`. See below |
 | `continues` | bool | `false` | `true`: this clip is a take made with `continue_frames: N` that continues the clip of the scene before. vidgen reads N from the take's record (`takes/<shot>/<n>.json`, next to the clip) and sets both trims: the previous clip ends where the repeated frames begin (frame P − N of its P frames), this one plays from its frame 1 to its end; and `match_previous: {follow: true, seconds: 2}` unless this clip has its own `match_previous`. See below |
-| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
+| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{at, freeze, callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`; `at`, `freeze`: see above) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |
 | `units` | `fraction` \| `px` | `fraction` | how callout and `redact` areas are written (of the whole picture) |
 | `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the clip's pixels: `[x, y, w, h]` or `{area, style, from, to}` (seconds of the file) |

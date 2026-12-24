@@ -208,6 +208,13 @@ class ClipTiming:
         return self.start + min(t, max(self.span - END_GAP, 0.0))
 
 
+class SourceTiming(Protocol):
+    """What a clip shows when: a :class:`ClipTiming`, or parts one after another (``vidgen.clip_pace``)."""
+
+    def source_time(self, played: float) -> float:
+        """The time in the file shown ``played`` seconds after the clip started playing."""
+
+
 def cover_crop(aspect: float, box_aspect: float) -> tuple[float, float, float, float]:
     """The part ``(x, y, w, h)`` (fractions from the top-left corner) of a picture of ``aspect``
     (width / height) that fills a box of ``box_aspect``, its excess cut equally from both sides."""
@@ -453,7 +460,7 @@ class _Playback:
     """What every copy of a :class:`ClipMobject` shares: the reader, the timing, the clock.
     ``copy.deepcopy`` (Manim's ``Mobject.copy``) returns it as it is."""
 
-    def __init__(self, path: Path, info: ClipInfo, timing: ClipTiming, redact: Sequence[RedactedArea]) -> None:
+    def __init__(self, path: Path, info: ClipInfo, timing: SourceTiming, redact: Sequence[RedactedArea]) -> None:
         self.path = path
         self.info = info
         self.timing = timing
@@ -503,7 +510,7 @@ class ClipMobject(ImageMobject):
     rendering. Copies share the playback.
     """
 
-    def __init__(self, path: Path | str, timing: ClipTiming | None = None, *, height: float = 2.0, redact: Sequence[RedactedArea] = (), **kwargs: Any) -> None:
+    def __init__(self, path: Path | str, timing: SourceTiming | None = None, *, height: float = 2.0, redact: Sequence[RedactedArea] = (), **kwargs: Any) -> None:
         path = Path(path)
         info = probe_clip(path)
         super().__init__(_IDENTITY.copy(), **kwargs)  # the modulation (get_pixel_array shows frames once live)
@@ -535,8 +542,8 @@ class ClipMobject(ImageMobject):
         return self.playback.info
 
     @property
-    def timing(self) -> ClipTiming:
-        """The part of the clip that plays and how (:class:`ClipTiming`)."""
+    def timing(self) -> SourceTiming:
+        """What of the clip plays and how (:class:`ClipTiming` unless it was made with another)."""
         return self.playback.timing
 
     @property
