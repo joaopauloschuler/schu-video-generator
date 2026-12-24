@@ -241,6 +241,18 @@ def test_dirs(make_project) -> None:
     assert p.render_format(preview=True).width == 854
 
 
+def test_audio_dir_of_a_config_with_its_own_folder(make_project) -> None:
+    root = make_project(minimal_config(variants={"wide": {}, "pt": {"voice": {"voice_id": "pt_voice"}}}), name="tea.yaml") / "tea.yaml"
+    audio = root.parent / "audio"
+    tea, pt = Project.load(root), Project.load(root, "pt")
+    assert (tea.audio_dir, pt.audio_dir) == (audio, audio / "pt")
+    pt.separate_audio = True   # a dry run: no folder is made
+    assert pt.audio_dir == pt.without_overlays().audio_dir == audio / "pt" / "tea.yaml" and pt.base_project.audio_dir == audio
+    (audio / "tea.yaml").mkdir(parents=True)
+    assert tea.audio_dir == Project.load(root, "wide").audio_dir == audio / "tea.yaml" and tea.shared_audio_dir == audio
+    assert Project.load(root, "pt").audio_dir == audio / "pt"
+
+
 def test_asset(make_project) -> None:
     root = make_project()
     (root / "assets").mkdir()

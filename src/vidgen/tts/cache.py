@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -15,11 +16,13 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic, write_text_atomic
-from vidgen.project import Project
+from vidgen.project import Project, is_project_config
 from vidgen.speech import audio_digest
 
 if TYPE_CHECKING:
     from vidgen.tts import TTSProvider
+
+log = logging.getLogger(__name__)
 
 AudioState = Literal["ok", "stale", "missing"]
 STATES: tuple[AudioState, ...] = ("ok", "stale", "missing")
@@ -98,13 +101,17 @@ def own_folders(audio_dir: Path) -> tuple[Path, Path, Path]:
     return audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR
 
 
+def _subfolders(folder: Path) -> list[Path]:
+    """The folders in ``folder`` by name, without the hidden ones."""
+    return sorted(path for path in folder.glob("*") if path.is_dir() and not path.name.startswith("."))
+
+
 def recording_folders(audio_dir: Path, base_dir: Path) -> list[Path]:
-    """The folders to search for the recordings of ``audio_dir``, in order: :func:`own_folders`,
-    ``base_dir``, then its subfolders by name (the variants', also of a variant since renamed);
-    each of these with its :data:`TAKES_DIR`."""
-    variants = sorted(path for path in base_dir.glob("*") if path.is_dir() and not path.name.startswith("."))
-    others = [path for folder in (base_dir, *variants) for path in (folder, folder / TAKES_DIR)]
-    return list(dict.fromkeys((*own_folders(audio_dir), *others)))
+    """The folders to search for the recordings of ``audio_dir``, in order: ``audio_dir``,
+    ``base_dir``, then its subfolders by name (of a variant, also one since renamed, or of a
+    config), each followed by its own subfolders (a config's in a variant's); all as :func:`own_folders`."""
+    others = [path for folder in _subfolders(base_dir) for path in (folder, *_subfolders(folder))]
+    return list(dict.fromkeys(path for folder in (audio_dir, base_dir, *others) for path in own_folders(folder)))
 
 
 def _rejected_digests(folder: Path, stored_hash: str, files: Iterable[Path], beat_ids: Iterable[str]) -> set[str]:
@@ -378,14 +385,19 @@ def clear_staging(providers: Mapping[str, TTSProvider], texts: Mapping[str, str]
         folder.rmdir()
 
 
+def _providers(project: Project, provider: TTSProvider | None) -> dict[str, TTSProvider]:
+    """Beat id -> the provider of its own voice, or ``provider`` for every beat (tests)."""
+    from vidgen.tts import beat_providers
+
+    return beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
+
+
 def audio_status(project: Project, provider: TTSProvider | None = None) -> list[BeatAudioStatus]:
     """State of every beat's audio in ``project.audio_dir``, in video order. No API key needed.
 
     Each beat is checked with the provider of its own voice (``voices:``);
     ``provider`` replaces them all (tests)."""
-    from vidgen.tts import beat_providers
-
-    providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
+    providers = _providers(project, provider)
     audio_dir = project.audio_dir
     spoken = project.spoken_texts()  # the hash covers what the TTS says (pronunciation applied)
     result = []
@@ -407,20 +419,72 @@ def format_audio_summary(statuses: Iterable[BeatAudioStatus]) -> str:
     return ", ".join(f"{counts[state]} {state}" for state in STATES)
 
 
-def _beat_ids_using(audio_dir: Path, project: Project) -> set[str]:
-    """Beat ids of the base config and of every variant whose audio lives in ``audio_dir``."""
-    ids: set[str] = set()
-    base = project.base_project
-    candidates = [base]
-    for name in base.config.variants:
+def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> list[Project]:
+    """The base config of ``project`` and its variants whose audio lives in ``audio_dir``.
+    ``warn``: log each variant that does not load (else only ``vidgen validate`` reports it)."""
+    candidates = [project.base_project]
+    for name in project.base_config.variants:
         try:
             candidates.append(Project.load(project.config_file, variant=name))
-        except VidgenError:
-            continue  # an invalid variant is reported by `vidgen validate`
-    for candidate in candidates:
-        if candidate.audio_dir == audio_dir:
-            ids.update(beat.id for _, beat in candidate.beats())
-    return ids
+        except VidgenError as exc:
+            if warn:
+                _warn_unchecked(f"{project.config_file.name} (variant '{name}')", exc)
+    return [candidate for candidate in candidates if candidate.audio_dir == audio_dir]
+
+
+def _warn_unchecked(config: str, exc: Exception) -> None:
+    reason = (str(exc).splitlines() or [type(exc).__name__])[0]
+    log.warning("%s does not load, so its narration is not told apart from this config's: %s", config, reason)
+
+
+def audio_owner(project: Project, provider: TTSProvider | None = None) -> tuple[str, list[str]] | None:
+    """Another config of the project folder whose lines are in ``project.audio_dir``: its file name
+    and the beats, in both configs, whose MP3 there is current for it and not for ``project``.
+    ``None`` when there is no such config or ``project`` has its own folder. ``provider``: as in
+    :func:`audio_status`."""
+    folder = project.audio_dir
+    if folder != project.shared_audio_dir:
+        return None
+    outdated = [status.beat_id for status in audio_status(project, provider) if status.is_outdated]
+    if not outdated:   # no other config is read
+        return None
+    for path, data in project.sibling_configs():
+        if data is not None and not is_project_config(data):
+            continue
+        try:
+            sharing = _projects_using(folder, Project.load(path), warn=True)
+        except (VidgenError, ValueError, RecursionError) as exc:
+            _warn_unchecked(path.name, exc)
+            continue
+        spoken: set[str] = set()
+        for sibling in sharing:
+            providers, texts = _providers(sibling, provider), sibling.spoken_texts()
+            spoken.update(b for b in outdated if b in texts and is_up_to_date(providers[b], folder, b, texts[b]))
+        if spoken:
+            return path.name, [beat_id for beat_id in outdated if beat_id in spoken]
+    return None
+
+
+def move_to_own_folder(project: Project, provider: TTSProvider | None = None) -> None:
+    """Give the config its own audio folder (:attr:`Project.separate_audio`), with copies of the
+    recordings its base config and its variants use in the shared one: the current ones, and the
+    MP3s without a ``.hash`` (the owner's). The shared folder stays as it is."""
+    shared = project.audio_dir
+    sharing = _projects_using(shared, project)
+    project.separate_audio = True
+    own = project.audio_dir
+    own.mkdir(parents=True, exist_ok=True)
+    for user in sharing:
+        providers = _providers(user, provider)
+        for beat_id, text in user.spoken_texts().items():
+            mp3, stored_hash = mp3_path(shared, beat_id), read_hash(hash_path(shared, beat_id))
+            if not mp3.is_file() or mp3_path(own, beat_id).is_file():
+                continue
+            if stored_hash is not None and providers[beat_id].matches(text, stored_hash):
+                carry_written(mp3, own, stored_hash)
+                _copy_recording(mp3, own, beat_id, mp3.read_bytes(), stored_hash)
+            elif not hash_path(shared, beat_id).is_file():
+                atomic_write(mp3_path(own, beat_id), mp3.read_bytes())
 
 
 def orphaned_audio(project: Project) -> list[Path]:
@@ -432,7 +496,7 @@ def orphaned_audio(project: Project) -> list[Path]:
     audio_dir = project.audio_dir
     if not audio_dir.is_dir() or not any(True for _ in project.beats()):
         return []
-    known = {beat.id for _, beat in project.beats()} | _beat_ids_using(audio_dir, project)
+    known = {beat.id for user in (project, *_projects_using(audio_dir, project)) for _, beat in user.beats()}
     return sorted(p for p in audio_dir.glob("*.mp3") if p.is_file() and p.stem not in known)
 
 

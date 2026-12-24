@@ -114,6 +114,20 @@ made from such a config (`build/outputs.json` records which config made each vid
 video to replace it. `--output-dir` skips this check. The configs share `build/`:
 `vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
 
+They also share `audio/`, as long as no beat id says different things in two of them. When
+`vidgen tts tea.yaml` finds `video.yaml`'s current recording of one of its beats there, it leaves it
+alone and gives `tea.yaml` its own folder, `audio/tea.yaml/` (a [variant](#variants)'s:
+`audio/pt/tea.yaml/`): it says so, copies the recordings `tea.yaml` already has for free and voices
+the rest there. From then on every command uses that folder for `tea.yaml`; commit it like `audio/`.
+Whichever config is voiced second moves. If an earlier run replaced a config's lines, run
+`vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
+does not load is named in a warning, and its recordings may then be replaced (a copy stays in
+`audio/.takes/`).
+
+`vidgen render` warns about beats without their own current recording and names the command for
+each case: the MP3 speaks another config's line, was made for another text or voice, was not made by
+vidgen (no `.hash`: used as it is), or is missing (the beat is timed from its text).
+
 **A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
 `video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
 error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail`, `publish` and `subtitles` stop before they write anything,
@@ -2635,9 +2649,10 @@ a recording again, copy it back yourself.
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
-audio goes to `audio/<variant>/`. `vidgen tts` copies a beat that is already recorded with the same
+audio goes to `audio/<variant>/`. (For several configs with the same beat ids, see
+[Several configs in one folder](#output-folder-output_dir---output-dir).) `vidgen tts` copies a beat that is already recorded with the same
 text and voice elsewhere in the project instead of paying again. It looks in the variant's own
-folder, then in `audio/`, then in the other folders in `audio/` by name, so `pt_short` copies from
+folder, then in `audio/`, then in the other folders in `audio/` by name (also another config's), so `pt_short` copies from
 `pt`, a renamed variant from its old folder, and the base config from a variant. It does not copy a
 recording from another folder after `--force` replaced it, with two exceptions: another beat there
 with the same line still uses it, or it is your own MP3 and another variant still has a copy.

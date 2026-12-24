@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
-from vidgen.next_command import go_on_text, render_command
+from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
 from vidgen.scene_checks import check_drawn_scenes
@@ -183,20 +183,28 @@ def _check_as_drawn(at_start: Project, scene_ids: Collection[str], is_same_code:
 
 
 def warn_audio(project: Project) -> None:
-    """Log a warning naming beats whose narration audio is missing or stale."""
+    """Log one warning for each reason why beats do not have their own current narration: the beats
+    and the ``vidgen tts`` command that voices them."""
     from vidgen import tts
 
     statuses = tts.audio_status(project)
-    parts = []
-    for state in ("stale", "missing"):
-        ids = [s.beat_id for s in statuses if s.state == state]
-        if ids:
-            parts.append(f"{state} for {_few(ids)}")
-    if parts:
-        log.warning(
-            "audio %s; those beats are timed from their text (or old audio) - run `vidgen tts` first",
-            "; ".join(parts),
-        )
+    owner, other_lines = tts.audio_owner(project) or ("", [])
+    unmarked = [s.beat_id for s in statuses if s.state == "stale" and not s.is_outdated]
+    outdated = [s.beat_id for s in statuses if s.is_outdated and s.beat_id not in other_lines]
+    missing = [s.beat_id for s in statuses if s.state == "missing"]
+    folder = project_relative(project.audio_dir, project.root)
+    recordings = _few([f"{folder}/{beat_id}.mp3" for beat_id in other_lines])
+    speaks = f"{recordings} speaks {owner}'s line" if len(other_lines) == 1 else f"{recordings} speak {owner}'s lines"
+    for text, beat_ids in (
+        (f"{speaks}, not this film's", other_lines),
+        (f"audio made for another text or voice: {_few(outdated)}", outdated),
+        (f"audio not made by vidgen, used as it is: {_few(unmarked)}; to replace it", unmarked),
+        (f"audio missing for {_few(missing)}; timed from the text", missing),
+    ):
+        if beat_ids:
+            named = beat_ids if unmarked else ()   # else the command would replace the unmarked recordings too
+            command = tts_command(project.config_file, force=False, variant=project.variant, beat_ids=named)
+            log.warning("%s - run `%s`", text, command)
 
 
 def warn_images(project: Project) -> None:

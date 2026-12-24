@@ -269,15 +269,20 @@ def _final_video(root: Path, output_dir: str | None, output: str | None) -> Path
     return root / (output_dir or DEFAULT_OUTPUT_DIR) / f"{output or root.name}.mp4"
 
 
-def _video_target(root: Path, data: Any) -> Path | None:
-    """The MP4 the raw config ``data`` of the project folder ``root`` renders to (no variant, no
-    ``--output-dir``); ``None`` when ``data`` is not a video's config: a file of shots, a music
-    piece (its ``sections`` have no beats), a saved ``--json`` document (no ``title``), an ``audio_only`` project."""
-    if not isinstance(data, dict) or not isinstance(data.get("title"), str) or data.get("audio_only") is True:
-        return None
+def is_project_config(data: Any) -> bool:
+    """Whether the raw config ``data`` is a video's or an ``audio_only`` project's, not a file of shots,
+    a music piece (its ``sections`` have no beats) or a saved ``--json`` document (no ``title``)."""
+    if not isinstance(data, dict) or not isinstance(data.get("title"), str):
+        return False
     sections = data.get("sections")
     has_beats = isinstance(sections, list) and any(isinstance(section, dict) and "beats" in section for section in sections)
-    if not isinstance(data.get("scenes"), list) and not has_beats:
+    return isinstance(data.get("scenes"), list) or has_beats
+
+
+def _video_target(root: Path, data: Any) -> Path | None:
+    """The MP4 the raw config ``data`` of the project folder ``root`` renders to (no variant, no
+    ``--output-dir``); ``None`` when ``data`` is not a video's config (:func:`is_project_config`, not ``audio_only``)."""
+    if not is_project_config(data) or data.get("audio_only") is True:
         return None
     output_dir, output = data.get("output_dir"), data.get("output")
     if not all(value is None or isinstance(value, str) for value in (output_dir, output)):   # an invalid config
@@ -340,6 +345,9 @@ class Project:
         #: ``build/draft...`` in the draft format, every output name ends in ``_draft``, whatever
         #: ``preview`` the path methods are given.
         self.draft = False
+        #: True once ``vidgen tts`` gives this config its own audio folder (:attr:`audio_dir`),
+        #: also in a dry run, which does not make that folder.
+        self.separate_audio = False
         #: The ``--output-dir`` folder (absolute); it wins over ``output_dir:`` (see :attr:`output_dir`).
         self.output_dir_override: Path | None = None
         #: True for a project written with ``sections:``: its problems name the sections.
@@ -442,7 +450,7 @@ class Project:
         copy.included_files, copy.files_named_by_includes, copy.origins = self.included_files, self.files_named_by_includes, self.origins
         copy._included = self._included
         copy.bare, copy.takes_shown, copy.draft = self.bare, self.takes_shown, self.draft
-        copy.output_dir_override = self.output_dir_override
+        copy.output_dir_override, copy.separate_audio = self.output_dir_override, self.separate_audio
         copy.from_sections = self.from_sections
         copy.section_sources = self.section_sources
         return copy
@@ -468,9 +476,17 @@ class Project:
 
     @property
     def audio_dir(self) -> Path:
-        """Narration MP3s and their hash files: ``<root>/audio``, or ``<root>/audio/<variant>``
-        when :attr:`has_own_audio` (its voice or beat texts differ from the base's, or from those
-        of another variant that adds the same beat)."""
+        """Narration MP3s and their hash files: the folder named like the config file in
+        :attr:`shared_audio_dir` when it exists (or :attr:`separate_audio`), else :attr:`shared_audio_dir`."""
+        shared = self.shared_audio_dir
+        own = shared / self.config_file.name
+        return own if self.separate_audio or own.is_dir() else shared
+
+    @property
+    def shared_audio_dir(self) -> Path:
+        """The audio folder that the configs of the project folder share: ``<root>/audio``, or
+        ``<root>/audio/<variant>`` when :attr:`has_own_audio` (its voice or beat texts differ from
+        the base's, or from those of another variant that adds the same beat)."""
         base = self.root / "audio"
         return base / self.variant if self.variant and self.has_own_audio else base
 
@@ -697,18 +713,22 @@ class Project:
         if self.base_config.audio_only:
             return []
         target = str(self.base_output_path().resolve()).casefold()
+        targets = ((path.name, _video_target(self.root, data)) for path, data in self.sibling_configs())
+        return [name for name, other in targets if other is not None and str(other.resolve()).casefold() == target]
+
+    def sibling_configs(self) -> list[tuple[Path, Any]]:
+        """The other config files in the project folder, by name, each with its raw data (``None``:
+        it cannot be read); not the ``include:`` files and the ``.template.`` files."""
         skipped = {self.config_file.resolve(), *(path.resolve() for path in self.included_files)}
-        names: list[str] = []
+        siblings: list[tuple[Path, Any]] = []
         for path in sorted(self.root.iterdir()):
             if path.suffix.lower() not in CONFIG_SUFFIXES or ".template." in path.name or not path.is_file() or path.resolve() in skipped:
                 continue
             try:
-                other = _video_target(self.root, read_config_file(path))
-            except (VidgenError, ValueError, RecursionError):   # not a config that could be rendered
-                continue
-            if other is not None and str(other.resolve()).casefold() == target:
-                names.append(path.name)
-        return names
+                siblings.append((path, read_config_file(path)))
+            except (VidgenError, ValueError, RecursionError):
+                siblings.append((path, None))
+        return siblings
 
     def base_output_path(self) -> Path:
         """The final video without a variant or ``--output-dir``."""

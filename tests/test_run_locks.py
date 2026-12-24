@@ -25,6 +25,7 @@ from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
 from vidgen.render import pipeline
 from vidgen.render.worker import PARENT_ENDED_EXIT_CODE
+from vidgen.tts import get_provider
 from vidgen.tts import run as tts_run
 
 
@@ -120,6 +121,26 @@ def test_variant_audio_has_its_own_lock(make_project: Any, monkeypatch: pytest.M
     monkeypatch.setattr(tts_run, "plan_tts", plan)
     with pytest.raises(VidgenError, match="planned"):
         tts_run.run_tts(project)
+
+
+def test_a_config_leaves_the_shared_audio_folder_only_while_no_run_writes_it(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project(minimal_config(scenes=[{"id": "intro", "type": "text_card", "params": {"text": "Tea"}, "beats": [{"text": "Tea."}]}]), name="tea.yaml")
+    coffee, tea = Project.load(make_project()), Project.load(root / "tea.yaml")
+    coffee.audio_dir.mkdir()
+    (coffee.audio_dir / "intro_b1.mp3").write_bytes(b"coffee")
+    (coffee.audio_dir / "intro_b1.hash").write_text(get_provider(coffee.voice()).cache_key("Hello there."), encoding="utf-8")
+    shared = coffee.build_dir / LOCKS_DIR / "audio.lock"
+    with held_by_another_run(shared), pytest.raises(VidgenError, match="the narration in audio/;"):
+        tts_run.run_tts(tea)
+    assert tea.audio_dir == coffee.audio_dir
+
+    def plan(*args: Any) -> None:
+        assert is_locked(tea.build_dir / LOCKS_DIR / "audio_tea.yaml.lock") and not is_locked(shared)
+        raise VidgenError("planned")
+
+    monkeypatch.setattr(tts_run, "plan_tts", plan)
+    with pytest.raises(VidgenError, match="planned"):
+        tts_run.run_tts(tea)
 
 
 def test_renders_of_one_folder_are_refused(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:

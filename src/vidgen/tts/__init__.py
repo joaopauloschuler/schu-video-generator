@@ -156,6 +156,7 @@ def beat_providers(project: Project) -> dict[str, TTSProvider]:
 
 from vidgen.tts.cache import (  # noqa: E402
     BeatAudioStatus,
+    audio_owner,
     audio_status,
     format_audio_summary,
     orphaned_audio,
@@ -164,6 +165,7 @@ from vidgen.tts.cache import (  # noqa: E402
 __all__ = [
     "BeatAudioStatus",
     "TTSProvider",
+    "audio_owner",
     "audio_status",
     "beat_providers",
     "format_audio_summary",

@@ -20,9 +20,10 @@ import numpy as np
 import pytest
 import yaml
 
-from conftest import write_files
-from vidgen import extensions
+from conftest import minimal_config, write_files
+from vidgen import extensions, tts
 from vidgen.cli import main
+from vidgen.config import VoiceConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
@@ -596,14 +597,38 @@ def test_jobs_must_be_positive(make_project, capsys: pytest.CaptureFixture[str])
     assert "--jobs must be at least 1" in capsys.readouterr().err
 
 
-def test_audio_warning(make_project, caplog: pytest.LogCaptureFixture) -> None:
-    project = Project.load(make_project())
-    (project.audio_dir).mkdir()
-    (project.audio_dir / "custom.mp3").write_bytes(b"x")
-    with caplog.at_level(logging.WARNING, logger="vidgen.render"):
-        pipeline.warn_audio(project)
-    assert "audio stale for custom; missing for intro_b1, intro_b2;" in caplog.text
-    assert "run `vidgen tts`" in caplog.text
+def test_audio_warning(make_project, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project()
+    make_project(minimal_config(title="Tea", scenes=[{**minimal_config()["scenes"][0], "beats": [{"text": "Tea."}, {"text": "Green."}]}]), name="tea.yaml")
+    monkeypatch.chdir(root)
+    folder = root / "audio"
+    folder.mkdir()
+
+    def warnings() -> list[str]:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="vidgen.render"):
+            pipeline.warn_audio(Project.load(root))
+        return caplog.messages
+
+    def store(beat_id: str, text: str | None) -> None:
+        (folder / f"{beat_id}.mp3").write_bytes(b"x")
+        if text is not None:
+            (folder / f"{beat_id}.hash").write_text(tts.get_provider(VoiceConfig()).cache_key(text), encoding="utf-8")
+
+    assert warnings() == ["audio missing for intro_b1, intro_b2, custom; timed from the text - run `vidgen tts`"]
+    store("intro_b1", "Tea.")
+    store("intro_b2", "Second beat.")
+    store("custom", "An older text.")
+    assert warnings() == [
+        "audio/intro_b1.mp3 speaks tea.yaml's line, not this film's - run `vidgen tts`",
+        "audio made for another text or voice: custom - run `vidgen tts`",
+    ]
+    store("intro_b2", "Green.")
+    (folder / "custom.hash").unlink()   # the owner's own recording: no command but its own replaces it
+    assert warnings() == [
+        "audio/intro_b1.mp3, audio/intro_b2.mp3 speak tea.yaml's lines, not this film's - run `vidgen tts --beat intro_b1 --beat intro_b2`",
+        "audio not made by vidgen, used as it is: custom; to replace it - run `vidgen tts --beat custom`",
+    ]
 
 
 def test_frame_size() -> None:

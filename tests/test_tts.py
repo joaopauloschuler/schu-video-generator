@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from conftest import minimal_config, write_files
 from vidgen import tts
@@ -1616,6 +1617,192 @@ def test_other_files_and_folders_in_audio_are_no_recordings(make_project, api: F
     (root / "audio" / "music" / ".written.json").write_text("[", encoding="utf-8")
     (root / "audio" / "notes").write_text("x", encoding="utf-8")
     assert run(root, "--variant", "pt") == 0 and recorded(root, variant="pt") == says("Um.")
+
+
+# ----- several configs in one folder ------------------------------------------------------------
+
+COFFEE, TEA = ("Coffee is black.", "Thanks."), ("Tea is green.", "Thanks.")
+
+
+def two_films(make_project, coffee: dict[str, Any] | None = None, tea: dict[str, Any] | None = None) -> tuple[Path, Path]:
+    """``video.yaml`` (Coffee) and ``tea.yaml``, whose beats have the same ids, in one folder."""
+    root = make_project(coffee or lines_config(*COFFEE))
+    make_project(tea or lines_config(*TEA), name="tea.yaml")
+    return root / "video.yaml", root / "tea.yaml"
+
+
+def files_of(folder: Path) -> dict[str, bytes]:
+    """Every file in ``folder`` itself and in its hidden folders, by relative path."""
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file() and ".yaml/" not in p.as_posix()}
+
+
+@pytest.mark.parametrize("options", [(), ("--force",)])
+def test_a_config_leaves_the_narration_of_another_alone(make_project, api: FakeAPI, capsys, options: tuple[str, ...]) -> None:
+    coffee, tea = two_films(make_project)
+    audio = coffee.parent / "audio"
+    run(coffee)
+    before = files_of(audio)
+    capsys.readouterr()
+    assert run(tea, *options) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(
+        "audio/talk_b1.mp3 is video.yaml's narration; tea.yaml's goes to audio/tea.yaml/ (lines already recorded are copied, free)\n"
+    )
+    assert "audio in audio/tea.yaml/" in out
+    assert files_of(audio) == before and recorded(coffee) == says(*COFFEE) and recorded(tea) == says(*TEA)
+    paid = [*COFFEE, TEA[0]] + ([TEA[1]] if options else [])   # the shared line costs a request only with --force
+    assert api.texts() == paid
+    for config in (coffee, tea):
+        run(config)
+    assert api.texts() == paid and "is video.yaml's narration" not in capsys.readouterr().out
+    assert tts.orphaned_audio(Project.load(tea)) == []
+
+
+def test_the_default_config_moves_when_it_is_voiced_second(make_project, api: FakeAPI) -> None:
+    coffee, tea = two_films(make_project)
+    run(tea)
+    run(coffee)
+    assert Project.load(tea).audio_dir.name == "audio" and Project.load(coffee).audio_dir.name == "video.yaml"
+    assert recorded(tea) == says(*TEA) and recorded(coffee) == says(*COFFEE) and len(api.requests) == 3
+
+
+def test_voicing_one_beat_in_a_new_folder_copies_the_other_recordings(make_project, api: FakeAPI) -> None:
+    """The shared line, and the owner's own MP3 without a hash that the film already plays."""
+    coffee, tea = two_films(make_project, lines_config(*COFFEE), lines_config(*TEA, "Spoken by me."))
+    run(coffee)
+    (coffee.parent / "audio" / "talk_b3.mp3").write_bytes(b"mine")
+    run(tea, "--beat", "talk_b1")
+    statuses = tts.audio_status(Project.load(tea))
+    assert [s.state for s in statuses] == ["ok", "ok", "stale"] and not statuses[2].is_outdated
+    assert [s.mp3.read_bytes() for s in statuses] == [*says(*TEA), b"mine"]
+    assert api.texts() == [*COFFEE, TEA[0]]
+
+
+def test_a_dry_run_names_the_new_folder_and_writes_nothing(make_project, api: FakeAPI, capsys) -> None:
+    coffee, tea = two_films(make_project)
+    run(coffee)
+    before = files_of(coffee.parent)
+    capsys.readouterr()
+    assert run(tea, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "goes to audio/tea.yaml/" in out and "copy from audio/talk_b2.mp3" in out and "1 up to date" not in out
+    assert files_of(coffee.parent) == before and not (coffee.parent / "audio" / "tea.yaml").exists()
+
+
+def test_a_project_whose_narration_was_replaced_gets_it_back_free(make_project, api: FakeAPI) -> None:
+    """``audio/`` as an older version left it: Tea's lines, Coffee's in ``.takes``."""
+    root = make_project(lines_config(*COFFEE))
+    run(root)
+    make_project(lines_config(*TEA))
+    run(root)
+    coffee, tea = two_films(make_project)
+    paid = len(api.requests)
+    run(coffee)
+    run(tea)
+    assert recorded(coffee) == says(*COFFEE) and recorded(tea) == says(*TEA) and len(api.requests) == paid
+    assert Project.load(coffee).audio_dir.name == "video.yaml"
+
+
+def test_a_config_with_the_same_lines_or_its_own_edit_stays_in_the_shared_folder(make_project, api: FakeAPI) -> None:
+    coffee, tea = two_films(make_project, tea=lines_config(*COFFEE))
+    run(coffee)
+    run(tea)
+    assert len(api.requests) == 2
+    for config in (coffee, tea):   # stale for both: nobody's current narration
+        edit_config(config, "New line.")
+    edit_config(tea, "Another line.")
+    run(coffee, "--dry-run")
+    run(coffee)
+    assert not list((coffee.parent / "audio").glob("*.yaml")) and recorded(coffee) == says("New line.", "Thanks.")
+    run(tea)
+    assert recorded(tea) == says("Another line.", "Thanks.") and recorded(coffee) == says("New line.", "Thanks.")
+
+
+def edit_config(path: Path, text: str) -> None:
+    """Set the first beat's text in the config file ``path``."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["scenes"][0]["beats"][0]["text"] = text
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+
+def test_a_variant_in_both_configs(make_project, api: FakeAPI, capsys) -> None:
+    """Both have ``pt``; Tea's ``wide`` shares its base's folder. A config named ``pt.yaml`` is no variant."""
+    tea_data = translated("pt", base=TEA, lines=("Cha.", "Obrigado."))
+    tea_data["variants"]["wide"] = {"format": {"width": 2560, "height": 1080}}
+    coffee, tea = two_films(make_project, translated("pt", base=COFFEE, lines=("Cafe.", "Obrigado.")), tea_data)
+    for config, variant in ((coffee, None), (coffee, "pt"), (tea, "pt"), (tea, "wide")):
+        run(config, *(["--variant", variant] if variant else []))
+    audio = coffee.parent / "audio"
+    assert api.texts() == [*COFFEE, "Cafe.", "Obrigado.", "Cha.", TEA[0]]
+    assert recorded(coffee) == says(*COFFEE) and recorded(coffee, variant="pt") == says("Cafe.", "Obrigado.")
+    assert recorded(tea) == recorded(tea, variant="wide") == says(*TEA) and recorded(tea, variant="pt") == says("Cha.", "Obrigado.")
+    assert Project.load(tea, "pt").audio_dir == audio / "pt" / "tea.yaml" and Project.load(tea, "wide").audio_dir == audio / "tea.yaml"
+
+    third = make_project(lines_config("Cha.", "Mate."), name="pt.yaml") / "pt.yaml"
+    run(third)
+    assert recorded(third) == says("Cha.", "Mate.") and Project.load(third).audio_dir == audio / "pt.yaml"
+    assert api.texts()[6:] == ["Mate."]   # "Cha." is copied from audio/pt/tea.yaml/
+    assert recorded(coffee, variant="pt") == says("Cafe.", "Obrigado.")
+
+
+def test_a_beat_that_only_a_variant_of_the_other_config_has(make_project, api: FakeAPI) -> None:
+    coffee, tea = two_films(make_project, added_beat_config(short="Buy coffee."), added_beat_config(short="Buy tea."))
+    run(coffee, "--variant", "short")
+    run(tea, "--variant", "short")
+    assert Project.load(tea).audio_dir.name == "tea.yaml" and len(recorded(tea)) == 3   # the base's lines are copied too
+    assert recorded(coffee, variant="short")[-1] == b"MP3:Buy coffee." and recorded(tea, variant="short")[-1] == b"MP3:Buy tea."
+    assert len(api.requests) == 5
+
+
+def test_an_audio_only_config_with_sections_keeps_its_narration(make_project, api: FakeAPI) -> None:
+    episode = {"title": "Episode", "audio_only": True, "sections": [{"id": "talk", "beats": [{"text": "Welcome."}]}]}
+    coffee, tea = two_films(make_project, episode)
+    run(coffee)
+    run(tea)
+    assert recorded(coffee) == says("Welcome.") and recorded(tea) == says(*TEA)
+
+
+def test_a_config_that_does_not_load_is_named_and_skipped(make_project, api: FakeAPI, capsys) -> None:
+    coffee, tea = two_films(make_project, tea=lines_config(*TEA, variants={"odd": {"scenes": "none"}}))
+    run(coffee)
+    root = coffee.parent
+    (root / "a_broken.yaml").write_text("title: [\n", encoding="utf-8")
+    make_project(lines_config("x", nonsense=1), name="b_invalid.yaml")
+    (root / "notes.yaml").write_text("title: Notes\n", encoding="utf-8")   # not a project's config
+    assert run(tea) == 0 and recorded(coffee) == says(*COFFEE)
+    lines = capsys.readouterr().err.splitlines()
+    assert [line.split(" does not load")[0] for line in lines] == ["warning: a_broken.yaml", "warning: b_invalid.yaml"]
+    assert run(tea) == 0 and capsys.readouterr().err == ""
+    edit_config(coffee, "Espresso.")   # reads tea.yaml, which has its own folder
+    assert run(coffee) == 0 and "tea.yaml (variant 'odd') does not load" in capsys.readouterr().err
+    assert recorded(coffee) == says("Espresso.", "Thanks.")
+
+
+def test_a_config_without_outdated_audio_reads_no_other_config(make_project, api: FakeAPI, monkeypatch) -> None:
+    coffee, tea = two_films(make_project, tea=lines_config(*COFFEE))
+    run(coffee)
+    monkeypatch.setattr(Project, "sibling_configs", lambda self: pytest.fail("the other configs were read"))
+    assert run(coffee) == 0 and tts.audio_owner(Project.load(tea)) is None
+
+
+def test_a_stopped_copy_to_the_new_folder_loses_nothing(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    coffee, tea = two_films(make_project, lines_config("Coffee.", "Two.", "Three."), lines_config("Tea.", "Two.", "Three."))
+    run(coffee)
+    before = files_of(coffee.parent / "audio")
+    copy = tts.cache._copy_recording
+
+    def fail_at_the_third(mp3: Path, *rest: Any) -> Path:
+        if mp3.stem == "talk_b3":
+            raise OSError("disk full")
+        return copy(mp3, *rest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.tts.cache._copy_recording", fail_at_the_third)
+        assert run(tea) == 1
+    err = capsys.readouterr().err
+    assert "cannot copy the recordings of tea.yaml to audio/tea.yaml/: disk full" in err and "tea.yaml" in err.splitlines()[-1]
+    assert run(tea) == 0 and recorded(tea) == says("Tea.", "Two.", "Three.")
+    assert api.texts() == ["Coffee.", "Two.", "Three.", "Tea."] and files_of(coffee.parent / "audio") == before
 
 
 def test_unknown_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:

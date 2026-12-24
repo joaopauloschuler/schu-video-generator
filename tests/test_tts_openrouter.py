@@ -538,6 +538,17 @@ def test_speech_whose_conversion_fails_is_not_paid_for_again(make_project, api: 
     assert kept_wavs(root) == [] and len(api.posts()) == 1
 
 
+def test_kept_speech_is_found_after_the_config_gets_its_own_folder(make_project, api: FakeOpenRouter, conversion) -> None:
+    root = make_project(one_beat(PCM_VOICE, "Tea is green."), name="tea.yaml")
+    make_project(one_beat(VOICE, "Coffee is black."))
+    api.speech = [PCM]
+    assert run(root / "tea.yaml") == 1 and len(kept_wavs(root)) == 1
+    conversion["fails"] = None
+    assert run(root) == 0 and len(api.posts()) == 2
+    assert run(root / "tea.yaml") == 0 and len(api.posts()) == 2 and kept_wavs(root) == []
+    assert (root / "audio" / "tea.yaml" / "b1.mp3").read_bytes() == b"ID3" + WAV
+
+
 def test_force_converts_kept_speech_once(make_project, api: FakeOpenRouter, conversion) -> None:
     root = make_project(one_beat(PCM_VOICE))
     api.speech = [PCM, PCM, PCM]

@@ -95,6 +95,11 @@ voices:
 part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
 pay for the finished beats again.
 
+**Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
+`vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it
+voices `tea.yaml` into `audio/tea.yaml/` and copies the lines already recorded. When `vidgen render`
+warns that an MP3 `speaks video.yaml's line`, run the command it names.
+
 **Pronunciation.** Write the text as it should be **read** on screen and in subtitles; fix
 how it is **said** with `pronunciation:` (applied to the TTS text only). Run
 `vidgen tts --dry-run` and read every `says:` line; after `vidgen tts`, `vidgen readback` finds

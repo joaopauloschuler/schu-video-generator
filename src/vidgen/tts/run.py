@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import nullcontext, suppress
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +28,7 @@ from vidgen.tts import TTSProvider, beat_providers
 from vidgen.tts.cache import (
     TAKES_DIR,
     atomic_write,
+    audio_owner,
     carry_written,
     clear_staging,
     drop_takes,
@@ -38,6 +39,7 @@ from vidgen.tts.cache import (
     is_up_to_date,
     keep_take,
     keep_unknown_recording,
+    move_to_own_folder,
     mp3_path,
     orphaned_audio,
     own_folders,
@@ -51,7 +53,7 @@ from vidgen.tts.cache import (
     write_received,
     write_take,
 )
-from vidgen.next_command import commands_after_failed_force, go_on_text
+from vidgen.next_command import commands_after_failed_force, go_on_text, tts_command
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 from vidgen.yaml_comments import yaml_comment_warnings
 
@@ -64,7 +66,7 @@ class TTSPlan:
 
     ``todo``: beats to generate, in video order. ``reuse``: beat id -> stored MP3 to copy
     instead of calling the API (the same text in the same voice, recorded under another beat id
-    or in the folder of the base config or another variant). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
+    or in the folder of the base config, another variant or another config). ``up_to_date``: ids skipped because their audio is current. ``spoken``: beat id
     -> the text sent to the TTS (the beat's text with its pronunciation applied).
     ``voices``: beat id -> the name of the voice that says it (``None``: the base voice).
     ``builtin``: beat id -> the built-in pronunciation entries that changed its spoken text
@@ -103,6 +105,8 @@ class TTSPlan:
     price_notes: list[str] = field(default_factory=list)
     #: US dollars the provider reported charging in a real run (``None``: it did not say).
     charged: float | None = None
+    #: The audio folder the config shared before it got its own (equal to ``audio_dir`` when it has none).
+    shared_dir: Path | None = None
 
     def say(self, beat: BeatConfig) -> str:
         """What the TTS gets for ``beat``."""
@@ -186,6 +190,7 @@ def plan_tts(
     _check_voices(project, voices)
     wanted = set(beat_ids) if beat_ids else set(by_id)
     plan = TTSPlan(project.audio_dir, spoken=project.spoken_texts(), voices=project.voice_names(), builtin=project.builtin_changes())
+    plan.shared_dir = project.shared_audio_dir
     plan.beat_voices = {beat.id: project.beat_voice(beat.id) for beat in known}
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
     plan.recordings = _find_recordings(project, plan, providers)
@@ -215,13 +220,21 @@ def plan_tts(
     return plan
 
 
+def _received_file(plan: TTSPlan, key: str) -> Path:
+    """:func:`~vidgen.tts.cache.received_path` for ``key``: the shared folder's file when only
+    that one exists (received before the config got its own folder)."""
+    own = received_path(plan.audio_dir, key)
+    shared = received_path(plan.shared_dir or plan.audio_dir, key)
+    return shared if shared.is_file() and not own.is_file() else own
+
+
 def _find_received(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> dict[str, Path]:
     """Beat id -> its received speech not converted yet, for the beats of ``plan.todo`` that
     would need a request. Beats with the same text and voice: only the first gets it."""
     found: dict[Path, str] = {}
     for beat in plan.todo:
         if beat.id not in plan.reuse and beat.id not in plan.dry:
-            wav = received_path(plan.audio_dir, _layers(providers[beat.id])[-1].cache_key(plan.say(beat)))
+            wav = _received_file(plan, _layers(providers[beat.id])[-1].cache_key(plan.say(beat)))
             if wav.is_file():
                 found.setdefault(wav, beat.id)
     return {beat_id: wav for wav, beat_id in found.items()}
@@ -616,7 +629,7 @@ def _request_or_convert(
     ``force`` the error points to the command :func:`run_tts` prints."""
     text = plan.say(beat)
     key = speaker.cache_key(text)
-    wav = received_path(plan.audio_dir, key)
+    wav = _received_file(plan, key)
 
     def keep(speech: bytes) -> None:
         try:
@@ -675,11 +688,42 @@ def run_tts(
     ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
     voice provider (tests); ``lookup`` the OpenRouter model lookup. Unless ``dry_run``, a run in
     another process that writes the same audio folder is refused (:class:`VidgenError`).
+    When that folder has the lines of another config, ``project`` gets its own (:func:`_leave_shared_folder`).
     """
-    folder = project.audio_dir.relative_to(project.root).as_posix()
-    lock_file = project.build_dir / LOCKS_DIR / f"{folder.replace('/', '_')}.lock"
-    with nullcontext() if dry_run else folder_lock(lock_file, f"the narration in {folder}/"):   # before the plan: it says what to pay for
+    with _audio_lock(project, dry_run):   # before the plan: it says what to pay for
+        if not _leave_shared_folder(project, provider, dry_run, out):
+            return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+    with _audio_lock(project, dry_run):
         return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+
+
+def _audio_lock(project: Project, dry_run: bool) -> AbstractContextManager[Any]:
+    """The lock of the audio folder ``project`` uses now (none in a dry run)."""
+    if dry_run:
+        return nullcontext()
+    folder = _relative(project.audio_dir, project.root)
+    return folder_lock(project.build_dir / LOCKS_DIR / f"{folder.replace('/', '_')}.lock", f"the narration in {folder}/")
+
+
+def _leave_shared_folder(project: Project, provider: TTSProvider | None, dry_run: bool, out: Callable[[str], None]) -> bool:
+    """Give the config its own audio folder when the shared one, locked by the caller, has another
+    config's recording of a beat of ``project``; returns whether it did. A dry run copies nothing."""
+    owner = audio_owner(project, provider)
+    if owner is None:
+        return False
+    name, beat_ids = owner
+    recording, own_name = _relative(mp3_path(project.audio_dir, beat_ids[0]), project.root), project.config_file.name
+    own_folder = _relative(project.audio_dir / own_name, project.root)
+    out(f"{recording} is {name}'s narration; {own_name}'s goes to {own_folder}/ (lines already recorded are copied, free)")
+    if dry_run:
+        project.separate_audio = True
+        return True
+    try:
+        move_to_own_folder(project, provider)
+    except (VidgenError, OSError) as exc:
+        command = tts_command(project.config_file, force=False, variant=project.variant)
+        raise VidgenError(f"cannot copy the recordings of {own_name} to {own_folder}/: {exc}\nto go on without paying for them again: {command}") from None
+    return True
 
 
 def _plan_and_voice(
@@ -762,7 +806,7 @@ def _keep_unwritten_speech(
     text = plan.say(beat)
     speaker = _layers(providers[beat.id])[-1]
     key = speaker.cache_key(text)
-    take, wav = mp3_path(plan.audio_dir / TAKES_DIR, key), received_path(plan.audio_dir, key)
+    take, wav = mp3_path(plan.audio_dir / TAKES_DIR, key), _received_file(plan, key)
     try:
         write_take(plan.audio_dir, key, text, audio, alignment)
     except (VidgenError, OSError):
@@ -817,7 +861,7 @@ def _voice_beats(
             else:
                 *outer, speaker = _layers(beat_provider)
                 key = speaker.cache_key(text)
-                received = received_path(plan.audio_dir, key)
+                received = _received_file(plan, key)
                 is_received = received.is_file()
                 audio, alignment = _request_or_convert(project, plan, beat, speaker, context[beat.id], force)
                 if outer:
