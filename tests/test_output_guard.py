@@ -84,6 +84,14 @@ def test_audio_only_render_refuses_the_music_it_plays(make_project: MakeProject)
     assert found(project_with(make_project, config(music=settings["music"]), "interview.wav")) == []
 
 
+def test_the_cover_of_an_audio_file_is_a_named_file(make_project: MakeProject) -> None:
+    settings = {"audio_only": True, "audio_output": {"format": "mp3", "cover": "interview.mp3"}}
+    project = project_with(make_project, config(**settings), "interview.mp3")
+    with pytest.raises(VidgenError, match=f"audio_output.cover: interview.mp3 {USED}"):
+        render_audio(project)
+    assert (project.root / "interview.mp3").read_bytes() == SOURCE
+
+
 def test_animatic_and_thumbnail_refuse(make_project: MakeProject) -> None:
     scenes = clip("interview_animatic.mp4"), {"id": "still", "type": "image", "params": {"path": "interview_thumbnail.jpg"}, "duration": 1}
     project = project_with(make_project, config(*scenes), "interview_animatic.mp4", "interview_thumbnail.jpg")

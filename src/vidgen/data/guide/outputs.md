@@ -42,9 +42,10 @@
   left out (a warning says so) unless `audio: {scene_sounds: true}` (stage walks, doors, knocks,
   switches, set beds, a video_clip's sound; not levels, iso moves, vehicles, phones). The file:
   `audio_output: {format: mp3 | m4a | ogg | wav, bitrate, channels: mono, sample_rate,
-  loudness: podcast | audiobook | broadcast | drama | custom}`; the render measures it against the
-  preset and says PASS / FAIL (fix what it names: an `audiobook` wants 0.5-1 s of silence before
-  the first sound, so no effect in the first half second). It also writes the transcript
+  loudness: podcast | audiobook | broadcast | drama | custom, cover: assets/cover.jpg}`. An MP3 or
+  M4A carries the chapters and the `cover` (JPEG or PNG) for players. The render measures the
+  file against the preset and says PASS / FAIL (fix what it names: an `audiobook` wants 0.5-1 s of
+  silence before the first sound, so no effect in the first half second). It also writes the transcript
   (`_transcript.txt` with speakers and chapters), `.srt`, `.vtt` and `_chapters.txt`.
   `vidgen audio check FILE` (MCP `audio_check`; `render` takes `audio_only`) measures any audio
   file. Settings: `docs/COOKBOOK-AUDIO.md`.

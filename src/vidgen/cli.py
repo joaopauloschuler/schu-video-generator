@@ -353,12 +353,13 @@ def project_problems(project: Project) -> list[Problem]:
     ``soundfont:`` file, a designed
     ``thumbnail:``'s icon, image, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
-    scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, and that no
-    render would overwrite a file the config names. Each problem points where its
+    scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, an audio
+    file's cover, and that no render would overwrite a file the config names. Each problem points where its
     value is written: an ``include:`` file, a set.
     """
     from vidgen import extensions, registry
     from vidgen.actions import scene_actions
+    from vidgen.audio_encode import cover_problems
     from vidgen.carry import carry_problems
     from vidgen.cartoon.cast import character_color_problems, character_look_problems, character_pose_problems
     from vidgen.cartoon.host import host_color_problems
@@ -423,6 +424,7 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
             problems.extend(thumbnail_problems(project, theme))
+            problems.extend(cover_problems(project))
             problems.extend(overwrite_problems(project, possible_outputs(project)))
             problems.extend(Problem(loc, message) for loc, message in imagegen_problems(project))
             problems.extend(Problem(loc, message) for loc, message in shot_problems(project))

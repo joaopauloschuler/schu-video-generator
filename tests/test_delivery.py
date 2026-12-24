@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pytest
 import yaml
+from PIL import Image
 
 from vidgen import audio_check, cli, delivery
 from vidgen.audio_only import render_audio
@@ -309,6 +310,18 @@ def test_split_into_chapter_files(tmp_path: Path, capsys: pytest.CaptureFixture[
     video.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     render_audio(Project.load(project.root))
     assert sorted(p.name for p in out.glob("*.mp3")) == ["ferry_01_the_shore.mp3", "ferry_02_the_sea.mp3", "ferry_03_bonus.mp3"]
+
+
+def test_each_part_gets_the_cover_and_no_chapter_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr("vidgen.render.ffmpeg.run_ffmpeg", lambda ffmpeg, args, what: (calls.append(args), Path(args[-1]).write_bytes(b"x")))
+    project = Project.load(_write(tmp_path / "p", {**DRAMA, "audio_output": {"format": "m4a", "split": "chapters", "transcripts": False, "cover": "cover.jpg"}}))
+    Image.new("RGB", (8, 8)).save(project.root / "cover.jpg")
+    parts = [delivery.Part(1, "The Shore", 0.0, 9.0, ("shore",)), delivery.Part(2, "The River", 9.0, 16.0, ("river",))]
+    written = delivery.write_parts(project, False, {"scenes": []}, parts, delivery.mix_parts(parts, tmp_path))
+    assert [path.name for _, path in written.files] == ["ferry_01_the_shore.m4a", "ferry_02_the_river.m4a"]
+    for args in calls:
+        assert args[2:6] == ["-f", "jpeg_pipe", "-i", str(project.root / "cover.jpg")] and "-map_chapters" not in args
 
 
 def _playlist_entries(folder: Path, *names: str) -> list[tuple[Path, str, float]]:

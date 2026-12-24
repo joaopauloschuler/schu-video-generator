@@ -479,7 +479,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
             shutil.copyfile(wav.path, partial)
             replace_file(partial, path)
         else:
-            audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)))
+            audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)), cover=audio_encode.cover_file(project))
         files.append((part, path))
         own = part_timings(timings, part)
         cues = video_cues(project, own) if {"srt", "vtt"} & set(kinds) else []

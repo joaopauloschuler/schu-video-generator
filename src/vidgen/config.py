@@ -3027,6 +3027,8 @@ class AudioConfig(_Strict):
 
 #: Audio file formats of an audio-only render and their default bitrates.
 AUDIO_FORMATS: dict[str, str | None] = {"wav": None, "mp3": "192k", "m4a": "192k", "ogg": "96k"}
+#: Those whose file carries chapters and a cover picture (:mod:`vidgen.audio_encode`).
+PLAYER_FORMATS = ("mp3", "m4a")
 #: Loudness presets of an audio-only render (:mod:`vidgen.audio_check`).
 LOUDNESS_PRESETS = ("podcast", "audiobook", "broadcast", "custom")
 #: Transcript files an audio-only render can write.
@@ -3057,6 +3059,14 @@ class AudioOutputConfig(_Strict):
     """A faint steady noise (dBFS RMS, e.g. -72) under the whole file, so pauses are not digital silence; default none."""
     transcripts: list[Literal["txt", "srt", "vtt", "chapters"]] | bool = True
     """Transcripts written next to the file from the word timings: txt (plain text with speakers and chapter titles), srt, vtt (WebVTT), chapters (<output>_chapters.txt, a timestamp per chapter); true: all, false: none."""
+    cover: str | None = Field(default=None, min_length=1)
+    """mp3 and m4a only: a JPEG or PNG file (relative to the project) that players show as the cover; copied into the file unchanged, with split into each file."""
+
+    @model_validator(mode="after")
+    def _check_cover(self) -> AudioOutputConfig:
+        if self.cover is not None and self.format not in PLAYER_FORMATS:
+            raise ValueError(f"cover: only an mp3 or m4a file carries a cover, not {self.format}; set format: mp3 or m4a, or remove cover")
+        return self
 
     @model_validator(mode="after")
     def _check_opus(self) -> AudioOutputConfig:
@@ -3140,7 +3150,7 @@ class ChaptersConfig(_Strict):
     """What the render writes about the video's chapters."""
 
     metadata: bool = True
-    """Write the chapters into the MP4 (players list them and jump to them)."""
+    """Write the chapters into the MP4, or the MP3 or M4A of an audio-only render (players list them and jump to them)."""
     youtube: bool = True
     """Write <output>_chapters.txt, the chapter list to paste into a YouTube description, and warn when YouTube would ignore it."""
     intro: Annotated[str, Field(min_length=1)] | Literal[False] = "Intro"
@@ -3148,7 +3158,7 @@ class ChaptersConfig(_Strict):
 
 
 class MetadataConfig(_Strict):
-    """Tags of the final MP4; unset tags are not written."""
+    """Tags of the final MP4 or audio file; unset tags are not written."""
 
     title: str | None = Field(default=None, min_length=1)
     """The video's title in players and file browsers (default: the top-level title)."""
@@ -4442,7 +4452,7 @@ class VideoConfig(_Strict):
     citations: CitationsConfig = Field(default_factory=CitationsConfig)
     """How scenes' references: and figure_credit: show {show: footer | marker | card | none, card_seconds, description}; the numbered list also goes into the description file <output>_chapters.txt."""
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
-    """Tags of the final MP4 {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
+    """Tags of the final MP4 or audio file {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
     publish: PublishConfig = Field(default_factory=PublishConfig)
     """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None

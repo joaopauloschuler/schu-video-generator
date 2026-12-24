@@ -103,9 +103,10 @@ CONFINE_ENV = "VIDGEN_CONFINE_ROOT"
 #: layer ``image``, music ``source``, ``pronunciation_file``, ``translations``, ``extensions``,
 #: ``web_root``, ``output_dir``, ``soundfont``, a character's ``look.svg`` and a stage prop's ``svg``,
 #: a plot's ``data``, a style sheet's ``references``, a shot's ``refs`` (also ``file``), ``sheet``,
-#: ``first_frame`` and ``sheet_background``, ``music`` and ``backdrop``.
+#: ``first_frame`` and ``sheet_background``, ``music``, ``backdrop`` and an audio file's ``cover``.
 PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir", "soundfont",
-                       "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music", "backdrop"})
+                       "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music", "backdrop",
+                       "cover"})
 #: Config keys of mappings whose own string values may be files: ``score.themes`` (name -> music)
 #: and the ``clips`` of a ``picture_in_picture`` overlay (scene id -> clip).
 FILE_MAPPING_KEYS = frozenset({"themes", "clips"})

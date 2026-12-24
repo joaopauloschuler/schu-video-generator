@@ -48,6 +48,7 @@ from vidgen import __version__, audio_encode, chapter_export, delivery, mix, mus
 from vidgen.audio_check import CheckItem, LoudnessPreset, PresetResult, check, files_check, measure_file, mix_targets, mono_check, project_preset
 from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, PacingConfig, SceneConfig
+from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
 from vidgen.includes import project_relative
 from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
@@ -489,6 +490,9 @@ def render_audio(project: Project, preview: bool = False) -> AudioRenderResult:
 
     with extensions.project_session(project):
         refuse_overwriting_sources(project, audio_outputs(project, preview))
+        bad_cover = project.attributed(audio_encode.cover_problems(project))
+        if bad_cover:
+            raise VidgenError("\n".join(str(problem) for problem in bad_cover), problems=bad_cover)
         _check_scenes(project)
         warn_audio(project)
         plan = plan_audio(project, preview)
@@ -528,7 +532,7 @@ def render_audio(project: Project, preview: bool = False) -> AudioRenderResult:
             write_json(timings_file, timings)
             return AudioRenderResult(written.playlist, timings_file, plan.duration, timings, plan.timing, plan.left_out, written.transcripts, checked,
                                      [path for _, path in written.files])
-        output = write_output(project, mixed, preview)
+        output = write_output(project, mixed, preview, timings)
         transcripts = write_transcripts(project, timings, preview, project.config.audio_output.transcript_kinds)
         checked = None
         lines = preset is not None and preset.dialogue
@@ -606,10 +610,11 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
     return total
 
 
-def write_output(project: Project, mixed: Path, preview: bool) -> Path:
+def write_output(project: Project, mixed: Path, preview: bool, timings: dict[str, Any]) -> Path:
     """The deliverable :meth:`Project.audio_path` from the mix: copied when ``audio_output`` asks
     for the mix as it is (48 kHz stereo 24-bit WAV, no preset), else encoded
-    (:func:`vidgen.audio_encode.encode`, tagged with the ``metadata``)."""
+    (:func:`vidgen.audio_encode.encode`: tagged with the ``metadata``, with the chapters of
+    ``timings`` unless ``chapters.metadata`` is off, and the cover)."""
     out = project.config.audio_output
     output = project.audio_path(preview)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -618,5 +623,6 @@ def write_output(project: Project, mixed: Path, preview: bool) -> Path:
         shutil.copyfile(mixed, partial)
         replace_file(partial, output)
     else:
-        audio_encode.encode(mixed, output, out, chapter_export.video_tags(project.config))
+        chapters = [chapter_export.chapter_from_json(c) for c in timings["chapters"]] if project.config.chapters.metadata else []
+        audio_encode.encode(mixed, output, out, chapter_export.video_tags(project.config), chapters, audio_encode.cover_file(project))
     return output

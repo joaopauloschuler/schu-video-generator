@@ -326,19 +326,22 @@ and previews):
 1:05 Results
 ```
 
+The MP3 or M4A of an [audio-only render](#audio-files-audio_output-loudness-presets-transcripts)
+gets the same chapters and tags; a WAV or Ogg file gets the tags only.
+
 ```yaml
 chapters:              # optional; the defaults
-  metadata: true       # chapter entries in the MP4
+  metadata: true       # chapter entries in the MP4, MP3 or M4A
   youtube: true        # <output>_chapters.txt, and warnings when YouTube would ignore it
   intro: Intro         # the chapter at 0:00 before a later first chapter; false: none
-metadata:              # optional tags of the MP4 (unset ones are not written)
+metadata:              # optional tags of the file (unset ones are not written)
   artist: "Jane Doe"
   comment: "Made with vidgen"
 ```
 
 | key | default | |
 |---|---|---|
-| `metadata` | `true` | write the chapters into the MP4 (`false`: the MP4 has none; its tags are still written) |
+| `metadata` | `true` | write the chapters into the MP4, or an audio-only render's MP3 or M4A (`false`: the file has none; its tags are still written) |
 | `youtube` | `true` | write the chapter list into `<output>_chapters.txt` (`false`: none; without [references](#references-and-figure-credits-references-figure_credit-citations) either, an old file is removed) and check YouTube's rules; the scenes' references and figure credits follow the list in the same file |
 | `intro` | `Intro` | title of the chapter added at 0:00 when the first chapter starts later (the video opens with a title scene); `false`: no intro chapter, the first chapter starts at 0:00 instead |
 
@@ -5515,6 +5518,7 @@ audio_output: {format: mp3, bitrate: 192k, channels: mono, sample_rate: 44100, l
 | `room_tone` | — | dBFS RMS (−90 to −55, e.g. `-72`) of a faint, steady pink noise under the whole file, so pauses are not digital silence |
 | `transcripts` | `true` | `txt`, `srt`, `vtt`, `chapters` (a list), `true` all, `false` none |
 | `split` | `none` | `chapters`: one file per chapter ([delivery](#delivering-an-audio-drama-split-credits-cold_open)) |
+| `cover` | — | `mp3` and `m4a` only: the cover players show, a JPEG or PNG file relative to the project (`assets/cover.jpg`). The render copies it into the audio file as it is, without resizing or turning it; with `split` into each file |
 
 | preset | the file must measure | the mix aims for |
 |---|---|---|
@@ -5546,7 +5550,11 @@ chapter as `[M:SS] Title`, a paragraph per voice's turn in a section, `Name: tex
 more than one voice (the base voice without a `label` is `Narrator`); `<output>.srt` and
 `<output>.vtt` — the cues a video's SRT holds (speaker names with `subtitles.speakers: name`;
 WebVTT text escaped); `<output>_chapters.txt` — `M:SS Title` per chapter, for show notes (YouTube's
-chapter rules are not checked for audio). No chapters are embedded in the audio file.
+chapter rules are not checked for audio).
+
+An MP3 or M4A carries the [chapters](#chapters-in-the-outputs-chapters-metadata), so a podcast or
+audiobook player lists them and jumps to them (`chapters: {metadata: false}` leaves them out).
+WAV and Ogg files, and the files of `split: chapters`, hold no chapter list.
 
 ### Stereo staging and rooms (`pan`, `room`)
 

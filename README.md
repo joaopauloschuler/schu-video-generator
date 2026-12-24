@@ -994,7 +994,7 @@ remaining rendering tests. No test needs network or keys.
   `<output>_chapters.txt`, the `0:00 Intro` / `1:05 Results` list for a YouTube description; an
   "Intro" chapter covers the opening before the first chapter (`chapters: {intro: false}` starts
   the first chapter at 0:00 instead), and `validate` / `render` warn when YouTube would ignore the
-  list (fewer than 3 chapters, one shorter than 10 s)
+  list (fewer than 3 chapters, one shorter than 10 s); an audio-only MP3 or M4A carries the chapters too
   ([reference](docs/CONFIG.md#chapters-in-the-outputs-chapters-metadata)).
 - **Thumbnail and shareable parts**: `thumbnail: {title, subtitle, icon}` draws a designed
   1280x720 card (1080x1920 for a vertical variant) in the theme — one big bold title sized to
