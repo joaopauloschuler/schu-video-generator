@@ -700,3 +700,6 @@ Nice-to-have / performance
 - [ ] `vidgen remote NAME imagegen`: a kept picture reply (`.received/`) that was brought back stays on this computer after the VM stored its picture, so each later remote `--force` stores the same picture again instead of asking for a new one. Skip `.received` in the upload once its picture is here, or delete it when the picture comes back
 - [ ] `generate sheets --pay` / `generate frames --pay` after a request that may have been billed (no answer): the retry reuses the ledger's job id, so only one of the two requests counts against `videogen.budget_usd` (`_pay` in `videogen/sheets.py` numbers only completed jobs)
 - [ ] An MP3 of the author's put beside a valid `.hash` is not marked as the author's: after an edit of that beat's text, a plain `vidgen tts` voices the line (a copy stays in `audio/.replaced/`)
+- [ ] `line_chart`: a series dimmed before a `reveal: forecast` action gets its dashed part undimmed
+- [ ] `line_chart` in 9:16: the most marks allowed (four events, three periods, a forecast) with long labels take about 11 s to lay out (`scenes/chart_marks.py`)
+- [ ] `line_chart` at 5 fps with four steps in a beat under 1 s: the axes stay invisible (at 30 fps they show)
