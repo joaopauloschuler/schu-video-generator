@@ -19230,7 +19230,8 @@ error: invalid scenes
 ```
 
 A render checks after its `pre_render` hooks, which may make the files, and includes the scenes that
-`--max-scenes` leaves for later. Scenes that are not drawn (with `--scene`, or reused) are not checked:
+`--max-scenes` leaves for later. Scenes that are not drawn (with `--scene`, or reused) are checked only
+for an unknown type and params the type does not accept, which stop every render before its hooks:
 `vidgen validate` checks the whole project.
 
 **Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line

@@ -137,12 +137,13 @@ class _WorkerRun:
 def _check_scenes(project: Project) -> None:
     """The theme's preset is known, every scene's type is registered, its params validate, its beat
     count fits, its beat actions are valid and so are the overlays (fast, before any rendering).
-    Theme tokens, icons and files: :func:`~vidgen.scene_checks.check_drawn_scenes`."""
+    Theme tokens, icons and files are checked later, of the scenes to draw only."""
     from vidgen import registry, runtime
     from vidgen.actions import plan_actions
     from vidgen.overlays import check_overlays
 
     runtime.current_theme().preset_chain()
+    check_drawn_scenes(project, [spec.id for spec in project.config.scenes], theme=None)
     for spec in project.config.scenes:
         cls = registry.get(spec.type).cls
         params = cls.parse_params(spec.params, scene_id=spec.id)

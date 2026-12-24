@@ -28,9 +28,9 @@ from vidgen.validation import validation_problems
 _PARAM_MESSAGE = re.compile(r"^([A-Za-z_][\w.\[\]]*): (.*)$", re.DOTALL)
 
 
-def themed_params(index: int, scene: SceneConfig, entry: SceneType, theme: Theme) -> tuple[Any, list[Problem]]:
-    """The validated params of ``scene`` (``scenes[index]``), theme tokens and icons included, and
-    no problems; or ``None`` and the problems."""
+def themed_params(index: int, scene: SceneConfig, entry: SceneType, theme: Theme | None) -> tuple[Any, list[Problem]]:
+    """The validated params of ``scene`` (``scenes[index]``), theme tokens and icons included (with a
+    ``theme``), and no problems; or ``None`` and the problems."""
     try:
         return entry.cls.validate_params(scene.params, theme), []
     except ValidationError as exc:
@@ -45,8 +45,9 @@ def scene_file_problems(index: int, entry: SceneType, params: Any, project: Proj
         return [Problem(f"scenes[{index}]", str(exc))]
 
 
-def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Theme) -> list[Problem]:
-    """The problems of the params of ``scene_ids``, placed as ``vidgen validate`` prints them."""
+def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Theme | None) -> list[Problem]:
+    """The problems of the params of ``scene_ids``, placed as ``vidgen validate`` prints them;
+    without a ``theme``, not those of theme tokens, icons and files."""
     problems: list[Problem] = []
     for i, scene in enumerate(project.config.scenes):
         if scene.id not in scene_ids:
@@ -56,11 +57,13 @@ def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Th
             problems.append(Problem(f"scenes[{i}].type", registry.unknown_type_message(scene.type)))
             continue
         params, param_problems = themed_params(i, scene, entry, theme)
-        problems += param_problems or scene_file_problems(i, entry, params, project)
+        problems += param_problems
+        if params is not None and theme is not None:
+            problems += scene_file_problems(i, entry, params, project)
     return [problem.in_variant(project.variant) for problem in project.attributed(problems)]
 
 
-def check_drawn_scenes(project: Project, scene_ids: Collection[str], theme: Theme) -> None:
+def check_drawn_scenes(project: Project, scene_ids: Collection[str], theme: Theme | None) -> None:
     """Raise one :class:`VidgenError` listing every problem of :func:`drawn_scene_problems`."""
     with each_warning_once():
         problems = drawn_scene_problems(project, scene_ids, theme)

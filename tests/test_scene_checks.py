@@ -74,6 +74,16 @@ def test_problems_of_the_last_scenes_start_no_worker(tmp_path: Path, drawn: list
     assert drawn == [] and all(index.is_file() for index in stills)
 
 
+@pytest.mark.parametrize("run", [render_project, plan_render, make_storyboard], ids=["render", "dry-run", "storyboard"])
+def test_wrong_params_of_every_scene_are_listed_together(tmp_path: Path, drawn: list[list[str]], run: Callable[[Project], Any]) -> None:
+    project = write_film(tmp_path / "film", {**CARD, "params": {"txt": "Hi"}}, {**PICTURE, "type": "imagee"}, {**CARD, "id": "last", "params": {}})
+    with pytest.raises(VidgenError) as err:
+        run(project)
+    first, *found = str(err.value).splitlines()
+    assert first == "invalid scenes" and [line.strip() for line in found] == check_project(project) and drawn == []
+    assert {problem.location.partition("]")[0] for problem in err.value.problems} == {"scenes[0", "scenes[1", "scenes[2"}
+
+
 def test_a_hook_may_make_the_file(tmp_path: Path, drawn: list[list[str]], capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "film"
     write_files(root, {"extensions/hooks.py": HOOK})
