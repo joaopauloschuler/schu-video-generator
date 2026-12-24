@@ -241,7 +241,8 @@ BOX = [0.1, 0.1, 0.2, 0.2]
 #: texts; ``EXTRA`` lists texts that cannot carry the prefix).
 SAMPLES: dict[str, list[dict[str, Any]]] = {
     "bar_chart": [{"title": "T:title", "labels": ["T:a", "T:b"], "values": [1, 2], "unit": "T:unit", "caption": "T:caption", "highlight": "T:b",
-                   "reference_lines": [{"value": 1, "label": "T:line"}]},
+                   "reference_lines": [{"value": 1, "label": "T:line"}],
+                   "difference": {"from": "T:a", "to": "T:b", "show": "both", "label": "T:change", "unit": "T:points"}},
                   {"labels": ["T:a"], "series": [{"name": "T:one", "values": [1]}, {"name": "T:two", "values": [2]}], "highlight": "T:two"}],
     "bullets": [{"heading": "T:heading", "items": ["T:one", {"text": "T:two", "icon": "pencil"}]}],
     "card": [{"text": "T:text", "subtitle": "T:sub"}],
@@ -429,7 +430,7 @@ EXTRA: dict[str, set[str]] = {"diagram": {"Alpha", "Gamma", "T:edge"}, "flowchar
                               "iso_diagram": {"Alpha", "Gamma", "T:edge"}, "sequence": {"Alpha", "Gamma", "T:message"}}
 #: References each sample's TextRef params make (place -> text key, relative to the scene).
 REFS: dict[str, dict[str, str]] = {
-    "bar_chart": {"params.highlight": "params.labels[1]"},
+    "bar_chart": {"params.highlight": "params.labels[1]", "params.difference.from": "params.labels[0]", "params.difference.to": "params.labels[1]"},
     "heatmap": {"params.highlight[0]": "params.rows[0]"},
     "icon_grid": {"params.groups[1][0]": "params.items[1].label", "params.highlight": "params.items[0].label"},
     "line_chart": {"params.events[0].at": "params.x[1]", "params.periods[0].from": "params.x[0]", "params.periods[0].to": "params.x[1]", "params.forecast_from": "params.x[1]"},

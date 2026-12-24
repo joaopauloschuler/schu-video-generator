@@ -77,6 +77,7 @@ def check_series(params: Any) -> None:
         "changes": "draw values (one bar per label), or the later values as another series",
         "sort": "write the labels and each series' values in the order you want",
         "reference_lines": "draw values (one bar per label), or give the line's value in the caption",
+        "difference": "draw values (one bar per label)",
         "colors": "set color: on each entry of series",
     }
     for name, way_out in ways_out.items():

@@ -39,7 +39,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "text_card": {"text": "Hello"},
     "bullets": BULLETS,
     "icon_grid": {"heading": "Grid", "items": [{"icon": "cpu", "label": "One"}, {"icon": "rocket", "label": "Two"}]},
-    "bar_chart": BARS,
+    "bar_chart": {**BARS, "difference": {"from": "720p", "to": "4K", "show": "value"}},
     "line_chart": {"title": "Loss", "x": [1, 2, 3], "series": {"a": [3, 2, 1], "b": [2, 2.5, 1]}},
     "image": {"path": "assets/pic.png", "caption": "A picture", "labels": [{"text": "Part", "at": [0.3, 0.4]}]},
     "photos": {"heading": "H", "items": [{"path": "assets/pic.png", "label": "One"}, {"path": "assets/pic.png"}]},

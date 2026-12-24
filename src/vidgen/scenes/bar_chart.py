@@ -10,6 +10,7 @@ import numpy as np
 
 from vidgen.api import *
 
+from .bar_difference import BarDifference, check_difference, difference_bracket, difference_label
 from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
 from .chart_numbers import UnchangedFloat
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
@@ -59,25 +60,26 @@ class BarChart(ChangingChart, NarratedScene):
     *i* (spread evenly when there are more bars than beats). Each of ``changes`` is a step of
     its own: the bars grow or shrink to its values (and re-sort with ``sort``), or on a word
     with ``{reveal: change<N>, at: "@word"}``. With ``highlight`` set, one more step dims the
-    other bars (it gets its own beat when there is one left). ``series`` instead of ``values``
+    other bars (it gets its own beat when there is one left). ``difference`` adds a step before it: a
+    bracket over two bars with their computed change. ``series`` instead of ``values``
     draws 2 to 4 bars side by side per category, with a legend: ``per_beat`` then grows series
     *i* at beat *i*, and ``highlight`` names a series. ``stack: true`` (or ``percent``) stacks the
     series in one bar per category instead.
 
     Action targets: ``title``, ``bar<N>`` (1-based) and ``bar:<label>`` (a bar with its value and
     category labels), ``line<N>`` and ``line:<label>`` (a reference line with its label),
-    ``change<N>`` (the bars; revealing it plays change N). With ``series``: ``title``,
+    ``change<N>`` (the bars; revealing it plays change N), ``difference`` (the bracket with its text). With ``series``: ``title``,
     ``series<N>`` and ``series:<name>`` (a series' bars with their value labels) and
     ``bar:<name>@<label>`` (one bar with its value label).
     """
 
     outro = 0.5
-    target_patterns = ("title", "bar<N>", "bar:<label>", "line<N>", "line:<label>", "change<N>", "series<N>", "series:<name>", "bar:<name>@<label>")
+    target_patterns = ("title", "bar<N>", "bar:<label>", "line<N>", "line:<label>", "change<N>", "difference", "series<N>", "series:<name>", "bar:<name>@<label>")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``title`` (if any), then ``bar<N>`` and ``bar:<label>`` per bar, ``line<N>`` and
-        ``line:<label>`` per reference line, ``change<N>`` per change; with ``series``
+        ``line:<label>`` per reference line, ``change<N>`` per change, ``difference``; with ``series``
         :func:`~.grouped_bars.series_names` after the title."""
         names = ["title"] if params.title else []
         if params.series:
@@ -85,13 +87,14 @@ class BarChart(ChangingChart, NarratedScene):
         for i, label in enumerate(params.labels, start=1):
             names += [f"bar{i}", f"bar:{label}"]
         names += label_names("line", params.reference_lines)
-        return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
+        names += [f"change{k}" for k in range(1, len(params.changes) + 1)]
+        return names + (["difference"] if params.difference else [])
 
     @classmethod
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """``reveal: all``: one step, the last bar, rising or falling as the values do from first
         to last; ``per_beat``: one per bar, rising or falling from the bar before; then the
-        highlighted bar's closing step (``series``: :func:`~.grouped_bars.series_steps`)."""
+        closing steps of the difference and the highlighted bar (``series``: :func:`~.grouped_bars.series_steps`)."""
         if params.series:
             return series_steps(params)
         values = params.values
@@ -101,6 +104,8 @@ class BarChart(ChangingChart, NarratedScene):
             steps = [RevealStep(f"bar{i + 1}", value_trend(values[i - 1 : i + 1]) if i else None) for i in range(len(values))]
         states = params.states()
         steps += [RevealStep(f"change{k}", value_trend([sum(states[k - 1]), sum(states[k])])) for k in range(1, len(states))]
+        if params.difference:
+            steps.append(RevealStep("difference", value_trend([values[i] for i in params.difference.bars(params.labels)]), closing=True))
         hi = params.highlight_index()
         return steps + ([RevealStep(f"bar{hi + 1}", closing=True)] if hi is not None else [])
 
@@ -112,7 +117,7 @@ class BarChart(ChangingChart, NarratedScene):
         values: list[UnchangedFloat] = Field(default_factory=list, min_length=1)
         """One value per label; negatives allowed. Required without series."""
         series: list[BarSeries] = Field(default_factory=list)
-        """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them (stack: one on top of the other). Not with changes, sort, reference_lines or colors."""
+        """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them (stack: one on top of the other). Not with changes, sort, reference_lines, difference or colors."""
         stack: bool | Literal["percent"] = False
         """With series: one bar per category, made of a segment per series. true: each bar is as long as its total, written at its end; percent: every bar is 100 % and the labels are shares in %. At most 12 labels, no negative values, no baseline."""
         changes: list[list[UnchangedFloat]] = Field(default_factory=list)
@@ -121,6 +126,8 @@ class BarChart(ChangingChart, NarratedScene):
         """Order the bars by value, largest first (at the top when horizontal); they re-sort at each change."""
         reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=3)
         """Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and counts in the scale of the bars."""
+        difference: BarDifference | None = None
+        """The change from one bar to another, computed and written over a bracket whose arrow points to the second: {from: '2021', to: '2024', show: percent}; drawn in its own step after the bars. Only over vertical bars, which it makes the default; not with changes or series."""
         unit: TranslatableStr = ""
         """Appended to every value label, e.g. '%' or ' ms'."""
         value_format: str | None = None
@@ -132,7 +139,7 @@ class BarChart(ChangingChart, NarratedScene):
         highlight_color: ThemeColor = "highlight"
         """Color of the value label of the highlighted bar (or of each bar of the highlighted series; not with stack, whose labels stay readable on their segment)."""
         horizontal: bool | None = None
-        """Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars; with series also where the value labels are too wide for vertical ones."""
+        """Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars (not with difference); with series also where the value labels are too wide for vertical ones."""
         reveal: Literal["all", "per_beat"] = "all"
         """all: every bar grows in beat 1; per_beat: bar i (with series: every bar of series i) grows at beat i."""
         baseline: float = 0.0
@@ -181,6 +188,8 @@ class BarChart(ChangingChart, NarratedScene):
             if isinstance(self.highlight, str) and self.highlight not in self.labels:
                 raise ValueError(f"highlight {self.highlight!r} is not one of the labels")
             check_labels("reference_lines", self.reference_lines)
+            if self.difference:
+                check_difference(self)
             return self
 
         def states(self) -> list[list[float]]:
@@ -242,7 +251,7 @@ class BarChart(ChangingChart, NarratedScene):
         negative = any(v < p.baseline for v in every)
         floor = readable_size()
         wanted = max(float(self.theme.size(p.value_size or ("body" if n <= 6 else "caption"))), floor)
-        horizontal = p.horizontal
+        horizontal = False if p.difference else p.horizontal
         label_size = chart_label_size(p.label_size)
         style: tuple[float, bool] | None = None
 
@@ -265,6 +274,9 @@ class BarChart(ChangingChart, NarratedScene):
             style = self._value_style(fmt, label_width, wanted, floor, every, strong, slot_h - 0.15)
         value_size, split = style or (floor, False)
         label_scale = 1.0
+        plot = body
+        if p.difference:
+            difference_words, plot = difference_label(p, body, wanted)
 
         def value_label(v: float, i: int) -> Mobject:
             label = self._value_label(v, fmt, value_size, split, i == hi_index).scale(label_scale)
@@ -280,7 +292,7 @@ class BarChart(ChangingChart, NarratedScene):
             label_scale = self._label_scale(finals, every, label_width, horizontal, negative)
             finals = every_label()
         layout = self._horizontal if horizontal else self._vertical
-        geo = layout(body, finals, negative, label_size, every)
+        geo = layout(plot, finals, negative, label_size, every)
         cats, base_line, box, place, put_cat = geo["labels"], geo["axis"], geo["box"], geo["place"], geo["cat"]
         self._values, self._slots = list(p.values), self._order(p.values)
         bar_rects = []
@@ -322,6 +334,18 @@ class BarChart(ChangingChart, NarratedScene):
         ]
         self._bars, self._rects, self._labels, self._cats, self._set_bar = bars, bar_rects, start_labels, cats, set_bar
         lines = self._reference_lines(line_labels, geo["across"], horizontal, full) if p.reference_lines else []
+        if p.difference:
+
+            def over_bar(i: int) -> tuple[float, float]:   # over the value label, or over the axis when the bar goes down
+                v, slot = p.values[i], self._slots[i]
+                top = place(value_label(v, i), slot, v) if v >= p.baseline else base_line
+                return float(box(slot, v)[0][0]), float(top.get_top()[1])
+
+            ends = [over_bar(i) for i in p.difference.bars(p.labels)]
+            bracket = difference_bracket(difference_words, *ends, body, self.theme.color(p.difference.color))
+            line, head, text = bracket
+            difference = self.target("difference", bracket, outline=text,
+                                     entrance=lambda: [LaggedStart(Create(line), AnimationGroup(FadeIn(head), FadeIn(text)), lag_ratio=0.8)])
         self.setup_changes(len(p.changes), VGroup(*[b.mobject for b in bars]))
 
         def frame() -> list[Animation]:  # entrance() skips what an action revealed already
@@ -342,6 +366,8 @@ class BarChart(ChangingChart, NarratedScene):
             steps.append(lambda: frame() + self.entrance(bars[0]))
             steps.extend((lambda i=i: self.entrance(bars[i])) for i in range(1, n))
         steps += self.change_steps()
+        if p.difference:
+            steps.append(lambda: [] if waits_for_reveal(self, ["difference"]) else self.entrance(difference))
         if hi_index is not None:
 
             def focus() -> list[Animation]:
@@ -351,7 +377,7 @@ class BarChart(ChangingChart, NarratedScene):
                 ]
 
             steps.append(focus)
-        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if hi_index is not None else 0)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=(p.difference is not None) + (hi_index is not None))
         self.finish()
 
     def _value_label(self, v: float, fmt: str, size: float, split: bool, strong: bool) -> Mobject:

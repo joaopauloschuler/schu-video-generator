@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 625** (the last completed step is 624). Each step raises this number in its commit.
+**Next step number: 626** (the last completed step is 625). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -406,6 +406,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] The slow `test_guide.py::test_scene_chooser_names_every_type_and_real_params` fails: guide rows (`table`, `timeline`) put values and nested keys (`yes`, `date`) in backticks, which the test reads as params
 - [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
 - [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
 - [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.

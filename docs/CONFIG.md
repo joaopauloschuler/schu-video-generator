@@ -6124,12 +6124,12 @@ most 16).
 ### `bar_chart`
 
 Steps: all bars (`reveal: all`, default) or one per bar (`per_beat`), then one per entry of
-`changes`, then — if `highlight` is set — a focus step that dims the other bars. Bars grow
-while their value labels count up.
+`changes`, then the `difference` if there is one, then — if `highlight` is set — a focus step that
+dims the other bars. Bars grow while their value labels count up.
 [Action targets](#beat-actions): `title`, `bar<N>` (1-based) and `bar:<label>`, each a bar with
 its value and category labels (beat actions can do more than the one `highlight` step),
-`line<N>` and `line:<label>` (a reference line with its label), and
-`change<N>` (all bars; revealing it plays change N).
+`line<N>` and `line:<label>` (a reference line with its label),
+`change<N>` (all bars; revealing it plays change N) and `difference` (the bracket with its text).
 
 **Values that change between beats**: `changes` lists the values the bars change to, one list
 per change (one value per label, in the order of `labels`). At a change every bar grows or
@@ -6143,14 +6143,31 @@ compare across changes; the value labels are sized for every value they will sho
 **Reference lines**: `reference_lines` draws a target or a limit across the bars, see
 [charts](#charts-common-to-all-chart-types).
 
+**Difference between two bars**: `difference: {from: "2021", to: "2024", show: percent}` draws a
+bracket over the two bars, its arrow pointing to the `to` bar, and writes the change it computes from
+`values`: `+45%`. The space for it is kept above every value label, also with `sort` and with taller
+bars between the two. It comes in its own step after the bars, or on a word with
+`{reveal: difference, at: "@word"}`. The bars stay vertical, also in a portrait frame with more than 5.
+
+| key | type | default | |
+|---|---|---|---|
+| `from`, `to` | str \| int | required | the two bars: a label (in quotes if it is a number) or a 0-based index |
+| `show` | `percent` \| `value` \| `both` | required | `+45%` (share of the `from` value, one decimal at most unless that reads as a false `0` or `100`), `+9 ms` (in the format of the value labels) or `+9 ms (+45%)` |
+| `label` | str | `""` | text before the number |
+| `unit` | str | the chart's `unit` | unit of the value; needed when the chart's is `%`, since from 40% to 45% is `" pp"` (percentage points) |
+| `color` | color | `highlight` | bracket and text |
+
+Errors: `percent` or `both` from a value of 0 or below, the same bar twice, `horizontal: true`,
+`changes` and `series`.
+
 **Grouped bars**: `series` instead of `values` compares 2 to 4 series side by side in each category
 (at most 24 bars). The legend, the axis and the category labels stand from the first beat; `reveal:
 all` grows every series in one step, `per_beat` one series per step. `highlight` names a series: the
 last step dims the others. Targets: `title`, `series<N>` and `series:<name>` (a series' bars with
 their value labels; a `box` goes round its legend entry) and `bar:<name>@<label>` (one bar with its
 value label). The bars turn horizontal when their value labels fit better that way, and in a
-portrait frame with more than 5 bars. `changes`, `sort`, `reference_lines` and `colors` do not go
-with `series`.
+portrait frame with more than 5 bars. `changes`, `sort`, `reference_lines`, `difference` and `colors`
+do not go with `series`.
 
 **Stacked bars**: `stack` with `series` draws one bar per category (at most 12), made of a segment per
 series, the first at the bottom (left when horizontal). `true` shows how long each total is: the
@@ -6189,11 +6206,12 @@ size, each side of the axis reserves only the width of its own labels.
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
 | `highlight` | int \| str | none | bar index (0-based) or label; with `series` the name of a series |
 | `highlight_color` | color | `highlight` | highlighted value label (not with `stack`) |
-| `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones |
+| `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones, unless there is a `difference` |
 | `reveal` | `all` \| `per_beat` | `all` | |
 | `baseline` | float | `0` | value the bars start from (e.g. `1.0` for losses; say so in `caption`) |
 | `changes` | list[list[float]] | `[]` | values the bars change to, one list per change (one value per label); see above |
 | `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values; `label` is required and unique, `color` defaults to `text` |
+| `difference` | mapping | none | `{from, to, show, label, unit, color}`: the computed change between two bars over a bracket; see above |
 | `sort` | bool | `false` | order the bars by value, largest first; they re-sort at each change |
 
 ```yaml
@@ -6241,6 +6259,21 @@ A target line that appears on a word:
   beats:
     - text: "Neither suite reaches the target of fifty percent."
       actions: [{reveal: "line:target", at: "@target"}]
+```
+
+The change between two bars, computed from the values:
+
+```yaml
+- id: revenue
+  type: bar_chart
+  params:
+    labels: ["2021", "2022", "2023", "2024"]
+    values: [20, 23, 26, 29]
+    unit: " M€"
+    difference: {from: "2021", to: "2024", show: percent}
+  beats:
+    - text: "Revenue rose every year."
+    - text: "In three years it grew by forty-five percent."
 ```
 
 Two series side by side, one per beat:
@@ -11668,7 +11701,7 @@ else is [`bar_chart`](#bar_chart)'s.
 | `particle` | particle | — | the decaying particle (above) |
 | `modes` | int | all | only the largest N modes (the caption says so) |
 | `labels`, `values` | — | made | from the model; giving them is an error (use `bar_chart`) |
-| `series`, `stack` | — | not used | giving them is an error (use `bar_chart`) |
+| `series`, `stack`, `difference` | — | not used | giving them is an error (use `bar_chart`) |
 | `label_size`, `value_size` | size | `body` | the bar chart's, larger here: the products' symbols are short |
 
 The bar chart's params apply: `title` (default "How the Z decays", "How a 125 GeV Higgs boson
@@ -18216,7 +18249,7 @@ a title card, a `transform` of a bar).
 | `text_card` | `text` | highlight, zoom | |
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
-| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | with `series` only `title` and the last three; a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
+| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`, `difference`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | with `series` only `title` and the last three; a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change; `difference` the bracket with its text |
 | `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `event<N>`, `event:<label>`, `period<N>`, `period:<label>`, `forecast`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `event:<label>`, `period:<label>` a mark on the x axis with its label; `forecast` the dashed part of the lines; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |

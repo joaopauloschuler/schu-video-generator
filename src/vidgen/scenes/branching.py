@@ -9,6 +9,7 @@ from typing import Any
 from vidgen.api import *
 
 from .bar_chart import BarChart
+from .bar_difference import BarDifference
 from .pie import Pie
 
 br = particle_physics.branching
@@ -24,6 +25,8 @@ def _fill(data: dict[str, Any], kind: str) -> dict[str, Any]:
     if given:
         raise ValueError(f"{kind} takes its {', '.join(given)} from the particle's branching ratios; for your own numbers use "
                          f"type: {'bar_chart' if kind == 'branching' else 'pie'}")
+    if kind == "branching" and data.get("difference") is not None:
+        raise ValueError("difference: not with branching, whose bars are horizontal; use type: bar_chart")
     name = data.get("particle")
     if not name:
         raise ValueError(f"{kind} needs particle: the decaying particle (listed: {', '.join(br.listed())})")
@@ -75,6 +78,8 @@ class Branching(BarChart):
         """Made from the particle (do not set)."""
         series: list[Any] = Field(default_factory=list)
         """Not used (do not set): the bars show one particle's branching ratios."""
+        difference: BarDifference | None = None
+        """Not used (do not set): it needs vertical bars."""
 
         @model_validator(mode="before")
         @classmethod
