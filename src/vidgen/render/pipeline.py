@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
+from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
 from vidgen.sound_design import designs_ambience
 from vidgen.references import description_text
@@ -1154,7 +1155,8 @@ def render_project(
     ``rendered`` / ``remaining``): running again goes on with them, as every finished scene's
     render is kept (also after an interrupted run). A long project renders in steps that way.
     A video made from another config of the folder that has the same output path is not replaced
-    (:class:`VidgenError`, also with ``force``).
+    (:class:`VidgenError`, also with ``force``); neither is a file the config names, wherever the
+    render writes (:func:`vidgen.output_guard.refuse_overwriting_sources`).
     With a ``thumbnail:`` config (and ``auto``), the thumbnail is written after the join
     (:func:`vidgen.thumbnail.make_thumbnail`; its warnings are logged). ``post_render`` hooks run
     last, with every output (``thumbnail``: its path, else ``None``).
@@ -1167,6 +1169,7 @@ def render_project(
         raise VidgenError("--max-scenes must be at least 1")
     _refuse_other_video(project, preview)
     with extensions.project_session(project):
+        refuse_overwriting_sources(project, video_outputs(project, preview))
         _check_scenes(project)
         ffmpeg = ff.find_ffmpeg()
         known = [s.id for s in project.config.scenes]

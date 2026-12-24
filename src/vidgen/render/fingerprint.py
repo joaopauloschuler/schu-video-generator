@@ -79,7 +79,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py",
-        "mcp_server.py", "mcp_tools.py", "animatic.py", "videogen",
+        "mcp_server.py", "mcp_tools.py", "animatic.py", "output_guard.py", "videogen",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",
     }
@@ -185,16 +185,10 @@ def _named_files(project: Project, nodes: Iterable[Any], tracked: set[str]) -> d
     config_file = project.config_file.resolve()
     files: dict[str, list[int] | None] = {}
     for text in {text for node in nodes for text in strings_in(node)}:
-        # two leading slashes would look up a network share on Windows
-        if not text or "\n" in text or text.replace("\\", "/").startswith("//"):
+        path = project.named_file(text)
+        if path is None:
             continue
-        path = project.root / text
-        try:
-            if not path.is_file():
-                continue
-            resolved = path.resolve()
-        except (OSError, ValueError):  # cannot be a file name: too long, or has a NUL character
-            continue
+        resolved = path.resolve()
         key = project_relative(path, project.root)
         if key not in tracked and resolved != config_file and not any(resolved.is_relative_to(folder) for folder in written):
             files[key] = _stat(path)

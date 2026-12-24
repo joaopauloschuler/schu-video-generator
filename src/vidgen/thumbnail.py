@@ -34,6 +34,7 @@ from vidgen.drawable import symbols_left_out, text_in_font
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb
+from vidgen.output_guard import refuse_overwriting_sources, thumbnail_outputs
 from vidgen.pictures import open_upright
 from vidgen.project import Project
 from vidgen.scales import frame_orientation
@@ -154,6 +155,7 @@ def make_thumbnail(
     """
     from vidgen import extensions
 
+    refuse_overwriting_sources(project, thumbnail_outputs(project, preview))
     spec = spec if spec is not None else project.config.thumbnail or ThumbnailConfig()
     size = thumbnail_size(project.config.format)
     rendered: list[str] = []

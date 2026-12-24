@@ -108,6 +108,14 @@ made from such a config (`build/outputs.json` records which config made each vid
 video to replace it. `--output-dir` skips this check. The configs share `build/`:
 `vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
 
+**A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
+`video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
+error, and `vidgen render` (also `--audio-only`), `animatic` and `thumbnail` stop before any work,
+also with `--force` and `--output-dir`. This holds for every file they write (MP4, sound, SRT and other
+transcripts, chapter list, thumbnail) and for links to it. Change `output:` or `output_dir:`, or move the
+file and name its new place. A variant or another config may show the finished film: each is
+checked against its own outputs only.
+
 `build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it). `vidgen export`, `vidgen subtitles`,
 `vidgen motion check` and a shot's `audio: mix` use that video:

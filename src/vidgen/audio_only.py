@@ -50,6 +50,7 @@ from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, PacingConfig, SceneConfig
 from vidgen.fileio import remove_file, replace_file
 from vidgen.includes import project_relative
+from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
@@ -480,12 +481,14 @@ def render_audio(project: Project, preview: bool = False) -> AudioRenderResult:
     checked as for a render, missing or stale narration is warned about (those beats are timed
     from their text and stay silent), and what the plan leaves out is logged. ``preview`` only
     names the files (``_preview``) and, with ``timing: video``, times it at the preview's fps.
+    It never replaces a file the config names (:class:`VidgenError`, before any work).
     ``pre_render`` / ``post_render`` hooks are not dispatched (no video is made)."""
     from vidgen import extensions
     from vidgen.render.pipeline import _check_scenes, warn_audio
     from vidgen.render.worker import write_json
 
     with extensions.project_session(project):
+        refuse_overwriting_sources(project, audio_outputs(project, preview))
         _check_scenes(project)
         warn_audio(project)
         plan = plan_audio(project, preview)

@@ -354,7 +354,8 @@ def project_problems(project: Project) -> list[Problem]:
     ``soundfont:`` file, a designed
     ``thumbnail:``'s icon, image, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
-    scene's own ``host:`` on a type that draws none. Each problem points where its
+    scene's own ``host:`` on a type that draws none, and that no render would overwrite a file
+    the config names. Each problem points where its
     value is written: an ``include:`` file, a set.
     """
     from vidgen import extensions, registry
@@ -366,6 +367,7 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.imagegen import imagegen_problems
     from vidgen.music import config_problems as music_problems
     from vidgen.videogen.shots import shot_problems
+    from vidgen.output_guard import overwrite_problems, possible_outputs
     from vidgen.overlays import overlay_problems
     from vidgen.clip_join import match_previous_problems
     from vidgen.sfx import config_problems as sfx_problems
@@ -425,6 +427,7 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
             problems.extend(thumbnail_problems(project, theme))
+            problems.extend(overwrite_problems(project, possible_outputs(project)))
             problems.extend(Problem(loc, message) for loc, message in imagegen_problems(project))
             problems.extend(Problem(loc, message) for loc, message in shot_problems(project))
     except VidgenError as exc:

@@ -141,5 +141,8 @@ install; `vidgen validate` warns when it is missing.
   look at one scene without the others, use `vidgen storyboard --scene ID`.
 - *`output/film.mp4 was made from video.yaml, which writes the same file`*: two configs in the folder
   have the same output name. Give one its own `output:`, or delete that video to replace it.
+- *`interview.mp4 is a file this project uses; rendering would overwrite it`*: the film (or its SRT,
+  chapter list, thumbnail, sound) has the name of a file the config names. Change `output:` or
+  `output_dir:`. To show the project's own earlier output, copy it to `assets/` and name the copy.
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

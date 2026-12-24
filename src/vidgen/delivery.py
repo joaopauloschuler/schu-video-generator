@@ -300,6 +300,13 @@ def speech_lines(project: Project, timings: Mapping[str, Any]) -> list[tuple[int
     return out
 
 
+def part_titles(project: Project) -> list[str]:
+    """The titles of the files :func:`plan_parts` plans, in order."""
+    from vidgen.chapters import chapter_marks
+
+    return [mark.title for mark in chapter_marks(project.config.scenes)] or [project.config.title]
+
+
 def plan_parts(project: Project, timings: Mapping[str, Any], lead_in: float) -> list[Part]:
     """The files of ``audio_output.split: chapters`` (see the module doc); one part (the title)
     without chapters."""
@@ -308,9 +315,9 @@ def plan_parts(project: Project, timings: Mapping[str, Any], lead_in: float) -> 
     scenes = timings["scenes"]
     duration = float(timings["duration"])
     marks = chapter_marks(project.config.scenes)
+    titles = part_titles(project)
     speech = speech_lines(project, timings)
     starts = [0] + [m.scene_index for m in marks[1:]]
-    titles = [m.title for m in marks] or [project.config.title]
     cuts = [0.0]
     for index in starts[1:]:
         scene_start = float(scenes[index]["start"])
@@ -339,17 +346,34 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:40].strip("_")
 
 
-def part_path(project: Project, preview: bool, part: Part, count: int) -> Path:
+def part_path(project: Project, preview: bool, index: int, title: str, count: int) -> Path:
     """``<output>_<NN>_<title>.<format>`` next to the unsplit file's place."""
     whole = project.audio_path(preview)
     digits = max(2, len(str(count)))
-    slug = _slug(part.title)
-    return whole.with_name(f"{whole.stem}_{part.index:0{digits}d}{'_' + slug if slug else ''}{whole.suffix}")
+    slug = _slug(title)
+    return whole.with_name(f"{whole.stem}_{index:0{digits}d}{'_' + slug if slug else ''}{whole.suffix}")
 
 
 def playlist_path(project: Project, preview: bool) -> Path:
     """``<output>.m3u``."""
     return project.audio_path(preview).with_suffix(".m3u")
+
+
+def part_transcript_path(part_file: Path, kind: str) -> Path:
+    """The transcript ``kind`` (``txt``, ``srt``, ``vtt``) beside the part ``part_file``."""
+    return part_file.with_name(part_file.stem + ("_transcript.txt" if kind == "txt" else f".{kind}"))
+
+
+def _part_transcript_kinds(project: Project) -> list[str]:
+    return [kind for kind in project.config.audio_output.transcript_kinds if kind != "chapters"]
+
+
+def split_outputs(project: Project, preview: bool) -> list[Path]:
+    """Every file a split render writes: the parts, their transcripts and the playlist."""
+    titles = part_titles(project)
+    parts = [part_path(project, preview, index, title, len(titles)) for index, title in enumerate(titles, start=1)]
+    transcripts = [part_transcript_path(part, kind) for part in parts for kind in _part_transcript_kinds(project)]
+    return [*parts, *transcripts, playlist_path(project, preview)]
 
 
 def mix_parts(parts: Sequence[Part], folder: Path) -> list[MixPart]:
@@ -444,11 +468,11 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     from vidgen.transcripts import format_vtt, plain_text
 
     out = project.config.audio_output
-    kinds = [k for k in out.transcript_kinds if k != "chapters"]
+    kinds = _part_transcript_kinds(project)
     files: list[tuple[Part, Path]] = []
     transcripts: dict[str, Path] = {}
     for part, wav in zip(parts, mixed):
-        path = part_path(project, preview, part, len(parts))
+        path = part_path(project, preview, part.index, part.title, len(parts))
         path.parent.mkdir(parents=True, exist_ok=True)
         if out.format == "wav" and out.channels == "stereo" and out.sample_rate == 48000 and out.bit_depth == 24:
             partial = path.with_name(path.name + ".part")
@@ -460,7 +484,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
         own = part_timings(timings, part)
         cues = video_cues(project, own) if {"srt", "vtt"} & set(kinds) else []
         for kind in kinds:
-            target = path.with_name(path.stem + ("_transcript.txt" if kind == "txt" else f".{kind}"))
+            target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)
             write_text_atomic(target, text)
             transcripts[f"{kind}_{part.index:02d}"] = target

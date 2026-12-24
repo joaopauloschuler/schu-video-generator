@@ -1,0 +1,124 @@
+"""No command replaces a file the config names, such as the recording a ``video_clip`` shows.
+
+A project whose output folder also holds its sources (``output_dir: .``) may give its video the
+name of one of them. ``vidgen validate`` reports that (:func:`overwrite_problems` of
+:func:`possible_outputs`); every command that writes deliverables refuses it before any work
+(:func:`refuse_overwriting_sources`), also with ``--force`` and ``--output-dir``.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+from vidgen.errors import Problem, VidgenError
+from vidgen.includes import project_relative
+from vidgen.project import ConfigString, Project, config_strings
+
+#: Config keys whose strings are no files this render reads: a variant may show the base film.
+_NOT_SOURCES = ("title", "output", "output_dir", "variants")
+
+
+def _free_form_strings(data: Mapping[str, Any]) -> Iterator[ConfigString]:
+    """The strings of ``data`` whose keys only an extension or a web page knows: the params of
+    its scenes and the options of an extension's overlays."""
+    from vidgen import extensions, registry
+    from vidgen.web.entry import is_web_type
+
+    extensions.load_builtins()
+
+    def is_free_overlay(kind: Any) -> bool:
+        entry = registry.find_overlay(str(kind))
+        return entry is None or not entry.builtin
+
+    overlays = {}   # the types of the video's overlays, by the id a scene's overlays: names them with
+    for k, overlay in enumerate(data.get("overlays") or []):
+        overlays[overlay.get("id") or overlay["type"]] = overlay["type"]
+        if is_free_overlay(overlay["type"]):
+            yield from config_strings(overlay, f"overlays[{k}]")
+    for k, scene in enumerate(data["scenes"]):
+        entry = registry.find(scene["type"])
+        if entry is None or not entry.builtin or is_web_type(scene["type"]):
+            yield from config_strings(scene.get("params"), f"scenes[{k}].params")
+        if isinstance(scene.get("overlays"), Mapping):
+            for name, options in scene["overlays"].items():
+                if isinstance(options, Mapping) and is_free_overlay(options.get("type") or overlays.get(name, name)):
+                    yield from config_strings(options, f"scenes[{k}].overlays.{name}")
+
+
+def named_files(project: Project) -> dict[Path, str]:
+    """The existing files the config (with its variant) names -> the config location of each.
+
+    A string of a built-in scene or setting counts only under a key that takes a file, so a text
+    on screen may say ``output/film.mp4``."""
+    data = {key: value for key, value in project.source_data.items() if key not in _NOT_SOURCES}
+    strings = [text for text in config_strings(data) if text.names_file]
+    files: dict[Path, str] = {}
+    for text in [*strings, *_free_form_strings(data)]:
+        path = project.named_file(text.value)
+        if path is not None:
+            files.setdefault(path, text.location)
+    return files
+
+
+def thumbnail_outputs(project: Project, preview: bool) -> list[Path]:
+    """The files ``vidgen thumbnail`` writes, or removes (an old JPEG)."""
+    return [project.thumbnail_path(preview), project.thumbnail_path(preview, ".jpg")]
+
+
+def video_outputs(project: Project, preview: bool) -> list[Path]:
+    """The files a video render writes, or removes (an old chapter list or thumbnail)."""
+    thumbnail = project.config.thumbnail
+    return [
+        project.output_path(preview), project.srt_path(preview), project.chapters_path(preview),
+        *(thumbnail_outputs(project, preview) if thumbnail is not None and thumbnail.auto else []),
+    ]
+
+
+def audio_outputs(project: Project, preview: bool) -> list[Path]:
+    """The files an audio-only render writes."""
+    from vidgen.delivery import split_outputs
+    from vidgen.transcripts import transcript_paths
+
+    settings = project.config.audio_output
+    if settings.split == "chapters":
+        return split_outputs(project, preview)
+    transcripts = transcript_paths(project, preview)
+    return [project.audio_path(preview), *(transcripts[kind] for kind in settings.transcript_kinds)]
+
+
+def possible_outputs(project: Project) -> list[Path]:
+    """What the project's final, preview and draft renders write, and its animatic."""
+    draft = copy.copy(project)
+    draft.draft = True
+    renders = ((project, False), (project, True), (draft, False))
+    if project.config.audio_only:
+        return [path for render, preview in renders for path in audio_outputs(render, preview)]
+    return [*(path for render, preview in renders for path in video_outputs(render, preview)), project.animatic_path()]
+
+
+def _is_same_file(path: Path, other: Path) -> bool:
+    """Whether two existing paths are one file: also through links, or in another letter case on Windows and macOS."""
+    return path.resolve() == other.resolve() or path.samefile(other)
+
+
+def overwrite_problems(project: Project, outputs: Iterable[Path]) -> list[Problem]:
+    """One problem, at the location that names the file, for each of ``outputs`` that is a file the config names."""
+    existing = [path for path in outputs if path.is_file()]
+    if not existing:
+        return []
+    named = named_files(project)
+    setting = "change output: or output_dir:" if project.output_dir_override is None else "change output: or --output-dir"
+    return [
+        Problem(location, f"{project_relative(output, project.root)} is a file this project uses; rendering would overwrite it: {setting}")
+        for output in existing for path, location in named.items() if _is_same_file(output, path)
+    ]
+
+
+def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> None:
+    """Raise :class:`VidgenError` when one of ``outputs``, the files about to be written, is a file the config names."""
+    problems = project.attributed(overwrite_problems(project, outputs))
+    if problems:
+        raise VidgenError("\n".join(str(problem) for problem in problems), problems=problems)

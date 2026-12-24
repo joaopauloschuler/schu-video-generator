@@ -6,6 +6,7 @@ import copy
 import json
 import os
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +133,36 @@ def require_confined(path: Path) -> None:
         raise VidgenError(f"{path} is outside the allowed folder {folder}")
 
 
+@dataclass(frozen=True)
+class ConfigString:
+    """A string of the config: its location, and whether its key makes it a file name
+    (:data:`PATH_KEYS`, :data:`FILE_MAPPING_KEYS`) or a voice (:data:`VOICE_FILE_KEY`, :data:`DUB_KEY`)."""
+
+    location: str
+    value: str
+    names_file: bool
+    names_voice: bool
+
+
+def config_strings(node: Any, where: str = "", key: str = "") -> Iterator[ConfigString]:
+    """Every string in ``node``, the value of ``key`` at the config location ``where``."""
+    if isinstance(node, Mapping):
+        for name, value in node.items():
+            here = f"{where}.{name}" if where else str(name)
+            if isinstance(value, str):
+                names_file = name in PATH_KEYS or (key in FILE_MAPPING_KEYS and name != VOICE_FILE_KEY)
+                yield ConfigString(here, value, names_file, name == VOICE_FILE_KEY or key == DUB_KEY)
+            else:
+                yield from config_strings(value, here, str(name))
+    elif isinstance(node, list):
+        for k, value in enumerate(node):
+            here = f"{where}[{k}]"
+            if isinstance(value, str):
+                yield ConfigString(here, value, key in PATH_KEYS, False)
+            else:
+                yield from config_strings(value, here)
+
+
 def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
     """Config locations whose file (a :data:`PATH_KEYS` value or an item of its list, or a string
     in a :data:`FILE_MAPPING_KEYS` mapping, relative to ``root``, or a ``.pt`` part of a ``voice`` or ``dub`` voice,
@@ -150,31 +181,11 @@ def confinement_problems(data: Any, root: Path, confine: Path) -> list[str]:
                 check(part, where)
                 check(part, where, Path.cwd())
 
-    def walk(node: Any, where: str, strings_are_paths: bool = False) -> None:
-        """Check ``node``; ``strings_are_paths``: also the strings directly in it."""
-        if isinstance(node, Mapping):
-            for key, value in node.items():
-                here = f"{where}.{key}" if where else str(key)
-                if key == VOICE_FILE_KEY and isinstance(value, str):
-                    check_voice(value, here)
-                elif isinstance(value, str):
-                    if key in PATH_KEYS or strings_are_paths:
-                        check(value, here)
-                else:
-                    if key == DUB_KEY and isinstance(value, Mapping):
-                        for language, voice in value.items():
-                            if isinstance(voice, str):
-                                check_voice(voice, f"{here}.{language}")
-                    walk(value, here, key in FILE_MAPPING_KEYS if isinstance(value, Mapping) else key in PATH_KEYS)
-        elif isinstance(node, list):
-            for k, value in enumerate(node):
-                here = f"{where}[{k}]"
-                if not isinstance(value, str):
-                    walk(value, here)
-                elif strings_are_paths:
-                    check(value, here)
-
-    walk(data, "")
+    for text in config_strings(data):
+        if text.names_voice:
+            check_voice(text.value, text.location)
+        if text.names_file:
+            check(text.value, text.location)
     return list(dict.fromkeys(problems))
 
 
@@ -741,6 +752,17 @@ class Project:
         if not path.exists():
             raise VidgenError(f"asset not found: {rel} (looked for {path})")
         return path
+
+    def named_file(self, text: str) -> Path | None:
+        """The existing file the config string ``text`` names (as :meth:`asset` finds it), else ``None``."""
+        # two leading slashes would look up a network share on Windows
+        if not text or "\n" in text or text.replace("\\", "/").startswith("//"):
+            return None
+        path = self.root / text
+        try:
+            return path if path.is_file() else None
+        except (OSError, ValueError):  # cannot be a file name: too long, or has a NUL character
+            return None
 
     def asset_text(self, rel: str | Path) -> str:
         """The text of the UTF-8 asset ``rel`` (:meth:`asset`), without a byte order mark; an

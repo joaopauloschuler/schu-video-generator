@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw
 from vidgen.config import FormatConfig
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_bytes_atomic
+from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.subtitles import Cue
 
@@ -224,6 +225,7 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
 
     if jobs < 1:
         raise VidgenError("--jobs must be at least 1")
+    refuse_overwriting_sources(project, [project.animatic_path()])
     known = [s.id for s in project.config.scenes]
     to_render = [sid for sid in known if not stills_current(project, True, sid, None)]
     # current stills mean the scenes were checked when they were rendered from this config
