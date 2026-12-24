@@ -383,6 +383,8 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen publish`: the upload text (title, description, chapters, references, credits, hashtags) from a `publish:` section, and a check that the video is current and the texts and thumbnail fit the platform's limits; keep `publish:` out of the render fingerprint
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
+- [ ] Scene type `excerpt`: a paragraph of a paper, law or article with a marker drawn over the key words as they are read (`marks:`, one per step), its source below; the text reflows for 9:16 and translates, which a `screenshot` with hand-measured boxes cannot
+- [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `chat`: a message conversation, one message per step, left or right by person, older messages moving up
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
@@ -504,6 +506,10 @@ Bugs / correctness
 - [ ] Lint `facing_away` takes the nearest character as the listener, so a speaker turned to the one it addresses farther away is reported (seen on a seated speaker in the Step 102 showcase draft) (Step 102)
 - [ ] `theme.fonts.body` has no effect on text drawn without a font role, captions among them: `fit_text_sized` in `layout.py` falls back to `theme.font`, while docs/CONFIG.md ("Fonts") lists subtitles and captions under the role `body`. Seen with `fonts: {heading: Jost, body: Jost}`: the captions stay Inter; `font: Jost` works
 - [ ] `web` scenes: `ctx.duration` and `ctx.frames` count the 2 spare frames (`SPARE_FRAMES`, `scenes/web.py`) that the video cuts off, though the guide calls them the frames drawn; a page that loops back to its first picture at `ctx.duration` jumps by 2 frames. Orbit and flight data already get `frames - SPARE_FRAMES`
+- [ ] Changing `voice.voice_id` marks every scene out of date, also without new narration: `voices` is left out of the scene fingerprint, `voice` is not (`fingerprint_inputs`). Captions read the voice's colour, so keep what is drawn
+- [ ] `vidgen render` with an unknown theme preset starts a worker and fails there after several seconds; `vidgen validate` reports it at once. Check the theme before the first worker starts
+- [ ] `redact: [0.1, 0.1, 0.2, 0.2]` (the outer list is missing) prints the same error four times; say once that `redact` is a list of areas
+- [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording
 
 Quality (what an agent's video looks like)
 - [ ] Charts that change (Step 162): no caption or title per change; bars cannot enter or leave a race (labels fixed), `x` cannot change; no guide line from a line chart's cursor to the axes; `pie` / `heatmap` / `scatter` do not change; no example re-sorts bars (`examples/gradient-descent` shows a line chart's changes and cursor); a rescaled axis' ticks keep the decimals of the unlabelled ticks (`5.0`, `10.0`)
