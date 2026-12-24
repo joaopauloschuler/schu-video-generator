@@ -11,7 +11,7 @@ export function reading(value, limit) {
 // While coasting, the predicted stop moves at the current velocity.
 // Only count down on axes still approaching the centerline.
 function secondsToBrake(position, velocity, stop) {
-  if (position * velocity >= 0 || !overLimit(Math.abs(velocity), LIMITS.drift)) return Infinity;
+  if (position * velocity >= 0) return Infinity;
   return -stop / velocity;
 }
 
