@@ -406,7 +406,6 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] The slow `test_guide.py::test_scene_chooser_names_every_type_and_real_params` fails: guide rows (`table`, `timeline`) put values and nested keys (`yes`, `date`) in backticks, which the test reads as params
 - [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
 - [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
 - [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.
@@ -638,7 +637,6 @@ Quality (what an agent's video looks like)
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 - [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
 - [ ] `_baseline` puts a label too high when most of its letters descend ("a gypsy quay"); fix it in the one copy that moves to `layout.py`
-- [ ] A `slow` table test fails: `test_scene_chooser_names_every_type_and_real_params` takes nested params and values in backticks for params (rows `timeline`, `icon_array`, `video_clip`, `excerpt` of `scenes.md`)
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike

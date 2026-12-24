@@ -3,12 +3,14 @@ the computed change. The param and its checks, the text, and the drawing."""
 
 import re
 from collections.abc import Sequence
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
 import numpy as np
 from pydantic import StrictInt
 
 from vidgen.api import *
+from vidgen.layout import needed_decimals
 
 from .bio_draw import arrow_head
 from .icon_grid import labelled_index
@@ -24,6 +26,15 @@ TEXT_GAP, HEAD_SIZE = 0.15, 0.22
 
 #: Most of the chart's height the text may take.
 TEXT_SHARE = 0.25
+
+#: A unit that would make a change of shares read as a relative change ("percentage points" does not).
+PERCENT_UNIT = re.compile(r"[%％]|\bper ?cent\b", re.IGNORECASE)
+
+#: Keeps the number and its unit on one line.
+NO_BREAK = "\u00a0"
+
+#: Most decimals a change gets when the format of the value labels would misstate it.
+MOST_DECIMALS = 10
 
 
 class BarDifference(SceneParams):
@@ -69,9 +80,9 @@ def check_difference(params: Any) -> None:
         if d.unit is not None:
             raise ValueError("difference: unit: not with show: percent, which is written in %")
         return
-    if (params.unit if d.unit is None else d.unit).strip() == "%":
+    if PERCENT_UNIT.search(params.unit) if d.unit is None else PERCENT_UNIT.fullmatch(d.unit.strip()):
         raise ValueError("difference: the change of values in % is in percentage points, not in %; set its unit:, e.g. ' pp', or use show: percent")
-    if "%" in (params.value_format or ""):
+    if PERCENT_UNIT.search(params.value_format or ""):
         raise ValueError(f"difference: show: {d.show} cannot use value_format {params.value_format!r}, whose % would read as a relative change; use show: percent")
 
 
@@ -79,19 +90,48 @@ def difference_text(params: Any) -> str:
     """What stands over the bracket: the label, then the change with its sign (none when it is
     written as 0)."""
     d = params.difference
-    start, end = (params.values[i] for i in d.bars(params.labels))
-    change = float(f"{end - start:.12g}")   # no float noise
+    start, end = (Decimal(repr(params.values[i])) for i in d.bars(params.labels))   # as typed: no float noise
+    change = float(end - start)
     parts = []
     if d.show != "percent":
-        parts.append(_signed(change, params.label_format()) + (params.unit if d.unit is None else d.unit))
+        fmt = _change_format(params.label_format(), float(start), float(end), change)
+        unit = params.unit if d.unit is None else d.unit
+        parts.append(_signed(change, fmt).replace(" ", NO_BREAK) + re.sub("^ ", NO_BREAK, unit))
     if d.show != "value":
-        percent = float(f"{100 * (end - start) / start:.12g}")
-        short = round(percent, 1)
-        if short in (0, 100, -100):   # not where rounding makes it so
-            short = percent
-        parts.append(_signed(short, honest_format([short])) + "%")
+        parts.append(_percent(100 * (end - start) / start))
     number = parts[0] if len(parts) == 1 else f"{parts[0]} ({parts[1]})"
     return f"{d.label} {number}".strip()
+
+
+def _change_format(fmt: str, start: float, end: float, change: float) -> str:
+    """``fmt``, or with more decimals where it would write ``change`` as zero or not as the difference
+    of the two value labels (5.4 and 5.6 written as 5 and 6)."""
+    fixed = re.search(r"(?<=\.)\d+(?=f\})", fmt)
+    if fixed is None or change == 0:
+        return fmt
+
+    def written(value: float, decimals: int) -> Decimal:
+        return Decimal(f"{value:.{decimals}f}")
+
+    decimals = int(fixed[0])
+    if written(change, decimals) == written(end, decimals) - written(start, decimals) != 0:
+        return fmt
+    more = next((k for k in range(decimals + 1, MOST_DECIMALS + 1) if written(change, k)), None)
+    return fmt if more is None else f"{fmt[:fixed.start()]}{more}{fmt[fixed.end():]}"
+
+
+def _percent(percent: Decimal) -> str:
+    """``percent`` with its sign and at most one decimal, or more where that would falsely read as 0 or 100."""
+    exact = float(percent)
+    if abs(exact) >= 1e15:   # more digits than a float has
+        return _signed(exact, "{:,.0f}") + "%"
+    for decimals in range(1, MOST_DECIMALS + 1):
+        short = float(percent.quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP))
+        if abs(short) != 100 or short == exact:
+            break
+    if short == 0:
+        return _signed(exact, honest_format([exact])) + "%"
+    return _signed(short, f"{{:,.{needed_decimals([short], decimals)}f}}") + "%"
 
 
 def _signed(value: float, fmt: str) -> str:

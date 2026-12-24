@@ -29,13 +29,15 @@ def params(difference: Any = None, kind: str = "bar_chart", **raw: Any) -> Any:
 
 def text(start: float, end: float, show: str = "percent", **raw: Any) -> str:
     difference = {"from": "a", "to": "b", "show": show, **raw.pop("difference", {})}
-    return difference_text(cls_of("bar_chart").validate_params({"labels": ["a", "b"], "values": [start, end], "difference": difference, **raw}, Theme()))
+    p = cls_of("bar_chart").validate_params({"labels": ["a", "b"], "values": [start, end], "difference": difference, **raw}, Theme())
+    return difference_text(p).replace("\u00a0", " ")
 
 
 @pytest.mark.parametrize(
     ("start", "end", "expected"),
     [(20, 29, "+45%"), (29, 20, "-31%"), (12.5, 3.2, "-74.4%"), (1, 1.1, "+10%"), (5, 5, "0%"), (1, 0, "-100%"), (1.1, 2.2, "+100%"),
-     (10_000, 19_996, "+99.96%"), (10_000, 4, "-99.96%"), (10_000, 10_004, "+0.04%"), (2, 40, "+1,900%"), (10, -15, "-250%")],
+     (10_000, 19_996, "+99.96%"), (10_000, 4, "-99.96%"), (10_000, 10_004, "+0.04%"), (2, 40, "+1,900%"), (10, -15, "-250%"),
+     (16, 17, "+6.3%"), (1, 0.0000001, "-99.99999%"), (1, 2.0004, "+100.04%"), (1e-20, 1, "+10" + 7 * ",000" + "%")],
 )
 def test_percent(start: float, end: float, expected: str) -> None:
     assert text(start, end) == expected
@@ -48,9 +50,25 @@ def test_value_label_and_unit() -> None:
     assert text(-5, 5, "value", value_format="${:,.0f}") == "+$10"
     assert text(5, -5, "value", value_format="{:+.0f}") == "-10"
     assert text(-5, 5, "value", value_format="{:+.0f}") == "+10"
-    assert text(5, 5.2, "value", value_format="{:.0f}") == "0"
     assert text(40, 45, "both", unit="%", difference={"unit": " pp", "label": "Growth"}) == "Growth +5 pp (+12.5%)"
     assert text(40, 45, unit="%") == "+12.5%"
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "value_format", "expected"),
+    [(5.4, 5.6, "{:.0f}", "+0.2 (+3.7%)"),   # labels 5 and 6
+     (4.6, 5.4, "${:,.0f}", "+$0.8 (+17.4%)"),   # 5 and 5
+     (5, 5.04, "{:.0f}", "+0.04 (+0.8%)"), (10.4, 20.6, "{:.0f}", "+10.2 (+98.1%)"), (1.234, 2.345, None, "+1.111 (+90%)"),
+     (12_345.6, 13_579.9, "{:,.0f}", "+1,234 (+10%)"), (5, 5, "{:.0f}", "0 (0%)"),
+     (1, 1_234_567_890_123, None, "+1,234,567,890,122 (+123,456,789,012,200%)")],
+)
+def test_the_change_never_contradicts_the_value_labels(start: float, end: float, value_format: str | None, expected: str) -> None:
+    assert text(start, end, "both", value_format=value_format) == expected
+
+
+def test_the_number_and_its_unit_stay_on_one_line() -> None:
+    p = params({"show": "both"}, unit=" M€ a year")
+    assert difference_text(p) == "+9\u00a0M€ a year (+45%)"
 
 
 def test_numbers_have_the_marks_of_the_language() -> None:
@@ -73,6 +91,8 @@ def test_numbers_have_the_marks_of_the_language() -> None:
      ({"from": "2021", "show": "both"}, {"values": [0, 1, 2, 3]}, r"no percentage from 0 \('2021'\)"),
      ({"unit": " ms"}, {}, "unit: not with show: percent"),
      ({"show": "value"}, {"unit": " %"}, "in percentage points, not in %"),
+     ({"show": "value"}, {"unit": "% of users"}, "in percentage points, not in %"),
+     ({"show": "value", "unit": " percent"}, {}, "in percentage points, not in %"),
      ({"show": "value"}, {"value_format": "{:.0%}"}, "cannot use value_format '{:.0%}'"),
      ({}, {"changes": [[1, 2, 3, 4]]}, "difference: not with changes"),
      ({}, {"horizontal": True}, "drop horizontal: true")],

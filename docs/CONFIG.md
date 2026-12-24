@@ -6152,9 +6152,9 @@ bars between the two. It comes in its own step after the bars, or on a word with
 | key | type | default | |
 |---|---|---|---|
 | `from`, `to` | str \| int | required | the two bars: a label (in quotes if it is a number) or a 0-based index |
-| `show` | `percent` \| `value` \| `both` | required | `+45%` (share of the `from` value, one decimal at most unless that reads as a false `0` or `100`), `+9 ms` (in the format of the value labels) or `+9 ms (+45%)` |
+| `show` | `percent` \| `value` \| `both` | required | `+45%` (share of the `from` value, one decimal at most unless that reads as a false `0` or `100`), `+9 ms` (in the format of the value labels, with more decimals where rounding would contradict them) or `+9 ms (+45%)` |
 | `label` | str | `""` | text before the number |
-| `unit` | str | the chart's `unit` | unit of the value; needed when the chart's is `%`, since from 40% to 45% is `" pp"` (percentage points) |
+| `unit` | str | the chart's `unit` | unit of the value; needed when the chart's has a `%`, since from 40% to 45% is `" pp"` (percentage points) |
 | `color` | color | `highlight` | bracket and text |
 
 Errors: `percent` or `both` from a value of 0 or below, the same bar twice, `horizontal: true`,
