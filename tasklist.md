@@ -406,6 +406,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
 - [ ] `games/spacesimulator` — When braking cannot prevent contact, the generic braking cue can hide a predicted miss or excess drift.
 - [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
 - [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.
