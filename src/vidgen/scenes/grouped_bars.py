@@ -173,7 +173,8 @@ class GroupedBars:
         for i, color in enumerate(colors):
             if color is None:
                 free = [theme.palette_color(i + k) for k in range(len(theme.palette))]
-                colors[i] = next((c for c in free if c not in colors), free[0])
+                taken = {c.lower() for c in colors if c}
+                colors[i] = next((c for c in free if c.lower() not in taken), free[0])
         return colors
 
     def _of(self, series: int) -> range:

@@ -118,7 +118,7 @@ def test_targets_and_the_highlight_follow_a_translated_name(make_project) -> Non
 
 def test_a_series_without_a_color_takes_one_no_other_has(make_project) -> None:
     palette = Theme().palette
-    three = [{**A, "name": "one"}, {**A, "name": "two", "color": palette[0]}, {**A, "name": "three"}]
+    three = [{**A, "name": "one"}, {**A, "name": "two", "color": palette[0].swapcase()}, {**A, "name": "three"}]
     scene = built(load(make_project, {"series": three}))
     fills = [scene.find_targets(f"series{i}")[0].mobject[0][0].get_fill_color().to_hex().lower() for i in (1, 2, 3)]
     assert fills == [palette[1].lower(), palette[0].lower(), palette[2].lower()]
