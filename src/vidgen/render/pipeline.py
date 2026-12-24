@@ -26,13 +26,16 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
+from vidgen.next_command import go_on_text, render_command
 from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
 from vidgen.sound_design import designs_ambience
@@ -57,6 +60,7 @@ from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 
 if TYPE_CHECKING:
+    from vidgen.config import RenderConfig
     from vidgen.thumbnail import ThumbnailResult
 
 log = logging.getLogger("vidgen.render")
@@ -72,6 +76,8 @@ class RenderResult:
     """What :func:`render_project` produced.
 
     ``stale``: the ``reused`` scenes whose render is out of date (:func:`stale_scenes`).
+    ``changed_during_render``: the scenes edited, added or removed while this run drew scenes
+    (:func:`changes_during_render`).
     ``timings`` is the content of ``timings_file``; ``render_seconds`` the wall time of each
     scene rendered in this run; ``warnings`` the ``(scene_id, message)`` warnings printed by
     the workers of this run, in config order. ``frames_index`` is ``build/.../frames/index.json``
@@ -92,6 +98,7 @@ class RenderResult:
     rendered: list[str] = field(default_factory=list)
     reused: list[str] = field(default_factory=list)
     stale: list[str] = field(default_factory=list)
+    changed_during_render: list[str] = field(default_factory=list)
     timings: dict[str, Any] = field(default_factory=dict)
     render_seconds: dict[str, float] = field(default_factory=dict)
     warnings: list[tuple[str, str]] = field(default_factory=list)
@@ -187,6 +194,15 @@ def warn_images(project: Project) -> None:
         log.warning("generated image not made yet for %s; a placeholder is shown - run `vidgen imagegen` first", shown)
 
 
+def _recorded_render(project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
+    """What the last render of the scene recorded about itself (``render`` in its timings);
+    empty when there is none or its file is damaged."""
+    try:
+        return json.loads(scene_timings_path(project, preview, scene_id).read_text(encoding="utf-8")).get("render", {})
+    except (OSError, ValueError):
+        return {}
+
+
 def _usable_render(
     project: Project, preview: bool, scene_id: str, no_audio: bool, frames: int = 0, guide_passes: tuple[str, ...] = ()
 ) -> bool:
@@ -196,12 +212,8 @@ def _usable_render(
     a scene drawn in Chromium was drawn with the WebGL backend asked for now, :func:`_same_webgl`;
     another config's render has this config's inputs, :func:`_fits_config`)."""
     video = scene_video_path(project, preview, scene_id)
-    timings_file = scene_timings_path(project, preview, scene_id)
-    if not (video.is_file() and timings_file.is_file()):
-        return False
-    try:
-        meta = json.loads(timings_file.read_text(encoding="utf-8")).get("render", {})
-    except (OSError, ValueError):
+    meta = _recorded_render(project, preview, scene_id)
+    if not video.is_file() or not meta:
         return False
     fmt = project.render_format(preview)
     return (
@@ -304,11 +316,7 @@ def guide_pass_outputs(project: Project, preview: bool) -> dict[str, list[Path]]
     a ``3d`` scene's passes, a web scene's depth), by scene id."""
     out: dict[str, list[Path]] = {}
     for spec in project.config.scenes:
-        try:
-            meta = json.loads(scene_timings_path(project, preview, spec.id).read_text(encoding="utf-8")).get("render", {})
-        except (OSError, ValueError):
-            continue
-        made = meta.get("guide_passes") or []
+        made = _recorded_render(project, preview, spec.id).get("guide_passes") or []
         files = [f for f in _scene_pass_files(project, preview, spec.id, made) if f.is_file()] if made else []
         if files:
             out[spec.id] = files
@@ -324,11 +332,7 @@ def current_render(
 
     if not _usable_render(project, preview, scene_id, no_audio, frames, guide_passes):
         return False
-    try:
-        meta = json.loads(scene_timings_path(project, preview, scene_id).read_text(encoding="utf-8")).get("render", {})
-    except (OSError, ValueError):
-        return False
-    return meta.get("fingerprint") == scene_fingerprint(project, scene_id)
+    return _recorded_render(project, preview, scene_id).get("fingerprint") == scene_fingerprint(project, scene_id)
 
 
 def _has_stills(project: Project, preview: bool, scene_id: str) -> bool:
@@ -460,11 +464,7 @@ def _carry_from_current(project: Project, preview: bool, scene_id: str, before: 
     fingerprint)."""
     from vidgen.render.fingerprint import scene_fingerprint
 
-    try:
-        meta = json.loads(scene_timings_path(project, preview, scene_id).read_text(encoding="utf-8")).get("render", {})
-    except (OSError, ValueError):
-        return False
-    return meta.get("carry_from") == scene_fingerprint(project, before)
+    return _recorded_render(project, preview, scene_id).get("carry_from") == scene_fingerprint(project, before)
 
 
 def with_carried(project: Project, preview: bool, scene_ids: list[str]) -> list[str]:
@@ -974,30 +974,84 @@ def stale_scenes(
     ]
 
 
-def stale_join_note(stale: list[str], selected: list[str]) -> str | None:
+def stale_join_note(stale: list[str], selected: list[str], force: bool = False) -> str | None:
     """The warning for a video joined from out-of-date renders of ``stale``; ``None`` when there are
-    none. ``selected``: the ``--scene`` ids (none: only a hook, or a file changed meanwhile, leaves
-    a stale render)."""
+    none. ``selected``: the ``--scene`` ids (none: a hook left the scenes out)."""
     if not stale:
         return None
     reused = f"reused out-of-date renders of scene(s) {', '.join(stale)}"
     if selected:
-        return f"{reused} (their inputs changed since); run the same command without --scene to render them again"
-    return f"{reused}: a pre_render hook left them out, or a file they use changed during this run (then run the same command again)"
+        options = "--scene and --force" if force else "--scene"
+        return f"{reused} (their inputs changed since); run the same command without {options} to render them again"
+    return f"{reused}: a pre_render hook left them out"
 
 
-def _render_command(project: Project, preview: bool) -> str:
-    """The ``vidgen render`` command that writes :meth:`~vidgen.project.Project.output_path`."""
-    words = ["vidgen", "render"]
-    if project.draft:
-        words.append("--draft")
-    elif preview:
-        words.append("--preview")
-    if project.variant:
-        words += ["--variant", project.variant]
-    if project.output_dir_override is not None:
-        words += ["--output-dir", str(project.output_dir_override)]
-    return subprocess.list2cmdline(words)
+def _loaded_as_drawn(project: Project) -> tuple[Project, RenderConfig]:
+    """``project`` loaded again from disk the way the scene workers load it (what a hook changed in
+    ``project`` itself never reaches them), and the ``render:`` settings written in its config."""
+    loaded = Project.load(project.config_file, variant=project.variant, output_dir=project.output_dir_override, draft=project.draft)
+    written = loaded.config.render.model_copy()
+    loaded.config.render.intermediate = project.config.render.intermediate
+    if project.bare:
+        loaded = loaded.without_overlays()
+    return loaded if project.takes_shown else loaded.without_takes(), written
+
+
+def _scene_differences(before: list[str], now: list[str], changed: list[str]) -> list[str]:
+    """What differs between two versions of a film, for a warning: scenes added, removed or
+    moved (its scene ids ``before`` and ``now``) and those ``changed``."""
+    added, removed = [sid for sid in now if sid not in before], [sid for sid in before if sid not in now]
+    differences = [f"scene(s) {_few(sids)} {what}" for sids, what in ((added, "added"), (removed, "removed")) if sids]
+    if [sid for sid in now if sid in before] != [sid for sid in before if sid in now]:
+        differences.append("the scenes' order changed")
+    if changed:
+        differences.append(f"scene(s) {_few(changed)} changed")
+    return differences
+
+
+def _config_inputs(project: Project) -> tuple[Any, ...]:
+    """What scene fingerprints take from the loaded project itself rather than from its files."""
+    return project.config, project.source_data, project.pronunciation_entries
+
+
+def changes_during_render(at_start: Project, preview: bool, scene_ids: list[str]) -> tuple[list[str], str | None]:
+    """The scenes edited, added or removed since ``at_start`` was loaded, just before the workers
+    started, and the warning that says so (``None``: nothing changed). Of ``scene_ids``, a scene
+    changed when its recorded fingerprint is not the one it had at the start (it was drawn from a
+    newer version) or not the one it has now (it was edited after it was drawn)."""
+    from vidgen import extensions
+    from vidgen.render.fingerprint import scene_fingerprint
+
+    drawn = {sid: _recorded_render(at_start, preview, sid).get("fingerprint") for sid in scene_ids}
+    drawn = {sid: fingerprint for sid, fingerprint in drawn.items() if fingerprint is not None}
+    before = [spec.id for spec in at_start.config.scenes]
+    now, unreadable = before, []
+    changed: set[str] = set()
+    is_same_config = False
+    try:
+        project, _ = _loaded_as_drawn(at_start)
+        ids = [spec.id for spec in project.config.scenes]
+        with extensions.project_session(project):   # its extensions may be edited too
+            changed |= {sid for sid in drawn if sid in ids and scene_fingerprint(project, sid) != drawn[sid]}
+        now = ids
+        is_same_config = _config_inputs(project) == _config_inputs(at_start)
+    except Exception as exc:  # noqa: BLE001 - it runs the project's extensions, and only warns: never lose a finished render
+        unreadable = [f"it no longer loads ({(str(exc) or type(exc).__name__).splitlines()[0]})"]
+    if not is_same_config:   # else both versions have the same fingerprints
+        with suppress(OSError, VidgenError):
+            changed |= {sid for sid in drawn if scene_fingerprint(at_start, sid) != drawn[sid]}
+    edited = [sid for sid in before if sid in changed and sid in now]
+    differences = _scene_differences(before, now, edited) + unreadable
+    affected = [sid for sid in before if sid in edited or sid not in now] + [sid for sid in now if sid not in before]
+    return affected, f"the project changed during this render: {', '.join(differences)}" if differences else None
+
+
+def _render_command(project: Project, preview: bool, **options: Any) -> str:
+    """The ``vidgen render`` command that writes :meth:`~vidgen.project.Project.output_path`, with
+    more ``options`` of :func:`~vidgen.next_command.render_command`."""
+    return render_command(
+        project.config_file, variant=project.variant, preview=preview, draft=project.draft, output_dir=project.output_dir_override, **options
+    )
 
 
 def _recorded_path(project: Project, video: Path) -> str:
@@ -1109,13 +1163,7 @@ def outdated_video_note(project: Project, timings: dict[str, Any], video: Path |
             changed = [sid for sid in ids if sid in joined and scene_fingerprint(as_joined, sid) != joined[sid]]
     except Exception:  # noqa: BLE001 - it runs the project's extensions, and only warns: never fail the command for it
         return None
-    added = [sid for sid in ids if sid not in joined]
-    removed = [sid for sid in joined if sid not in ids]
-    differences = [f"scene(s) {_few(sids)} {what}" for sids, what in ((added, "added"), (removed, "removed")) if sids]
-    if [sid for sid in ids if sid in joined] != [sid for sid in joined if sid in ids]:
-        differences.append("the scenes' order changed")
-    if changed:
-        differences.append(f"scene(s) {_few(changed)} changed")
+    differences = _scene_differences(list(joined), ids, changed)
     if not differences:
         return None
     preview = bool(timings.get("preview"))
@@ -1152,8 +1200,11 @@ def render_project(
     rendered again (their 3D clip is reused).
     ``max_scenes``: render at most that many of the scenes to render (config order); when more
     are left, the video is not joined and a :class:`VidgenError` names them (details
-    ``rendered`` / ``remaining``): running again goes on with them, as every finished scene's
-    render is kept (also after an interrupted run). A long project renders in steps that way.
+    ``rendered`` / ``remaining`` / ``commands``): running again goes on with them, as every finished
+    scene's render is kept (also after an interrupted run); with ``force`` or ``scenes``, pass the
+    remaining ids as ``scenes``. A long project renders in steps that way.
+    A project edited while its scenes were drawn is still joined, with a warning
+    (:func:`changes_during_render`).
     A video made from another config of the folder that has the same output path is not replaced
     (:class:`VidgenError`, also with ``force``); neither is a file the config names, wherever the
     render writes (:func:`vidgen.output_guard.refuse_overwriting_sources`).
@@ -1186,16 +1237,34 @@ def render_project(
         ctx = hooks.dispatch(
             "pre_render",
             project,
-            scenes=to_render,
+            scenes=list(to_render),   # the hooks' own: they remove ids from it
             preview=preview,
             variant=project.variant,
             no_audio=no_audio,
             render_dir=project.render_dir(preview),
         )
-        to_render = [sid for sid in known if sid in ctx.data["scenes"]]
-        later: list[str] = []
-        if max_scenes is not None and len(to_render) > max_scenes:
-            to_render, later = to_render[:max_scenes], to_render[max_scenes:]
+        left_out = [sid for sid in to_render if sid not in ctx.data["scenes"]]
+        planned = [sid for sid in known if sid in ctx.data["scenes"]]
+        to_render = planned[:max_scenes]
+        # what the workers draw from, loaded after the hooks: they may write project files
+        at_start, written = _loaded_as_drawn(project) if to_render else (project, project.config.render)
+        settings = project.config.render
+        next_command = partial(
+            _render_command, project, preview, no_audio=no_audio, keep_going=keep_going, jobs=jobs, frames=frames, max_scenes=max_scenes,
+            guide_passes=guide_passes, intermediate=settings.intermediate if settings.intermediate != written.intermediate else None,
+            clean_intermediates=written.keep_intermediates and not settings.keep_intermediates,
+        )
+        starts_over = force or bool(selected)   # the same command would render its finished scenes again
+
+        def with_scenes_left(error: VidgenError, rendered: list[str]) -> VidgenError:
+            """``error`` of failed scenes; when the same command would start over, with the command for the scenes left."""
+            left = [sid for sid in planned if sid not in rendered]
+            if not starts_over or not rendered or not left:
+                return error
+            command = next_command(force=force, scene_ids=left)
+            text = f"{error}\nnot rendered in this run: {', '.join(left)}; once the failure is fixed, {go_on_text([command])}"
+            return VidgenError(text, details=error.details | {"remaining": left, "commands": [command]})
+
         frames_index = project.render_dir(preview) / "frames" / "index.json"
         remove_file(frames_index)  # rewritten below when stills are requested; never stale
         if force:  # a web scene's frames are drawn again too (its clip is otherwise reused)
@@ -1207,26 +1276,38 @@ def render_project(
 
         prepare_music_data(project, preview, to_render)   # once, before the workers
         _warn_room(project, preview, to_render, jobs)
-        runs = _render_scenes(project, preview, to_render, no_audio, keep_going, jobs, frames, guide_passes)
+        try:
+            runs = _render_scenes(project, preview, to_render, no_audio, keep_going, jobs, frames, guide_passes)
+        except VidgenError as exc:   # the first failure ended the run
+            raise with_scenes_left(exc, exc.details.get("rendered", [])) from None
         if runs.failed:
-            raise VidgenError(
+            raise with_scenes_left(VidgenError(
                 f"{len(runs.failed)} scene(s) failed: {', '.join(f['scene'] for f in runs.failed)}; "
                 f"the video was not joined ({len(runs.rendered)} scene(s) rendered)",
                 details={"failed": runs.failed, "rendered": runs.rendered},
-            )
-        later = [sid for sid in later if sid not in runs.rendered]   # a carry may have rendered one
+            ), runs.rendered)
+        later = [sid for sid in planned[len(to_render):] if sid not in runs.rendered]   # a carry may have rendered one
+        reused = [sid for sid in known if sid not in runs.rendered and sid not in later]
+        stale = stale_scenes(at_start, preview, reused, no_audio, frames, guide_passes)
+        noted = stale if selected else [sid for sid in stale if sid in left_out]   # the others were current when this run began
+        judged = [spec.id for spec in at_start.config.scenes if spec.id in known and spec.id not in later and spec.id not in noted]
+        changed, changes = changes_during_render(at_start, preview, judged) if to_render else ([], None)
         if later:
+            if changes is not None:
+                log.warning("%s", changes)
+            command = next_command(force=force, scene_ids=later if starts_over else ())
             raise VidgenError(
                 f"rendered {len(runs.rendered)} scene(s) ({', '.join(runs.rendered) or 'none'}); "
                 f"{len(later)} still to render ({', '.join(later)}): the video was not joined - "
-                "run the same command again to go on",
-                details={"rendered": runs.rendered, "remaining": later, "render_seconds": runs.seconds},
+                + (go_on_text([command]) if starts_over else "run the same command again to go on"),
+                details={"rendered": runs.rendered, "remaining": later, "render_seconds": runs.seconds, "commands": [command],
+                         "changed_during_render": changed},
             )
-        reused = [sid for sid in known if sid not in runs.rendered]
-        stale = stale_scenes(project, preview, reused, no_audio, frames, guide_passes)
-        stale_note = stale_join_note(stale, selected)
+        stale_note = stale_join_note(noted, selected, force)
         if stale_note is not None:
             log.warning("%s", stale_note)
+        if changes is not None:
+            log.warning("%s, so the video may mix two versions; run %s (it renders only what is out of date)", changes, next_command())
         print("joining scenes", flush=True)
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
         _record_config(project, output)
@@ -1263,6 +1344,7 @@ def render_project(
             rendered=runs.rendered,
             reused=reused,
             stale=stale,
+            changed_during_render=changed,
             timings=timings,
             render_seconds=runs.seconds,
             warnings=runs.warnings,

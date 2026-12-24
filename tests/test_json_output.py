@@ -488,11 +488,11 @@ def test_render_document_marks_stale_scenes(make_project) -> None:
     scenes = [{"id": sid, "type": "text_card", "start": 0.0, "duration": 1.0, "beats": []} for sid in ("a", "b", "c")]
     timings = {"audio": True, "format": {"width": 96, "height": 54, "fps": 5}, "scenes": scenes}
     out = project.root / "out.mp4"
-    result = RenderResult(out, out, out, 3.0, rendered=["c"], reused=["a", "b"], stale=["b"], timings=timings)
+    result = RenderResult(out, out, out, 3.0, rendered=["c"], reused=["a", "b"], stale=["b"], changed_during_render=["c"], timings=timings)
     doc = jsonout.render_document(project, result, False, 1.0)
     assert [(s["status"], s.get("stale")) for s in doc["scenes"]] == [("reused", None), ("reused", True), ("rendered", None)]
-    assert "stale" not in doc["scenes"][0]
-    documented("stale")
+    assert "stale" not in doc["scenes"][0] and doc["changed_during_render"] == ["c"]
+    documented("stale", "changed_during_render")
 
 
 @pytest.mark.render

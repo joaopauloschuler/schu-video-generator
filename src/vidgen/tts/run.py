@@ -48,7 +48,7 @@ from vidgen.tts.cache import (
     write_received,
     write_take,
 )
-from vidgen.tts.next_command import commands_after_failed_force, go_on_text
+from vidgen.next_command import commands_after_failed_force, go_on_text
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 
 log = logging.getLogger(__name__)

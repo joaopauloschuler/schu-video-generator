@@ -952,6 +952,7 @@ def render_document(
         mix=timings.get("mix"),
         chapters=timings.get("chapters", []),
         scenes=scenes,
+        changed_during_render=result.changed_during_render,
         disk=None if result.disk is None else {
             "build": result.disk.total, "frames_clips": result.disk.frames_clips, "free": result.disk.free, "removed": result.removed,
         },

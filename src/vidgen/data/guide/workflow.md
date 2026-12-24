@@ -80,7 +80,9 @@ several at once, and `--jobs auto` picks N from the available memory (1.5 GB per
 cores and prints why; never run two vidgen commands at once, and run Kokoro `tts` alone; preview
 while iterating. Under a time limit per command, `render --max-scenes N` renders N scenes and
 stops (not joined while more are left); run it again until it joins — finished scenes are kept,
-also when a run is interrupted.
+also when a run is interrupted. With `--force` or `--scene`, run the command it prints instead
+(MCP: pass the `remaining` ids as `scene`). Do not edit the project while it renders: the video may
+then mix two versions (a warning and `changed_during_render` in `--json` name the scenes).
 
 **JSON everywhere.** Every command but `mcp` takes `--json` (`validate`, `list-scenes`,
 `schema`, `storyboard`, `lint`, `render`, `tts`, `imagegen`, `plan`, `init`, ...): one document on

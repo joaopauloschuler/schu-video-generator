@@ -22,9 +22,9 @@ from vidgen import tts
 from vidgen.cli import main
 from vidgen.config import VoiceConfig
 from vidgen.errors import VidgenError
+from vidgen.next_command import tts_command
 from vidgen.project import Project, find_config_file
 from vidgen.tts.elevenlabs import ElevenLabsProvider
-from vidgen.tts.next_command import tts_command
 
 KEY = "sk_test_SECRET_key_1234567890"
 KPHI3 = Path("/home/claude/work/kphi3_paper_video")

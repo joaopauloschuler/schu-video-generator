@@ -16,6 +16,7 @@ import traceback
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, redirect_stdout
+from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -27,6 +28,7 @@ from vidgen.config import preview_warnings
 from vidgen.describe import describe_params
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import project_relative
+from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
@@ -856,28 +858,31 @@ def cmd_tts(args: argparse.Namespace) -> CommandResult:
             return _tts(args, variant)
         except VidgenError as exc:
             if args.all_languages and args.force and not args.dry_run:
-                raise _with_languages_left(args, variant, exc) from None
+                command = partial(tts_command, force=True, beat_ids=args.beat, voices=args.voice)
+                raise _with_languages_left(args, variant, exc, "voiced", command) from None
             raise
 
     return each_language(args, "tts", run)
 
 
-def _with_languages_left(args: argparse.Namespace, failed: str | None, error: VidgenError) -> VidgenError:
-    """``error`` of ``tts --all-languages --force`` in the variant ``failed``, with the commands for
-    the languages not finished: the same command would pay for the finished ones again."""
+def _with_languages_left(
+    args: argparse.Namespace, failed: str | None, error: VidgenError, done: str, command: Callable[..., str]
+) -> VidgenError:
+    """``error`` of an ``--all-languages`` run in the variant ``failed``, with the commands
+    (``command(config_file, variant=...)``) for the languages not ``done``: the same command would
+    make the finished ones again."""
     from vidgen.dubbing import language_variants
-    from vidgen.tts.next_command import go_on_text, tts_command
 
     base = Project.load(args.project)
     order = [None, *(name for name, _ in language_variants(base))]
     left = order[order.index(failed):]
-    started = error.details.get("commands", [])   # the beats left in the failed language
+    started = error.details.get("commands", [])   # the beats or scenes left in the failed language
     if "remaining" in error.details:   # these commands, or none when only a later step failed, finish it
         left = left[1:]
-    if not left or left == order:   # the error says how to go on, or nothing was voiced
+    if not left or left == order:   # the error says how to go on, or nothing was made
         return error
-    commands = [tts_command(base.config_file, force=True, variant=name, beat_ids=args.beat, voices=args.voice) for name in left]
-    text = f"{error}\nlanguages not voiced yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
+    commands = [command(base.config_file, variant=name) for name in left]
+    text = f"{error}\nlanguages not {done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
     return VidgenError(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
 
 
@@ -951,13 +956,32 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
         raise VidgenError("--jobs must be at least 1")
     if args.frames_per_beat is not None and args.frames_per_beat < 1:
         raise VidgenError("--frames-per-beat must be at least 1")
-    return each_language(args, "render", lambda variant: _render(args, variant))
+
+    def run(variant: str | None) -> CommandResult:
+        try:
+            return _render(args, variant)
+        except VidgenError as exc:
+            if args.all_languages and (args.force or args.scene) and not args.audio_only:
+                command = partial(
+                    render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
+                    force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
+                    jobs=args.jobs, frames=_stills_per_beat(args), guide_passes=_guide_passes(args), intermediate=args.intermediate,
+                    clean_intermediates=args.clean_intermediates,
+                )
+                raise _with_languages_left(args, variant, exc, "rendered", command) from None
+            raise
+
+    return each_language(args, "render", run)
+
+
+def _stills_per_beat(args: argparse.Namespace) -> int:
+    """The stills per beat ``--frames`` / ``--frames-per-beat`` ask for (0: none)."""
+    return args.frames_per_beat or (1 if args.frames else 0)
 
 
 def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen.render.pipeline import render_project
 
-    frames = args.frames_per_beat or (1 if args.frames else 0)
     started = time.monotonic()
     project = Project.load(args.project, variant=variant, output_dir=args.output_dir, draft=args.draft)
     _log_untranslated(project)
@@ -974,7 +998,7 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
         no_audio=args.no_audio,
         keep_going=args.keep_going,
         jobs=args.jobs,
-        frames=frames,
+        frames=_stills_per_beat(args),
         force=args.force,
         max_scenes=args.max_scenes,
         guide_passes=_guide_passes(args),
@@ -3163,8 +3187,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--max-scenes", type=int, metavar="N",
-        help="render at most N scenes in this run, then stop without joining if more are left (run again to go on; "
-        "finished scenes are kept): a long project in steps",
+        help="render at most N scenes in this run, then stop without joining if more are left (run again to go on, or with "
+        "--force or --scene run the command it prints; finished scenes are kept): a long project in steps",
     )
     p.add_argument(
         "--intermediate", choices=["lossless", "compact"],

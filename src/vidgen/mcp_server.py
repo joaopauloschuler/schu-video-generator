@@ -841,7 +841,8 @@ def build_server(root: Path) -> Any:
         frames: Annotated[bool, Field(description="also save a still per beat end")] = False,
         force: Annotated[bool, Field(description="render every scene again, even unchanged ones")] = False,
         max_scenes: Annotated[int | None, Field(ge=1, description="render at most this many scenes, then stop without joining "
-                                                "if more are left (call again to go on): a long final render in steps")] = None,
+                                                "if more are left (call again to go on; with force or scene, pass the remaining ids as scene): "
+                                                "a long final render in steps")] = None,
         guide_passes: Annotated[str | None, Field(description="also draw guide passes of every 3d scene beside its 3D clip: "
                                                   "'all', or a comma list of depth, outline, mask")] = None,
         intermediate: Annotated[Literal["lossless", "compact"] | None, Field(

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 587** (the last completed step is 586). Each step raises this number in its commit.
+**Next step number: 588** (the last completed step is 587). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -444,8 +444,7 @@ Bugs / correctness
 - [ ] `function_plot`: `{area}` prints a made-up number when `between` crosses a pole or an undefined stretch (`1/x^2` on [-1, 1]); `vidgen validate` should refuse it, but not integrable or steep functions
 - [ ] `function_plot`: `{area}` rounds to 2 decimals by default, so a small area (`x^2` on [0, 0.1]) shows `A = 0.00`; choose the decimals as the dots' labels do (`computed_places`)
 - [ ] `function_plot`: `slope()` gives 0 for `abs(x)` at 0 and 5000 for `floor(x)` at 1: a tangent or `{slope}` at a corner or a jump should be refused
-- [ ] `vidgen render --max-scenes N` never finishes with `--force`, or with more than N `--scene` ids: every run renders the same first N scenes (`scenes_to_render`, `render/pipeline.py`), although the message says to run the same command again. Name the remaining ids in the next command, also for the MCP `render` tool
-- [ ] `vidgen export gif teaser.yaml` cuts from the video of the other config in the folder when that one was joined last: `build/final/timings.json` is shared. It only warns, and its advice ("run vidgen render") leaves out the config's name. Use the record in `build/outputs.json`
+- [ ] `vidgen export gif teaser.yaml` cuts from the video of the other config in the folder when that one was joined last: `build/final/timings.json` is shared. It only warns. Use the record in `build/outputs.json`
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`

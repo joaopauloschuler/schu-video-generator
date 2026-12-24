@@ -1,4 +1,4 @@
-"""The ``vidgen tts`` commands that finish a run which failed part-way."""
+"""The ``vidgen tts`` and ``vidgen render`` commands that go on after a run which stopped part-way."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ def _project_words(config_file: Path) -> list[str]:
     return [str(path.relative_to(here) if path.is_relative_to(here) else path)]
 
 
+def _command_line(words: Sequence[str]) -> str:
+    """``words`` as one line, quoted for this system's shell."""
+    return subprocess.list2cmdline(words) if os.name == "nt" else shlex.join(words)
+
+
 def tts_command(
     config_file: Path, *, force: bool, variant: str | None = None, beat_ids: Sequence[str] = (), voices: Sequence[str] = ()
 ) -> str:
@@ -42,7 +47,30 @@ def tts_command(
     for option, values in (("--beat", beat_ids), ("--voice", voices)):
         for value in values:
             words += [option, value]
-    return subprocess.list2cmdline(words) if os.name == "nt" else shlex.join(words)
+    return _command_line(words)
+
+
+def render_command(
+    config_file: Path, *, variant: str | None = None, preview: bool = False, draft: bool = False, output_dir: Path | None = None,
+    force: bool = False, scene_ids: Sequence[str] = (), max_scenes: int | None = None, no_audio: bool = False, keep_going: bool = False,
+    jobs: int = 1, frames: int = 0, guide_passes: Sequence[str] = (), intermediate: str | None = None, clean_intermediates: bool = False,
+) -> str:
+    """The ``vidgen render`` command with these options (``frames``: stills per beat), quoted for
+    this system's shell, to paste in the current folder."""
+    words = ["vidgen", "render", *_project_words(config_file)]
+    flags = {
+        "--draft": draft, "--preview": preview and not draft, "--no-audio": no_audio, "--keep-going": keep_going,
+        "--frames": frames == 1, "--clean-intermediates": clean_intermediates, "--force": force,
+    }
+    words += [flag for flag, given in flags.items() if given]
+    values = {
+        "--variant": variant, "--output-dir": output_dir, "--jobs": jobs if jobs != 1 else None, "--frames-per-beat": frames if frames > 1 else None,
+        "--guide-passes": ",".join(guide_passes) or None, "--intermediate": intermediate,
+    }
+    for option, value in [*values.items(), *(("--scene", scene_id) for scene_id in scene_ids), ("--max-scenes", max_scenes)]:
+        if value is not None:
+            words += [option, str(value)]
+    return _command_line(words)
 
 
 def commands_after_failed_force(config_file: Path, variant: str | None, remaining: Sequence[str], speech_kept: bool) -> list[str]:

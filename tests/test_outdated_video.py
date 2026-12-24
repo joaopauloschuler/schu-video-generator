@@ -73,6 +73,7 @@ class Fader(NarratedScene):
 
 def test_the_note_names_what_changed_since_the_join(make_project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_project(config(ABC))
+    monkeypatch.chdir(root)
     timings = joined_timings(Project.load(root))
     assert outdated_video_note(Project.load(root), timings) is None
     assert outdated_video_note(edit(root, config(ABC, music="calm", title="Other")), timings) is None   # only the join uses them
@@ -83,7 +84,10 @@ def test_the_note_names_what_changed_since_the_join(make_project: Callable[..., 
     variant = Project.load(root, variant="pt")
     assert str(outdated_video_note(variant, {**timings, "preview": True})).endswith("run vidgen render --preview --variant pt")
     elsewhere = Project.load(root, output_dir=root / "my films")
-    assert str(outdated_video_note(elsewhere, timings)).endswith(f'run vidgen render --output-dir "{root / "my films"}"')
+    assert str(outdated_video_note(elsewhere, timings)).endswith(f"run vidgen render --output-dir '{root / 'my films'}'")
+    monkeypatch.chdir(root.parent)   # the command names the project from there
+    assert str(outdated_video_note(edited, timings)).endswith(f"run vidgen render {root.name}")
+    monkeypatch.chdir(root)
     draft = Project.load(root, draft=True)
     assert str(outdated_video_note(draft, {**timings, "preview": True})).endswith("run vidgen render --draft")
 
@@ -164,6 +168,7 @@ def read_timings(project: Project, preview: bool = False) -> dict[str, Any]:
 
 def test_the_last_joined_video_is_used_wherever_it_is(make_project: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_project(config(ABC))
+    monkeypatch.chdir(root)
     project = Project.load(root)
     old = write_recorded_join(project, "old film")
     assert read_timings(project)["video"] == {"path": "output/out.mp4", "bytes": 8}

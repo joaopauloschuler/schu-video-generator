@@ -400,9 +400,9 @@ idle motion, wind, shadows, particles or light grade, every timing and position 
 scenes and re-joins with the existing renders of the others; `--variant NAME` applies a named
 variant (e.g. vertical 1080x1920); `--no-audio` leaves the narration out (timing is unchanged);
 `--keep-going` renders the remaining scenes after a failure; `--max-scenes N` renders at most N
-scenes and stops without joining when more are left (run it again to go on: every finished
-scene's render is kept, also after an interrupted run — a long final render in steps that each
-fit a time limit); `--intermediate compact` keeps the frames `web` and `3d` scenes draw about 4.6
+scenes and stops without joining when more are left (run it again to go on,
+or with `--force` or `--scene` the command it prints: every finished scene's render is kept, also
+after an interrupted run — a long final render in steps that each fit a time limit); `--intermediate compact` keeps the frames `web` and `3d` scenes draw about 4.6
 times smaller (H.264 4:4:4 and a lossless alpha stream instead of lossless FFV1, about 26 MB per
 second at 720p for a WebGL page) and `--clean-intermediates` deletes each scene's frames clip once
 the scene is rendered (also `render:` in the config; the render warns when the disk may be too
