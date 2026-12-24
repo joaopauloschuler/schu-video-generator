@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIMITS, STEP, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, brakeForecast, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
 
 function fly(flight, seconds, controls) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) step(flight, controls);
@@ -104,6 +104,19 @@ test('brake projection agrees with repeated steps at first contact', () => {
     near(prediction.seconds, actual.elapsed - start.elapsed);
     for (const [name, value] of Object.entries(telemetry(actual))) near(prediction[name], value);
   }
+});
+
+test('brake projection rejects a transient practice exit before contact', () => {
+  const start = Object.freeze({ ...newFlight(), x: 11, y: 10.1833, vx: 2, vy: -2.25, range: 4, closing: 4 });
+  const stop = stopPoint(start);
+  assert.ok(Math.hypot(stop.x, stop.y) < 15);
+  assert.equal(brakeProjection(start), null);
+  const forecast = brakeForecast(start);
+  const actual = { ...start };
+  fly(actual, 2, { brake: true });
+  assert.equal(actual.result, 'Out of range');
+  assert.equal(forecast.result, actual.result);
+  near(forecast.seconds, actual.elapsed);
 });
 
 test('brake projection gives no contact when stopping short, holding or reversing', () => {

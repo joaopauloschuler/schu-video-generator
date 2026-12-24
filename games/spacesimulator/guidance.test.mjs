@@ -66,7 +66,7 @@ test('held brakes highlight each predicted contact failure and show its ETA', ()
 test('held brakes show contact only if the practice boundary does not end the flight first', () => {
   const edge = { ...newFlight(), x: 14.99, y: 0, vx: 1, closing: 1 };
   for (const [range, result, eta] of [
-    [0.16, 'Out of range', undefined],
+    [0.16, 'Out of range', 'Exit <0.1 s'],
     // The second tick crosses both limits. Contact takes priority in that tick.
     [0.012, 'Missed port', 'ETA <0.1 s'],
   ]) {
@@ -76,6 +76,17 @@ test('held brakes show contact only if the practice boundary does not end the fl
     step(flight, { brake: true });
     assert.equal(flight.result, result);
   }
+});
+
+test('held brakes count down a practice exit even when reversing or drifting sideways', () => {
+  const flight = { ...newFlight(), range: 59.25, closing: -2 };
+  const warning = { message: 'Braking · Leaving practice area', warning: true };
+  assert.deepEqual(cue(flight, true), { ...warning, contactTime: 'Exit 0.5 s' });
+  for (let i = 0; i < 0.3 / STEP; i++) step(flight, { brake: true });
+  assert.deepEqual(cue(flight, true), { ...warning, contactTime: 'Exit 0.2 s' });
+  const tangent = { x: 14.999, y: 0, vx: 0, vy: 1 };
+  assert.match(hint(tangent), /^Brake now.*practice area/);
+  assert.deepEqual(cue(tangent, true), { ...warning, contactTime: 'Exit 0.2 s' });
 });
 
 test('capture cues use the same inclusive limits as contact and check the coasting path', () => {
@@ -171,7 +182,6 @@ test('practice warnings check the full stop after half a second of outward coast
     { range: 58.01 },
     { x: 8.7, y: 11.6, vx: 0.6, vy: 0.8 },
     { x: 14.95, vx: 0.1 },
-    { x: 14.999, vx: 0, vy: 1, closing: 0 },
   ]) {
     const flight = { ...edge, ...outward };
     assert.match(hint(flight), /^Brake now.*practice area/);

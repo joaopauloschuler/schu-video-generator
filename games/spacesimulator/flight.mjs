@@ -100,20 +100,26 @@ export function step(flight, controls = {}) {
   if (!flight.result) advance(flight, controls, STEP);
 }
 
-/** Predict first contact if braking continues until axial motion stops. */
-export function brakeProjection(flight) {
-  if (flight.result || flight.closing <= 0) return null;
+/** Forecast the first contact or practice exit under continuous braking. */
+export function brakeForecast(flight) {
+  if (flight.result) return null;
   const projected = { ...flight, elapsed: 0 };
-  advance(projected, { brake: true }, flight.closing / AXIAL_ACCEL);
-  if (projected.range !== 0) return null;
-  const impact = telemetry(projected);
-  if (overLimit(impact.offset, PRACTICE_LIMITS.offset) && projected.elapsed > STEP) {
-    // Contact takes priority on its own tick. Check the preceding tick for an earlier exit.
-    const previous = { ...flight };
-    advance(previous, { brake: true }, (Math.ceil(projected.elapsed / STEP) - 1) * STEP);
-    if (previous.result === 'Out of range') return null;
+  // A curved braking path can leave the practice circle and re-enter before contact.
+  // Use the same ticks as flight so contact still wins on a simultaneous exit.
+  while (projected.vx || projected.vy || projected.closing) {
+    step(projected, { brake: true });
+    if (projected.result) {
+      return { seconds: projected.elapsed, result: projected.result, ...telemetry(projected) };
+    }
   }
-  return { seconds: projected.elapsed, result: projected.result, ...impact };
+  return null;
+}
+
+/** Return only a reachable contact, never a practice exit. */
+export function brakeProjection(flight) {
+  if (flight.closing <= 0) return null;
+  const forecast = brakeForecast(flight);
+  return forecast?.result === 'Out of range' ? null : forecast;
 }
 
 /** Predict where full counterthrust would stop the craft. */

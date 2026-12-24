@@ -10,7 +10,7 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - Hold **E** to approach and **Q** to reverse thrust. Use short pulses near the port.
 - When **Ready for capture** appears, release thrust. The ETA under **Range** shows time to contact if you coast, even when the diamond is still moving into alignment.
 - Hold **Space** when **Brake now** warns of a miss, excess drift at contact or loss of alignment. **Exit** under **Range** counts down the last half second before coasting would take you outside the 0.35 m alignment circle.
-- While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. The ETA clears if you’ll stop short.
+- While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
 - Stay within 15 m of the approach axis and 60 m of the port. A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
 - Press **P** for pause and help or **R** to reset. The on-screen controls also support touch.
