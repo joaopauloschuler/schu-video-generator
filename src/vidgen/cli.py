@@ -42,7 +42,7 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "subtitles", "translate-template", "slides", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "translate-template", "slides", "review", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
     "generate", "motion", "parts", "space-page", "publish", "narration", "script",
 )
@@ -1645,6 +1645,33 @@ def cmd_export(args: argparse.Namespace) -> CommandResult:
     if len(result.attempts) > 1:
         tries = ", ".join(f"{a['width']} px {a['fps']:g} fps {a['bytes'] / 1e6:.2f} MB" for a in result.attempts)
         print(f"budget {result.max_mb:g} MB: {tries}")
+    return 0
+
+
+def cmd_review(args: argparse.Namespace) -> CommandResult:
+    """Write the page a person watches the video in and pins notes to its beats, or with
+    ``--notes`` print what the notes of such a page are about."""
+    from vidgen.review import check_notes, make_review_page, notes_report, read_notes
+
+    if args.notes is None:
+        project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+        page = make_review_page(project, args.preview, args.embed, Path(args.output).resolve() if args.output else None)
+        if args.json:
+            return jsonout.review_document(project, page, args.preview)
+        print(f"review: {page.path}  ({page.beats} beats in {page.scenes} scenes, {page.bytes / 1e6:.1f} MB)")
+        print(f"video:  {page.video} ({'inside the page' if page.embedded else 'linked: do not move the page without it, or use --embed'})")
+        print("next: open the page in a browser, add notes and download them; then `vidgen review PROJECT --notes FILE` says what each is about")
+        return 0
+    wrong = [name for name, given in (("--embed", args.embed), ("--output", args.output)) if given]
+    if wrong:
+        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with --notes")
+    notes = read_notes(Path(args.notes))
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    preview = args.preview or notes.preview
+    checked = check_notes(project, notes, preview)
+    if args.json:
+        return jsonout.review_notes_document(project, Path(args.notes), checked, preview)
+    print(notes_report(checked))
     return 0
 
 
@@ -3473,6 +3500,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4")
     output_dir_arg(p)
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("review", help="a page to watch the rendered video in and pin notes to its beats (exports/); --notes reads the notes back")
+    project_arg(p)
+    p.add_argument("--notes", metavar="FILE", help="write no page: say which scene and beat each note of this file (saved by the page) is about, and whether its text changed")
+    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    p.add_argument("--preview", action="store_true", help="the preview render (default: the final one; with --notes: the one the notes were made on)")
+    p.add_argument("--embed", action="store_true", help="put the video into the page, one file to send, instead of linking to it")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_review.html")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
     project_arg(p)

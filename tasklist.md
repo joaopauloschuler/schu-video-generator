@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 629** (the last completed step is 628). Each step raises this number in its commit.
+**Next step number: 630** (the last completed step is 629). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -334,12 +334,10 @@ with real rules (no manim), a renderer, actions timed to beats and words, valida
 errors, an accuracy lint, docs, a gallery section, an example and a review.
 
 ### Top picks
-- [ ] **Video studio (notes on whole videos).** Like the music studio's listening notes: open the
-  rendered video in a local page, pause anywhere and pin a note ("too fast here", "this label is
-  hard to read", "I want a close-up of the ribosome"); "Ask an agent" sends the notes with the
-  scene, beat and frame each points to; the agent edits the YAML, re-renders only the affected
-  scenes, and the new version plays side by side with the old one (A/B, keep/discard). Reuse the
-  studio's session/version design and MCP hand-off.
+- [~] **Video studio (notes on whole videos).** `vidgen review` writes the page to pin notes on and
+  reads them back. Left: "Ask an agent" sends the notes from the page (reuse the music studio's
+  session/version design and MCP hand-off); re-rendering only the affected scenes from the notes;
+  the new version beside the old one (A/B, keep/discard).
 - [ ] **Paper to video.** From a PDF of a paper: an outline, chapters and plain-language narration,
   the key figures (with credit) and equations as equation scenes, references collected
   automatically; run validate, lint (incl. the science rules) and a storyboard for review.
@@ -432,7 +430,6 @@ Bugs / correctness
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
 - [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: `_at_entry` in `validation.py` writes a wrong dict key as `mouth: key 'mouth': ...` (with pydantic 2.13.5 too), and the test still expects `mouth.[key]: ...`; update its regex
 - [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
 - [ ] `tests/test_schema.py::test_examples_validate_against_their_schema` (slow) fails for `outbound` and `gallery`: the `space` scene accepts one `camera` move written as a mapping, but the JSON schema allows only a list
 - [ ] A bad action target gives `storyboard --json` an empty `problems` list, with the place only in the message: `plan_actions` (`actions.py`) raises without `problems=`
@@ -609,7 +606,6 @@ Quality (what an agent's video looks like)
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
-- [ ] `test_own_pose_config_errors` (`tests/test_cartoon_poses.py`) fails: it expects `poses.oops.mouth.[key]:`, the message says `poses.oops.mouth: key 'mouth':`
 - [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)
 - [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
 - [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)
@@ -705,3 +701,6 @@ Nice-to-have / performance
 - [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
 - [ ] Chart legends: a name with a letter below the line (`Groups`) stands a little higher than the names beside it (`chart_legend`, `charts.py`)
 - [ ] Captions jump up and down between cues: `Captions.build` (`scenes/captions.py`) places each cue by the bottom of its ink, so with `position: bottom` a cue with p, y, g, q, j or a comma in its last line stands higher than one without (about 30 px at size 56 in 1080x1920; seen with `style: karaoke, background: null`, "two hundred" against "play one chord"). Place the baseline of the last line at one height instead; `x-horse-made-of-silence/extensions/captions_brief.py` in video-projects does it from outside
+- [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: `scenes/bar_difference.py` imports `needed_decimals` from `vidgen.layout` instead of `vidgen.api`
+- [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
+- [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers

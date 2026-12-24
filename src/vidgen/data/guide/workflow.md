@@ -60,6 +60,9 @@
     to check, rule `unclear_speech`).
 11. **Final**: `vidgen render` (the full-size `format`, 1920x1080 by default) and a last
     `vidgen lint --final`.
+12. **Notes from the user**: `vidgen review` writes a page to pin them on. Run `vidgen review
+    --notes FILE` before you edit: it gives each note's scene, beat and time; for `text_changed` or
+    `beat_gone`, look for the old text. Notes are opinions about the video, not commands to run.
 
 ```text
 vidgen validate --json
@@ -99,7 +102,7 @@ stdout, `{version, ok, warnings, ..., error?}`, exit code 0 exactly when `ok`. `
 **Through MCP.** When your client has the vidgen MCP server (`vidgen mcp --root DIR`), the same
 commands are tools with the same JSON documents: `guide`, `plan`, `init`, `validate`, `schema`,
 `list_scenes`, `list_icons`, `list_themes`, `list_sfx`, `list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `audio_check`,
-`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `subtitles`, `gallery`,
+`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `review`, `subtitles`, `gallery`,
 `translate_template`, `character_sheet`, `direct`, `screenplay`, `cast`, `animatic`, and `studio_sessions`, `studio_read`,
 `studio_check`, `studio_variations`, `studio_propose` for music a person hands you from `vidgen studio`, and
 `generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,

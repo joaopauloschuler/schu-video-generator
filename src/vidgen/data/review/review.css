@@ -1,0 +1,97 @@
+/* vidgen review: the video, the notes beside it and the narration below it; one column on a phone. */
+:root {
+  --bg: #0e1013;
+  --panel: #16191e;
+  --raised: #1f242b;
+  --line: #2f353e;
+  --text: #e8eaed;
+  --dim: #a3a9b3;
+  --accent: #7cb7ff;
+  --focus: #ffd166;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; padding-bottom: 76px; background: var(--bg); color: var(--text);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+h1, h2, h3, p, ol { margin: 0; padding: 0; }
+.time { font-variant-numeric: tabular-nums; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 16px; }
+header h1 { font-size: 18px; overflow-wrap: anywhere; }
+header span, .hint, h2 small { color: var(--dim); font-size: 14px; font-weight: 400; }
+
+button {
+  font: inherit; color: inherit; cursor: pointer; min-height: 44px; padding: 8px 16px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px;
+}
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+.primary { background: var(--accent); border-color: var(--accent); color: #0b1a2b; font-weight: 600; }
+.quiet { background: none; border-color: transparent; color: var(--dim); font-size: 14px; }
+.buttons { display: flex; gap: 8px; }
+.buttons button { flex: 1 1 0; }
+
+.player { background: #000; }
+video { display: block; width: 100%; max-height: 42vh; max-height: 42dvh; object-fit: contain; background: #000; }
+.problem { padding: 10px 16px; background: #4a2020; color: #ffe1e1; font-size: 14px; border-radius: 8px; }
+
+.notes { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; background: var(--panel); }
+.notes-scroll, footer { display: flex; flex-direction: column; gap: 12px; }
+.add {   /* one column: always in reach at the bottom of the screen */
+  position: fixed; left: 16px; right: 16px; bottom: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2;
+  font-size: 17px; box-shadow: 0 0 0 12px var(--bg);
+}
+.writing .add { display: none; }
+#notes { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.note, #editor { padding: 10px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+#editor { display: flex; flex-direction: column; gap: 8px; border-color: var(--accent); }
+#editor label { font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
+.note-head { display: flex; align-items: center; gap: 4px; }
+.note-head .place { flex: 1 1 0; min-width: 0; padding: 0 6px; color: var(--dim); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-head button { flex: none; min-height: 36px; padding: 4px 10px; background: none; border-color: transparent; font-size: 14px; }
+.note-head button:hover { border-color: var(--line); }
+.note-head .time { padding-left: 0; color: var(--accent); font-weight: 600; font-size: 16px; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-beat { margin-top: 6px; color: var(--dim); font-size: 14px; overflow-wrap: anywhere; }
+#delete-all { align-self: center; }
+footer { padding-top: 12px; border-top: 1px solid var(--line); }
+#status:empty { display: none; }
+#status button { min-height: 32px; margin-left: 8px; padding: 2px 12px; font-size: 14px; }
+
+.script { padding: 12px 16px 24px; }
+h2 { font-size: 16px; }
+h2 small { margin-left: 8px; }
+.scene h3 { margin: 14px 0 4px; padding-left: 10px; font-size: 14px; font-weight: 600; color: var(--dim); overflow-wrap: anywhere; }
+.scene.current h3 { color: var(--accent); }
+.beat {
+  display: flex; gap: 12px; width: 100%; padding: 8px 10px; text-align: left;
+  background: none; border-color: transparent; border-left: 3px solid transparent; border-radius: 4px;
+}
+.beat:hover { background: var(--panel); border-color: transparent; }
+.beat .time { flex: none; min-width: 3.4em; color: var(--dim); }
+.beat .words { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.beat.current { background: #1b2a3d; border-left-color: var(--accent); }
+
+@media (min-height: 600px) {
+  .player { position: sticky; top: 0; z-index: 1; }
+  .writing .player { position: static; }   /* on a phone the keyboard leaves no room for both */
+}
+@media (min-width: 900px) and (min-height: 560px) {
+  body { height: 100vh; height: 100dvh; padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  main {
+    display: grid; min-height: 0; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(340px, 30vw, 440px);
+    grid-template-areas: "player notes" "script notes";
+  }
+  .player, .writing .player { grid-area: player; position: static; }
+  video { max-height: 58vh; max-height: 58dvh; }
+  .notes { grid-area: notes; min-height: 0; border-left: 1px solid var(--line); }
+  .add, .writing .add { display: block; position: static; box-shadow: none; }
+  .notes-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+  .script { grid-area: script; position: relative; overflow: auto; }
+}
+@media (prefers-reduced-motion: no-preference) { .script { scroll-behavior: smooth; } }

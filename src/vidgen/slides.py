@@ -83,7 +83,8 @@ def encode_still(path: Path, image_format: str, quality: int, max_width: int | N
     return buffer.getvalue(), image.width, image.height
 
 
-def _data_uri(mime: str, payload: bytes) -> str:
+def data_uri(mime: str, payload: bytes) -> str:
+    """``payload`` as a ``data:`` URI, to embed it in a page."""
     return f"data:{mime};base64,{base64.b64encode(payload).decode('ascii')}"
 
 
@@ -326,7 +327,7 @@ def make_slides(
         payload, w, h = encode_still(slide.still, image_format, quality, max_width)
         size = (w, h)
         if files_dir is None:
-            images.append(_data_uri(_MIME[image_format], payload))
+            images.append(data_uri(_MIME[image_format], payload))
         else:
             name = f"slide-{slide.index:03d}{_SUFFIX[image_format]}"
             write_bytes_atomic(files_dir / name, payload)
@@ -335,7 +336,7 @@ def make_slides(
     if audio:
         for clip in deck.clips:
             if files_dir is None:
-                sounds[clip.beat] = _data_uri("audio/mpeg", clip.audio.read_bytes())
+                sounds[clip.beat] = data_uri("audio/mpeg", clip.audio.read_bytes())
             else:
                 write_bytes_atomic(files_dir / clip.audio.name, clip.audio.read_bytes())
                 sounds[clip.beat] = f"{files_dir.name}/{clip.audio.name}"

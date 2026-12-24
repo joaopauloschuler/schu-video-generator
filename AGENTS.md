@@ -167,7 +167,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | overlays, transitions, continuity | `overlays` | |
 | voices, pronunciation, effects, music | `audio` | `docs/COOKBOOK-MUSIC.md` |
 | an audiobook or podcast, a dramatized audiobook | `audio`, `outputs` | `docs/COOKBOOK-AUDIO.md`, `docs/COOKBOOK-AUDIODRAMA.md` |
-| slides, chapters, thumbnail, upload texts, GIFs, translations, rights | `outputs` | |
+| slides, chapters, thumbnail, a page for the user's notes, upload texts, GIFs, translations, rights | `outputs` | |
 | generated video shots (Seedance) | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md` |
 | films with LTX-2.3 on Colab (starting picture + stylesheet, no guide) | `outputs` | `docs/COOKBOOK-LTX-ON-COLAB.md` |
 | a film a person directs in short prompts | `workflow` | `docs/COOKBOOK-DIRECTING-YOUR-AI.md` |
@@ -201,8 +201,8 @@ prompt means and where to stop.
 - `overlays`: overlays, transitions and continuity between scenes.
 - `audio`: voices and providers, pronunciation, sound effects, music beds, composed music.
 - `examples`: good vs bad: before-and-after pairs with YAML.
-- `outputs`: slides, chapters, thumbnail, GIFs, translations, generated pictures and video shots,
-  Colab, stylesheets, your rights to your content.
+- `outputs`: slides, chapters, thumbnail, review page, GIFs, translations, generated pictures and
+  video shots, Colab, stylesheets, your rights to your content.
 - `troubleshooting`: validate and lint messages, what they mean and how to fix them.
 
 ## Finding a key without reading the reference

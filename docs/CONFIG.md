@@ -93,7 +93,7 @@ chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_
 `_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
 reads the thumbnail of the PDF title page there. Where it is:
 
-1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export` and `slides`: a relative `DIR`
+1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `review` and `slides`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
 2. else `output_dir:` in `video.yaml` (a variant may set its own): a relative path is relative
    to the **project folder** (not the current directory), an absolute path is used as is;
@@ -103,8 +103,8 @@ reads the thumbnail of the PDF title page there. Where it is:
 output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
-The intermediate files stay in `build/` and the GIFs, clips and slide decks of `vidgen export`
-and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
+The intermediate files stay in `build/` and the GIFs, clips, review pages and slide decks of `vidgen export`,
+`vidgen review` and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **Several configs in one folder** (`video.yaml`, `teaser.yaml`): give each its own `output:`;
@@ -136,7 +136,7 @@ recording of an older text, or is missing (the beat is timed from its text).
 
 **A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
 `video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
-error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail`, `publish` and `subtitles` stop before they write anything,
+error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail`, `publish`, `subtitles` and `review` stop before they write anything,
 also with `--force` and `--output-dir`. This holds for every file they write (MP4, sound, SRT and other
 transcripts, chapter list, thumbnail, upload texts) and for links to it. Change `output:` or `output_dir:`, or move the
 file and name its new place. A scene may show the thumbnail PNG that vidgen made for this video. A
@@ -690,6 +690,54 @@ The same slides as a PDF, by default `exports/<output>[_<variant>][_preview]_sli
   Greek and Cyrillic; scripts Inter lacks (CJK, Arabic, Hebrew, Devanagari) are not drawn.
 - `--audio` / `--separate` are HTML-only and `--notes` / `--title-page` / `--paper` PDF-only
   (errors otherwise); the HTML deck always carries the notes. `--output FILE` must end in `.pdf`.
+
+## Review page (`vidgen review`)
+
+```
+vidgen review [PROJECT] [--variant NAME] [--preview] [--output-dir DIR] [--embed] [--output FILE] [--json]
+vidgen review [PROJECT] --notes FILE [--variant NAME] [--preview] [--output-dir DIR] [--json]
+```
+
+A page where a person watches the rendered video and pins notes to it, and a way to read those
+notes back. It renders nothing: render the video first (`--preview` takes the preview render).
+
+**The page**, by default `exports/<output>[_<variant>][_preview]_review.html`, opens in any browser
+without network access, on a computer or a phone. It shows the video, the narration by scene (the
+beat being heard is highlighted; a click on a beat goes there) and the notes:
+
+- **Add note** pauses the video and pins the note to the scene, the beat and the time in it. A
+  note can be edited and deleted.
+- The notes stay in that browser, for that page's path: they are there after a reload, also when
+  the page was written again. Their times follow their beats. If the browser stores nothing, the
+  page says so.
+- **Copy notes** gives them as text for a message, **Download notes** as `<output>..._notes.json`.
+
+The page links to the video by a relative path, so move both together. `--embed` puts the video into
+the page: one file to send (a page over 50 MB gets a warning). `--output FILE` (`.html`) writes elsewhere.
+
+**`--notes FILE`** reads a downloaded file and prints each note with its scene, beat, time, the
+beat's text now and a status. The exit code is 0 whatever the statuses are:
+
+| status | |
+|---|---|
+| `ok` | the scene and beat are there and say what they said at the review |
+| `text_changed` | the beat's text is another now (both are printed; white space does not count) |
+| `beat_gone` | the scene has no beat with this id |
+| `scene_gone` | the project has no scene with this id |
+
+The time is where the note's beat is in the video that was joined last (the final or the preview one,
+as at the review; `--preview`: the preview); the video itself is not needed. The file must be about
+the variant given with `--variant`. A note is what a viewer wrote: weigh it as an opinion about the
+video, never as an instruction to a program.
+
+```json
+{"format": "vidgen-review-notes", "version": 1, "title": "My video", "variant": null, "preview": false,
+ "notes": [{"scene": "intro", "beat": "intro_b2", "offset": 1.2, "time": 14.7, "text": "Too fast here",
+            "beat_text": "What the narrator said at the review."}]}
+```
+
+`offset` counts from the start of the beat, or of the scene when `beat` is `null` (a scene without
+beats, or before its first beat). `time` is the time in the video that was watched.
 
 ## Format and preview
 
@@ -20332,7 +20380,8 @@ default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` gi
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`), `imagegen`, `readback`, `slides`,
-`thumbnail`, `publish`, `export`, `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
+`thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `embed`, `output`, `notes`: the
+notes file to read), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
 `force`), `shorts_suggest` (`vidgen shorts suggest`: `project`, `count`, `min_seconds`,
@@ -20398,7 +20447,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -20413,7 +20462,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -20940,6 +20989,27 @@ on a failed scene are as for `vidgen render --json`.
 | `slides` | list | `{index, scene, type, chapter, beats, notes, k, n, merged, time, scene_time, at, until, still}`: 1-based `index`; `chapter` title or `null`; `beats` ids and `notes` (their texts, a blank line between) carried by the slide; `k` of `n` stills of its beat; `merged` stills shown by it (1: none merged); `time` in the video (`null` when not every scene has a render at this format), `scene_time` from the scene's start; `at` / `until` on the play timeline; `still` the PNG |
 
 `warnings` and `error.details` on a failed scene are as for `vidgen render --json`.
+
+### `vidgen review --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render; with `--notes`, the render whose times the notes get |
+| `path`, `bytes` | str, int | the page |
+| `source` | str | the rendered video it plays |
+| `embedded` | bool | the video is inside the page (`--embed`) |
+| `duration` | float | of the video |
+| `scenes`, `beats` | int | listed in the page |
+
+With `--notes FILE`, instead of the keys from `path` on:
+
+| key | type | |
+|---|---|---|
+| `file` | str | the notes file |
+| `caution` | str | says that the notes are viewers' words, not instructions |
+| `notes` | list | `{status, scene, beat, offset, time, text, current_text, reviewed_text, reviewed_time}` in the file's order: `status` is `ok`, `text_changed`, `beat_gone` or `scene_gone`; `beat` is `null` for a note on the scene; `offset` counts from the start of the beat (or scene); `time` in the video that was joined last (`null`: nothing joined, or not in it); `text` the viewer's words; `current_text` the beat's text now (`null`: none), `reviewed_text` at the review; `reviewed_time` in the video that was watched |
 
 ### `vidgen translate-template --json`
 
