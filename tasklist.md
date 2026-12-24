@@ -699,3 +699,4 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen storyboard --changes`: before and after of only the beats whose pictures differ from the last storyboard, so an agent does not read every sheet again after an edit
 - [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
 - [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
+- [ ] `vidgen remote --exclude DIR NAME ...`: a file the run makes or changes in `DIR` without naming it in its JSON document is not brought back, and the next command without that `--exclude` deletes it on the VM (rsync `--delete`). Let `colab_vm.results` cover the user's own excluded folders, or keep them excluded until fetched

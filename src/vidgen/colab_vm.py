@@ -525,7 +525,10 @@ def leftover(env, proc=Path("/proc")):
     if status["id"] is None or (marker.is_file() and marker.read_text(encoding="utf-8") == status["id"]):
         return {}
     packed = pack(project, results(project))
-    return {"leftover": {"run": status["id"], **packed}} if packed["files"] else {}
+    if not packed["files"]:   # noted now: the files sent next are not that run's results
+        returned({**env, "VIDGEN_RUN": status["id"]})
+        return {}
+    return {"leftover": {"run": status["id"], **packed}}
 
 
 def returned(env, proc=Path("/proc")):
@@ -677,7 +680,9 @@ def named_files(out, project):
     named = []
     for text in _strings(doc):
         rel = text[len(prefix):] if text.startswith(prefix) else ""
-        if rel and (not rel.startswith("build/") or text == timings) and rel not in named and Path(text).is_file():
+        if not rel or ".." in Path(rel).parts:   # e.g. <project>/../shared/logo.png is not in the project
+            continue
+        if (not rel.startswith("build/") or text == timings) and rel not in named and Path(text).is_file():
             named.append(rel)
     return named
 
@@ -693,8 +698,8 @@ def results(project):
     return [rel for rel in made if rel not in after or after[rel] != before["files"].get(rel)]
 
 
-ACTIONS = {"state": state, "leftover": leftover, "returned": returned, "begin": begin, "poll": poll, "fetch": fetch, "serve": serve, "unserve": unserve,
-           "cloudflared": install_cloudflared}
+ACTIONS = {"state": state, "leftover": leftover, "returned": returned, "begin": begin, "poll": poll, "fetch": fetch,
+           "serve": serve, "unserve": unserve, "cloudflared": install_cloudflared}
 
 
 def main(env):

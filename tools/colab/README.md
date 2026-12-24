@@ -143,9 +143,10 @@ vidgen remote --exclude ltx-test NAME render --preview
    5 s, then every 10 s, printing its lines; on failure it prints the log tail and returns the exit code;
 5. after the run, also a failed one, brings back in one `.tar` the files the JSON document names and
    the files the run made or changed outside the never-sent folders. Nothing is deleted here. A
-   file that is newer here is kept and the VM's goes to `.vidgen-remote/unplaced/<run id>/`; a
-   spending ledger (`videogen-ledger*.jsonl`) gets the lines it lacks. If this fails, the exit code
-   stays the run's and the next `vidgen remote NAME` does it first (step 2);
+   file changed here since the run started is kept and the VM's goes to
+   `.vidgen-remote/unplaced/<run id>/`; a spending ledger (`videogen-ledger*.jsonl`) gets the lines
+   it lacks. If this fails, the next `vidgen remote NAME` does it first (step 2); a failed run's
+   exit code stays, after a successful one the command fails;
 6. rsyncs back `build/` (`--update`) without the render caches (`build/*/scenes`, `web`
    clips, `frames`, `media`, `padded`, `three_d`, `audio`, `build/music`); the web captures'
    `.json` records do come back, so inputs made on the VM count here.

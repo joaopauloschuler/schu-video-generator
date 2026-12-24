@@ -456,7 +456,8 @@ colab stop -s NAME                                 # only when the user says so
 - Brought back, also after a failed run: the files the command's JSON document names, the files the
   run made or changed (takes, picks, ledgers), and `build/` without the render caches (scenes, frames,
   media, web clips, audio). So inputs made on the VM (`generate inputs --guide`) count here too.
-- A file that is newer here is kept; the VM's copy goes to `.vidgen-remote/unplaced/<run id>/`. Ledgers are merged.
+- A file changed here since the run started is kept; the VM's copy goes to `.vidgen-remote/unplaced/<run id>/`.
+  Ledgers are merged.
 - When the connection broke during a run, the next `vidgen remote NAME ...` first fetches that run's
   results, or stops without sending anything while the run is still going on.
 - Without a local `rsync` (Windows) it syncs with tar: nothing is deleted there and `build/` stays

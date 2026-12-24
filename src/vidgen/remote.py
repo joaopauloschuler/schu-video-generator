@@ -18,9 +18,9 @@ tunnels (:mod:`vidgen.colab_transfer`; the VM's one starts with the run).
 The results of a run, whatever its exit code, come back in one tar: the files the command's JSON
 document names inside the project (not under ``build/``, except the render's ``timings.json``) and
 the files the run created or changed outside the left-out folders. :func:`place_file` puts each in
-the project without losing a newer file or a ledger line here. When they could not come back (a
-dropped connection, Ctrl+C), the next ``vidgen remote`` fetches them before it changes the VM's
-files, and it stops while the earlier run is still going on.
+the project without losing an edit made here since the run started, or a ledger line. When they
+could not come back (a dropped connection, Ctrl+C), the next ``vidgen remote`` fetches them before
+it changes the VM's files, and it stops while the earlier run is still going on.
 
 ``VIDGEN_WEBGL`` set here goes with the run (:func:`run_webgl`):
 ``VIDGEN_WEBGL=swiftshader vidgen remote NAME render`` draws WebGL in software on a GPU VM.
@@ -36,6 +36,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import tarfile
 import tempfile
 import time
@@ -63,7 +64,7 @@ POLL_PAUSES: tuple[float, ...] = (2.0, 5.0, 10.0)
 WANT = ".vidgen-remote/want.json"
 #: The spending ledgers (append-only lines): a returned one is merged line by line, never put over the one here.
 LEDGERS = "videogen-ledger*.jsonl"
-#: Where the VM's copy of a file goes when the file here is newer (then ``<run id>/<path>``).
+#: Where the VM's copy of a file goes when the one here changed since the run started (then ``<run id>/<path>``).
 UNPLACED = ".vidgen-remote/unplaced"
 
 
@@ -145,21 +146,27 @@ def add_missing_lines(source: Path, dest: Path) -> None:
             ledger.write(("\n" if here and not here.endswith("\n") else "") + "\n".join(missing) + "\n")
 
 
-def place_file(source: Path, root: Path, rel: str, unplaced: Path) -> bool:
+def place_file(source: Path, root: Path, rel: str, unplaced: Path, started: float) -> bool:
     """Move the VM's file ``source`` to ``rel`` in the project ``root`` (a ledger that exists gets
-    the lines it lacks). When the file here is newer it stays, the VM's goes to ``rel`` in the
-    folder ``unplaced``, and this returns False."""
+    the lines it lacks). When the file here changed since the run ``started`` (this computer's
+    clock; the VM's may differ) it stays, the VM's goes to ``rel`` in the folder ``unplaced``, and
+    this returns False."""
     dest = root / Path(rel)
     if dest.is_file():
         if fnmatch(dest.name, LEDGERS):
             add_missing_lines(source, dest)
             return True
-        if dest.stat().st_mtime > source.stat().st_mtime:
+        if dest.stat().st_mtime > started:
             if filecmp.cmp(source, dest, shallow=False):
                 return True
             dest = unplaced / Path(rel)
+    now = time.time()
+    if source.stat().st_mtime > now:   # the VM's clock is ahead: the next run must not take this for an edit
+        os.utime(source, (now, now))
     dest.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(source, dest)
+    part = dest.with_name(dest.name + ".vidgen-part")
+    shutil.move(source, part)   # a copy when e.g. output/ is a link to another disk
+    os.replace(part, dest)
     return dest == root / Path(rel)
 
 
@@ -208,7 +215,7 @@ class RemoteRun:
             raise ColabError(f"no Colab session {session!r} (colab sessions); create and set it up: {setup_command(session)}")
         begin = self.clock()
         args, asked_json = with_json(self.args, self.json_commands)
-        run_id = f"{int(time.time())}-{secrets.token_hex(3)}"
+        run_id = f"{time.time():.3f}-{secrets.token_hex(3)}"   # fetch() reads the time
         rsync = self.colab.via == "ssh" and colab_rsync.available()
         if rsync:
             unreturned = self.colab.vm("leftover", VIDGEN_PROJECT=self.remote_dir).get("leftover")
@@ -360,8 +367,8 @@ class RemoteRun:
             raise ColabError(f"{self.colab.session} could not pack them: {result['problem']}")
         if result["files"]:
             got = self.clock()
-            unplaced = self.project_dir / Path(UNPLACED) / run_id
-            try:   # unpacked inside the project, so each file moves into place in one step
+            unplaced, started = self.project_dir / Path(UNPLACED) / run_id, float(run_id.split("-")[0])
+            try:
                 self.cache_path.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.TemporaryDirectory(dir=self.cache_path.parent) as tmp:
                     archive, files = Path(tmp) / "result.tar", Path(tmp) / "files"
@@ -369,11 +376,11 @@ class RemoteRun:
                     extract_archive(archive, files)
                     self.colab.say(f"   result ({int(result['size']) / 1e6:.1f} MB) brought back in {format_seconds(self.clock() - got)}")
                     for rel, size in result["files"].items():
-                        if place_file(files / Path(rel), self.project_dir, rel, unplaced):
+                        if place_file(files / Path(rel), self.project_dir, rel, unplaced, started):
                             self.fetched.append(rel)
                             self.colab.say(f"   fetched {rel} ({size / 1e6:.2f} MB)")
                         else:
-                            self.colab.say(f"   kept your newer {rel}; the VM's is {UNPLACED}/{run_id}/{rel}")
+                            self.colab.say(f"   kept your {rel}, changed here since the run started; the VM's is {UNPLACED}/{run_id}/{rel}")
             except (OSError, ValueError, tarfile.TarError) as exc:
                 raise ColabError(f"{type(exc).__name__}: {exc}") from exc
         self.colab.vm("returned", VIDGEN_PROJECT=self.remote_dir, VIDGEN_RUN=run_id)

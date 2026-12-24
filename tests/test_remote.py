@@ -277,7 +277,7 @@ def test_results_are_the_named_and_the_changed_files(tmp_path: Path) -> None:
     (run / colab_vm.BEFORE).write_text(json.dumps(before), encoding="utf-8")
     (run / "run.id").write_text("r1", encoding="utf-8")
     doc = json.dumps({"config": f"{p}/video.yaml", "outputs": {"video": f"{p}/output/a.mp4", "timings": f"{p}/build/final/timings.json"},
-                      "other": [f"{p}/build/y", "/elsewhere/z", f"{p}/output/a.mp4", f"{p}/output/gone.mp4"]})
+                      "other": [f"{p}/build/y", "/elsewhere/z", f"{p}/../{tmp_path.name}/video.yaml", f"{p}/output/a.mp4", f"{p}/output/gone.mp4"]})
     assert colab_vm.named_files(doc, tmp_path) == ["video.yaml", "output/a.mp4", "build/final/timings.json"]
     (run / "run.out").write_text(doc, encoding="utf-8")
     assert colab_vm.results(tmp_path) == ["output/a.mp4", "build/final/timings.json", "audio/n.mp3"]   # video.yaml did not change
@@ -547,7 +547,7 @@ def test_results_of_a_lost_run_come_back_before_the_next_upload(synced: Synced) 
         assert (project / "picks.json").read_text() == "newer here"
     assert not (synced.project / "assets" / "a.png").exists()
     assert [path.read_text() for path in (synced.project / remote.UNPLACED).glob("*/picks.json")] == ["the VM's"]
-    assert "kept your newer picks.json; the VM's is .vidgen-remote/unplaced/" in "\n".join(synced.lines)
+    assert "kept your picks.json, changed here since the run started; the VM's is .vidgen-remote/unplaced/" in "\n".join(synced.lines)
 
 
 def test_a_broken_download_keeps_the_exit_code_and_nothing_is_sent_until_the_results_are_here(synced: Synced) -> None:
@@ -589,5 +589,38 @@ def test_a_ledger_gets_the_lines_it_lacks_in_order(tmp_path: Path) -> None:
     ledger = tmp_path / "videogen-ledger.comfyui.jsonl"
     ledger.write_text("b\nz", encoding="utf-8")   # no newline at its end
     for _ in range(2):
-        assert remote.place_file(tmp_path / "vm.jsonl", tmp_path, ledger.name, tmp_path / "unplaced")
+        assert remote.place_file(tmp_path / "vm.jsonl", tmp_path, ledger.name, tmp_path / "unplaced", 0.0)
         assert ledger.read_text(encoding="utf-8") == "b\nz\na\nc\n"
+
+
+def test_a_lost_run_that_made_nothing_does_not_stop_the_next_one(synced: Synced) -> None:
+    synced.fake.failing = {"poll"}
+    with pytest.raises(ColabError):
+        synced.run("validate", "fail")
+    synced.wait_for_the_vm()
+    synced.fake.failing = set()
+    (synced.project / "video.yaml").write_text("title: changed\n", encoding="utf-8")
+    assert synced.run("generate", "paid", "fail") == 3   # the files just sent are not the lost run's results
+    assert (synced.vm_project / "video.yaml").read_text() == "title: changed\n"
+    assert (synced.project / "videogen" / "take.mp4").is_file() and synced.fake.names().count("download") == 1
+
+
+def test_an_edit_here_since_the_run_started_is_kept_whatever_the_vms_clock_says(tmp_path: Path) -> None:
+    started = time.time() - 100
+    pick, unplaced = tmp_path / "picks.json", tmp_path / "unplaced"
+
+    def place(here: float, there: float) -> bool:
+        source = tmp_path / "from_the_vm"
+        source.write_text("the VM's", encoding="utf-8")
+        pick.write_text("here", encoding="utf-8")
+        os.utime(source, (there, there))
+        os.utime(pick, (here, here))
+        return remote.place_file(source, tmp_path, "picks.json", unplaced, started)
+
+    assert not place(here=started + 10, there=started + 50)   # edited during the run, before the VM wrote its own
+    assert pick.read_text() == "here" and (unplaced / "picks.json").read_text() == "the VM's"
+    assert place(here=started - 1, there=started - 600)       # sent with the run; the VM's clock is behind
+    assert pick.read_text() == "the VM's"
+    assert place(here=started - 1, there=started + 600)       # the VM's clock is ahead
+    assert pick.stat().st_mtime <= time.time()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["picks.json", "unplaced"]
