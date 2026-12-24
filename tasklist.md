@@ -407,7 +407,6 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
-- [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
 - [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.
 - [ ] `games/spacesimulator` — Reversing past 60 m can show all docking checks as OK without identifying the range limit exceeded.
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)

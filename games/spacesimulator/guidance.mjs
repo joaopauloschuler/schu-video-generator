@@ -1,6 +1,7 @@
 import { LIMITS, PRACTICE_LIMITS, brakeForecast, coastProjection, overLimit, stopPoint } from './flight.mjs';
 
 const WARNING_SECONDS = 0.5;
+const ALIGNMENT_ADVICE_SECONDS = 3;
 
 /** Show small violations even when rounding would hide them. */
 export function reading(value, limit) {
@@ -106,8 +107,16 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   if (!overLimit(exit, WARNING_SECONDS)) {
     return { message: 'Brake now · Losing alignment', warning: true, contactTime: 'Exit ' + formatTime(exit) };
   }
-  if (closing <= 0) return { message: 'Aligned · Use short forward pulses to approach' };
-  return { message: 'Drifting off target · Brake to cancel drift' };
+  const exitSoon = !overLimit(exit, ALIGNMENT_ADVICE_SECONDS);
+  if (closing <= 0) {
+    const approachTime = flight.range / LIMITS.closing;
+    if (exitSoon && overLimit(approachTime, exit)) {
+      return { message: 'Brake to cancel drift before approach', contactTime: 'Exit ' + formatTime(exit) };
+    }
+    return { message: 'Aligned · Use short forward pulses to approach' };
+  }
+  const message = 'Drifting off target · Brake to cancel drift';
+  return exitSoon ? { message, contactTime: 'Exit ' + formatTime(exit) } : { message };
 }
 
 export function guidance(flight, data, braking) {

@@ -118,13 +118,46 @@ test('slow diagonal drift warns at half a second and counts down outside the liv
   assert.deepEqual(cue(flight), { message: 'Move down to center the diamond' });
 });
 
+test('outward drift calls for braking before approach, turns urgent and clears after braking', () => {
+  const flight = { ...newFlight(), x: 0.25, y: 0, vx: 0.125 };
+  const advice = { message: 'Brake to cancel drift before approach', contactTime: 'Exit 0.8 s' };
+  assert.deepEqual(cue(flight), advice);
+  assert.deepEqual(cue({ ...flight, closing: -0.2 }), advice);
+  for (let i = 0; i < 0.3 / STEP; i++) step(flight);
+  assert.deepEqual(cue(flight), { message: 'Brake now · Losing alignment', warning: true, contactTime: 'Exit 0.5 s' });
+  assert.deepEqual(cue(flight, true), { message: 'Braking on all axes' });
+  for (let i = 0; i < 0.1 / STEP; i++) step(flight, { brake: true });
+  assert.deepEqual(cue(flight), { message: 'Aligned · Use short forward pulses to approach' });
+});
+
+test('early drift advice requires an exit within three seconds and before a speed-limit approach', () => {
+  const flight = { x: 0.05, y: 0, vx: 0.1 };
+  const aligned = { message: 'Aligned · Use short forward pulses to approach' };
+  assert.equal(cue(flight).contactTime, 'Exit 3.0 s');
+  assert.deepEqual(cue({ ...flight, x: 0.0499 }), aligned);
+  assert.deepEqual(cue({ ...flight, range: 1.5 }), aligned);
+  assert.equal(cue({ ...flight, range: 1.501 }).contactTime, 'Exit 3.0 s');
+  assert.deepEqual(cue({ x: 0.2999, y: 0, vx: 0.1 }), {
+    message: 'Brake to cancel drift before approach', contactTime: 'Exit 0.5 s',
+  });
+});
+
+test('closing misses count down nearby exits while capture and higher priority cues take precedence', () => {
+  const flight = { x: 0.25, y: 0, vx: 0.125, closing: 0.25 };
+  const message = 'Drifting off target · Brake to cancel drift';
+  assert.deepEqual(cue({ ...flight, range: 0.3 }), { message, contactTime: 'Exit 0.8 s' });
+  assert.deepEqual(cue({ ...flight, vx: 0.025 }), { message });
+  assert.equal(cue({ ...flight, range: 0.2 }).contactTime, 'ETA 0.8 s');
+  assert.deepEqual(cue(flight, true), { message: 'Braking on all axes' });
+  assert.deepEqual(cue({ ...flight, range: 60, closing: -1 }), { message: 'Brake now · Stay in the practice area', warning: true });
+});
+
 test('tangential drift can leave alignment while reversing, but stationary and inward motion stay aligned', () => {
   const tangent = { x: Math.sqrt(LIMITS.offset ** 2 - 0.04 ** 2), y: 0, vy: -0.1, closing: -0.2 };
   assert.equal(cue(tangent).contactTime, 'Exit 0.4 s');
   for (const changes of [
     { x: LIMITS.offset, y: 0 },
     { x: LIMITS.offset, y: 0, vx: -LIMITS.drift },
-    { x: 0.2999, y: 0, vx: 0.1 },
   ]) {
     assert.deepEqual(cue(changes), { message: 'Aligned · Use short forward pulses to approach' });
   }
