@@ -15,6 +15,7 @@ class TextCard(NarratedScene):
     Action target: ``text``.
     """
 
+    takes_reveals = False   # one text, no steps
     target_patterns = ("text",)
 
     @classmethod

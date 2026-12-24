@@ -689,7 +689,7 @@ class MutationScene(NarratedScene):
         manual = bool(self.action_uses("mutate")) or any(t.startswith(("variant", "notation")) for t in held)
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if self.strip is not None and "gene" not in held:
                 anims.append(FadeIn(self.strip))
             if "reference" not in held:

@@ -75,6 +75,7 @@ class LinkageMapScene(NarratedScene):
     ``interference``, ``map``, ``locus:<name>``, ``interval:<a>-<b>``, ``double``."""
 
     outro = 0.5
+    takes_reveals = False   # its steps are merged to fit the beats
     target_patterns = ("title", "chromosomes", "table", "classes", "order", "distances", "interference", "map", "locus:<name>",
                        "interval:<a>-<b>", "double")
     #: The actions cross_over and measure act on this scene type.

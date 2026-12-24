@@ -178,7 +178,7 @@ class Metabolism(NarratedScene):
             self.target(name, mob)
 
         def first() -> list[Animation]:
-            return ([FadeIn(title)] if title is not None else []) + [FadeIn(self.everything)]
+            return self.entrance("title") + [FadeIn(self.everything)]
 
         self.reveal([first], fraction=0.8, cap=1.2)
         self.finish()

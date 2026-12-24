@@ -46,6 +46,7 @@ _SECTIONS = {
     "citations": "the video's citations changed",
     "overlays": "what the overlays follow in the video changed",
     "cut_places": "the beats its cut leaves out changed",
+    "reveals": "how many reveal steps its beats show changed",
 }
 _NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config"}
 #: Sections a scene has only with a param or setting that is told by name when it comes or goes.

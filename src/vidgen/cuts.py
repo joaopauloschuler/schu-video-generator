@@ -158,7 +158,11 @@ def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: 
 def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]) -> CutPlaces | None:
     """Give ``scene`` (in place) those of its ``beats`` at the places ``kept``."""
     scene["beats"] = [beats[place] for place in kept]
-    return None if list(kept) == list(range(len(beats))) else CutPlaces(tuple(kept), len(beats))
+    if list(kept) == list(range(len(beats))):
+        return None
+    given = (beat.get("reveals") for beat in beats)
+    reveals = tuple(count if type(count) is int else None for count in given)   # the config check reports others
+    return CutPlaces(tuple(kept), len(beats), reveals if any(count is not None for count in reveals) else ())
 
 
 def _drop_overlays(scene: dict[str, Any]) -> None:

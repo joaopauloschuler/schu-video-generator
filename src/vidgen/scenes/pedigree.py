@@ -804,7 +804,7 @@ class PedigreeScene(NarratedScene):
         start = [x for x in ped.people if x not in held]
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if self.legend_mob is not None:
                 anims.append(FadeIn(self.legend_mob))
             if self.manual:

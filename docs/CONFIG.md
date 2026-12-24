@@ -186,7 +186,9 @@ stressed word for [automatic directing](#automatic-directing-auto_direct): the a
 spoken or shown. `[laugh]`, `[gasp]`, `[sigh]`, `[hmm]`, `[giggle]`, `[groan]` and `[beep]` in it are
 [voice sounds](#voice-sounds): made at that point, not shown. A beat's `actions`
 (default `[]`) point at parts of the scene while it is spoken — reveal, dim, highlight — see
-[beat actions](#beat-actions). A beat's `voice` (default: its scene's) picks another speaker for
+[beat actions](#beat-actions). A beat's `reveals` (0 to 50, default none) is how many of the scene's
+reveal steps (items, rows, bars...) it shows, see [which beat shows what](#which-beat-shows-what-reveals).
+A beat's `voice` (default: its scene's) picks another speaker for
 that beat — a dialogue inside one scene, see [multiple voices](#multiple-voices-voices). A beat's
 `sting` (default none) plays a short music sting on it: `reveal`, `comic` or `sad`, or `{kind, at,
 gain}`, see [music stings](#foley-and-music-stings). A beat's `motif` (default none) plays a
@@ -204,6 +206,35 @@ the beat before has ended, and `interrupt: true` (default `false`) cuts that lin
 `whisper`... — and changes how it is spoken (Kokoro: speed, pitch, loudness and pauses;
 ElevenLabs: an audio tag or voice settings; OpenRouter: an instruction), see [voices with
 feeling](#voices-with-feeling-emotion). A beat's `cite` (default `[]`) names the scene's references it cites (ids or 1-based places): while it plays, the citation shows only their numbers, see [references](#references-and-figure-credits-references-figure_credit-citations).
+
+### Which beat shows what (`reveals`)
+
+A scene shows its reveal steps in order, one per beat: item 1 comes with the first beat. Give an intro
+sentence `reveals: 0`, and each item comes with its own sentence:
+
+```yaml
+- id: gains
+  type: icon_grid
+  params: {heading: "Three gains", items: [{icon: gauge, label: Speed}, {icon: coins, label: Cost}, {icon: smartphone, label: On device}]}
+  beats:
+    - {text: "A small model gives you three things back.", reveals: 0}   # the heading only
+    - {text: "It answers faster."}       # Speed
+    - {text: "It costs less."}           # Cost
+    - {text: "And it runs on a phone."}  # On device
+```
+
+- A beat with `reveals: N` shows the next N steps. Beats without it share the other steps as usual;
+  a closing step (`highlight`, `verdict`) stays last.
+- When the numbers ask for more steps than there are, later beats show fewer. When every beat has a
+  number and steps are left, the last beat shows them. The render warns about both.
+- A first beat without a step brings in the scene's `heading` or `title`. In a scene without one the
+  picture stays empty, and the render warns.
+- `reveals` counts steps; it does not choose which one comes. `reveal: all` is one step.
+- In a [cut](#cuts-and-shorts-cut-shorts) the numbers of the left-out beats still count, and
+  `cut.beats` can change those of the kept beats.
+- `3d`, `web`, `space`, `orbit`, `stage`, `quiz`, `calculation`, `text_card`, `video_clip`, `terminal`,
+  `terminal_compare`, `karyotype` and `linkage_map` decide themselves what each beat shows:
+  `vidgen validate` refuses `reveals` there.
 
 ### Emoji in on-screen text
 

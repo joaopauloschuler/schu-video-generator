@@ -198,7 +198,7 @@ class CellCycle(NarratedScene):
             self.target((name, short) if short else name, mob)
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             return anims + [FadeIn(self.everything)]
 
         steps.append(first)

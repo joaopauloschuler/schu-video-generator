@@ -31,7 +31,7 @@ from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
-from vidgen.scene_checks import backdrop_problems, each_warning_once, scene_file_problems, themed_params
+from vidgen.scene_checks import backdrop_problems, each_warning_once, reveals_problems, scene_file_problems, themed_params
 from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
 from vidgen.theme import Theme
 from vidgen.validation import validation_problems
@@ -399,6 +399,7 @@ def project_problems(project: Project) -> list[Problem]:
                     problems.append(Problem(f"scenes[{i}].beats", f"type '{scene.type}' {beat_problem}"))
                 if scene.host not in (None, False) and not entry.cls.takes_host:
                     problems.append(Problem(f"scenes[{i}].host", f"type '{scene.type}' draws no host (remove host: here; the video's host: skips it)"))
+                problems.extend(reveals_problems(i, scene, entry))
                 params, param_problems = themed_params(i, scene, entry, theme)
                 problems.extend(param_problems)
                 _, action_problems = scene_actions(scene.type, entry.cls, scene, params, theme)

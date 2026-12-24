@@ -107,6 +107,7 @@ class Orbit(OrbitSky, OrbitMany, OrbitManoeuvres, OrbitOverlays, NarratedScene):
     #: It writes numbers of its own in its English sentences.
     local_numbers = False
     orbit_actions = True
+    takes_reveals = False   # its clock and actions fill the beats
     target_patterns = ("title", "frame", "central", "body:<name>", "orbit:<name>", "geometry:<name>", "foci:<name>", "axes:<name>",
                        "periapsis:<name>", "apoapsis:<name>", "sectors:<name>", "velocity:<name>", "cannon", "shot:<n>", "burn:<n>", "transfer",
                        "phase", "asymptotes", "turn", "v_inf", "motion", "atmosphere", "vectors", "v_before", "v_after", "lagrange", "lagrange:<L>",

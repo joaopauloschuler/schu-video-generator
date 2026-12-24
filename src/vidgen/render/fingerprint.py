@@ -585,7 +585,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         # a scene's and a beat's ambience and a beat's motif are mixed when the video is joined: no pixels, no timing
         "scene": spec.model_dump(mode="json", exclude={"lint_ignore": True, "chapter": True, "music": True, "carry": True, "set": True,
                                                        "references": True, "figure_credit": True, "ambience": True,
-                                                       "beats": {"__all__": {*JOIN_KEYS, "music_pause", "cite", "ambience", "motif", "generated_shot"}}}),
+                                                       "beats": {"__all__": {*JOIN_KEYS, "reveals", "music_pause", "cite", "ambience", "motif", "generated_shot"}}}),
         "audio": {beat.id: _stat(project.audio_dir / f"{beat.id}.mp3") for beat in spec.beats},
         "extensions": [_contents_digest(_files(folder, ".py"), folder) for folder in project.extension_dirs],
         # a scene asks which sounds sfx/ has (a file replaces a built-in sound), so their names count
@@ -619,6 +619,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     if spec.cut_places is not None:
         # which of its steps are on screen when a kept beat starts
         data["cut_places"] = {"kept": list(spec.cut_places.kept), "of": spec.cut_places.of}
+    if spec.full_reveals is not None:
+        # how many steps each beat shows, also of the beats a cut leaves out
+        data["reveals"] = list(spec.full_reveals)
     joins = _joins(spec)
     if joins:
         # overlapping and interrupting lines change the beats' times and their voices

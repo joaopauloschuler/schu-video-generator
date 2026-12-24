@@ -505,7 +505,7 @@ class GwasScene(NarratedScene):
         manual = bool(held & late)
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if self.man_area is not None and "manhattan" not in held:
                 anims.append(FadeIn(self.m_frame))
             if self.man_area is None and "qq" not in held:

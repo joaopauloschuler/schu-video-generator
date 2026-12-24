@@ -351,7 +351,7 @@ class CrisprScene(NarratedScene):
         manual = any(self.action_uses(a) for a in ("scan", "cleave", "repair")) or bool(held & {"cas9", "sgrna", "cut", "repair"})
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if "dna" not in held:
                 anims += self.run_step("dna")
             return anims

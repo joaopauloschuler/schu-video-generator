@@ -58,6 +58,7 @@ class KaryotypeScene(NarratedScene):
     ``band:<7q31.2>``."""
 
     outro = 0.5
+    takes_reveals = False   # its last step waits for the last beat
     target_patterns = ("title", "chromosomes", "group:<A…G>", "chromosome:<name>", "change:<n>", "changes", "notation", "reading",
                        "band:<band>")
     #: The action rearrange acts on this scene type.

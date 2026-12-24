@@ -1052,6 +1052,7 @@ class Stage(IsoAmbience, IsoWeather, DayPassing, IsoSeating, IsoDriving, IsoStag
 
     outro = 0.5
     takes_host = False   # its characters are on the set already
+    takes_reveals = False   # actions show what happens in each beat
     target_patterns = ("<character>", "<prop>", "<character>.<part>")
     uses_cartoon_style = True
     uses_drawing_style = True

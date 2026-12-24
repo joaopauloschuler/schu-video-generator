@@ -864,7 +864,11 @@ def reveal_steps(cls, params):
   first beat's others.
   When the last steps show no new item (a highlight, a verdict), pass their number,
   `self.reveal(steps, closing=1)`: with as many beats as items, every item keeps its beat and
-  the closing steps share the last one. A step is an
+  the closing steps share the last one. A beat's `reveals: N`
+  ([CONFIG.md](CONFIG.md#which-beat-shows-what-reveals)) changes the plan; when it leaves the first
+  beat no step and you pass no `intro`, that beat plays the entrance of your target `heading` or
+  `title` (so build that part of your first step with `self.entrance(...)`, which never plays twice).
+  A step is an
   animation, a list of animations played together, or a callable returning them (built when it
   plays — use this when a step depends on what happened before).
 - `self.play_steps(d, steps, fraction=0.7, cap=1.2)` spreads steps over `d` seconds; each
@@ -873,6 +877,8 @@ def reveal_steps(cls, params):
   `distribute`, so that cuts work: `plan[i].settled` are the steps to put on screen at once with
   `self.settle_steps(...)`, `plan[i].own` those to play in beat `i`. `self.full_beats` is the number
   of beats in the full video.
+- A type that uses neither `reveal` nor `step_plan` cannot follow a beat's `reveals`: set the class
+  attribute `takes_reveals = False`, and `vidgen validate` refuses the key (else the render warns).
 - `self.timeline()` is `narrate_all()` that also works for silent scenes (yields `(index, d)`;
   a silent scene yields one step of its `duration`).
 - When the next beat has `overlap` or `interrupt`, `narrate` yields the time

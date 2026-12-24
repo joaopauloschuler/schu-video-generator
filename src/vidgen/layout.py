@@ -13,7 +13,7 @@ import shutil
 import textwrap
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
-from itertools import groupby
+from itertools import accumulate, groupby
 from typing import Any, NamedTuple
 
 from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, config
@@ -529,7 +529,7 @@ def kept_steps(plan: Sequence[Sequence[Any]], places: Iterable[int]) -> list[Bea
     return [BeatSteps(take(step for beat in plan[:place] for step in beat), take(plan[place])) for place in places]
 
 
-def distribute(n_steps: int, n_beats: int, closing: int = 0) -> list[list[int]]:
+def distribute(n_steps: int, n_beats: int, closing: int = 0, reveals: Sequence[int | None] | None = None) -> list[list[int]]:
     """Assign ``n_steps`` reveal steps to ``n_beats`` beats; returns step indices per beat.
 
     With no more steps than beats, step ``i`` goes to beat ``i`` and the remaining beats get no
@@ -539,12 +539,18 @@ def distribute(n_steps: int, n_beats: int, closing: int = 0) -> list[list[int]]:
     The last ``closing`` steps are closing steps (a highlight, a verdict): when the steps before
     them have a beat each, they keep it, and the closing steps go to the beats left, or all to
     the last beat when none is left.
+
+    ``reveals``: how many steps each beat takes (its ``reveals:``), ``None`` for a beat that shares
+    the steps the numbers leave as above. Steps are handed out in order: when the numbers exceed
+    them, later beats get fewer; those left when every beat has a number go to the last beat.
     """
     if n_steps < 0:
         raise ValueError("n_steps must not be negative")
     if closing < 0:
         raise ValueError("closing must not be negative")
     n_beats = max(1, n_beats)
+    if reveals is not None and any(count is not None for count in reveals):
+        return _distribute_reveals(n_steps, n_beats, closing, reveals)
     content = n_steps - min(closing, n_steps)
     if 0 < content < n_steps and content <= n_beats:
         plan = [[i] for i in range(content)]
@@ -561,6 +567,37 @@ def distribute(n_steps: int, n_beats: int, closing: int = 0) -> list[list[int]]:
         out.append(list(range(start, start + size)))
         start += size
     return out
+
+
+def _distribute_reveals(n_steps: int, n_beats: int, closing: int, reveals: Sequence[int | None]) -> list[list[int]]:
+    if len(reveals) != n_beats:
+        raise ValueError(f"reveals has {len(reveals)} entries for {n_beats} beats")
+    left = n_steps
+    sizes: list[int] = []
+    for count in reveals:
+        sizes.append(min(count or 0, left))
+        left -= sizes[-1]
+    sharing = [b for b, count in enumerate(reveals) if count is None]
+    if sharing:
+        closing_shared = max(0, closing - sum(sizes[sharing[-1] + 1 :]))   # the beats after them take the last steps
+        for b, steps in zip(sharing, distribute(left, len(sharing), closing_shared)):
+            sizes[b] = len(steps)
+    else:
+        sizes[-1] += left
+    ends = list(accumulate(sizes))
+    return [list(range(end - size, end)) for size, end in zip(sizes, ends)]
+
+
+def reveals_mismatch(n_steps: int, reveals: Sequence[int | None]) -> str | None:
+    """How the ``reveals`` of a scene's beats do not fit its ``n_steps`` steps: they ask for more,
+    or give every beat a number and leave some over. ``None`` when they fit."""
+    asked = sum(count or 0 for count in reveals)
+    counts = f"its beats' reveals add up to {asked}, but it has {n_steps} reveal step(s)"
+    if asked > n_steps:
+        return f"{counts}; later beats show fewer"
+    if asked < n_steps and None not in reveals:
+        return f"{counts}; the last beat also shows the {n_steps - asked} left"
+    return None
 
 
 # ----- numbers -------------------------------------------------------------------------------

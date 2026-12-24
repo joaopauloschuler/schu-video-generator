@@ -77,6 +77,7 @@ class Quiz(NarratedScene):
     beat_count = (2, None)
     # reveal_steps stays at its default: it does not know the number of beats, so a host would
     # point at the answer while the viewer still thinks
+    takes_reveals = False   # the beats before the last are the question, the last the answer
     target_patterns = ("question", "option<N>", "explanation")
 
     @classmethod

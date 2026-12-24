@@ -38,6 +38,14 @@ def themed_params(index: int, scene: SceneConfig, entry: SceneType, theme: Theme
         return None, validation_problems(exc, ("scenes", index, "params"), entry.cls.params_model())
 
 
+def reveals_problems(index: int, scene: SceneConfig, entry: SceneType) -> list[Problem]:
+    """The beats of ``scenes[index]`` with a ``reveals:`` its type does not take."""
+    if entry.cls.takes_reveals:
+        return []
+    message = f"type '{scene.type}' does not take reveals (it decides itself what each beat shows); remove it"
+    return [Problem(f"scenes[{index}].beats[{j}].reveals", message) for j, beat in enumerate(scene.beats) if beat.reveals is not None]
+
+
 def scene_file_problems(index: int, entry: SceneType, params: Any, project: Project) -> list[Problem]:
     """What the scene type's ``validate_project`` says about the validated ``params`` of ``scenes[index]``."""
     try:
@@ -74,6 +82,7 @@ def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Th
         if entry is None:
             problems.append(Problem(f"scenes[{i}].type", registry.unknown_type_message(scene.type)))
             continue
+        problems += reveals_problems(i, scene, entry)
         params, param_problems = themed_params(i, scene, entry, theme)
         problems += param_problems
         if params is not None and theme is not None:

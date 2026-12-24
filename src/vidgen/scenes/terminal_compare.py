@@ -98,6 +98,7 @@ class TerminalCompare(NarratedScene):
     """
 
     outro = 0.5
+    takes_reveals = False   # its steps are written per beat
     target_patterns = ("title", "left", "right")
 
     class Params(ComparisonParams):

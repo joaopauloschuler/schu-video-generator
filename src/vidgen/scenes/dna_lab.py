@@ -634,7 +634,7 @@ class DnaLabScene(NarratedScene):
         manual = bool(self.action_uses("run")) or bool(held & self._late_targets())
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if not held & {"template", "gel", "sequence", "reference"}:
                 anims += self.run_step("setup")
             return anims

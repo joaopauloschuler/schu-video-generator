@@ -3919,6 +3919,8 @@ class BeatConfig(_Strict):
         return self._voice_sounds
     actions: list[ActionConfig] = Field(default_factory=list)
     """Per-beat actions on the scene's targets (reveal, dim, highlight, ...), run during this beat."""
+    reveals: int | None = Field(default=None, strict=True, ge=0, le=50)
+    """How many reveal steps (items, rows, bars...) of the scene this beat shows: 0 for an intro sentence before the first item; beats without it share the other steps, one per beat."""
     voice: Identifier | None = None
     """Who says this beat: a name from voices (or default: the base voice); default the scene's voice."""
     sting: StingSetting | None = None
@@ -4076,10 +4078,12 @@ CUT_PLACES_KEY = "_cut_places"
 @dataclass(frozen=True)
 class CutPlaces:
     """Where the beats a cut keeps of a scene are in the full video: ``kept``, their 0-based places
-    in the order shown, ``of`` the scene's beats there."""
+    in the order shown, ``of`` the scene's beats there, ``reveals`` the ``reveals:`` of each of
+    those (empty when none has one)."""
 
     kept: tuple[int, ...]
     of: int
+    reveals: tuple[int | None, ...] = ()
 
 
 class SceneConfig(_Strict):
@@ -4230,6 +4234,18 @@ class SceneConfig(_Strict):
     def full_beats(self) -> int:
         """How many beats the scene has in the full video (:attr:`cut_places`), else its beats."""
         return len(self.beats) if self._cut_places is None else self._cut_places.of
+
+    @property
+    def full_reveals(self) -> tuple[int | None, ...] | None:
+        """The ``reveals:`` of each of the :attr:`full_beats` (a kept beat's as the cut gives it);
+        ``None`` when no beat has one."""
+        places = self._cut_places
+        counts = [beat.reveals for beat in self.beats]
+        if places is not None:
+            own, counts = counts, list(places.reveals or (None,) * places.of)
+            for place, count in zip(places.kept, own):
+                counts[place] = count
+        return tuple(counts) if any(count is not None for count in counts) else None
 
 
 class CutBeatRange(_Strict):

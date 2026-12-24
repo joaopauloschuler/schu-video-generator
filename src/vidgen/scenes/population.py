@@ -617,7 +617,7 @@ class PopulationScene(NarratedScene):
             manual = bool(held & set(steps_here))
 
             def first() -> list[Animation]:
-                anims: list[Animation] = [FadeIn(title)] if title is not None else []
+                anims = self.entrance("title")   # none without a title, or once it is on screen
                 if "population" not in held:
                     anims += [FadeIn(self.dot_group, lag_ratio=0.01), FadeIn(self.legend_mob)]
                 return anims
@@ -645,7 +645,7 @@ class PopulationScene(NarratedScene):
             manual = acted or bool(held & {f"generation:{t}" for t in range(1, sim.generations + 1)})
 
             def first() -> list[Animation]:
-                anims: list[Animation] = [FadeIn(title)] if title is not None else []
+                anims = self.entrance("title")   # none without a title, or once it is on screen
                 if "plot" not in held:
                     anims += self._show_plot()
                 if "population" not in held:

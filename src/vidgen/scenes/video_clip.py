@@ -118,6 +118,7 @@ class VideoClip(Screenshot):
     """
 
     outro = 0.5
+    takes_reveals = False   # the clip plays through the beats
     target_patterns = ("title", "clip", "caption", "callout<N>", "callout:<label>", "step<N>")
     picture_name: ClassVar[str] = "clip"
 

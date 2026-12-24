@@ -40,6 +40,7 @@ class Scene3D(NarratedScene):
     """
 
     outro = 0.5
+    takes_reveals = False   # its page draws every beat
     target_patterns = ("view", "title")
     drawn_in_browser = True
     #: The camera actions work on this type (``scene_3d_actions``).

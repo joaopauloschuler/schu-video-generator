@@ -313,6 +313,7 @@ class Terminal(CodeListing):
     """
 
     outro = 0.5
+    takes_reveals = False   # its steps are written per beat
     target_patterns = ("title", "terminal", "code", "code.line<K>", "command<N>", "output<N>", "output<N>.line<K>")
 
     class Params(SceneParams):

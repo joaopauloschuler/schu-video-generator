@@ -314,6 +314,7 @@ class Calculation(NarratedScene):
 
     outro = 0.5
     calculation_actions = True
+    takes_reveals = False   # it spreads calculations and their lines over the beats itself
     target_patterns = ("title", "table", "symbol:<name>", "row:<name>", "calc<N>", "calc:<name>", "formula<N>", "substitution<N>",
                        "result<N>", "result:<name>", "conversion<N>")
     #: Formulas in a vertical frame may grow by this factor (they are still fitted to the width).

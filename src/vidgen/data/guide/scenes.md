@@ -83,7 +83,11 @@ project's own scene types, in its theme).
 | thanks, links, call to action | `end_card` | `title`, `lines`, `icon`, `logo` |
 
 How beats drive scenes: each type splits its content into **reveal steps** and plays step *i*
-at beat *i* (more steps than beats: spread evenly; more beats: the last ones hold). Types with
+at beat *i* (more steps than beats: spread evenly; more beats: the last ones hold). **An intro sentence
+over a list needs `reveals: 0`** (`{text: "You get three things back.", reveals: 0}`), or every item comes
+one beat early; that beat then shows the `heading` / `title`, so give the scene one. `reveals: N` shows N
+steps in a beat; beats without it share the rest. Not on `3d`, `web`, `space`, `orbit`, `stage`, `quiz`,
+`calculation`, `text_card`, `video_clip`, `terminal`, `terminal_compare`, `karyotype`, `linkage_map`. Types with
 per-beat data (`code_walkthrough`, `terminal`, `equation_derivation`, `screenshot`, `video_clip`, `map`)
 take a `steps` list, entry *i* for beat *i*: write as many steps as beats (`code_morph`:
 one of its `versions` per beat). A `highlight` param

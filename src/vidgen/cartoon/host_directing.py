@@ -63,14 +63,17 @@ class RevealStep:
     closing: bool = False
 
 
-def steps_per_beat(steps: Sequence[RevealStep], n_beats: int, cut_places: CutPlaces | None = None) -> list[list[int]]:
+def steps_per_beat(
+    steps: Sequence[RevealStep], n_beats: int, cut_places: CutPlaces | None = None, reveals: Sequence[int | None] | None = None
+) -> list[list[int]]:
     """The indices of ``steps`` each of ``n_beats`` beats plays, as the scene's ``reveal()`` maps
     them: :func:`~vidgen.layout.distribute` with the closing steps at the end of ``steps``. In a cut
-    (``cut_places``) a kept beat plays its own steps of the full video, none that are settled."""
+    (``cut_places``) a kept beat plays its own steps of the full video, none that are settled.
+    ``reveals``: the scene's :attr:`~vidgen.config.SceneConfig.full_reveals`."""
     closing = len(list(takewhile(lambda step: step.closing, reversed(steps))))
     if cut_places is None:
-        return distribute(len(steps), n_beats, closing)
-    return [beat.own for beat in kept_steps(distribute(len(steps), cut_places.of, closing), cut_places.kept)]
+        return distribute(len(steps), n_beats, closing, reveals)
+    return [beat.own for beat in kept_steps(distribute(len(steps), cut_places.of, closing, reveals), cut_places.kept)]
 
 
 def value_trend(values: Sequence[float]) -> Result | None:
@@ -171,7 +174,7 @@ def host_directions(project: Project, spec: SceneConfig, scene_cls: Any, params:
     if not any(kinds):
         return []
     steps = list(scene_cls.reveal_steps(params)) if params is not None else []
-    plan = steps_per_beat(steps, len(spec.beats), spec.cut_places)
+    plan = steps_per_beat(steps, len(spec.beats), spec.cut_places, reveals=spec.full_reveals)
     known = registry.action_names()
     beats = [
         HostBeat(beat.id, tuple(act.resolved(known) for act in beat.actions), on, tuple(steps[k] for k in plan[j]))

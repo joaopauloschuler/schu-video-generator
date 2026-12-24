@@ -49,6 +49,7 @@ class Web(NarratedScene):
     """
 
     outro = 0.5
+    takes_reveals = False   # its page draws every beat
     target_patterns = ("view", "title")
     drawn_in_browser = True
 
