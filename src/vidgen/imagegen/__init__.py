@@ -559,17 +559,18 @@ def images_summary(images: list[SceneImage]) -> str:
 # ----- the provider ------------------------------------------------------------------------------
 
 
-def get_image_provider(project: Project) -> ImageProvider:
-    """The provider of the project's ``imagegen:`` section."""
+def get_image_provider(project: Project, *, retries: int = 3) -> ImageProvider:
+    """The provider of the project's ``imagegen:`` section, sending a request that failed again at most
+    ``retries`` times."""
     cfg = project.config.imagegen
     if cfg.provider == "openai":
         from vidgen.imagegen.openai import OpenAIImageProvider
 
-        return OpenAIImageProvider()
+        return OpenAIImageProvider(retries=retries)
     if cfg.provider == "openrouter":
         from vidgen.imagegen.openrouter import OpenRouterImageProvider
 
-        return OpenRouterImageProvider()
+        return OpenRouterImageProvider(retries=retries)
     raise VidgenError(f"unknown imagegen provider {cfg.provider!r}; available: {', '.join(IMAGEGEN_PROVIDERS)}")
 
 

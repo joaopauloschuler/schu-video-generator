@@ -469,6 +469,7 @@ def test_get_image_provider_and_price_plan_mixing(or_project) -> None:
 
     project = or_project()
     assert get_image_provider(project).name == "openrouter"
+    assert get_image_provider(project, retries=0).retries == 0   # type: ignore[attr-defined]
     from vidgen.imagegen.run import plan_imagegen
 
     plan = price_plan(plan_imagegen(project), lookup=lambda models: {m: info(SEEDREAM) for m in models})

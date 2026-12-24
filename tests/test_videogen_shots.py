@@ -6,10 +6,14 @@ provider a stub."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
 import time
+import urllib.error
+import urllib.request
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -332,6 +336,23 @@ def test_a_request_that_may_be_billed_uses_up_the_budget(make_project) -> None:
         with pytest.raises(VidgenError, match=message):
             run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
     assert len(stub.made) == 1
+
+
+def test_a_sheet_request_the_service_fails_is_sent_once(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> None:
+        sent.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 500, "", Message(), io.BytesIO(b"server error"))
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    root = make_project(shot_config(TALK))
+    with pytest.raises(VidgenError, match="HTTP 500"):
+        run_sheets(Project.load(root), ["style"], pay=True, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "openrouter"))
+    assert len(sent) == len(ledger.jobs()) == 1 and ledger.spent() == pytest.approx(0.063)
 
 
 def test_pay_refuses_over_budget(make_project) -> None:

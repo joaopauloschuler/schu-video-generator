@@ -311,7 +311,7 @@ def run_sheets(
 
     name = provider.name if provider is not None else "openrouter"
     ledger = Ledger(ledger_path(project.root, MOCK_PROVIDER if name == MOCK_PROVIDER else "openrouter"))
-    chosen = provider if provider is not None else get_image_provider(project)
+    chosen = provider if provider is not None else get_image_provider(project, retries=0)   # each request is a job of its own
     with paid_run_lock(project) if pay else nullcontext():   # before the plan: it says what to pay for
         result = plan_sheets(project, owners, lookup=lookup, ledger=ledger, provider=chosen)
         for line in sheet_lines(result, project.root):
