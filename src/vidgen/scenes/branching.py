@@ -20,7 +20,7 @@ _MADE = ("labels", "values", "changes")
 def _fill(data: dict[str, Any], kind: str) -> dict[str, Any]:
     """The chart params of ``particle``'s table: labels, values in %, unit, format, title and the
     source as the caption (an author's caption is kept after the source)."""
-    given = [k for k in (*_MADE, *(("series",) if kind == "branching" else ())) if k in data]
+    given = [k for k in (*_MADE, *(("series", "stack") if kind == "branching" else ())) if k in data]
     if given:
         raise ValueError(f"{kind} takes its {', '.join(given)} from the particle's branching ratios; for your own numbers use "
                          f"type: {'bar_chart' if kind == 'branching' else 'pie'}")

@@ -4,7 +4,7 @@ with the layouts and labels of ``bar_chart``."""
 
 from collections.abc import Callable, Sequence
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 
 from vidgen.api import *
 
@@ -21,12 +21,18 @@ BAR_SHARE, GROUP_SHARE, GROUP_FILL = 0.62, 0.84, 0.93
 #: Most width of a vertical bar and height of a horizontal one.
 MAX_BAR_WIDTH, MAX_BAR_HEIGHT = 1.8, 0.9
 
+#: How opaque the bars are.
+BAR_OPACITY = 0.92
+
 #: Space under the legend.
 LEGEND_GAP = 0.35
 
 #: How much of a bar's place in the group its value label may take: the width of a vertical bar's,
 #: the height of a horizontal one's.
 LABEL_WIDTH, LABEL_HEIGHT = 0.93, 0.85
+
+#: How much of a category's width the value label of its only vertical bar may take.
+SLOT_LABEL_WIDTH = 0.92
 
 #: How much narrower than its bar the box of a ``highlight`` starts, so that it stays in the gap to
 #: the next bar.
@@ -79,7 +85,7 @@ def check_series(params: Any) -> None:
     names = [s.name for s in series]
     if params.highlight is not None and str(params.highlight) not in names:
         raise ValueError(f"highlight: {params.highlight!r} is not a series; give the name of one: {', '.join(names)}")
-    if len(series) * len(labels) > MAX_BARS:
+    if not params.stack and len(series) * len(labels) > MAX_BARS:
         raise ValueError(f"series: {len(series)} series x {len(labels)} labels are {len(series) * len(labels)} bars, at most {MAX_BARS} (use a line_chart or a table)")
 
 
@@ -97,6 +103,19 @@ def series_steps(params: Any) -> list[RevealStep]:
     return steps + ([RevealStep(f"series{hi + 1}", closing=True)] if hi is not None else [])
 
 
+class BarPart(NamedTuple):
+    """One bar of a series, built and placed."""
+
+    mobject: VGroup
+    """The bar, then its value label if it has one."""
+    outline: Mobject
+    """What the box of a ``highlight`` surrounds."""
+    grow: Callable[[], list[Animation]]
+    """The bar's entrance."""
+    on_fill: tuple[tuple[Mobject, Mobject], ...] = ()
+    """``(label, bar)`` when the label is written on the bar (see ``Target.on_fill``)."""
+
+
 class GroupedBars:
     """Builds and reveals the bars of ``series`` for a ``BarChart`` scene (``chart``), with its
     layouts and labels. A bar is known by its number, counted through series after series."""
@@ -111,28 +130,50 @@ class GroupedBars:
     def construct(self) -> None:
         """Draw the title, the legend, the axis and the categories whole, then the bars."""
         chart, p, n = self.chart, self.params, self.categories
-        per_slot, colors = len(p.series), self.colors()
-        negative = any(v < p.baseline for v in self.values)
+        colors = self.colors()
         label_size = chart_label_size(p.label_size)
         title, cap, body = chart._header()
         legend = chart_legend([(self._legend_name(s.name, label_size, body.width), c, "box") for s, c in zip(p.series, colors)], body.width, size=label_size)
         legend.move_to([body.center[0], body.y1 - legend.height / 2, 0])
-        body = body.below(legend, gap=LEGEND_GAP)
+        geo, parts = self._build(body.below(legend, gap=LEGEND_GAP), label_size, colors)
+        for i, category in enumerate(geo["labels"]):
+            geo["cat"](category, i)
 
-        horizontal, make_label = self._labels(body, label_size, negative)
+        entries = [entry for row in legend for entry in row]
+        for s, series in enumerate(p.series):
+            own = self._of(s)
+            # its bars stand between those of the others, so a box goes round its legend entry
+            chart.target([f"series{s + 1}", f"series:{series.name}"], VGroup(*[parts[k].mobject for k in own]),
+                         entrance=partial(self._grow, own), outline=entries[s], on_fill=[pair for k in own for pair in parts[k].on_fill])
+            for k in own:
+                bar = parts[k]
+                self.bars.append(chart.target(f"bar:{series.name}@{p.labels[k % n]}", bar.mobject, entrance=bar.grow, outline=bar.outline, on_fill=bar.on_fill))
+
+        def frame() -> list[Animation]:   # entrance() skips a title an action revealed already
+            shown = chart.entrance(title) if title is not None else []
+            return [*shown, *[FadeIn(m) for m in (cap, legend, *geo["labels"]) if m is not None], Create(geo["axis"])]
+
+        first, *rest = self._steps()
+        closing = [] if p.highlight is None else [self._focus]
+        chart.reveal([lambda: frame() + first(), *rest, *closing], fraction=0.75, cap=1.6, closing=len(closing))
+        chart.finish()
+
+    def _build(self, body: Region, label_size: float, colors: list[str]) -> tuple[dict, list[BarPart]]:
+        """The layout inside ``body`` (as ``BarChart._vertical`` returns it) and every bar."""
+        chart, p, n = self.chart, self.params, self.categories
+        per_slot, hi = len(p.series), p.highlight_index()
+        negative = any(v < p.baseline for v in self.values)
+        horizontal, make_label = self._labels(body, label_size, negative, self.values, per_slot, p.label_format(), lambda k: k // n == hi)
         finals = [make_label(k, v) for k, v in enumerate(self.values)]
         layout = chart._horizontal if horizontal else chart._vertical
         geo = layout(body, finals, negative, label_size, self.values, per_slot)
         place = geo["place"]
-        for i, category in enumerate(geo["labels"]):
-            geo["cat"](category, i)
-
-        parts: list[tuple[VGroup, Mobject, Callable[[], list[Animation]]]] = []   # a bar with its label, its outline, its entrance
+        parts = []
         for k, v in enumerate(self.values):
             s, i = divmod(k, n)
             slot = i + (s - (per_slot - 1) / 2) * geo["step"]
             center, width, height = geo["box"](slot, v)
-            rect = Rectangle(width=width, height=height).move_to(center).set_fill(colors[s], opacity=0.92).set_stroke(width=0)
+            rect = Rectangle(width=width, height=height).move_to(center).set_fill(colors[s], opacity=BAR_OPACITY).set_stroke(width=0)
             label = place(make_label(k, p.baseline), slot, p.baseline)
             outline = chart._outline(rect, place(finals[k], slot, v), v >= p.baseline, horizontal)
             outline.stretch_to_fit_height(max(height - BOX_INSET, 0.02)) if horizontal else outline.stretch_to_fit_width(max(width - BOX_INSET, 0.02))
@@ -140,31 +181,16 @@ class GroupedBars:
             def show(value: float, k: int = k, label: Mobject = label, slot: float = slot) -> None:
                 chart._relabel(label, place(make_label(k, value), slot, value))
 
-            grow = partial(chart._grow_bar, rect, label, v, horizontal, show)
-            parts.append((VGroup(rect, label), outline, grow))
+            parts.append(BarPart(VGroup(rect, label), outline, partial(chart._grow_bar, rect, label, v, horizontal, show)))
+        return geo, parts
 
-        entries = [entry for row in legend for entry in row]
-        for s, series in enumerate(p.series):
-            own = self._of(s)
-            # its bars stand between those of the others, so a box goes round its legend entry
-            chart.target([f"series{s + 1}", f"series:{series.name}"], VGroup(*[parts[k][0] for k in own]),
-                         entrance=partial(self._grow, own), outline=entries[s])
-            for k in own:
-                bar, outline, grow = parts[k]
-                self.bars.append(chart.target(f"bar:{series.name}@{p.labels[k % n]}", bar, entrance=grow, outline=outline))
-
-        def frame() -> list[Animation]:   # entrance() skips a title an action revealed already
-            shown = chart.entrance(title) if title is not None else []
-            return [*shown, *[FadeIn(m) for m in (cap, legend, *geo["labels"]) if m is not None], Create(geo["axis"])]
-
-        if p.reveal == "all":
+    def _steps(self) -> list[Callable[[], list[Animation]]]:
+        """What grows in each reveal step."""
+        n, per_slot = self.categories, len(self.params.series)
+        if self.params.reveal == "all":
             by_category = [k for i in range(n) for k in range(i, len(self.values), n)]
-            steps = [lambda: frame() + self._grow(by_category, together=per_slot)]
-        else:
-            steps = [lambda: frame() + self._grow(self._of(0)), *[partial(self._grow, self._of(s)) for s in range(1, per_slot)]]
-        closing = [] if p.highlight is None else [self._focus]
-        chart.reveal(steps + closing, fraction=0.75, cap=1.6, closing=len(closing))
-        chart.finish()
+            return [partial(self._grow, by_category, together=per_slot)]
+        return [partial(self._grow, self._of(s)) for s in range(per_slot)]
 
     def colors(self) -> list[str]:
         """One colour per series: its own, else its term's, else the palette's at its place or
@@ -182,12 +208,12 @@ class GroupedBars:
         """The numbers of the bars of a series."""
         return range(series * self.categories, (series + 1) * self.categories)
 
-    def _grow(self, bars: Sequence[int], together: int = 1) -> list[Animation]:
+    def _grow(self, bars: Sequence[int], together: int = 1, lag: float = 0.12) -> list[Animation]:
         """The bars with these numbers grow one after another, ``together`` at a time, without
-        those on screen already."""
+        those on screen already; each starts when the one before has done the share ``lag``."""
         groups = [[a for k in bars[j : j + together] for a in self.chart.entrance(self.bars[k])] for j in range(0, len(bars), together)]
         growing = [AnimationGroup(*anims) for anims in groups if anims]
-        return [LaggedStart(*growing, lag_ratio=0.12)] if growing else []
+        return [LaggedStart(*growing, lag_ratio=lag)] if growing else []
 
     def _focus(self) -> list[Animation]:
         """Dim the bars of the other series and point out the values of the highlighted one."""
@@ -205,17 +231,16 @@ class GroupedBars:
             text = "\n".join(wrap_lines(name, chars))
         return text
 
-    def _labels(self, body: Region, label_size: float, negative: bool) -> tuple[bool, Callable[[int, float], Mobject]]:
-        """Whether the bars are horizontal, and a function making the value label of bar number
-        ``k`` at a value, at a size that fits its bar. Bars are vertical when their labels fit,
-        else as shrinks the labels less; in a portrait frame more than 5 are horizontal."""
-        chart, p, values = self.chart, self.params, self.values
-        per_slot, n, hi, fmt = len(p.series), self.categories, p.highlight_index(), p.label_format()
+    def _labels(
+        self, body: Region, label_size: float, negative: bool, values: list[float], per_slot: int, fmt: str, strong: Callable[[int], bool]
+    ) -> tuple[bool, Callable[[int, float], Mobject]]:
+        """Whether the bars of ``values``, ``per_slot`` in a category, are horizontal, and a
+        function making the value label of bar number ``k`` at a value, at a size that fits its
+        bar (bold when ``strong(k)``). Bars are vertical when their labels fit, else as shrinks
+        the labels less; in a portrait frame more than 5 are horizontal."""
+        chart, p, n = self.chart, self.params, self.categories
         floor = readable_size()
         wanted = max(float(chart.theme.size(p.value_size or ("body" if len(values) <= 6 else "caption"))), floor)
-
-        def strong(k: int) -> bool:
-            return k // n == hi
 
         def fitted(horizontal: bool) -> tuple[float, bool, float]:
             """The size of the labels, whether the unit stands under the number, and how much
@@ -225,7 +250,8 @@ class GroupedBars:
                 height = LABEL_HEIGHT * bar_pitch(row, per_slot, MAX_BAR_HEIGHT)
                 most = max(floor, wanted * min(1.0, height / chart.text("0", size=wanted).height))
             else:
-                width = LABEL_WIDTH * bar_pitch(body.width * chart._plot_share() / n, per_slot, MAX_BAR_WIDTH)
+                slot = body.width * chart._plot_share() / n
+                width = SLOT_LABEL_WIDTH * slot if per_slot == 1 else LABEL_WIDTH * bar_pitch(slot, per_slot, MAX_BAR_WIDTH)
                 height, most = float("inf"), wanted
             style = chart._value_style(fmt, width, most, floor, values, strong, height)
             size, split = style or (floor, False)

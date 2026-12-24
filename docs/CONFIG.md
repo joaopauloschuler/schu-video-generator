@@ -6109,6 +6109,16 @@ value label). The bars turn horizontal when their value labels fit better that w
 portrait frame with more than 5 bars. `changes`, `sort`, `reference_lines` and `colors` do not go
 with `series`.
 
+**Stacked bars**: `stack` with `series` draws one bar per category (at most 12), made of a segment per
+series, the first at the bottom (left when horizontal). `true` shows how long each total is: the
+labels are the values, and each bar's total stands at its end. `percent` compares what the totals are
+made of: every bar is 100 % and the labels are shares (rounded, not adjusted to add up to 100). A
+label too large for its segment is left out. Steps, `highlight` and targets are those of grouped bars;
+the totals come with the last series and belong to no target. With `reveal: all` the series grow one
+after another. A segment that an action reveals before the ones under it stands in its final place,
+with a gap below. The bars also turn horizontal when more labels fit that way. Negative values, a
+`baseline`, and with `percent` a `unit` or a category whose total is 0, are errors.
+
 Like every chart, the title stands in the `header` band (1.3x in a vertical frame) and label
 sizes are theme size tokens that never go below the readable minimum (see
 [charts](#charts-common-to-all-chart-types)). Value labels keep their size where they can: one
@@ -6124,6 +6134,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `labels` | list[str] | required | |
 | `values` | list[float] | required without `series` | same length as `labels`; negatives allowed |
 | `series` | list | `[]` | 2 to 4 of `{name, values, color}` instead of `values`: grouped bars, see above; `color` defaults to that of the [term](#one-colour-per-concept-terms) the name is, else the palette's at the series' position |
+| `stack` | bool \| `percent` | `false` | with `series`: one bar per category, a segment per series; `true` with the totals, `percent` as shares of 100 %; see above |
 | `title` | str | `""` | |
 | `caption` | str | `""` | note under the chart (e.g. the data source) |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
@@ -6134,7 +6145,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
 | `highlight` | int \| str | none | bar index (0-based) or label; with `series` the name of a series |
-| `highlight_color` | color | `highlight` | highlighted value label |
+| `highlight_color` | color | `highlight` | highlighted value label (not with `stack`) |
 | `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones |
 | `reveal` | `all` \| `per_beat` | `all` | |
 | `baseline` | float | `0` | value the bars start from (e.g. `1.0` for losses; say so in `caption`) |
@@ -6208,6 +6219,28 @@ Two series side by side, one per beat:
     - text: "And this is how long it takes now."
       actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]
     - text: "Every resolution got faster."
+```
+
+What each bar is made of, as shares, one series per beat:
+
+```yaml
+- id: energy_mix
+  type: bar_chart
+  params:
+    title: "Electricity by source"
+    labels: ["2010", "2020", "2030"]
+    stack: percent                # true: the values, with the totals over the bars
+    series:
+      - {name: Coal, values: [40, 35, 22]}
+      - {name: Gas, values: [22, 23, 20]}
+      - {name: Renewables, values: [20, 29, 46]}
+    reveal: per_beat
+    highlight: Renewables
+  beats:
+    - text: "Coal made almost half of the electricity, and its share falls."
+    - text: "The share of gas shrinks a little."
+    - text: "Renewables fill the rest."
+    - text: "By 2030 they make more than half."
 ```
 
 ### `line_chart`
@@ -11592,7 +11625,7 @@ else is [`bar_chart`](#bar_chart)'s.
 | `particle` | particle | — | the decaying particle (above) |
 | `modes` | int | all | only the largest N modes (the caption says so) |
 | `labels`, `values` | — | made | from the model; giving them is an error (use `bar_chart`) |
-| `series` | — | not used | giving it is an error (use `bar_chart`) |
+| `series`, `stack` | — | not used | giving them is an error (use `bar_chart`) |
 | `label_size`, `value_size` | size | `body` | the bar chart's, larger here: the products' symbols are short |
 
 The bar chart's params apply: `title` (default "How the Z decays", "How a 125 GeV Higgs boson

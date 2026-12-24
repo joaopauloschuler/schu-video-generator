@@ -40,6 +40,7 @@ project's own scene types, in its theme).
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
 | categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`; 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
+| what each total is made of (revenue by product, energy mix) | `bar_chart` | `labels`, `series`, `stack: true` (values and totals) or `percent` (every bar 100 %), `reveal: per_beat`, `highlight` (a series) |
 | change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
@@ -798,6 +799,20 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "And this is how long it takes now."
       actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]   # targets series:after, bar:after@4K
     - text: "Every resolution got faster."
+- id: energy_mix
+  type: bar_chart
+  params:
+    title: "Electricity by source"
+    labels: ["2010", "2020", "2030"]
+    stack: percent                          # shares, every bar 100 %; true: values, with totals over the bars
+    series: [{name: Coal, values: [40, 35, 22]}, {name: Gas, values: [22, 23, 20]}, {name: Renewables, values: [20, 29, 46]}]
+    reveal: per_beat                        # targets as with grouped bars: series:Gas, bar:Gas@2030
+    highlight: Renewables
+  beats:
+    - text: "Coal made almost half of the electricity, and its share falls."
+    - text: "The share of gas shrinks a little."
+    - text: "Renewables fill the rest."
+    - text: "By 2030 they make more than half."
 - id: training
   type: line_chart
   params:

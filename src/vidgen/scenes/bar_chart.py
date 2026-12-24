@@ -1,6 +1,7 @@
 """``bar_chart``: labelled bars that grow while their value labels count up (no LaTeX); with
 ``changes`` they grow / shrink to new values between beats and, with ``sort``, re-sort; with
-``series`` each category has a group of bars (:mod:`.grouped_bars`)."""
+``series`` each category has a group of bars (:mod:`.grouped_bars`) or, with ``stack``, one bar of
+segments (:mod:`.stacked_bars`)."""
 
 from collections.abc import Callable
 from typing import Any, Literal
@@ -14,6 +15,7 @@ from .chart_numbers import UnchangedFloat
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
 from .math_axes import Moved
 from .reference_lines import ReferenceLine, check_labels, label_names, reference_label, stacked
+from .stacked_bars import StackedBars, check_stack
 
 
 #: How much a bar's labels fade (at most, half way) while it moves to another slot.
@@ -59,7 +61,8 @@ class BarChart(ChangingChart, NarratedScene):
     with ``{reveal: change<N>, at: "@word"}``. With ``highlight`` set, one more step dims the
     other bars (it gets its own beat when there is one left). ``series`` instead of ``values``
     draws 2 to 4 bars side by side per category, with a legend: ``per_beat`` then grows series
-    *i* at beat *i*, and ``highlight`` names a series.
+    *i* at beat *i*, and ``highlight`` names a series. ``stack: true`` (or ``percent``) stacks the
+    series in one bar per category instead.
 
     Action targets: ``title``, ``bar<N>`` (1-based) and ``bar:<label>`` (a bar with its value and
     category labels), ``line<N>`` and ``line:<label>`` (a reference line with its label),
@@ -109,7 +112,9 @@ class BarChart(ChangingChart, NarratedScene):
         values: list[UnchangedFloat] = Field(default_factory=list, min_length=1)
         """One value per label; negatives allowed. Required without series."""
         series: list[BarSeries] = Field(default_factory=list)
-        """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them. Not with changes, sort, reference_lines or colors."""
+        """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them (stack: one on top of the other). Not with changes, sort, reference_lines or colors."""
+        stack: bool | Literal["percent"] = False
+        """With series: one bar per category, made of a segment per series. true: each bar is as long as its total, written at its end; percent: every bar is 100 % and the labels are shares in %. At most 12 labels, no negative values, no baseline."""
         changes: list[list[UnchangedFloat]] = Field(default_factory=list)
         """Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare."""
         sort: bool = False
@@ -125,7 +130,7 @@ class BarChart(ChangingChart, NarratedScene):
         highlight: int | TextRef | None = None
         """Bar to highlight: 0-based index or label; with series: the name of a series."""
         highlight_color: ThemeColor = "highlight"
-        """Color of the value label of the highlighted bar (or of each bar of the highlighted series)."""
+        """Color of the value label of the highlighted bar (or of each bar of the highlighted series; not with stack, whose labels stay readable on their segment)."""
         horizontal: bool | None = None
         """Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars; with series also where the value labels are too wide for vertical ones."""
         reveal: Literal["all", "per_beat"] = "all"
@@ -154,8 +159,12 @@ class BarChart(ChangingChart, NarratedScene):
 
         @model_validator(mode="after")
         def _consistent(self) -> SceneParams:
+            if self.stack and not self.series:
+                raise ValueError("stack: needs series (series: [{name, values}]), one segment of each bar per series")
             if self.series:
                 check_series(self)
+                if self.stack:
+                    check_stack(self)
                 return self
             if not self.values:
                 raise ValueError("values: give one value per label (or series: for grouped bars)")
@@ -220,7 +229,7 @@ class BarChart(ChangingChart, NarratedScene):
     def construct(self) -> None:
         p = self.params
         if p.series:
-            GroupedBars(self).construct()
+            (StackedBars if p.stack else GroupedBars)(self).construct()
             return
         n = len(p.values)
         states = p.states()
@@ -508,7 +517,7 @@ class BarChart(ChangingChart, NarratedScene):
     def _vertical(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float], per_slot: int = 1) -> dict:
         """The layout of vertical bars for ``values`` (every state's): category labels, the
         axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (a
-        bar's centre, width, height), ``place`` (a value label), ``cat`` (a category label),
+        bar's centre, width, height; ``start``: the value it begins at, default the baseline), ``place`` (a value label), ``cat`` (a category label),
         ``across`` (the ends of a line over the plot at a value). ``per_slot`` bars side by side
         share a slot; ``step`` is how far apart they stand, in slots."""
         p = self.params
@@ -535,8 +544,8 @@ class BarChart(ChangingChart, NarratedScene):
         def x(slot: float) -> float:
             return left + slot_w * (slot + 0.5)
 
-        def box(slot: float, v: float) -> tuple[np.ndarray, float, float]:
-            return np.array([x(slot), (y(v) + y(p.baseline)) / 2, 0]), bar_w, max(abs(v - p.baseline) * scale, 1e-3)
+        def box(slot: float, v: float, start: float = p.baseline) -> tuple[np.ndarray, float, float]:
+            return np.array([x(slot), (y(v) + y(start)) / 2, 0]), bar_w, max(abs(v - start) * scale, 1e-3)
 
         def cat(label: Mobject, slot: float) -> None:
             label.move_to([x(slot), bottom + cat_h - label.height / 2, 0])
@@ -595,8 +604,8 @@ class BarChart(ChangingChart, NarratedScene):
         pitch = bar_pitch(slot_h, per_slot, MAX_BAR_HEIGHT)
         thick = pitch * (1 if per_slot == 1 else GROUP_FILL)
 
-        def box(slot: float, v: float) -> tuple[np.ndarray, float, float]:
-            return np.array([(x(v) + x(p.baseline)) / 2, y(slot), 0]), max(abs(v - p.baseline) * scale, 1e-3), thick
+        def box(slot: float, v: float, start: float = p.baseline) -> tuple[np.ndarray, float, float]:
+            return np.array([(x(v) + x(start)) / 2, y(slot), 0]), max(abs(v - start) * scale, 1e-3), thick
 
         def cat(label: Mobject, slot: float) -> None:
             label.move_to(np.array([cat_right - label.width / 2, y(slot), 0]))
