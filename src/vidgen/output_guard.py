@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import Problem, VidgenError
-from vidgen.includes import project_relative
+from vidgen.includes import project_relative, read_project_config
 from vidgen.project import ConfigString, Project, config_strings
 
 #: Config keys whose strings are no files this render reads: a variant may show the base film.
@@ -132,13 +132,11 @@ def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> Non
 
 
 def refuse_replacing_used_file(project: Project, output: Path) -> None:
-    """Raise :class:`VidgenError` when ``output``, the file an ``--output`` option names, is the
-    project's config file, one of its ``include:`` files or a file the config names."""
+    """Raise :class:`VidgenError` when ``output``, the file an ``--output`` option names, is a file
+    that any string of the config names, whichever variant, set or scene it is in."""
     if not output.is_file():
         return
-    advice = f"{project_relative(output, project.root)} is a file this project uses; give --output another name"
-    if any(path.is_file() and path.samefile(output) for path in (project.config_file, *project.included_files)):
-        raise VidgenError(advice)
-    problems = project.attributed(Problem(location, advice) for path, location in named_files(project).items() if path.samefile(output))
-    if problems:
-        raise VidgenError("\n".join(str(problem) for problem in problems), problems=problems)
+    for text in config_strings(read_project_config(project.config_file).data):   # as written: before a cut: leaves scenes out
+        path = project.named_file(text.value)
+        if path is not None and path.samefile(output):
+            raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give --output another name")

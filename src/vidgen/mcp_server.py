@@ -892,7 +892,7 @@ def build_server(root: Path) -> Any:
         project: Project = ".",
         variant: Variant = None,
         format: Annotated[Literal["md", "txt"] | None, Field(description="format of the page (default: md, or txt for an output ending in .txt)")] = None,
-        output: Annotated[str | None, Field(description="page to write, relative to the root, e.g. exports/script.md (default: none)")] = None,
+        output: Annotated[str | None, Field(description="page to write, a .md or .txt file relative to the root, e.g. exports/script.md (default: none)")] = None,
     ) -> Any:
         options = {"variant": variant, "format": format, "output": str(where(output, "output")) if output else None}
         return answer(await call(ctx, args_of(["script"], [str(where(project))], options)))

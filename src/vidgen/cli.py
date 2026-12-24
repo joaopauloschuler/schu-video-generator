@@ -882,6 +882,9 @@ def cmd_script(args: argparse.Namespace) -> CommandResult:
     page = script_page(script, args.format, output)
     if output is not None:
         write_script_page(project, page, output)
+    elif not args.json and not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
+        # Windows gives a redirected page a legacy code page, which lacks most scripts
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     if args.json:
         return jsonout.script_document(project, script, output)
     print(page if output is None else f"script: {output}\n", end="")
@@ -3114,7 +3117,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
     p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
-    p.add_argument("--output", "-o", metavar="FILE", help="write the page here instead of printing it (replaces the file, unless the project uses it)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it (replaces the file, unless the config names it)")
     p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")

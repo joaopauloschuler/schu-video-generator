@@ -2687,15 +2687,16 @@ The voice gets: With a learning rate of zero point five, w moves.
 
 - **Seconds** are speech only, without the pauses between the beats: the length of the recording, or without one an estimate
   from the words (`narration.words_per_second`).
+- **Words** of a Chinese or Japanese text are counted from its characters, as for [`narration:`](#narration-narration).
 - **State**: `recorded`; `recorded by you`, with `says an older text` when the beat changed since;
   `recorded with an older text or voice` (the next `vidgen tts` replaces it; the seconds are the old recording's);
   `not recorded yet`.
 - **The voice gets** appears when pronunciation, an emotion or voice sounds change what is sent to the voice.
 - `copy of` names the beat a cold open repeats.
 
-Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` replaces an
-existing file, but not the config, an `include:` file or a file the config names. vidgen does not read the page
-back: change the texts in `video.yaml`.
+Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` takes a
+name ending in `.md` or `.txt` and replaces an existing file, but not one the config names (in any variant).
+vidgen does not read the page back: change the texts in `video.yaml`.
 
 ### Your own recordings (`vidgen narration import`)
 

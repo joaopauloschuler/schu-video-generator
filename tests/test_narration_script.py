@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -166,16 +167,38 @@ def test_output_is_written_and_its_name_chooses_the_format(
     assert main(["script", str(root), "--output", "new"]) == 1 and "is a folder" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["video.yaml", "cast.yaml", "code.txt"])
-def test_output_never_replaces_a_file_of_the_project(make_project: MakeProject, capsys: pytest.CaptureFixture[str], name: str) -> None:
+@pytest.mark.parametrize("options", [[], ["--variant", "pt"], ["--variant", "teaser"]])
+@pytest.mark.parametrize("name, location", [("code.txt", "scenes[0].params.file"), ("pt.txt", "variants.pt.translations")])
+def test_output_never_replaces_a_file_any_variant_names(
+    make_project: MakeProject, capsys: pytest.CaptureFixture[str], name: str, location: str, options: list[str]
+) -> None:
     code = {"id": "code", "type": "code", "params": {"file": "code.txt"}, "beats": [{"text": "Look."}]}
-    root = make_project(config(code, include=["cast.yaml"]))
-    (root / "cast.yaml").write_text("voices: {ana: {voice_id: a}}\n", encoding="utf-8")
+    variants = {"pt": {"language": "pt", "translations": "pt.txt"}, "teaser": {"cut": {"scenes": ["talk"]}}}
+    root = make_project(config(code, scene("talk", "Hi."), variants=variants))
     (root / "code.txt").write_text("x = 1\n", encoding="utf-8")
+    (root / "pt.txt").write_text("language: pt\n", encoding="utf-8")
     before = (root / name).read_bytes()
-    assert main(["script", str(root), "--output", str(root / name)]) == 1
-    assert f"{name} is a file this project uses; give --output another name" in capsys.readouterr().err
+    assert main(["script", str(root), "--output", str(root / name), *options]) == 1
+    assert f"{location}: {name} is a file this project uses; give --output another name" in capsys.readouterr().err
     assert (root / name).read_bytes() == before
+
+
+@pytest.mark.parametrize("name", ["video.yaml", "audio/talk_b1.mp3", "script"])
+def test_output_is_a_page_by_its_name(make_project: MakeProject, capsys: pytest.CaptureFixture[str], name: str) -> None:
+    root = make_project(config(scene("talk", "Hi.")))
+    before = (root / "video.yaml").read_bytes()
+    assert main(["script", str(root), "--output", str(root / name)]) == 1
+    assert "give --output a name ending in .md or .txt" in capsys.readouterr().err
+    assert (root / "video.yaml").read_bytes() == before and not (root / "audio" / "talk_b1.mp3").exists()
+
+
+def test_a_redirected_page_is_utf8(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project(config(scene("talk", "大きい。")))
+    redirected = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr("sys.stdout", redirected)
+    assert main(["script", str(root)]) == 0
+    redirected.flush()
+    assert "> 大きい。" in redirected.buffer.getvalue().decode("utf-8")
 
 
 def test_an_edit_of_the_page_renders_nothing_again() -> None:

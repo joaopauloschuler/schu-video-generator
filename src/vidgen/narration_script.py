@@ -202,6 +202,9 @@ def text_page(script: NarrationScript) -> str:
 #: ``--format`` -> the page's writer.
 PAGE_FORMATS: dict[str, Callable[[NarrationScript], str]] = {"md": markdown_page, "txt": text_page}
 
+#: What the name of a written page ends in.
+PAGE_SUFFIXES = (".md", ".txt")
+
 
 def script_page(script: NarrationScript, page_format: str | None = None, output: Path | None = None) -> str:
     """The page in ``page_format``; without one, plain text for an ``output`` ending in ``.txt``, else Markdown."""
@@ -210,8 +213,11 @@ def script_page(script: NarrationScript, page_format: str | None = None, output:
 
 
 def write_script_page(project: Project, page: str, output: Path) -> None:
-    """Write ``page`` to ``output``, replacing any file there that the project does not use."""
+    """Write ``page`` to ``output``, a ``.md`` or ``.txt`` file (so never a recording, a config or a
+    translation), replacing any file there that the project does not use."""
     if output.is_dir():
         raise VidgenError(f"{output} is a folder; give --output a file name, e.g. script.md")
+    if output.suffix.lower() not in PAGE_SUFFIXES:
+        raise VidgenError(f"{output.name}: give --output a name ending in {' or '.join(PAGE_SUFFIXES)}, e.g. script.md")
     refuse_replacing_used_file(project, output)
     write_text_atomic(output, page)
