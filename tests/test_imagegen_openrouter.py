@@ -384,6 +384,47 @@ def test_real_run_stores_png_sidecar_and_cost(router: FakeRouter, or_project) ->
     assert run_imagegen(project, provider=provider(), out=lines.append).todo == []   # cached
 
 
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>'
+
+
+def test_a_refused_reply_is_kept_and_not_paid_for_again(router: FakeRouter, or_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = or_project().root
+    router.responses = [router_body(SVG, media_type="image/svg+xml")]
+    for _ in range(2):   # the second run stops without a request
+        assert main(["imagegen", str(root)]) == 1
+        message = capsys.readouterr().err
+        (kept,) = (root / "assets" / "generated" / ".received").glob("*.json")
+        assert "returned a vector (SVG) picture" in message
+        assert f"The paid reply ($0.040 reported) is kept in {kept}: this picture is not paid for again until you delete that file" in message
+    assert main(["imagegen", str(root), "--dry-run", "--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    (image,) = doc["images"]
+    assert Path(image["kept_reply"]) == kept and str(kept) in image["problems"][0] and image["estimated_cost"] == doc["estimated_cost"] == 0
+    assert len(router.posts) == 1
+    assert main(["imagegen", str(root), "--force"]) == 0   # asks for a new one
+    assert len(router.posts) == 2 and not kept.exists()
+
+
+def test_a_reply_in_the_other_format_is_stored_once_the_format_is_changed(router: FakeRouter, or_project) -> None:
+    router.responses = [router_body(SVG, media_type="image/svg+xml")]
+    with pytest.raises(VidgenError, match="add format: svg"):
+        run_imagegen(or_project(), provider=provider(), out=lambda line: None)
+    project = or_project([image_scene({"prompt": PROMPT, "negative": "people", "format": "svg"})])
+    lines: list[str] = []
+    plan = run_imagegen(project, provider=provider(), out=lines.append)
+    request = scene_images(project)[0].request
+    assert request.path.suffix == ".svg" and request.path.read_bytes() == SVG and "from the kept reply" in lines[0]
+    assert len(router.posts) == 1 and plan.charged is None and json.loads(request.sidecar.read_text(encoding="utf-8"))["cost_usd"] == 0.04
+    assert not list((request.path.parent / ".received").glob("*.json"))
+
+
+def test_a_reply_of_another_model_is_not_used_for_the_other_format(or_project) -> None:
+    def key(**imagegen: Any) -> str | None:
+        return scene_images(or_project(imagegen=imagegen))[0].other_format_key
+
+    assert key() is not None and key(svg_model=VECTOR) is None
+
+
 def test_real_run_refuses_before_paying(router: FakeRouter, or_project) -> None:
     for imagegen, message in (({"model": "nobody/no-such-model"}, "no image model"), ({"quality": "high"}, "has no quality setting")):
         project = or_project(imagegen=imagegen)

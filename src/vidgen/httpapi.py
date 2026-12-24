@@ -40,6 +40,12 @@ def scrub(text: str, secret: str) -> str:
     return text
 
 
+def scrub_reply(body: bytes, secret: str) -> bytes:
+    """A reply about to be written to a file, with ``secret`` replaced by ``***`` (a value too short
+    to be a key stays: it could be part of a picture's base64 text)."""
+    return body.replace(secret.encode("utf-8"), b"***") if len(secret) >= 8 else body
+
+
 def retry_after(headers: Message | None) -> float | None:
     """The ``Retry-After`` header in seconds, or ``None`` (missing or not a number)."""
     value = headers.get("Retry-After") if headers is not None else None

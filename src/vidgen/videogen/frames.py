@@ -26,6 +26,7 @@ from vidgen.config import ImagegenConfig
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GenerateImage, ImageProvider, ImageRequest, image_request, video_aspect
 from vidgen.imagegen.openrouter import OpenRouterImageProvider
+from vidgen.imagegen.received import find_kept
 from vidgen.imagegen.run import ImagegenPlan, price_plan
 from vidgen.project import Project
 from vidgen.videogen import did_you_mean
@@ -164,12 +165,15 @@ class FramesPlan:
 def plan_frames(
     project: Project, shots: Sequence[Shot], *, ledger: Ledger | None = None, lookup: Callable[[list[str]], dict[str, Any]] | None = None,
     render: Callable[[Project, str, tuple[str, ...]], SceneRender] | None = None, out: Callable[[str], None] = print,
+    provider: ImageProvider | None = None,
 ) -> FramesPlan:
     """The painted pictures of ``shots`` still to make, priced (a free public lookup; ``lookup``
-    replaces it in tests); cuts each shot's layout (a draft render, free; ``render`` replaces it)."""
+    replaces it in tests), and those an earlier run paid for (``provider``, default OpenRouter, reads
+    the kept replies); cuts each shot's layout (a draft render, free; ``render`` replaces it)."""
     from vidgen.videogen.run import ledger_path
 
     sheets = project_sheet_map(project)
+    provider = provider if provider is not None else OpenRouterImageProvider()
     plan = ImagegenPlan()
     frames: list[PaintedFrame] = []
     for shot in shots:
@@ -184,7 +188,7 @@ def plan_frames(
         if request.exists:
             plan.up_to_date.append(request.key)
         elif request.key not in [r.key for r in plan.todo]:
-            plan.todo.append(request)
+            plan.add(request, find_kept(provider, request))
     if plan.todo:
         price_plan(plan, lookup=lookup)
         for frame in frames:
@@ -211,9 +215,12 @@ def frame_lines(result: FramesPlan, root: Path) -> list[str]:
             lines.append(f"  input {number}: {item.path.relative_to(root).as_posix() if item.path.is_relative_to(root) else item.path} ({item.what}{'' if item.ready else '; missing'})")
         if request.exists:
             continue
-        quote = plan.quote(request)
-        price = money(quote.cost) if quote.cost is not None else "price unknown"
-        lines.append(f"  would make {request.path.name}: {request.shape}, {request.provider} {request.model}, {price} ({quote.basis})")
+        if request.key in plan.kept:
+            lines.append(f"  would store {request.path.name} from the kept reply, no request (paid already)")
+        else:
+            quote = plan.quote(request)
+            price = money(quote.cost) if quote.cost is not None else "price unknown"
+            lines.append(f"  would make {request.path.name}: {request.shape}, {request.provider} {request.model}, {price} ({quote.basis})")
         lines += [f"  note: {n}" for n in plan.notes.get(request.key, [])]
         lines += [f"  problem: {p}" for p in plan.problems.get(request.key, [])]
         lines.append(f"  prompt: {request.prompt}")
@@ -255,7 +262,7 @@ def run_frames(
 
     name = provider.name if provider is not None else "openrouter"
     ledger = Ledger(ledger_path(project.root, name))
-    result = plan_frames(project, shots, ledger=ledger, lookup=lookup, render=render, out=out)
+    result = plan_frames(project, shots, ledger=ledger, lookup=lookup, render=render, out=out, provider=provider)
     for line in frame_lines(result, project.root):
         out(line)
     painted = [r.path.relative_to(project.root).as_posix() for r in (f.request for f in result.frames) if r is not None]

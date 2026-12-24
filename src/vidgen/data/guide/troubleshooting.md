@@ -148,11 +148,15 @@ install; `vidgen validate` warns when it is missing.
   chapter list, thumbnail, sound) has the name of a file the config names. Change `output:` or
   `output_dir:`. To show the film's own earlier version, copy it to `assets/` and name the copy.
 - *`another run of vidgen (process 1234) is writing the renders in build/preview/`* (or `the
-  narration in audio/`): an earlier `render`, `storyboard`, `lint` or `tts` still runs. Wait for it to
-  finish, or stop that process, then run the command again. Do not delete `build/.locks/`.
+  narration in audio/`, `the pictures in assets/generated/`): an earlier `render`, `storyboard`,
+  `lint`, `tts` or `imagegen` still runs. Wait for it to finish, or stop that process, then run the command again. Do not delete `build/.locks/`.
 - *`... may have been billed: check your usage with OpenAI ...`* (or ElevenLabs, OpenRouter): the paid
   service got the request, but no answer came back. Look at the usage page of your account there,
   then run the command again (after `--force`, the command the message prints): it pays for that
   request again.
+- *`The paid reply ($0.040 reported) is kept in .../.received/<key>.json`* (`vidgen imagegen`,
+  `generate sheets`, `generate frames`): the reply cannot be used as asked, and no run pays for that
+  picture again by itself. Do what the first line of the error says (`add format: svg ...`), or
+  delete the file to pay for a new picture. (`The paid picture is kept in ...`: run again, free.)
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

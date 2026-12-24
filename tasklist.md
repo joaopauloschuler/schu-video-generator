@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 616** (the last completed step is 615). Each step raises this number in its commit.
+**Next step number: 617** (the last completed step is 616). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -675,7 +675,6 @@ Nice-to-have / performance
 - [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
 - [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
-- [ ] Two overlapping `vidgen imagegen` runs both pay for the same pictures: take `folder_lock` (`filelock.py`) as `run_tts` does
 - [ ] Your own recording at `audio/<beat>.mp3` (no `.hash`) counts as stale for ever: the next plain `vidgen tts` pays for that line and puts the synthetic voice in the film (the file goes to `audio/.replaced/`). Add a state "own" that plain `tts` skips and names; `--force` or `--beat ID` replaces it (`plan_tts`, `keep_unknown_recording`, `audio_status`). `narration import` needs it too
 - [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
 - [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
@@ -700,3 +699,4 @@ Nice-to-have / performance
 - [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
 - [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
 - [ ] `vidgen remote --exclude DIR NAME ...`: a file the run makes or changes in `DIR` without naming it in its JSON document is not brought back, and the next command without that `--exclude` deletes it on the VM (rsync `--delete`). Let `colab_vm.results` cover the user's own excluded folders, or keep them excluded until fetched
+- [ ] Two overlapping `vidgen generate sheets --pay` (or `generate frames --pay`) runs both pay for the same pictures: take `folder_lock` before the plan, as `run_imagegen` does

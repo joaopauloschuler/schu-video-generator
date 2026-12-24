@@ -78,7 +78,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
-        "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
+        "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
         "mcp_server.py", "mcp_tools.py", "animatic.py", "next_command.py", "output_guard.py", "scene_checks.py", "videogen", "yaml_comments.py",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",

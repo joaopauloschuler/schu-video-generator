@@ -75,6 +75,14 @@ def write_text_atomic(path: Path, text: str) -> None:
     write_bytes_atomic(path, text.encode("utf-8"))
 
 
+def git_ignored_folder(parent: Path, name: str) -> Path:
+    """``<parent>/<name>``, made with a ``.gitignore`` that keeps it out of git."""
+    folder = parent / name
+    if not (folder / ".gitignore").is_file():
+        write_bytes_atomic(folder / ".gitignore", b"*\n")
+    return folder
+
+
 def read_user_text(path: Path, name: str | None = None) -> str:
     """The text of a user's UTF-8 file, without its byte order mark. A file that is not UTF-8 or
     cannot be read raises :class:`VidgenError` starting with ``name``, the path as the config

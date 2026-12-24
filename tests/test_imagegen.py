@@ -21,9 +21,11 @@ from PIL import Image
 from pydantic import ValidationError
 
 from conftest import minimal_config
+from test_run_locks import held_by_another_run
 from vidgen import extensions, registry
 from vidgen.cli import main
 from vidgen.errors import Interrupted, VidgenError
+from vidgen.filelock import LOCKS_DIR
 from vidgen.imagegen import (
     STYLE_PRESETS,
     GeneratedPicture,
@@ -36,8 +38,11 @@ from vidgen.imagegen import (
     scene_images,
     text_in_prompt,
 )
+from vidgen.imagegen import received
+from vidgen.imagegen import run as imagegen_run
 from vidgen.imagegen.openai import API_KEY_ENV, OpenAIImageProvider, parse_response
 from vidgen.imagegen.placeholder import draw_placeholder, placeholder_path
+from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.imagegen.run import plan_imagegen, run_imagegen
 from vidgen.project import Project
 from vidgen.theme import Theme
@@ -456,22 +461,111 @@ def test_an_interrupted_run_without_force_goes_on_when_run_again(api: FakeAPI, g
     assert main(["imagegen", str(root)]) == 0 and len(api.requests) == 3
 
 
-def test_an_interruption_while_a_picture_is_stored_keeps_it(gen_project, monkeypatch) -> None:
-    from vidgen.imagegen import run as imagegen_run
+def fail_first_write(monkeypatch: pytest.MonkeyPatch, module: Any, exc: BaseException) -> None:
+    """The first picture ``module`` writes (its ``write_bytes_atomic``) raises ``exc``."""
+    write, failures = module.write_bytes_atomic, [exc]
 
-    project = gen_project([image_scene(PROMPT), image_scene("a red door", "door")])
-    write, interruptions = imagegen_run.write_bytes_atomic, [KeyboardInterrupt()]
-
-    def interrupted_once(path: Path, data: bytes) -> None:
-        if interruptions:
-            raise interruptions.pop()
+    def write_or_fail(path: Path, data: bytes) -> None:
+        if path.name != "probe.json" and failures:
+            raise failures.pop()
         write(path, data)
 
-    monkeypatch.setattr(imagegen_run, "write_bytes_atomic", interrupted_once)
-    with pytest.raises(Interrupted) as stopped:
-        run_imagegen(project, provider=StubProvider(), force=True, out=lambda line: None)
-    first = scene_images(project)[0].request
-    assert first.exists and first.sidecar.is_file() and stopped.value.details["remaining"] == ["door"]
+    monkeypatch.setattr(module, "write_bytes_atomic", write_or_fail)
+
+
+def kept_files(project: Project) -> list[Path]:
+    return sorted((project.root / "assets" / "generated" / RECEIVED_DIR).glob("*.json"))
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("cause", [OSError(28, "No space left on device"), KeyboardInterrupt()])
+def test_a_paid_picture_that_cannot_be_stored_is_stored_by_the_next_run(api: FakeAPI, gen_project, monkeypatch, capsys, force: bool, cause: BaseException) -> None:
+    project = gen_project()
+    request = scene_images(project)[0].request
+    if force:
+        store(request, b"old")
+    argv = ["imagegen", str(project.root), *(["--force"] if force else [])]
+    fail_first_write(monkeypatch, imagegen_run, cause)
+    assert main(argv) == (130 if isinstance(cause, KeyboardInterrupt) else 1)
+    message = capsys.readouterr().err
+    (kept,) = kept_files(project)
+    assert kept.name == f"{request.key}.json" and (kept.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    if isinstance(cause, OSError):
+        assert f"No space left on device\nThe paid picture is kept in {kept}: {'the command below' if force else 'the next run'} stores it without a request" in message
+    if force:
+        argv = printed_command(message)
+    monkeypatch.delenv(API_KEY_ENV)   # not needed: nothing is paid
+    assert main([*argv, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert f"would store {request.key}.png for pic from the kept reply, no request (paid already)" in out
+    assert "dry run: 0 picture(s) to generate, estimated $0.00 (paid already); 1 paid already; 0 up to date" in out
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert f"[1/1] stored {request.key}.png for pic from the kept reply, no request" in out
+    assert "done: 0 picture(s) generated (nothing charged), 1 stored from kept replies, 0 up to date" in out
+    sidecar = json.loads(request.sidecar.read_text(encoding="utf-8"))
+    assert Image.open(request.path).size == (24, 16) and sidecar["revised_prompt"] == "a revised prompt" and sidecar["cost_source"] == "estimate"
+    assert len(api.requests) == 1 and kept_files(project) == []
+
+
+def test_an_interruption_while_a_reply_is_kept_keeps_it(api: FakeAPI, gen_project, monkeypatch) -> None:
+    project = gen_project()
+    fail_first_write(monkeypatch, received, KeyboardInterrupt())
+    with pytest.raises(Interrupted):
+        run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert len(kept_files(project)) == 1
+    run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert scene_images(project)[0].request.exists and len(api.requests) == 1
+
+
+def test_a_reply_that_cannot_be_kept_is_still_stored(api: FakeAPI, gen_project, monkeypatch, caplog) -> None:
+    project = gen_project()
+    fail_first_write(monkeypatch, received, OSError(28, "No space left on device"))
+    run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert scene_images(project)[0].request.exists and "cannot keep the paid reply" in caplog.text
+
+
+def test_nothing_is_paid_when_a_reply_could_not_be_kept(api: FakeAPI, gen_project) -> None:
+    project = gen_project()
+    folder = project.root / "assets" / "generated"
+    folder.mkdir(parents=True)
+    (folder / RECEIVED_DIR).write_text("a file", encoding="utf-8")
+    with pytest.raises(VidgenError, match="cannot write in .*; nothing was paid"):
+        run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert api.requests == []
+
+
+def test_a_kept_reply_has_no_key(api: FakeAPI, gen_project) -> None:
+    project = gen_project()
+    api.responses = [json.dumps({"error": f"bad key {KEY}"}).encode()]
+    with pytest.raises(VidgenError, match="The reply, which may be billed, is kept in"):
+        run_imagegen(project, provider=provider(), out=lambda line: None)
+    (kept,) = kept_files(project)
+    assert "bad key ***" in kept.read_text(encoding="utf-8")
+
+
+def test_a_provider_with_only_generate_has_its_picture_kept(gen_project, monkeypatch) -> None:
+    project = gen_project()
+    picture = GeneratedPicture(png_bytes(), "revised", 0.02, {"tokens": 7.0})
+    stub = StubProvider()
+    monkeypatch.setattr(stub, "generate", lambda request: (stub.made.append(request.key), picture)[1])
+    fail_first_write(monkeypatch, imagegen_run, OSError("disk"))
+    with pytest.raises(VidgenError, match="The paid picture is kept in"):
+        run_imagegen(project, provider=stub, out=lambda line: None)
+    run_imagegen(project, provider=stub, out=lambda line: None)
+    request = scene_images(project)[0].request
+    sidecar = json.loads(request.sidecar.read_text(encoding="utf-8"))
+    assert request.path.read_bytes() == picture.data and len(stub.made) == 1
+    assert (sidecar["revised_prompt"], sidecar["cost_usd"], sidecar["usage"]["tokens"]) == ("revised", 0.02, 7.0)
+
+
+def test_two_runs_at_once_are_refused(api: FakeAPI, gen_project) -> None:
+    project = gen_project()
+    with held_by_another_run(project.build_dir / LOCKS_DIR / "assets_generated.lock"):
+        with pytest.raises(VidgenError, match=r"another run of vidgen \(process 4321\) is writing the pictures in assets/generated/"):
+            run_imagegen(project, provider=provider(), out=lambda line: None)
+        run_imagegen(project, dry_run=True, out=lambda line: None)
+    assert api.requests == []
 
 
 def test_an_interruption_after_the_last_picture_leaves_none(gen_project) -> None:
@@ -485,8 +579,6 @@ def test_an_interruption_after_the_last_picture_leaves_none(gen_project) -> None
 
 def test_the_message_says_when_a_finished_picture_is_made_again(gen_project, monkeypatch) -> None:
     """Two pictures of one scene: ``--scene`` cannot name only the one that is left."""
-    from vidgen.imagegen import run as imagegen_run
-
     project = gen_project([image_scene(PROMPT), image_scene("a red door", "door")])
     images = scene_images(project)
     monkeypatch.setattr(imagegen_run, "scene_images", lambda project: [images[0], dataclasses.replace(images[1], scene_id="pic")])

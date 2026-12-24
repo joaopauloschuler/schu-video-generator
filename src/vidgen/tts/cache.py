@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import remove_file, write_bytes_atomic, write_text_atomic
+from vidgen.fileio import git_ignored_folder, remove_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project, is_project_config
 from vidgen.speech import audio_digest
 
@@ -213,14 +213,6 @@ def stage_recording(mp3: Path) -> Path:
     return _copy_recording(mp3, mp3.parent / STAGING_DIR, name, audio, stored_hash)
 
 
-def _git_ignored_folder(audio_dir: Path, name: str) -> Path:
-    """``<audio_dir>/<name>``, made with a ``.gitignore`` that keeps it out of git."""
-    folder = audio_dir / name
-    if not (folder / ".gitignore").is_file():
-        atomic_write(folder / ".gitignore", b"*\n")
-    return folder
-
-
 def _valid_hash(audio_dir: Path, beat_id: str) -> str | None:
     """The beat's stored hash, or ``None`` when it is missing, empty or not a hash."""
     stored_hash = read_hash(hash_path(audio_dir, beat_id))
@@ -292,7 +284,7 @@ def keep_take(audio_dir: Path, beat_id: str) -> None:
     hash goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
     mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
     if stored_hash and mp3.is_file():
-        _copy_recording(mp3, _git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
+        _copy_recording(mp3, git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
 
 
 def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
@@ -318,7 +310,7 @@ def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = Fal
             return None
         copy = audio_dir / REPLACED_DIR / f"{beat_id}-{digest[:12]}.mp3"
         if not dry_run and not (copy.is_file() and copy.read_bytes() == audio):
-            atomic_write(_git_ignored_folder(audio_dir, REPLACED_DIR) / copy.name, audio)
+            atomic_write(git_ignored_folder(audio_dir, REPLACED_DIR) / copy.name, audio)
     except (VidgenError, OSError) as exc:
         raise VidgenError(f"cannot keep a copy of {mp3}, which may be your own recording, so it was not replaced: {exc}") from None
     return copy
@@ -328,7 +320,7 @@ def write_take(audio_dir: Path, key: str, text: str, audio: bytes, alignment: Ma
     """Keep ``audio``, just synthesised for ``text`` with the hash ``key``, in :data:`TAKES_DIR`."""
     from vidgen.speech import write_alignment
 
-    folder = _git_ignored_folder(audio_dir, TAKES_DIR)
+    folder = git_ignored_folder(audio_dir, TAKES_DIR)
     record_written(audio_dir, key, audio)
     atomic_write(mp3_path(folder, key), audio)
     write_alignment(folder, key, text, audio, alignment)
@@ -342,7 +334,7 @@ def received_path(audio_dir: Path, key: str) -> Path:
 
 def write_received(audio_dir: Path, key: str, wav: bytes) -> None:
     """Keep the received speech ``wav`` at :func:`received_path`."""
-    _git_ignored_folder(audio_dir, TAKES_DIR)
+    git_ignored_folder(audio_dir, TAKES_DIR)
     atomic_write(received_path(audio_dir, key), wav)
 
 

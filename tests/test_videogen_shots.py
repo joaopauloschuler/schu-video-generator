@@ -244,6 +244,53 @@ def test_pay_makes_pictures_records_them_and_approval_freezes_them(make_project)
     assert "set approved: false" in character_sheet(Project.load(root), "ana").status()
 
 
+@pytest.mark.parametrize("cause", [OSError("disk full"), KeyboardInterrupt()])
+def test_a_paid_sheet_picture_that_cannot_be_stored_counts_once(make_project, monkeypatch, cause: BaseException) -> None:
+    from vidgen.imagegen import run as imagegen_run
+
+    root = make_project(shot_config(TALK, videogen={"provider": "mock", "budget_usd": 0.13}))   # two pictures, not three
+    stub, lines, failures, write = StubImages(), [], [cause], imagegen_run.write_bytes_atomic
+
+    def write_or_fail(path: Path, data: bytes) -> None:
+        if failures:
+            raise failures.pop()
+        write(path, data)
+
+    monkeypatch.setattr(imagegen_run, "write_bytes_atomic", write_or_fail)
+    with pytest.raises(VidgenError, match=r"sheet picture ana_front_.*\n.*\(0 of 2 made" if isinstance(cause, KeyboardInterrupt) else "The paid picture is kept in"):
+        run_sheets(Project.load(root), ["ana"], pay=True, provider=stub, out=lambda line: None)
+    result = run_sheets(Project.load(root), ["ana"], pay=True, provider=stub, out=lines.append)
+    assert len(stub.made) == 2 and result.paid == pytest.approx(0.04)
+    assert any(line.startswith("would store ana_front_") for line in lines) and any(line.startswith("[1/2] stored ana_front_") for line in lines)
+    ledger = Ledger(ledger_path(root, "mock"))
+    assert [j.status for j in ledger.jobs()] == ["completed", "completed"] and ledger.spent() == pytest.approx(0.08)
+
+
+def test_a_refused_sheet_reply_counts_and_blocks_until_it_is_deleted(make_project) -> None:
+    class Refusing(StubImages):
+        """Its first reply holds no picture."""
+
+        def request_picture(self, request: ImageRequest) -> bytes:
+            self.made.append(request.path.name)
+            return b'{"usage": {"cost": 0.05}}' if len(self.made) == 1 else b"a picture"
+
+        def parse(self, body: bytes, request: ImageRequest) -> GeneratedPicture:
+            if body != b"a picture":
+                raise VidgenError("no picture")
+            return GeneratedPicture(png_bytes(request.key))
+
+    root = make_project(shot_config(TALK))
+    stub = Refusing()
+    for _ in range(2):
+        with pytest.raises(VidgenError, match=r"no picture\nThe paid reply \(\$0.050 reported\) is kept in"):
+            run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "mock"))
+    assert len(stub.made) == 1 and ledger.spent() == pytest.approx(0.05)
+    next((root / "assets" / "sheets" / ".received").glob("*.json")).unlink()
+    run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    assert len(stub.made) == 2 and len(ledger.jobs()) == 2 and ledger.spent() > 0.05   # both replies count
+
+
 def test_pay_refuses_over_budget(make_project) -> None:
     root = make_project(shot_config(TALK, videogen={"provider": "mock", "budget_usd": 0.1}))
     with pytest.raises(VidgenError, match="more than the budget has left"):

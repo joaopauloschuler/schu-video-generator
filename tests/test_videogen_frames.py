@@ -17,6 +17,7 @@ from test_videogen_shots import CATALOG
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GeneratedPicture, ImageRequest
 from vidgen.imagegen.openrouter import ModelInfo, check_request, request_body
+from vidgen.imagegen.received import request_reply
 from vidgen.project import Project
 from vidgen.videogen.frames import paint_prompt, paint_references, run_frames, select_paint_shots
 from vidgen.videogen.shots import project_sheet_map, project_shots
@@ -88,6 +89,24 @@ def test_frames_pays_once_and_never_twice(make_project) -> None:
     again = select_paint_shots(project_shots(project, CATALOG), ())
     result = run_frames(project, again, pay=True, provider=painter, out=lambda line: None, lookup=priced, render=stub_render(root))
     assert len(painter.calls) == 1 and not result.plan.todo
+
+
+def test_frames_stores_a_kept_picture_without_a_request(make_project) -> None:
+    root = paint_project(make_project)
+    project = Project.load(root)
+    project.config.videogen.budget_usd = 1.0
+    painter = Painter()
+
+    def run(pay: bool) -> tuple[Any, list[str]]:
+        lines: list[str] = []
+        shots = select_paint_shots(project_shots(project, CATALOG), ())
+        return run_frames(project, shots, pay=pay, provider=painter, out=lines.append, lookup=priced, render=stub_render(root)), lines
+
+    request = run(pay=False)[0].plan.todo[0]
+    request_reply(painter, request)
+    result, lines = run(pay=True)
+    assert len(painter.calls) == 1 and request.exists and result.paid == 0
+    assert any("would store" in line and "paid already" in line for line in lines)
 
 
 def test_frames_refuses_without_budget(make_project) -> None:

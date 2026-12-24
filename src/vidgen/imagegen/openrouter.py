@@ -380,7 +380,7 @@ def parse_response(body: bytes, format: str = "png") -> GeneratedPicture:
     raw = decode_response(body)
     if format == "svg":
         if not _is_vector(raw):
-            raise VidgenError(f"OpenRouter returned a raster picture ({raw.media_type or 'unknown type'}) though SVG was asked for: choose an SVG model")
+            raise VidgenError(f"OpenRouter returned a raster picture ({raw.media_type or 'unknown type'}) though SVG was asked for: add format: png to the generate: to store it as one, or choose an SVG model")
         from vidgen.svgclean import sanitize_svg
 
         sanitize_svg(raw.data, where="the SVG OpenRouter returned")  # raises if it cannot be shown
@@ -516,6 +516,10 @@ class OpenRouterImageProvider:
 
     def generate(self, request: ImageRequest) -> GeneratedPicture:
         """The picture of ``request``. Raises :class:`VidgenError` on any failure."""
+        return self.parse(self.request_picture(request), request)
+
+    def request_picture(self, request: ImageRequest) -> bytes:
+        """The API's paid reply to ``request`` as received (without the key), for :meth:`parse`."""
         key = "" if self._proxy() else read_api_key()
         lookup = self.model_info(request.model)
         info = lookup if isinstance(lookup, ModelInfo) else None
@@ -531,4 +535,8 @@ class OpenRouterImageProvider:
             if is_policy_error(str(exc)):
                 raise VidgenError(policy_message(request.model, request.format == "svg", self._zdr)) from None
             raise
+        return httpapi.scrub_reply(body, key)
+
+    def parse(self, body: bytes, request: ImageRequest) -> GeneratedPicture:
+        """The picture in the reply ``body``; :class:`VidgenError` if it holds none, or one of the other format."""
         return parse_response(body, request.format)
