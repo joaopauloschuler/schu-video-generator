@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 622** (the last completed step is 621). Each step raises this number in its commit.
+**Next step number: 623** (the last completed step is 622). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -388,7 +388,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
 - [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
-- [ ] `vidgen script`: the whole narration on one page (scene, beat, voice, words, seconds, recorded or not), to approve the words before paying for the voice
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together

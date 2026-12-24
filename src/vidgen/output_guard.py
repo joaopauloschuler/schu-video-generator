@@ -129,3 +129,16 @@ def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> Non
     problems = project.attributed(overwrite_problems(project, outputs))
     if problems:
         raise VidgenError("\n".join(str(problem) for problem in problems), problems=problems)
+
+
+def refuse_replacing_used_file(project: Project, output: Path) -> None:
+    """Raise :class:`VidgenError` when ``output``, the file an ``--output`` option names, is the
+    project's config file, one of its ``include:`` files or a file the config names."""
+    if not output.is_file():
+        return
+    advice = f"{project_relative(output, project.root)} is a file this project uses; give --output another name"
+    if any(path.is_file() and path.samefile(output) for path in (project.config_file, *project.included_files)):
+        raise VidgenError(advice)
+    problems = project.attributed(Problem(location, advice) for path, location in named_files(project).items() if path.samefile(output))
+    if problems:
+        raise VidgenError("\n".join(str(problem) for problem in problems), problems=problems)

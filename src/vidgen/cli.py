@@ -44,7 +44,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "translate-template", "slides", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "parts", "space-page", "publish", "narration",
+    "generate", "motion", "parts", "space-page", "publish", "narration", "script",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -869,6 +869,23 @@ def cmd_narration(args: argparse.Namespace) -> CommandResult:
     if args.json:
         return jsonout.narration_document(project, source, result, args.dry_run, time.monotonic() - started)
     return 1 if result.not_found else 0
+
+
+def cmd_script(args: argparse.Namespace) -> CommandResult:
+    """Print the whole narration on one page, or write it to ``--output``."""
+    from vidgen.narration_script import narration_script, script_page, write_script_page
+
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    script = narration_script(project)
+    output = Path(args.output).resolve() if args.output else None
+    page = script_page(script, args.format, output)
+    if output is not None:
+        write_script_page(project, page, output)
+    if args.json:
+        return jsonout.script_document(project, script, output)
+    print(page if output is None else f"script: {output}\n", end="")
+    return 0
 
 
 def cmd_readback(args: argparse.Namespace) -> CommandResult:
@@ -3092,6 +3109,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder)")
     p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write no audio (the transcript of a reading is kept in build/)")
     p.set_defaults(func=cmd_narration)
+
+    p = sub.add_parser("script", help="the whole narration on one page (speaker, words, seconds, recorded or not, text), to approve the words before `vidgen tts` or to read them aloud")
+    project_arg(p)
+    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
+    p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the page here instead of printing it (replaces the file, unless the project uses it)")
+    p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)

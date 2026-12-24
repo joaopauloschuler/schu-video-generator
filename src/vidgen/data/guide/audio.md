@@ -95,8 +95,9 @@ voices:
 part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
 pay for the finished beats again.
 
-**The person's own voice.** They read the whole script in one recording, repeating a line that went
-wrong: `vidgen narration import reading.m4a --dry-run` transcribes it once and shows where each beat
+**The person's own voice.** `vidgen script --output script.md` writes the whole narration on one page to
+read from. They read the whole script in one recording, repeating a line that went wrong:
+`vidgen narration import reading.m4a --dry-run` transcribes it once and shows where each beat
 is; the same command without `--dry-run` cuts it into `audio/`. Ask the person to listen to the
 `doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again
 out of order. Or they record one file per beat, named by beat id (`intro_b1.wav`):

@@ -2663,6 +2663,40 @@ When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
 
+### The whole narration on one page (`vidgen script`)
+
+```
+vidgen script                              # print the page (Markdown)
+vidgen script --output script.md           # write it, relative to the current folder
+vidgen script --output script.txt          # plain text (also: --format txt)
+vidgen script --variant pt --output pt.md  # a variant's texts and voices
+```
+
+The page is for approving the words before `vidgen tts` is paid for, or for reading them aloud before
+[`vidgen narration import`](#your-own-recordings-vidgen-narration-import). It needs no key and calls no voice
+service. The top gives the words, the length of the speech and how many beats are recorded; then come the
+chapters and the scenes, each beat with one line of facts above its text:
+
+```
+**Narrator** · `intro_b1` · 8 words · 3.1 s estimated, not recorded yet
+
+> With a learning rate of 0.5, w moves.
+
+The voice gets: With a learning rate of zero point five, w moves.
+```
+
+- **Seconds** are speech only, without the pauses between the beats: the length of the recording, or without one an estimate
+  from the words (`narration.words_per_second`).
+- **State**: `recorded`; `recorded by you`, with `says an older text` when the beat changed since;
+  `recorded with an older text or voice` (the next `vidgen tts` replaces it; the seconds are the old recording's);
+  `not recorded yet`.
+- **The voice gets** appears when pronunciation, an emotion or voice sounds change what is sent to the voice.
+- `copy of` names the beat a cold open repeats.
+
+Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` replaces an
+existing file, but not the config, an `include:` file or a file the config names. vidgen does not read the page
+back: change the texts in `video.yaml`.
+
 ### Your own recordings (`vidgen narration import`)
 
 ```
@@ -20184,7 +20218,7 @@ default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` gi
 `image_offset`: returns the contact strips as pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
-sound alone), `tts`, `imagegen`, `readback`, `slides`,
+sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`), `imagegen`, `readback`, `slides`,
 `thumbnail`, `publish`, `export`, `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
@@ -20251,7 +20285,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -20266,7 +20300,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -20954,6 +20988,21 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
 | `cuts` | list | for one long recording, every beat looked for: `{beat, state, start, end, takes, error_rate, differences, notes}`; `state` `ok`, `doubtful` or `not found` (then `ok` of the document is false, the exit code 1, and `start`, `end`, `error_rate` are `null`); `takes` the complete takes heard; else `[]` |
 | `elapsed` | float | seconds |
+
+### `vidgen script --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant`, `language` | str \| null | the project, the variant and the config's `language` |
+| `file` | str \| null | the page written (`null` without `--output`) |
+| `words`, `seconds` | int, float | of the whole narration; `seconds` is speech only, without pauses |
+| `counts` | object | beats per state: `{ok, own, stale, missing}` |
+| `scenes` | list | the scenes with beats: `{scene, type, chapter, beats}`; `chapter` the chapter the scene belongs to, `null` before the first |
+
+A beat is `{beat, voice, speaker, text, spoken, words, seconds, seconds_from, state, text_changed, copy_of}`:
+`voice` its name in `voices:` (`default` = the base voice), `spoken` what the voice gets (`null` when it is
+the text), `seconds_from` `recorded` or `estimated`, `state` and `text_changed` as in
+[`vidgen validate --json`](#vidgen-validate---json), `copy_of` the beat a cold open repeats, else `null`.
 
 ### `vidgen imagegen --json`
 

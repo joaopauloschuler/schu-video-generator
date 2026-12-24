@@ -34,7 +34,10 @@
 6. **Fix and repeat** 3–5 until the storyboard reads well and lint is clean. Re-runs are cheap:
    only changed scenes are rendered again. Check every variant you ship
    (`vidgen lint --variant vertical`).
-7. **`vidgen tts --dry-run`**: what would be sent to the voice service, per beat, with the
+7. **`vidgen script --output script.md`**: the whole narration on one page, with the words and seconds of
+   every beat. Give it to the user to approve before you pay for the voice; make their changes in
+   `video.yaml` (vidgen does not read the page back).
+   Then **`vidgen tts --dry-run`**: what would be sent to the voice service, per beat, with the
    pronunciation applied (`says: ...`) and the character count (what is billed). Read it:
    numbers, acronyms and names are where voices go wrong.
 8. **`vidgen tts`**: voices only new or changed beats (needs `ELEVENLABS_API_KEY`; costs money).
@@ -62,6 +65,7 @@
 vidgen validate --json
 vidgen storyboard --json          # then open the PNGs it lists
 vidgen lint --json
+vidgen script --output script.md   # the user approves the words
 vidgen tts --dry-run
 vidgen tts
 vidgen render --preview
@@ -95,7 +99,7 @@ stdout, `{version, ok, warnings, ..., error?}`, exit code 0 exactly when `ok`. `
 **Through MCP.** When your client has the vidgen MCP server (`vidgen mcp --root DIR`), the same
 commands are tools with the same JSON documents: `guide`, `plan`, `init`, `validate`, `schema`,
 `list_scenes`, `list_icons`, `list_themes`, `list_sfx`, `list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `audio_check`,
-`storyboard`, `lint`, `render`, `tts`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `subtitles`, `gallery`,
+`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `subtitles`, `gallery`,
 `translate_template`, `character_sheet`, `direct`, `screenplay`, `cast`, `animatic`, and `studio_sessions`, `studio_read`,
 `studio_check`, `studio_variations`, `studio_propose` for music a person hands you from `vidgen studio`, and
 `generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,

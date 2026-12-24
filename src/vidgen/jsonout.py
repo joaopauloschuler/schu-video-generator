@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
     from vidgen.narration_import import NarrationImport
+    from vidgen.narration_script import NarrationScript
     from vidgen.readback import ReadbackResult
     from vidgen.storyboard import StoryboardResult
     from vidgen.web.still import StillResult
@@ -485,6 +486,46 @@ def narration_document(project: Project, source: Path, result: NarrationImport, 
             for found in result.cuts
         ],
         elapsed=round(elapsed, 3),
+    )
+
+
+def script_document(project: Project, script: NarrationScript, output: Path | None) -> dict[str, Any]:
+    """The ``vidgen script --json`` document: the narration's words, seconds of speech and beats
+    per audio state, then every scene with beats; ``output`` is the page written, if any."""
+    return envelope(
+        "script",
+        True,
+        project=_path(project.root),
+        variant=script.variant,
+        language=script.language,
+        file=None if output is None else _path(output),
+        words=script.words,
+        seconds=round(script.seconds, 3),
+        counts=script.counts,
+        scenes=[
+            {
+                "scene": scene.id,
+                "type": scene.type,
+                "chapter": scene.chapter,
+                "beats": [
+                    {
+                        "beat": beat.id,
+                        "voice": beat.voice,
+                        "speaker": beat.speaker,
+                        "text": beat.text,
+                        "spoken": beat.spoken,
+                        "words": beat.words,
+                        "seconds": round(beat.seconds, 3),
+                        "seconds_from": "estimated" if beat.state == "missing" else "recorded",
+                        "state": beat.state,
+                        "text_changed": beat.text_changed,
+                        "copy_of": beat.copy_of,
+                    }
+                    for beat in scene.beats
+                ],
+            }
+            for scene in script.scenes if scene.beats
+        ],
     )
 
 
