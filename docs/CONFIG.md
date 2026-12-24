@@ -2686,12 +2686,14 @@ kept: intro_b1`. To voice the beat after all, name it (`--beat intro_b1`) or use
 **Changed text.** `audio/<beat>.own.json` records the beat text the recording was made for; `vidgen
 narration import` writes it, and the next `vidgen tts` for an MP3 you put there yourself. When the
 beat's text differs, `vidgen validate`, `tts`, `render` and `publish` warn: record the line again,
-or voice it with `vidgen tts --beat ID`. If the recording fits the new text, import it again.
+or voice it with `vidgen tts --beat ID`. If the recording fits the new text, import it again
+with `--beat ID` or as one file; importing the whole folder leaves it marked as older.
 Commit these files with `audio/`.
 
 **Copies.** `vidgen tts` copies your recording, for free, to the cold-open copy of its beat and to a
 variant with its own folder when text and voice of the beat are the same there. After a new take,
-the next `vidgen tts` (`--variant NAME`) replaces the copy.
+the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base config's text of the
+beat changes, the variant keeps its copy.
 
 **Word times.** A recording has none: captions and `at: "@word"` use estimates within its speech.
 `vidgen readback` checks what it says.
@@ -20841,7 +20843,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `project`, `variant`, `audio_dir` | str \| null | the project, the variant and the audio folder written |
 | `source`, `dry_run` | str, bool | the folder or file imported; whether nothing was written |
 | `recordings` | list | the beats that got a recording (dry run: would get): `{beat, file, seconds, cold_open_copy, keeps}`; `cold_open_copy` true for a cold-open copy of an imported beat; `keeps` the copy in `audio/.replaced/` of your earlier recording, else `null` |
-| `unchanged` | list | beat ids whose current audio, voiced by `vidgen tts`, already is the file |
+| `unchanged` | list | beat ids whose audio already is the file: voiced by `vidgen tts`, or your recording of an older text (imported without naming it) |
 | `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
 | `elapsed` | float | seconds |
 

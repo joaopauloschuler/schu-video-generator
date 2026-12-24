@@ -320,18 +320,22 @@ def write_own_marker(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, 
 
 
 def is_own_recording(audio_dir: Path, beat_id: str) -> bool:
-    """Whether the beat's MP3 is the author's: it has no valid hash, and its marker says so or
+    """Whether the beat's MP3 is the author's: its marker says so, or it has no valid hash and
     nothing shows that vidgen wrote it (:data:`WRITTEN_FILE`, or the same audio in
-    :data:`TAKES_DIR`; a failed ``--force`` leaves such an MP3 without its hash)."""
+    :data:`TAKES_DIR` but not in :data:`REPLACED_DIR`, where the author's goes too; a failed
+    ``--force`` leaves such an MP3 without its hash)."""
     mp3 = mp3_path(audio_dir, beat_id)
-    if _valid_hash(audio_dir, beat_id) or not mp3.is_file():
+    if not mp3.is_file():
         return False
     audio = mp3.read_bytes()
     if read_own_marker(audio_dir, beat_id, audio) is not None:
         return True
+    if _valid_hash(audio_dir, beat_id):
+        return False
     digest = audio_digest(audio)
-    is_vidgens = any(digest in digests for digests in read_written(audio_dir).values()) or _is_take(audio_dir, audio)
-    return bool(audio) and not is_vidgens
+    if not audio or any(digest in digests for digests in read_written(audio_dir).values()):
+        return False
+    return not _is_take(audio_dir, audio) or any((audio_dir / REPLACED_DIR).glob(f"*-{digest[:12]}.mp3"))
 
 
 def write_own_recording(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False) -> None:
@@ -363,26 +367,46 @@ def beat_lines(project: Project) -> dict[str, tuple[str, dict[str, Any]]]:
 
 
 def own_sources(project: Project) -> dict[str, Path]:
-    """Beat id -> the author's recording that ``vidgen tts`` copies for it, for each beat with the
-    same line as its source: a cold-open copy's source beat, or the beat in the base config's
-    folder when a variant has its own. In a dry run, also what the shared folder has when the
-    config's own folder is not made yet."""
+    """Beat id -> the author's recording for its line, where there is one: the beat's own, else the
+    one ``vidgen tts`` copies: a variant with its own folder has the base config's of the same line,
+    a cold-open copy its source beat's. A copy is no source (it may be of an older take) and stays
+    the beat's own only once the base config no longer has the line. In a dry run, also what the
+    shared folder has when the config's own folder is not made yet."""
     from vidgen.delivery import cold_open_sources
 
-    copied_from, base = cold_open_sources(project), project.base_project
-    lines = beat_lines(project)
-    places = [(project.audio_dir, lines)]
-    if project.separate_audio and not project.audio_dir.is_dir():
-        places.append((project.shared_audio_dir, lines))
-    if base.audio_dir != project.audio_dir:
-        places.append((base.audio_dir, beat_lines(base)))
+    audio_dir, base, copied_from = project.audio_dir, project.base_project, cold_open_sources(project)
+    lines, base_lines = beat_lines(project), beat_lines(base)
+    places = [(base.audio_dir, base_lines)] if base.audio_dir != audio_dir else []
+    if project.separate_audio and not audio_dir.is_dir():
+        places.insert(0, (project.shared_audio_dir, lines))
+
+    def is_original(folder: Path, beat_id: str) -> bool:
+        if not is_own_recording(folder, beat_id):
+            return False
+        marker = read_own_marker(folder, beat_id, mp3_path(folder, beat_id).read_bytes())
+        return marker is None or not marker.is_copy
+
+    def is_only_copy(beat_id: str, line: tuple[str, dict[str, Any]]) -> bool:
+        """Whether the beat has a copy that says its line, and the base config has another line."""
+        base_line = base_lines.get(beat_id)
+        has_other_line = base_line is None or (base_line[0] != line[0] and base_line[1] == line[1])
+        if not has_other_line or not is_own_recording(audio_dir, beat_id):
+            return False
+        marker = read_own_marker(audio_dir, beat_id, mp3_path(audio_dir, beat_id).read_bytes())
+        return marker is not None and marker.text == line[0]
+
     found: dict[str, Path] = {}
-    for beat_id, line in lines.items():
-        for folder, folder_lines in places:
-            for source_id in (beat_id, copied_from.get(beat_id, beat_id)):
-                is_itself = folder == project.audio_dir and source_id == beat_id
-                if beat_id not in found and not is_itself and folder_lines.get(source_id) == line and is_own_recording(folder, source_id):
-                    found[beat_id] = mp3_path(folder, source_id)
+    for beat_id in sorted(lines, key=copied_from.__contains__):   # a cold-open copy after its source
+        line, source_id = lines[beat_id], copied_from.get(beat_id, beat_id)
+        same = [folder for folder, folder_lines in places if folder_lines.get(beat_id) == line and is_original(folder, beat_id)]
+        if is_original(audio_dir, beat_id):
+            found[beat_id] = mp3_path(audio_dir, beat_id)
+        elif same:
+            found[beat_id] = mp3_path(same[0], beat_id)
+        elif source_id in found and lines[source_id] == line:
+            found[beat_id] = found[source_id]
+        elif is_only_copy(beat_id, line):
+            found[beat_id] = mp3_path(audio_dir, beat_id)
     return found
 
 
@@ -512,7 +536,7 @@ def audio_status(project: Project, provider: TTSProvider | None = None) -> list[
             state = "own"
             audio = mp3.read_bytes()
             marker = read_own_marker(audio_dir, beat.id, audio)
-            if marker is not None and marker.is_copy:
+            if marker is not None and marker.is_copy:   # stale when another recording took its place
                 sources = own_sources(project) if sources is None else sources
                 source = sources.get(beat.id)
                 if source is None or source.read_bytes() != audio:

@@ -946,7 +946,6 @@ def _voice_beats(
             for layer in to_apply:
                 audio = layer.apply(audio)   # type: ignore[attr-defined]
             remove_file(hash_path(plan.audio_dir, beat.id))  # an interruption leaves the new MP3 stale, not "ok" for the old text
-            remove_file(own_marker_path(plan.audio_dir, beat.id))
             key = beat_provider.cache_key(text)
             if source is not None and not to_apply:
                 carry_written(source, plan.audio_dir, key)
@@ -958,6 +957,7 @@ def _voice_beats(
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             unwritten = None
             new_speech_kept = force
+            remove_file(own_marker_path(plan.audio_dir, beat.id))   # until here a failure leaves the author's recording with its marker
             if received is not None:
                 remove_file(received)
             if force:

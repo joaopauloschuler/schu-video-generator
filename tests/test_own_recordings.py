@@ -164,6 +164,68 @@ def test_a_variant_with_its_own_folder_copies_the_authors_line(make_project, api
     assert api.texts()[2:] == ["A.", "Dois."]
 
 
+def test_a_variants_copies_follow_the_first_run_after_a_new_take(make_project, api: FakeAPI) -> None:   # noqa: F811
+    config = translated("pt", base=("A.", "B."), lines=("A.", "Dois."))
+    root = make_project(config | {"cold_open": ["talk_b1"]})
+    put_recording(root, b"mine")
+    run(root)
+    run(root, "--variant", "pt")
+    put_recording(root, b"a new take")
+    assert states(root, variant="pt") == ["stale", "stale", "ok"]
+    (root / "audio" / "pt" / "cold_open_talk_b1.mp3").unlink()
+    run(root, "--variant", "pt")
+    copies = audio_of(root, "audio/pt")
+    assert copies["talk_b1"] == copies["cold_open_talk_b1"] == b"a new take" and api.texts() == ["B.", "Dois."]
+
+
+def test_a_variant_keeps_its_copy_when_only_the_base_text_changes(make_project, api: FakeAPI) -> None:   # noqa: F811
+    config = translated("pt", base=("A.", "B."), lines=("A.", "Dois."))
+    root = make_project(config | {"cold_open": ["talk_b1"]})
+    put_recording(root, b"mine")
+    run(root)
+    run(root, "--variant", "pt")
+    set_text(root, "Another line.")
+    assert states(root, variant="pt") == ["own", "own", "ok"]
+    put_recording(root, b"the new line")
+    run(root)
+    run(root, "--variant", "pt")
+    assert audio_of(root, "audio/pt")["talk_b1"] == b"mine" and api.texts() == ["B.", "Dois."]
+    edit(root, lambda d: d["variants"]["pt"].update(voice={"voice_id": "someone"}))   # another speaker: voiced
+    assert states(root, variant="pt") == ["stale", "stale", "stale"]
+
+
+def test_a_recording_put_back_from_replaced_is_the_authors(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = put_recording(root, b"mine", stored_hash=tts.audio_status(Project.load(root))[0].hash_file.read_text(encoding="utf-8"))
+    set_text(root, "B.")
+    run(root)
+    put_recording(root, kept.read_bytes())
+    assert states(root) == ["own"]
+
+
+def test_a_failed_voicing_leaves_the_recording_and_its_text(make_project, api: FakeAPI, lock) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    run(root)
+    set_text(root, "B.")
+    with lock("talk_b1.mp3"):
+        assert run(root, "--beat", "talk_b1") == 1
+    assert states(root) == ["own"] and marker(root)["text"] == "A."
+    assert run(root, "--beat", "talk_b1") == 0 and recorded(root) == says("B.") and len(api.requests) == 1
+
+
+def test_a_marked_recording_beside_a_left_over_hash_is_the_authors(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    old_hash = (root / "audio" / "talk_b1.hash").read_text(encoding="utf-8")
+    put_recording(root, b"mine")
+    set_text(root, "B.")
+    run(root)
+    (root / "audio" / "talk_b1.hash").write_text(old_hash, encoding="utf-8")   # vidgen remote without rsync deletes no file
+    assert run(root) == 0 and audio_of(root) == {"talk_b1": b"mine"} and len(api.requests) == 1
+
+
 def test_another_config_takes_the_recording_with_its_marker(make_project, api: FakeAPI) -> None:   # noqa: F811
     coffee, tea = two_films(make_project, lines_config("Coffee.", "Mine."), lines_config("Tea.", "Mine, for tea."))
     root = coffee.parent
@@ -238,6 +300,22 @@ def test_importing_again_keeps_the_first_recording(make_project, tmp_path: Path,
     assert import_from(root, take) == 0 and marker(root)["text"] == "B."   # the author says it is the line
 
 
+def test_importing_a_whole_folder_again_does_not_vouch_for_an_old_take(make_project, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    takes = tmp_path / "takes"
+    takes.mkdir()
+    for beat_id, audio in zip(("talk_b1", "talk_b2"), mp3s):
+        (takes / f"{beat_id}.mp3").write_bytes(audio)
+    assert import_from(root, takes) == 0
+    set_text(root, "Another line.")
+    capsys.readouterr()
+    assert import_from(root, takes) == 0
+    printed = capsys.readouterr()
+    assert "talk_b1: your recording says an older text" in printed.err and "already there: talk_b1\n" in printed.out
+    assert marker(root)["text"] == "A."
+    assert import_from(root, takes, "--beat", "talk_b1") == 0 and marker(root)["text"] == "Another line."
+
+
 def test_import_marks_vidgens_old_take_as_the_authors_choice(make_project, api: FakeAPI, tmp_path: Path, mp3s, capsys) -> None:   # noqa: F811
     root = make_project(lines_config("A."))
     api.responses = [mp3s[0], mp3s[1]]
@@ -245,7 +323,7 @@ def test_import_marks_vidgens_old_take_as_the_authors_choice(make_project, api: 
     old = tmp_path / "talk_b1.mp3"
     old.write_bytes(mp3s[0])
     capsys.readouterr()
-    assert import_from(root, old) == 0 and "already there, voiced by vidgen: talk_b1" in capsys.readouterr().out
+    assert import_from(root, old) == 0 and "already there: talk_b1" in capsys.readouterr().out
     assert states(root) == ["ok"]
     run(root, "--force")
     assert import_from(root, old) == 0 and run(root) == 0

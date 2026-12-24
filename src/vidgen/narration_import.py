@@ -9,6 +9,7 @@ tts`` keeps it.
 from __future__ import annotations
 
 import difflib
+import logging
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,12 +27,15 @@ from vidgen.tts.cache import (
     is_foreign,
     keep_take,
     keep_unknown_recording,
+    own_text_warnings,
     read_own_marker,
     write_own_marker,
     write_own_recording,
 )
 from vidgen.tts.openrouter import convert_to_mp3
 from vidgen.tts.run import locked_audio_folder
+
+log = logging.getLogger(__name__)
 
 #: The files of a folder that are recordings.
 AUDIO_SUFFIXES = (".mp3", ".wav", ".m4a", ".flac", ".ogg")
@@ -56,7 +60,8 @@ class NarrationImport:
 
     audio_dir: Path
     recordings: list[ImportedRecording]
-    #: Beats whose audio already is the file, voiced by vidgen and current.
+    #: Beats whose audio already is the file and that stay as they are: voiced by vidgen and
+    #: current, or the author's recording of an older text (in a folder nothing says it is new).
     unchanged: list[str]
     #: Files named like no beat -> the beat id that is close.
     unknown: dict[Path, str | None]
@@ -136,7 +141,8 @@ def import_narration(
     project: Project, path: Path, *, beat_ids: Sequence[str] = (), dry_run: bool = False, out: Callable[[str], None] = print
 ) -> NarrationImport:
     """Import the recordings at ``path``, a folder or one file; ``beat_ids``: only these beats.
-    Raises before anything is written when a file cannot be used."""
+    Raises before anything is written when a file cannot be used. A recording that is in place for
+    an older text counts as one of the current text only when its file or beat is named."""
     texts = {beat.id: beat.text for _, beat in project.beats()}
     if path.is_dir() and path.resolve() == project.audio_dir.resolve():
         raise VidgenError(f"{path} is the video's own audio folder: vidgen tts already keeps your recordings there")
@@ -153,7 +159,11 @@ def import_narration(
     with locked_audio_folder(project, dry_run, out):
         folder = project.audio_dir
         statuses = {status.beat_id: status for status in audio_status(project)}
-        unchanged = [b for b, r in imported.items() if statuses[b].state == "ok" and _is_in_place(statuses[b], r) and not is_foreign(folder, b)]
+        in_place = [b for b, r in imported.items() if _is_in_place(statuses[b], r)]
+        older = [] if beat_ids or path.is_file() else [b for b in in_place if statuses[b].text_changed]
+        unchanged = [b for b in in_place if b in older or (statuses[b].state == "ok" and not is_foreign(folder, b))]
+        for message in own_text_warnings(project, [statuses[b] for b in older]):
+            log.warning(message)
         for beat_id in unchanged:
             del imported[beat_id]
         recordings = [*imported.values(), *_cold_open_copies(project, statuses, imported)]
@@ -182,7 +192,7 @@ def _write(folder: Path, status: BeatAudioStatus, recording: ImportedRecording, 
 
 def _report(project: Project, result: NarrationImport, dry_run: bool, out: Callable[[str], None]) -> None:
     if result.unchanged:
-        out(f"already there, voiced by vidgen: {', '.join(result.unchanged)}")
+        out(f"already there: {', '.join(result.unchanged)}")
     for file, suggestion in result.unknown.items():
         out(f"not imported: {_unknown_text(file, suggestion)}")
     where = project_relative(result.audio_dir, project.root)
