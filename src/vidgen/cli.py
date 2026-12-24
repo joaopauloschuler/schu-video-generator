@@ -26,7 +26,7 @@ from vidgen import __version__, jsonout
 from vidgen.colab import via_arg
 from vidgen.config import preview_warnings
 from vidgen.describe import describe_params
-from vidgen.errors import Problem, VidgenError
+from vidgen.errors import Interrupted, Problem, VidgenError
 from vidgen.includes import project_relative
 from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
@@ -860,10 +860,11 @@ def cmd_tts(args: argparse.Namespace) -> CommandResult:
     def run(variant: str | None) -> CommandResult:
         try:
             return _tts(args, variant)
-        except VidgenError as exc:
+        except (VidgenError, KeyboardInterrupt) as exc:
             if args.all_languages and args.force and not args.dry_run:
+                error = exc if isinstance(exc, VidgenError) else Interrupted()
                 command = partial(tts_command, force=True, beat_ids=args.beat, voices=args.voice)
-                raise _with_languages_left(args, variant, exc, "voiced", command) from None
+                raise _with_languages_left(args, variant, error, "voiced", command) from None
             raise
 
     return each_language(args, "tts", run)
@@ -887,7 +888,8 @@ def _with_languages_left(
         return error
     commands = [command(base.config_file, variant=name) for name in left]
     text = f"{error}\nlanguages not {done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
-    return VidgenError(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
+    error_type = Interrupted if isinstance(error, Interrupted) else VidgenError
+    return error_type(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
 
 
 def _log_untranslated(project: Project) -> None:
@@ -3600,29 +3602,37 @@ def _usage_error(exc: UsageError, argv: Sequence[str], json_mode: bool) -> int:
     return 2
 
 
+#: Exit code of a command stopped with Ctrl+C (128 + SIGINT, as shells report it).
+EXIT_INTERRUPTED = 130
+
+
 def _run_json(func: Callable[[argparse.Namespace], CommandResult], args: argparse.Namespace) -> int:
     """Run a command with ``--json``: everything it prints goes to stderr, then its document (or
-    the error document) is printed on stdout; exit code 0 if ``ok``, else 1."""
+    the error document) is printed on stdout; exit code 0 if ``ok``, 130 after Ctrl+C, else 1."""
     warnings: list[dict[str, Any]] = []
+    failure_code = 1
     jobs: JobsChoice | None = None
     try:
         with _cli_logging(warnings), redirect_stdout(sys.stderr):
             jobs = _resolve_auto_jobs(args)
             doc = func(args)
-    except VidgenError as exc:
-        doc = jsonout.error_document(args.command, exc)
+    except (VidgenError, KeyboardInterrupt) as exc:
+        error = exc if isinstance(exc, VidgenError) else Interrupted()
+        doc = jsonout.error_document(args.command, error)
+        if isinstance(error, Interrupted):
+            failure_code = EXIT_INTERRUPTED
     except BrokenPipeError:
         raise
     except Exception as exc:  # noqa: BLE001 - an agent needs a JSON answer even for a bug
         details = {"traceback": traceback.format_exc()}
-        error = jsonout.error_json("internal", f"{type(exc).__name__}: {exc}", details=details)
-        doc = jsonout.envelope(args.command, False, error=error)
+        internal = jsonout.error_json("internal", f"{type(exc).__name__}: {exc}", details=details)
+        doc = jsonout.envelope(args.command, False, error=internal)
     assert isinstance(doc, dict)
     doc["warnings"] = warnings + doc["warnings"]
     if jobs is not None:
         doc["jobs"] = jobs.to_json()
     _print_json(doc)
-    return 0 if doc["ok"] else 1
+    return 0 if doc["ok"] else failure_code
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -3647,9 +3657,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = args.func(args)
         except VidgenError as exc:
             print(f"error: {exc}", file=sys.stderr)
-            return 1
+            return EXIT_INTERRUPTED if isinstance(exc, Interrupted) else 1
         assert isinstance(result, int)
         return result
+    except KeyboardInterrupt:
+        print(f"error: {Interrupted()}", file=sys.stderr)
+        return EXIT_INTERRUPTED
     except BrokenPipeError:  # output piped into e.g. `head` or `more`, which stopped reading
         try:
             sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 - silence the flush at exit

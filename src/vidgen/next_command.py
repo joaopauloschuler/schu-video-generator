@@ -50,6 +50,18 @@ def tts_command(
     return _command_line(words)
 
 
+def imagegen_command(config_file: Path, *, force: bool, variant: str | None = None, scene_ids: Sequence[str] = ()) -> str:
+    """The ``vidgen imagegen`` command with these options, quoted for this system's shell, to paste in the current folder."""
+    words = ["vidgen", "imagegen", *_project_words(config_file)]
+    if force:
+        words.append("--force")
+    if variant is not None:
+        words += ["--variant", variant]
+    for scene_id in scene_ids:
+        words += ["--scene", scene_id]
+    return _command_line(words)
+
+
 def render_command(
     config_file: Path, *, variant: str | None = None, preview: bool = False, draft: bool = False, output_dir: Path | None = None,
     force: bool = False, scene_ids: Sequence[str] = (), max_scenes: int | None = None, no_audio: bool = False, keep_going: bool = False,

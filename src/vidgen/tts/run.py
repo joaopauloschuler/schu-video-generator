@@ -17,7 +17,7 @@ from typing import Any
 
 from vidgen import hooks
 from vidgen.config import BeatConfig, VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.fileio import remove_file
 from vidgen.imagegen import PriceQuote
 from vidgen.narration_text import narration_text_warnings
@@ -658,7 +658,7 @@ def run_tts(
 
     ``dry_run`` only prints what would be generated (no API key needed; OpenRouter prices are
     looked up online, see :func:`price_tts`). The API key (Kokoro: the installed extra) is
-    needed only when at least one beat must be synthesised. A failure after the first request raises with
+    needed only when at least one beat must be synthesised. A failure or Ctrl+C after the first request raises with
     ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that voice ``remaining``).
     ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
     voice provider (tests); ``lookup`` the OpenRouter model lookup.
@@ -703,6 +703,37 @@ def run_tts(
     except OSError as exc:
         raise VidgenError(f"cannot keep the recordings that move to other beats: {exc} (nothing was changed)") from None
     generated: list[str] = []
+    try:
+        _voice_beats(project, plan, providers, context, staged, lip_sync, force, generated, out)
+    except KeyboardInterrupt:
+        raise _stopped(project, plan, generated, Interrupted(), force) from None
+    return plan
+
+
+def _stopped(
+    project: Project, plan: TTSPlan, generated: list[str], cause: VidgenError | OSError, force: bool, speech_kept: bool = False
+) -> VidgenError:
+    """The error of a run that ``cause`` stopped at the first beat not ``generated``: how much is
+    done, and how to go on without paying for it again (``speech_kept``: that beat's new speech is stored)."""
+    error_type = Interrupted if isinstance(cause, Interrupted) else VidgenError
+    remaining = [beat.id for beat in plan.todo if beat.id not in generated]
+    details: dict[str, Any] = {"generated": generated, "remaining": remaining}
+    if not remaining:
+        return error_type(f"{cause} (all {len(generated)} beat(s) were voiced)" if generated else str(cause), details=details)
+    message = f"beat '{remaining[0]}': {cause}"
+    done = f"{len(generated)} of {len(plan.todo)} done before the error"
+    if not force:
+        return error_type(f"{message}\n({done}; run again to continue)", details=details)
+    commands = commands_after_failed_force(project.config_file, project.variant, remaining, speech_kept)
+    return error_type(f"{message}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands})
+
+
+def _voice_beats(
+    project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], context: Mapping[str, tuple[str | None, str | None]],
+    staged: Mapping[str, Path], lip_sync: bool, force: bool, generated: list[str], out: Callable[[str], None],
+) -> None:
+    """Voice ``plan.todo``, adding the id of each finished beat to ``generated``, then tidy the
+    audio folder and run the ``post_tts`` hooks."""
     total = len(plan.todo)
     for n, beat in enumerate(plan.todo, start=1):
         text = plan.say(beat)
@@ -755,22 +786,23 @@ def run_tts(
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
             if lip_sync:
                 retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
-                _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
+                try:
+                    _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
+                except KeyboardInterrupt:   # the speech is paid for: a run without --force only adds the visemes
+                    atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
+                    new_speech_kept = force
+                    raise
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             new_speech_kept = force
             if received is not None:
                 remove_file(received)
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
+            generated.append(beat.id)
         except (VidgenError, OSError) as exc:
-            remaining = [later.id for later in plan.todo[n - 1:]]
-            details: dict[str, Any] = {"generated": generated, "remaining": remaining}
-            done = f"{len(generated)} of {total} done before the error"
-            if not force:
-                raise VidgenError(f"beat '{beat.id}': {exc}\n({done}; run again to continue)", details=details) from None
-            commands = commands_after_failed_force(project.config_file, project.variant, remaining, new_speech_kept)
-            raise VidgenError(f"beat '{beat.id}': {exc}\n{done}; {go_on_text(commands)}", details=details | {"commands": commands}) from None
-        generated.append(beat.id)
+            raise _stopped(project, plan, generated, exc, force, new_speech_kept) from None
+        except KeyboardInterrupt:
+            raise _stopped(project, plan, generated, Interrupted(), force, new_speech_kept and beat.id not in generated) from None
         out(f"[{n}/{total}] {action}")
 
     with suppress(VidgenError, OSError):   # a locked file: a later run clears it
@@ -786,6 +818,7 @@ def run_tts(
         note = f"\n(all {total} beat(s) were voiced before the error)" if generated else ""
         raise VidgenError(f"{exc}{note}", details={"generated": generated, "remaining": []}) from exc
     spent = _reported_cost(plan, providers.values())
+    where = _relative(plan.audio_dir, project.root)
     if generated:
         out(
             f"done: {len(generated)} beat(s) generated ({plan.characters} characters{spent}), "
@@ -793,4 +826,3 @@ def run_tts(
         )
     else:
         out(f"nothing to do: {len(plan.up_to_date)} beat(s) up to date in {where}/")
-    return plan

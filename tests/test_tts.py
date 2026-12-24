@@ -21,7 +21,7 @@ from conftest import minimal_config, write_files
 from vidgen import tts
 from vidgen.cli import main
 from vidgen.config import VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.next_command import tts_command
 from vidgen.project import Project, find_config_file
 from vidgen.tts.elevenlabs import ElevenLabsProvider
@@ -658,17 +658,19 @@ def test_force_voices_moved_beats_but_a_failed_force_keeps_them(make_project, ap
     assert api.texts()[5:] == list(LINES) and recorded(root) == says(*LINES)
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
 @pytest.mark.parametrize("failing", [1, 2, 3])
-def test_the_command_after_a_failed_force_pays_for_no_beat_twice(make_project, api: FakeAPI, capsys, failing: int) -> None:
+def test_the_command_after_a_stopped_force_pays_for_no_beat_twice(make_project, api: FakeAPI, capsys, failing: int, interrupted: bool) -> None:
     root = make_project(lines_config(*LINES))
     api.responses = [b"old 1", b"old 2", b"old 3"]
     run(root)
     new = [b"new 1", b"new 2", b"new 3"]
-    api.responses = [*new[: failing - 1], http_error(422, "no credits")]
+    api.responses = [*new[: failing - 1], KeyboardInterrupt() if interrupted else http_error(422, "no credits")]
     capsys.readouterr()
-    assert run(root, "--force") == 1
+    assert run(root, "--force") == (130 if interrupted else 1)
     err = capsys.readouterr().err
     (command,) = printed_commands(err)
+    assert (f"error: beat 'talk_b{failing}': interrupted\n" in err) == interrupted
     ids = [f"talk_b{i}" for i in (1, 2, 3)]
     assert f"{failing - 1} of 3 done before the error; go on with: vidgen tts" in err and "run again" not in err
     assert command == ["tts", str(root), "--force", *(word for beat in ids[failing - 1:] for word in ("--beat", beat))]
@@ -690,11 +692,12 @@ def test_a_failed_clean_up_after_force_does_not_pay_again(make_project, api: Fak
     assert [main(command) for command in commands] == [0, 0] and recorded(root) == [b"new A", b"new B"] and len(api.requests) == 4
 
 
-def test_a_failed_run_lists_its_beats_in_json(make_project, api: FakeAPI, capsys) -> None:
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_a_stopped_run_lists_its_beats_in_json(make_project, api: FakeAPI, capsys, interrupted: bool) -> None:
     root = make_project(lines_config(*LINES))
     for options in ((), ("--force",)):
-        api.responses = [b"1", http_error(422, "no credits")]
-        assert run(root, "--json", *options) == 1
+        api.responses = [b"1", KeyboardInterrupt() if interrupted else http_error(422, "no credits")]
+        assert run(root, "--json", *options) == (130 if interrupted else 1)
         error = json.loads(capsys.readouterr().out)["error"]
         details = error["details"]
         shutil.rmtree(root / "audio")
@@ -757,6 +760,86 @@ def test_the_command_keeps_the_users_own_recording_once(make_project, api: FakeA
     (command,) = printed_commands(capsys.readouterr().err)
     assert main(command) == 0 and recorded(root) == says("A.", "B.")
     assert [p.name for p in kept.parent.glob("*.mp3")] == [kept.name] and kept.read_bytes() == b"mine"
+
+
+def test_an_interrupted_run_goes_on_with_the_beats_left(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config(*LINES))
+    api.responses = [b"1", KeyboardInterrupt()]
+    assert run(root) == 130
+    assert capsys.readouterr().err == "error: beat 'talk_b2': interrupted\n(1 of 3 done before the error; run again to continue)\n"
+    assert run(root) == 0 and api.texts() == ["One.", "Two.", "Two.", "Three."]
+
+
+@pytest.mark.parametrize("event", ["progress line", "post_tts"])
+def test_an_interruption_after_a_finished_beat_does_not_name_it(make_project, api: FakeAPI, monkeypatch, event: str) -> None:
+    from vidgen import hooks
+    from vidgen.tts.run import run_tts
+
+    def out(line: str) -> None:
+        if event == "progress line" and line.startswith("[1/3]"):
+            raise KeyboardInterrupt
+
+    def dispatch(name: str, project: Project, **data: Any) -> hooks.HookContext:
+        if name == event:
+            raise KeyboardInterrupt
+        return hooks.HookContext(project=project, event=name, data=data)
+
+    monkeypatch.setattr(hooks, "dispatch", dispatch)
+    root = make_project(lines_config(*LINES))
+    with pytest.raises(Interrupted) as stopped:
+        run_tts(Project.load(root), force=True, out=out)
+    if event == "post_tts":
+        assert str(stopped.value) == "interrupted (all 3 beat(s) were voiced)"
+        assert stopped.value.details == {"generated": ["talk_b1", "talk_b2", "talk_b3"], "remaining": []}
+    else:
+        assert stopped.value.details["generated"] == ["talk_b1"] and stopped.value.details["remaining"] == ["talk_b2", "talk_b3"]
+        (command,) = printed_commands(str(stopped.value))
+        assert command[2:] == ["--force", "--beat", "talk_b2", "--beat", "talk_b3"]
+
+
+def test_an_interruption_while_the_visemes_are_made_keeps_the_paid_speech(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    from vidgen.tts import run as tts_run
+
+    root = make_project(lines_config("A.", "B.", characters=[{"name": "Ana"}]))
+    made: list[str] = []
+
+    def store_visemes(project: Project, audio_dir: Path, beat_id: str, *rest: Any) -> None:
+        made.append(beat_id)
+        if len(made) == 1:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(tts_run, "_store_visemes", store_visemes)
+    monkeypatch.setattr(tts_run, "_store_missing_visemes", lambda project, plan, out: made.extend(plan.up_to_date))
+    assert run(root, "--force") == 130
+    commands = printed_commands(capsys.readouterr().err)
+    assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
+    assert [main(command) for command in commands] == [0, 0]
+    assert api.texts() == ["A.", "B."] and made == ["talk_b1", "talk_b1", "talk_b2"]
+
+
+def test_an_interrupted_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+    variants = {name: {"language": name, "voice": {"voice_id": name}} for name in ("es", "pt")}
+    root = make_project(lines_config("A.", "B.", language="en", variants=variants))
+    api.responses = [b"1", b"2", b"3", KeyboardInterrupt()]
+    assert run(root, "--force", "--all-languages", "--json") == 130
+    error = json.loads(capsys.readouterr().out)["error"]
+    commands = printed_commands(error["message"])
+    assert commands == [
+        ["tts", str(root), "--force", "--variant", "es", "--beat", "talk_b2"], ["tts", str(root), "--force", "--variant", "pt"],
+    ]
+    assert [shlex.split(command)[1:] for command in error["details"]["commands"]] == commands
+    assert [main(command) for command in commands] == [0, 0] and len(api.requests) == 6 + 1
+
+    def interrupted_check(plan: Any, providers: Any) -> None:
+        if plan.audio_dir.name == "es":
+            raise KeyboardInterrupt
+
+    capsys.readouterr()
+    monkeypatch.setattr("vidgen.tts.run._check_before_paying", interrupted_check)
+    assert run(root, "--force", "--all-languages") == 130   # before the first request in es
+    err = capsys.readouterr().err
+    assert "error: interrupted\nlanguages not voiced yet: 2; go on with:" in err
+    assert printed_commands(err) == [["tts", str(root), "--force", "--variant", name] for name in ("es", "pt")]
 
 
 def test_a_failed_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:

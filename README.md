@@ -415,7 +415,7 @@ N`: N evenly spaced stills per beat) in `build/<final|preview>[_<variant>]/frame
 with an `index.json` (beat, time, path) — a way to look at a render without playing it, see
 [docs/CONFIG.md](docs/CONFIG.md#frame-stills-vidgen-render---frames) — and, for the same frames,
 `build/.../layout/<scene>.json`: every visible text/shape/image with its pixel box, font size in
-px, colours and opacity ([layout dump](docs/CONFIG.md#layout-dump-buildlayoutscenejson)). Errors are printed as `error: ...` with exit code 1.
+px, colours and opacity ([layout dump](docs/CONFIG.md#layout-dump-buildlayoutscenejson)). Errors are printed as `error: ...` with exit code 1 (130 after Ctrl+C).
 `--json` prints one machine-readable JSON document on stdout instead (problems with their
 config location, scene types with params/defaults/docs, output paths and per-scene durations;
 errors too, with a non-zero exit code) — for scripts and AI agents. The shapes are documented

@@ -66,3 +66,10 @@ class VidgenError(Exception):
         super().__init__(message)
         self.problems: list[Problem] = list(problems)
         self.details: dict[str, Any] = dict(details or {})
+
+
+class Interrupted(VidgenError):
+    """The user stopped the command with Ctrl+C; the CLI exits with code 130."""
+
+    def __init__(self, message: str = "interrupted", **data: Any) -> None:
+        super().__init__(message, **data)

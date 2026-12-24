@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.fileio import write_bytes_atomic, write_text_atomic
 from vidgen.imagegen import (
     GENERATED_DIR,
@@ -27,6 +27,7 @@ from vidgen.imagegen import (
     orphaned_images,
     scene_images,
 )
+from vidgen.next_command import go_on_text, imagegen_command
 from vidgen.project import Project
 
 #: Where the prices in :data:`vidgen.imagegen.PRICES` come from (shown with estimates).
@@ -222,8 +223,10 @@ def run_imagegen(
 ) -> ImagegenPlan:
     """Generate the missing pictures of ``project`` (``force``: all selected ones again);
     ``dry_run`` only lists them with an estimated cost (no API key needed; OpenRouter prices are
-    looked up online, see :func:`price_plan`). ``provider`` replaces the configured one (tests);
-    ``lookup`` the OpenRouter price lookup (tests)."""
+    looked up online, see :func:`price_plan`). A failure or Ctrl+C after the first request raises
+    with ``details`` ``{remaining}`` (scene ids; with ``force`` also the ``commands`` that make
+    their pictures). ``provider`` replaces the configured one (tests); ``lookup`` the OpenRouter
+    price lookup (tests)."""
     plan = plan_imagegen(project, scene_ids, force)
     where = GENERATED_DIR.as_posix()
     if plan.orphans:
@@ -255,19 +258,33 @@ def run_imagegen(
     check_requests = getattr(provider, "check_requests", None)
     if callable(check_requests):
         check_requests(plan.todo)  # options the model does not take: refused before paying
+    stored: set[str] = set()
+    try:
+        _make_pictures(project, plan, provider, force, stored, out)
+    except KeyboardInterrupt:
+        raise _stopped(project, plan, stored, Interrupted(), force) from None
+    return plan
+
+
+def _make_pictures(
+    project: Project, plan: ImagegenPlan, provider: ImageProvider, force: bool, stored: set[str], out: Callable[[str], None]
+) -> None:
+    """Generate and store ``plan.todo``; ``stored`` gets the key of each picture once its file is written."""
     charged: list[float] = []
     for n, request in enumerate(plan.todo, start=1):
         scenes = plan.scenes[request.key]
         started = time.monotonic()
         try:
             picture = provider.generate(request)
-            write_bytes_atomic(request.path, picture.data)
             estimate = plan.quote(request).cost
             doc = sidecar_document(request, picture.revised_prompt, scenes, picture.cost, estimate=estimate, usage=picture.usage)
-            write_text_atomic(request.sidecar, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+            try:
+                _store_picture(request, picture.data, doc, stored)
+            except KeyboardInterrupt:   # the picture is paid for: store it before stopping
+                _store_picture(request, picture.data, doc, stored)
+                raise
         except (VidgenError, OSError) as exc:
-            done = f"{n - 1} of {len(plan.todo)} done before the error; run again to continue"
-            raise VidgenError(f"picture for scene '{scenes[0]}': {exc}\n({done})") from None
+            raise _stopped(project, plan, stored, exc, force, scenes[0]) from None
         if picture.cost is not None:
             charged.append(picture.cost)
         cost = cost_words(picture.cost, estimate, provider.name)
@@ -279,8 +296,37 @@ def run_imagegen(
         spent = f"cost not reported by {provider.name}"
     else:
         spent = _estimate(plan)
-    out(f"done: {len(plan.todo)} picture(s) generated ({spent}), {len(plan.up_to_date)} up to date, in {where}/")
-    return plan
+    out(f"done: {len(plan.todo)} picture(s) generated ({spent}), {len(plan.up_to_date)} up to date, in {GENERATED_DIR.as_posix()}/")
+
+
+def _store_picture(request: ImageRequest, data: bytes, doc: dict[str, object], stored: set[str]) -> None:
+    write_bytes_atomic(request.path, data)
+    stored.add(request.key)
+    write_text_atomic(request.sidecar, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+
+
+def _stopped(
+    project: Project, plan: ImagegenPlan, stored: set[str], cause: VidgenError | OSError, force: bool, scene_id: str | None = None
+) -> VidgenError:
+    """The error of a run that ``cause`` stopped at the picture of ``scene_id`` (default: the first
+    one not ``stored``): how much is done, and how to go on without paying for it again."""
+    error_type = Interrupted if isinstance(cause, Interrupted) else VidgenError
+    left = [plan.scenes[request.key] for request in plan.todo if request.key not in stored]
+    remaining = list(dict.fromkeys(scene for scenes in left for scene in scenes))
+    details: dict[str, Any] = {"remaining": remaining}
+    total = len(plan.todo)
+    if scene_id is None and not remaining:
+        return error_type(f"{cause} (all {total} picture(s) were generated)", details=details)
+    message = f"picture for scene '{scene_id or remaining[0]}': {cause}"
+    done = f"{total - len(left)} of {total} done before the error"
+    if not force:
+        return error_type(f"{message}\n({done}; run again to continue)", details=details)
+    if not remaining:
+        return error_type(f"{message}\n({done})", details=details)
+    commands = [imagegen_command(project.config_file, force=True, variant=project.variant, scene_ids=remaining)]
+    again = sum(1 for key in stored if set(plan.scenes[key]) & set(remaining))   # --scene cannot leave these out
+    note = f"\n(this pays again for {again} finished picture(s) of the same scenes)" if again else ""
+    return error_type(f"{message}\n{done}; {go_on_text(commands)}{note}", details=details | {"commands": commands})
 
 
 def _estimate(plan: ImagegenPlan) -> str:

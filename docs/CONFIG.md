@@ -2505,11 +2505,11 @@ MP3. If the conversion fails, the error names that file and the same command (wi
 command it prints) converts it without a request; delete the file to request the speech again.
 
 **After an error.** Without `--force`, run the same command again: it voices only the beats that are
-left. A `--force` run that fails part-way prints the commands for the beats left (and, with
-`--all-languages`, for the languages left). Use those: the same command would pay for the finished
+left. A `--force` run that fails part-way or that you stop with Ctrl+C prints the commands for the
+beats left (and, with `--all-languages`, for the languages left). Use those: the same command would pay for the finished
 beats again, and one without `--force` would keep the old recordings. If the new speech was
-received and only its effect or emotion failed, the first command has no `--force`: it uses that
-speech without a request. A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an
+received and only its effect or emotion failed, or Ctrl+C came while its visemes were made, the
+first command has no `--force`: it uses that speech without a request. A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an
 error, and the old recording stays.
 
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
@@ -2849,7 +2849,7 @@ $ vidgen imagegen my_video
 | option | |
 |---|---|
 | `--dry-run` | list the pictures to generate with their prompts and an estimated cost, saying what it is based on (OpenAI: its list prices when this was written; OpenRouter: its prices of today, looked up online; no key needed) |
-| `--force` | generate again even when the picture exists (a new picture replaces it) |
+| `--force` | generate again even when the picture exists (a new picture replaces it). If the run fails or you stop it with Ctrl+C, go on with the command it prints: it names the scenes left, and the same command would pay for the finished pictures again. A scene with several pictures is made again as a whole; the message says so |
 | `--scene ID` | only this scene's pictures (repeatable) |
 | `--variant NAME` | a variant: its format, prompts and `imagegen` settings |
 
@@ -19717,7 +19717,8 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 | `jobs` | object | only with [`--jobs auto`](#parallel-renders---jobs): `{requested: "auto", jobs, cores, per_job_bytes, available_bytes, memory_source, reason}` (`available_bytes` / `memory_source` `null` when the memory could not be read) |
 
 **Errors.** `error.kind` is `usage` (bad command line; exit code 2), `error` (something the user
-can fix: config, missing file, unknown scene, failed scene...; exit code 1) or `internal` (an
+can fix: config, missing file, unknown scene, failed scene...; exit code 1, or
+130 when Ctrl+C stopped the command) or `internal` (an
 unexpected exception; exit code 1, `details.traceback` holds the traceback). `message` is the
 text the human output prints after `error: `. `problems` lists config problems as
 `{location, message, variant, file}` (`location` is a config path such as `scenes[2].params.title`,
@@ -20357,9 +20358,10 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 ### `vidgen tts --json`
 
 The same document for a dry run (`--dry-run`, nothing sent, no key needed) and a run; the progress
-lines (`[2/5] generated ...`) go to stderr. A run that fails part-way is an error document whose
-message says how many beats were done (their MP3s are kept). `error.details` holds the beat ids
-`generated` and `remaining` (the failed beat first; empty if a `post_tts` hook failed). Without `--force`, run again to continue. With
+lines (`[2/5] generated ...`) go to stderr. A run that fails part-way or is stopped with Ctrl+C is
+an error document whose message says how many beats were done (their MP3s are kept). `error.details`
+holds the beat ids `generated` and `remaining` (the failed beat first; empty if every beat was
+voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to continue. With
 `--force`, the same command would pay for the finished beats again: run the `commands` of
 `error.details` in order instead (the message prints them too).
 
@@ -20384,7 +20386,10 @@ message says how many beats were done (their MP3s are kept). `error.details` hol
 
 ### `vidgen imagegen --json`
 
-The same document for a dry run (`--dry-run`, no key needed) and a run.
+The same document for a dry run (`--dry-run`, no key needed) and a run. A run that fails part-way
+or is stopped with Ctrl+C is an error document; `error.details.remaining` lists the scenes whose
+pictures are left. Without `--force`, run again to continue; with `--force`, run the `commands` of
+`error.details` instead (the message prints them too).
 
 | key | type | |
 |---|---|---|

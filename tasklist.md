@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 594** (the last completed step is 593). Each step raises this number in its commit.
+**Next step number: 595** (the last completed step is 594). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -428,8 +428,6 @@ Bugs / correctness
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
-- [ ] `vidgen imagegen --force` that fails part-way says "run again to continue", but the same command pays for the finished pictures again. Name the scenes left in the next command, as `vidgen tts --force` does
-- [ ] Ctrl+C during `vidgen tts --force` ends in a traceback without the command for the beats left; the same command then pays for the finished beats again
 - [ ] `vidgen tts`: when a file in `audio/` cannot be written (full disk, locked MP3) after a paid MP3 reply, the speech is lost and the next run pays for it again. Keep it first, as PCM and WAV speech is kept
 - [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing

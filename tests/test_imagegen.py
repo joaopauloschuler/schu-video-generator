@@ -5,9 +5,11 @@ placeholders and the `image` scene's `generate:`. No network: the API is never c
 from __future__ import annotations
 
 import base64
+import dataclasses
 import io
 import json
 import logging
+import shlex
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -21,7 +23,7 @@ from pydantic import ValidationError
 from conftest import minimal_config
 from vidgen import extensions, registry
 from vidgen.cli import main
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.imagegen import (
     STYLE_PRESETS,
     GeneratedPicture,
@@ -417,17 +419,96 @@ def test_error_midway_names_the_scene(api: FakeAPI, gen_project) -> None:
     assert scene_images(project)[0].request.exists and not scene_images(project)[1].request.exists
 
 
+def printed_command(message: str) -> list[str]:
+    """The arguments of the ``vidgen`` command that an error says to go on with."""
+    (line,) = [line for line in message.splitlines() if "go on with: vidgen " in line]
+    return shlex.split(line.partition("vidgen ")[2])
+
+
+FOUR_PICTURES = ("a red door", "a blue door", "a green door", "a white door")
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_the_command_after_a_stopped_force_pays_only_for_the_pictures_left(api: FakeAPI, gen_project, capsys, interrupted: bool) -> None:
+    scenes = [image_scene(prompt, f"s{i}") for i, prompt in enumerate(FOUR_PICTURES, start=1)]
+    root = gen_project([*scenes, image_scene(FOUR_PICTURES[2], "again")], variants={"alt": {"title": "Alt"}}).root   # again: the picture of s3
+    assert main(["imagegen", str(root)]) == 0
+    capsys.readouterr()
+    api.responses = [api_body(), api_body(), KeyboardInterrupt() if interrupted else http_error(400, "bad prompt")]
+    assert main(["imagegen", str(root), "--force", "--variant", "alt", "--json"]) == (130 if interrupted else 1)
+    error = json.loads(capsys.readouterr().out)["error"]
+    command = printed_command(error["message"])
+    assert "2 of 4 done before the error; go on with: vidgen imagegen" in error["message"] and "run again" not in error["message"]
+    assert ("picture for scene 's3': interrupted\n" in error["message"]) == interrupted
+    assert command == ["imagegen", str(root), "--force", "--variant", "alt", "--scene", "s3", "--scene", "again", "--scene", "s4"]
+    assert error["details"]["remaining"] == ["s3", "again", "s4"]
+    assert [shlex.split(line)[1:] for line in error["details"]["commands"]] == [command]
+    api.requests.clear()
+    assert main(command) == 0
+    assert [json.loads(r.data)["prompt"] for r in api.requests] == ["a green door.", "a white door."]
+
+
+def test_an_interrupted_run_without_force_goes_on_when_run_again(api: FakeAPI, gen_project, capsys) -> None:
+    root = gen_project([image_scene(PROMPT), image_scene("a red door", "door")]).root
+    api.responses = [api_body(), KeyboardInterrupt()]
+    assert main(["imagegen", str(root)]) == 130
+    assert capsys.readouterr().err == "error: picture for scene 'door': interrupted\n(1 of 2 done before the error; run again to continue)\n"
+    assert main(["imagegen", str(root)]) == 0 and len(api.requests) == 3
+
+
+def test_an_interruption_while_a_picture_is_stored_keeps_it(gen_project, monkeypatch) -> None:
+    from vidgen.imagegen import run as imagegen_run
+
+    project = gen_project([image_scene(PROMPT), image_scene("a red door", "door")])
+    write, interruptions = imagegen_run.write_bytes_atomic, [KeyboardInterrupt()]
+
+    def interrupted_once(path: Path, data: bytes) -> None:
+        if interruptions:
+            raise interruptions.pop()
+        write(path, data)
+
+    monkeypatch.setattr(imagegen_run, "write_bytes_atomic", interrupted_once)
+    with pytest.raises(Interrupted) as stopped:
+        run_imagegen(project, provider=StubProvider(), force=True, out=lambda line: None)
+    first = scene_images(project)[0].request
+    assert first.exists and first.sidecar.is_file() and stopped.value.details["remaining"] == ["door"]
+
+
+def test_an_interruption_after_the_last_picture_leaves_none(gen_project) -> None:
+    def out(line: str) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(Interrupted) as stopped:
+        run_imagegen(gen_project(), provider=StubProvider(), force=True, out=out)
+    assert str(stopped.value) == "interrupted (all 1 picture(s) were generated)" and stopped.value.details == {"remaining": []}
+
+
+def test_the_message_says_when_a_finished_picture_is_made_again(gen_project, monkeypatch) -> None:
+    """Two pictures of one scene: ``--scene`` cannot name only the one that is left."""
+    from vidgen.imagegen import run as imagegen_run
+
+    project = gen_project([image_scene(PROMPT), image_scene("a red door", "door")])
+    images = scene_images(project)
+    monkeypatch.setattr(imagegen_run, "scene_images", lambda project: [images[0], dataclasses.replace(images[1], scene_id="pic")])
+    stub = StubProvider(fail_at=2)
+    with pytest.raises(VidgenError, match=r"\(this pays again for 1 finished picture\(s\) of the same scenes\)"):
+        run_imagegen(project, provider=stub, force=True, out=lambda line: None)
+
+
 class StubProvider:
     name = "stub"
 
-    def __init__(self) -> None:
+    def __init__(self, fail_at: int | None = None) -> None:
         self.made: list[str] = []
+        self.fail_at = fail_at
 
     def check_credentials(self) -> None:
         return None
 
     def generate(self, request: ImageRequest) -> GeneratedPicture:
         self.made.append(request.key)
+        if len(self.made) == self.fail_at:
+            raise VidgenError("no credits")
         return GeneratedPicture(png_bytes((30, 20)))
 
 

@@ -26,7 +26,7 @@ from test_tts import printed_commands
 from vidgen import tts
 from vidgen.cli import main, validate_warnings
 from vidgen.config import VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.project import Project
 from vidgen.tts import openrouter as ortts
 from vidgen.tts.run import plan_tts, run_tts
@@ -544,7 +544,7 @@ def test_force_converts_kept_speech_once(make_project, api: FakeOpenRouter, conv
     conversion["fails"] = None
     assert run(root) == 0
     conversion["fails"] = KeyboardInterrupt()
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(Interrupted):
         run_tts(Project.load(root), force=True)
     assert len(kept_wavs(root)) == 1 and len(api.posts()) == 2
     conversion["fails"] = None
