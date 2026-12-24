@@ -1,3 +1,5 @@
+import { signal, signalLeg, reserve } from './signal.mjs';
+import { signalHelp, signalInstruments, signalReport } from './signal-guidance.mjs';
 import { storm, stormLeg } from './storm.mjs';
 import { stormHelp, stormInstruments, stormReport } from './storm-guidance.mjs';
 import { exhausted, rescuing, onMap, orbitState } from './rescue.mjs';
@@ -28,6 +30,7 @@ let draw;
 let renderPending = false;
 
 function activeLeg() {
+  if (signal(flight)) return signalLeg(flight);
   if (storm(flight)) return stormLeg(flight);
   return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
 }
@@ -54,7 +57,7 @@ function showStage() {
     return item;
   }));
   main.dataset.stage = leg;
-  const alternate = home || chart || moon || riding;
+  const alternate = home || chart || moon || riding || signal(flight);
   main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart);
   byId('orbitMap').hidden = !chart;
@@ -82,6 +85,16 @@ function showStage() {
     ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  if (signal(flight)) {
+    const diving = stage === 'skim';
+    for (const [code, button] of buttons) {
+      if (code !== 'Space') button.disabled = ['KeyE', 'KeyQ'].includes(code) !== diving;
+    }
+    buttons.get('KeyE').querySelector('span').textContent = 'Dive';
+    buttons.get('KeyQ').querySelector('span').textContent = 'Exit';
+    byId('brake').querySelector('span').textContent = diving ? 'Scan' : stage === 'trace' ? 'Tune' : 'Drop';
+    return;
+  }
   if (riding) {
     buttons.get('KeyE').disabled = flight.sample === 1;
     buttons.get('Space').disabled = !flight.breakout;
@@ -170,8 +183,10 @@ function instruments(orbit, touchdown) {
     buttons.get('KeyQ').querySelector('span').textContent = 'Coast';
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
-  byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = storm(flight) ? readouts(stormInstruments(flight)) :
+  byId('clock').textContent = signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
+    clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
+  const cue = signal(flight) ? readouts(signalInstruments(flight)) :
+    storm(flight) ? readouts(stormInstruments(flight)) :
     touchdown ? readouts(lunarInstruments(flight, touchdown)) :
     orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
     departing(flight) ? launchInstruments() : dockingInstruments();
@@ -214,7 +229,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || departing(flight) || onMap(flight) || storm(flight)
+  table.hidden = !flight.result || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
@@ -318,12 +333,14 @@ function showPanel() {
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   const home = returning(flight);
-  byId('destination').textContent = mission.name + (storm(flight) ? ' / Skyhook' : lunar(flight) ? ' / Moon' :
+  byId('destination').textContent = mission.name + (signal(flight) ? ' / Relay' :
+    storm(flight) ? ' / Skyhook' : lunar(flight) ? ' / Moon' :
     home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = storm(flight) ? (result ? stormReport(flight) : stormHelp(flight)) :
+  byId('detail').textContent = signal(flight) ? (result ? signalReport(flight) : signalHelp) :
+    storm(flight) ? (result ? stormReport(flight) : stormHelp(flight)) :
     lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
     home ? (result ? returnResults[result] : returnHelp) :
     result ? messages[result] : onMap(flight) ? rescueHelp : departing(flight) ?

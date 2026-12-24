@@ -1,3 +1,4 @@
+import { flySignal, signal } from './signal.mjs';
 import { flyStorm, storm } from './storm.mjs';
 import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './rescue.mjs';
 import { flyReturn, returning } from './return.mjs';
@@ -185,6 +186,7 @@ export function step(flight, controls = {}, duration = STEP) {
   if (flight.result) return;
   if (departing(flight)) flyDeparture(flight, controls, duration);
   else if (returning(flight)) flyReturn(flight, controls, duration);
+  else if (signal(flight)) flySignal(flight, controls, duration);
   else if (storm(flight)) flyStorm(flight, controls, duration);
   else if (lunar(flight)) flyLunar(flight, controls, duration);
   else if (onMap(flight)) flyRescue(flight, controls, duration);
@@ -194,7 +196,7 @@ export function step(flight, controls = {}, duration = STEP) {
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight) || storm(flight)) return null;
+  if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight) || storm(flight) || signal(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.

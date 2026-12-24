@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm or practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm, explore a black hole or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -37,11 +37,17 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 - Bank with **A/D** toward the arrows. Hold **W** inside the updraft to climb and **Q** to counter the wind. Saturn's wind reverses between two jets. Follow the second set of arrows to break through the ammonia clouds.
 - Get under the balloon carrier and hold **Space** inside its 38 m capture window for two seconds before it leaves at 48 seconds.
 
+## The Last Signal
+
+- Use **WASD** and **Space** to drop a relay inside each ring. Wider spacing speeds up reception. Steer to the image with the shorter delay and hold **Space** to tune in.
+- Hold **E** to spiral below four horizon radii. Release to hold orbit. Hold **Space** to recover at least half the data. A closer pass reveals more detail and costs more time.
+- Hold **Q** to escape to eight radii. The fleet leaves at 52 seconds on its clock. **Margin** already subtracts the flight home. The assisted spiral approximates time dilation with a succession of circular orbits.
+
 ## Flight deck
 
 The clock starts on your first control input. **R** restarts the selected mission. After a successful flight, **Next** launches the next mission.
 
-Finish for bronze or meet the board’s silver and gold targets. Your browser saves your highest cargo and storm scores and best times for other missions when storage is available. Rewinding turns the attempt into practice until you restart.
+Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
 ## Approach and docking
 

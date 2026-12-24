@@ -1,3 +1,5 @@
+import { signalInstruments } from './signal-guidance.mjs';
+import { APERTURE, DEPARTURE, MAX_DIVE, dilation, images, offset, reserve, returnCost, signalScore } from './signal.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
@@ -14,7 +16,7 @@ import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, home, rescue, moon, jupiter, saturn, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, rescue, moon, jupiter, saturn, lastSignal, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
 const longApproach = [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
   [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]];
@@ -607,4 +609,91 @@ test('stormrider warns before pressure failure and allows trim with the sealed s
   assert.equal(flight.sample, 1);
   pilot(flight, [[100, 'KeyE', 'KeyQ']]);
   assert.ok(flight.trimming);
+});
+
+const pair = [[700, 'KeyW', 'KeyA'], [780, 'KeyA'], [100, 'Space'],
+  [1400, 'KeyD', 'KeyS'], [1560, 'KeyD'], [100, 'Space']];
+const trace = [...pair, [1400, 'KeyW'], [1000, 'Space']];
+const dive = [...trace, [7500, 'KeyE'], [5500, 'Space'], [8000, 'KeyQ']];
+
+test('last signal completes a full relay, trace, dive and escape using pilot controls', () => {
+  const flight = missionFlight(nextMission(saturn));
+  pilot(flight, dive);
+  assert.equal(flight.result, 'Signal saved');
+  assert.equal(flight.data, 1);
+  assert.ok(flight.fleet > flight.elapsed && flight.fleet < DEPARTURE);
+  assert.equal(medal(lastSignal, signalScore(flight)), 'Gold');
+  assert.equal(pilotLog(() => fakeStorage()).record(lastSignal, flight, false).medal, 'Gold');
+});
+
+test('last signal requires two separated drops and the earlier image, which can change sides', () => {
+  const empty = missionFlight(lastSignal);
+  pilot(empty, [[1500, 'Space']]);
+  assert.equal(empty.first, null);
+  const placed = missionFlight(lastSignal);
+  pilot(placed, pair);
+  assert.equal(placed.stage, 'trace');
+  const [left, right] = images(placed);
+  assert.ok(left.delay > right.delay);
+  const cue = signalInstruments(placed);
+  assert.deepEqual(cue.metrics.slice(2).map(([label, value]) => [label, value]),
+    [['Left', left.delay], ['Right', right.delay]]);
+  assert.ok(offset(placed, right) > APERTURE);
+  const reverse = missionFlight(lastSignal);
+  pilot(reverse, pair.map(([t, ...keys]) => [t, ...keys.map(k =>
+    ({ KeyW: 'KeyS', KeyS: 'KeyW', KeyA: 'KeyD', KeyD: 'KeyA' })[k] ?? k)]));
+  const [west, east] = images(reverse);
+  assert.ok(west.delay < east.delay);
+  const wrong = missionFlight(lastSignal);
+  const input = pilot(wrong, [...pair, [2900, 'KeyA'], [1000, 'Space']]);
+  assert.equal(wrong.result, 'Delayed echo');
+  assert.ok(input.retry());
+  assert.equal(wrong.stage, 'trace');
+  assert.equal(wrong.lock, 0);
+});
+
+test('last signal trades data quality for time, and forecasts the return burn', () => {
+  const shallow = missionFlight(lastSignal);
+  const close = missionFlight(lastSignal);
+  pilot(shallow, [...trace, [4500, 'KeyE'], [4000, 'Space']]);
+  pilot(close, [...trace, [7500, 'KeyE'], [4000, 'Space']]);
+  assert.ok(close.data > shallow.data && close.detail > shallow.detail);
+  assert.ok(dilation(close.dive) > dilation(shallow.dive));
+  assert.ok(reserve(close) < reserve(shallow));
+  const budget = reserve(close);
+  pilot(close, [[8000, 'KeyQ']]);
+  assert.equal(close.result, 'Signal saved');
+  assert.ok(Math.abs(close.fleet - (DEPARTURE - budget)) < 1e-8);
+  assert.ok(returnCost(7.5) > 7.5);
+});
+
+test('last signal loses the orbit at the plunge limit or misses the departing ship', () => {
+  const lost = missionFlight(lastSignal);
+  pilot(lost, [...trace, [10000, 'KeyE']]);
+  assert.equal(lost.result, 'Orbit lost');
+  assert.equal(lost.dive, MAX_DIVE);
+  const late = missionFlight(lastSignal);
+  const input = pilot(late, [...trace, [8500, 'KeyE'], [20000, 'Space']]);
+  assert.equal(late.result, 'Missed escape');
+  assert.ok(Math.abs(reserve(late)) < 1e-8);
+  assert.ok(input.retry());
+  assert.ok(reserve(late) > 0);
+  pilot(late, [[9000, 'KeyQ']]);
+  assert.equal(late.result, 'Signal saved');
+  const idle = missionFlight(lastSignal);
+  pilot(idle, [[55000, 'KeyW']]);
+  assert.equal(idle.result, 'Ship departed');
+  assert.equal(idle.fleet, DEPARTURE);
+});
+
+test('last signal only downloads in range and can escape with partial data', () => {
+  const edge = missionFlight(lastSignal);
+  pilot(edge, [...trace, [3000, 'KeyE'], [2000, 'Space']]);
+  assert.equal(edge.data, 0);
+  assert.match(signalInstruments(edge).message, /dive/);
+  const partial = missionFlight(lastSignal);
+  pilot(partial, [...trace, [6500, 'KeyE'], [3300, 'Space'], [7000, 'KeyQ']]);
+  assert.equal(partial.result, 'Signal saved');
+  assert.ok(partial.data > 0.5 && partial.data < 1);
+  assert.equal(medal(lastSignal, signalScore(partial)), 'Bronze');
 });

@@ -1,3 +1,4 @@
+import { signalFlight, signalScore } from './signal.mjs';
 import { stormFlight, stormScore } from './storm.mjs';
 import { RESCUE_ROUTE, rescueFlight } from './rescue.mjs';
 import { RETURN_ROUTE, returnFlight } from './return.mjs';
@@ -49,6 +50,12 @@ export const MISSIONS = [
     start: stormFlight(true), route: ['dive', 'collect', 'lift', 'jet', 'catch'],
     conditions: 'Ammonia clouds · Reversing winds',
     objective: 'Dive under the rings for samples. Cross the wind shear between two rising jets and catch the carrier.',
+  },
+  {
+    id: 'signal', name: 'The Last Signal', gold: 8200, silver: 6200, points: signalScore,
+    start: signalFlight(), route: ['relay', 'pair', 'trace', 'skim', 'escape'],
+    conditions: 'Black hole · 52 s on the mothership',
+    objective: 'Drop two relays, find the true image and recover the lost observatory’s data before time runs out.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},

@@ -1,3 +1,5 @@
+import { signal } from './signal.mjs';
+import { createSignalView } from './signal-view.mjs';
 import { storm } from './storm.mjs';
 import { createStormView } from './storm-view.mjs';
 import * as THREE from 'three';
@@ -194,7 +196,8 @@ function gateDisplay(scene) {
 /** Share one renderer and one Earth between the chase and docking cameras. */
 export function createView(canvas, orbitCanvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const pixelRatio = Math.min(devicePixelRatio, 1.5);
+  renderer.setPixelRatio(pixelRatio);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030914);
   const camera = new THREE.PerspectiveCamera(49, 1, 0.5, 50000);
@@ -208,7 +211,7 @@ export function createView(canvas, orbitCanvas) {
   mapStars.position.set(5500, -14840, -8600);
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
-  let lark, lunarSite, stormView;
+  let lark, lunarSite, stormView, signalView;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
@@ -217,9 +220,20 @@ export function createView(canvas, orbitCanvas) {
   const target = new THREE.Vector3();
   return (flight, view, orbit, touchdown) => {
     const { clientWidth: width, clientHeight: height } = canvas;
+    // Keep the per-pixel lens calculation affordable on large/high-DPI displays.
+    const ratio = signal(flight) ? Math.min(pixelRatio, Math.sqrt(480000 / (width * height))) : pixelRatio;
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
+      renderer.setSize(width, height, false);
+    }
+    if (signal(flight)) {
+      renderer.shadowMap.enabled = false;
+      signalView ??= createSignalView(renderer);
+      signalView(flight, view, width, height);
+      return;
+    }
     const resized = camera.view?.width !== width || camera.view.height !== height;
     if (resized) {
-      renderer.setSize(width, height, false);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
     }
     if (storm(flight)) {
