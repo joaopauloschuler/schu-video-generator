@@ -784,20 +784,15 @@ def _voice_beats(
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
-            if lip_sync:
-                retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
-                try:
-                    _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
-                except KeyboardInterrupt:   # the speech is paid for: a run without --force only adds the visemes
-                    atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
-                    new_speech_kept = force
-                    raise
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             new_speech_kept = force
             if received is not None:
                 remove_file(received)
             if force:
                 drop_takes(beat_provider, plan.audio_dir, text)
+            if lip_sync:   # after the hash: when this fails, the next run keeps the paid speech and only adds the visemes
+                retimed = any(layer.applies == "emotion" for layer in to_apply)   # type: ignore[attr-defined]
+                _store_visemes(project, plan.audio_dir, beat.id, text, audio, None if retimed else source, beat_provider)
             generated.append(beat.id)
         except (VidgenError, OSError) as exc:
             raise _stopped(project, plan, generated, exc, force, new_speech_kept) from None

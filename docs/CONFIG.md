@@ -2506,11 +2506,11 @@ command it prints) converts it without a request; delete the file to request the
 
 **After an error.** Without `--force`, run the same command again: it voices only the beats that are
 left. A `--force` run that fails part-way or that you stop with Ctrl+C prints the commands for the
-beats left (and, with `--all-languages`, for the languages left). Use those: the same command would pay for the finished
-beats again, and one without `--force` would keep the old recordings. If the new speech was
-received and only its effect or emotion failed, or Ctrl+C came while its visemes were made, the
-first command has no `--force`: it uses that speech without a request. A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an
-error, and the old recording stays.
+beats left (and, with `--all-languages`, for the languages left). Use those: the same command would
+pay for the finished beats again, and one without `--force` would keep the old recordings. If the
+new speech was received and the run stopped at its effect, emotion or visemes, the first command has
+no `--force`: it uses that speech without a request. A reply of ElevenLabs or OpenRouter that is not
+audio (an error page) is an error, and the old recording stays.
 
 An `audio/<beat>.mp3` without a valid `.hash`, or one you put in place of the MP3 `vidgen tts`
 wrote, may be your own recording. `vidgen tts` recognises the second by `audio/.written.json`, the

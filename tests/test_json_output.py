@@ -425,7 +425,6 @@ def test_internal_error_json(make_project, monkeypatch: pytest.MonkeyPatch, caps
         main(["validate", str(make_project())])
 
 
-@pytest.mark.slow
 def test_ctrl_c_in_any_command(make_project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     def interrupted(args: Any) -> int:
         raise KeyboardInterrupt
@@ -439,6 +438,7 @@ def test_ctrl_c_in_any_command(make_project, monkeypatch: pytest.MonkeyPatch, ca
     assert capsys.readouterr().err == "error: interrupted\n"
 
 
+@pytest.mark.slow
 def test_json_is_valid_on_a_legacy_code_page(make_project) -> None:
     root = make_project(minimal_config(title="Ação → 😀"))
     proc = subprocess.run(

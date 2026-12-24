@@ -797,7 +797,11 @@ def test_an_interruption_after_a_finished_beat_does_not_name_it(make_project, ap
         assert command[2:] == ["--force", "--beat", "talk_b2", "--beat", "talk_b3"]
 
 
-def test_an_interruption_while_the_visemes_are_made_keeps_the_paid_speech(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), VidgenError("no duration")], ids=["interrupted", "failed"])
+def test_a_stop_while_the_visemes_are_made_keeps_the_paid_speech(
+    make_project, api: FakeAPI, monkeypatch, capsys, stop: BaseException, force: bool
+) -> None:
     from vidgen.tts import run as tts_run
 
     root = make_project(lines_config("A.", "B.", characters=[{"name": "Ana"}]))
@@ -806,15 +810,17 @@ def test_an_interruption_while_the_visemes_are_made_keeps_the_paid_speech(make_p
     def store_visemes(project: Project, audio_dir: Path, beat_id: str, *rest: Any) -> None:
         made.append(beat_id)
         if len(made) == 1:
-            raise KeyboardInterrupt
+            raise stop
 
     monkeypatch.setattr(tts_run, "_store_visemes", store_visemes)
     monkeypatch.setattr(tts_run, "_store_missing_visemes", lambda project, plan, out: made.extend(plan.up_to_date))
-    assert run(root, "--force") == 130
-    commands = printed_commands(capsys.readouterr().err)
-    assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
-    assert [main(command) for command in commands] == [0, 0]
-    assert api.texts() == ["A.", "B."] and made == ["talk_b1", "talk_b1", "talk_b2"]
+    assert run(root, *(["--force"] if force else [])) == (130 if isinstance(stop, KeyboardInterrupt) else 1)
+    commands = [["tts", str(root)]]
+    if force:
+        commands = printed_commands(capsys.readouterr().err)
+        assert commands == [["tts", str(root), "--beat", "talk_b1"], ["tts", str(root), "--force", "--beat", "talk_b2"]]
+    assert all(main(command) == 0 for command in commands)
+    assert api.texts() == ["A.", "B."] and sorted(made) == ["talk_b1", "talk_b1", "talk_b2"]
 
 
 def test_an_interrupted_force_for_every_language_names_the_languages_left(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
