@@ -406,7 +406,6 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] `games/spacesimulator` — At 320 × 360 and 360 × 360 the two-row controls can leave too little room for the target diamond below the crosshair.
 - [ ] `games/spacesimulator` — Reversing past 60 m can show all docking checks as OK without identifying the range limit exceeded.
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`

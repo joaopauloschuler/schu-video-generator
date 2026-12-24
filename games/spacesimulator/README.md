@@ -4,8 +4,8 @@ Dock with Kestrel at Port 03. The camera looks straight down the approach axis. 
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
-- Hold **W A S D** to move up, left, down or right. Center the green diamond on the crosshair.
-- The dashed ring marks the 0.35 m offset limit. Aim to keep the diamond’s center inside it. The ring hides when it would be too small or clipped, or when the diamond is held at the edge of the flight view to show direction.
+- Hold **W A S D** to move up, left, down or right. If the port is outside the flight view, follow the green chevron until the diamond appears. Center the diamond on the crosshair.
+- The dashed ring marks the 0.35 m offset limit. Aim to keep the diamond’s center inside it. The ring hides when it would be too small or clipped, or when the chevron appears.
 - Release to coast. Apply opposite thrust or hold **Space** to brake on all axes.
 - Hold **E** to approach and **Q** to reverse thrust. Use short pulses near the port.
 - When **Ready for capture** appears, release thrust. The ETA under **Range** shows time to contact if you coast, even when the diamond is still moving into alignment.

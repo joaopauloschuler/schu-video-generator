@@ -107,20 +107,22 @@ export function createView(canvas) {
   earth.update(0, { sun: SUN });
   scene.add(earth.object, starfield(), station(), sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const target = new THREE.Vector3();
-  return (flight) => {
+  return (flight, offsetY = 0) => {
     const { clientWidth: width, clientHeight: height } = canvas;
-    if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
-        canvas.height !== Math.floor(height * renderer.getPixelRatio())) {
+    const resized = camera.view?.width !== width || camera.view.height !== height;
+    if (resized) {
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, camera.aspect)));
-      camera.updateProjectionMatrix();
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
+    }
+    // Move the optical axis with the crosshair without tilting the docking camera.
+    if (resized || camera.view.offsetY !== offsetY) {
+      camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
     camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
     renderer.render(scene, camera);
     target.set(0, 0, 0).project(camera);
     // CSS pixels per metre at the port's contact plane (z = 0).
     const pixelsPerMetre = height * camera.projectionMatrix.elements[5] / (2 * camera.position.z);
-    return { x: target.x * width / 2, y: -target.y * height / 2, pixelsPerMetre };
+    return { x: target.x * width / 2, y: offsetY - target.y * height / 2, pixelsPerMetre };
   };
 }

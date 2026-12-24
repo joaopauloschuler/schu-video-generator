@@ -3,6 +3,8 @@
   --mint: #74ffe0;
   --amber: #ffc575;
   --inset: clamp(16px, 3.2vw, 56px);
+  --safe-side: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  --gutter: max(var(--inset), var(--safe-side));
   --key: clamp(48px, 4.5vw, 64px);
   --edge: 1px solid #b2dff647;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -19,7 +21,7 @@ main {
 #loading { align-content: center; text-align: center; padding: 2rem; color: var(--mint) }
 header, .controls {
   position: absolute;
-  inset-inline: var(--inset);
+  inset-inline: var(--gutter);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -67,17 +69,22 @@ button svg, .reticle svg, #target svg {
   display: grid;
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: var(--sight-y);
   translate: -50% -50%;
   pointer-events: none;
   filter: drop-shadow(0 1px 3px #000);
 }
-.reticle { overflow: visible }
+.reticle {
+  overflow: visible;
+  width: calc(54px * var(--sight-scale));
+  height: calc(54px * var(--sight-scale));
+}
 .reticle svg { width: 100% }
 #offsetRing { fill: none; stroke: var(--mint); stroke-dasharray: 3 2 }
 #target { color: var(--mint) }
-#target svg { width: 35px }
+#target svg { width: calc(35px * var(--sight-scale)) }
 #target circle { fill: currentColor }
+#target:not(.clipped) .chevron, #target.clipped .diamond { display: none }
 .controls { bottom: max(var(--inset), env(safe-area-inset-bottom)); align-items: end }
 .pad, .axial { display: grid; gap: 6px; grid-auto-rows: var(--key) }
 .pad { grid-template-columns: repeat(3, var(--key)) }
@@ -96,6 +103,7 @@ kbd { font: 600 13px var(--mono); padding: 3px 6px; border: var(--edge); border-
   left: 50%;
   transform: translateX(-50%);
   width: min(600px, 54%);
+  max-width: calc(100% - 2 * var(--safe-side));
   bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + 62px);
   text-align: center;
   text-shadow: 0 2px 3px #03101f;
@@ -146,7 +154,10 @@ dialog button:hover { background: #adffea }
   #debrief th, #debrief td { padding: 3px 0 }
 }
 @media (max-width: 900px) and (min-height: 521px) {
-  .instruments { width: min(550px, 95%); bottom: calc(2 * var(--key) + 38px + var(--inset)) }
+  .instruments {
+    width: min(550px, 95%);
+    bottom: calc(2 * var(--key) + 38px + max(var(--inset), env(safe-area-inset-bottom)));
+  }
   #brake { bottom: 0 }
 }
 @media (max-width: 580px) {
@@ -175,11 +186,16 @@ dialog button:hover { background: #adffea }
   .instruments { width: min(550px, 95%); inset-inline: 0; margin-inline: auto; transform: none }
   #guidance {
     position: fixed;
-    inset-inline: var(--inset);
+    inset-inline: var(--gutter);
     top: calc(max(8px, env(safe-area-inset-top)) + 48px);
     font-size: 12px;
   }
   dialog { padding: 18px }
+}
+@media (max-height: 380px) and (max-width: 374px) {
+  #guidance { padding: 3px 6px }
+  dd { margin-block: 2px }
+  .instruments { bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + 2 * var(--key) + 12px) }
 }
 @media (max-height: 520px) and (min-width: 375px) and (orientation: landscape) {
   .controls { justify-content: center; gap: 8px }
@@ -197,6 +213,6 @@ dialog button:hover { background: #adffea }
   @media (max-width: 479px) {
     .axial kbd { display: none }
     .axial button, #brake { padding-inline: 3px; font-size: 12px }
-    .controls { inset-inline: 4px; gap: 4px }
+    .controls { inset-inline: max(4px, var(--safe-side)); gap: 4px }
   }
 }

@@ -1,9 +1,11 @@
 import { LIMITS, newFlight, telemetry } from './flight.mjs';
 import { flightInput } from './input.mjs';
 import { flightCue, reading } from './guidance.mjs';
+import { flightView, targetMarker } from './sights.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
+const main = document.querySelector('main');
 const header = document.querySelector('header');
 const panel = document.querySelector('.instruments');
 const controls = document.querySelector('.controls');
@@ -35,26 +37,16 @@ function instruments() {
 function render() {
   renderPending = false;
   instruments();
-  const { x, y, pixelsPerMetre } = draw(flight);
-  const cx = innerWidth / 2;
-  const cy = innerHeight / 2;
-  // On short screens the guidance moves from the panel to just below the header.
-  const cue = byId('guidance').getBoundingClientRect();
-  const top = Math.max(header.getBoundingClientRect().bottom, cue.bottom <= cy ? cue.bottom : 0);
-  const bottom = Math.min(panel.getBoundingClientRect().top, controls.getBoundingClientRect().top);
-
-  // Stop at the first edge along the true bearing, leaving room for the diamond.
-  const margin = 22;
-  const scale = Math.min(1, x ? (cx - margin) / Math.abs(x) : 1,
-    y ? ((y < 0 ? cy - top : bottom - cy) - margin) / Math.abs(y) : 1);
+  const view = flightView(innerWidth, innerHeight, header.getBoundingClientRect(),
+    byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
+  const { x, y, pixelsPerMetre } = draw(flight, innerHeight / 2 - view.centerY);
+  const marker = targetMarker(view, x, y, LIMITS.offset * pixelsPerMetre);
+  main.style.setProperty('--sight-y', `${view.centerY}px`);
+  main.style.setProperty('--sight-scale', view.scale);
   const target = byId('target');
-  target.style.visibility = scale > 0 ? 'visible' : 'hidden';
-  target.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
-
-  // A clipped bearing or a ring smaller than the center dot cannot show true alignment.
-  const radius = LIMITS.offset * pixelsPerMetre;
-  const fits = radius >= 5 && radius + 1 <= Math.min(cx, cy - top, bottom - cy);
-  byId('offsetRing').setAttribute('r', scale === 1 && fits ? radius : 0);
+  target.classList.toggle('clipped', marker.clipped);
+  target.style.transform = `translate(${marker.x}px, ${marker.y}px) rotate(${marker.angle}rad)`;
+  byId('offsetRing').setAttribute('r', marker.ring);
 }
 
 function updateButtons() {
@@ -91,7 +83,7 @@ function showPanel() {
   };
   byId('heading').textContent = result || 'Flight paused';
   byId('detail').textContent = result ? messages[result] :
-    'Use W A S D to center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. At contact, keep closing speed, offset and drift within the limits shown.';
+    'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. At contact, keep closing speed, offset and drift within the limits shown.';
   showDebrief();
   byId('resume').textContent = result ? 'Fly again' : 'Resume flight';
   dialog.showModal();
@@ -180,7 +172,7 @@ try {
   for (const [name, limit] of Object.entries(LIMITS)) {
     byId(name + 'Limit').textContent = '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
   }
-  document.querySelector('main').hidden = false;
+  main.hidden = false;
   render();
   bindControls();
   byId('loading').hidden = true;
