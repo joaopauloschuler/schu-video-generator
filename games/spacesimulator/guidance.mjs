@@ -1,4 +1,5 @@
 import { LIMITS, PRACTICE_LIMITS, brakeForecast, coastProjection, overLimit, stopPoint, telemetry } from './flight.mjs';
+import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
 const ALIGNMENT_ADVICE_SECONDS = 3;
@@ -19,7 +20,7 @@ export function debrief(flight) {
   for (const [name, limit] of Object.entries(practice ? PRACTICE_LIMITS : LIMITS)) {
     checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
   }
-  const time = `Flight time ${flight.elapsed.toFixed(1)} s`;
+  const time = `Flight time ${missionTime(flight).toFixed(2)} s`;
   return {
     caption: practice ? `${time} · Practice limits` : `${time} · Range ${flight.range.toFixed(2)} m`,
     checks,

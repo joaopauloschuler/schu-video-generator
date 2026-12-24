@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newFlight } from './flight.mjs';
+import { debrief } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
@@ -73,6 +74,26 @@ test('the visible hundredth determines medals, and only faster times replace a r
   const reloaded = pilotLog(() => storage);
   assert.equal(reloaded.best(final), final.gold);
   assert.equal(reloaded.best(kestrel), null);
+});
+
+test('the debrief and award show the same hundredth, including at the rounding boundary', () => {
+  const log = pilotLog(() => fakeStorage());
+  for (const elapsed of [3.15, 3.145, 6.001]) {
+    const flight = { ...newFlight(), result: 'Docked', range: 0, elapsed };
+    const score = log.record(final, flight, false);
+    assert.ok(debrief(flight).caption.startsWith(`Flight time ${score.time.toFixed(2)} s`));
+  }
+});
+
+test('a loaded best survives loss of storage during a flight', () => {
+  let storage = fakeStorage();
+  const dock = elapsed => ({ result: 'Docked', elapsed });
+  pilotLog(() => storage).record(final, dock(4), false);
+  const log = pilotLog(() => storage);
+  assert.equal(log.best(final), 4);
+  storage = null;
+  assert.equal(log.record(final, dock(5), false).improved, false);
+  assert.equal(log.best(final), 4);
 });
 
 test('retry restores the chosen mission and stays in practice until a fresh start', () => {

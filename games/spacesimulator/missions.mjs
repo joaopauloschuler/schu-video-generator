@@ -30,6 +30,11 @@ export function nextMission(mission) {
   return MISSIONS[MISSIONS.indexOf(mission) + 1];
 }
 
+/** Use the same hundredth of a second for the debrief, medals and records. */
+export function missionTime(flight) {
+  return Math.round(flight.elapsed * 100) / 100;
+}
+
 export function medal(mission, seconds) {
   if (seconds <= mission.gold) return 'Gold';
   return seconds <= mission.silver ? 'Silver' : 'Bronze';
@@ -44,14 +49,17 @@ export function pilotLog(storage = () => globalThis.localStorage) {
     let time = memory.get(mission.id) ?? Infinity;
     try {
       const saved = JSON.parse(storage().getItem(key(mission)));
-      if (Number.isFinite(saved) && saved > 0) time = Math.min(time, saved);
+      if (Number.isFinite(saved) && saved > 0 && saved < time) {
+        time = saved;
+        memory.set(mission.id, saved);
+      }
     } catch { /* Missing or corrupt storage leaves the session record intact. */ }
     return Number.isFinite(time) ? time : null;
   }
 
   function record(mission, flight, retried) {
     if (retried || flight.result !== 'Docked') return null;
-    const time = Math.round(flight.elapsed * 100) / 100;
+    const time = missionTime(flight);
     const previous = best(mission);
     const improved = previous === null || time < previous;
     if (improved) {
