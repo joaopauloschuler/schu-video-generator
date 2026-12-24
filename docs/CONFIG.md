@@ -1358,10 +1358,10 @@ scenes:
 
 ## Icons
 
-schu-video-generator ships 200 line icons (from [Lucide](https://lucide.dev), ISC licence), 25 in each
-category `tech`, `data`, `science`, `business`, `people`, `ui` (arrows and interface),
-`nature`, `education`, chosen for what explainer videos show; the full list with aliases and
-tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `icon` on
+schu-video-generator ships 365 line icons (from [Lucide](https://lucide.dev), ISC licence) in the
+categories `tech`, `data`, `science`, `business`, `people`, `ui` (arrows and interface),
+`nature`, `education`, `food`, `home`, `transport`, `sport`, `media` and `places`,
+chosen for what explainer videos show; the full list with aliases and tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `icon` on
 [`title`](#title), [`chapter`](#chapter), [`stat`](#stat) and [`end_card`](#end_card), `{text,
 icon}` items of [`bullets`](#bullets), columns and points of [`comparison`](#comparison),
 events of [`timeline`](#timeline), nodes of [`diagram`](#diagram), stages and the token of
@@ -1371,9 +1371,10 @@ docs/EXTENDING.md "Icons"); scene params that take an icon name are typed `icon`
 
 **Aliases.** Some icons have other names that work everywhere a name does: Lucide's old names
 of renamed icons (`home` → `house`, `pie-chart` → `chart-pie`, `smile` →
-`face-slightly-smiling`, `filter` → `funnel`) and a few synonyms (`idea` → `lightbulb`, `ai`
-→ `brain-circuit`, `warning` → `triangle-alert`, `bar-chart` → `chart-column`, `money` →
-`banknote`). A project icon with an alias's name replaces the alias.
+`face-slightly-smiling`, `filter` → `funnel`, `train` → `tram-front`) and common words for an
+icon (`idea` → `lightbulb`, `ai` → `brain-circuit`, `money` → `banknote`, `health` →
+`heart-pulse`, `privacy` → `lock`, `cup` → `coffee`, `bank` → `landmark`).
+A project icon with an alias's name replaces the alias.
 
 **Project icons.** Put SVG files in `assets/icons/`: `assets/icons/<name>.svg` adds the icon
 `<name>` or replaces the built-in icon of that name (letters, digits, `-` and `_`). Draw them on
@@ -1396,10 +1397,9 @@ the icons available in the project (built-in and `assets/icons`; without a PROJE
 config in the current folder: built-ins only), one line each: name, category, `[project]` for
 project icons, `(alias: ...)`, tags. `--search` keeps icons whose name, aliases, tags or
 category contain every word of TEXT (case-insensitive; best first: name, alias, whole words of
-a name or alias, tags, whole words of a tag, then words merely contained in a name or tag, so
-`--search ai` lists `brain-circuit` and `bot` before `rain`): `--search "chart"`,
-`--search computer`. Tags include the concepts an icon stands for
-in a script, so search by idea: `money`, `growth`, `security`, `speed`, `AI`, `team`.
+a name or alias, tags, whole words of a tag, then the start of a name, words merely contained in
+a name, alias or tag, and the category, so `--search car` lists `cable-car` before `carrot`):
+`--search "chart"`, `--search computer`. Tags include the concepts an icon stands for in a script, so search by idea or thing: `money`, `growth`, `security`, `team`, `bicycle`.
 `--category` keeps one category (unknown → error listing them). `--sheet PNG` also draws the
 listed icons, labelled with name and category, on a 1280 px wide contact sheet (8 per row; a
 long list continues in `<stem>-2.png`, ... ), drawn by the same code as a render: open it to

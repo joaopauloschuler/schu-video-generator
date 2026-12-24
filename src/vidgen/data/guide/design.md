@@ -62,7 +62,8 @@ tangent lines, number-line jumps, angle marks and the terminal's prompt, and `hi
 spoken word in karaoke captions and the code highlight; `examples/gradient-descent` uses
 `primary`, `secondary` and `tertiary`.
 
-**Icons.** 200 line icons in one style. Find them by concept:
+**Icons.** 365 line icons in one style, from technology and data to food, home, transport,
+sport and places. Find them by concept or thing, best match first:
 `vidgen list-icons --search growth`, `vidgen list-icons --category data`, and look at them in
 your theme with `vidgen list-icons --search money --sheet icons.png --theme`. Use icons for
 categories and steps (`icon_grid`, `bullets` items, `process` stages, `timeline` events), not

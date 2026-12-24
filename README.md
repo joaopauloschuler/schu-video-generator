@@ -969,8 +969,8 @@ remaining rendering tests. No test needs network or keys.
   --swatches themes.png` shows them; projects can register their own (e.g. a brand look).
 - **Bundled fonts**: Inter, Source Serif 4 and JetBrains Mono NL ship with schu-video-generator;
   presets pick them per role (serif headings in `light_academic` and `warm_editorial`).
-- **Icons**: 200 built-in line icons (Lucide, ISC) in eight categories
-  ([catalogue](docs/ICONS.md)), searchable by concept, recoloured by the
+- **Icons**: 365 built-in line icons (Lucide, ISC) in 14 categories, from technology to food and
+  transport ([catalogue](docs/ICONS.md)), searchable by concept, recoloured by the
   theme and crisp at any size; used from config by `bullets` items, `title`, `chapter`, `stat`,
   `comparison`, `timeline`, `diagram`, `process`, `end_card` and the `icon_grid` scene; `vidgen list-icons --search chart --sheet icons.png` finds and shows them;
   a project adds or replaces icons with SVGs in `assets/icons/`.

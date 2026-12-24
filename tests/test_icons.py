@@ -28,12 +28,14 @@ from vidgen.icon_mobject import ICON_UNITS_PER_POINT, Icon, build_icon, icon
 from vidgen.icons import (
     CATEGORIES,
     ICONS_DIR,
+    IconInfo,
     available_icons,
     builtin_aliases,
     builtin_icons,
     builtin_sources,
     find_icon,
     icon_names,
+    match_icon,
     resolve_icon,
     search_icons,
     unknown_icon_message,
@@ -44,6 +46,9 @@ from vidgen.theme import Theme
 
 REPO = Path(__file__).resolve().parents[1]
 ICON_SET = json.loads((REPO / "tools" / "icon_set.json").read_text(encoding="utf-8"))
+#: ``{category: number of icons}`` and the total, from the icon list.
+CATEGORY_COUNTS = {category: len(names) for category, names in ICON_SET["categories"].items()}
+ICON_COUNT = sum(CATEGORY_COUNTS.values())
 
 PROJECT_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" fill="none" stroke="currentColor"
   stroke-width="4" stroke-linecap="butt" stroke-linejoin="bevel">
@@ -65,10 +70,10 @@ def project_with_icons(make_project: Any, files: dict[str, str], **config: Any) 
 def test_vendored_set_matches_the_icon_list() -> None:
     icons = builtin_icons()
     listed = {name: cat for cat, names in ICON_SET["categories"].items() for name in names}
-    assert len(icons) == 200 == len(listed)
+    assert len(icons) == ICON_COUNT == len(listed)
     assert {name: info.category for name, info in icons.items()} == listed
-    assert list(ICON_SET["categories"]) == list(CATEGORIES)  # every category, 25 each
-    assert all(len(names) == 25 for names in ICON_SET["categories"].values())
+    assert list(ICON_SET["categories"]) == list(CATEGORIES)  # every category
+    assert all(CATEGORY_COUNTS.values())
     for info in icons.values():
         assert info.path.is_file() and info.path.parent == ICONS_DIR / "lucide"
         assert len(info.tags) >= 3 and info.source == "lucide" and info.origin == "builtin"
@@ -93,6 +98,21 @@ def test_explainer_concepts_are_searchable() -> None:
         assert name in found[:6], (word, found[:6])
 
 
+@pytest.mark.parametrize(
+    ("word", "name"),
+    [
+        ("coffee", "coffee"), ("train", "tram-front"), ("gift", "gift"), ("bicycle", "bike"), ("cup", "coffee"), ("car", "car"),
+        ("plane", "plane"), ("boat", "sailboat"), ("bank", "landmark"), ("restaurant", "utensils"), ("doctor", "stethoscope"),
+        ("water", "droplet"), ("health", "heart-pulse"), ("privacy", "lock"), ("soccer", "volleyball"),
+    ],
+)
+def test_everyday_words_find_the_obvious_icon_first(word: str, name: str) -> None:
+    icons = builtin_icons()
+    assert search_icons(icons, word)[0].name == name
+    found = match_icon(icons, word)
+    assert found is not None and found.name == name
+
+
 def test_aliases() -> None:
     icons = builtin_icons()
     aliases = builtin_aliases()
@@ -107,7 +127,7 @@ def test_aliases() -> None:
     assert icon_names(icons) == sorted([*icons, *aliases])
     assert icon("home", theme=Theme()).icon_name == "house"
     assert search_icons(icons, "home")[0].name == "house"  # exact alias ranks like a name
-    assert unknown_icon_message("hom", icons).startswith("unknown icon 'hom'; did you mean 'house'?")
+    assert unknown_icon_message("hom", icons).startswith("unknown icon 'hom'; did you mean 'house'")
 
 
 def test_project_icon_named_like_an_alias_takes_it_over(make_project: Any) -> None:
@@ -163,8 +183,8 @@ def test_icons_doc_is_generated_from_the_manifest() -> None:
     manifest = json.loads((ICONS_DIR / "manifest.json").read_text(encoding="utf-8"))
     text = (REPO / "docs" / "ICONS.md").read_text(encoding="utf-8")
     assert text == catalogue_markdown(manifest), "regenerate docs/ICONS.md: python tools/vendor_icons.py"
-    for category in CATEGORIES:
-        assert f"## {category} (25)" in text
+    for category, count in CATEGORY_COUNTS.items():
+        assert f"## {category} ({count})" in text
     assert "| `house` | `home` |" in text
 
 
@@ -196,7 +216,7 @@ def test_project_icons_extend_and_override(make_project: Any) -> None:
         },
     )
     icons = available_icons(root)
-    assert len(icons) == 201 and list(icons) == sorted(icons)
+    assert len(icons) == ICON_COUNT + 1 and list(icons) == sorted(icons)
     logo, cpu = icons["logo"], icons["cpu"]
     assert (logo.origin, logo.category, logo.tags, logo.overrides) == ("project", "brand", ("acme",), False)
     assert (cpu.origin, cpu.category, cpu.overrides, cpu.path) == ("project", "project", True, (root / "assets/icons/cpu.svg").resolve())
@@ -238,9 +258,9 @@ def test_search_matches_names_tags_and_categories() -> None:
     assert [i.name for i in search_icons(icons, "COMPUTER", "tech")][:2] == ["binary", "cpu"]  # tags, any case
     assert search_icons(icons, "user")[0].name == "user"  # exact name first
     assert {i.name for i in search_icons(icons, "nature")} >= {"leaf", "sun", "droplet", "mountain", "tree-pine"}
-    assert len(search_icons(icons, None, "data")) == 25 and search_icons(icons, None, "data")[0].name == "activity"
+    assert len(search_icons(icons, None, "data")) == CATEGORY_COUNTS["data"] and search_icons(icons, None, "data")[0].name == "activity"
     assert search_icons(icons, "chart", "people") == [] and search_icons(icons, "zzz") == []
-    assert len(search_icons(icons)) == 200
+    assert len(search_icons(icons)) == ICON_COUNT
 
 
 def test_search_ranks_whole_words_before_substrings() -> None:
@@ -250,6 +270,23 @@ def test_search_ranks_whole_words_before_substrings() -> None:
     assert found.index("bot") < found.index("cloud-rain") and found.index("bot") < found.index("mail")
     art = [i.name for i in search_icons(builtin_icons(), "art")]
     assert art.index("palette") < art.index("chart-area")  # tag word 'art' before 'ch-art'
+
+
+def test_search_ranks_words_before_prefixes_and_match_icon_takes_words_only() -> None:
+    def info(name: str, tags: tuple[str, ...] = (), aliases: tuple[str, ...] = (), category: str = "c") -> IconInfo:
+        return IconInfo(name, Path(f"{name}.svg"), category, tags, "s", "project", aliases=aliases)
+
+    ranked = [  # one icon per rank, best first
+        info("pen"), info("z1", aliases=("pen",)), info("z2-pen"), info("z3", ("pen",)), info("z4", ("red pen",)),
+        info("penguin"), info("open"), info("z7", ("carpenter",)), info("z8", category="pen"),
+    ]
+    icons = {i.name: i for i in reversed(ranked)}
+    assert search_icons(icons, "pen") == ranked
+    while (best := match_icon(icons, "pen")) is not None:
+        assert best is ranked[len(ranked) - len(icons)]
+        del icons[best.name]
+    assert list(icons.values()) == ranked[:3:-1]  # no word of a longer tag, prefix or part
+    assert match_icon(builtin_icons(), "no").name == "thumbs-down"  # type: ignore[union-attr]  # not notebook-pen
 
 
 def test_unknown_icon_suggestions() -> None:
@@ -398,7 +435,7 @@ def test_icon_params_in_validate_schema_and_list_scenes(make_project: Any, capsy
     doc = json.loads(capsys.readouterr().out)
     names = doc["properties"]["symbol"]["enum"]
     assert "wide" in names and "cpu" in names and "home" in names  # names and aliases
-    assert len(names) == 201 + len(builtin_aliases())
+    assert len(names) == ICON_COUNT + 1 + len(builtin_aliases())
     assert main(["list-scenes", str(root)]) == 0
     assert "    symbol: icon = 'cpu'" in capsys.readouterr().out
 
@@ -410,16 +447,16 @@ def test_list_icons_text(capsys: pytest.CaptureFixture[str], monkeypatch: pytest
     monkeypatch.chdir(tmp_path)  # no config here: built-ins only
     assert main(["list-icons"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 201 and lines[-1] == "200 icons; built-in set: Lucide (lucide-static 1.52.0, ISC)"
+    assert len(lines) == ICON_COUNT + 1 and lines[-1] == f"{ICON_COUNT} icons; built-in set: Lucide (lucide-static 1.52.0, ISC)"
     assert lines[0].split()[:2] == ["accessibility", "people"]
     assert any(line.startswith("house ") and "(alias: home)" in line for line in lines)
     assert main(["list-icons", "--search", "server", "--category", "tech"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert [line.split()[0] for line in out[:-1]] == ["server", "hard-drive", "router"] and out[-1].startswith("3 of 200 icons")
+    assert [line.split()[0] for line in out[:-1]] == ["server", "hard-drive", "router"] and out[-1].startswith(f"3 of {ICON_COUNT} icons")
     assert main(["list-icons", "--search", "pie-chart"]) == 0
     assert capsys.readouterr().out.splitlines()[0].startswith("chart-pie ")
-    assert main(["list-icons", "--category", "food"]) == 1
-    assert "unknown icon category 'food'; categories: tech, data, science" in capsys.readouterr().err
+    assert main(["list-icons", "--category", "nosuch"]) == 1
+    assert "unknown icon category 'nosuch'; categories: tech, data, science" in capsys.readouterr().err
 
 
 def test_list_icons_json_with_project(make_project: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -437,9 +474,9 @@ def test_list_icons_json_with_project(make_project: Any, capsys: pytest.CaptureF
          "path": str((root / "assets/icons/wide.svg").resolve())}
     ]
     cats = {c["name"]: c for c in doc["categories"]}
-    assert list(cats)[:8] == list(CATEGORIES) and cats["brand"] == {"name": "brand", "description": "", "count": 1}
-    assert cats["tech"]["count"] == 25 and cats["tech"]["description"]
-    assert main(["list-icons", str(root), "--json", "--category", "food"]) == 1
+    assert list(cats)[:-1] == list(CATEGORIES) and cats["brand"] == {"name": "brand", "description": "", "count": 1}
+    assert cats["tech"]["count"] == CATEGORY_COUNTS["tech"] and cats["tech"]["description"]
+    assert main(["list-icons", str(root), "--json", "--category", "nosuch"]) == 1
     assert json.loads(capsys.readouterr().out)["error"]["message"].startswith("unknown icon category")
 
 
@@ -610,7 +647,7 @@ def test_vendor_tool(tmp_path: Path) -> None:
     assert only_b["icons"][1]["aliases"] == ["old-b"]  # c not vendored: old-b is b's old name
     for broken, message in [
         ({**icon_set, "version": "1.0"}, "differs"),
-        ({**icon_set, "categories": {"food": ["a"]}}, "unknown category"),
+        ({**icon_set, "categories": {"nosuch": ["a"]}}, "unknown category"),
         ({**icon_set, "categories": {"tech": ["a", "zz"]}}, "not in lucide-static"),
         ({**icon_set, "categories": {"tech": ["a"], "data": ["a"]}}, "listed twice"),
         ({**icon_set, "categories": {"tech": ["b"]}}, "extra_tags for icons not listed: a"),
