@@ -6,6 +6,7 @@ the x axis (``chart_marks``).
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
 
+import logging
 import math
 import re
 from collections.abc import Sequence
@@ -24,6 +25,8 @@ from .math_axes import LiveLabel, Moved
 from .pie import window
 from .reference_lines import ReferenceLine, check_labels, label_names, reference_label, stacked
 
+log = logging.getLogger("vidgen.scenes")
+
 #: Widest reference line label, as a share of the body's width.
 LINE_LABEL_SHARE = 0.25
 
@@ -32,7 +35,7 @@ LINE_LABEL_SHARE = 0.25
 NOTE_GAP, LINE_NOTE_GAP = 0.16, 0.4
 
 #: Most of the body's height that the labels above the plot (events, periods, forecast) may take.
-MARK_LABELS_SHARE = 0.3
+MARK_LABELS_SHARE = 0.36
 
 
 class Series(SceneParams):
@@ -632,8 +635,8 @@ class LineChart(ChangingChart, NarratedScene):
         self.finish()
 
     def _mark_labels(self, plot: Region, events_x: list[float], periods_x: list[list[float]], forecast_x: float | None, body: Region) -> tuple[list[Mobject], float]:
-        """The labels of the events, the periods and the forecast in rows on y = 0, and the room
-        above the plot they take (0 without any)."""
+        """The labels of the events, the periods and the forecast in rows on y = 0, at the largest
+        size at which they fit, and the room above the plot they take (0 without any)."""
         p = self.params
         spans = [SpanLabel(event.label, x, x, event.color, has_line=True) for event, x in zip(p.events, events_x)]
         spans += [SpanLabel(period.label, *ends, period.color) for period, ends in zip(p.periods, periods_x)]
@@ -641,9 +644,13 @@ class LineChart(ChangingChart, NarratedScene):
             spans.append(SpanLabel(p.forecast_label, forecast_x, plot.x1, "dim"))
         if not spans:
             return [], 0.0
-        rows = label_rows(spans, plot.x0, body.x1, self._label_size, body.height * MARK_LABELS_SHARE)
-        if rows is None:
-            raise VidgenError(f"scene '{self.spec.id}': the labels above the chart (events, periods, forecast) do not fit; shorten them or mark fewer places")
+        size = self._label_size
+        while (rows := label_rows(spans, body.x0, body.x1, size, body.height * MARK_LABELS_SHARE)) is None:
+            size *= 0.9
+            if size < 2:
+                raise VidgenError(f"scene '{self.spec.id}': the labels above the chart (events, periods, forecast) do not fit; shorten them or mark fewer places")
+        if size < min(self._label_size, readable_size()) * 0.999:
+            log.warning("scene '%s': the labels above the chart (events, periods, forecast) do not fit at the readable size; shorten them or mark fewer places", self.spec.id)
         labels, height = rows
         return labels, height + PLOT_GAP
 

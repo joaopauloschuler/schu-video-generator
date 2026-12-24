@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from manim import tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config
@@ -100,11 +101,29 @@ def test_labels_move_aside_but_stay_at_their_marks() -> None:
     near = label_centres([event(5), event(6)], [2, 2], [False, False], 0, 10)
     assert near is not None and near[1] - near[0] == pytest.approx(2 + LABEL_GAP) and near[1] <= 7 + LABEL_GAP / 2 + 1e-9
     assert label_centres([event(4.9), event(5), event(5.1)], [2, 2, 2], [False] * 3, 0, 10) is None
+    assert label_centres([event(5)] * 4, [2] * 4, [False, True, True, False], 0, 10) is not None   # four at one x
     # the line of the upper label passes beside the lower one
     centres = label_centres([event(5), event(5.5)], [2, 2], [True, False], 0, 10)
     assert centres is not None and centres[1] - 1 == pytest.approx(5 + LABEL_GAP / 2) and centres[0] == 5
     # a period's label may stand anywhere over its span
     assert label_centres([event(5), SpanLabel("p", 4, 9, "text")], [2, 2], [False, False], 0, 10) == pytest.approx([5, 7 + LABEL_GAP])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("labels", "at", "readable"),
+    [(["Product launch", "First big customer", "The pandemic begins", "Series B round"], [2016, 2018, 2020.2, 2023], True),
+     (["one", "two", "three", "four"], [2020] * 4, True),
+     (["Bundesverfassungsgerichtsurteil", "Internationalisierungsstrategien"], [2019, 2020], False)],
+)
+def test_labels_that_do_not_fit_in_portrait_become_smaller(make_project, caplog, labels: list[str], at: list[float], readable: bool) -> None:
+    raw = {"x": [2015, 2024], "series": {"sales": [1, 8]}, "events": [{"at": x, "label": label} for x, label in zip(at, labels)]}
+    with tempconfig({"frame_width": 8.0, "frame_height": 8.0 * 16 / 9, "pixel_width": 90, "pixel_height": 160}):
+        scene = laid_out(load(make_project, raw, [{"text": "one"}], format={"width": 1080, "height": 1920}), "c")
+        area = scene.safe_area
+    drawn = [scene.find_targets(f"event{i}")[0].mobject[1] for i in range(1, len(labels) + 1)]
+    assert all(area.x0 - 1e-6 <= m.get_left()[0] and m.get_right()[0] <= area.x1 + 1e-6 for m in drawn)
+    assert ("do not fit at the readable size" in caplog.text) is not readable
 
 
 def test_a_line_is_split_at_the_exact_x() -> None:

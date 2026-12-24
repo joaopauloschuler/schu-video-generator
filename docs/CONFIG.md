@@ -6251,7 +6251,8 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
   texts, and one that stands only once. Anything else is an error; a date on an axis of numbers needs the
   `x` written as dates (`["2021", "2022"]`).
 - The labels stand above the plot in one or two rows, wrapped, each at its mark. Labels that do not fit
-  stop the render with an error: shorten them or mark fewer places. In 9:16, two or three short ones fit.
+  are drawn smaller, below the readable size with a warning: shorten them or mark fewer places. In 9:16,
+  four of two or three words fit.
 
 | param | type | default | |
 |---|---|---|---|

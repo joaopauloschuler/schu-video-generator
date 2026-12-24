@@ -17,7 +17,7 @@ from .dates import date_as_text
 LABEL_SHARES = (0.45, 0.3, 0.2, 0.14)
 
 #: Space between two labels of a row, between the two rows, and between the plot and the labels.
-LABEL_GAP, ROW_GAP, PLOT_GAP = 0.24, 0.22, 0.2
+LABEL_GAP, ROW_GAP, PLOT_GAP = 0.24, 0.22, 0.26
 
 #: What the height of the rows counts for against the sideways moves of the labels.
 HEIGHT_COST = 10.0
@@ -122,9 +122,9 @@ def label_centres(labels: Sequence[SpanLabel], widths: Sequence[float], upper: S
             label, half = labels[i], widths[i] / 2
             low, high = sorted((label.start + half, label.end - half))
             low, high = max(low - LABEL_GAP / 2, left + half), min(high + LABEL_GAP / 2, right - half)
-            for other, up in zip(labels, upper):
+            for j, (other, up) in enumerate(zip(labels, upper)):
                 if up and not row and other.has_line:
-                    if other.start > label.middle:
+                    if (other.start, j) > (label.middle, i):   # of events at one x, the first counts as the leftmost
                         high = min(high, other.start - LABEL_GAP / 2 - half)
                     else:
                         low = max(low, other.start + LABEL_GAP / 2 + half)
