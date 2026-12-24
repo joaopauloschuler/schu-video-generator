@@ -1358,7 +1358,7 @@ scenes:
 
 ## Icons
 
-schu-video-generator ships 365 line icons (from [Lucide](https://lucide.dev), ISC licence) in the
+schu-video-generator ships 368 line icons (from [Lucide](https://lucide.dev), ISC licence) in the
 categories `tech`, `data`, `science`, `business`, `people`, `ui` (arrows and interface),
 `nature`, `education`, `food`, `home`, `transport`, `sport`, `media` and `places`,
 chosen for what explainer videos show; the full list with aliases and tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `icon` on
@@ -1371,9 +1371,9 @@ docs/EXTENDING.md "Icons"); scene params that take an icon name are typed `icon`
 
 **Aliases.** Some icons have other names that work everywhere a name does: Lucide's old names
 of renamed icons (`home` → `house`, `pie-chart` → `chart-pie`, `smile` →
-`face-slightly-smiling`, `filter` → `funnel`, `train` → `tram-front`) and common words for an
+`face-slightly-smiling`, `filter` → `funnel`) and common words for an
 icon (`idea` → `lightbulb`, `ai` → `brain-circuit`, `money` → `banknote`, `health` →
-`heart-pulse`, `privacy` → `lock`, `cup` → `coffee`, `bank` → `landmark`).
+`heart-pulse`, `privacy` → `lock`, `cup` → `coffee`, `train` → `train-front`).
 A project icon with an alias's name replaces the alias.
 
 **Project icons.** Put SVG files in `assets/icons/`: `assets/icons/<name>.svg` adds the icon

@@ -211,7 +211,9 @@
         "then",
         "result"
       ],
-      "aliases": [],
+      "aliases": [
+        "right"
+      ],
       "source": "lucide"
     },
     {
@@ -467,7 +469,9 @@
         "forelimb",
         "curled"
       ],
-      "aliases": [],
+      "aliases": [
+        "strength"
+      ],
       "source": "lucide"
     },
     {
@@ -495,7 +499,9 @@
         "digital",
         "data"
       ],
-      "aliases": [],
+      "aliases": [
+        "bit"
+      ],
       "source": "lucide"
     },
     {
@@ -705,6 +711,21 @@
       "source": "lucide"
     },
     {
+      "name": "box",
+      "category": "business",
+      "tags": [
+        "cube",
+        "package",
+        "container",
+        "storage",
+        "geometry",
+        "3d",
+        "isometric"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "brain",
       "category": "people",
       "tags": [
@@ -883,7 +904,9 @@
         "buildings"
       ],
       "aliases": [
-        "building-2"
+        "building-2",
+        "organisation",
+        "organization"
       ],
       "source": "lucide"
     },
@@ -1006,7 +1029,9 @@
         "trip",
         "journey"
       ],
-      "aliases": [],
+      "aliases": [
+        "vehicle"
+      ],
       "source": "lucide"
     },
     {
@@ -1420,7 +1445,9 @@
         "grapefruit",
         "fruit"
       ],
-      "aliases": [],
+      "aliases": [
+        "orange"
+      ],
       "source": "lucide"
     },
     {
@@ -1673,7 +1700,9 @@
         "processing",
         "compute"
       ],
-      "aliases": [],
+      "aliases": [
+        "core"
+      ],
       "source": "lucide"
     },
     {
@@ -1730,7 +1759,9 @@
         "straw",
         "water"
       ],
-      "aliases": [],
+      "aliases": [
+        "drink"
+      ],
       "source": "lucide"
     },
     {
@@ -1750,7 +1781,8 @@
         "table"
       ],
       "aliases": [
-        "data"
+        "data",
+        "storage"
       ],
       "source": "lucide"
     },
@@ -1977,7 +2009,9 @@
         "workout",
         "gym"
       ],
-      "aliases": [],
+      "aliases": [
+        "training"
+      ],
       "source": "lucide"
     },
     {
@@ -2244,6 +2278,7 @@
         "article"
       ],
       "aliases": [
+        "content",
         "document"
       ],
       "source": "lucide"
@@ -2398,6 +2433,18 @@
       "source": "lucide"
     },
     {
+      "name": "focus",
+      "category": "ui",
+      "tags": [
+        "camera",
+        "lens",
+        "photo",
+        "dashed"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "folder",
       "category": "data",
       "tags": [
@@ -2481,7 +2528,9 @@
         "video game",
         "controller"
       ],
-      "aliases": [],
+      "aliases": [
+        "game"
+      ],
       "source": "lucide"
     },
     {
@@ -2571,7 +2620,9 @@
         "worldwide"
       ],
       "aliases": [
-        "browser"
+        "browser",
+        "country",
+        "website"
       ],
       "source": "lucide"
     },
@@ -2608,7 +2659,9 @@
         "degree",
         "student"
       ],
-      "aliases": [],
+      "aliases": [
+        "course"
+      ],
       "source": "lucide"
     },
     {
@@ -3147,7 +3200,8 @@
         "public"
       ],
       "aliases": [
-        "bank"
+        "bank",
+        "temple"
       ],
       "source": "lucide"
     },
@@ -3367,7 +3421,11 @@
         "travel",
         "suitcase"
       ],
-      "aliases": [],
+      "aliases": [
+        "tourism",
+        "travel",
+        "trip"
+      ],
       "source": "lucide"
     },
     {
@@ -3422,7 +3480,9 @@
         "marker",
         "drop"
       ],
-      "aliases": [],
+      "aliases": [
+        "location"
+      ],
       "source": "lucide"
     },
     {
@@ -3585,7 +3645,9 @@
         "vm",
         "computer screen"
       ],
-      "aliases": [],
+      "aliases": [
+        "display"
+      ],
       "source": "lucide"
     },
     {
@@ -3661,7 +3723,9 @@
         "challenge",
         "obstacle"
       ],
-      "aliases": [],
+      "aliases": [
+        "rock"
+      ],
       "source": "lucide"
     },
     {
@@ -3858,7 +3922,9 @@
         "excites",
         "confetti"
       ],
-      "aliases": [],
+      "aliases": [
+        "celebration"
+      ],
       "source": "lucide"
     },
     {
@@ -4126,7 +4192,9 @@
         "connect",
         "integration"
       ],
-      "aliases": [],
+      "aliases": [
+        "electronics"
+      ],
       "source": "lucide"
     },
     {
@@ -4211,7 +4279,9 @@
         "print",
         "printout"
       ],
-      "aliases": [],
+      "aliases": [
+        "print"
+      ],
       "source": "lucide"
     },
     {
@@ -4332,7 +4402,9 @@
         "square root",
         "mathematics"
       ],
-      "aliases": [],
+      "aliases": [
+        "root"
+      ],
       "source": "lucide"
     },
     {
@@ -4437,6 +4509,23 @@
         "icebox",
         "chiller",
         "cold storage"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "road",
+      "category": "transport",
+      "tags": [
+        "road",
+        "street",
+        "highway",
+        "route",
+        "path",
+        "transport",
+        "traffic",
+        "drive",
+        "map"
       ],
       "aliases": [],
       "source": "lucide"
@@ -4601,7 +4690,10 @@
         "vegetables",
         "health"
       ],
-      "aliases": [],
+      "aliases": [
+        "lettuce",
+        "tomato"
+      ],
       "source": "lucide"
     },
     {
@@ -4701,7 +4793,9 @@
         "stationery",
         "crafts"
       ],
-      "aliases": [],
+      "aliases": [
+        "sewing"
+      ],
       "source": "lucide"
     },
     {
@@ -4899,7 +4993,9 @@
         "cadet",
         "scout"
       ],
-      "aliases": [],
+      "aliases": [
+        "police"
+      ],
       "source": "lucide"
     },
     {
@@ -5001,7 +5097,9 @@
         "clothing",
         "clothes"
       ],
-      "aliases": [],
+      "aliases": [
+        "textile"
+      ],
       "source": "lucide"
     },
     {
@@ -5166,7 +5264,9 @@
         "loveseat",
         "couch"
       ],
-      "aliases": [],
+      "aliases": [
+        "couch"
+      ],
       "source": "lucide"
     },
     {
@@ -5304,7 +5404,8 @@
         "diagnosis"
       ],
       "aliases": [
-        "doctor"
+        "doctor",
+        "medical"
       ],
       "source": "lucide"
     },
@@ -5380,7 +5481,9 @@
         "war",
         "warrior"
       ],
-      "aliases": [],
+      "aliases": [
+        "war"
+      ],
       "source": "lucide"
     },
     {
@@ -5430,7 +5533,9 @@
         "focus",
         "objective"
       ],
-      "aliases": [],
+      "aliases": [
+        "bullseye"
+      ],
       "source": "lucide"
     },
     {
@@ -5681,7 +5786,10 @@
         "track",
         "line"
       ],
-      "aliases": [],
+      "aliases": [
+        "station",
+        "train"
+      ],
       "source": "lucide"
     },
     {
@@ -5708,9 +5816,7 @@
         "line",
         "tourism"
       ],
-      "aliases": [
-        "train"
-      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -5734,7 +5840,8 @@
       ],
       "aliases": [
         "remove",
-        "trash-2"
+        "trash-2",
+        "waste"
       ],
       "source": "lucide"
     },
@@ -5827,6 +5934,7 @@
       ],
       "aliases": [
         "alert-triangle",
+        "danger",
         "warning"
       ],
       "source": "lucide"
@@ -5925,7 +6033,9 @@
         "connection",
         "connectivity"
       ],
-      "aliases": [],
+      "aliases": [
+        "television"
+      ],
       "source": "lucide"
     },
     {
@@ -5969,6 +6079,7 @@
         "customer"
       ],
       "aliases": [
+        "head",
         "person"
       ],
       "source": "lucide"
@@ -6059,6 +6170,8 @@
         "supper"
       ],
       "aliases": [
+        "dinner",
+        "eat",
         "fork-knife",
         "meal",
         "restaurant"
@@ -6193,7 +6306,11 @@
         "sound",
         "speaker"
       ],
-      "aliases": [],
+      "aliases": [
+        "audio",
+        "noise",
+        "sound"
+      ],
       "source": "lucide"
     },
     {
@@ -6272,6 +6389,10 @@
       ],
       "aliases": [
         "frequency",
+        "lake",
+        "ocean",
+        "river",
+        "sea",
         "wave",
         "waves"
       ],
@@ -6412,7 +6533,11 @@
         "build",
         "construction"
       ],
-      "aliases": [],
+      "aliases": [
+        "service",
+        "services",
+        "tool"
+      ],
       "source": "lucide"
     },
     {

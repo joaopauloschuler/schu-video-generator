@@ -101,9 +101,11 @@ def test_explainer_concepts_are_searchable() -> None:
 @pytest.mark.parametrize(
     ("word", "name"),
     [
-        ("coffee", "coffee"), ("train", "tram-front"), ("gift", "gift"), ("bicycle", "bike"), ("cup", "coffee"), ("car", "car"),
+        ("coffee", "coffee"), ("train", "train-front"), ("gift", "gift"), ("bicycle", "bike"), ("cup", "coffee"), ("car", "car"),
         ("plane", "plane"), ("boat", "sailboat"), ("bank", "landmark"), ("restaurant", "utensils"), ("doctor", "stethoscope"),
         ("water", "droplet"), ("health", "heart-pulse"), ("privacy", "lock"), ("soccer", "volleyball"),
+        ("box", "box"), ("focus", "focus"), ("road", "road"), ("game", "gamepad-2"), ("sea", "waves-horizontal"), ("vehicle", "car"),
+        ("services", "wrench"), ("country", "globe"), ("print", "printer"), ("storage", "database"), ("danger", "triangle-alert"),
     ],
 )
 def test_everyday_words_find_the_obvious_icon_first(word: str, name: str) -> None:
@@ -645,6 +647,8 @@ def test_vendor_tool(tmp_path: Path) -> None:
                                              "license_file": "lucide/LICENSE", "homepage": "h"}
     only_b = tool.build_manifest(package, {**icon_set, "categories": {"tech": ["a"], "data": ["b"]}}, CATEGORIES)
     assert only_b["icons"][1]["aliases"] == ["old-b"]  # c not vendored: old-b is b's old name
+    curated = tool.build_manifest(package, {**icon_set, "aliases": {"old-a": "b"}}, CATEGORIES)
+    assert [e["aliases"] for e in curated["icons"]] == [[], ["old-a"], []]  # a curated alias wins over Lucide's old name
     for broken, message in [
         ({**icon_set, "version": "1.0"}, "differs"),
         ({**icon_set, "categories": {"nosuch": ["a"]}}, "unknown category"),
@@ -654,7 +658,6 @@ def test_vendor_tool(tmp_path: Path) -> None:
         ({**icon_set, "categories": {"tech": ["a", "old-a"]}}, "'old-a' is an old name"),
         ({**icon_set, "aliases": {"b": "a"}}, "aliases name existing icons: b"),
         ({**icon_set, "aliases": {"x": "zz"}}, "alias 'x' names an icon not listed"),
-        ({**icon_set, "aliases": {"old-a": "b"}}, "already Lucide's old name of 'a'"),
     ]:
         with pytest.raises(SystemExit, match=message):
             tool.build_manifest(package, broken, CATEGORIES)

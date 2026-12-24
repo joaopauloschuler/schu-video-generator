@@ -27,7 +27,7 @@ obtained from the npm package `lucide-static` 1.52.0. Lucide is under the **ISC 
 Feather-derived icons, are in `src/vidgen/data/icons/lucide/LICENSE`. The icon names, categories,
 search tags and aliases are in `src/vidgen/data/icons/manifest.json` (tags from Lucide's
 `tags.json` plus some added by schu-video-generator; aliases are Lucide's old names of renamed icons plus a few
-schu-video-generator synonyms); `tools/vendor_icons.py` re-creates the folder (365 icons) and the catalogue
+schu-video-generator synonyms); `tools/vendor_icons.py` re-creates the folder (368 icons) and the catalogue
 `docs/ICONS.md` from `tools/icon_set.json`.
 
 ## World map
