@@ -872,6 +872,15 @@ def video_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
     )
 
 
+def description_sources(project: Project) -> list[str]:
+    """What a description names after the chapters, each when there is one: the numbered references with the
+    figure credits (not with ``citations.description`` false), and the line about generated takes."""
+    from vidgen.videogen.compose import credit_line
+
+    cited = description_text(project.config.scenes) if project.config.citations.description else ""
+    return [part for part in (cited, credit_line(project)) if part]
+
+
 def write_chapter_list(project: Project, preview: bool, timings: dict[str, Any], warn: bool = True) -> Path | None:
     """Write the description file ``<output>_chapters.txt``: the YouTube chapter list from the
     combined timings' ``chapters`` (why YouTube would ignore it is logged unless
@@ -884,12 +893,7 @@ def write_chapter_list(project: Project, preview: bool, timings: dict[str, Any],
     chapters = [chapter_export.chapter_from_json(c) for c in timings.get("chapters", [])]
     if not project.config.chapters.youtube:
         chapters = []
-    cited = description_text(project.config.scenes) if project.config.citations.description else ""
-    from vidgen.videogen.compose import credit_line
-
-    footage = credit_line(project)   # generated takes in the film
-    if footage:
-        cited = f"{cited}\n\n{footage}" if cited else footage
+    cited = "\n\n".join(description_sources(project))
     if not chapters and not cited:
         remove_file(path)
         return None

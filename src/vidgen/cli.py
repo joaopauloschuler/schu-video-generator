@@ -44,7 +44,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "translate-template", "slides", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "parts", "space-page",
+    "generate", "motion", "parts", "space-page", "publish",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -1334,6 +1334,20 @@ def cmd_thumbnail(args: argparse.Namespace) -> CommandResult:
     for check in result.checks:
         print(str(check))
     return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> CommandResult:
+    """Write the final video's upload texts and print what is still missing; exit code 1 when a check is an error."""
+    from vidgen.publish import write_publish
+
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    result = write_publish(project)
+    if args.json:
+        return jsonout.publish_document(project, result)
+    print(f"publish: {result.path}")
+    for check in result.checks:
+        print(str(check))
+    return 1 if result.failed else 0
 
 
 def cmd_still(args: argparse.Namespace) -> CommandResult:
@@ -3330,6 +3344,12 @@ def build_parser() -> argparse.ArgumentParser:
     jobs_arg(p, when=" when scenes must be rendered")
     output_dir_arg(p)
     p.set_defaults(func=cmd_thumbnail)
+
+    p = sub.add_parser("publish", help="write the final video's upload texts (<output>_publish.txt: title, description, tags for YouTube) and check what is still missing; uploads nothing")
+    project_arg(p)
+    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_publish)
 
     p = sub.add_parser(
         "still", help="single frames (PNG) of a web scene's page at exact times, without rendering its clip; several in one browser, a contact sheet on request")

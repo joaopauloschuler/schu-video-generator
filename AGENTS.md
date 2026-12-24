@@ -167,7 +167,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | overlays, transitions, continuity | `overlays` | |
 | voices, pronunciation, effects, music | `audio` | `docs/COOKBOOK-MUSIC.md` |
 | an audiobook or podcast, a dramatized audiobook | `audio`, `outputs` | `docs/COOKBOOK-AUDIO.md`, `docs/COOKBOOK-AUDIODRAMA.md` |
-| slides, chapters, thumbnail, GIFs, translations, rights | `outputs` | |
+| slides, chapters, thumbnail, upload texts, GIFs, translations, rights | `outputs` | |
 | generated video shots (Seedance) | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md` |
 | films with LTX-2.3 on Colab (starting picture + stylesheet, no guide) | `outputs` | `docs/COOKBOOK-LTX-ON-COLAB.md` |
 | a film a person directs in short prompts | `workflow` | `docs/COOKBOOK-DIRECTING-YOUR-AI.md` |

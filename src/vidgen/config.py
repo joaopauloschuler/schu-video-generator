@@ -3129,6 +3129,60 @@ class MetadataConfig(_Strict):
     """Genre, e.g. Education."""
 
 
+def _link_from_url(value: Any) -> Any:
+    return {"url": value} if isinstance(value, str) else value
+
+
+def _url_or_link_schema(schema: dict[str, Any]) -> None:
+    """JSON Schema of ``publish.links``: an item may also be a URL alone, which :func:`_link_from_url` reads."""
+    schema["items"] = {"anyOf": [{"type": "string"}, schema["items"]]}
+
+
+def _hashtag(value: Any) -> Any:
+    """A hashtag without its ``#``: one word."""
+    if value is None:
+        raise ValueError("this hashtag is empty: # starts a comment in YAML, so leave the # out")
+    if not isinstance(value, str):
+        return value
+    tag = value.strip().removeprefix("#")
+    if not tag or "#" in tag:
+        raise ValueError(f"{value!r} is not one hashtag: write one word per entry, with or without its #")
+    if len(tag.split()) > 1:
+        raise ValueError(f"{value!r} has a space (a hashtag is one word)")
+    return tag
+
+
+class PublishLink(_Strict):
+    """A link in the video's description: ``{label, url}``, or the URL alone."""
+
+    label: str | None = Field(default=None, min_length=1)
+    """Text before the URL (Code: https://...); default: the URL alone."""
+    url: str
+    """An http(s) address."""
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        return normal_url(value)
+
+
+class PublishConfig(_Strict):
+    """The upload texts ``vidgen publish`` writes; a render reads none of them."""
+
+    title: str | None = Field(default=None, min_length=1)
+    """The title on the platform (default: metadata.title, else the video's title)."""
+    description: str | None = Field(default=None, min_length=1)
+    """The text the description starts with (default: metadata.description)."""
+    links: list[Annotated[PublishLink, BeforeValidator(_link_from_url)]] = Field(default_factory=list, json_schema_extra=_url_or_link_schema)
+    """Links after the text: a URL or {label, url} each."""
+    hashtags: list[Annotated[str, BeforeValidator(_hashtag)]] = Field(default_factory=list)
+    """Hashtags on the description's last line, one word each, without the # (in YAML # starts a comment)."""
+    tags: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    """Search keywords for the platform's tags field; a tag may have several words."""
+    credits: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    """Written credits in the description, one line each (the top-level credits: are the spoken ones)."""
+
+
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
 THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays")
 THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "preset", "background")
@@ -4297,6 +4351,8 @@ class VideoConfig(_Strict):
     """How scenes' references: and figure_credit: show {show: footer | marker | card | none, card_seconds, description}; the numbered list also goes into the description file <output>_chapters.txt."""
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
     """Tags of the final MP4 {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
+    publish: PublishConfig = Field(default_factory=PublishConfig)
+    """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken."""
     thumbnail: ThumbnailConfig | None = None
     """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)

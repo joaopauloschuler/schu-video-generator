@@ -1,0 +1,266 @@
+"""``vidgen publish``: the upload texts, YouTube's limits and the checklist; hand-written files stand
+for the renders, nothing is rendered."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from test_json_output import documented, run_json
+from test_outdated_video import config, write_recorded_join
+
+from vidgen import publish
+from vidgen.cli import main, validate_all
+from vidgen.config import parse_config
+from vidgen.errors import VidgenError
+from vidgen.project import Project
+from vidgen.publish import PublishResult, tags_length, write_publish
+from vidgen.render.fingerprint import scene_fingerprint
+
+MakeProject = Callable[..., Path]
+TEXTS = {"a": "A", "b": "B", "c": "C"}
+FULL = {
+    "description": "About tides.\n", "links": [{"label": "Code", "url": "https://example.org/code"}, "https://example.org"],
+    "hashtags": ["tides", "#physics"], "tags": ["moon", "ocean tides"], "credits": ["Music: Jane Doe"],
+}
+SOURCES = {
+    "references": [{"label": "Book (placeholder)", "url": "https://example.org/book"}],
+    "figure_credit": {"text": "Photo: Lab", "license": "CC BY 4.0", "url": "https://example.org/photo"},
+}
+
+
+def film(seconds: float = 12, **settings: Any) -> dict[str, Any]:
+    """A config of three chapters of ``seconds`` each, the second with sources."""
+    data = config(TEXTS, **settings)
+    for scene in data["scenes"]:
+        scene.update(duration=seconds, chapter=f"Part {scene['id']}")
+    data["scenes"][1].update(SOURCES)
+    return data
+
+
+def statuses(result: PublishResult, name: str) -> list[str]:
+    return [check.status for check in result.checks if check.name == name]
+
+
+def message(result: PublishResult, name: str) -> str:
+    return " | ".join(check.message for check in result.checks if check.name == name)
+
+
+def write_join_with_chapters(project: Project, *titles: str) -> None:
+    """The files of a finished final render whose chapters, 60 s each, are ``titles``."""
+    write_recorded_join(project, "film")
+    timings_file = project.render_dir(False) / "timings.json"
+    timings = json.loads(timings_file.read_text(encoding="utf-8"))
+    timings["chapters"] = [
+        {"title": title, "number": None, "scene": "a", "start": 60.0 * i, "end": 60.0 * (i + 1), "index": i + 1, "count": len(titles), "card": False, "intro": False}
+        for i, title in enumerate(titles)]
+    timings_file.write_text(json.dumps(timings), encoding="utf-8")
+
+
+# ----- the texts ---------------------------------------------------------------------------------
+
+
+def test_the_blocks_of_the_description_in_order(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vidgen.videogen.compose.credit_line", lambda _project: "Includes AI-generated footage.")
+    monkeypatch.setattr(publish, "footage_line", lambda _project: "Includes AI-generated footage.")
+    project = Project.load(make_project(film(publish=FULL, metadata={"title": "How\ntides work"})))
+    write_join_with_chapters(project, "Moon", "Sun\nand Earth", "Sea")   # the film's own chapters, not the planned ones
+    result = write_publish(project)
+    assert result.path == project.output_dir / "out_publish.txt" and result.path.read_bytes().decode("utf-8") == """\
+=== TITLE ===
+How tides work
+
+=== DESCRIPTION ===
+About tides.
+
+Code: https://example.org/code
+https://example.org
+
+0:00 Moon
+1:00 Sun and Earth
+2:00 Sea
+
+Music: Jane Doe
+
+References
+[1] Book (placeholder) https://example.org/book
+
+Figure credits
+- Photo: Lab (CC BY 4.0) https://example.org/photo
+
+Includes AI-generated footage.
+
+#tides #physics
+
+=== TAGS ===
+moon, ocean tides
+"""
+    assert message(result, "disclosure").startswith("the film shows AI-generated pictures; ")
+
+
+def test_without_a_publish_section(make_project: MakeProject) -> None:
+    result = write_publish(Project.load(make_project(config(TEXTS))))
+    assert result.path.read_text(encoding="utf-8") == "=== TITLE ===\nT\n"   # empty fields are left out
+    assert (statuses(result, "description"), statuses(result, "tags"), statuses(result, "thumbnail")) == (["warning"], ["warning"], ["reminder"])
+    assert statuses(result, "chapters") == [] and statuses(result, "disclosure") == ["reminder"]
+
+
+@pytest.mark.parametrize(("settings", "seconds", "status", "is_listed"), [
+    ({}, 12, ["warning"], True),   # planned times
+    ({}, 5, ["warning"] * 3, False),   # YouTube ignores chapters under 10 s
+    ({"chapters": {"youtube": False}}, 12, [], False),
+])
+def test_the_planned_chapters_before_a_render(
+    make_project: MakeProject, settings: dict[str, Any], seconds: float, status: list[str], is_listed: bool
+) -> None:
+    result = write_publish(Project.load(make_project(film(seconds, **settings))))
+    assert statuses(result, "chapters") == status and ("0:00 Part a\n0:12 Part b" in result.texts.description) == is_listed
+    assert statuses(result, "video") == ["error"]
+
+
+def test_no_references_when_citations_leave_them_out(make_project: MakeProject) -> None:
+    result = write_publish(Project.load(make_project(film(citations={"description": False}, chapters={"youtube": False}))))
+    assert result.texts.description == ""
+
+
+def test_a_variant_overrides_and_translates_the_texts(make_project: MakeProject) -> None:
+    pt = {"language": "pt", "translations": "pt.yaml", "publish": {"tags": ["lua"]}}
+    root = make_project(config(TEXTS, publish={**FULL, "title": "Tides"}, variants={"pt": pt}))
+    assert main(["translate-template", str(root), "--variant", "pt"]) == 0
+    entries = yaml.safe_load((root / "pt.yaml").read_text(encoding="utf-8"))
+    entries["entries"]["publish.title"]["text"] = "Marés"
+    entries["entries"]["publish.description"]["text"] = "Sobre as marés."
+    (root / "pt.yaml").write_text(yaml.safe_dump(entries, allow_unicode=True), encoding="utf-8")
+    result = write_publish(Project.load(root, variant="pt"))
+    assert (result.path.name, result.texts.title, result.texts.tags) == ("out_pt_publish.txt", "Marés", ["lua"])
+    assert result.texts.description.startswith("Sobre as marés.\n\nCode: ")
+    assert "vidgen render" in message(result, "video") and "--variant pt" in message(result, "video")
+
+
+# ----- the config --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("section", "text"), [
+    ({"hashtags": ["two words"]}, "'two words' has a space (a hashtag is one word)"),
+    ({"hashtags": [None]}, "leave the # out"),   # - #tides in YAML
+    ({"hashtags": ["#a#b"]}, "is not one hashtag"),
+    ({"links": ["example.org"]}, "is not a web address"),
+    ({"links": [{"label": "Code"}]}, "publish.links[0].url"),
+])
+def test_config_errors(section: dict[str, Any], text: str) -> None:
+    with pytest.raises(VidgenError) as error:
+        parse_config(config(TEXTS, publish=section))
+    assert text in str(error.value)
+
+
+def test_publish_is_no_input_of_a_render(make_project: MakeProject) -> None:
+    before = scene_fingerprint(Project.load(make_project(config(TEXTS))), "a")
+    assert scene_fingerprint(Project.load(make_project(config(TEXTS, publish=FULL))), "a") == before
+
+
+def test_validate_does_not_call_an_emoji_undrawable(make_project: MakeProject) -> None:
+    root = make_project(config(TEXTS, publish={"title": "Tides 🌊", "description": "🌊"}))
+    problems, warnings = validate_all(Project.load(root))
+    assert not problems and not [w for w in warnings if "publish" in str(w)]
+
+
+# ----- the checks --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("section", "name", "limit"), [
+    (lambda n: {"title": "é" * n}, "title", 100),
+    (lambda n: {"description": "é" * n}, "description", 5000),
+    (lambda n: {"tags": ["x" * 100, "two words" + "x" * (n - 112)]}, "tags", 500),   # 100 + a comma + 2 quotes + the rest
+])
+def test_each_limit(make_project: MakeProject, section: Callable[[int], dict[str, Any]], name: str, limit: int) -> None:
+    fits = write_publish(Project.load(make_project(config(TEXTS, publish=section(limit)))))
+    assert statuses(fits, name)[0] == "ok"
+    over = write_publish(Project.load(make_project(config(TEXTS, publish=section(limit + 1)))))
+    assert statuses(over, name)[0] == "error" and f"1 over YouTube's limit of {limit:,}" in message(over, name)
+    assert over.failed and over.path.is_file()   # written all the same
+
+
+def test_tags_are_counted_as_youtube_counts_them() -> None:
+    assert [tags_length(tags) for tags in ([], ["moon"], ["moon", "sea"], ["ocean tides", "sea"])] == [0, 4, 8, 17]
+
+
+def test_characters_youtube_refuses_and_too_many_hashtags(make_project: MakeProject) -> None:
+    section = {"title": "a < b", "description": "Read https://example.org/x#part\nand <b>this</b>", "hashtags": [f"t{i}" for i in range(61)]}
+    result = write_publish(Project.load(make_project(config(TEXTS, publish=section))))
+    assert statuses(result, "title") == statuses(result, "description") == ["error"]
+    assert "'and <b>this</b>'" in message(result, "description")
+    assert statuses(result, "hashtags") == ["warning"] and message(result, "hashtags").startswith("61 ")   # not the URL's #part
+    fewer = write_publish(Project.load(make_project(config(TEXTS, publish={**section, "hashtags": section["hashtags"][:60]}))))
+    assert statuses(fewer, "hashtags") == []
+
+
+def test_the_video_and_its_files(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project(config(TEXTS, publish=FULL, thumbnail={"title": "T"}))
+    project = Project.load(root)
+    missing = write_publish(project)
+    assert [statuses(missing, name) for name in ("video", "subtitles", "thumbnail")] == [["error"], ["warning"], ["warning"]]
+
+    write_recorded_join(project, "film")
+    project.srt_path().write_text("1", encoding="utf-8")
+    project.thumbnail_path().write_bytes(b"x" * 11)
+    current = write_publish(project)
+    assert [statuses(current, name) for name in ("video", "subtitles", "thumbnail")] == [["ok"]] * 3 and not current.failed
+
+    monkeypatch.setattr(publish, "MAX_THUMBNAIL_BYTES", 10)
+    assert statuses(write_publish(project), "thumbnail") == ["error"]
+    project.thumbnail_path(suffix=".jpg").write_bytes(b"x" * 10)   # the JPEG is the one to upload
+    assert statuses(write_publish(project), "thumbnail") == ["ok"]
+
+    edited = Project.load(make_project(config({**TEXTS, "b": "New"}, publish=FULL, thumbnail={"title": "T"})))
+    outdated = write_publish(edited)
+    assert statuses(outdated, "video") == ["warning"] and "is out of date" in message(outdated, "video") and not outdated.failed
+
+    (project.render_dir(False) / "timings.json").unlink()   # build/ was deleted
+    assert statuses(write_publish(project), "video") == ["warning"]
+
+
+def test_a_film_joined_in_another_folder(make_project: MakeProject, tmp_path: Path) -> None:
+    root = make_project(config(TEXTS))
+    elsewhere = Project.load(root, output_dir=tmp_path / "films")
+    write_recorded_join(elsewhere, "film")
+    elsewhere.srt_path().write_text("1", encoding="utf-8")
+    result = write_publish(Project.load(root))
+    assert statuses(result, "video") == ["warning"] and statuses(result, "subtitles") == ["ok"]
+    assert result.path.parent == root / "output"
+    other = write_publish(Project.load(root, output_dir=tmp_path / "empty"))
+    assert statuses(other, "video") == ["error"] and "does not exist" in message(other, "video")
+
+
+# ----- the command -------------------------------------------------------------------------------
+
+
+def test_the_command(make_project: MakeProject, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(config(TEXTS, publish=FULL))
+    code, doc, _ = run_json(["publish", str(root), "--json"], capsys)
+    assert code == 1 and doc["error"]["message"].startswith("not ready to upload: video: no final render out.mp4")
+    assert Path(doc["file"]).is_file() and doc["title"] == "T" and doc["tags"] == FULL["tags"]
+    assert {"name": "tags", "status": "ok", "message": "18 of 500 characters"} in doc["checks"]
+    documented(*doc, *doc["checks"][0])
+
+    write_recorded_join(Project.load(root), "film")
+    assert main(["publish", str(root)]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("publish: ") and "\nok        video: out.mp4 (0:03)\n" in printed
+
+
+def test_audio_only_is_refused(make_project: MakeProject) -> None:
+    with pytest.raises(VidgenError, match="this project renders only sound"):
+        write_publish(Project.load(make_project(config(TEXTS, audio_only=True))))
+
+
+def test_a_file_the_config_names_is_not_replaced(make_project: MakeProject) -> None:
+    root = make_project(config(TEXTS, output_dir=".", pronunciation_file="out_publish.txt"))
+    source = root / "out_publish.txt"
+    source.write_text("{}", encoding="utf-8")
+    with pytest.raises(VidgenError, match="out_publish.txt is a file this project uses"):
+        write_publish(Project.load(root))
+    assert source.read_text(encoding="utf-8") == "{}"

@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from vidgen.deck import Deck
     from vidgen.plan import Plan
     from vidgen.plan_yaml import PlanResult
+    from vidgen.publish import PublishResult
     from vidgen.random_cast import RandomCast
     from vidgen.screenplay import ScreenplayProject
     from vidgen.story_draft import StoryDraft
@@ -1057,6 +1058,27 @@ def thumbnail_document(
         rendered=result.rendered,
         elapsed=round(elapsed, 3),
     )
+
+
+def publish_document(project: Project, result: PublishResult, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen publish --json`` document: the file, its texts and the ``checks``
+    (``{name, status, message}``); ``ok`` is false (exit code 1) when a check is an error."""
+    doc = envelope(
+        "publish",
+        not result.failed,
+        warnings,
+        project=_path(project.root),
+        variant=project.variant,
+        file=_path(result.path),
+        title=result.texts.title,
+        description=result.texts.description,
+        tags=result.texts.tags,
+        checks=[check.to_json() for check in result.checks],
+    )
+    if result.failed:
+        errors = [f"{check.name}: {check.message}" for check in result.checks if check.status == "error"]
+        doc["error"] = error_json("error", f"not ready to upload: {'; '.join(errors)}")
+    return doc
 
 
 def translate_template_document(project: Project, result: TemplateResult, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:

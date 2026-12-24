@@ -31,7 +31,7 @@ With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
-the video is joined; nor ``chapters``, ``metadata`` and ``thumbnail`` (outputs made after it);
+the video is joined; nor ``chapters``, ``metadata``, ``publish`` and ``thumbnail`` (outputs made after it);
 nor ``title``, ``output``, ``output_dir`` and ``render.keep_intermediates``; nor ``preview`` (a
 render's size and frame rate are compared with the wanted format beside the fingerprint).
 An extension that seems to read one of these settings or the music files keeps it
@@ -78,7 +78,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
-        "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py",
+        "imagegen/run.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
         "mcp_server.py", "mcp_tools.py", "animatic.py", "next_command.py", "output_guard.py", "videogen",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",
@@ -528,7 +528,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     # (and the name tags of an isometric place: "name_tags" below).
     # Music and the final mix are added when the video is joined: no pixels, no timing
     # (so is the SoundFont composed music is played with).
-    # So are the MP4's chapters and tags and the YouTube chapter list, and the thumbnail.
+    # So are the MP4's chapters and tags, the YouTube chapter list, the upload texts and the thumbnail.
     # A translation file's texts are already in the config; its path changes nothing.
     # Speech to text (`vidgen readback`) only reads the audio.
     # `imagegen` stays in: it decides which generated picture (or placeholder) a scene shows;
@@ -537,7 +537,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     # the file names and the unused sets change nothing.
     excluded = {
         "scenes", "variants", "lint", "pronunciation", "pronunciation_file", "pronunciation_defaults", "voices", "subtitles", "music", "audio", "score",
-        "chapters", "metadata", "thumbnail", "translations", "stt", "include", "sets", "soundfont",
+        "chapters", "metadata", "publish", "thumbnail", "translations", "stt", "include", "sets", "soundfont",
         # citations change pixels only on scenes with references ("citations" below)
         "citations",
         # a draft's size and frame rate: only drafts use them, checked like any format

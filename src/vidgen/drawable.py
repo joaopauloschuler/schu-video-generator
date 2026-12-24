@@ -155,7 +155,7 @@ def symbols_left_out(text: str, code_points: Container[int]) -> list[str]:
 
 
 #: Translatable texts that are spoken or go into files, not on screen (a designed thumbnail draws ``title``).
-_NOT_DRAWN = re.compile(r"title|metadata\..*|chapters\..*|scenes\.\w+\.(?:chapter(?:\.title)?|beats\.\w+\.text)")
+_NOT_DRAWN = re.compile(r"title|metadata\..*|publish\..*|chapters\..*|scenes\.\w+\.(?:chapter(?:\.title)?|beats\.\w+\.text)")
 #: A scene's params but its ``title``, which vidgen draws above the page.
 _BROWSER_TEXT = re.compile(r"scenes\.(\w+)\.params(?!\.title$)")
 

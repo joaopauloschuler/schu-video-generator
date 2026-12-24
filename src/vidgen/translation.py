@@ -21,7 +21,8 @@ since it was translated: *stale*) keeps the source text; ``vidgen validate`` lis
 :data:`TranslatableStr` (or a model's :attr:`text_shorthand` / :attr:`text_defaults`) holds
 on-screen text; a :data:`TextRef` field names such a text (a bar chart's ``highlight: "4K"``) and
 follows its translation. Beat texts, a scene's ``chapter``, the video ``title``, ``metadata``
-texts, ``chapters.intro`` and the thumbnail's ``title`` / ``subtitle`` are translatable too.
+texts, ``chapters.intro``, the ``title`` and ``description`` of ``publish`` and the thumbnail's
+``title`` / ``subtitle`` are translatable too.
 Applying a file needs no scene types (the keys are plain paths); listing the texts
 (:func:`extract_texts`, ``vidgen translate-template``) needs the registered models.
 
@@ -84,9 +85,10 @@ TranslatableStr = Annotated[str, TRANSLATABLE]
 #: not listed for translators and follows the translation of the text it names.
 TextRef = Annotated[str, TEXT_REF]
 
-#: Top-level texts (besides scenes and overlays) and the ``metadata`` tags that are text.
+#: Top-level texts (besides scenes and overlays) and the translatable keys of some sections.
 TOP_LEVEL_TEXTS: tuple[str, ...] = ("title",)
 METADATA_TEXTS: tuple[str, ...] = ("title", "album", "comment", "description")
+PUBLISH_TEXTS: tuple[str, ...] = ("title", "description")
 THUMBNAIL_TEXTS: tuple[str, ...] = ("title", "subtitle")
 
 # ----- keys --------------------------------------------------------------------------------------
@@ -751,7 +753,7 @@ def extract_texts(
     for name in TOP_LEVEL_TEXTS:
         if isinstance(data.get(name), str):
             sink.text([Seg("field", name)], data[name])
-    for group, names in (("metadata", METADATA_TEXTS), ("thumbnail", THUMBNAIL_TEXTS)):
+    for group, names in (("metadata", METADATA_TEXTS), ("publish", PUBLISH_TEXTS), ("thumbnail", THUMBNAIL_TEXTS)):
         section = data.get(group)
         if isinstance(section, dict):
             for name in names:

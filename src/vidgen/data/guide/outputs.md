@@ -15,6 +15,19 @@
   writes it with the video, `vidgen thumbnail` alone; open the small copy it names
   (`build/.../thumbnail/<name>_small.png`, YouTube's 320 px) and fix the checks it prints. A
   frame of a scene works too: `vidgen thumbnail --scene results --beat 2`.
+- **Upload texts**: after the final render, `vidgen publish` writes `<output>_publish.txt` (title,
+  description with links, chapters, credits and references, tags, to paste into YouTube) and lists
+  what is missing or over YouTube's limits. The person who uploads answers YouTube's question about
+  synthetic content. `credits:` here are written; the top-level `credits:` are spoken.
+
+  ```yaml
+  publish:
+    description: "Why most coasts have two high tides a day."
+    links: [{label: Code, url: "https://example.org/tides"}]
+    hashtags: [tides, physics]   # without #
+    tags: [tides explained, moon]
+    credits: ["Music: Jane Doe"]
+  ```
 - **Audio only** (audiobooks, podcasts, the sound of a video): `vidgen render --audio-only`
   writes `output/<output>.wav` without rendering a scene (voices, music ducked under them,
   effects, stings, loudness). `audio_only: true` makes it the project's render; such a project

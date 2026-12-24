@@ -515,6 +515,7 @@ def test_actions_overlays_and_top_level_texts_are_listed() -> None:
         metadata={"title": "Meta", "artist": "Jane"},
         chapters={"intro": "Opening"},
         thumbnail={"title": "Thumb", "subtitle": "Sub"},
+        publish={"title": "Upload", "description": "About", "tags": ["tag"], "credits": ["Music: Jane"]},
         overlays=[{"type": "lower_third", "name": "Ana", "title": "Host", "scene": "intro"}, {"type": "watermark", "text": "Mark"}],
     )
     data["scenes"][0]["chapter"] = "Part one"
@@ -526,6 +527,8 @@ def test_actions_overlays_and_top_level_texts_are_listed() -> None:
     assert got == {
         "title": "Test video",
         "metadata.title": "Meta",
+        "publish.title": "Upload",
+        "publish.description": "About",
         "thumbnail.title": "Thumb",
         "thumbnail.subtitle": "Sub",
         "chapters.intro": "Opening",

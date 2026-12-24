@@ -681,6 +681,10 @@ class Project:
         (``suffix`` ``.jpg`` for the JPEG copy)."""
         return self.output_dir / f"{self._output_stem(preview)}_thumbnail{suffix}"
 
+    def publish_path(self) -> Path:
+        """The upload texts of the final video (``vidgen publish``): ``<output>[_<variant>][_draft]_publish.txt``."""
+        return self.output_dir / f"{self._output_stem(False)}_publish.txt"
+
     def animatic_path(self) -> Path:
         """The animatic (``vidgen animatic``): ``<output>[_<variant>]_animatic.mp4``
         in :attr:`output_dir`."""

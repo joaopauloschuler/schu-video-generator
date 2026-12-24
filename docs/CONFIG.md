@@ -63,6 +63,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
+| `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`; see [upload texts](#upload-texts-publish-vidgen-publish) |
 | `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
@@ -110,15 +111,15 @@ video to replace it. `--output-dir` skips this check. The configs share `build/`
 
 **A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
 `video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
-error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail` and `subtitles` stop before they write anything,
+error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail`, `publish` and `subtitles` stop before they write anything,
 also with `--force` and `--output-dir`. This holds for every file they write (MP4, sound, SRT and other
-transcripts, chapter list, thumbnail) and for links to it. Change `output:` or `output_dir:`, or move the
+transcripts, chapter list, thumbnail, upload texts) and for links to it. Change `output:` or `output_dir:`, or move the
 file and name its new place. A scene may show the thumbnail PNG that vidgen made for this video. A
 variant or another config may show the finished film: each is checked against its own outputs only,
 so do not give a film the name of a recording that only one of its variants names.
 
 `build/.../timings.json` records the video each render joined (`video: {path, bytes}`; the path is
-relative to the project folder when the video is inside it). `vidgen export`, `vidgen subtitles`,
+relative to the project folder when the video is inside it). `vidgen export`, `vidgen publish`, `vidgen subtitles`,
 `vidgen motion check` and a shot's `audio: mix` use that video:
 
 - After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
@@ -304,6 +305,54 @@ metadata:              # optional tags of the MP4 (unset ones are not written)
 - `timings.json` and `vidgen render --json` list the chapters as published (with the intro
   chapter), `{title, number, scene, start, end, index, count, card, intro}`, also when
   `metadata` and `youtube` are off. Changing `chapters:` or `metadata:` re-renders no scene.
+
+### Upload texts (`publish`, `vidgen publish`)
+
+```bash
+vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]
+```
+
+writes the texts to paste into YouTube's upload form, `<output>[_<variant>]_publish.txt` beside the
+video (title, description, tags, each under its own heading line), and prints a checklist. It
+uploads nothing, opens no address and renders nothing.
+
+```yaml
+publish:               # optional, as is every key
+  title: "How tides work"
+  description: "Why most coasts have two high tides a day."
+  links:
+    - {label: Code, url: "https://example.org/tides"}
+    - https://example.org
+  hashtags: [tides, physics]
+  tags: [tides explained, moon, gravity]
+  credits: ["Music: Jane Doe"]
+```
+
+| key | default | |
+|---|---|---|
+| `title` | `metadata.title`, else the video's `title` | on one line |
+| `description` | `metadata.description` | the text the description starts with |
+| `links` | `[]` | `{label, url}`, or the URL alone |
+| `hashtags` | `[]` | one word each; leave the `#` out, or quote it (in YAML `#` starts a comment) |
+| `tags` | `[]` | search keywords; a tag may have several words |
+| `credits` | `[]` | written credits, one line each (the top-level `credits:` are the *spoken* ones) |
+
+- **The description** holds, in this order: `description`, the links, the
+  [chapter list](#chapters-in-the-outputs-chapters-metadata), `credits`, the scenes' references and
+  figure credits, the line about generated footage, and the hashtags. The list is left out when
+  YouTube would ignore it or with `chapters: {youtube: false}`, the references with
+  `citations: {description: false}`.
+- **An error** (exit code 1; the file is written all the same): there is no final render of this
+  video; the title is over 100 characters, the description over 5,000 or the tags over 500
+  together (commas count, a tag with a space counts 2 more); `<` or `>` in the title or
+  description; the thumbnail is over 50 MB.
+- **A warning**: a scene changed since the video was joined (an update of vidgen counts as a
+  change of every scene); no description or tags; the chapter list was left out, or its times are
+  planned ones because there is no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but not made.
+- **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
+- A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
+  [translation file](#languages-and-translations) translates `publish.title` and
+  `publish.description`. Changing `publish:` re-renders no scene.
 
 ## References and figure credits (`references`, `figure_credit`, `citations`)
 
@@ -3509,7 +3558,7 @@ translated beat text changes the beat's spoken text, so the variant gets its own
 others are copied from `audio/`). A missing file is not an error: every text shows its source.
 
 **Keys** are config paths with ids instead of positions where there are ids: `title`,
-`metadata.title|album|comment|description`, `chapters.intro`, `thumbnail.title|subtitle`,
+`metadata.title|album|comment|description`, `publish.title|description`, `chapters.intro`, `thumbnail.title|subtitle`,
 `overlays.<id>.<option>` (a lower third's `name`, a watermark's `text`), `scenes.<id>.chapter`
 (or `.chapter.title`), `scenes.<id>.beats.<beat id>.text`, `scenes.<id>.beats.<beat
 id>.actions[<n>].label` (callouts), `scenes.<id>.overlays.<id>.<option>` and
@@ -19579,7 +19628,7 @@ default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` gi
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `imagegen`, `readback`, `slides`,
-`thumbnail`, `export`, `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
+`thumbnail`, `publish`, `export`, `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
 `force`), `shorts_suggest` (`vidgen shorts suggest`: `project`, `count`, `min_seconds`,
@@ -19645,7 +19694,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -19660,7 +19709,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -20111,6 +20160,18 @@ on a failed scene are as for `vidgen render --json`.
 | `checks` | list | `{rule, severity, message}`, see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `rendered` | list | scenes rendered for a frame thumbnail (empty when their renders were current) |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen publish --json`
+
+`ok` is false (exit code 1) with an `error` when a check is an error; the other keys are there too.
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `file` | str | the text file written |
+| `title`, `description`, `tags` | str, str, list | the texts to upload |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail` or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 

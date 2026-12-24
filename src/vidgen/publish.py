@@ -1,0 +1,247 @@
+"""``vidgen publish``: the final video's upload texts (title, description, tags) in one text file,
+and a checklist of what is still missing. Nothing is uploaded and no address is opened."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, youtube_list, youtube_problems, youtube_time
+from vidgen.errors import VidgenError
+from vidgen.fileio import write_text_atomic
+from vidgen.imagegen import scene_images
+from vidgen.next_command import render_command
+from vidgen.output_guard import refuse_overwriting_sources
+from vidgen.project import Project
+from vidgen.render.pipeline import description_sources, joined_video, outdated_video_note
+from vidgen.videogen.compose import credit_line as footage_line
+from vidgen.videoplan import Chapter, video_chapters
+
+# YouTube's limits, read on 2026-12-24.
+# https://developers.google.com/youtube/v3/docs/videos (title, description, tags)
+MAX_TITLE = 100
+MAX_DESCRIPTION = 5000
+MAX_TAGS = 500   # all tags together, counted by tags_length
+# https://support.google.com/youtube/answer/6390658
+MAX_HASHTAGS = 60   # with more, YouTube ignores all of them
+# https://support.google.com/youtube/answer/72431
+MAX_THUMBNAIL_BYTES = 50 * 1024 * 1024
+
+#: What a title or description may not hold, with the words around it.
+_NOT_ALLOWED = re.compile(r".{0,20}[<>].{0,20}")
+#: A hashtag in a text (not the ``#part`` of a URL).
+_HASHTAG = re.compile(r"(?<!\S)#\w")
+#: When YouTube asks for the disclosure: https://support.google.com/youtube/answer/14328491
+_DISCLOSURE = "say yes only when realistic pictures, sound or people were made or changed; drawn animation needs none"
+
+Status = Literal["ok", "warning", "error", "reminder"]
+
+
+@dataclass(frozen=True)
+class PublishTexts:
+    """The texts to paste; the title is one line."""
+
+    title: str
+    description: str
+    tags: list[str]
+
+    def file_text(self) -> str:
+        """The text file: each text under a line that names its field on the platform."""
+        fields = (("TITLE", self.title), ("DESCRIPTION", self.description), ("TAGS", ", ".join(self.tags)))
+        return "\n\n".join(f"=== {name} ===\n{text}" for name, text in fields if text) + "\n"
+
+
+@dataclass(frozen=True)
+class PublishCheck:
+    """One line of the checklist. An ``error`` stops an upload or loses a text; a ``reminder`` is for the person who uploads."""
+
+    name: str
+    status: Status
+    message: str
+
+    def to_json(self) -> dict[str, str]:
+        """``{name, status, message}``."""
+        return {"name": self.name, "status": self.status, "message": self.message}
+
+    def __str__(self) -> str:
+        return f"{self.status:<9} {self.name}: {self.message}"
+
+
+@dataclass(frozen=True)
+class PublishResult:
+    """The file written, its texts and the checklist."""
+
+    path: Path
+    texts: PublishTexts
+    checks: list[PublishCheck]
+
+    @property
+    def failed(self) -> bool:
+        """Whether a check is an error."""
+        return any(check.status == "error" for check in self.checks)
+
+
+@dataclass(frozen=True)
+class _Film:
+    """The final video's file (which may not exist) and, when it is there, its combined timings."""
+
+    path: Path
+    timings: dict[str, Any] | None
+    checks: list[PublishCheck]
+
+
+# ----- the texts ---------------------------------------------------------------------------------
+
+
+def publish_texts(project: Project, chapters: Sequence[Chapter]) -> PublishTexts:
+    """The upload texts with ``chapters`` (as published; none: no list) in the description."""
+    publish, tags = project.config.publish, video_tags(project.config)
+    blocks = [
+        publish.description or tags.get("description", ""),
+        "\n".join(f"{link.label}: {link.url}" if link.label else link.url for link in publish.links),
+        youtube_list(chapters),
+        "\n".join(publish.credits),
+        *description_sources(project),
+        " ".join(f"#{tag}" for tag in publish.hashtags),
+    ]
+    description = "\n\n".join(block.strip() for block in blocks if block.strip())
+    return PublishTexts(clean_title(publish.title or tags["title"]), description, [clean_title(tag) for tag in publish.tags])
+
+
+def tags_length(tags: Sequence[str]) -> int:
+    """The characters of ``tags`` as YouTube counts them: a separator between two tags, and quotation
+    marks around a tag with a space."""
+    return sum(len(tag) + (2 if " " in tag else 0) for tag in tags) + max(0, len(tags) - 1)
+
+
+# ----- the checks --------------------------------------------------------------------------------
+
+
+def _final_film(project: Project) -> _Film:
+    path = project.output_path()
+    try:
+        timings = json.loads((project.render_dir(False) / "timings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        timings = None
+    note = None
+    if timings is not None:
+        try:
+            path, note = joined_video(project, False, timings)
+        except VidgenError as exc:
+            return _Film(path, None, [PublishCheck("video", "error", str(exc))])
+    if not path.is_file():
+        command = render_command(project.config_file, variant=project.variant, output_dir=project.output_dir_override)
+        return _Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{command}`, then `vidgen publish` again")])
+    if timings is None:
+        message = f"{path.name} is there, but build/ has no record of its render: vidgen cannot tell whether it is up to date"
+        return _Film(path, None, [PublishCheck("video", "warning", message)])
+    notes = [message for message in (note, outdated_video_note(project, timings, path)) if message is not None]
+    checks = [PublishCheck("video", "warning", message) for message in notes]
+    return _Film(path, timings, checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")])
+
+
+def _chapters(project: Project, film: _Film) -> tuple[list[Chapter], list[PublishCheck]]:
+    """The chapters for the description (none when YouTube would ignore the list) and their checks."""
+    if not project.config.chapters.youtube:
+        return [], []
+    if film.timings is None:
+        chapters = list(video_chapters(project, intro=True))
+    else:
+        chapters = [chapter_from_json(chapter) for chapter in film.timings.get("chapters", [])]
+    problems = youtube_problems(chapters)
+    if problems:
+        return [], [PublishCheck("chapters", "warning", f"left out of the description: {problem.removeprefix('chapters: ')}") for problem in problems]
+    if not chapters:
+        return [], []
+    if film.timings is None:
+        return chapters, [PublishCheck("chapters", "warning", "the times are planned ones, not the film's; run `vidgen publish` again after the render")]
+    return chapters, [PublishCheck("chapters", "ok", f"{len(chapters)} chapters")]
+
+
+def _length_check(name: str, length: int, limit: int) -> PublishCheck:
+    if length > limit:
+        return PublishCheck(name, "error", f"{length:,} characters, {length - limit:,} over YouTube's limit of {limit:,}")
+    return PublishCheck(name, "ok", f"{length:,} of {limit:,} characters")
+
+
+def _pasted_text_checks(name: str, text: str, limit: int) -> list[PublishCheck]:
+    """The errors of the title or the description, else one ``ok``."""
+    checks = [_length_check(name, len(text), limit)]
+    refused = _NOT_ALLOWED.search(text)
+    if refused is not None:
+        checks.append(PublishCheck(name, "error", f"YouTube takes no < or > in it: {refused[0]!r}"))
+    return [check for check in checks if check.status == "error"] or checks
+
+
+def _text_checks(texts: PublishTexts, has_own_text: bool) -> list[PublishCheck]:
+    """The checks of the title, the description (``has_own_text``: with a text, not only lists), the tags and the hashtags."""
+    checks = _pasted_text_checks("title", texts.title, MAX_TITLE)
+    checks += _pasted_text_checks("description", texts.description, MAX_DESCRIPTION)
+    if not has_own_text:
+        checks = [check for check in checks if (check.name, check.status) != ("description", "ok")]
+        checks.append(PublishCheck("description", "warning", "no text that says what the video is about; set publish.description"))
+    if texts.tags:
+        checks.append(_length_check("tags", tags_length(texts.tags), MAX_TAGS))
+    else:
+        checks.append(PublishCheck("tags", "warning", "none; set publish.tags"))
+    hashtags = len(_HASHTAG.findall(f"{texts.title}\n{texts.description}"))
+    if hashtags > MAX_HASHTAGS:
+        checks.append(PublishCheck("hashtags", "warning", f"{hashtags} in the title and description; YouTube ignores them all when there are more than {MAX_HASHTAGS}"))
+    return checks
+
+
+def _subtitles_check(film: _Film) -> PublishCheck:
+    srt = film.path.with_suffix(".srt")   # the render writes it beside the video
+    if srt.is_file():
+        return PublishCheck("subtitles", "ok", f"{srt.name}: upload it with the video")
+    return PublishCheck("subtitles", "warning", f"no {srt.name}; `vidgen render` writes it with the video")
+
+
+def _thumbnail_check(project: Project, film: _Film) -> PublishCheck:
+    beside_film = [film.path.with_name(f"{film.path.stem}_thumbnail{suffix}") for suffix in (".jpg", ".png")]
+    own = [project.thumbnail_path(suffix=suffix) for suffix in (".jpg", ".png")]
+    picture = next((path for path in [*own, *beside_film] if path.is_file()), None)
+    if picture is not None:
+        size = picture.stat().st_size
+        if size > MAX_THUMBNAIL_BYTES:
+            limit = MAX_THUMBNAIL_BYTES // (1024 * 1024)
+            return PublishCheck("thumbnail", "error", f"{picture.name} is {size / (1024 * 1024):.1f} MB; YouTube takes up to {limit} MB")
+        return PublishCheck("thumbnail", "ok", picture.name)
+    if project.config.thumbnail is not None:
+        return PublishCheck("thumbnail", "warning", f"no {own[1].name}; run `vidgen thumbnail`")
+    return PublishCheck("thumbnail", "reminder", "none: YouTube shows a frame of the video; `vidgen thumbnail` draws a card with the title")
+
+
+def _disclosure_check(project: Project) -> PublishCheck:
+    has_generated = bool(footage_line(project)) or any(image.request.stored for image in scene_images(project))
+    reason = "the film shows AI-generated pictures; " if has_generated else ""
+    return PublishCheck("disclosure", "reminder", f"{reason}YouTube asks whether the video has altered or synthetic content; {_DISCLOSURE}")
+
+
+# ----- the command -------------------------------------------------------------------------------
+
+
+def write_publish(project: Project) -> PublishResult:
+    """Write the upload texts of ``project``'s final video to :meth:`~vidgen.project.Project.publish_path`,
+    also when a check fails; renders nothing."""
+    if project.config.audio_only:
+        raise VidgenError("vidgen publish: this project renders only sound (audio_only: true)")
+    path = project.publish_path()
+    refuse_overwriting_sources(project, [path])
+    film = _final_film(project)
+    chapters, chapter_checks = _chapters(project, film)
+    texts = publish_texts(project, chapters)
+    has_own_text = bool(project.config.publish.description or project.config.metadata.description)
+    checks = [
+        *film.checks, *_text_checks(texts, has_own_text), *chapter_checks,
+        _subtitles_check(film), _thumbnail_check(project, film), _disclosure_check(project),
+    ]
+    write_text_atomic(path, texts.file_text())
+    return PublishResult(path, texts, checks)
+
+
+__all__ = ["PublishCheck", "PublishResult", "PublishTexts", "publish_texts", "tags_length", "write_publish"]

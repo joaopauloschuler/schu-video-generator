@@ -97,13 +97,13 @@ def audio_outputs(project: Project, preview: bool) -> list[Path]:
 
 
 def possible_outputs(project: Project) -> list[Path]:
-    """What the project's final, preview and draft renders write, and its animatic."""
+    """What the project's final, preview and draft renders write, its animatic and its upload texts."""
     draft = copy.copy(project)
     draft.draft = True
     renders = ((project, False), (project, True), (draft, False))
     if project.config.audio_only:
         return [path for render, preview in renders for path in audio_outputs(render, preview)]
-    return [*(path for render, preview in renders for path in video_outputs(render, preview)), project.animatic_path()]
+    return [*(path for render, preview in renders for path in video_outputs(render, preview)), project.animatic_path(), project.publish_path()]
 
 
 def overwrite_problems(project: Project, outputs: Iterable[Path]) -> list[Problem]:

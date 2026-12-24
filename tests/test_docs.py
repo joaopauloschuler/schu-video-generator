@@ -32,6 +32,8 @@ MODELS: list[type[BaseModel]] = [
     config.HostConfig,
     config.HostOverride,
     config.SubtitlesConfig,
+    config.PublishConfig,
+    config.PublishLink,
     config.NarrationConfig,
     config.PronunciationEntry,
     config.SceneConfig,

@@ -76,7 +76,7 @@ poses, expressions and mouth shapes, `direct` what auto_direct adds to a cartoon
 scene's page at exact times without rendering it; \
 `music_template` / `music_patches` / `music_render` / `music_check` write and check original music as score files \
 (assets/music/NAME.yaml, played with music: NAME; the guide's topic "audio" has the recipe), `music_plan` a music \
-video's storyboard and draft from one, `motion_check` watches a rendered video for flicker and black frames (and, in dark \
+video's storyboard and draft from one, `publish` writes the title, description and tags to paste into YouTube, `motion_check` watches a rendered video for flicker and black frames (and, in dark \
 space pictures, over-exposed discs, shimmering stars and banding), `parts` shows the ready-made three.js parts on a contact sheet, `space_page` writes a space scene's page out as code. A person shaping music in \
 `vidgen studio` may hand you a session with listening notes: `studio_sessions` -> `studio_read` -> `studio_check` -> \
 `studio_propose` (one line per note; `studio_variations` gives four variations to start from). Every \
@@ -1040,6 +1040,13 @@ def build_server(root: Path) -> Any:
         options = {"variant": variant, "preview": preview, "scene": scene, "beat": beat, "at": at, "no-overlays": no_overlays, "jpeg": jpeg, "jobs": jobs}
         doc = await call(ctx, args_of(["thumbnail"], [str(where(project))], options), heavy=True)
         return answer(doc, [Path(p) for p in (doc.get("path"), doc.get("small")) if p])
+
+    @tool("The final video's upload texts for YouTube (title, description with links, chapters, credits and references, "
+          "tags; from publish: in video.yaml), written to output/<output>_publish.txt, and a checklist: is the video "
+          "rendered and up to date, do the texts and the thumbnail fit YouTube's limits. Uploads nothing. An error in "
+          "the checklist comes back as a tool error; the file is written all the same.", writes)
+    async def publish(ctx: Context, project: Project = ".", variant: Variant = None) -> Any:
+        return answer(await call(ctx, args_of(["publish"], [str(where(project))], {"variant": variant})))
 
     @tool("Character sheets: every pose, expression and mouth shape of a declared character (characters: in "
           "video.yaml) on one labelled PNG, to check a character before acting with it; no name: one sheet per "
