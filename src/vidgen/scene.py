@@ -34,7 +34,7 @@ from vidgen.cartoon.host import host_continues, host_speaks, scene_host
 from vidgen.cartoon.host_directing import RevealStep, host_directions, starts_present
 from vidgen.cartoon.effect_symbols import head_box
 from vidgen.cartoon.visemes import VisemeTrack, beat_visemes
-from vidgen.layout import distribute
+from vidgen.layout import BeatSteps, distribute, kept_steps
 from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
@@ -298,6 +298,8 @@ class NarratedScene(MovingCameraScene):
         if problem is not None:
             raise VidgenError(f"scene '{spec.id}': {problem}")
         self.beats: list[BeatConfig] = list(spec.beats)
+        #: Whether steps are being put on screen without playing (:meth:`settle_steps`).
+        self.settling = False
         self._targets: list[Target] = []
         self._rest: dict[int, tuple[float, float]] = {}  # full opacity of target parts (shared)
         uses = plan_actions(spec.type, type(self), spec, self.params, self.theme)
@@ -941,6 +943,7 @@ class NarratedScene(MovingCameraScene):
         fraction: float = 0.7,
         cap: float = 1.2,
         closing: int = 0,
+        intro: Animation | Sequence[Animation] | Callable[[], Any] | None = None,
     ) -> None:
         """Narrate the whole scene, revealing ``steps`` beat by beat.
 
@@ -948,12 +951,62 @@ class NarratedScene(MovingCameraScene):
         ``i``; more steps than beats are spread evenly; extra beats hold) and each beat's steps
         are played with :meth:`play_steps`. ``closing``: how many of the last steps close the
         scene (a highlight, a verdict) instead of showing a new item; when every item has a
-        beat, they push none off it. Works for silent scenes (one step slot). Does not fade
-        out: call :meth:`finish` afterwards.
+        beat, they push none off it. ``intro``: a step played before the first beat's (the picture
+        the steps mark). Works for silent scenes (one step slot). In a cut each kept beat plays its
+        own steps of the full video, the earlier ones already on screen (:meth:`step_plan`). Does
+        not fade out: call :meth:`finish` afterwards.
         """
-        plan = distribute(len(steps), len(self.beats), closing)
+        plan = distribute(len(steps), self.full_beats, closing)
+        if intro is not None:
+            steps = [intro, *steps]
+            plan = [[k + 1 for k in beat] for beat in plan]
+            plan[0].insert(0, 0)
+        kept = self.kept_plan(plan)
         for i, d in self.timeline():
-            self.play_steps(d, [steps[k] for k in plan[i]], fraction=fraction, cap=cap)
+            self.settle_steps([steps[k] for k in kept[i].settled])
+            self.play_steps(d, [steps[k] for k in kept[i].own], fraction=fraction, cap=cap)
+
+    # ----- beats of a cut ----------------------------------------------------------------------
+
+    @property
+    def full_beats(self) -> int:
+        """How many beats the scene has in the full video; more than ``self.beats`` in a cut that
+        leaves some out. Assign steps to beats with this number, then :meth:`kept_plan`."""
+        return self.spec.full_beats
+
+    def beat_place(self, index: int) -> int:
+        """The place (0-based) of beat ``index`` in the full video; ``index`` itself without a cut."""
+        places = self.spec.cut_places
+        return index if places is None else places.kept[index]
+
+    def kept_plan(self, plan: Sequence[Sequence[Any]]) -> list[BeatSteps]:
+        """What each beat of :meth:`timeline` shows of a ``plan`` over :attr:`full_beats` (the steps
+        of each beat): its ``own`` steps to play, after the ``settled`` ones (:meth:`settle_steps`)
+        that beats left out by a cut show in the full video."""
+        places = self.spec.cut_places
+        return kept_steps(plan, range(len(plan)) if places is None else places.kept)
+
+    def step_plan(self, n_steps: int, closing: int = 0) -> list[BeatSteps]:
+        """The indices of ``n_steps`` steps each beat of :meth:`timeline` shows, as :meth:`reveal`
+        maps them: :func:`~vidgen.layout.distribute`, and :meth:`kept_plan` for a cut."""
+        return self.kept_plan(distribute(n_steps, self.full_beats, closing))
+
+    def settle_steps(self, steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]]) -> None:
+        """Put ``steps`` (as :meth:`play_steps` takes them) on screen as they end, one after another,
+        without a frame: what a beat the cut leaves out has shown."""
+        if not steps:
+            return
+        self.settling = True
+        try:
+            for step in steps:
+                animations = self._step_animations(step)
+                if animations:
+                    self._apply_now(self.compile_animations(*animations, *self._carried_leftovers(animations)))
+        finally:
+            self.settling = False
+        self._drop_camera_frame()
+        self.update_mobjects(0)
+        self.renderer.static_image = None   # the still background Manim keeps between plays
 
     def finish(self) -> None:
         """Fade out everything over :attr:`outro` seconds (no-op when ``outro`` is 0). When a
@@ -1002,9 +1055,7 @@ class NarratedScene(MovingCameraScene):
             for n, group in enumerate(groups):
                 anims: list[Animation] = []
                 for k in group:
-                    step = steps[k]
-                    built = step() if callable(step) and not isinstance(step, Animation) else step
-                    anims += [built] if isinstance(built, Animation) else list(built or [])
+                    anims += self._step_animations(steps[k])
                 if anims:
                     self._requested = cap if run_time < cap - 1e-9 else None
                     try:
@@ -1018,15 +1069,25 @@ class NarratedScene(MovingCameraScene):
             if self._actions is not None:
                 self._actions.held = 0.0
 
+    @staticmethod
+    def _step_animations(step: Animation | Sequence[Animation] | Callable[[], Any]) -> list[Animation]:
+        """The animations of a step, built now when it is a callable."""
+        built = step() if callable(step) and not isinstance(step, Animation) else step
+        return [built] if isinstance(built, Animation) else list(built or [])
+
+    def _drop_camera_frame(self) -> None:
+        """Take the camera's frame, which a camera move adds, off the scene: it is never drawn."""
+        frame = getattr(self.camera, "frame", None)
+        if frame is not None and frame in self.mobjects and not frame.updaters:
+            self.remove(frame)
+
     def play(self, *args: Any, **kwargs: Any) -> None:
         """Manim's ``play``, also recorded in :attr:`play_log` (scene times, beat, names)."""
         start = float(self.renderer.time)
         if self._carried:
             args = (*args, *self._carried_leftovers(args))
         super().play(*args, **kwargs)
-        frame = getattr(self.camera, "frame", None)
-        if frame is not None and frame in self.mobjects and not frame.updaters:  # added by a camera move; never drawn
-            self.remove(frame)
+        self._drop_camera_frame()
         waiting = bool(args) and all(isinstance(a, Wait) for a in args)
         self.play_log.append(
             PlayRecord(
@@ -1459,6 +1520,7 @@ class NarratedScene(MovingCameraScene):
             anim.begin()
         for anim in animations:
             anim.finish()
+        for anim in animations:   # after all have ended: one may put its parts into another's mobject
             anim.clean_up_from_scene(self)
 
     # ----- drawing ---------------------------------------------------------------------------

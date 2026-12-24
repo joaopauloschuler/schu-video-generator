@@ -572,7 +572,7 @@ class LinkageMapScene(NarratedScene):
                 names = self.target_names(p)
                 steps += [lambda n=n: self.run_step(n) for n in ("table", "classes", "order", "distances", "interference") if n in names]
             steps.append(lambda: self.run_step("map"))
-        self.reveal(_merged(steps, 2 * max(1, len(self.beats))), fraction=0.85, cap=3.0)
+        self.reveal(_merged(steps, 2 * max(1, self.full_beats)), fraction=0.85, cap=3.0)
         self.finish()
 
     def run_step(self, name: str) -> list[Animation]:

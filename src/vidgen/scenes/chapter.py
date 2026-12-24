@@ -148,7 +148,7 @@ class Chapter(NarratedScene):
             lines = [GrowFromCenter(rule) if not side else Create(rule)] if p.rule and rule not in self.mobjects else []
             return [LaggedStart(*lines, *anims, lag_ratio=0.25)] if lines or anims else []
 
-        if sub is not None and len(self.beats) >= 2:
+        if sub is not None and self.full_beats >= 2:
             steps: list = [lambda: reveal_head(False), lambda: self.entrance(sub)]
         else:
             steps = [lambda: reveal_head(True)]

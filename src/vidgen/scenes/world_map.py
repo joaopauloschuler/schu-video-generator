@@ -496,9 +496,7 @@ class WorldMap(NarratedScene):
             return anims + self._arrive(0, start=0.45)
 
         steps: list[Callable[[], list[Animation]]] = [(lambda k=k: self._step(k)) for k in range(1, len(p.stages()))]
-        plan = distribute(len(steps), len(self.beats))
-        for i, d in self.timeline():
-            self.play_steps(d, ([intro] if i == 0 else []) + [steps[k] for k in plan[i]], fraction=0.6, cap=1.6)
+        self.reveal(steps, fraction=0.6, cap=1.6, intro=intro)
         self.finish()
 
     # ----- layout ------------------------------------------------------------------------------

@@ -715,7 +715,7 @@ class KaryotypeScene(NarratedScene):
             if self.card is not None:
                 steps.append(lambda: self.run_reading())
         elif self.card is not None and "reading" not in held:     # the reading on the last beat
-            steps += [[] for _ in range(max(0, len(self.beats) - 2))] + [lambda: self.run_reading()]
+            steps += [[] for _ in range(max(0, self.full_beats - 2))] + [lambda: self.run_reading()]
         self.reveal(steps, fraction=0.85, cap=3.2)
         self.finish()
 

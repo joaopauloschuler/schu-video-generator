@@ -11,7 +11,7 @@ import math
 import re
 import shutil
 import textwrap
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
 from typing import Any, NamedTuple
 
@@ -445,6 +445,28 @@ def timing_unit_width(unit: str, *, size: str | float = "body", weight: str = NO
 
 
 # ----- beats ---------------------------------------------------------------------------------
+
+
+class BeatSteps(NamedTuple):
+    """The steps of a beat a cut keeps: ``settled`` ones are on screen when it starts (left-out
+    beats show them in the full video), its ``own`` ones play in it."""
+
+    settled: list[Any]
+    own: list[Any]
+
+
+def kept_steps(plan: Sequence[Sequence[Any]], places: Iterable[int]) -> list[BeatSteps]:
+    """The steps of each beat a cut keeps, from the full video's ``plan`` (the steps of each of its
+    beats, as :func:`distribute` gives) and the ``places`` of the kept beats in it, in the order
+    shown. A step plays once; one that only a later beat of the full video shows never plays."""
+    shown: set[Any] = set()
+
+    def take(steps: Iterable[Any]) -> list[Any]:
+        new = [step for step in steps if step not in shown]
+        shown.update(new)
+        return new
+
+    return [BeatSteps(take(step for beat in plan[:place] for step in beat), take(plan[place])) for place in places]
 
 
 def distribute(n_steps: int, n_beats: int, closing: int = 0) -> list[list[int]]:

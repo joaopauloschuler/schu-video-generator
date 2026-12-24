@@ -180,8 +180,8 @@ class Quiz(NarratedScene):
 
     def construct(self) -> None:
         p = self.params
-        thinking = self._counts_down()
-        question, options, explanation, place_under = self._layout(thinking)
+        thinking_beat = self._thinking_beat()
+        question, options, explanation, place_under = self._layout(thinking_beat is not None)
         ask = self.target("question", question, entrance=lambda: [FadeIn(question, shift=DOWN * 0.15)])
         cards = [
             self.target(
@@ -196,17 +196,19 @@ class Quiz(NarratedScene):
             entrances = [a for card in cards for a in self.entrance(card)]
             return [LaggedStart(*entrances, lag_ratio=0.3)] if entrances else []
 
-        last = len(self.beats) - 1
+        opening = [lambda: self.entrance(ask), show_options]
         ring: Mobject | None = None
         for i, d in self.timeline():   # not reveal(): with three beats it would answer in the second
             begin = float(self.renderer.time)
-            if i == 0:
-                self.play_steps(d, [lambda: self.entrance(ask), show_options])
-            if i == last - 1 and thinking:
+            if self.beat_place(i) == 0:
+                self.play_steps(d, opening)
+            elif i == 0:   # a cut left the question's beat out
+                self.settle_steps(opening)
+            if i == thinking_beat:
                 self.wait_seconds(begin + d - self.renderer.time)
                 ring = self._countdown(begin + self.beat_window(i).window, place_under, why)
                 self.add(ring)
-            if i == last:
+            if self._answers(i):
                 if ring is not None:
                     self.remove(ring.clear_updaters())
                 self.wait_seconds(1 / config.frame_rate)   # actions that end here (until:) are undone first, not over the answer's colours
@@ -216,11 +218,18 @@ class Quiz(NarratedScene):
                 self.play_steps(max(begin + d - self.renderer.time, 1 / config.frame_rate), steps)
         self.finish()
 
-    def _counts_down(self) -> bool:
-        """Whether the beat before the last ends in thinking time: a written ``pause`` of which at
-        least :data:`MIN_COUNTDOWN` is left (nothing is, when the last beat overlaps it)."""
-        before = self.beats[-2]
-        return before.pause is not None and self.beat_window(before).rest >= MIN_COUNTDOWN - 1e-9
+    def _answers(self, index: int) -> bool:
+        """Whether beat ``index`` gives the answer: the last beat of the full video (a cut may leave it out)."""
+        return self.beat_place(index) == self.full_beats - 1
+
+    def _thinking_beat(self) -> int | None:
+        """The index of the beat that ends in thinking time: the one before the answer in the full
+        video, with the answer right after it, when a written ``pause`` leaves at least
+        :data:`MIN_COUNTDOWN` of it (nothing is left when the last beat overlaps it)."""
+        for index, beat in enumerate(self.beats[:-1]):
+            if self._answers(index + 1) and self.beat_place(index) == self.full_beats - 2:
+                return index if beat.pause is not None and self.beat_window(beat).rest >= MIN_COUNTDOWN - 1e-9 else None
+        return None
 
     # ----- layout --------------------------------------------------------------------------------
 

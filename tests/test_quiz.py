@@ -120,7 +120,7 @@ def test_a_text_answer_follows_the_translation_of_its_option(make_project) -> No
 def test_a_countdown_needs_a_pause_of_a_second(thinking: dict[str, Any], answering: dict[str, Any], expected: bool, make_project, tmp_path: Path) -> None:
     first, last = beats(None, None)
     with frame(WIDE, tmp_path):
-        assert built(load(make_project, [{**first, **thinking}, {**last, **answering}]))._counts_down() is expected
+        assert built(load(make_project, [{**first, **thinking}, {**last, **answering}]))._thinking_beat() == (0 if expected else None)
 
 
 @pytest.mark.parametrize(

@@ -21,6 +21,7 @@ import numpy as np
 
 from vidgen.clip_join import clip_params
 from vidgen.clips import ClipInfo, ClipTiming, clip_audio, clip_timing, fit_speed, probe_clip
+from vidgen.config import CutPlaces
 from vidgen.errors import Problem, VidgenError
 from vidgen.sfx import RATE, decode_audio, faded, write_wav
 
@@ -63,7 +64,8 @@ class PacedTiming:
 
 
 def beats_problem(params: Any, beats: int) -> str | None:
-    """Why the steps with ``at`` of a scene with ``beats`` beats have no beat each (``None``: they do)."""
+    """Why the steps with ``at`` of a scene with ``beats`` beats (in the full video, for a cut) have
+    no beat each (``None``: they do)."""
     if not params.paced or 0 < len(params.steps) <= beats:
         return None
     if beats == 0:
@@ -85,26 +87,34 @@ def pace_problems(config: Any) -> list[Problem]:
     problems: list[Problem] = []
     for index, spec in enumerate(config.scenes):
         params = clip_params(spec)
-        problem = beats_problem(params, len(spec.beats)) if params is not None else None
+        problem = beats_problem(params, spec.full_beats) if params is not None else None
         if problem is not None:
             problems.append(Problem(f"scenes[{index}].params.steps", problem))
     return problems
 
 
-def paced_timing(params: Any, info: ClipInfo, beat_starts: Sequence[float]) -> PacedTiming:
+def paced_timing(params: Any, info: ClipInfo, beat_starts: Sequence[float], cut_places: CutPlaces | None = None) -> PacedTiming:
     """What a scene with ``params`` (some step has ``at``) plays when. ``beat_starts``: seconds
-    after the clip started at which each beat starts, then the end of the last beat."""
-    problem = beats_problem(params, len(beat_starts) - 1)
+    after the clip started at which each beat starts, then the end of the last beat. In a cut
+    (``cut_places``) a kept beat plays the part it is in in the full video, from the part's start,
+    or on from the kept beat before it when that one plays the same part."""
+    places = cut_places.kept if cut_places is not None else range(len(beat_starts) - 1)
+    problem = beats_problem(params, cut_places.of if cut_places is not None else len(places))
     problems = [f"steps: {problem}"] if problem is not None else at_problems(params, info)
     if problems:
         raise VidgenError(problems[0])
     whole = clip_timing(params, info, 0.0)
-    marks = [(beat_starts[k], step.at, step.freeze) for k, step in enumerate(params.steps) if step.at is not None]
+    # the parts of the file: the beat each starts on in the full video, and its first moment
+    parts = [(k, step.at, step.freeze) for k, step in enumerate(params.steps) if step.at is not None]
     if params.steps[0].at is None:
-        marks.insert(0, (beat_starts[0], whole.start, False))
-    ends = [(start, at) for start, at, _ in marks[1:]] + [(beat_starts[-1], whole.end)]
+        parts.insert(0, (0, whole.start, False))
+    ends = [at for _, at, _ in parts[1:]] + [whole.end]
+    played = [bisect_right(parts, place, key=lambda part: part[0]) - 1 for place in places]   # the part of each beat
+    changes = [j for j, part in enumerate(played) if j == 0 or part != played[j - 1]]
     segments = []
-    for (start, at, frozen), (until, end) in zip(marks, ends):
+    for j, following in zip(changes, [*changes[1:], len(played)]):
+        start, until = beat_starts[j], beat_starts[following]
+        (_, at, frozen), end = parts[played[j]], ends[played[j]]
         if frozen:
             timing = ClipTiming(at, at)
         elif params.pace == "fit":

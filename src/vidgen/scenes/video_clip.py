@@ -256,7 +256,7 @@ class VideoClip(Screenshot):
         window = self._window()
         info = probe_clip(path)
         try:
-            timing = paced_timing(p, info, self.beat_starts()) if p.paced else self._timing(info, window)
+            timing = paced_timing(p, info, self.beat_starts(), self.spec.cut_places) if p.paced else self._timing(info, window)
             redact = clip_redaction(p, info, clip_timing(p, info, window))
         except VidgenError as exc:
             raise VidgenError(f"scene '{self.spec.id}': {exc}") from None
@@ -288,9 +288,7 @@ class VideoClip(Screenshot):
             return anims + (self.entrance("caption") if caption is not None else [])
 
         steps = [(lambda k=k: self._step(k)) for k in range(len(p.steps))]
-        plan = distribute(len(steps), len(self.beats))
-        for i, d in self.timeline():
-            self.play_steps(d, ([intro] if i == 0 else []) + [steps[k] for k in plan[i]], fraction=0.6, cap=1.5)
+        self.reveal(steps, fraction=0.6, cap=1.5, intro=intro)
         self.finish()
 
     def tear_down(self) -> None:

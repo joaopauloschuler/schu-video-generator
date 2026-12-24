@@ -779,7 +779,7 @@ class Calculation(NarratedScene):
             named = self._named.get(k, set())
             stop = min(named) if named else len(calc.rows)
             auto.append([(lambda k=k, j=j: self._step(k, j)) for j in range(stop)])
-        n_beats = max(1, len(self.beats))
+        n_beats = max(1, self.full_beats)
         beat_steps: list[list[Callable[[], list[Animation]]]] = [[] for _ in range(n_beats)]
         if len(self._calcs) >= n_beats:
             for b, ks in enumerate(distribute(len(self._calcs), n_beats)):
@@ -793,6 +793,8 @@ class Calculation(NarratedScene):
                     beat_steps[b] = [auto[k][i] for i in idx]
         if not beat_steps[0]:
             beat_steps[0] = [self._intro]
+        kept = self.kept_plan(beat_steps)
         for i, d in self.timeline():
-            self.play_steps(d, beat_steps[i] if i < len(beat_steps) else [], fraction=0.6, cap=1.6)
+            self.settle_steps(kept[i].settled)
+            self.play_steps(d, kept[i].own, fraction=0.6, cap=1.6)
         self.finish()

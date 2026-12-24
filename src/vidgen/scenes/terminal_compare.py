@@ -132,16 +132,17 @@ class TerminalCompare(NarratedScene):
         self._status = VGroup()
         self._display = VGroup(self._history, self._status)
         self.add(self._display)
-        plan = distribute(len(steps), len(self.beats))
+        plan = self.step_plan(len(steps))
         for i, seconds in self.timeline():
             frames = max(1, round(seconds * config.frame_rate))
-            indices = plan[i]
+            self.settle_steps([lambda k=k: self._step_animation(steps[k], len(steps)) for k in plan[i].settled])
+            indices = plan[i].own
             if len(indices) > frames:
                 raise VidgenError(f"scene '{self.spec.id}': {len(indices)} steps in {frames} frames. "
                                   "Lengthen the beat or scene, or add beats.")
             for k, index in enumerate(indices):
                 start, end = (round(j * frames / len(indices)) for j in (k, k + 1))
-                self._play_step(steps[index], len(steps), end - start, index == indices[-1])
+                self.play(self._step_animation(steps[index], len(steps), end - start, index == indices[-1]))
         self.finish()
 
     def _warn_placeholders(self, steps: list[StepComparison]) -> None:
@@ -219,8 +220,10 @@ class TerminalCompare(NarratedScene):
         self._history.add(pair.add(*texts))
         return texts
 
-    def _play_step(self, step: StepComparison, total: int, frames: int, last: bool) -> None:
+    def _step_animation(self, step: StepComparison, total: int, frames: int | None = None, last: bool = True) -> Animation:
+        """One step's rows typed and printed, then its result, in ``frames`` (default: as many as it has rows)."""
         rows = _wrapped(step, self.params, self._columns)
+        frames = max(len(rows), 1) if frames is None else frames
         try:
             starts, active = _row_frames(rows, frames, self._capacity)
         except VidgenError as error:
@@ -257,4 +260,4 @@ class TerminalCompare(NarratedScene):
 
         # Manim rounds play up to whole frames. Let timeline hold the final result and run actions.
         duration = max(1, (active if last else frames) - 0.01) / config.frame_rate
-        self.play(UpdateFromAlphaFunc(self._display, advance, rate_func=linear), run_time=duration)
+        return UpdateFromAlphaFunc(self._display, advance, rate_func=linear, run_time=duration)

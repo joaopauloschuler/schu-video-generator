@@ -97,7 +97,7 @@ class Card(NarratedScene):
             anims = [AnimationGroup(*self.entrance(t)) for t in shown]
             return [LaggedStart(*anims, lag_ratio=0.3)] if anims else []
 
-        if sub is not None and len(self.beats) >= 2:
+        if sub is not None and self.full_beats >= 2:
             steps = [lambda: first(False), lambda: self.entrance(sub)]
         else:
             steps = [lambda: first(True)]

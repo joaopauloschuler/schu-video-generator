@@ -8,7 +8,9 @@ seconds) and an ``end_card`` a card at the end. :func:`apply_cut` rewrites the r
 it is validated, so everything after it (sets, audio, rendering, lint) sees an ordinary config.
 
 Beats keep their ids (a beat without an ``id`` gets the one it has in the full video,
-``<scene>_b<n>``), so a cut reuses the full video's narration audio. Each kept scene keeps the
+``<scene>_b<n>``), so a cut reuses the full video's narration audio. A scene with only some of its
+beats also gets their places in the full video (:class:`~vidgen.config.CutPlaces`), so each kept
+beat shows what it shows there. Each kept scene keeps the
 music it has in the full video: the cues (:func:`_cut_cues`) and the theme (:func:`_keep_theme`).
 """
 
@@ -23,7 +25,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from vidgen.config import THUMBNAIL_DESIGN_KEYS, CutConfig, CutEndCard, CutScene
+from vidgen.config import CUT_PLACES_KEY, THUMBNAIL_DESIGN_KEYS, CutConfig, CutEndCard, CutPlaces, CutScene
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import Origin, entry_names
 
@@ -114,15 +116,23 @@ def _beat_ids(scene: Mapping[str, Any]) -> list[Any]:
     return [beat.get("id") for beat in _listed_beats(scene) if isinstance(beat, Mapping)]
 
 
-def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: list[Problem]) -> None:
-    """Keep the beats ``entry.beats`` names (in place)."""
+def _replaces_list(params: Any) -> bool:
+    """Whether a cut's ``params`` give a list other than the :data:`NAMED_LISTS`, at any depth."""
+    if not isinstance(params, Mapping):
+        return False
+    return any(isinstance(value, list) or _replaces_list(value) for key, value in params.items() if key not in NAMED_LISTS)
+
+
+def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: list[Problem]) -> CutPlaces | None:
+    """Keep the beats ``entry.beats`` names (in place); their places in the full video, ``None``
+    when they are all its beats in order."""
     if entry.beats is None:
-        return
+        return None
     beats = [b for b in _listed_beats(scene) if isinstance(b, Mapping)]
     ids = [str(b.get("id")) for b in beats]
     if not beats:
         problems.append(Problem(f"{where}.beats", f"scene '{entry.scene}' has no beats to choose from"))
-        return
+        return None
     if isinstance(entry.beats, list):
         missing = [b for b in entry.beats if b not in ids]
         for name in missing:
@@ -130,10 +140,8 @@ def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: 
         if len(set(entry.beats)) != len(entry.beats):
             problems.append(Problem(f"{where}.beats", "a beat is listed twice"))
         if missing or not entry.beats:
-            return
-        by_id = dict(zip(ids, beats))
-        scene["beats"] = [by_id[b] for b in entry.beats]
-        return
+            return None
+        return _keep_beats(scene, beats, [ids.index(b) for b in entry.beats])
     first = ids.index(entry.beats.from_) if entry.beats.from_ in ids else None
     last = ids.index(entry.beats.to) if entry.beats.to in ids else None
     for key, name, found in (("from", entry.beats.from_, first), ("to", entry.beats.to, last)):
@@ -143,8 +151,14 @@ def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: 
     last = len(beats) - 1 if last is None else last
     if last < first:
         problems.append(Problem(f"{where}.beats", f"'to' ({ids[last]}) comes before 'from' ({ids[first]})"))
-        return
-    scene["beats"] = beats[first:last + 1]
+        return None
+    return _keep_beats(scene, beats, range(first, last + 1))
+
+
+def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]) -> CutPlaces | None:
+    """Give ``scene`` (in place) those of its ``beats`` at the places ``kept``."""
+    scene["beats"] = [beats[place] for place in kept]
+    return None if list(kept) == list(range(len(beats))) else CutPlaces(tuple(kept), len(beats))
 
 
 def _drop_overlays(scene: dict[str, Any]) -> None:
@@ -324,6 +338,7 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
     overlay added and the end card appended; ``origins`` moved with the scenes. The full video's
     ``music`` cues, scene themes, ``carry`` and frame ``thumbnail`` are fitted to the scenes kept,
     except what the variant gives itself (``own``: its overrides, already merged into ``data``).
+    A scene with only some of its beats holds a :class:`~vidgen.config.CutPlaces` under ``_cut_places``.
     Unchanged when there is no cut, or when ``cut:`` is malformed (the config check reports it).
     Raises :class:`VidgenError` (problems at ``cut...``) for a scene or beat the video does not have."""
     origins = dict(origins or {})
@@ -356,7 +371,10 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
             scene.pop("transition", None)
         if not sources or sources[-1] != source - 1:   # it carries objects of the scene before it
             scene.pop("carry", None)
-        _select_beats(scene, entry, where, problems)
+        places = _select_beats(scene, entry, where, problems)
+        # a cut that gives the scene lists of its own (items, values) has fitted them to the beats it keeps
+        if places is not None and changes.get("type", scene.get("type")) == scene.get("type") and not _replaces_list(changes.get("params")):
+            scene[CUT_PLACES_KEY] = places
         for key, value in changes.items():
             if key == "params" and isinstance(value, Mapping) and isinstance(scene.get("params"), Mapping):
                 scene["params"] = merge_params(scene["params"], value)

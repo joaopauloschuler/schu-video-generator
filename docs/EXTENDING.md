@@ -843,6 +843,9 @@ def reveal_steps(cls, params):
 **Timing.** Beat-driven reveals without arithmetic:
 - `self.reveal(steps)` narrates the whole scene: step *i* at beat *i*; more steps than beats are
   spread evenly (`distribute(n_steps, n_beats, closing=0)` gives the plan), extra beats hold.
+  In a [cut](CONFIG.md#cuts-and-shorts-cut-shorts) each kept beat plays its own steps of the full
+  video, with the earlier ones on screen from its first frame. `intro=step` plays a step before the
+  first beat's others.
   When the last steps show no new item (a highlight, a verdict), pass their number,
   `self.reveal(steps, closing=1)`: with as many beats as items, every item keeps its beat and
   the closing steps share the last one. A step is an
@@ -850,6 +853,10 @@ def reveal_steps(cls, params):
   plays — use this when a step depends on what happened before).
 - `self.play_steps(d, steps, fraction=0.7, cap=1.2)` spreads steps over `d` seconds; each
   animation lasts `min(cap, fraction * slot)`, so a beat is never stretched by its animations.
+- A `construct` that loops over the beats itself takes its plan from `self.step_plan(n_steps)`, not
+  `distribute`, so that cuts work: `plan[i].settled` are the steps to put on screen at once with
+  `self.settle_steps(...)`, `plan[i].own` those to play in beat `i`. `self.full_beats` is the number
+  of beats in the full video.
 - `self.timeline()` is `narrate_all()` that also works for silent scenes (yields `(index, d)`;
   a silent scene yields one step of its `duration`).
 - When the next beat has `overlap` or `interrupt`, `narrate` yields the time

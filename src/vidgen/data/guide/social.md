@@ -89,6 +89,8 @@ variants:
   replace its list.
 - Karaoke captions in a Short show a phrase of about 3–5 words on one line (`body` size), a
   little above the app's texts; lint checks every caption of a line against the faces.
+- A kept beat shows what the full video shows in it: beat 3 of `bullets` opens with items 1 and 2 on
+  screen and brings item 3. A list in the entry's `params` (`items`) is spread over the kept beats.
 - Leaving beats out leaves out their actions too: start the scene where the kept beats need the
   characters (`params: {characters: [{name: kit, at: door}]}`, merged by name; `{name: pip,
   drop: true}` leaves one out, e.g. someone who only arrives later, or a sliver at the frame's

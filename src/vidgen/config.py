@@ -12,6 +12,7 @@ from __future__ import annotations
 import difflib
 import re
 from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import (
@@ -3961,6 +3962,19 @@ def _with_pauses_merged(scene: Any) -> Any:
         return scene
 
 
+#: The key of a raw scene under which a cut (:func:`vidgen.cuts.apply_cut`) puts its :class:`CutPlaces`.
+CUT_PLACES_KEY = "_cut_places"
+
+
+@dataclass(frozen=True)
+class CutPlaces:
+    """Where the beats a cut keeps of a scene are in the full video: ``kept``, their 0-based places
+    in the order shown, ``of`` the scene's beats there."""
+
+    kept: tuple[int, ...]
+    of: int
+
+
 class SceneConfig(_Strict):
     """A scene: a registered scene ``type`` plus its params and narrated beats.
 
@@ -4009,6 +4023,18 @@ class SceneConfig(_Strict):
     """Sources of what the scene shows ({label, doi | pmid | isbn | url, id}): numbered across the video, shown as small citations (the video's citations:) and listed in the description; never invent one."""
     figure_credit: FigureCreditConfig | None = None
     """Who made a real image the scene shows (a micrograph, a structure): its text, or {text, license, doi | pmid | isbn | url}; shown with the citations and in the description."""
+    _cut_places: CutPlaces | None = PrivateAttr(default=None)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _take_cut_places(cls, data: Any, handler: ModelWrapValidatorHandler[SceneConfig]) -> SceneConfig:
+        """Take out the places a cut put on the raw scene; written in YAML, the key stays an unknown one."""
+        places = data.get(CUT_PLACES_KEY) if isinstance(data, dict) else None
+        if not isinstance(places, CutPlaces):
+            return handler(data)
+        scene = handler({key: value for key, value in data.items() if key != CUT_PLACES_KEY})
+        scene._cut_places = places
+        return scene
 
     @model_validator(mode="after")
     def _check_references(self) -> SceneConfig:
@@ -4084,6 +4110,17 @@ class SceneConfig(_Strict):
     def silent(self) -> bool:
         """True if the scene has no narrated beats."""
         return not self.beats
+
+    @property
+    def cut_places(self) -> CutPlaces | None:
+        """The places of the beats a cut keeps; ``None`` when the scene has all its beats in order,
+        or when the cut fits the params to the beats it keeps."""
+        return self._cut_places
+
+    @property
+    def full_beats(self) -> int:
+        """How many beats the scene has in the full video (:attr:`cut_places`), else its beats."""
+        return len(self.beats) if self._cut_places is None else self._cut_places.of
 
 
 class CutBeatRange(_Strict):

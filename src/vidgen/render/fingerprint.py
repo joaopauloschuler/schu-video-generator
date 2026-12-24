@@ -615,6 +615,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     if marked:
         # *word* marks are taken out of the beat's text but steer automatic gestures
         data["emphasis"] = marked
+    if spec.cut_places is not None:
+        # which of its steps are on screen when a kept beat starts
+        data["cut_places"] = {"kept": list(spec.cut_places.kept), "of": spec.cut_places.of}
     joins = _joins(spec)
     if joins:
         # overlapping and interrupting lines change the beats' times and their voices

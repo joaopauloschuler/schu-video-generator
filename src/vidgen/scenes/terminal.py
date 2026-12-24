@@ -442,11 +442,13 @@ class Terminal(CodeListing):
             for glyph in segment.glyphs:
                 glyph.set_fill(opacity=0.0)
         self._waiting = self._revealed_by_actions()
-        plan = distribute(len(p.steps), len(self.beats))
+        plan = self.step_plan(len(p.steps))
         for i, d in self.timeline():
-            cap = max((self._natural(k) for k in plan[i]), default=1.0)
-            run_time = _run_time(d, len(plan[i]), cap)
-            self.play_steps(d, [self._own_step(k, run_time) for k in plan[i]], fraction=FRACTION, cap=cap)
+            self.settle_steps([self._own_step(k, 1.0) for k in plan[i].settled])
+            own = plan[i].own
+            cap = max((self._natural(k) for k in own), default=1.0)
+            run_time = _run_time(d, len(own), cap)
+            self.play_steps(d, [self._own_step(k, run_time) for k in own], fraction=FRACTION, cap=cap)
         self.finish()
 
     def _warn_placeholders(self) -> None:

@@ -547,7 +547,7 @@ def _type_reveal_beats(spec: Any) -> set[int]:
         steps = entry.cls.reveal_steps(entry.cls.parse_params(spec.params, scene_id=spec.id))
     except (VidgenError, ValueError, TypeError):
         return set()
-    return {j for j, step in enumerate(steps_per_beat(steps, len(spec.beats))) if step}
+    return {j for j, step in enumerate(steps_per_beat(steps, len(spec.beats), spec.cut_places)) if step}
 
 
 def cue_inputs(

@@ -689,6 +689,14 @@ variants:
 | `hook` | none | a [`hook`](#hook) overlay: its text, or its options (`{text, seconds, position, size, ...}`) |
 | `end_card` | none | a card at the end: its line, with the video's `title` above it; or `{text, title, seconds: 3, type: end_card \| card, id: cut_end, params, transition}` (`card`: a [cartoon title card](#card) with the title as its text and the line as its subtitle; `params` are more of the scene's params) |
 
+A kept beat shows what the full video shows there. What the scene itself shows in left-out earlier
+beats (the first items of `bullets`, the first steps of a `terminal`) is on screen when the beat
+starts, and what it shows in later ones does not come: a `quiz` cut before its last beat gives no
+answer. A `video_clip` whose steps have `at` plays each beat's part of the file from the start of the
+part, or plays on when the kept beat before it is in the same part. When the cut gives the scene
+another `type`, or a list in its `params` (`items`, `values`; not `characters`, `props`, `layers`),
+the scene is spread over the kept beats as if it had no others.
+
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
 characters where the kept beats need them (`params: {characters: [{name: kit, at: door}]}`), and
 give the actions that need it again (a left-out beat's `alarm: start`). An `until` naming a beat

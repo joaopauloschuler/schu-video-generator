@@ -261,9 +261,7 @@ class Screenshot(NarratedScene):
             return anims + (self.entrance("caption") if caption is not None else [])
 
         steps: list[Callable[[], list[Animation]]] = [(lambda k=k: self._step(k)) for k in range(len(p.steps))]
-        plan = distribute(len(steps), len(self.beats))
-        for i, d in self.timeline():
-            self.play_steps(d, ([intro] if i == 0 else []) + [steps[k] for k in plan[i]], fraction=0.6, cap=1.5)
+        self.reveal(steps, fraction=0.6, cap=1.5, intro=intro)
         self.finish()
 
     # ----- layout ------------------------------------------------------------------------------

@@ -459,16 +459,22 @@ class LivePlot:
     def live_step(self, ks: list[int], targets: list[Any] | None = None) -> list[Animation]:
         """A step growing live series ``ks`` over the step's slot while the narration goes on:
         the axes (and the entrances of ``targets``) come in first, then the series grow in the
-        waits that follow."""
+        waits that follow. While the scene settles steps, all of it is drawn to its end at once."""
         spans = self._span(ks, None)
         intro = self._intro(list(spans), targets)
         slot = self._slot or 3.0
         start = float(self.renderer.time)
-        if intro:
+        if intro and self.settling:
+            self._apply_now(intro)
+        elif intro:
             self.play(*intro, run_time=min(0.8, 0.25 * slot))
         if not spans:
             return []
         self._stop_growth(list(spans))
+        if self.settling:
+            self._show(list(spans))
+            self._advance({i: end for i, (_, end) in spans.items()})
+            return []
         spent = float(self.renderer.time) - start   # whole frames: may be more than asked
         duration = max(min(slot * GROW_SHARE, slot - 1 / config.frame_rate) - spent, 1 / config.frame_rate)
         elapsed = [0.0]
