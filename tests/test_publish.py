@@ -241,11 +241,12 @@ def test_a_film_joined_in_another_folder(make_project: MakeProject, tmp_path: Pa
 
 def write_voiced_join(project: Project, sources: str, **timings: Any) -> None:
     """The files of a final render whose beats took their lengths from ``sources``, a letter each:
-    ``a`` audio, ``e`` estimate, ``?`` not recorded (an older vidgen)."""
+    ``a`` audio, ``e`` estimate, and by an older vidgen, which recorded none, ``w`` as long as the word-count
+    estimate and ``?`` of another length."""
     write_recorded_join(project, "film")
     timings_file = project.render_dir(False) / "timings.json"
     joined = json.loads(timings_file.read_text(encoding="utf-8")) | timings
-    known = {"a": {"source": "audio"}, "e": {"source": "estimate"}, "?": {}}
+    known = {"a": {"source": "audio"}, "e": {"source": "estimate"}, "?": {}, "w": {"end": 2 / project.config.narration.words_per_second}}
     joined["scenes"][0]["beats"] = [
         {"id": beat.id, "start": 0.0, "end": 0.1, "text": beat.text, **known[letter]} for (_, beat), letter in zip(project.beats(), sources, strict=True)]
     timings_file.write_text(json.dumps(joined), encoding="utf-8")
@@ -282,6 +283,8 @@ BOTH = "run `vidgen tts`, then `vidgen render`"
     ("aa", "kx", {}, False, ("warning", f"the recording of a_b2 is of an older text or voice; {BOTH}")),
     ("??", "-k", {}, False, ("warning", f"no recording of a_b1, and out.mp4 does not say whether it has the voice; to be sure, {BOTH}")),
     ("??", "kk", {}, False, ("ok", "2 beats")),
+    ("w?", "kk", {}, False, ("error", f"no voice in out.mp4 for a_b1; run `vidgen render`{OR_MEANT}")),
+    ("ww", "--", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; {BOTH}{OR_MEANT}")),
     ("", "", {}, False, None),
 ])
 def test_the_voice_of_the_film(

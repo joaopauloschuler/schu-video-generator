@@ -18,6 +18,7 @@ from vidgen.next_command import render_command, thumbnail_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, outdated_video_note
+from vidgen.text_units import estimated_words
 from vidgen.translation import _few
 from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path
 from vidgen.videogen.compose import credit_line as footage_line
@@ -162,6 +163,18 @@ def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> 
     return f"`{tts}`, then {render}"
 
 
+def _length_source(project: Project, beat: dict[str, Any]) -> str | None:
+    """Where the render took the length of ``beat`` (an entry of ``timings.json``) from: ``audio``,
+    ``estimate`` or, when nothing tells, ``None``. An older vidgen recorded no ``source``: a beat
+    exactly as long as its word-count estimate had no MP3 then, even if it has one now."""
+    if "source" in beat:
+        return beat["source"]
+    estimate = estimated_words(beat["text"]) / project.config.narration.words_per_second
+    if abs(beat["end"] - beat["start"] - estimate) < 5e-6:   # both times are rounded to 1 µs
+        return "estimate"
+    return "audio" if mp3_path(project.audio_dir, beat["id"]).is_file() else None
+
+
 def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
     """Whether the film has the voice of each of its beats, as its render recorded it; none without a
     record of the render or, in a film with sound, without narrated beats."""
@@ -178,11 +191,11 @@ def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
         return [PublishCheck("voice", "error" if beats else "warning", message)]
     if not beats:
         return []
-    silent = [beat["id"] for beat in beats if beat.get("source") == "estimate"]
-    # a render by an older vidgen recorded no `source`
-    unknown = [beat["id"] for beat in beats if "source" not in beat and not mp3_path(project.audio_dir, beat["id"]).is_file()]
+    sources = {beat["id"]: _length_source(project, beat) for beat in beats}
+    silent = [beat_id for beat_id, source in sources.items() if source == "estimate"]
+    unknown = [beat_id for beat_id, source in sources.items() if source is None]
     outdated_ids = {status.beat_id for status in statuses if status.is_outdated}
-    outdated = [beat["id"] for beat in beats if beat["id"] in outdated_ids and beat["id"] not in silent]
+    outdated = [beat_id for beat_id, source in sources.items() if beat_id in outdated_ids and source != "estimate"]
     checks = []
     if silent and not is_meant:
         message = f"no voice in {film.path.name} for {_few(silent)}; {run}, or set publish.no_voice: true if that is meant"
