@@ -5,7 +5,7 @@ export const ROTATE = 80;
 export const ORBIT_ALTITUDE = 150000;
 export const ORBIT_SPEED = 7700;
 const DEG = Math.PI / 180;
-const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+export const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
 export function departure() {
   return {
@@ -15,14 +15,14 @@ export function departure() {
 }
 
 export function departing(flight) {
-  return flight.stage && flight.stage !== 'orbit';
+  return ['runway', 'climb', 'insertion'].includes(flight.stage);
 }
 
 export function timeScale({ altitude }) {
   return 1 + 11 * clamp(altitude / 2000, 0, 1);
 }
 
-function level(angle, rate) {
+export function level(angle, rate) {
   return angle - clamp(angle, -rate, rate);
 }
 

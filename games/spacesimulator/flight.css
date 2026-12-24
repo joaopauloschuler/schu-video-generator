@@ -65,6 +65,7 @@ button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
 @media (hover: hover) {
   button:hover { background: #17334b; border-color: #99c3e3a6 }
 }
+button:disabled { opacity: 0.4; cursor: default }
 button.pressed, button:active { color: #061321; background: var(--mint); border-color: var(--mint) }
 button svg, .reticle svg, #target svg {
   width: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;

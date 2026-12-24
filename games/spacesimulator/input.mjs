@@ -1,4 +1,5 @@
-import { STEP, step } from './flight.mjs';
+import { departing } from './departure.mjs';
+import { STEP, completed, step } from './flight.mjs';
 
 const RETRY_SECONDS = 3;
 const SAMPLES_PER_SECOND = 10;
@@ -31,7 +32,7 @@ export function flightInput(flight) {
   }
 
   function retrySeconds() {
-    if (!flight.result || flight.result === 'Docked') return 0;
+    if (!flight.result || completed(flight)) return 0;
     return flight.elapsed - history[0].elapsed;
   }
 
@@ -68,8 +69,8 @@ export function flightInput(flight) {
         clear();
         break;
       }
-      // Throttle and pitch holds must not turn into docking thrust on insertion.
-      if (flight.stage === 'orbit' && previousStage !== 'orbit') {
+      // Keep pitch and power through liftoff. Release holds at a change of controls.
+      if (flight.stage !== previousStage && !departing(flight)) {
         holds.clear();
         pulses.clear();
       }

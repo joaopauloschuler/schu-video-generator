@@ -1,5 +1,6 @@
 import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, overLimit, stopPoint,
   targetFrame, telemetry } from './flight.mjs';
+import { LANDING, returning } from './return.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -14,18 +15,26 @@ export function reading(value, limit) {
   return { text, exceeded };
 }
 
-/** Only evaluate docking checks when the craft reached the contact plane. */
+/** Freeze the landing checks at wheel contact, even after a long rollout. */
 export function debrief(flight) {
+  if (returning(flight)) {
+    const { touchdownSpeed: speed, touchdownBank: bank, touchdownOffset: offset, sink } = flight;
+    return report(flight, 'Touchdown', { speed, bank, offset, sink }, LANDING);
+  }
   const practice = flight.result === 'Out of range';
   const gate = flight.result === 'Missed gate' && activeGate(flight);
   const data = { ...telemetry(gate ? targetFrame(flight) : flight), range: flight.range };
   const limits = gate ? { offset: gate.radius } : practice ? practiceLimits(flight) : LIMITS;
+  const event = gate ? gateLabel(flight) : practice ? 'Practice limits' : `Range ${flight.range.toFixed(2)} m`;
+  return report(flight, event, data, limits);
+}
+
+function report(flight, event, data, limits) {
   const checks = {};
   for (const [name, limit] of Object.entries(limits)) {
     checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
   }
   const time = `Flight time ${missionTime(flight).toFixed(2)} s`;
-  const event = gate ? gateLabel(flight) : practice ? 'Practice limits' : `Range ${flight.range.toFixed(2)} m`;
   return { caption: `${time} · ${event}`, checks };
 }
 

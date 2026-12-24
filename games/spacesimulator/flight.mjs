@@ -1,3 +1,4 @@
+import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
 
 // Port-centred frame in metres. Positive x is right, positive y is up.
@@ -22,6 +23,10 @@ export function overLimit(value, limit) {
 
 export function newFlight() {
   return { x: -3, y: -1.5, range: 20, vx: 0, vy: 0, closing: 0, elapsed: 0, result: null };
+}
+
+export function completed(flight) {
+  return flight.result === (flight.goal ?? 'Docked');
 }
 
 export function activeGate(flight) {
@@ -176,12 +181,13 @@ function advance(flight, controls, duration) {
 export function step(flight, controls = {}, duration = STEP) {
   if (flight.result) return;
   if (departing(flight)) flyDeparture(flight, controls, duration);
+  else if (returning(flight)) flyReturn(flight, controls, duration);
   else advance(flight, controls, duration);
 }
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.result || departing(flight)) return null;
+  if (flight.result || departing(flight) || returning(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.

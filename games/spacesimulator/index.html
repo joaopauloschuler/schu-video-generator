@@ -13,6 +13,8 @@
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
       "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
       "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js",
       "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js"
@@ -47,9 +49,7 @@
       </nav>
     </header>
 
-    <ol id="route" aria-label="Flight plan" hidden>
-      <li>Runway</li><li>Climb</li><li>Insertion</li><li>Orbit</li><li>Dock</li>
-    </ol>
+    <ol id="route" aria-label="Flight plan" hidden></ol>
 
     <svg class="reticle" width="54" height="54" aria-hidden="true">
       <circle id="offsetRing" cx="50%" cy="50%"/>
@@ -70,6 +70,7 @@
 
     <section class="instruments" aria-label="Flight instruments">
       <div id="guidance" role="status"></div>
+      <dl id="readouts" hidden></dl>
       <dl id="departure" hidden>
         <div><dt>Speed</dt><dd><span id="airspeed"></span> m/s</dd><small id="speedGoal"></small></div>
         <div><dt>Altitude</dt><dd><span id="altitude"></span> km</dd><small id="heightGoal"></small></div>
@@ -108,6 +109,9 @@
         <tr><th scope="col">Metric</th><th scope="col">Final</th><th scope="col">Limit</th><th scope="col">Check</th></tr>
       </thead>
       <tbody>
+        <tr data-metric="speed"><th scope="row">Speed (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="sink"><th scope="row">Sink (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="bank"><th scope="row">Bank (°)</th><td></td><td></td><td></td></tr>
         <tr data-metric="offset"><th scope="row">Offset (m)</th><td></td><td></td><td></td></tr>
         <tr data-metric="range"><th scope="row">Range (m)</th><td></td><td></td><td></td></tr>
         <tr data-metric="drift"><th scope="row">Drift (m/s)</th><td></td><td></td><td></td></tr>
@@ -129,7 +133,7 @@
       <button id="back" class="secondary">Back</button>
     </div>
     <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
-    <p>Select a mission to start a new flight. Dock for bronze or beat the time targets. Rewinds are for practice.</p>
+    <p>Select a mission to start a new flight. Finish for bronze or beat the time targets. Rewinds are for practice.</p>
     <div id="missionCards"></div>
   </dialog>
   <template id="missionCard">

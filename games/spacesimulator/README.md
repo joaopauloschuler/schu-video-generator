@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -10,11 +10,20 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - At **80 m/s**, hold **W** to raise the nose to **30°**. **S** lowers it. In flight, **A/D** bank the plane. Flight assistance holds pitch and the climb accelerates to 12×.
 - At **150 km**, hold **Space** to level out. Stay within 5° of level and reach **7,700 m/s** before passing 300 km. Assisted insertion switches to the docking camera 124 m from Kestrel. Release the controls and use fresh presses to maneuver.
 
+## Kestrel to Runway 36
+
+- Back away with **Q** until 16 m clear. Hold **E** and release at **90 m/s** of retrograde burn. The entry corridor accepts 75–105 m/s within nine seconds.
+- Hold **A** or **D** to bank through peak heating until below **15 km**. **W/S** adjust pitch and drag. **Space** levels the wings and resets trim. The descent accelerates up to 18×.
+- At **225 m**, hold **Q** to slow to 90 m/s. Release to glide. Tap **A/D** to line up and hold **W** at **12 m** to flare.
+- Touch down within 24 m of the centerline at up to 110 m/s, 3 m/s sink and 8° bank. Hold **Space** to stop on the runway.
+
+## Flight deck
+
+The clock starts on your first control input. **R** restarts the selected mission. After a successful flight, **Next** launches the next mission.
+
+Finish for bronze or meet the board’s silver and gold times. Your browser keeps each mission’s best time locally when storage is available. Rewinding turns the attempt into practice until you restart.
+
 ## Approach and docking
-
-The clock starts on your first control input. **R** restarts the selected mission. After docking, **Next** launches the next mission.
-
-Dock for bronze or meet the board’s silver and gold times. Your browser keeps each mission’s best time locally when storage is available. Rewinding turns the attempt into practice until you restart.
 
 In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Blue gates show the route ahead. The diamond, distance, offset and dashed ring follow the active gate. Keep the offset within its radius at the crossing. Once you clear the last gate, the sights and speed limits switch to the docking port.
 

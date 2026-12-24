@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { effects } from 'vidgen/space-effects';
 import { plane } from 'vidgen/space-plane';
 import { rng } from 'vidgen/music-time';
 import { RUNWAY } from './departure.mjs';
@@ -179,7 +180,7 @@ function cloudDeck(environment) {
     for (const cloud of clouds.children) {
       const start = cloud.userData.start;
       const x = THREE.MathUtils.euclideanModulo(start.x - flight.crossTrack * 0.15, 3600) - 1800;
-      const z = (start.z + flight.distance * 0.15) % 2500 - 2200;
+      const z = THREE.MathUtils.euclideanModulo(start.z + flight.distance * 0.15, 2500) - 2200;
       cloud.position.set(x, start.y - flight.altitude * 0.12, z);
     }
   };
@@ -213,6 +214,7 @@ export function createDepartureView(scene) {
   const point = new THREE.Vector3();
   const toCamera = new THREE.Matrix4();
 
+  let plasma;
   function follow(flight, camera, view, height) {
     const { altitude, pitch, bank, throttle, distance, crossTrack, elapsed } = flight;
     const air = 1 - smoothstep(altitude, 3500, 52000);
@@ -224,19 +226,36 @@ export function createDepartureView(scene) {
     shadow.position.set(0, field.position.y + 0.09, 0);
     shadow.material.opacity = 1 - smoothstep(altitude, 0, 20);
     clouds(flight);
-    mount.rotation.set(degToRad(pitch), 0, -degToRad(bank), 'XYZ');
+    mount.rotation.set(degToRad(pitch), flight.stage === 'burn' ? Math.PI : 0, -degToRad(bank), 'XYZ');
     ship.update(elapsed, {
-      gear: 1 - smoothstep(altitude, 2, 90), throttle,
-      controls: { elevon: -pitch * 0.45, roll: bank * 0.35, flap: 16 * (1 - smoothstep(altitude, 0, 200)) },
+      gear: 1 - (flight.stage === 'glide' ? smoothstep(altitude, 80, 200) : smoothstep(altitude, 2, 90)), throttle,
+      controls: {
+        brake: flight.airbrake ? 35 : 0, elevon: -pitch * 0.45,
+        roll: bank * 0.35, flap: 16 * (1 - smoothstep(altitude, 0, 200)),
+      },
     });
     const length = ship.spec.body.length;
     const elevation = degToRad(11 - 0.35 * pitch);
     const behind = 1.63 * length;
-    camera.position.set(0, behind * Math.sin(elevation), behind * Math.cos(elevation));
+    // Swing clear of the plasma wake, then settle back on axis before final approach.
+    const azimuth = -smoothstep(flight.heat ?? 0, 0, 0.75) * 0.85;
+    const horizontal = behind * Math.cos(elevation);
+    camera.position.set(horizontal * Math.sin(azimuth), behind * Math.sin(elevation), horizontal * Math.cos(azimuth));
     camera.lookAt(0, 0, 0);
 
     // Measure the airframe at unit zoom, independent of the previous frame's lens.
     ship.object.updateWorldMatrix(true, false);
+    if (flight.heat > 0 && !plasma) {
+      plasma = effects(ship, { quality: 'fast', reentry: {
+        shock: false, skin: true, wake: true, sparks: true, head: false, trail: false, length: 2, level: 0.6,
+      } });
+      environment.add(plasma.object);
+    }
+    if (plasma && (flight.heat || plasma.state.heat)) {
+      plasma.update(elapsed, {
+        heating: flight.heat ?? 0, height: altitude, velocity: [0, -(flight.sink ?? 0), -Math.max(1, flight.speed)],
+      });
+    }
     camera.updateMatrixWorld();
     toCamera.multiplyMatrices(camera.matrixWorldInverse, ship.object.matrixWorld);
     const focal = height / (2 * Math.tan(degToRad(camera.fov) / 2));

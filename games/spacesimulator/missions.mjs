@@ -1,5 +1,6 @@
+import { RETURN_ROUTE, returnFlight } from './return.mjs';
 import { departure } from './departure.mjs';
-import { newFlight } from './flight.mjs';
+import { completed, newFlight } from './flight.mjs';
 
 // Flight snapshots share the route and keep only their own progress.
 function course(...gates) {
@@ -15,7 +16,14 @@ export const MISSIONS = [
   {
     id: 'runway', name: 'Runway to Kestrel', gold: 80, silver: 130,
     start: { ...departure(), range: 124 }, gates: HALO,
+    route: ['runway', 'climb', 'insertion', 'orbit', 'docking'],
+    conditions: 'Runway 36 · 150 km orbit', featured: true,
     objective: 'Take off, climb above the clouds and enter orbit. Fly through two gates to dock at Port 03.',
+  },
+  {
+    id: 'return', name: 'Kestrel to Runway 36', gold: 80, silver: 110,
+    start: returnFlight(), route: RETURN_ROUTE, conditions: '150 km orbit · Unpowered landing',
+    objective: 'Undock, burn retrograde and bank through reentry. Flare over Runway 36 and brake to a stop.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},
@@ -92,7 +100,7 @@ export function pilotLog(storage = () => globalThis.localStorage) {
   }
 
   function record(mission, flight, retried) {
-    if (retried || flight.result !== 'Docked') return null;
+    if (retried || !completed(flight)) return null;
     const time = missionTime(flight);
     const previous = best(mission);
     const improved = previous === null || time < previous;

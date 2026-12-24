@@ -3,6 +3,7 @@ import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { activeGate } from './flight.mjs';
+import { returning } from './return.mjs';
 import { departing } from './departure.mjs';
 import { createDepartureView } from './airfield.mjs';
 
@@ -180,7 +181,7 @@ export function createView(canvas) {
       renderer.setSize(width, height, false);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
     }
-    const chase = Boolean(departing(flight));
+    const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
     const framing = chase ? departure.follow(flight, camera, view, height) : null;
     const offsetY = height / 2 - view.centerY + (framing?.shift ?? 0);
     const zoom = framing?.zoom ?? 1;

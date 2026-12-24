@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newFlight, step } from './flight.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
+import { LANDING } from './return.mjs';
+import { returnInstruments } from './return-guidance.mjs';
 import { debrief } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
 const ascent = [...takeoff, [18500], [1500, 'Space'], [12500]];
 
@@ -120,6 +122,81 @@ for (const [mission, commands] of [
     assert.equal(medal(mission, flight.elapsed), 'Gold');
   });
 }
+
+const deorbit = [[4200, 'KeyQ'], [3000, 'KeyE'], [800]];
+const entry = [...deorbit, [8000, 'KeyD'], [18000]];
+const approach = [...entry, [14000, 'KeyQ'], [1400]];
+const touchdown = [...approach, [1000, 'KeyW'], [9000]];
+
+test('a pilot can return from Kestrel, land, brake and record gold without a rewind', () => {
+  const flight = missionFlight(nextMission(runway));
+  assert.equal(flight.stage, 'undock');
+  const input = pilot(flight, [...touchdown, [12000, 'Space']]);
+  assert.equal(flight.result, 'Landed');
+  assert.equal(flight.speed, 0);
+  assert.equal(input.retrySeconds(), 0);
+  const { checks } = debrief(flight);
+  assert.equal(checks.speed.text, flight.touchdownSpeed.toFixed(2));
+  assert.ok(flight.touchdownSpeed > 0);
+  assert.ok(Object.values(checks).every(check => !check.exceeded));
+  const log = pilotLog(() => fakeStorage());
+  assert.equal(log.record(home, flight, input.retried).medal, 'Gold');
+  assert.ok(log.best(home) > 0);
+  assert.equal(log.best(runway), null);
+  assert.equal(log.record(home, flight, true), null);
+});
+
+test('undocking releases reverse thrust and the burn requires a timely cutoff', () => {
+  const flight = missionFlight(home);
+  const input = flightInput(flight);
+  input.press(1, 'KeyQ', 0);
+  for (let t = 100; t <= 4100; t += 250) input.advance(t);
+  assert.equal(flight.stage, 'burn');
+  assert.equal(input.held('KeyQ'), false);
+  assert.match(returnInstruments(flight).message, /Hold E/);
+  input.press('KeyE', 'KeyE', 4100);
+  for (let t = 4350; t <= 7100; t += 250) input.advance(t);
+  assert.match(returnInstruments(flight).message, /Release E/);
+  for (let t = 7350; t <= 7850; t += 250) input.advance(t);
+  assert.equal(flight.result, 'Burn too long');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'burn');
+  assert.ok(flight.burn < 30);
+  assert.equal(input.held('KeyE'), false);
+  const short = missionFlight(home);
+  pilot(short, [[4200, 'KeyQ'], [2000, 'KeyE'], [8000]]);
+  assert.equal(short.result, 'Missed burn');
+});
+
+test('entry requires heat management, and final approach needs alignment, airbrake, flare and rollout', () => {
+  for (const [commands, result] of [
+    [[...deorbit, [9000]], 'Heat shield lost'],
+    [[...entry, [25000]], 'Fast landing'],
+    [[...entry, [3000, 'KeyA'], [18000, 'KeyQ']], 'Missed runway'],
+    [[...approach, [15000]], 'Hard landing'],
+    [[...touchdown, [30000]], 'Runway overrun'],
+  ]) {
+    const flight = missionFlight(home);
+    const input = pilot(flight, commands);
+    assert.equal(flight.result, result);
+    assert.ok(input.retry());
+    assert.equal(flight.result, null);
+    if (result === 'Hard landing') {
+      assert.equal(flight.touchdownSpeed, 0);
+      assert.ok(flight.altitude > 0);
+    }
+  }
+});
+
+test('even a low sink rate cannot save a landing with a wing down or short of the threshold', () => {
+  for (const [distance, bank, result] of [[-5, 0, 'Short of runway'], [10, LANDING.bank + 1, 'Hard landing']]) {
+    const flight = { ...missionFlight(home), stage: 'glide', speed: 80, trim: 5.5, bank, altitude: 0.001, distance };
+    step(flight);
+    assert.ok(flight.sink < LANDING.sink);
+    assert.equal(flight.result, result);
+    assert.equal(debrief(flight).checks.bank.exceeded, bank > LANDING.bank);
+  }
+});
 
 test('rewinding across gates restores the route and lets the pilot miss a previously cleared gate', () => {
   const flight = missionFlight(halo);

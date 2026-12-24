@@ -1,6 +1,8 @@
-import { LIMITS, activeGate, targetFrame, telemetry } from './flight.mjs';
+import { LIMITS, activeGate, completed, targetFrame, telemetry } from './flight.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
+import { returning } from './return.mjs';
+import { returnInstruments, returnHelp, returnResults } from './return-guidance.mjs';
 import { flightInput } from './input.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
@@ -25,33 +27,48 @@ function activeLeg() {
 
 function showStage() {
   const stage = flight.stage ?? 'docking';
-  const launch = Boolean(departing(flight));
+  const launch = departing(flight);
+  const home = returning(flight);
   const runway = stage === 'runway';
   const orbit = stage === 'orbit';
   const leg = activeLeg();
   const route = byId('route');
-  route.hidden = !flight.stage;
-  const current = ['runway', 'climb', 'insertion', 'orbit', 'docking'].indexOf(leg);
-  Array.from(route.children).forEach((item, index) => {
+  const plan = mission.route ?? [];
+  route.hidden = !plan.length;
+  const current = plan.indexOf(leg);
+  route.replaceChildren(...plan.map((name, index) => {
+    const item = document.createElement('li');
+    item.textContent = name === 'docking' ? 'dock' : name;
     item.classList.toggle('done', index < current);
     if (index === current) item.setAttribute('aria-current', 'step');
-    else item.removeAttribute('aria-current');
-  });
+    return item;
+  }));
   main.dataset.stage = leg;
-  main.classList.toggle('departing', launch);
+  main.classList.toggle('departing', launch || home);
   byId('departure').hidden = !launch;
-  byId('docking').hidden = launch;
+  byId('readouts').hidden = !home;
+  byId('docking').hidden = launch || home;
   byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
-  const horizontal = !launch ? 'Move' : runway ? 'Steer' : 'Bank';
-  const vertical = launch ? 'Pitch' : 'Move';
+  const steering = runway || stage === 'rollout';
+  const horizontal = steering ? 'Steer' : launch || home ? 'Bank' : 'Move';
+  const vertical = launch || home ? 'Pitch' : 'Move';
+  const enabled = {
+    undock: ['KeyQ', 'KeyE', 'Space'],
+    burn: ['KeyE'],
+    entry: ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'],
+    glide: ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'KeyQ'],
+    rollout: ['KeyA', 'KeyD', 'Space'],
+  }[stage];
+  for (const [code, button] of buttons) button.disabled = Boolean(enabled && !enabled.includes(code));
   for (const [key, name] of [
     ['W', vertical + ' up'], ['S', vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
-  buttons.get('KeyE').querySelector('span').textContent = launch ? 'Power +' : 'Forward';
-  buttons.get('KeyQ').querySelector('span').textContent = launch ? 'Power −' : 'Reverse';
-  byId('brake').querySelector('span').textContent = launch && !runway ? 'Level' : 'Brake';
+  const gliding = stage === 'entry' || stage === 'glide';
+  buttons.get('KeyE').querySelector('span').textContent = launch ? 'Power +' : stage === 'burn' ? 'Burn' : 'Forward';
+  buttons.get('KeyQ').querySelector('span').textContent = launch ? 'Power −' : gliding ? 'Airbrake' : 'Reverse';
+  byId('brake').querySelector('span').textContent = (launch && !runway) || gliding ? 'Level' : 'Brake';
 }
 
 function launchInstruments() {
@@ -89,10 +106,30 @@ function dockingInstruments() {
   return cue;
 }
 
+function readouts({ metrics, ...cue }) {
+  const panel = byId('readouts');
+  metrics.forEach(([label, value, units, detail, warning], i) => {
+    let item = panel.children[i];
+    if (!item) {
+      item = document.createElement('div');
+      item.innerHTML = '<dt></dt><dd><span></span> </dd><small></small>';
+      panel.append(item);
+    }
+    const [title, data, target] = item.children;
+    title.textContent = label;
+    data.firstChild.textContent = value;
+    data.lastChild.data = ' ' + units;
+    data.classList.toggle('warning', Boolean(warning));
+    target.textContent = detail;
+  });
+  return cue;
+}
+
 function instruments() {
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = departing(flight) ? launchInstruments() : dockingInstruments();
+  const cue = returning(flight) ? readouts(returnInstruments(flight)) :
+    departing(flight) ? launchInstruments() : dockingInstruments();
   const { message, warning = false } = input.waitingForRetry
     ? { message: 'Rewound · Press a flight control to resume' }
     : cue;
@@ -128,7 +165,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || Boolean(departing(flight));
+  table.hidden = !flight.result || departing(flight) || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
   table.caption.textContent = caption;
@@ -158,8 +195,8 @@ function missionCard(item, index, best) {
   }
   field('strong').textContent = item.name;
   const route = item.gates ? ` · ${item.gates.length} gates` : '';
-  button.classList.toggle('featured', Boolean(start.stage));
-  field('.conditions').textContent = (start.stage ? 'Runway 36 · 150 km orbit' :
+  button.classList.toggle('featured', Boolean(item.featured));
+  field('.conditions').textContent = (item.conditions ??
     `${start.range} m · ${start.closing} m/s closing`) + route;
   field('.objective').textContent = item.objective;
   field('.targets .Gold').textContent = `Gold ≤ ${item.gold} s`;
@@ -224,16 +261,18 @@ function showPanel() {
     'Missed gate': 'Fly through the bright hoop. Keep your offset inside its radius as you cross.',
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
-  byId('destination').textContent = mission.name + ' / Port 03';
+  const home = returning(flight);
+  byId('destination').textContent = mission.name + (home ? ' / Earth' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = result ? messages[result] : departing(flight) ?
+  byId('detail').textContent = home ? (result ? returnResults[result] : returnHelp) :
+    result ? messages[result] : departing(flight) ?
     'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
   showAward();
   showDebrief();
-  const next = result === 'Docked' && nextMission(mission);
+  const next = completed(flight) && nextMission(mission);
   byId('next').hidden = !next;
   if (next) byId('next').textContent = 'Next · ' + next.name;
   const seconds = input.retrySeconds();
@@ -311,7 +350,7 @@ function bindControls() {
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
     if (board.open || dialog.open) return;
     const command = activate ? event.target?.dataset?.code : code;
-    if (!buttons.has(command)) return;
+    if (!buttons.has(command) || buttons.get(command).disabled) return;
     event.preventDefault();
     if (!repeat) {
       input.press(code, command, performance.now());
