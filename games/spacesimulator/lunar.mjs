@@ -59,7 +59,8 @@ function motion(flight, ax, ay, lift) {
 }
 
 function firstContact(at, lo, hi) {
-  while (hi - lo > 1e-8) {
+  // Keep the resulting speed error below the tolerance for inclusive limits.
+  while (hi - lo > 1e-12) {
     const mid = (lo + hi) / 2;
     if (at(mid).clearance > 0) lo = mid;
     else hi = mid;
@@ -97,13 +98,16 @@ export function flyLunar(flight, { right = 0, up = 0, forward = 0, brake }, dura
     const cost = lift + steering;
     const stop = brake && steering ? magnitude / steering : Infinity;
     const cutoff = cost ? fuel / cost : Infinity;
-    const dt = Math.min(duration, stop, cutoff);
+    // A flare can carry the feet through the deck and back up in one tick.
+    const level = lift > GRAVITY && flight.sink > 0 ? flight.sink / (lift - GRAVITY) : Infinity;
+    const dt = Math.min(duration, stop, cutoff, level);
     const at = motion(flight, ax, ay, lift);
     const contact = at(dt).clearance <= 0;
     const t = contact ? firstContact(at, 0, dt) : dt;
     const { clearance, ...position } = at(t);
     Object.assign(flight, position, { ax, ay, throttle: lift / LIFT });
     if (t === stop) flight.vx = flight.vy = 0;
+    if (t === level) flight.sink = 0;
     flight.fuel = t === cutoff ? 0 : Math.max(0, fuel - cost * t);
     flight.elapsed += t;
     duration -= t;

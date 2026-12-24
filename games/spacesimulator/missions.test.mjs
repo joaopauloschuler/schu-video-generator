@@ -3,7 +3,7 @@ import test from 'node:test';
 import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
 import { LANDING } from './return.mjs';
-import { FUEL, PAD, cargoScore, lunarProjection, terrainHeight } from './lunar.mjs';
+import { FUEL, GRAVITY, PAD, cargoScore, lunarProjection, terrainHeight } from './lunar.mjs';
 import { lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { returnInstruments } from './return-guidance.mjs';
 import { HIGH, onMap, orbitState } from './rescue.mjs';
@@ -440,6 +440,30 @@ test('lunar rate hold can be overridden with lift and the HUD warns before touch
   assert.match(hud.message, /Space/);
   pilot(flight, [[1000, 'KeyQ', 'KeyE', 'Space'], [750]]);
   assert.equal(flight.result, 'Cargo delivered');
+});
+
+test('lunar guidance checks arrival time and shows the same fuel reserve after landing', () => {
+  const flight = { ...missionFlight(moon), x: -10, y: 0, vx: 0.1, altitude: 2, sink: 1, elapsed: 5 };
+  assert.match(lunarInstruments(flight, lunarProjection(flight)).message, /Tap D/);
+  for (const [fuel, percent] of [[8.5, 25], [0.01, 1], [0, 0]]) {
+    const landed = { ...flight, altitude: 0, fuel, result: 'Off pad' };
+    const hud = lunarInstruments(landed, lunarProjection(landed));
+    assert.equal(hud.metrics.find(([name]) => name === 'Fuel')[1], percent);
+    assert.ok(lunarReport(landed).includes('Fuel left ' + percent + '%'));
+  }
+});
+
+test('lunar contact catches a flare within a tick and accepts the exact sink limit', () => {
+  const start = { ...missionFlight(moon), x: 0, y: 0, vx: 0 };
+  const flare = { ...start, altitude: 0.00001, sink: 0.01 };
+  step(flare, { forward: 1 });
+  assert.equal(flare.result, 'Cargo delivered');
+  assert.ok(flare.sink > 0);
+  const sink = PAD.sink - GRAVITY * 0.004;
+  const limit = { ...start, altitude: (sink + PAD.sink) * 0.004 / 2, sink };
+  step(limit);
+  assert.equal(limit.result, 'Cargo delivered');
+  assert.equal(debrief(limit).checks.sink.exceeded, false);
 });
 
 test('lunar projection matches ballistic contact on rough terrain and rewind restores descent', () => {

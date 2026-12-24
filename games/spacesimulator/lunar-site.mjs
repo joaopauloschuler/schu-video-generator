@@ -20,17 +20,23 @@ function regolith(random) {
   const geometry = new THREE.PlaneGeometry(224, 224, 224, 224);
   const { position, uv } = geometry.attributes;
   const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
-  // Concentrate triangles along the approach. Stretch the far rows into the skyline.
-  const span = v => v * 0.75 + Math.sign(v) * 0.011 * Math.max(0, Math.abs(v) - 65) ** 3;
   for (let i = 0; i < position.count; i++) {
-    const x = span(position.getX(i)), y = span(position.getY(i));
-    const h = terrainHeight(x, y);
+    // Expand both axes together to avoid thin triangles along the sightline.
+    const u = position.getX(i), v = position.getY(i);
+    const edge = Math.max(Math.abs(u), Math.abs(v));
+    const scale = 0.75 + 10 * (Math.max(0, edge - 65) / 47) ** 3;
+    const x = u * scale, y = v * scale;
     const r = Math.hypot(x, y);
-    const ridge = smoothstep(r, 130, 780) * r *
-      (0.045 + 0.022 * Math.sin(x / 39) + 0.023 * Math.cos(y / 51) + random() * 0.02);
+    // Outside the landing site, fade fine detail into broad, connected ridges.
+    const detail = 1 - smoothstep(r, 120, 245);
+    const h = detail * terrainHeight(x, y);
+    const ridge = smoothstep(r, 130, 750) * r * (0.047
+      + 0.023 * Math.sin(x / 97 + Math.cos(y / 138))
+      + 0.017 * Math.cos((y - x * 0.65) / 104)
+      + 0.009 * Math.sin(x / 35 + y / 71));
     position.setXYZ(i, x, h + ridge - 0.025, -y);
     uv.setXY(i, x / 10, y / 10);
-    const shade = 0.54 + 0.32 * random() + 0.22 * Math.tanh(h);
+    const shade = 0.7 + detail * 0.32 * (random() - 0.5) + 0.22 * Math.tanh(h);
     colors.setXYZ(i, shade * 0.91, shade * 0.94, shade);
   }
   geometry.setAttribute('color', colors);
