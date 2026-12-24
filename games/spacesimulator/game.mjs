@@ -1,4 +1,5 @@
-import { LIMITS, STEP, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
+import { guidance, reading } from './guidance.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
@@ -13,42 +14,18 @@ let previous;
 let remainder = 0;
 let draw;
 
-function guidance({ offset, drift, closing }) {
-  const stop = stopPoint(flight);
-  if (closing > LIMITS.closing && stop.range < Math.max(1, closing * 0.75)) {
-    return 'Brake now · Hold Space to slow down';
-  }
-  if (held('Space')) return drift || closing ? 'Braking on all axes' : 'Holding position';
-  if (drift > LIMITS.drift && Math.hypot(stop.x, stop.y) <= LIMITS.offset) {
-    return 'Brake now to stop over the port';
-  }
-  if (offset > LIMITS.offset) {
-    const horizontal = flight.x < 0 ? 'right' : 'left';
-    const vertical = flight.y < 0 ? 'up' : 'down';
-    const direction = [
-      Math.abs(flight.x) > 0.24 && horizontal,
-      Math.abs(flight.y) > 0.24 && vertical,
-    ].filter(Boolean).join(' and ');
-    return `Move ${direction} to center the diamond`;
-  }
-  if (drift > LIMITS.drift) return 'Hold Brake to cancel sideways drift';
-  if (closing <= 0) return 'Aligned · Use short forward pulses to approach';
-  if (closing > LIMITS.closing) return 'Slow to the closing limit before contact';
-  if (coastOffset(flight) > LIMITS.offset) return 'Drifting off target · Brake to cancel drift';
-  return 'Ready for capture · Coast to the port';
-}
-
 function instruments() {
   const data = telemetry(flight);
   byId('range').textContent = flight.range.toFixed(2);
   for (const [name, value] of Object.entries(data)) {
     const display = byId(name);
-    display.textContent = value.toFixed(2);
-    display.classList.toggle('warning', value > LIMITS[name]);
+    const { text, exceeded } = reading(value, LIMITS[name]);
+    display.textContent = text;
+    display.classList.toggle('warning', exceeded);
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const message = guidance(data);
+  const message = guidance(flight, data, held('Space'));
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
   hint.classList.toggle('warning', message.startsWith('Brake now'));
@@ -73,11 +50,27 @@ function release() {
   updateButtons();
 }
 
+function showDebrief() {
+  const table = byId('debrief');
+  table.hidden = !flight.result;
+  if (table.hidden) return;
+  table.caption.textContent = `Flight time ${flight.elapsed.toFixed(1)} s · Range ${flight.range.toFixed(2)} m`;
+  const data = telemetry(flight);
+  for (const row of table.tBodies[0].rows) {
+    const name = row.dataset.metric;
+    const { text, exceeded } = reading(data[name], LIMITS[name]);
+    row.cells[1].textContent = text;
+    row.cells[2].textContent = '≤ ' + LIMITS[name].toFixed(2);
+    row.cells[3].textContent = exceeded ? 'Over' : 'OK';
+    row.classList.toggle('warning', exceeded);
+  }
+}
+
 function showPanel() {
   release();
-  const { result, closing, elapsed } = flight;
+  const { result } = flight;
   const messages = {
-    'Docked': `Capture confirmed in ${elapsed.toFixed(1)} seconds at ${closing.toFixed(2)} m/s.`,
+    'Docked': 'Capture confirmed. All docking checks passed.',
     'Hard contact': 'Start braking earlier. Use a short forward pulse for the last metre.',
     'Excess drift': 'Brake to cancel sideways drift before the final approach.',
     'Missed port': 'Center the diamond on the crosshair. Brake to hold alignment before moving forward.',
@@ -86,6 +79,7 @@ function showPanel() {
   byId('heading').textContent = result || 'Flight paused';
   byId('detail').textContent = result ? messages[result] :
     'Use W A S D to center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. At contact, keep closing speed, offset and drift within the limits shown.';
+  showDebrief();
   byId('resume').textContent = result ? 'Fly again' : 'Resume flight';
   dialog.showModal();
 }
