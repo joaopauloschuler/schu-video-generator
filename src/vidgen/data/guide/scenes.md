@@ -51,6 +51,7 @@ project's own scene types, in its theme).
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
 | where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
 | a photo or illustration | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact` |
+| two to six photos with a label each: places, people, products, before and after | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
 | a user interface, a web page | `screenshot` | `path`, `steps`, `frame`, `url`, `caption`, `redact` (hides areas) |
 | footage, a screen recording | `video_clip` | `path`, `steps` (`at`: the second of the file a beat starts at; `freeze`), `pace` (hold, fit), `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
 | simple 3D: shapes, labels and character stand-ins seen by a camera that stands still or moves on words (orbit, push in, fly to an object), objects that move, turn, appear, glow and walk on words, groups that move together | `3d` | `title`, `objects` (id, shape: box, sphere, cylinder, cone, torus, plane, arrow, label, group, standin; size, color, position, rotation in degrees, spin in degrees per second, parent, text, to, visible, name, voice, screen_size), `floor`, `camera` (position, look_at: a point or an object id, fov), `light` (ambient, sun, sun_from, color), `background`, `guide_passes` (depth / outline / mask videos of the 3D picture beside its clip, off by default; true or all for all three, or one name, a comma list such as depth,mask or a list, read like the render option --guide-passes), `depth_range`; the actions camera_orbit, camera_dolly, camera_fly_to, camera_look_at, camera_move, object_move, object_path, object_rotate, object_spin, object_scale, object_show, object_hide, object_highlight, object_walk, object_face |
@@ -1348,6 +1349,18 @@ screenshot and recording for names, e-mail addresses, keys and faces, and hide t
   type: image
   params: {path: assets/lab.png, caption: "The training cluster"}
   beats: [{text: "Everything ran on this machine."}]
+- id: valley
+  type: photos
+  params:
+    heading: "One valley, three views"
+    items:                                          # 2-6, one per beat; the same file may come twice
+      - {path: assets/valley.jpg, label: "The peak", focus: [0.2, 0.5]}   # focus: kept when the picture is cut
+      - {path: assets/valley.jpg, label: "The pass"}
+      - {path: assets/valley.jpg, label: "The evening sun", focus: [0.7, 0.3]}
+  beats:
+    - text: "The peak stands in the west."
+    - text: "The old road crosses the pass."
+    - text: "In the evening the sun sets behind it."
 - id: app
   type: screenshot
   params:

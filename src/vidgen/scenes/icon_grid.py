@@ -1,7 +1,7 @@
 """``icon_grid``: icons with labels in a grid, revealed beat by beat."""
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -26,6 +26,20 @@ class _Plan(NamedTuple):
     sub_size: float
     icon_h: float
     score: tuple[bool, float]
+
+
+def labelled_index(ref: int | str, labels: Sequence[str], where: str) -> int:
+    """Index of the item ``ref`` names: an index from 0, or one of ``labels`` that no other item
+    has. ``where`` is the param the ``ValueError`` names."""
+    if isinstance(ref, int):
+        if not 0 <= ref < len(labels):
+            raise ValueError(f"{where}: index {ref} out of range (0..{len(labels) - 1})")
+        return ref
+    matches = [i for i, label in enumerate(labels) if label == ref]
+    if len(matches) != 1:
+        problem = "is not one of the labels" if not matches else "names several items; use an index"
+        raise ValueError(f"{where}: {ref!r} {problem}")
+    return matches[0]
 
 
 class GridItem(SceneParams):
@@ -110,16 +124,7 @@ class IconGrid(NarratedScene):
 
         def item_index(self, ref: int | str, where: str = "item") -> int:
             """Index of the item ``ref`` names (0-based index or label)."""
-            n = len(self.items)
-            if isinstance(ref, int):
-                if not 0 <= ref < n:
-                    raise ValueError(f"{where}: index {ref} out of range (0..{n - 1})")
-                return ref
-            matches = [i for i, item in enumerate(self.items) if item.label == ref]
-            if len(matches) != 1:
-                problem = "is not one of the labels" if not matches else "names several items; use an index"
-                raise ValueError(f"{where}: {ref!r} {problem}")
-            return matches[0]
+            return labelled_index(ref, [item.label for item in self.items], where)
 
     #: Cell proportions (width / height) tried with :func:`grid_shape`: narrow cells for short
     #: labels, wide ones for long words; the shape whose layout keeps text and icons largest wins.

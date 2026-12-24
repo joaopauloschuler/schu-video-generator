@@ -23,6 +23,17 @@ _TURNS = {
     8: Image.Transpose.ROTATE_90,
 }
 
+#: The turns after which the width is the height.
+_SWAPS_SIDES = frozenset({Image.Transpose.TRANSPOSE, Image.Transpose.ROTATE_270, Image.Transpose.TRANSVERSE, Image.Transpose.ROTATE_90})
+
+
+def _turn(image: Image.Image) -> Image.Transpose | None:
+    """The turn that shows ``image`` upright (``None``: as stored)."""
+    try:
+        return _TURNS.get(image.getexif().get(ExifTags.Base.Orientation))
+    except (SyntaxError, ValueError, struct.error):  # unreadable EXIF data: use the picture as stored
+        return None
+
 
 def open_upright(path: str | Path) -> Image.Image:
     """The picture at ``path``, loaded and turned upright, in its own mode; the file is closed.
@@ -31,11 +42,15 @@ def open_upright(path: str | Path) -> Image.Image:
     tag in it is malformed."""
     with Image.open(path) as image:
         image.load()
-        try:
-            turn = _TURNS.get(image.getexif().get(ExifTags.Base.Orientation))
-        except (SyntaxError, ValueError, struct.error):  # unreadable EXIF data: use the picture as stored
-            turn = None
+        turn = _turn(image)
         return image.copy() if turn is None else image.transpose(turn)
+
+
+def upright_size(path: str | Path) -> tuple[int, int]:
+    """Width and height of :func:`open_upright`'s picture, without keeping its pixels in memory."""
+    with Image.open(path) as image:
+        turn = _turn(image)
+        return (image.height, image.width) if turn in _SWAPS_SIDES else image.size
 
 
 def crop_to_fill(image: Image.Image, columns: int, rows: int, focus: tuple[float, float] = (0.5, 0.5)) -> Image.Image:

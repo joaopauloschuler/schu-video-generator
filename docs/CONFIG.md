@@ -5773,7 +5773,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -7031,6 +7031,52 @@ whole video or a scene's `overlays:` names it, or when the project has extension
     fit: cover
   beats:
     - text: "It started in a small harbour town."
+```
+
+### `photos`
+
+Two to six pictures with a label under each. Steps: one per picture (the heading comes with the
+first); with `highlight`, a last step dims the other pictures. With fewer beats than pictures they
+are spread evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `item<N>` (1-based), `item:<label>` (picture and label).
+
+- **`layout: grid`** shows the pictures together, in the number of rows that shows them largest: in
+  16:9 two or three stand in one row, four in one or two (two without a heading) and five or six in
+  two; in 9:16 two or three stand one above the other and four to six in two columns. A last row with fewer pictures is centred. A host or a
+  `side_picture` leaves less room and may change the rows.
+- **`layout: slideshow`** shows one picture at a time, large, in the same place. Each fades into the
+  next in at most 0.4 s.
+
+`fit: cover` cuts a picture to its place, never narrower than 3:4 or wider than 16:9, and keeps
+`focus` near the middle; `contain` shows the whole picture. Pictures are never stretched, and a phone
+photo is turned as its EXIF orientation says. All labels have one size (1.3x in a vertical frame),
+reduced when one of them needs the room; below the readable size the render logs a warning.
+`vidgen validate` reports a missing or unreadable file and an `.svg`.
+
+| param | type | default | |
+|---|---|---|---|
+| `items` | list (2–6) | required | `{path, label, fit, focus}`: `path` (relative to the project folder), `label` (str, `""`), `fit` (`cover` \| `contain`, `cover`), `focus` (`[x, y]` in 0–1, 0,0 = top left, `[0.5, 0.5]`) |
+| `layout` | `grid` \| `slideshow` | `grid` | |
+| `heading` | str | `""` | |
+| `highlight` | int \| str | none | picture (0-based index or label) that stays bright in a last step; `grid` only |
+| `color`, `heading_color` | color | `text`, `text` | `color`: of the labels |
+| `size`, `heading_size` | size | `body`, `heading` | `size`: of the labels |
+
+```yaml
+- id: bridges
+  type: photos
+  params:
+    heading: "Three bridges"
+    items:
+      - {path: assets/porto.jpg, label: "Porto", focus: [0.5, 0.3]}
+      - {path: assets/lisbon.jpg, label: "Lisbon"}
+      - {path: assets/coimbra.jpg, label: "Coimbra", fit: contain}
+    highlight: "Porto"
+  beats:
+    - text: "Porto has the oldest of the three."
+    - text: "Lisbon has the longest."
+    - text: "Coimbra has the newest."
+    - text: "We start in Porto."
 ```
 
 ### `screenshot`
@@ -17839,6 +17885,7 @@ a title card, a `transform` of a bar).
 | `heatmap` | `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`, `col:<label>`, `cell<R>.<C>` | reveal, dim, highlight, zoom | a row / column is its cells and label (`box` and `fill` cover its cells edge to edge); `cell2.3` is row 2, column 3; `style: box` keeps the data colours (`color` paints the cells, `fill` tints them); values are recoloured to stay readable on dimmed, painted or tinted cells |
 | `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
 | `image` | `image`, `caption` | dim, highlight, zoom | `dim` fades the picture, `highlight` tints it |
+| `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
 | `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |
 | `3d` | `view`, `title` | dim, highlight, zoom, camera_orbit, camera_fly_to, object_walk, object_highlight | `view` is the whole 3D picture (as a `video_clip`'s `clip`); the objects are not Manim targets: the [camera actions](#3d-camera-actions) and [object actions](#3d-object-actions) name them by id |

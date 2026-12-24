@@ -259,6 +259,21 @@ scenes:
       - text: "Agents may use it on their own initiative."
       - text: "Also just because they want to."
 
+  - id: views
+    type: photos          # 2-6 labelled pictures, one per beat; layout: slideshow shows them one after another
+    params:
+      heading: "One app, three views"
+      items:              # fit: cover cuts each picture to its place and keeps its focus point
+        - {path: assets/app.png, label: "The menu", focus: [0.0, 0.3]}
+        - {path: assets/app.png, label: "The week", focus: [0.42, 0.7]}
+        - {path: assets/app.png, label: "Today", focus: [1.0, 0.7]}
+      highlight: "Today"  # a last step: the other pictures dim
+    beats:
+      - text: "The menu is on the left."
+      - text: "In the middle, the tasks of the week."
+      - text: "On the right, the ones for today."
+      - text: "Look there first."
+
   - id: net
     type: network         # a layered neural network, built layer by layer; then a pulse runs forward
     params:

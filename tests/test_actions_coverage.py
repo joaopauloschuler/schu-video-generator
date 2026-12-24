@@ -42,6 +42,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "bar_chart": BARS,
     "line_chart": {"title": "Loss", "x": [1, 2, 3], "series": {"a": [3, 2, 1], "b": [2, 2.5, 1]}},
     "image": {"path": "assets/pic.png", "caption": "A picture"},
+    "photos": {"heading": "H", "items": [{"path": "assets/pic.png", "label": "One"}, {"path": "assets/pic.png"}]},
     "screenshot": {"path": "assets/pic.png", "title": "T", "previous": "keep",
                    "steps": [{"box": [0.1, 0.1, 0.3, 0.3], "label": "Box"}, [{"arrow": [0.7, 0.7], "label": "Arrow"}, {"circle": [0.5, 0.5]}]]},
     "video_clip": {"path": "assets/clip.mp4", "title": "T", "caption": "C", "previous": "keep",
@@ -190,6 +191,8 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("line_chart", title="", x=["Q1", "Q2", "Q3"])[:3] == ["axes", "series1", "series:a"]
     assert "point:a@Q2" in names("line_chart", x=["Q1", "Q2", "Q3"])
     assert names("image", caption="") == ["image"]
+    assert names("photos") == ["heading", "item1", "item:One", "item2"]
+    assert names("photos", heading="", layout="slideshow") == ["item1", "item:One", "item2"]
     assert names("screenshot") == ["title", "image", "callout1", "callout:Box", "callout2", "callout:Arrow", "callout3", "step1", "step2"]
     assert names("video_clip") == ["title", "clip", "caption", "callout1", "callout:Box", "callout2", "callout:Arrow", "callout3", "step1", "step2"]
     assert names("equation") == ["step1", "step2", "caption", "term:2ab"]
@@ -335,7 +338,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
 @pytest.mark.parametrize(
     ("kind", "target"),
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
-     ("line_chart", "series2"), ("image", "caption"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
+     ("line_chart", "series2"), ("image", "caption"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),

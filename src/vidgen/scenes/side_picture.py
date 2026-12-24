@@ -3,13 +3,10 @@
 from collections.abc import Sequence
 from typing import Any, Literal
 
-import numpy as np
-from PIL import Image as PILImage
-
 from vidgen.api import *
 
-from .image import check_pixel_picture, load_image
-from .pixel_pictures import rounded_mask, shift_to_whole_pixels, stretch_over
+from .image import check_pixel_picture
+from .pixel_pictures import rounded_picture, shift_to_whole_pixels
 
 #: Corner radius of the picture (units).
 CORNER_RADIUS = 0.15
@@ -91,17 +88,11 @@ class SidePicture(Overlay):
 
     def _picture(self, width: float, height: float) -> ImageMobject:
         """The picture with round corners, filling ``width`` x ``height`` or (``contain``) fitted
-        into it, resized to the pixels it covers."""
-        from vidgen.pictures import crop_to_fill
+        into it."""
+        from vidgen.pictures import upright_size
 
-        source = PILImage.fromarray(load_image(self.context.project.asset(self.options.image)).pixel_array)
-        aspect = source.width / source.height
+        path = self.context.project.asset(self.options.image)
         if self.options.fit == "contain":
-            width, height = min(width, height * aspect), min(height, width / aspect)
-        pixel = config.frame_width / config.pixel_width
-        columns, rows = (max(int(length / pixel + 1e-6), 1) for length in (width, height))
-        pixels = np.array(crop_to_fill(source, columns, rows))
-        pixels[..., 3] = np.rint(pixels[..., 3] * rounded_mask(columns, rows, CORNER_RADIUS / pixel))
-        picture = ImageMobject(pixels)
-        stretch_over(picture, Rectangle(width=columns * pixel, height=rows * pixel))
-        return picture
+            columns, rows = upright_size(path)
+            width, height = min(width, height * columns / rows), min(height, width * rows / columns)
+        return rounded_picture(path, width, height, CORNER_RADIUS)

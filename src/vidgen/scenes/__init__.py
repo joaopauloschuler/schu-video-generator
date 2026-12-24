@@ -103,6 +103,7 @@ from vidgen.scenes import (  # noqa: F401
     pathway_actions,
     pedigree,
     pedigree_actions,
+    photos,
     picture_in_picture,
     pie,
     plot,

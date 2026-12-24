@@ -389,6 +389,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         },
         {"series": [{"name": "T:named", "points": [[1, 2], [2, 3, "T:pt"]]}]},
     ],
+    "photos": [{"items": [{"path": "x.png", "label": "T:a"}, {"path": "y.png", "label": "T:b"}], "heading": "T:heading", "highlight": "T:b"}],
     "screenshot": [
         {
             "path": "x.png", "title": "T:title", "caption": "T:caption", "url": "example.com",
@@ -430,6 +431,7 @@ REFS: dict[str, dict[str, str]] = {
     "bar_chart": {"params.highlight": "params.labels[1]"},
     "heatmap": {"params.highlight[0]": "params.rows[0]"},
     "icon_grid": {"params.groups[1][0]": "params.items[1].label", "params.highlight": "params.items[0].label"},
+    "photos": {"params.highlight": "params.items[1].label"},
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
