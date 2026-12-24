@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Orbital docking · schu-space-simulator</title>
+  <link rel="stylesheet" href="flight.css">
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../src/vidgen/data/three/three.module.js",
+      "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="space" aria-label="View from your docking camera"></canvas>
+  <div id="loading" role="status">Starting docking camera…</div>
+  <main hidden>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+          <circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 37 30 11 25 24 38 24Z" fill="currentColor"/>
+          <circle cx="38" cy="11" r="4" fill="#fff"/>
+        </svg>
+        <div><b>SCHU</b><small>Orbital docking</small></div>
+      </div>
+      <div class="mission">
+        <small>Kestrel &nbsp;/&nbsp; Port 03</small>
+        <time id="clock">00:00</time>
+      </div>
+      <nav aria-label="Flight">
+        <button id="pause" aria-label="Pause and show help" title="Pause and show help (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+        </button>
+        <button id="reset" aria-label="Reset flight" title="Reset flight (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>
+        </button>
+      </nav>
+    </header>
+
+    <div class="reticle" aria-hidden="true">
+      <svg viewBox="-30 -30 60 60">
+        <path d="M-28 0h18M28 0H10M0-28v18M0 28V10"/>
+        <circle r="3"/>
+      </svg>
+    </div>
+    <div id="target" aria-hidden="true">
+      <svg viewBox="-20 -20 40 40">
+        <path d="M0-14 14 0 0 14-14 0Z"/>
+        <circle r="2"/>
+      </svg>
+    </div>
+
+    <section class="instruments" aria-label="Flight instruments">
+      <div id="guidance" role="status"></div>
+      <dl>
+        <div><dt>Range</dt><dd><span id="range"></span> m</dd><small>to port</small></div>
+        <div><dt>Closing</dt><dd><span id="closing"></span> m/s</dd><small id="closingLimit"></small></div>
+        <div><dt>Offset</dt><dd><span id="offset"></span> m</dd><small id="offsetLimit"></small></div>
+        <div><dt>Drift</dt><dd><span id="drift"></span> m/s</dd><small id="driftLimit"></small></div>
+      </dl>
+    </section>
+    <section class="controls" aria-label="Thrusters">
+      <div class="pad">
+        <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i></button>
+        <button data-code="KeyA" aria-label="Move left, A">A <i>←</i></button>
+        <button data-code="KeyS" aria-label="Move down, S">S <i>↓</i></button>
+        <button data-code="KeyD" aria-label="Move right, D">D <i>→</i></button>
+      </div>
+      <div class="axial">
+        <button data-code="KeyE"><kbd>E</kbd>Forward</button>
+        <button data-code="KeyQ"><kbd>Q</kbd>Reverse</button>
+      </div>
+      <button id="brake" data-code="Space"><kbd>Space</kbd>Brake</button>
+    </section>
+  </main>
+  <dialog aria-labelledby="heading">
+    <small>Kestrel &nbsp;/&nbsp; Port 03</small>
+    <h1 id="heading"></h1>
+    <p id="detail"></p>
+    <button id="resume"></button>
+  </dialog>
+  <script type="module" src="game.mjs"></script>
+</body>
+</html>
