@@ -288,6 +288,18 @@ test('gate guidance uses the active radius and restores docking advice after cle
   assert.match(hint({ ...flight, gateIndex: 1, closing: 0.5 }), /^Ready for capture/);
 });
 
+test('clearing a gate under braking does not hide an unsafe impact beyond it', () => {
+  const approach = { x: 0, y: 0, range: 9, gateIndex: 0,
+    gates: [{ x: 0, y: 0, range: 8, radius: 1 }] };
+  // Braking from 6 m/s takes exactly 9 m. A faster pass still clears the gate.
+  assert.deepEqual(cue({ ...approach, closing: 6 }, true), {
+    message: 'Braking · On course through the gate',
+  });
+  assert.deepEqual(cue({ ...approach, closing: 6.1 }, true), {
+    message: 'Braking · Unsafe approach beyond gates', warning: true,
+  });
+});
+
 test('a predicted gate miss warns the pilot and checks only the aperture in the debrief', () => {
   const flight = { ...newFlight(), x: 0, y: 0, range: 8.16, closing: 1, gateIndex: 0,
     gates: [{ x: 1.001, y: 0, range: 8, radius: 1 }] };
