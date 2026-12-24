@@ -387,11 +387,12 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Everyday icons: about 150 more Lucide icons (food, home, transport, sport, media, places) with search tags; `vidgen list-icons --search` finds nothing for coffee, train, gift or bicycle, and `cup` gives a trophy
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `chat`: a message conversation, one message per step, left or right by person, older messages moving up
+- [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
 - [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
 - [ ] `vidgen script`: the whole narration on one page (scene, beat, voice, words, seconds, recorded or not), to approve the words before paying for the voice
-- [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`
+- [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
 - [ ] `vidgen motion check` warns about flashing that can trigger seizures (WCAG 2.3.1: more than three flashes in a second over a large part of the frame), also when the flashes are on the beat; today 5 flashes a second give no finding (`find_faults`, `motion_check.py`)
@@ -608,6 +609,9 @@ Quality (what an agent's video looks like)
 - [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Russian and Greek lines with descenders may sit slightly higher (`BASELINE_CHARS` in `captions.py` is Latin only); Thai without spaces counts as one long word and shrinks
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
+- [ ] `test_own_pose_config_errors` (`tests/test_cartoon_poses.py`) fails: it expects `poses.oops.mouth.[key]:`, the message says `poses.oops.mouth: key 'mouth':`
+- [ ] A sound effect or music clip made by a mock run counts as the paid one: `plan_clip` says `cached` for the same OpenRouter request, so the synthetic clip stays in the video
+- [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)
 - [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
 - [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)
 - [ ] `also_rendered_note` (`render/pipeline.py`) does not name "another WebGL backend" as a reason, although `_unusable_reason` has it
