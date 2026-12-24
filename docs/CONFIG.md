@@ -12415,8 +12415,8 @@ more events than beats they are spread evenly. `reveal: all`: every event in ste
 **Spacing.** `even` (default) puts the events at equal gaps. `proportional` places them by date:
 a number (`1969`, `2.5`), a year, `YYYY-MM` or `YYYY-MM-DD` (unquoted `2024-03-15` works too),
 or an event's own `at` for anything else (`"500 BC"` with `at: -500`); events must be in time
-order. The gaps follow the dates; only events too close for their markers or texts are pulled
-apart, as little as lets every text keep its size.
+order. The gaps follow the dates; without periods (below), events too close for their markers or
+texts are pulled apart, as little as lets every text keep its size.
 
 **Periods.** With `spacing: proportional`, an event with `until` is a period: a bar beside the
 axis from `date` to `until`, which grows with its event. `until` is a number, a year,
@@ -12424,8 +12424,12 @@ axis from `date` to `until`, which grows with its event. `until` is a number, a 
 `1939–1945`, `1991–Now` (with `now_label`); with `at`, the date stays as written. Periods that
 overlap get lanes side by side; one that starts when another ends shares its lane. The bars are
 below a horizontal axis or left of a vertical one, or opposite the texts when these all stand on
-one side. The axis reaches to the last end. Bars follow the axis as drawn, so events pulled apart
-stretch the bars that span them.
+one side. The axis reaches to the last end.
+
+With at least one period the axis is a true time scale: bar lengths are proportional to the
+durations and no event is pulled apart. Markers too close to each other shrink (a small one is a
+dot without its icon; events of one date share a dot), and a text without room at its marker
+moves aside, joined to it by a slanted line. A period too short to see is a dot.
 
 **Now.** `now` names the present event (0-based index, date or title): it gets a `now_label`
 tag ("Now") and a ring in `now_color`; later events are drawn as planned (hollow markers, a

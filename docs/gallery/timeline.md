@@ -47,7 +47,7 @@ From the author guide (`vidgen guide scenes`):
 | `heading` | `str` |  | Optional heading above the timeline. (also: title) |
 | `orientation` | `'auto' \| 'horizontal' \| 'vertical'` | `'auto'` | auto: a horizontal axis in landscape and square frames, a vertical one in portrait. |
 | `sides` | `'auto' \| 'alternate' \| 'one'` | `'auto'` | Events alternate sides of the axis, or all stand on one side (below / right); auto: the layout that keeps text largest. |
-| `spacing` | `'even' \| 'proportional'` | `'even'` | even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at; crowded events are pulled apart. |
+| `spacing` | `'even' \| 'proportional'` | `'even'` | even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at; crowded events are pulled apart (with until: only their texts). |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: one event per beat; all: every event in beat 1. |
 | `highlight` | `int \| str \| None` |  | Event emphasised in a last step (0-based index, or its date or title); the others dim. |
 | `now` | `int \| str \| None` |  | The present (0-based index, or date or title): that event gets a now_label tag; later ones are drawn as planned (hollow markers, dashed progress). |

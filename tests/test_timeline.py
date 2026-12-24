@@ -96,19 +96,19 @@ def test_params_defaults_dates_and_positions() -> None:
     ],
 )
 def test_spread_moves_only_crowded_neighbours(wanted: list[float], need: float, expected: list[float]) -> None:
-    assert _spread(wanted, need) == pytest.approx(expected)
+    assert _spread(wanted, [need] * (len(wanted) - 1), 0.0, 1.0) == pytest.approx(expected)
 
 
-def test_periods_dates_positions_and_lanes() -> None:
+def test_periods_dates_and_positions() -> None:
     p = params(events=STATIONS, spacing="proportional", now=4, now_label="Today")
     assert [e.shown_period(p.now_label) for e in p.events] == ["1971–1986", "1973–1979", "1986 – 2001-03", "1998–Today", "2026", "2028–2040"]
     assert [e.shown() for e in p.events][:2] == ["1971", "1973"]   # targets and lookups keep the date
     assert "event:1971" in cls_of("timeline").target_names(p)
-    assert p.positions() == pytest.approx([(y - 1971) / 69 for y in (1971, 1973, 1986, 1998, 2026, 2028, 2040)])   # to the last end
-    assert p.lanes() == [0, 1, 0, 1, None, 0]   # Mir starts where Salyut ends
-    assert p.periods()[0] == (1, 1.0) and p.periods()[1] == (1, pytest.approx(6 / 13)) and p.periods()[4] is None
+    assert p.positions() == pytest.approx([(y - 1971) / 69 for y in (1971, 1973, 1986, 1998, 2026, 2028)])   # 1: the last end
+    ends = [y and pytest.approx((y - 1971) / 69) for y in (1986, 1979, 2001 + 59 / 365, 2026, None, 2040)]
+    assert p.ends() == ends
     named = params(events=[{"date": "500 BC", "at": -500, "until": -27, "title": "Republic"}, SPACE[0]], spacing="proportional")
-    assert named.events[0].shown_period("Now") == "500 BC" and named.lanes() == [0, None]
+    assert named.events[0].shown_period("Now") == "500 BC" and named.ends() == [pytest.approx(473 / 2457), None]
     early = params(events=[{**SPACE[0], "until": 1960}, *SPACE[1:]], spacing="proportional")
     assert early.positions() == params(spacing="proportional").positions()
 
@@ -230,34 +230,73 @@ def test_crowded_dates_do_not_become_even_while_a_closer_layout_fits(make_projec
     assert at[1] - at[0] > 2 * (at[2] - at[1])
 
 
+def assert_clear(scene: Any, size: tuple[int, int]) -> None:
+    """The texts and bars are in the safe area, and no bar or stem touches a text."""
+    d = parts(scene)
+    safe = safe_area_of(size)
+    for bar in d.bars.values():
+        assert safe.contains(bar, tolerance=0.0)
+    for card in d.cards:
+        assert safe.contains(card, tolerance=0.01)
+        others = [(bar, scene.bar_width / 2) for bar in d.bars.values()] + [(s, 0.0) for s in d.stems] + [(c, 0.0) for c in d.cards if c is not card]
+        for other, half in others:   # apart along the axis or across it
+            gaps = [abs(other.get_center()[j] - card.get_center()[j]) - (other.length_over_dim(j) + card.length_over_dim(j)) / 2 - half for j in (0, 1)]
+            assert max(gaps) > 0.05
+
+
+CROWD = [
+    {"date": 1900, "title": "Radio wave"}, {"date": 1995, "title": "Web browser", "until": 2003}, {"date": 1996, "title": "Search"},
+    {"date": 1998, "title": "Google founded", "until": 2022}, {"date": 1998, "title": "A month", "until": "1998-02"}, {"date": 2022, "title": "Chatbots"},
+]
+
+
 @pytest.mark.parametrize("sides", ["alternate", "one"])
 @pytest.mark.parametrize("size", [(160, 90), (90, 160), (90, 90)])
 def test_period_bars_span_their_dates_clear_of_the_texts(make_project, size: tuple[int, int], sides: str) -> None:
     scene = layout(make_project, size, events=STATIONS, now=4, sides=sides)
     d = parts(scene)
     assert sorted(d.bars) == [0, 1, 2, 3, 5]
-    at = [along(scene, m.get_center()) for m in d.markers]
-    margin = scene.bar_inset + scene.bar_width / 2
-    ends = {i: along(scene, bar.get_end()) + margin for i, bar in d.bars.items()}
-    for i, bar in d.bars.items():
-        assert along(scene, bar.get_start()) - margin == pytest.approx(at[i])
-        assert bar.get_stroke_opacity() == (0.5 if i == 5 else 1.0)   # after now
-        assert any(m is bar for m in scene._events[i].mobject)
-    assert ends[0] == pytest.approx(at[2]) and ends[3] == pytest.approx(at[4])
-    assert at[1] < ends[1] < at[2] < at[3] < ends[2] < at[4] and ends[5] > at[5]
-    assert along(scene, d.track.get_end()) > ends[5]   # the axis reaches past the last period
+    assert [bar.get_stroke_opacity() for bar in d.bars.values()] == [1.0, 1.0, 1.0, 1.0, 0.5]   # the last: after now
+    assert all(any(m is bar for m in scene._events[i].mobject) for i, bar in d.bars.items())
+    assert along(scene, d.track.get_end()) > along(scene, d.bars[5].get_end())   # the axis reaches past the last period
     k = 1 if is_horizontal(scene) else 0
-    axis = d.markers[0].get_center()[k]
-    lanes = {i: round(abs(bar.get_center()[k] - axis), 6) for i, bar in d.bars.items()}
+    axis = d.track.get_start()[k]
+    lanes = {i: round(abs(bar.get_center()[k] - axis), 6) for i, bar in d.bars.items()}   # Mir starts where Salyut ends
     assert lanes[0] == lanes[2] == lanes[5] and lanes[1] == lanes[3] == pytest.approx(lanes[0] + scene.lane_pitch)
     assert lanes[0] - scene.bar_width / 2 > scene.radius + 0.1   # clear of the now ring
-    safe = safe_area_of(size)
-    half = scene.bar_width / 2
-    for bar in d.bars.values():
-        assert safe.contains(bar, tolerance=0.0)
-        for card in d.cards:   # apart along the axis or across it
-            gaps = [abs(bar.get_center()[j] - card.get_center()[j]) - (bar.length_over_dim(j) + card.length_over_dim(j)) / 2 - half for j in (0, 1)]
-            assert max(gaps) > 0.05
+    assert_clear(scene, size)
+
+
+@pytest.mark.parametrize("events", [STATIONS, CROWD], ids=["stations", "crowd"])
+@pytest.mark.parametrize("size", [(160, 90), (90, 160), (90, 90)])
+def test_bars_and_markers_are_on_a_true_time_scale(make_project, size: tuple[int, int], events: list[dict[str, Any]]) -> None:
+    scene = layout(make_project, size, events=events, now=4)
+    d = parts(scene)
+    dates = [e.position() for e in scene.params.events]
+    at = [along(scene, m[0].get_center()) for m in d.markers]
+    year = (at[-1] - at[0]) / (dates[-1] - dates[0])
+    assert at == pytest.approx([at[0] + (date - dates[0]) * year for date in dates])
+    inset = 2 * scene.bar_inset + scene.bar_width   # both ends, with the round caps
+    ends = [scene.params._end(e) for e in scene.params.events]
+    for i, bar in d.bars.items():
+        years = ends[i] - dates[i]
+        assert along(scene, bar.get_center()) == pytest.approx(at[i] + years * year / 2)
+        drawn = along(scene, bar.get_end()) - along(scene, bar.get_start())
+        assert drawn == pytest.approx(max(years * year - inset, 0.01))
+    for i, stem in enumerate(d.stems):   # from the marker to its own text
+        assert along(scene, stem.get_start()) == pytest.approx(at[i])
+        k = 0 if is_horizontal(scene) else 1
+        assert d.cards[i].get_critical_point([-1, -1, 0])[k] < stem.get_end()[k] < d.cards[i].get_critical_point([1, 1, 0])[k]
+
+
+@pytest.mark.parametrize("size", [(160, 90), (90, 160)])
+def test_crowded_markers_shrink_and_texts_stay_apart(make_project, size: tuple[int, int]) -> None:
+    scene = layout(make_project, size, events=[{**e, "icon": "globe"} for e in CROWD])
+    d = parts(scene)
+    assert d.radii[0] == scene.icon_radius and len(d.markers[0]) == 2
+    assert d.radii[1] < scene.dot_radius and len(d.markers[1]) == 1   # a dot, its icon has no room
+    assert d.radii[3] == d.radii[4] >= scene.least_radius             # one date, one place
+    assert_clear(scene, size)
 
 
 @pytest.mark.render

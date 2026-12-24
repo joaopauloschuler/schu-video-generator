@@ -2,7 +2,6 @@
 
 import datetime
 import logging
-from bisect import bisect_left
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -70,26 +69,29 @@ class TimelineEvent(SceneParams):
         return self.at if self.at is not None else date_position(self.date)
 
 
-def _spread(wanted: list[float], need: float) -> list[float]:
-    """The rising positions ``wanted`` (0 to 1) moved as little as possible so that neighbours are
-    at least ``need`` (at most an even gap) apart; positions with room around them stay."""
-    pools: list[tuple[float, int]] = []  # mean and size of runs pushed together, less the gaps
-    for i, position in enumerate(wanted):
-        mean, size = position - i * need, 1
+def _spread(wanted: list[float], needs: list[float], low: float, high: float) -> list[float]:
+    """The places nearest to ``wanted`` that lie from ``low`` to ``high``, each at least its need
+    (``needs``: one per pair of neighbours) after the one before; those with room around them stay."""
+    offsets = [0.0]
+    for need in needs:
+        offsets.append(offsets[-1] + need)
+    pools: list[tuple[float, int]] = []  # mean and size of runs pushed together, less the offsets
+    for place, offset in zip(wanted, offsets):
+        mean, size = place - offset, 1
         while pools and pools[-1][0] > mean:
             other, count = pools.pop()
             mean, size = (other * count + mean * size) / (count + size), count + size
         pools.append((mean, size))
-    top = 1 - (len(wanted) - 1) * need
-    starts = [min(max(mean, 0.0), top) for mean, size in pools for _ in range(size)]
-    return [start + i * need for i, start in enumerate(starts)]
+    starts = [max(min(mean, high - offsets[-1]), low) for mean, size in pools for _ in range(size)]
+    return [start + offset for start, offset in zip(starts, offsets)]
 
 
 class _Fit(NamedTuple):
     """One planned layout (see ``Timeline._plan``)."""
 
     sides: list[int]
-    knots: list[float]
+    along: list[float]
+    anchors: list[float]
     axis: float
     widths: list[float]
     limits: list[float]
@@ -97,6 +99,7 @@ class _Fit(NamedTuple):
     factor: float
     fits: bool
     lines: int
+    stem: float
     by_date: bool
 
 
@@ -133,7 +136,7 @@ class Timeline(NarratedScene):
         sides: Literal["auto", "alternate", "one"] = "auto"
         """Events alternate sides of the axis, or all stand on one side (below / right); auto: the layout that keeps text largest."""
         spacing: Literal["even", "proportional"] = "even"
-        """even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at; crowded events are pulled apart."""
+        """even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at; crowded events are pulled apart (with until: only their texts)."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: one event per beat; all: every event in beat 1."""
         highlight: int | TextRef | None = None
@@ -232,48 +235,32 @@ class Timeline(NarratedScene):
                     raise ValueError(f"{where}: {ref!r} names several events; use an index (0..{n - 1})")
             raise ValueError(f"{where}: {ref!r} is not an index (0..{n - 1}), a date or a title of the events")
 
-        def _dates(self) -> list[float]:
-            """The events' dates as numbers, then the end of a period that outlasts them all."""
-            values = [float(e.position()) for e in self.events]  # type: ignore[arg-type]
-            last = max((end for e in self.events if (end := self._end(e)) is not None), default=values[-1])
-            return [*values, last] if last > values[-1] else values
+        @property
+        def has_periods(self) -> bool:
+            """Whether an event has ``until``; the axis is then a true time scale."""
+            return any(e.until is not None for e in self.events)
+
+        def _span(self) -> tuple[float, float]:
+            """The first date and the later of the last date and the last ``until``."""
+            ends = [end for e in self.events if (end := self._end(e)) is not None]
+            return float(self.events[0].position()), max([float(self.events[-1].position()), *ends])  # type: ignore[arg-type]
 
         def positions(self) -> list[float]:
-            """Positions from 0 to 1, even or by date (``spacing``): each event's, then the end of
-            a period that outlasts the last event."""
+            """Event positions, even or by date (``spacing``), from 0 (the first) to 1 (the last,
+            or the end of a period that outlasts it)."""
             n = len(self.events)
             even = [i / (n - 1) for i in range(n)]
             if self.spacing == "even":
                 return even
-            values = self._dates()
-            span = values[-1] - values[0]
-            return [(v - values[0]) / span for v in values] if span > 0 else even
+            first, last = self._span()
+            return [(e.position() - first) / (last - first) for e in self.events] if last > first else even  # type: ignore[operator]
 
-        def periods(self) -> list[tuple[int, float] | None]:
-            """Per event with ``until``, where its bar ends: at the index of a position of
-            :meth:`positions` plus the share of the way to the next one."""
-            values = self._dates() if self.spacing == "proportional" else []
-            found: list[tuple[int, float] | None] = []
-            for event in self.events:
-                end = self._end(event)
-                k = 0 if end is None else bisect_left(values, end) - 1
-                found.append(None if end is None else (k, (end - values[k]) / (values[k + 1] - values[k])))
-            return found
-
-        def lanes(self) -> list[int | None]:
-            """Per event with ``until``, the lane of its bar (0: next to the axis): the first one
-            whose last period has ended by then."""
-            ends: list[float] = []
-            found: list[int | None] = []
-            for event in self.events:
-                end, start = self._end(event), event.position()
-                if end is None:
-                    found.append(None)
-                    continue
-                lane = next((k for k, last in enumerate(ends) if last <= start), len(ends))  # type: ignore[operator]
-                ends[lane:lane + 1] = [end]
-                found.append(lane)
-            return found
+        def ends(self) -> list[float | None]:
+            """Per event, where its period ends on the scale of :meth:`positions`."""
+            if not self.has_periods:
+                return [None] * len(self.events)
+            first, last = self._span()
+            return [None if (end := self._end(e)) is None else (end - first) / (last - first) for e in self.events]
 
     #: In a vertical frame the heading grows by this factor (as in ``bullets``).
     portrait_growth = 1.3
@@ -285,9 +272,17 @@ class Timeline(NarratedScene):
     card_gap = 0.3
     #: Widest event text in a horizontal / vertical layout (Manim units).
     max_card_width = (5.2, 5.6)
-    #: Smallest gap between neighbouring events as a share of the even gap (proportional
-    #: spacing): the first one at which the texts fit unshrunk; 1 only when no smaller one fits.
+    #: Smallest gap between neighbouring events (with periods: their texts) as a share of the
+    #: even gap (proportional spacing): the first one at which the texts fit unshrunk.
     min_gap_shares = (0.0, 0.3, 0.45, 0.6, 0.8, 1.0)
+    #: With periods the markers keep their true places: crowded ones shrink down to the first
+    #: radius, below the second one to a dot without its icon.
+    least_radius = 0.05
+    least_icon_radius = 0.15
+    #: Longest stem between a marker and a text moved away from it.
+    longest_stem = 1.0
+    #: How far the axis reaches past its first and last date, at most.
+    longest_tail = 0.7
     #: Period bars: thickness, distance between lanes, and the space from the markers (it holds
     #: the now ring) and from the exact dates at both ends.
     bar_width = 0.12
@@ -313,12 +308,6 @@ class Timeline(NarratedScene):
     def radius(self) -> float:
         """Marker radius: larger when events have icons."""
         return self.icon_radius if any(e.icon for e in self.params.events) else self.dot_radius
-
-    @property
-    def lanes_depth(self) -> float:
-        """Room the period bars take beside the markers (0 without periods)."""
-        lanes = [lane for lane in self.params.lanes() if lane is not None]
-        return self.lane_gap + max(lanes) * self.lane_pitch + self.bar_width if lanes else 0.0
 
     def construct(self) -> None:
         p = self.params
@@ -352,19 +341,55 @@ class Timeline(NarratedScene):
             return body.x0, body.x1, body.y0, body.y1
         return body.y1, body.y0, body.x0, body.x1
 
-    def _knots(self, body: Region, share: float) -> list[float]:
-        """The params' ``positions`` along the axis: a margin of half an even gap at both ends;
-        by date, crowded neighbours keep room for their markers and ``share`` of an even gap."""
+    def _at(self, body: Region, position: float) -> float:
+        """Where ``position`` (0 to 1, see the params' ``positions``) is along the axis."""
         start, end, _, _ = self._extent(body)
-        placed = self.params.positions()
-        n = len(placed)
         length = abs(end - start)
-        pad = length / (2 * n)
-        usable = length - 2 * pad
+        pad = length / (2 * len(self.params.events))  # half an even gap
+        if self.params.has_periods:
+            pad = min(pad, self.longest_tail)
+        return start + (1.0 if end > start else -1.0) * (pad + position * (length - 2 * pad))
+
+    def _reach(self, body: Region) -> float:
+        """The length of the axis from position 0 to 1."""
+        return abs(self._at(body, 1.0) - self._at(body, 0.0))
+
+    def _places(self, body: Region, share: float) -> tuple[list[float], list[float]]:
+        """The markers and the anchors of the texts along the axis. By date, crowded anchors keep
+        room for a marker and ``share`` of an even gap; markers follow them, but with periods they
+        stay at their dates."""
+        positions = self.params.positions()
+        spread = positions
         if self.params.spacing == "proportional":
-            placed = _spread(placed, min(max(share / (n - 1), (2 * self.radius + 0.25) / usable), 1 / (n - 1)))
-        sign = 1.0 if end > start else -1.0
-        return [start + sign * (pad + v * usable) for v in placed]
+            even = 1 / (len(positions) - 1)
+            need = min(max(share * even, (2 * self.radius + 0.25) / self._reach(body)), even)
+            spread = _spread(positions, [need] * (len(positions) - 1), 0.0, 1.0)
+        anchors = [self._at(body, v) for v in spread]
+        return [self._at(body, v) for v in positions] if self.params.has_periods else anchors, anchors
+
+    def _lanes(self, body: Region) -> list[int]:
+        """Per event the lane of its period bar (0: next to the markers), the first one that is
+        free from its date on; -1 without ``until``."""
+        shortest = (self.bar_width + self.bar_inset) / self._reach(body)
+        taken: list[float] = []  # where each lane is free again
+        lanes = []
+        for position, end in zip(self.params.positions(), self.params.ends()):
+            if end is None:
+                lanes.append(-1)
+                continue
+            lane = next((k for k, free in enumerate(taken) if free <= position + 1e-9), len(taken))
+            taken[lane:lane + 1] = [max(end, position + shortest)]
+            lanes.append(lane)
+        return lanes
+
+    def _lanes_depth(self, body: Region) -> float:
+        """Room the period bars take beside the markers (0 without periods)."""
+        deepest = max(self._lanes(body))
+        return self.lane_gap + deepest * self.lane_pitch + self.bar_width if deepest >= 0 else 0.0
+
+    def _stem_length(self, slant: float) -> float:
+        """Length of the stems across the axis when a text is ``slant`` away from its marker."""
+        return min(self.stem + 0.3 * slant, self.longest_stem)
 
     @staticmethod
     def _best(plans: list[_Fit]) -> _Fit:
@@ -380,6 +405,8 @@ class Timeline(NarratedScene):
             plans.append(self._plan(body, sides_mode, share))
             if plans[-1].fits and plans[-1].factor >= 1.0:
                 break
+        if self.params.has_periods and not any(plan.fits for plan in plans):
+            return plans[-1]  # the most room for each text: it does not move the markers
         return self._best(plans)
 
     def _plan(self, body: Region, sides_mode: str, share: float) -> _Fit:
@@ -389,20 +416,21 @@ class Timeline(NarratedScene):
         p = self.params
         n = len(p.events)
         start, end, low, high = self._extent(body)
-        knots = self._knots(body, share)
+        along, anchors = self._places(body, share)
         r = self.radius
-        depth = self.lanes_depth
+        depth = self._lanes_depth(body)
+        stem = self._stem_length(max(abs(a - b) for a, b in zip(along, anchors)))
         if sides_mode == "alternate":
             sides = [1 if i % 2 == 0 else -1 for i in range(n)]  # above / right first
             axis = (low + high + depth) / 2
-            rooms = {1: high - axis - r - self.stem, -1: axis - low - r - depth - self.stem}
+            rooms = {1: high - axis - r - stem, -1: axis - low - r - depth - stem}
         else:
             # one side: below a horizontal axis, right of a vertical one; period bars opposite
             side = -1 if self.horizontal else 1
             sides = [side] * n
             axis = high - r - 0.05 - depth if self.horizontal else low + r + 0.05 + depth
-            rooms = {side: (high - low) - 2 * r - 0.05 - depth - self.stem}
-        intervals = self._intervals(knots[:n], sides, start, end)
+            rooms = {side: (high - low) - 2 * r - 0.05 - depth - stem}
+        intervals = self._intervals(anchors, sides, start, end)
         cap = self.max_card_width[0 if self.horizontal else 1]
         sizes = {role: float(self.theme.size(getattr(p, f"{role}_size" if role != "title" else "size"))) for role in ("date", "title", "text")}
         floors = {"date": readable_size(), "text": readable_size(), "title": readable_size(self.theme.font_for("heading"))}
@@ -437,7 +465,8 @@ class Timeline(NarratedScene):
             factor = max(lowest, factor * min(0.93, max(0.75, 1 / worst if worst > 1 else 0.93)))
             scaled, worst, clean, lines = attempt(factor)
         fits = worst <= 1.0 + 1e-6 and clean
-        return _Fit(sides, knots, axis, widths, limits, scaled, factor, fits, lines, p.spacing == "proportional" and share < 1.0)
+        by_date = p.has_periods or (p.spacing == "proportional" and share < 1.0)
+        return _Fit(sides, along, anchors, axis, widths, limits, scaled, factor, fits, lines, stem, by_date)
 
     def _cards(self, plan: _Fit) -> list[VGroup]:
         """The planned cards, built (lines evened out); scaled down alike when one is taller
@@ -532,68 +561,120 @@ class Timeline(NarratedScene):
         r = self.radius
         start, end, low, high = self._extent(body)
         direction = 1.0 if end > start else -1.0
-        along = plan.knots[:n]
-        intervals = self._intervals(along, plan.sides, start, end)
+        along = plan.along
+        radii = self._radii(along)
+        intervals = self._intervals(plan.anchors, plan.sides, start, end)
         # period bars: below / left of the axis, opposite the texts when these stand on one side
         bar_side = -1 if len(set(plan.sides)) > 1 else -plan.sides[0]
         now = p.event_index(p.now) if p.now is not None else None
         cards = self._cards(plan)
+        depths = {side: self._lanes_depth(body) if side == bar_side else 0.0 for side in (1, -1)}
+        if p.has_periods:
+            self._settle(cards, along, plan.sides, start, end)
+            joints = [self._joint(card, a, side) for card, a, side in zip(cards, along, plan.sides)]
+        else:
+            joints = along  # where along the axis each stem meets its text
         stems = []
         for i, card in enumerate(cards):
             side, a = plan.sides[i], along[i]
+            slant = max(abs(joint - b) for joint, b, s in zip(joints, along, plan.sides) if s == side)
             lo, hi = sorted(intervals[i])
-            near = plan.axis + side * (r + self.stem + (self.lanes_depth if side == bar_side else 0.0))
-            if self.horizontal:  # centred over its marker, pushed inwards at the ends
-                x = float(np.clip(a, lo + card.width / 2, hi - card.width / 2)) if hi - lo >= card.width else (lo + hi) / 2
-                card.move_to(np.array([x, near + side * card.height / 2, 0.0]))
-                edge = card.get_bottom()[1] if side > 0 else card.get_top()[1]
+            if p.has_periods:
+                centre = float(card.get_center()[0 if self.horizontal else 1])
+            elif self.horizontal:  # centred over its marker, pushed inwards at the ends
+                centre = float(np.clip(a, lo + card.width / 2, hi - card.width / 2)) if hi - lo >= card.width else (lo + hi) / 2
             else:  # the date's line level with the marker where there is room
                 top = float(np.clip(a + card[0].height / 2, lo + card.height, hi)) if hi - lo >= card.height else hi
-                card.move_to(np.array([near + side * card.width / 2, top - card.height / 2, 0.0]))
-                edge = card.get_left()[0] if side > 0 else card.get_right()[0]
-            stem = Line(self._point(a, plan.axis + side * r), self._point(a, edge - side * 0.08))
+                centre = top - card.height / 2
+            beside = plan.axis + side * (r + depths[side])
+            near = plan.axis + side * (r + depths[side] + min(self._stem_length(slant), plan.stem))
+            card.move_to(self._point(centre, near + side * (card.height if self.horizontal else card.width) / 2))
+            foot = float(card.get_critical_point(self._point(0.0, -side))[1 if self.horizontal else 0]) - side * 0.08
+            stem = VMobject().set_points_as_corners([
+                self._point(a, plan.axis + side * radii[i]), self._point(a, beside), self._point(joints[i], foot),
+            ]) if abs(joints[i] - a) > 1e-6 else Line(self._point(a, plan.axis + side * radii[i]), self._point(a, foot))
             stems.append(stem.set_stroke(self.theme.color(p.axis_color), width=2, opacity=0.7))
-        tail = min(abs(end - start) / (2 * len(plan.knots)), 0.7)
-        first = along[0] - direction * tail
-        track = Line(self._point(first, plan.axis), self._point(plan.knots[-1] + direction * tail, plan.axis))
+        tail = min(abs(end - start) / (2 * n), self.longest_tail)
+        first = self._at(body, 0.0) - direction * tail
+        track = Line(self._point(first, plan.axis), self._point(self._at(body, 1.0) + direction * tail, plan.axis))
         track.set_stroke(self.theme.color(p.axis_color), width=4, opacity=0.55)
         track.add_tip(tip_length=0.2, tip_width=0.2)
         track.tip.set_fill(self.theme.color(p.axis_color), opacity=0.55).set_stroke(width=0)
-        markers = [self._marker(i, now).move_to(self._point(a, plan.axis)) for i, a in enumerate(along)]
+        markers = [self._marker(i, now, radii[i]).move_to(self._point(a, plan.axis)) for i, a in enumerate(along)]
         segments: list[VMobject] = []
         for i, a in enumerate(along):  # from the previous marker's edge (or the axis start)
-            begin = along[i - 1] + direction * r if i else first
+            begin = along[i - 1] + direction * radii[i - 1] if i else first
+            finish = a - direction * radii[i]
+            if direction * (finish - begin) < 0.001:  # nothing to see between touching markers
+                finish = begin + direction * 0.001
             kind = DashedLine if now is not None and i > now else Line
-            segment = kind(self._point(begin, plan.axis), self._point(a - direction * r, plan.axis))
+            segment = kind(self._point(begin, plan.axis), self._point(finish, plan.axis))
             segments.append(segment.set_stroke(self.theme.color(p.progress_color), width=5))
-        bars = self._bars(plan, bar_side, now)
+        bars = self._bars(body, plan.axis, bar_side, now)
         # centred across the axis (one-sided layouts, sides of different heights)
         everything = VGroup(track, *segments, *markers, *cards, *stems, *bars.values())
         k = 1 if self.horizontal else 0
         everything.shift(((low + high) / 2 - everything.get_center()[k]) * (UP if self.horizontal else RIGHT))
-        return _Drawing(track, segments, markers, cards, stems, plan.sides, bars)
+        return _Drawing(track, segments, markers, cards, stems, plan.sides, radii, bars)
 
-    def _bars(self, plan: _Fit, side: int, now: int | None) -> dict[int, Line]:
+    def _settle(self, cards: list[VGroup], along: list[float], sides: list[int], start: float, end: float) -> None:
+        """Move the texts of each side along the axis as near to their markers as their sizes allow."""
+        direction = 1.0 if end > start else -1.0
+        for side in set(sides):
+            chosen = [i for i, s in enumerate(sides) if s == side]
+            lengths = [cards[i].width if self.horizontal else cards[i].height for i in chosen]
+            wanted = [direction * along[i] for i in chosen]
+            if not self.horizontal:  # the date's line level with the marker
+                wanted = [place + (cards[i].height - cards[i][0].height) / 2 for place, i in zip(wanted, chosen)]
+            needs = [(a + b) / 2 + self.card_gap for a, b in zip(lengths, lengths[1:])]
+            low, high = direction * start + lengths[0] / 2, direction * end - lengths[-1] / 2
+            if sum(needs) > high - low:  # texts that do not fit stay in the frame, closer together
+                needs = [need * max(high - low, 0.0) / sum(needs) for need in needs]
+            centres = _spread(wanted, needs, low, high)
+            for i, centre in zip(chosen, centres):
+                cards[i].move_to(self._point(direction * centre, 0.0))
+
+    def _joint(self, card: VGroup, marker: float, side: int) -> float:
+        """Where along the axis a stem meets ``card``: at its marker if the text reaches there,
+        else at the end of the text nearest to it."""
+        if self.horizontal:
+            row = card[-1] if side > 0 else card[0]
+            return float(np.clip(marker, row.get_left()[0] + 0.05, row.get_right()[0] - 0.05))
+        inset = card[0].height / 2
+        return float(np.clip(marker, card.get_bottom()[1] + inset, card.get_top()[1] - inset))
+
+    def _radii(self, along: list[float]) -> list[float]:
+        """The markers' radii: with periods, crowded ones shrink until they only touch; several
+        events of one date share a dot."""
+        if not self.params.has_periods:
+            return [self.radius] * len(along)
+        radii = []
+        for a in along:
+            gaps = [gap for b in along if (gap := abs(a - b)) > 1e-6]
+            most = self.radius if len(gaps) == len(along) - 1 else self.dot_radius
+            radii.append(min(max(min(gaps, default=most) / 2, self.least_radius), most))
+        return [r if r >= self.least_icon_radius else min(r, self.dot_radius) for r in radii]
+
+    def _bars(self, body: Region, axis: float, side: int, now: int | None) -> dict[int, Line]:
         """The bar of each event with ``until``, from its date to the end, in its lane on ``side``
         of the axis; fainter after ``now``."""
         p = self.params
-        direction = 1.0 if plan.knots[-1] > plan.knots[0] else -1.0
-        margin = self.bar_inset + self.bar_width / 2  # the round caps reach half a width further
+        inset = self.bar_inset + self.bar_width / 2  # the round caps reach half a width further
         bars = {}
-        for i, (period, lane) in enumerate(zip(p.periods(), p.lanes())):
-            if period is None or lane is None:
+        for i, (position, end, lane) in enumerate(zip(p.positions(), p.ends(), self._lanes(body))):
+            if end is None:
                 continue
-            k, part = period
-            begin, finish = plan.knots[i], plan.knots[k] + part * (plan.knots[k + 1] - plan.knots[k])
-            length = max(abs(finish - begin) - 2 * margin, 0.01)  # a very short period is a dot
-            across = plan.axis + side * (self.radius + self.lane_gap + self.bar_width / 2 + lane * self.lane_pitch)
-            bar = Line(self._point(begin + direction * margin, across), self._point(begin + direction * (margin + length), across))
+            begin, finish = self._at(body, position), self._at(body, end)
+            middle = (begin + finish) / 2
+            half = max(abs(finish - begin) / 2 - inset, 0.005) * (1 if finish > begin else -1)  # a very short period is a dot
+            across = axis + side * (self.radius + self.lane_gap + self.bar_width / 2 + lane * self.lane_pitch)
+            bar = Line(self._point(middle - half, across), self._point(middle + half, across))
             bar.set_stroke(self.theme.color(p.marker_color), width=self.bar_width * 100, opacity=0.5 if now is not None and i > now else 1.0)
             bars[i] = bar.set_cap_style(CapStyleType.ROUND)
         return bars
 
-    def _marker(self, index: int, now: int | None) -> VGroup:
-        """An event's marker, ``VGroup(disc, inner?, ring?)``: with icons in the timeline a
+    def _marker(self, index: int, now: int | None, r: float) -> VGroup:
+        """An event's marker of radius ``r``, ``VGroup(disc, inner?, ring?)``: with icons in the timeline a
         disc outlined in ``marker_color`` holding the event's icon (or a dot), else a filled
         dot; hollow after ``now``; a ring in ``now_color`` around the now event's."""
         p = self.params
@@ -601,10 +682,9 @@ class Timeline(NarratedScene):
         background = self.theme.background
         future = now is not None and index > now
         event = p.events[index]
-        r = self.radius
         disc = Circle(radius=r)
         parts: list[Mobject] = [disc]
-        if r == self.icon_radius:
+        if r >= self.least_icon_radius:
             disc.set_fill(background, opacity=1).set_stroke(color, width=3, opacity=0.6 if future else 1.0)
             if event.icon:
                 parts.append(icon(event.icon, color=p.marker_color, height=2 * r * 0.6, theme=self.theme))
@@ -682,7 +762,7 @@ class Timeline(NarratedScene):
             marker = d.markers[chosen]
             goal = marker.copy().scale(1.2)
             disc = goal[0]
-            if self.radius == self.icon_radius:  # outlined disc, icon or dot inside
+            if d.radii[chosen] >= self.least_icon_radius:  # outlined disc, icon or dot inside
                 disc.set_stroke(color, opacity=1)
                 goal[1].set_color(color)
             elif disc.get_fill_color().to_hex().lower() == self.theme.background.lower()[:7]:  # hollow
@@ -704,6 +784,7 @@ class _Drawing(NamedTuple):
     segments: list[VMobject]
     markers: list[VGroup]
     cards: list[VGroup]
-    stems: list[Line]
+    stems: list[VMobject]
     sides: list[int]
+    radii: list[float]
     bars: dict[int, Line]
