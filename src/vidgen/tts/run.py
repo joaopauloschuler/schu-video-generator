@@ -53,7 +53,7 @@ from vidgen.tts.cache import (
     write_received,
     write_take,
 )
-from vidgen.next_command import commands_after_failed_force, go_on_text, tts_command
+from vidgen.next_command import commands_after_failed_force, go_on_text
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 from vidgen.yaml_comments import yaml_comment_warnings
 
@@ -721,8 +721,7 @@ def _leave_shared_folder(project: Project, provider: TTSProvider | None, dry_run
     try:
         move_to_own_folder(project, provider)
     except (VidgenError, OSError) as exc:
-        command = tts_command(project.config_file, force=False, variant=project.variant)
-        raise VidgenError(f"cannot copy the recordings of {own_name} to {own_folder}/: {exc}\nto go on without paying for them again: {command}") from None
+        raise VidgenError(f"cannot copy the recordings of {own_name} to {own_folder}/: {exc} (nothing was changed; run the same command again)") from None
     return True
 
 

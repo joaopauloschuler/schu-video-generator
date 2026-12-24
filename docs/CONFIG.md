@@ -122,7 +122,8 @@ the rest there. From then on every command uses that folder for `tea.yaml`; comm
 Whichever config is voiced second moves. If an earlier run replaced a config's lines, run
 `vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
 does not load is named in a warning, and its recordings may then be replaced (a copy stays in
-`audio/.takes/`).
+`audio/.takes/`). An MP3 without a `.hash` does not say whose line it is, so it may be replaced too (a
+copy stays in `audio/.replaced/`).
 
 `vidgen render` warns about beats without their own current recording and names the command for
 each case: the MP3 speaks another config's line, was made for another text or voice, was not made by

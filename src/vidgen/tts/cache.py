@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import shutil
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -468,13 +469,22 @@ def audio_owner(project: Project, provider: TTSProvider | None = None) -> tuple[
 def move_to_own_folder(project: Project, provider: TTSProvider | None = None) -> None:
     """Give the config its own audio folder (:attr:`Project.separate_audio`), with copies of the
     recordings its base config and its variants use in the shared one: the current ones, and the
-    MP3s without a ``.hash`` (the owner's). The shared folder stays as it is."""
+    MP3s without a ``.hash`` (the owner's). The shared folder stays as it is; when the copy stops, the new one is removed."""
     shared = project.audio_dir
     sharing = _projects_using(shared, project)
+    own = shared / project.config_file.name
+    own.mkdir()
+    try:
+        _copy_used_recordings(sharing, provider, shared, own)
+    except BaseException:   # also Ctrl+C: with a part of the copies, the film would miss the owner's MP3s
+        shutil.rmtree(own, ignore_errors=True)
+        raise
     project.separate_audio = True
-    own = project.audio_dir
-    own.mkdir(parents=True, exist_ok=True)
-    for user in sharing:
+
+
+def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None, shared: Path, own: Path) -> None:
+    """The copies of :func:`move_to_own_folder` for ``users``, from ``shared`` to ``own``."""
+    for user in users:
         providers = _providers(user, provider)
         for beat_id, text in user.spoken_texts().items():
             mp3, stored_hash = mp3_path(shared, beat_id), read_hash(hash_path(shared, beat_id))

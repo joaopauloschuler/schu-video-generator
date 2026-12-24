@@ -1785,23 +1785,28 @@ def test_a_config_without_outdated_audio_reads_no_other_config(make_project, api
     assert run(coffee) == 0 and tts.audio_owner(Project.load(tea)) is None
 
 
-def test_a_stopped_copy_to_the_new_folder_loses_nothing(make_project, api: FakeAPI, monkeypatch, capsys) -> None:
-    coffee, tea = two_films(make_project, lines_config("Coffee.", "Two.", "Three."), lines_config("Tea.", "Two.", "Three."))
+@pytest.mark.parametrize(("stop", "code"), [(OSError("disk full"), 1), (KeyboardInterrupt(), 130)])
+def test_a_stopped_copy_to_the_new_folder_changes_nothing(make_project, api: FakeAPI, monkeypatch, capsys, stop: BaseException, code: int) -> None:
+    """Else the next run would not copy the owner's MP3 without a hash (``talk_b4``)."""
+    coffee, tea = two_films(make_project, lines_config("Coffee.", "Two.", "Three."), lines_config("Tea.", "Two.", "Three.", "Spoken by me."))
     run(coffee)
+    (coffee.parent / "audio" / "talk_b4.mp3").write_bytes(b"mine")
     before = files_of(coffee.parent / "audio")
     copy = tts.cache._copy_recording
 
     def fail_at_the_third(mp3: Path, *rest: Any) -> Path:
         if mp3.stem == "talk_b3":
-            raise OSError("disk full")
+            raise stop
         return copy(mp3, *rest)
 
     with monkeypatch.context() as patch:
         patch.setattr("vidgen.tts.cache._copy_recording", fail_at_the_third)
-        assert run(tea) == 1
-    err = capsys.readouterr().err
-    assert "cannot copy the recordings of tea.yaml to audio/tea.yaml/: disk full" in err and "tea.yaml" in err.splitlines()[-1]
-    assert run(tea) == 0 and recorded(tea) == says("Tea.", "Two.", "Three.")
+        assert run(tea, "--beat", "talk_b1") == code
+    if code == 1:
+        assert "cannot copy the recordings of tea.yaml to audio/tea.yaml/: disk full (nothing was changed; run" in capsys.readouterr().err
+    assert not (coffee.parent / "audio" / "tea.yaml").exists()
+    assert run(tea, "--beat", "talk_b1") == 0
+    assert [s.mp3.read_bytes() for s in tts.audio_status(Project.load(tea))] == [*says("Tea.", "Two.", "Three."), b"mine"]
     assert api.texts() == ["Coffee.", "Two.", "Three.", "Tea."] and files_of(coffee.parent / "audio") == before
 
 
