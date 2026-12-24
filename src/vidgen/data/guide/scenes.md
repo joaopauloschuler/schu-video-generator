@@ -57,6 +57,7 @@ project's own scene types, in its theme).
 | a picture or animation no built-in draws, written yourself in HTML, CSS and JavaScript: a bespoke layout, CSS or SVG animation, a canvas drawing, your own three.js scene (`vidgen guide web`) | `web` | `page` (an HTML file of the project: any HTML, CSS, JavaScript) or `script` (a JavaScript module drawn on one canvas), `region` (bleed, body), `title`, `data` (values for the page); CSS animations, requestAnimationFrame, timers and the page's frame hook all follow the video's time; no internet while rendering |
 | space with no code: a sky, a sun, planets with rings and air, craft on a real transfer, a black hole, a jump to warp, giant ships, planes over sea, ground and clouds, a descent from orbit, camera moves on bar lines; true positions and timing from orbit data (`vidgen guide space-scenes`) | `space` | `sky`, `sun`, `bodies` (name, world or type, at, radius), `orbits` (the orbit scene's words), `scale`, `light`, `craft` (kind, fly), `phenomena` (kind), `camera` (move, subject, over in seconds or bars, cut), `finish`, `music` (track, pulse / glow / glint), `title`, `end_card`, `script` (your code); a surface scene: `world` (planet, at, sun, air, sea, land, clouds), `flights`; `craft` (with plane, hull, parts, effects); `flash` |
 | a quotation | `quote` | `text`, `author`, `source` |
+| what a paper, a law or an article says, word for word: a passage whose key words are marked one after another | `excerpt` | `text` (the passage; about 200 characters read best), `marks` (words exactly as in the text, one per step; or text, style: highlight / underline, color, occurrence), `source`, `title`; over 40 words add `lint_ignore: [max_words]` |
 | a formula that transforms | `equation` | `latex`, `terms`, `caption` |
 | a derivation with reasons | `equation_derivation` | `title`, `steps`, `colors`, `result` |
 | a worked calculation with units and significant figures: a formula, the values put in with their units, the result (orbital speed, half-life, a photon's energy in eV) or an exact probability (2/3 × 1/25 × 1/4 = 1/150); chains of results | `calculation` | `symbols` (name, value with its unit, or constant: G, meaning, source; from_scene: an earlier scene's result; mass / lifetime / width: a particle's PDG value, mass: pi+), `calculations` (name, expr, unit, convert, sig, format); the actions substitute, compute, convert |
@@ -1437,6 +1438,20 @@ screenshot and recording for names, e-mail addresses, keys and faces, and hide t
   type: quote
   params: {text: "Simplicity is prerequisite for reliability.", author: "Edsger W. Dijkstra"}
   beats: [{text: "As Dijkstra put it, simple systems are the reliable ones."}]
+- id: law
+  type: excerpt
+  params:
+    title: "The First Amendment"
+    text: >-
+      Congress shall make no law respecting an establishment of religion, or prohibiting the free
+      exercise thereof; or abridging the freedom of speech, or of the press.
+    marks:                                          # words exactly as in the text; one per step
+      - "establishment of religion"
+      - {text: "freedom of speech", style: underline}
+    source: "Constitution of the United States"
+  beats:                                            # the first beat shows the text, then mark 1
+    - text: "The state may not set up a religion."
+    - text: "And it may not limit what people say."
 ```
 
 A `web` scene is a page you write in HTML, CSS and JavaScript (`page:` an HTML file, or `script:` a

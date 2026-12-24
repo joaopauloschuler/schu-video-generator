@@ -57,6 +57,7 @@ from vidgen.scenes import (  # noqa: F401
     end_card,
     equation,
     equation_derivation,
+    excerpt,
     feynman,
     feynman_actions,
     function_plot,

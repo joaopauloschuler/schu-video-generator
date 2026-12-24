@@ -1061,7 +1061,8 @@ Chinese and Japanese text wraps between characters, never before closing punctua
 opening bracket; its glyphs come from an installed font (the bundled families have none).
 Hebrew, Arabic and other right-to-left text is drawn in reading order, coloured words included,
 also from an installed font. A text with at least as many right-to-left letters as others runs
-from the right. Layouts stay left to right: bullets stand at the left, columns keep their order.
+from the right. Layouts stay left to right: bullets stand at the left, columns keep their order (an
+[`excerpt`](#excerpt)'s passage stands at the right).
 
 **The project's own fonts (`fonts/`, Step 338).** vidgen uses every `.ttf`, `.otf` and `.woff`
 file under the project's `fonts/` folder (sub-folders too) for the whole video, with no
@@ -1087,7 +1088,7 @@ name:
 |---|---|---|
 | `body` | all other text (subtitles, bullets, captions, labels...) | `sans` |
 | `heading` | `title` title, `bullets` heading, chart and `code` titles, `end_card` title | `sans` (`serif` in `light_academic`, `warm_editorial`) |
-| `quote` | `quote` text | `sans` (`serif` in `warm_editorial`) |
+| `quote` | `quote` text, `excerpt` passage | `sans` (`serif` in `warm_editorial`) |
 | `quote_mark` | the large mark of `quote` | `serif` |
 | `code` | `code` listings and their line numbers | `mono` |
 
@@ -5708,7 +5709,7 @@ its params. Conventions shared by all built-ins:
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
   `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network` and `title` in the charts, `table`,
-  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`. Every
+  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
   `title` selects a `heading` and the reverse. Not in `title`, `chapter` and `end_card`, whose
@@ -9577,6 +9578,54 @@ The quote text uses the font role `quote`, the mark `quote_mark` ([Fonts](#fonts
   params: {text: "Simplicity is prerequisite for reliability.", author: "Edsger W. Dijkstra"}
   beats:
     - text: "As Dijkstra put it: simplicity is prerequisite for reliability."
+```
+
+### `excerpt`
+
+A passage of a paper, a law or an article with its key words marked one after another, as with a
+marker pen. The passage wraps to the frame and the marks follow their words, so the same scene works
+in 9:16 and in another language (for a picture of the page use [`screenshot`](#screenshot)).
+Steps: (1) title, passage and source, (2) the first mark, (3) the next one, ...; a mark is drawn over
+its lines in reading order, and the marks before it fade to half. With one beat per mark, the first
+beat shows the passage and then mark 1. To draw a mark as its words are spoken:
+`{reveal: mark2, at: "@speech"}`.
+[Action targets](#beat-actions): `title`, `text`, `mark<N>` (1-based), `source` (those present).
+
+**Marks** are the words exactly as in the passage (capitals too), whole words, or
+`{text, style, color, occurrence}`. Words that the passage has several times need `occurrence: 2`
+(counted from 1) or a neighbouring word; words that it has once ignore `occurrence`. Marks may not
+overlap. `vidgen validate` reports a mark that is not in the passage; in a
+[translation](#languages-and-translations) translate each mark with the words of the translated passage.
+
+**Length.** Text starts at `size` and shrinks to the readable minimum: up to about 200 characters stay
+at full size, and a frame holds about 800; a longer passage logs a warning. Lint's
+`max_words` (40) warns about most passages: add `lint_ignore: [max_words]` to the scene. In YAML write
+the passage as `text: >-`, which joins the lines; `|` keeps them as line breaks. Hebrew and Arabic
+passages stand at the right and are marked from right to left.
+
+| param | type | default | |
+|---|---|---|---|
+| `text` | str (≤ 1200) | required | the passage |
+| `marks` | list (1–12) | required | words, or `{text, style: highlight \| underline, color, occurrence}` |
+| `source`, `title` | str | `""` | under the passage, above it |
+| `size` | size | `subtitle` | of the passage (shrunk if long; 1.25x in a vertical frame) |
+| `color`, `mark_color`, `source_color` | color | `text`, `highlight`, `dim` | `mark_color`: the marks without a `color` |
+
+The passage uses the font role `quote` ([Fonts](#fonts)).
+
+```yaml
+- id: law
+  type: excerpt
+  params:
+    title: "The First Amendment"
+    text: >-
+      Congress shall make no law respecting an establishment of religion, or prohibiting the free
+      exercise thereof; or abridging the freedom of speech, or of the press.
+    marks: ["establishment of religion", {text: "freedom of speech", style: underline}]
+    source: "Constitution of the United States"
+  beats:
+    - text: "The state may not set up a religion."
+    - text: "And it may not limit what people say."
 ```
 
 ### `equation`
@@ -17731,6 +17780,7 @@ a title card, a `transform` of a bar).
 | `web` | `view`, `title` | dim, highlight, zoom | `view` is the whole page. The optional heading has its own target. |
 | `space` | `view` | dim, highlight, zoom | `view` covers the whole space scene. |
 | `quote` | `mark`, `quote`, `author`, `source` | reveal, dim, highlight, zoom | |
+| `excerpt` | `title`, `text`, `mark<N>`, `source` | reveal, dim, highlight, zoom | `{reveal: mark2, at: "@word"}` draws a mark on that word and fades the marks before it |
 | `equation` | `step<N>`, `caption`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each of the `terms` param, in the step on screen; `transform: step1` + `into: step3` jumps ahead |
 | `equation_derivation` | `title`, `step<N>`, `note<N>`, `result`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each part in `terms`, `colors`, `match` or marked `{{ }}`, in the current step only; `step2` is also its dimmed line; `note2` (revealing it plays step 2); `result` is the last step with its box |
 | `function_plot` | `title`, `axes`, `function<N>`, `function:<name>`, `dot<N>`, `tangent<N>`, `area<N>`, `point<N>`, `point:<name>`, `vector<N>`, `vector:<name>`, `segment<N>`, `brace<N>`, `angle<N>`, `dimension<N>` | reveal, dim, highlight, zoom, trace | a function is its curve and label, a dot its dot, label and guides; `{trace: dot1, to: 2}` moves a dot along its curve (label and tangent follow), `{trace: area1, to: 4}` an area's right end, `{trace: "point:C", to: [4, 4]}` a point, `{trace: "vector:a", scale: 2}` a vector (`to: [x, y]` moves its tip), everything drawn from them following; `{reveal: tangent1, at: "@word"}` draws a tangent on that word; marks are numbered by kind (`brace2` is the second brace) |

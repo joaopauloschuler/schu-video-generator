@@ -521,6 +521,10 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   fits)` (`fits` is false when a word is wider than the width). Cheap, so a layout can try many
   sizes or widths and build only the one it keeps; estimates are a few percent short, so
   measure a little narrower (x0.97) and check the built result.
+- `fit_marked_text(text, spans, max_width, max_height, ...)` — `fit_text` that also says where some
+  words end up: `(block, font size, boxes)`, one group of invisible rectangles per `(start, end)` span,
+  a rectangle per line (what `excerpt` draws its marks from). `whole_word_pattern(words)` is a regex
+  that finds them; `reads_right_to_left(text)` tells the direction.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
 - `prose_text(text)` — `text` with its [emoji](CONFIG.md#emoji-in-on-screen-text) as symbols or left out;

@@ -13,9 +13,10 @@ import shutil
 import textwrap
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
+from itertools import groupby
 from typing import Any, NamedTuple
 
-from manim import NORMAL, Group, Mobject, Paragraph, RoundedRectangle, Text, config
+from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, config
 
 from vidgen.drawable import prose_text
 from vidgen.errors import VidgenError
@@ -26,7 +27,7 @@ from vidgen.plotcore.numbers import MINUS, minus_first, sci_number
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
-from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, split_word
+from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, reads_right_to_left, split_word
 from vidgen.theme import Theme
 
 # ----- text wrapping -------------------------------------------------------------------------
@@ -213,9 +214,11 @@ def fit_text_sized(
     role: str | None = None,
     balance: bool = False,
     terms: bool = True,
+    slices: Mapping[str, str] | None = None,
 ) -> tuple[Paragraph, float]:
     """:func:`fit_text` that also returns the font size the text ends up at (points, after
-    any final scaling), e.g. to tell whether it was shrunk below ``min_size``."""
+    any final scaling), e.g. to tell whether it was shrunk below ``min_size``. ``slices``:
+    ``"[a:b]"`` places of the normalized text and their colours, which win over the terms."""
     theme = theme or current_theme()
     font_size = float(theme.size(size))
     floor = float(theme.size(min_size)) if min_size is not None else font_size * 0.6
@@ -234,6 +237,8 @@ def fit_text_sized(
         kwargs["t2c"] = _highlight_ranges(
             normalized, {k: resolve_color(v, theme) for k, v in highlights.items()}
         )
+    if slices:
+        kwargs["t2c"] = {**kwargs.get("t2c", {}), **slices}
     concepts = active_terms() if terms else ()
     if concepts:
         colored = term_t2c(normalized.replace("\n", " "), concepts, kwargs.get("t2c"))
@@ -264,6 +269,55 @@ def fit_text_sized(
         lines = metrics.wrap(font_size, target)
         block = _wrapped(normalized, lines, font_size, kwargs)
     return _shrunk(block, font_size, max_width, max_height)
+
+
+def fit_marked_text(
+    text: str,
+    spans: Sequence[tuple[int, int]],
+    max_width: float,
+    max_height: float | None = None,
+    *,
+    color: Any = "text",
+    weight: str = NORMAL,
+    slant: str = NORMAL,
+    line_spacing: float = 0.7,
+    theme: Theme | None = None,
+    font: str | None = None,
+    role: str | None = None,
+    **kwargs: Any,
+) -> tuple[Paragraph, float, list[VGroup]]:
+    """:func:`fit_text` (same arguments) with the places of the ``spans`` of ``text``: the block,
+    the font size it ends up at, and per span the invisible rectangles round its letters, one per
+    line in reading order (more where text in the other direction parts them). ``spans`` are
+    ``(start, end)`` in ``normalize_text(prose_text(text))`` and must not overlap. All rectangles
+    have one height, the tallest letters'. They are not part of the block: move them with it."""
+    theme = theme or current_theme()
+    family = font or (theme.font_for(role) if role else theme.font)
+    # Glyphs do not pair up with characters (ligatures, joined letters), so each span is built in a
+    # colour of its own and its glyphs are found by it.
+    ink = resolve_color(color, theme)
+    probes = [f"#0102{i:02X}" for i in range(len(spans))]
+    block, size = fit_text_sized(
+        text, max_width, max_height, color=ink, weight=weight, slant=slant, line_spacing=line_spacing, theme=theme, font=family,
+        slices={f"[{start}:{end}]": probe for (start, end), probe in zip(spans, probes)}, **kwargs,
+    )
+    pitch = _line_metrics(family, weight, slant, line_spacing)[1] * size / _REF_SIZE
+    lines = [VGroup(*(glyph for glyph in line if glyph.width > 1e-6)) for line in block.chars]   # a space may be an empty dot
+    drawn = [(-i * pitch, line) for i, line in enumerate(lines) if len(line)]
+    top = max(line.get_top()[1] - baseline for baseline, line in drawn)
+    bottom = min(line.get_bottom()[1] - baseline for baseline, line in drawn)
+    boxes = [VGroup() for _ in spans]
+    for baseline, line in drawn:
+        for probe, run in groupby(line, key=lambda glyph: glyph.get_fill_color().to_hex()):
+            if probe in probes:
+                marked = VGroup(*run)
+                box = Rectangle(width=marked.width, height=top - bottom, stroke_width=0)
+                boxes[probes.index(probe)].add(box.move_to([marked.get_x(), baseline + (top + bottom) / 2, 0]))
+                marked.set_color(ink)
+    if reads_right_to_left(text):
+        for i, box in enumerate(boxes):
+            boxes[i] = VGroup(*sorted(box, key=lambda b: (-round(b.get_y(), 3), -b.get_x())))
+    return block, size, boxes
 
 
 def _wrapped(normalized: str, lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Paragraph:

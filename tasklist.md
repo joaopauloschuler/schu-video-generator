@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 602** (the last completed step is 601). Each step raises this number in its commit.
+**Next step number: 603** (the last completed step is 602). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -383,7 +383,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
-- [ ] Scene type `excerpt`: a paragraph of a paper, law or article with a marker drawn over the key words as they are read (`marks:`, one per step), its source below; the text reflows for 9:16 and translates, which a `screenshot` with hand-measured boxes cannot
 - [ ] Stacked bars in `bar_chart` (`stack: true` or `percent`, with `series`): what each total is made of, one series per step
 - [ ] Everyday icons: about 150 more Lucide icons (food, home, transport, sport, media, places) with search tags; `vidgen list-icons --search` finds nothing for coffee, train, gift or bicycle, and `cup` gives a trophy
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`

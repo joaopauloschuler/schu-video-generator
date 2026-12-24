@@ -71,6 +71,7 @@ from vidgen.layout import (  # noqa: E402
     auto_format,
     check_format,
     distribute,
+    fit_marked_text,
     fit_text,
     format_value,
     honest_decimals,
@@ -137,7 +138,7 @@ from vidgen.studio import (  # noqa: E402
     render_music_score,
 )
 from vidgen.speech import WordTime, beat_word_times, estimate_word_times, map_word_times, speech_bounds, spoken_words, syllables  # noqa: E402
-from vidgen.text_units import timing_units  # noqa: E402
+from vidgen.text_units import reads_right_to_left, timing_units, whole_word_pattern  # noqa: E402
 from vidgen.lyrics import SongLyrics  # noqa: E402
 from vidgen.word_anchors import WordAnchor, is_word_anchor, locate_word_anchor, parse_word_anchor  # noqa: E402
 from vidgen.geometry_marks import GeometryMark, angle_between, angle_mark, brace_mark, dimension_mark, segment_normal  # noqa: E402
@@ -873,6 +874,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "ThemeColor",
     "ThemeSize",
     "fit_text",
+    "fit_marked_text",
     "measure_text",
     "wrap_lines",
     "drawable_text",
@@ -953,6 +955,8 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "syllables",
     "map_word_times",
     "timing_units",
+    "reads_right_to_left",
+    "whole_word_pattern",
     "timing_unit_width",
     "SongLyrics",
     "WordAnchor",

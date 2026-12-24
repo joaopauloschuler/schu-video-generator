@@ -372,6 +372,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "input": "T:in", "output": "T:out", "token_label": "T:token",
         }
     ],
+    "excerpt": [{"title": "T:title", "text": "T:one T:two", "marks": ["T:one", {"text": "T:two"}], "source": "T:source"}],
     "quiz": [{"question": "T:question", "options": ["T:a", "T:b"], "answer": "T:b", "explanation": "T:explanation"}],
     "quote": [{"text": "T:text", "author": "T:author", "source": "T:source"}],
     "sequence": [

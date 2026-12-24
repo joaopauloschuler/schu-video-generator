@@ -463,7 +463,7 @@ my_video/
   narration through OpenRouter with `--variant openrouter` (`vidgen tts examples/minimal
   --dry-run --variant openrouter` shows the model, voices and estimated cost).
 - [examples/gallery](examples/gallery) — every other built-in scene type once (stat, chapter,
-  comparison, table, timeline, diagram, process, sequence, quiz, network, scatter, histogram, pie, icon array, heatmap, map,
+  comparison, table, timeline, diagram, process, sequence, quiz, excerpt, network, scatter, histogram, pie, icon array, heatmap, map,
   screenshot, video clip, equation derivation, code walkthrough), overlays (a watermark, a
   lower third, a progress bar, a chapter indicator), sound effects, a ducked music bed,
   transitions (crossfades, colour fades, a push, a wipe), two carried objects, four chapters
@@ -767,7 +767,8 @@ remaining rendering tests. No test needs network or keys.
 - **Config-only videos** with ready-made scene types, in landscape and vertical
   formats (one config renders both):
   - text and structure: `title`, `chapter` (section divider), `bullets`, `icon_grid`,
-    `comparison` (A vs B), `quiz` (question, thinking time with a countdown, answer), `table`, `timeline`, `quote`, `text_card`, `end_card`;
+    `comparison` (A vs B), `quiz` (question, thinking time with a countdown, answer), `table`, `timeline`, `quote`, `excerpt` (a passage whose key words are marked one by one),
+    `text_card`, `end_card`;
   - flows: `diagram` (alias `flowchart`; laid out automatically from `edges: ["a -> b: label"]`,
     and `layered_layout` is there for project scenes), `process` (a token travelling through a
     pipeline), `sequence` (who sends what to whom, in order: messages between lifelines), `network`
