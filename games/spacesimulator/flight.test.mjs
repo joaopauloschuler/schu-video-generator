@@ -67,7 +67,7 @@ test('contact during braking freezes each axis at the time of impact', () => {
   near(flight.closing, 0.002);
 });
 
-for (const [range, closing] of [[0.25, 1], [1, 2]]) {
+for (const [range, closing] of [[0.25, 1], [1, 2], [49, 14], [56.25, 15]]) {
   test(`a stop exactly at the port from ${range} m registers a zero-speed touch`, () => {
     for (const controls of [{ brake: true }, { forward: -1 }]) {
       const flight = { ...newFlight(), x: 0, y: 0, range, closing };
