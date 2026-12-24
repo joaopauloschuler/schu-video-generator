@@ -42,6 +42,31 @@ test('braking stops each axis independently without reversing it', () => {
   near(flight.closing, 0);
 });
 
+test('braking stops short of the port when the predicted stop falls inside the tick', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, vx: 0.003, vy: -0.009, closing: 0.008, range: 0.000018 };
+  const stop = stopPoint(flight);
+  step(flight, { brake: true });
+  assert.equal(flight.result, null);
+  near(flight.x, stop.x);
+  near(flight.y, stop.y);
+  near(flight.range, 0.000002);
+  near(flight.range, stop.range);
+  assert.deepEqual([flight.vx, flight.vy, flight.closing], [0, 0, 0]);
+});
+
+test('contact during braking freezes each axis at the time of impact', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, vx: 0.003, vy: -0.009, closing: 0.008, range: 0.000015 };
+  step(flight, { brake: true });
+  assert.equal(flight.result, 'Docked');
+  // The x axis stops at 2 ms. The y and closing axes are still slowing at 3 ms.
+  near(flight.elapsed, 0.003);
+  near(flight.x, 0.000003);
+  near(flight.vx, 0);
+  near(flight.y, -0.00002025);
+  near(flight.vy, -0.0045);
+  near(flight.closing, 0.002);
+});
+
 test('the starting position can be docked using only pilot commands', () => {
   const flight = newFlight();
   fly(flight, 1, { right: 1 });
@@ -79,6 +104,41 @@ test('an accelerating approach uses the exact speed at contact', () => {
   step(flight, { forward: 1 });
   assert.equal(flight.result, 'Docked');
   near(flight.closing, Math.sqrt(0.49 ** 2 + 0.004));
+});
+
+test('reverse thrust cannot undo a crossing or a touch earlier in the tick', () => {
+  for (const [range, elapsed, closing] of [[0.000012, 0.002, 0.004], [0.000016, 0.004, 0]]) {
+    const flight = { ...newFlight(), x: 0, y: 0, closing: 0.008, range };
+    step(flight, { forward: -1, right: 1 });
+    assert.equal(flight.result, 'Docked');
+    assert.equal(flight.range, 0);
+    near(flight.elapsed, elapsed);
+    near(flight.closing, closing);
+    near(flight.vx, 1.5 * elapsed);
+  }
+});
+
+test('reverse thrust continues past zero speed when the craft turns short of the port', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, closing: 0.008, range: 0.000018 };
+  step(flight, { forward: -1 });
+  assert.equal(flight.result, null);
+  near(flight.elapsed, STEP);
+  near(flight.closing, 0.008 - 2 * STEP);
+  near(flight.range, 0.000018 - 0.008 * STEP + STEP ** 2);
+});
+
+test('inclusive docking limits tolerate roundoff but reject real excess', () => {
+  for (const [axis, limit, failure] of [
+    ['x', LIMITS.offset, 'Missed port'],
+    ['vx', LIMITS.drift, 'Excess drift'],
+    ['closing', LIMITS.closing, 'Hard contact'],
+  ]) {
+    for (const [delta, result] of [[Number.EPSILON, 'Docked'], [1e-7, failure]]) {
+      const flight = { ...newFlight(), x: 0, y: 0, range: 0.001, closing: 0.4, [axis]: limit + delta };
+      step(flight);
+      assert.equal(flight.result, result);
+    }
+  }
 });
 
 test('departing the practice area ends the attempt, reset starts clean', () => {
