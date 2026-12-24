@@ -629,6 +629,11 @@ Quality (what an agent's video looks like)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
 - [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
 - [ ] `vidgen tts` pays for the speech of `cold_open_<beat>` when the source line is the owner's own MP3 (no `.hash`) instead of copying that recording (`_cold_open_copies`, `tts/run.py`)
+- [ ] 16-bit greyscale PNGs are drawn almost white: `convert("RGBA")` clips them (`load_image`, `scenes/image.py`; `open_upright`, `pictures.py`)
+- [ ] A broken or empty picture in an `image` scene passes `vidgen validate` (`check_image` never opens the file); `check_pixel_picture` does it for `side_picture` and `backdrop`
+- [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
+- [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
+- [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
