@@ -72,7 +72,9 @@ button svg, .reticle svg, #target svg {
   pointer-events: none;
   filter: drop-shadow(0 1px 3px #000);
 }
-.reticle svg { width: 54px }
+.reticle { overflow: visible }
+.reticle svg { width: 100% }
+#offsetRing { fill: none; stroke: var(--mint); stroke-dasharray: 3 2 }
 #target { color: var(--mint) }
 #target svg { width: 35px }
 #target circle { fill: currentColor }
@@ -157,7 +159,7 @@ dialog button:hover { background: #adffea }
   time { font-size: 14px }
   header { top: max(12px, env(safe-area-inset-top)) }
   .axial button, #brake { gap: 6px; font-size: 13px; padding-inline: 9px }
-  #brake { left: 0; transform: none; bottom: calc(var(--key) + 6px); width: var(--key); min-width: 0; text-transform: none; letter-spacing: 0 }
+  #brake { left: 0; transform: none; bottom: calc(var(--key) + 6px); width: var(--key); min-width: 0; justify-content: center; padding: 0; text-transform: none; letter-spacing: 0 }
   #brake kbd { display: none }
   dd, dl small { font-size: 10px }
   dd span { font-size: 17px }
@@ -165,17 +167,36 @@ dialog button:hover { background: #adffea }
 }
 @media (max-height: 650px) {
   :root { --inset: 12px; --key: 44px }
-  header { top: 8px }
+  header { top: max(8px, env(safe-area-inset-top)) }
   #guidance { padding-block: 5px; margin-bottom: 8px }
-  .instruments { bottom: calc(2 * var(--key) + 30px) }
+  .instruments { bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + 2 * var(--key) + 18px) }
 }
 @media (max-height: 520px) {
-  .instruments { width: calc(100% - 305px); bottom: 10px }
-  #brake { left: 0; bottom: 50px; transform: none; min-width: var(--key); padding: 0 4px; font-size: 12px; text-transform: none; letter-spacing: 0 }
-  #brake kbd { display: none }
-  #guidance { font-size: 12px }
-  dd, dl small, dt { font-size: 9px; letter-spacing: 0 }
-  dd span { font-size: 15px }
-  .axial button { padding-inline: 8px }
+  .instruments { width: min(550px, 95%); inset-inline: 0; margin-inline: auto; transform: none }
+  #guidance {
+    position: fixed;
+    inset-inline: var(--inset);
+    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+    font-size: 12px;
+  }
   dialog { padding: 18px }
+}
+@media (max-height: 520px) and (min-width: 375px) and (orientation: landscape) {
+  .controls { justify-content: center; gap: 8px }
+  .pad, .axial { display: flex; gap: 4px }
+  .pad button { width: var(--key); padding: 0 }
+  .pad button:nth-child(2) { order: -1 }
+  .axial button, #brake { gap: 5px; padding-inline: 6px; font-size: 13px }
+  #brake {
+    position: static; transform: none; width: auto; min-width: var(--key);
+    text-transform: none; letter-spacing: 0;
+  }
+  .instruments { bottom: calc(max(var(--inset), env(safe-area-inset-bottom)) + var(--key) + 8px) }
+  dd { margin-block: 2px }
+  dd span { font-size: 16px }
+  @media (max-width: 479px) {
+    .axial kbd { display: none }
+    .axial button, #brake { padding-inline: 3px; font-size: 12px }
+    .controls { inset-inline: 4px; gap: 4px }
+  }
 }

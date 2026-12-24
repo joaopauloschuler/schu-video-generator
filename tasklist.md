@@ -406,9 +406,9 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] `games/spacesimulator` — The target diamond can overlap the flight instruments on phones.
-- [ ] `games/spacesimulator` — At 375 × 500 px the flight instruments are squeezed into 70 px of width.
-- [ ] `games/spacesimulator` — Clamping the diamond on each axis independently distorts the bearing to the port.
+- [ ] `games/spacesimulator` — When braking cannot prevent contact, the generic braking cue can hide a predicted miss or excess drift.
+- [ ] `games/spacesimulator` — With 0.25 m offset and 0.125 m/s outward drift at rest axially, guidance recommends approaching from 20 m even though alignment lasts only 0.8 s.
+- [ ] `games/spacesimulator` — A thrust tap pressed and released between physics ticks can be lost.
 - [ ] `games/spacesimulator` — Reversing past 60 m can show all docking checks as OK without identifying the range limit exceeded.
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`

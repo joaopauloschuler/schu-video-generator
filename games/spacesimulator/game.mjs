@@ -3,6 +3,9 @@ import { flightCue, reading } from './guidance.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
+const header = document.querySelector('header');
+const panel = document.querySelector('.instruments');
+const controls = document.querySelector('.controls');
 const keys = new Set();
 const pointers = new Map();
 const buttons = new Map([...document.querySelectorAll('[data-code]')].map(b => [b.dataset.code, b]));
@@ -33,12 +36,27 @@ function instruments() {
 }
 
 function render() {
-  const { x, y } = draw(flight);
-  const clamp = (n, max) => Math.sign(n) * Math.min(Math.abs(n), max);
-  const dx = clamp(x, innerWidth / 2 - 22);
-  const dy = clamp(y, innerHeight * 0.25);
-  byId('target').style.transform = `translate(${dx}px, ${dy}px)`;
   instruments();
+  const { x, y, pixelsPerMetre } = draw(flight);
+  const cx = innerWidth / 2;
+  const cy = innerHeight / 2;
+  // On short screens the guidance moves from the panel to just below the header.
+  const cue = byId('guidance').getBoundingClientRect();
+  const top = Math.max(header.getBoundingClientRect().bottom, cue.bottom <= cy ? cue.bottom : 0);
+  const bottom = Math.min(panel.getBoundingClientRect().top, controls.getBoundingClientRect().top);
+
+  // Stop at the first edge along the true bearing, leaving room for the diamond.
+  const margin = 22;
+  const scale = Math.min(1, x ? (cx - margin) / Math.abs(x) : 1,
+    y ? ((y < 0 ? cy - top : bottom - cy) - margin) / Math.abs(y) : 1);
+  const target = byId('target');
+  target.style.visibility = scale > 0 ? 'visible' : 'hidden';
+  target.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
+
+  // A clipped bearing or a ring smaller than the center dot cannot show true alignment.
+  const radius = LIMITS.offset * pixelsPerMetre;
+  const fits = radius >= 5 && radius + 1 <= Math.min(cx, cy - top, bottom - cy);
+  byId('offsetRing').setAttribute('r', scale === 1 && fits ? radius : 0);
 }
 
 function updateButtons() {
@@ -187,10 +205,10 @@ try {
   for (const [name, limit] of Object.entries(LIMITS)) {
     byId(name + 'Limit').textContent = '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
   }
+  document.querySelector('main').hidden = false;
   render();
   bindControls();
   byId('loading').hidden = true;
-  document.querySelector('main').hidden = false;
   requestAnimationFrame(frame);
 } catch (error) {
   byId('loading').textContent = 'Camera unavailable. Enable WebGL 2 and serve the game from the repository root.';

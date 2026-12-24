@@ -119,6 +119,8 @@ export function createView(canvas) {
     camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
     renderer.render(scene, camera);
     target.set(0, 0, 0).project(camera);
-    return { x: target.x * width / 2, y: -target.y * height / 2 };
+    // CSS pixels per metre at the port's contact plane (z = 0).
+    const pixelsPerMetre = height * camera.projectionMatrix.elements[5] / (2 * camera.position.z);
+    return { x: target.x * width / 2, y: -target.y * height / 2, pixelsPerMetre };
   };
 }
