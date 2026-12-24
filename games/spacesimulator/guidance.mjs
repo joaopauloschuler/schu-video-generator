@@ -1,4 +1,4 @@
-import { LIMITS, PRACTICE_LIMITS, brakeForecast, coastProjection, overLimit, stopPoint } from './flight.mjs';
+import { LIMITS, PRACTICE_LIMITS, brakeForecast, coastProjection, overLimit, stopPoint, telemetry } from './flight.mjs';
 
 const WARNING_SECONDS = 0.5;
 const ALIGNMENT_ADVICE_SECONDS = 3;
@@ -9,6 +9,21 @@ export function reading(value, limit) {
   const rounded = value.toFixed(2);
   const text = exceeded && rounded === limit.toFixed(2) ? '>' + rounded : rounded;
   return { text, exceeded };
+}
+
+/** Only evaluate docking checks when the craft reached the contact plane. */
+export function debrief(flight) {
+  const practice = flight.result === 'Out of range';
+  const data = { ...telemetry(flight), range: flight.range };
+  const checks = {};
+  for (const [name, limit] of Object.entries(practice ? PRACTICE_LIMITS : LIMITS)) {
+    checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
+  }
+  const time = `Flight time ${flight.elapsed.toFixed(1)} s`;
+  return {
+    caption: practice ? `${time} · Practice limits` : `${time} · Range ${flight.range.toFixed(2)} m`,
+    checks,
+  };
 }
 
 // While coasting, the predicted stop moves at the current velocity.
@@ -36,7 +51,7 @@ function secondsToExit({ x, y, vx, vy }, offset, drift) {
   return dot > 0 ? gap / (root + dot) : (root - dot) / drift ** 2;
 }
 
-function formatTime(seconds) {
+export function formatTime(seconds) {
   if (overLimit(0.1, seconds)) return '<0.1 s';
   if (seconds >= 3600) return '≥1 h';
   return seconds.toFixed(seconds < 100 ? 1 : 0) + ' s';

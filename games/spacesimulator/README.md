@@ -14,6 +14,7 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 - While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
 - Stay within 15 m of the approach axis and 60 m of the port. A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
+- After a failure, **Retry** rewinds about three seconds of flight, or as far as the last retry. Press a thruster or **Brake** to resume. **Fly again** starts over.
 - Press **P** for pause and help or **R** to reset. The on-screen controls also support touch.
 - Hold **Enter** on a focused thruster button to fire it. **Space** always brakes during flight, regardless of focus. An assistive click without a press duration fires for one physics tick (1/120 s).
 

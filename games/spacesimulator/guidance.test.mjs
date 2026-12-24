@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
-import { flightCue, guidance, reading } from './guidance.mjs';
+import { debrief, flightCue, guidance, reading } from './guidance.mjs';
 
 function cue(changes, braking = false) {
   const flight = { ...newFlight(), ...changes };
@@ -242,4 +242,33 @@ test('small violations stay visible on the HUD and in the debrief', () => {
     assert.deepEqual(reading(limit + 0.001, limit), { text: '>' + text, exceeded: true });
     assert.deepEqual(reading(limit + 0.01, limit), { text: (limit + 0.01).toFixed(2), exceeded: true });
   }
+});
+
+test('practice exits show only offset and range, including simultaneous tiny breaches', () => {
+  for (const [x, y, range, offsetText, rangeText] of [
+    [0, 0, 60.001, '0.00', '>60.00'],
+    [9, 12.5, 60, '15.40', '60.00'],
+    [15.001, 0, 60.002, '>15.00', '>60.00'],
+  ]) {
+    const flight = { ...newFlight(), x, y, range };
+    step(flight);
+    assert.equal(flight.result, 'Out of range');
+    const { caption, checks } = debrief(flight);
+    assert.match(caption, /Practice limits/);
+    assert.deepEqual(checks, {
+      offset: { text: offsetText, limit: '15.00', exceeded: x !== 0 },
+      range: { text: rangeText, limit: '60.00', exceeded: range > 60 },
+    });
+  }
+});
+
+test('contact still checks offset, drift and closing speed against docking limits', () => {
+  const flight = { ...newFlight(), range: 0, x: 0.35, y: 0, vx: 0.151, closing: 0.501 };
+  step(flight);
+  assert.equal(flight.result, 'Hard contact');
+  assert.deepEqual(debrief(flight).checks, {
+    offset: { text: '0.35', limit: '0.35', exceeded: false },
+    drift: { text: '>0.15', limit: '0.15', exceeded: true },
+    closing: { text: '>0.50', limit: '0.50', exceeded: true },
+  });
 });

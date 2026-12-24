@@ -93,14 +93,16 @@
     <table id="debrief" hidden>
       <caption></caption>
       <thead>
-        <tr><th scope="col">Docking</th><th scope="col">Final</th><th scope="col">Limit</th><th scope="col">Check</th></tr>
+        <tr><th scope="col">Metric</th><th scope="col">Final</th><th scope="col">Limit</th><th scope="col">Check</th></tr>
       </thead>
       <tbody>
         <tr data-metric="offset"><th scope="row">Offset (m)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="range"><th scope="row">Range (m)</th><td></td><td></td><td></td></tr>
         <tr data-metric="drift"><th scope="row">Drift (m/s)</th><td></td><td></td><td></td></tr>
         <tr data-metric="closing"><th scope="row">Closing (m/s)</th><td></td><td></td><td></td></tr>
       </tbody>
     </table>
+    <button id="retry" hidden></button>
     <button id="resume"></button>
   </dialog>
   <script type="module" src="game.mjs"></script>

@@ -1,5 +1,8 @@
 import { STEP, step } from './flight.mjs';
 
+const RETRY_SECONDS = 3;
+const SAMPLES_PER_SECOND = 10;
+
 /** Track physical holds and untimed button activations on the flight clock (milliseconds). */
 export function flightInput(flight) {
   // Key codes and numeric pointer IDs are independent, even on the same button.
@@ -9,11 +12,38 @@ export function flightInput(flight) {
   let previous;
   let remainder = 0;
   let paused = false;
+  const history = [{ ...flight }];
+  let nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
+  let waitingForRetry = false;
 
   function clear() {
     holds.clear();
     pulses.clear();
     remainder = 0;
+  }
+
+  function record() {
+    if (flight.elapsed < nextSample) return;
+    history.push({ ...flight });
+    if (history.length > RETRY_SECONDS * SAMPLES_PER_SECOND + 1) history.shift();
+    nextSample += 1 / SAMPLES_PER_SECOND;
+  }
+
+  function retrySeconds() {
+    if (!flight.result || flight.result === 'Docked') return 0;
+    return flight.elapsed - history[0].elapsed;
+  }
+
+  function retry() {
+    if (!retrySeconds()) return false;
+    Object.assign(flight, history[0]);
+    history.length = 1;
+    nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
+    clear();
+    previous = undefined;
+    paused = false;
+    waitingForRetry = true;
+    return true;
   }
 
   function advance(now, flush = false) {
@@ -35,6 +65,7 @@ export function flightInput(flight) {
         clear();
         break;
       }
+      record();
       remainder -= dt;
       for (const [code, duration] of pulses) {
         if (duration <= dt) pulses.delete(code);
@@ -50,6 +81,7 @@ export function flightInput(flight) {
     advance(now, true);
     if (flight.result) return false;
     previous = now;
+    waitingForRetry = false;
     if (source === null) pulses.set(code, (pulses.get(code) ?? 0) + STEP);
     else holds.set(source, code);
     return true;
@@ -74,7 +106,8 @@ export function flightInput(flight) {
   }
 
   return {
-    held, advance, press, release, pause, resume,
+    held, advance, press, release, pause, resume, retry, retrySeconds,
+    get waitingForRetry() { return waitingForRetry; },
     get running() { return !paused && previous !== undefined && !flight.result; },
   };
 }

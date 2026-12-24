@@ -93,4 +93,71 @@ test('contact in a partial interval ends the flight before the next press', () =
   assert.ok(!input.held('KeyE') && !input.held('KeyQ'));
   near(flight.elapsed, 0.002);
   near(flight.closing, 0.004);
+  assert.equal(input.retrySeconds(), 0);
+  assert.equal(input.retry(), false);
+  assert.equal(flight.result, 'Docked');
+});
+
+test('retry restores the flight three simulated seconds back and waits for new input', () => {
+  const flight = { ...newFlight(), vx: 0.15, vy: -0.2 };
+  const input = flightInput(flight);
+  input.press(1, 'KeyQ', 0);
+  for (let now = 200; now <= 2000; now += 200) input.advance(now);
+  input.pause(2000);
+  assert.equal(input.retry(), false);
+  input.resume(12000);
+  input.press('KeyQ', 'KeyQ', 12000);
+  for (let now = 12200; now <= 16600; now += 200) input.advance(now);
+  assert.equal(flight.result, 'Out of range');
+  const elapsed = flight.elapsed - input.retrySeconds();
+  assert.ok(Math.abs(input.retrySeconds() - 3) < 0.11);
+  input.pause(16600);
+  assert.ok(input.retry());
+  near(flight.elapsed, elapsed);
+  near(flight.range, 20 + elapsed ** 2);
+  near(flight.closing, -2 * elapsed);
+  near(flight.x, -3 + 0.15 * elapsed);
+  near(flight.y, -1.5 - 0.2 * elapsed);
+  assert.equal(flight.vx, 0.15);
+  assert.equal(flight.vy, -0.2);
+  assert.equal(flight.result, null);
+  assert.equal(input.held('KeyQ'), false);
+  assert.equal(input.release('KeyQ', 17000), false);
+  input.pause(18000);
+  input.resume(19000);
+  assert.ok(input.waitingForRetry);
+  assert.equal(input.running, false);
+  assert.equal(input.advance(20000), false);
+  near(flight.elapsed, elapsed);
+
+  // Reverse the previous trajectory. A second retry must follow this new approach.
+  input.press(1, 'KeyE', 21000);
+  assert.equal(input.waitingForRetry, false);
+  input.advance(21001);
+  near(flight.elapsed, elapsed);
+  for (let now = 21200; now <= 32000; now += 200) input.advance(now);
+  assert.equal(flight.result, 'Missed port');
+  const impact = flight.elapsed;
+  assert.ok(input.retry());
+  assert.ok(Math.abs(impact - flight.elapsed - 3) < 0.11);
+  near(flight.closing, 2 * (flight.elapsed - 2 * elapsed));
+  assert.ok(flight.closing > 0);
+});
+
+test('a short failed attempt rewinds to its start without reviving a pulse or pointer', () => {
+  const start = { ...newFlight(), range: 0.000004 };
+  const flight = { ...start };
+  const input = flightInput(flight);
+  for (const now of [0, 1000]) {
+    input.press(null, 'KeyE', now);
+    input.press(1, 'KeyD', now);
+    input.pause(now + 4);
+    assert.equal(flight.result, 'Missed port');
+    near(input.retrySeconds(), 0.002);
+    assert.ok(input.retry());
+    assert.deepEqual(flight, start);
+    assert.equal(input.held('KeyE') || input.held('KeyD'), false);
+    assert.equal(input.release(1, now + 5), false);
+    assert.equal(input.retry(), false);
+  }
 });

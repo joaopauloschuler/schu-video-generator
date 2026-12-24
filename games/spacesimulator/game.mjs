@@ -1,6 +1,6 @@
 import { LIMITS, newFlight, telemetry } from './flight.mjs';
 import { flightInput } from './input.mjs';
-import { flightCue, reading } from './guidance.mjs';
+import { debrief, flightCue, formatTime, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
 
 const byId = id => document.getElementById(id);
@@ -27,7 +27,9 @@ function instruments() {
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const { message, warning = false, contactTime } = flightCue(flight, data, input.held('Space'));
+  const { message, warning = false, contactTime } = input.waitingForRetry
+    ? { message: 'Rewound · Press a thruster or Brake to resume' }
+    : flightCue(flight, data, input.held('Space'));
   byId('contactTime').textContent = contactTime ?? 'to port';
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
@@ -57,13 +59,15 @@ function showDebrief() {
   const table = byId('debrief');
   table.hidden = !flight.result;
   if (table.hidden) return;
-  table.caption.textContent = `Flight time ${flight.elapsed.toFixed(1)} s · Range ${flight.range.toFixed(2)} m`;
-  const data = telemetry(flight);
+  const { caption, checks } = debrief(flight);
+  table.caption.textContent = caption;
   for (const row of table.tBodies[0].rows) {
-    const name = row.dataset.metric;
-    const { text, exceeded } = reading(data[name], LIMITS[name]);
+    const check = checks[row.dataset.metric];
+    row.hidden = !check;
+    if (!check) continue;
+    const { text, limit, exceeded } = check;
     row.cells[1].textContent = text;
-    row.cells[2].textContent = '≤ ' + LIMITS[name].toFixed(2);
+    row.cells[2].textContent = '≤ ' + limit;
     row.cells[3].textContent = exceeded ? 'Over' : 'OK';
     row.classList.toggle('warning', exceeded);
   }
@@ -79,26 +83,33 @@ function showPanel() {
     'Hard contact': 'Start braking earlier. Use a short forward pulse for the last metre.',
     'Excess drift': 'Brake to cancel sideways drift before the final approach.',
     'Missed port': 'Center the diamond on the crosshair. Brake to hold alignment before moving forward.',
-    'Out of range': 'Stay within 15 m of the approach axis and 60 m of the port.',
+    'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   byId('heading').textContent = result || 'Flight paused';
   byId('detail').textContent = result ? messages[result] :
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. At contact, keep closing speed, offset and drift within the limits shown.';
   showDebrief();
+  const seconds = input.retrySeconds();
+  byId('retry').hidden = !seconds;
+  if (seconds) byId('retry').textContent = `Retry · Rewind ${formatTime(seconds)}`;
   byId('resume').textContent = result ? 'Fly again' : 'Resume flight';
   dialog.showModal();
 }
 
-function reset() {
-  flight = newFlight();
-  input = flightInput(flight);
+function showFlight() {
   updateButtons();
   if (dialog.open) dialog.close();
   render();
 }
 
+function reset() {
+  flight = newFlight();
+  input = flightInput(flight);
+  showFlight();
+}
+
 function resume() {
-  if (flight.result) return reset();
+  if (flight.result) return;
   dialog.close();
   input.resume(performance.now());
 }
@@ -122,7 +133,10 @@ function release(source) {
 function bindControls() {
   byId('pause').onclick = showPanel;
   byId('reset').onclick = reset;
-  byId('resume').onclick = resume;
+  byId('retry').onclick = () => {
+    if (input.retry()) showFlight();
+  };
+  byId('resume').onclick = () => flight.result ? reset() : resume();
   dialog.oncancel = event => {
     event.preventDefault();
     resume();
@@ -132,8 +146,10 @@ function bindControls() {
     const { code, repeat } = event;
     if (code === 'KeyR' && !repeat) return reset();
     if (code === 'KeyP' && !repeat) return dialog.open ? resume() : showPanel();
-    if (dialog.open) return;
     const activate = code === 'Enter' || code === 'NumpadEnter';
+    // Holding Enter across a dialog close must not activate the restored focus.
+    if (repeat && (activate || code === 'Space')) return event.preventDefault();
+    if (dialog.open) return;
     const command = activate ? event.target?.dataset?.code : code;
     if (!buttons.has(command)) return;
     event.preventDefault();
