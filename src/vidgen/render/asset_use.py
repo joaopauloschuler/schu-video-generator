@@ -55,10 +55,10 @@ def unused_assets(project: Project, spec: SceneConfig, files: Iterable[str]) -> 
 
     - sounds in ``sfx/`` (mixed when the video is joined; a scene only asks which names exist),
       generated pictures of other keys and files of file managers, unless mentioned;
-    - pictures and clips that another scene's params or beats name, unless mentioned.
+    - pictures and clips that another scene's params, beats or backdrop name, unless mentioned.
 
-    Mentioned: the file's name is anywhere in the scene, in a setting of the whole video, or in
-    another scene outside its params and beats (a crossfade draws the next scene's overlays).
+    Mentioned: the file's name is anywhere in the scene, in a setting of the whole video, or
+    elsewhere in another scene (a crossfade draws the next scene's overlays).
     """
     files = list(files)
     if spec.type in PAGE_TYPES or not files:
@@ -67,7 +67,7 @@ def unused_assets(project: Project, spec: SceneConfig, files: Iterable[str]) -> 
     own: list[Any] = []
     named_by_scenes: set[str] = set()
     for scene in shared["scenes"]:
-        content = [scene.pop("params"), scene.pop("beats")]
+        content = [scene.pop("params"), scene.pop("beats"), scene.pop("backdrop")]
         named_by_scenes.update(strings_in(content))
         if scene["id"] == spec.id:
             own = content

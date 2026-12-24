@@ -215,14 +215,15 @@ class SourceTiming(Protocol):
         """The time in the file shown ``played`` seconds after the clip started playing."""
 
 
-def cover_crop(aspect: float, box_aspect: float) -> tuple[float, float, float, float]:
+def cover_crop(aspect: float, box_aspect: float, focus: tuple[float, float] = (0.5, 0.5)) -> tuple[float, float, float, float]:
     """The part ``(x, y, w, h)`` (fractions from the top-left corner) of a picture of ``aspect``
-    (width / height) that fills a box of ``box_aspect``, its excess cut equally from both sides."""
+    (width / height) that fills a box of ``box_aspect``, its excess cut so that the point ``focus``
+    is as near the part's middle as the picture's edges allow (default: equally from both sides)."""
     if box_aspect > aspect:  # wider box: cut top and bottom
         h = aspect / box_aspect
-        return (0.0, (1 - h) / 2, 1.0, h)
+        return (0.0, min(max(focus[1] - h / 2, 0.0), 1 - h), 1.0, h)
     w = box_aspect / aspect
-    return ((1 - w) / 2, 0.0, w, 1.0)
+    return (min(max(focus[0] - w / 2, 0.0), 1 - w), 0.0, w, 1.0)
 
 
 class FrameTreatment(Protocol):

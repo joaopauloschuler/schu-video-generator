@@ -963,6 +963,45 @@ class HostOverride(_Strict):
 #: name (the video's host settings with that character), or a mapping of :class:`HostOverride`.
 SceneHost = bool | Identifier | HostOverride
 
+#: A share or a place across a picture, both ends included.
+UnitShare = Annotated[float, Field(ge=0, le=1)]
+#: A picture file relative to the project.
+PictureFile = Annotated[str, Field(min_length=1)]
+#: A blur's radius in pixels of a frame 1080 pixels on its shorter side.
+BackdropBlur = Annotated[float, Field(ge=0, le=100)]
+
+
+class BackdropConfig(_Strict):
+    """``backdrop:``: a still picture that fills the frame behind the content of every scene."""
+
+    path: PictureFile
+    """Picture file relative to the project (assets/city.jpg): a .png, .jpg, .webp..., not an .svg; cropped to fill the frame."""
+    shade: UnitShare = 0.8
+    """How much of the theme's background covers the picture (0-1), so that text reads on it: 0 shows the picture as it is, 1 only the background; a light theme makes the picture lighter."""
+    blur: BackdropBlur = 0.0
+    """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
+    focus: tuple[UnitShare, UnitShare] = (0.5, 0.5)
+    """[x, y] in 0-1 (0,0 = top left): the point of the picture kept nearest the middle when it is cropped."""
+
+
+class BackdropOverride(_Strict):
+    """A scene's ``backdrop:`` as a mapping: the keys of the video's ``backdrop:`` that change in
+    this scene (``path`` is required when the video has none)."""
+
+    path: PictureFile | None = None
+    """Another picture; it is cropped around its middle unless this scene also gives focus."""
+    shade: UnitShare | None = None
+    """How much of the theme's background covers the picture (0-1)."""
+    blur: BackdropBlur | None = None
+    """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
+    focus: tuple[UnitShare, UnitShare] | None = None
+    """[x, y] in 0-1: the point of the picture kept nearest the middle when it is cropped."""
+
+
+#: A scene's ``backdrop:``: false (none in this scene), true or unset (the video's), a picture
+#: file, or a mapping of :class:`BackdropOverride`.
+SceneBackdrop = bool | PictureFile | BackdropOverride
+
 
 class PronunciationEntry(_Strict):
     """The long form of a ``pronunciation:`` entry: how the narrator says a
@@ -4087,6 +4126,8 @@ class SceneConfig(_Strict):
     """false: this scene draws the video's terms (one colour per concept) in their usual colours."""
     host: SceneHost | None = None
     """The cartoon host beside this scene's content: false for none, a character name, or {character, side, size, place, floor, facing, speaks, pose, expression, auto_direct} changing the video's host here; default the video's host."""
+    backdrop: SceneBackdrop | None = None
+    """The picture behind this scene's content: false for none, a picture file, or {path, shade, blur, focus} changing the video's backdrop here; default the video's backdrop."""
     references: list[ReferenceConfig] = Field(default_factory=list, max_length=12)
     """Sources of what the scene shows ({label, doi | pmid | isbn | url, id}): numbered across the video, shown as small citations (the video's citations:) and listed in the description; never invent one."""
     figure_credit: FigureCreditConfig | None = None
@@ -4322,6 +4363,8 @@ class VideoConfig(_Strict):
     """Named overrides deep-merged onto this config (mappings merge, lists and scalars replace)."""
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     """Colors, sizes, font and background."""
+    backdrop: Literal[False] | PictureFile | BackdropConfig | None = None
+    """A picture behind the content of every scene that does not fill the frame itself: a picture file, or {path, shade, blur, focus}; a scene's backdrop: wins (false: none)."""
     voice: VoiceConfig = Field(default_factory=VoiceConfig)
     """Text-to-speech voice."""
     voices: dict[Identifier, VoiceEntry] = Field(default_factory=dict)
@@ -4703,11 +4746,13 @@ def parse_config(data: Any, source: str = "video.yaml") -> VideoConfig:
         config = VideoConfig.model_validate(data)
     except ValidationError as exc:
         raise _invalid_config(source, _config_problems(exc, data)) from None
+    from vidgen.backdrop import backdrop_setting_problems
     from vidgen.cartoon.host import host_problems
     from vidgen.includes import set_reference_problems
     from vidgen.voices import voice_provider_problems, voice_reference_problems
 
     problems = voice_reference_problems(config) + voice_provider_problems(config) + set_reference_problems(config) + host_problems(config)
+    problems += backdrop_setting_problems(config)
     if problems:
         raise _invalid_config(source, problems)
     return config

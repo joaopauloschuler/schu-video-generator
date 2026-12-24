@@ -51,6 +51,13 @@ def check_image(project: Any, rel: str, field: str) -> list[str]:
     return []
 
 
+def check_pixel_picture(project: Any, rel: str, field: str, drawer: str) -> list[str]:
+    """:func:`check_image` for ``drawer`` (``"this overlay"``), which draws pixels: an SVG is a problem."""
+    if is_vector(rel):
+        return [f"{field}: {rel} is an .svg, and {drawer} draws pixels; save it as a PNG"]
+    return check_image(project, rel, field)
+
+
 def is_vector(path: Any) -> bool:
     """Whether ``path`` is an SVG file (drawn as shapes, not pixels)."""
     return str(path).lower().endswith(".svg")
@@ -103,6 +110,11 @@ class Image(NarratedScene):
 
     outro = 0.5
     target_patterns = ("image", "caption")
+
+    @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """Not behind a picture that fills the frame."""
+        return params.fit != "cover"
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:

@@ -126,6 +126,11 @@ class VideoClip(Screenshot):
         """No fade-out with ``fade: false`` (a hard cut)."""
         return 0.0 if params.get("fade") is False else float(cls.outro)
 
+    @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """Not behind a clip that fills the frame; bars beside a whole one show it."""
+        return params.region != "bleed" or params.fit != "cover"
+
     class Params(Screenshot.Params):
         path: str
         """Video file relative to the project folder, e.g. assets/demo.mp4 (mp4, mov, m4v, webm, mkv)."""

@@ -54,6 +54,11 @@ class Space(Web):
         return 0.0 if params.get("fade") is False else float(cls.outro)
 
     @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: the sky fills the frame."""
+        return False
+
+    @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``view``."""
         return ["view"]

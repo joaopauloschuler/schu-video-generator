@@ -40,7 +40,7 @@ class Web(NarratedScene):
     bundled three.js; ``ctx.aspect`` (``16:9``, ``9:16``...) and ``<html data-aspect="9:16"
     data-orientation="portrait">`` let one page lay itself out for each shape of the video. What
     the page leaves transparent (a page without a background, the bare page of a script) shows
-    the video's background. A page built in fixed pixels needs no rewrite: ``design_width: 1280``
+    the video's background (or its ``backdrop:``). A page built in fixed pixels needs no rewrite: ``design_width: 1280``
     lays it out in a window that wide and draws it at the video's size. Nothing is fetched from the internet. The page is on screen from the
     first frame, beat 1 fades the title in, the scene fades out at the end. Drawn in headless
     Chromium (once: ``python -m playwright install chromium``).

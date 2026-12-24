@@ -421,7 +421,10 @@ away, given to someone not next to the giver, a seat taken, a walk of a characte
   the video's [host](CONFIG.md#a-host-beside-any-scene-host) (a cartoon character beside the
   content, `self.host`) take, so lay out in it, not on the frame's centre. A scene type that
   fills the frame itself (a full-frame design, its own characters) sets the class attribute
-  `takes_host = False` (as `stage` and `card` do); it then gets no host. A type that draws its
+  `takes_host = False` (as `stage` and `card` do); it then gets no host. A type that covers the
+  whole frame overrides the classmethod `takes_backdrop(params)` (validated params) to return
+  `False`, always or for the params that make it do so; the video's
+  [`backdrop:`](CONFIG.md#a-picture-behind-any-scene-backdrop) then skips the scene. A type that draws its
   frames with a web page in headless Chromium sets `drawn_in_browser = True` (`web` and `3d` do,
   and their subclasses inherit it): `vidgen gallery` shows it in the web gallery (`web/`).
 - `self.region(name)` (or `region(name, area=None)`; `area` is a `Region` or another region's

@@ -1,4 +1,4 @@
-"""The checks of a scene's params that need the project: its theme, icons and files.
+"""The checks of a scene's params and backdrop that need the project: its theme, icons and files.
 
 ``vidgen validate`` runs them on every scene, a render and a storyboard on the scenes they are
 about to draw (:func:`check_drawn_scenes`), before the first worker starts. Call them with the
@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from vidgen import registry
+from vidgen.backdrop import picture_location, scene_backdrop
 from vidgen.config import SceneConfig
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
@@ -45,6 +46,23 @@ def scene_file_problems(index: int, entry: SceneType, params: Any, project: Proj
         return [Problem(f"scenes[{index}]", str(exc))]
 
 
+def backdrop_problems(index: int, scene: SceneConfig, entry: SceneType, params: Any, project: Project) -> list[Problem]:
+    """What is wrong with the ``backdrop:`` of ``scenes[index]``, whose validated params are ``params``: one written
+    on a scene that shows none, or its picture file."""
+    from vidgen.scenes.image import check_pixel_picture
+
+    backdrop = scene_backdrop(project.config, scene)
+    if backdrop is None:
+        return []
+    if not entry.cls.takes_backdrop(params):
+        if scene.backdrop is None:
+            return []
+        return [Problem(f"scenes[{index}].backdrop", f"type '{scene.type}' fills the frame itself, so a backdrop would not show; "
+                                                     "remove it (the video's backdrop: skips this scene)")]
+    where = picture_location(project.config, index)
+    return [Problem(where, message.removeprefix(f"{where}: ")) for message in check_pixel_picture(project, backdrop.path, where, "a backdrop")]
+
+
 def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Theme | None) -> list[Problem]:
     """The problems of the params of ``scene_ids``, placed as ``vidgen validate`` prints them;
     without a ``theme``, not those of theme tokens, icons and files."""
@@ -60,6 +78,7 @@ def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Th
         problems += param_problems
         if params is not None and theme is not None:
             problems += scene_file_problems(i, entry, params, project)
+            problems += backdrop_problems(i, scene, entry, params, project)
     return [problem.in_variant(project.variant) for problem in project.attributed(problems)]
 
 

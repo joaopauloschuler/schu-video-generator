@@ -958,6 +958,10 @@ remaining rendering tests. No test needs network or keys.
   mouth follows the narration; it points at items, reacts, walks to the other side, enters and
   leaves, by hand or with `auto_direct` ([docs](docs/CONFIG.md#a-host-beside-any-scene-host),
   [example](examples/host-explainer)).
+- **A picture behind any scene**: `backdrop: assets/city.jpg` fills the frame behind the content of
+  every scene, cropped to the format and shaded with the theme's background so that text reads;
+  per scene another picture, `shade`, `blur` or none
+  ([docs](docs/CONFIG.md#a-picture-behind-any-scene-backdrop)).
 - **Theme presets** (`theme: {preset: warm_editorial}`; seven built in: `dark_tech`, the default
   look, `light_academic`, `high_contrast`, `warm_editorial`, `brand_neutral`, `soft_pastel`,
   `bold_neon`), all WCAG AA with colour-blind-safe palettes, and **type scales** (`compact`,

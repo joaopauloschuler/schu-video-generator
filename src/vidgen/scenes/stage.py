@@ -1063,6 +1063,11 @@ class Stage(IsoAmbience, IsoWeather, DayPassing, IsoSeating, IsoDriving, IsoStag
     })
 
     @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: its own background fills the frame."""
+        return False
+
+    @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """The names of the characters, then of the props, on the stage, then the characters'
         parts (``kit.arm_left``; only with an active project, which knows the parts)."""

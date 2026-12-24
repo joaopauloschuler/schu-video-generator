@@ -26,6 +26,7 @@ from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field,
 
 from vidgen import carry, helpers, regions, runtime
 from vidgen.actions import TARGET_NAME, ActionRunner, ActionUse, Target, match_names, plan_actions
+from vidgen.backdrop import backdrop_pixels, scene_backdrop
 from vidgen.camera import Bounds, view_center_within
 from vidgen.capture import FrameCapture
 from vidgen.cartoon.cast import beat_voice, find_character
@@ -356,6 +357,7 @@ class NarratedScene(MovingCameraScene):
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
         super().__init__(**scene_kwargs)
+        self._draw_backdrop()
         self.capture = capture
         if capture is not None:
             capture.attach(self)
@@ -447,6 +449,21 @@ class NarratedScene(MovingCameraScene):
     #: ``web`` and ``3d`` set it, so do their subclasses (``space``); ``vidgen gallery`` puts such
     #: types in its web gallery (``docs/gallery/web``).
     drawn_in_browser: ClassVar[bool] = False
+
+    @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """Whether a picture (``backdrop:``) is drawn behind a scene with the validated ``params``.
+        A type that covers the whole frame, always or with some params, returns ``False`` then."""
+        return True
+
+    def _draw_backdrop(self) -> None:
+        """Make the scene's backdrop, if any, the background the camera starts every frame from:
+        no camera move or fade-out touches it."""
+        backdrop = scene_backdrop(self.project.config, self.spec)
+        if backdrop is None or not type(self).takes_backdrop(self.params):
+            return
+        picture = self.project.asset(backdrop.path)
+        self.renderer.camera.set_background(backdrop_pixels(backdrop, picture, self.theme.background, config.pixel_width, config.pixel_height))
 
     def drawing_settings(self) -> list[Any]:
         """The ``drawing:`` settings of this scene, later ones winning key by key: the video's

@@ -8,7 +8,7 @@ from PIL import Image as PILImage
 
 from vidgen.api import *
 
-from .image import check_image, is_vector, load_image
+from .image import check_pixel_picture, load_image
 from .pixel_pictures import rounded_mask, shift_to_whole_pixels, stretch_over
 
 #: Corner radius of the picture (units).
@@ -47,9 +47,7 @@ class SidePicture(Overlay):
     @classmethod
     def validate_project(cls, options: Any, project: Any, scenes: Sequence[str]) -> list[str]:
         """The picture must be a file with pixels, and its scenes leave room for it."""
-        if is_vector(options.image):
-            return [f"image: {options.image} is an .svg, and this overlay draws pixels; save it as a PNG"]
-        problems = check_image(project, options.image, "image")
+        problems = check_pixel_picture(project, options.image, "image", "this overlay")
         for scene_id in scenes:
             kind = project.scene(scene_id).type
             entry = find_scene_type(kind)
@@ -94,15 +92,15 @@ class SidePicture(Overlay):
     def _picture(self, width: float, height: float) -> ImageMobject:
         """The picture with round corners, filling ``width`` x ``height`` or (``contain``) fitted
         into it, resized to the pixels it covers."""
+        from vidgen.pictures import crop_to_fill
+
         source = PILImage.fromarray(load_image(self.context.project.asset(self.options.image)).pixel_array)
         aspect = source.width / source.height
         if self.options.fit == "contain":
             width, height = min(width, height * aspect), min(height, width / aspect)
         pixel = config.frame_width / config.pixel_width
         columns, rows = (max(int(length / pixel + 1e-6), 1) for length in (width, height))
-        x, y, w, h = cover_crop(aspect, columns / rows)
-        part = (x * source.width, y * source.height, (x + w) * source.width, (y + h) * source.height)
-        pixels = np.array(source.resize((columns, rows), PILImage.Resampling.LANCZOS, box=part))
+        pixels = np.array(crop_to_fill(source, columns, rows))
         pixels[..., 3] = np.rint(pixels[..., 3] * rounded_mask(columns, rows, CORNER_RADIUS / pixel))
         picture = ImageMobject(pixels)
         stretch_over(picture, Rectangle(width=columns * pixel, height=rows * pixel))

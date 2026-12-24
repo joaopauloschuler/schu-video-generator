@@ -46,6 +46,11 @@ class Scene3D(NarratedScene):
     three_d_actions = True
 
     @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: the 3D picture fills the frame."""
+        return False
+
+    @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``view`` and, with a title, ``title``."""
         return ["view"] + (["title"] if params.title else [])

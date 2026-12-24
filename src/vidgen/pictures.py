@@ -36,3 +36,13 @@ def open_upright(path: str | Path) -> Image.Image:
         except (SyntaxError, ValueError, struct.error):  # unreadable EXIF data: use the picture as stored
             turn = None
         return image.copy() if turn is None else image.transpose(turn)
+
+
+def crop_to_fill(image: Image.Image, columns: int, rows: int, focus: tuple[float, float] = (0.5, 0.5)) -> Image.Image:
+    """``image`` resized to ``columns`` x ``rows`` pixels without stretching it: what does not fit
+    is cut, around the point ``focus`` (:func:`vidgen.clips.cover_crop`)."""
+    from vidgen.clips import cover_crop
+
+    x, y, w, h = cover_crop(image.width / image.height, columns / rows, focus)
+    part = (x * image.width, y * image.height, (x + w) * image.width, (y + h) * image.height)
+    return image.resize((columns, rows), Image.Resampling.LANCZOS, box=part)

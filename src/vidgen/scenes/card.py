@@ -29,6 +29,11 @@ class Card(NarratedScene):
     target_patterns = ("text", "subtitle", "burst", "frame")
 
     @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: the card's colour fills the frame."""
+        return False
+
+    @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``text``, ``subtitle`` (when given), ``burst`` / ``frame`` (by style)."""
         names = ["text"] + (["subtitle"] if params.subtitle else [])

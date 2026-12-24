@@ -151,7 +151,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | narration, beats and on-screen text | `pacing`, `examples` | `docs/COOKBOOK.md` |
 | a vertical video, a YouTube Short | `social` | `docs/COOKBOOK-YOUTUBE-SHORT-FOR-CODING.md` |
 | choosing scene types | `scenes` | `docs/gallery/README.md` |
-| themes, colour, icons, accessibility | `design` | `docs/ICONS.md` |
+| themes, a background picture, colour, icons, accessibility | `design` | `docs/ICONS.md` |
 | highlights, callouts, zooms on the words | `actions` | |
 | a cartoon with characters on a stage | `cartoons` | |
 | a platform story (levels, jumps, doors) | `platform` | |
@@ -184,7 +184,8 @@ prompt means and where to stop.
 - `pacing`: story structure, the hook, beat length, writing for the ear, on-screen text limits.
 - `social`: vertical (9:16) videos, captions, Shorts cut from a long video.
 - `scenes`: which scene type for what you want to show, with a snippet for every type.
-- `design`: theme presets, colour roles, one colour per concept, icons, layout, accessibility.
+- `design`: theme presets, a picture behind the content (`backdrop:`), colour roles, one colour per
+  concept, icons, layout, accessibility.
 - `actions`: beat actions and callouts (highlight, zoom, pointers), with when to hold back.
 - `cartoons`: characters on a stage: looks, staging, shots, expressions, comic timing.
 - `platform`: platform stories: levels, moves, keys and doors, story props.

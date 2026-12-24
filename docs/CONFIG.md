@@ -42,6 +42,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `sets` | `{}` | named `stage` sets (`name: {background, layers, props, marks, light, wind...}`) a stage scene uses with `set: NAME`; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `theme` | see [theme](#theme) | preset, colors, sizes, font, background, code style |
+| `backdrop` | none | a picture behind the content of every scene that does not fill the frame itself: a picture file, or `{path, shade, blur, focus}`; see [a picture behind any scene](#a-picture-behind-any-scene-backdrop) |
 | `voice` | see [voice](#voice-voice) | the narration voice: ElevenLabs (default), OpenRouter, or Kokoro running locally (free; Python 3.10-3.12; [Kokoro](#kokoro-on-this-computer-provider-kokoro)) — one provider per video ([narration providers](#narration-providers)) |
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
@@ -174,6 +175,7 @@ scenes:
 | `carry` | `[]` | objects of the scene before that this scene starts with, where they ended (a match cut), then moves into its own targets: target names, or `"NAME -> NAME"`; see [continuity](#continuity-carrying-objects-into-the-next-scene-carry) |
 | `set` | none | a `stage` scene's set: a name from [`sets:`](#shared-casts-and-sets-include-and-sets) or a [built-in set](#ready-made-sets-set-city_street) (`city_street`, `park`, `beach`, `forest`, `snowy_hills`; rooms: `classroom`, `kitchen`, `shop`, `living_room`, `bedroom`) whose params this scene starts from; its own `params` win |
 | `host` | the video's | the [host](#a-host-beside-any-scene-host) beside this scene's content: `false` for none, a character name, or a mapping of the keys that change here (`{side: left}`, `{expression: thinking}`; with `character` when the video has no host) |
+| `backdrop` | the video's | the [picture behind](#a-picture-behind-any-scene-backdrop) this scene's content: `false` for none, a picture file, or a mapping of the keys that change here (`{shade: 0.9}`; with `path` when the video has none) |
 | `terms` | `true` | `false`: this scene draws the video's [terms](#one-colour-per-concept-terms) in their usual colours (its captions too) |
 | `references` | `[]` | sources of what the scene shows: `{label, doi \| pmid \| isbn \| url, id}` (at most 12), numbered across the video, shown as small citations and listed in the description; see [references](#references-and-figure-credits-references-figure_credit-citations) |
 | `figure_credit` | none | who made a real image the scene shows (a micrograph, a structure): its text, or `{text, license, doi \| pmid \| isbn \| url}` |
@@ -1198,6 +1200,56 @@ failing pair), the palette's smallest colour difference and for which vision, an
 scales. `--swatches PNG` (alias `--sheet`, as in `list-icons`) also writes a picture of all presets (one row each: name and
 description in its text colours, accent chips, a `surface` panel, the palette as bars), so an
 AI author can compare them by opening one image. JSON shape: [below](#vidgen-list-themes---json).
+
+## A picture behind any scene (`backdrop`)
+
+`backdrop:` fills the frame behind the content with a still picture: a city behind the bullets, a
+lab behind the chart. The theme's background colour covers most of it (`shade`), so that text
+reads.
+
+```yaml
+backdrop: assets/city.jpg          # or {path: assets/city.jpg, shade: 0.8, blur: 0, focus: [0.5, 0.5]}
+scenes:
+  - id: numbers
+    type: stat
+    backdrop: {shade: 0.9, blur: 8}   # these keys change here
+    params: {value: 77, suffix: "%", label: "never needed"}
+    beats: [{text: "Most of it was never needed."}]
+  - id: lab
+    type: bullets
+    backdrop: assets/lab.jpg          # another picture
+    params: {items: ["A bench", "A plan"]}
+    beats: [{text: "It takes a bench and a plan."}]
+  - id: recap
+    type: text_card
+    backdrop: false                   # none
+    params: {text: "Less is enough"}
+    beats: [{text: "Less is enough."}]
+```
+
+| key | default | |
+|---|---|---|
+| `path` | required | picture file relative to the project (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says; transparent parts show the theme's background |
+| `shade` | `0.8` | 0–1: how much of the theme's background covers the picture; `0` shows it as it is, `1` hides it. On a light theme the picture gets lighter |
+| `blur` | `0` | 0–100: blur radius in pixels of a frame 1080 pixels on its shorter side, scaled to the render |
+| `focus` | `[0.5, 0.5]` | the point `[x, y]` (0–1, `0, 0` = top left) kept nearest the middle when the picture is cropped to fill the frame; useful for a 9:16 variant |
+
+- **A scene's `backdrop:`** changes the video's key by key; its own picture is cropped around its
+  own `focus`, not the video's. `true` is the video's. A [variant](#variants) may set
+  `backdrop: false`, and changes single keys of a backdrop written as a mapping.
+- **It stands still**: `zoom` and `pan` move the content over it, and it stays while the content
+  fades out. Transitions blend or move it with the scene.
+- **Scenes that show none**: `stage`, `card`, `3d`, `space`, an `image` with `fit: cover` and a
+  `video_clip` with `region: bleed` and `fit: cover` fill the frame themselves. The video's
+  backdrop skips them; a `backdrop:` on such a scene is a problem. A clip shown whole has the
+  backdrop beside it, and a [`web`](#web) page shows it where the page is transparent.
+- **Contrast**: with `shade: 0.8`, text in the `text` colour has at least 7:1 on any picture in
+  every built-in theme preset; at `0.7` it is 5:1. `dim` text (sources, axis labels) can fall to
+  3:1 on a white or black part of the picture and needs `shade: 0.92` for 4.5:1. Lint's `contrast` rule compares a
+  text with the *most common* colour behind it, so a small bright spot in a busy picture can go
+  unnoticed: look at the storyboard, and blur a busy picture (`blur: 10`).
+- Label plates in the background colour (`diagram`, `sequence`, `iso_diagram`) show as plain boxes on
+  the picture.
 
 ## One colour per concept (`terms`)
 
@@ -6941,7 +6993,7 @@ An `.svg` file or `generate: {format: svg}` is a [vector picture](#vector-svg-pi
 sanitised, then drawn as shapes (`draw`, `recolor`, `simplify` below; the layout dump and lint
 see it as one object of kind `vector`).
 [Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it).
-Changing a picture under `assets/` re-renders the scenes whose params or beats name it, and `web`,
+Changing a picture under `assets/` re-renders the scenes whose params, beats or `backdrop:` name it, and `web`,
 `space` and `3d` scenes. It re-renders every scene when no scene names it, when a setting of the
 whole video or a scene's `overlays:` names it, or when the project has extension code.
 
@@ -7706,7 +7758,7 @@ range), so `font-family: "Space Grotesk"` works in a page with no rule of its ow
 looked up among the fonts installed on the machine.
 
 **Transparent background.** What the page leaves transparent shows the video's background (the
-theme's `background`): a `page:` without a background of its own, and the bare page of a
+theme's `background`, or the [`backdrop:`](#a-picture-behind-any-scene-backdrop)): a `page:` without a background of its own, and the bare page of a
 `script:` (transparent since Step 331; a canvas the script clears with `clearRect` shows it too).
 Semi-transparent colours (`rgba(…)`, `opacity`, anti-aliased text edges) are blended with it
 exactly, without a dark or light edge. Set `background: var(--vidgen-background)` (or any colour)

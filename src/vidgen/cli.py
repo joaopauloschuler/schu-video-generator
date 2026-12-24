@@ -31,7 +31,7 @@ from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.project import CONFIG_NAMES, Project, find_config_file
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
-from vidgen.scene_checks import each_warning_once, scene_file_problems, themed_params
+from vidgen.scene_checks import backdrop_problems, each_warning_once, scene_file_problems, themed_params
 from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
 from vidgen.theme import Theme
 from vidgen.validation import validation_problems
@@ -353,8 +353,8 @@ def project_problems(project: Project) -> list[Problem]:
     ``soundfont:`` file, a designed
     ``thumbnail:``'s icon, image, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
-    scene's own ``host:`` on a type that draws none, and that no render would overwrite a file
-    the config names. Each problem points where its
+    scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, and that no
+    render would overwrite a file the config names. Each problem points where its
     value is written: an ``include:`` file, a set.
     """
     from vidgen import extensions, registry
@@ -405,6 +405,7 @@ def project_problems(project: Project) -> list[Problem]:
                 problems.extend(Problem(f"scenes[{i}].{loc}", message) for loc, message in action_problems)
                 if params is not None:
                     problems.extend(scene_file_problems(i, entry, params, project))
+                    problems.extend(backdrop_problems(i, scene, entry, params, project))
             problems.extend(overlay_problems(project, theme))
             problems.extend(voice_color_problems(project.config, theme))
             problems.extend(character_color_problems(project.config, theme))
