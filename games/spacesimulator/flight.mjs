@@ -5,6 +5,11 @@ export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
 
+/** Allow for accumulated floating-point error at inclusive limits. */
+export function overLimit(value, limit) {
+  return value > limit + 1e-10;
+}
+
 export function newFlight() {
   return { x: -3, y: -1.5, range: 20, vx: 0, vy: 0, closing: 0, elapsed: 0, result: null };
 }
@@ -21,42 +26,55 @@ export function coastOffset({ x, y, vx, vy, range, closing }) {
   return Math.hypot(x + vx * seconds, y + vy * seconds);
 }
 
-function thrust(speed, command, acceleration, brake) {
-  const change = acceleration * STEP;
-  if (!brake) return speed + command * change;
-  return Math.sign(speed) * Math.max(0, Math.abs(speed) - change);
+function stopDistance(speed, thrust) {
+  return speed * Math.abs(speed) / (2 * thrust);
+}
+
+function motion(initial, command, thrust, brake, dt) {
+  const acceleration = (brake ? -Math.sign(initial) : command) * thrust;
+  // Brakes hold each axis still for the rest of the interval once it stops.
+  if (brake && Math.abs(initial) <= thrust * dt) {
+    return { speed: 0, distance: stopDistance(initial, thrust), acceleration };
+  }
+  const speed = initial + acceleration * dt;
+  return { speed, distance: (initial + speed) * dt / 2, acceleration };
+}
+
+function firstContact(range, initial, { speed, distance, acceleration }) {
+  if (range <= 0) return { dt: 0, speed: initial };
+  // Reverse thrust can carry the craft through the plane and back in one tick.
+  const reach = initial > 0 && speed < 0 ? stopDistance(initial, -acceleration) : distance;
+  if (range > reach) return null;
+
+  // Choose the inbound root of range = v*t + a*t²/2 without cancellation.
+  const impact = Math.sqrt(Math.max(0, initial ** 2 + 2 * acceleration * range));
+  const dt = initial < 0 ? (impact - initial) / acceleration : 2 * range / (initial + impact);
+  return { dt, speed: impact };
 }
 
 /** Advance one fixed interval, truncating motion at first contact. */
 export function step(flight, { right = 0, up = 0, forward = 0, brake = false } = {}) {
   if (flight.result) return;
-  const vx = thrust(flight.vx, right, LATERAL_ACCEL, brake);
-  const vy = thrust(flight.vy, up, LATERAL_ACCEL, brake);
-  const closing = thrust(flight.closing, forward, AXIAL_ACCEL, brake);
-  const distance = (flight.closing + closing) * STEP / 2;
-  const contact = distance >= flight.range;
-  // Solve range = v*t + a*t²/2 without subtracting nearly equal roots.
-  const speed = contact
-    ? Math.sqrt(Math.max(0, flight.closing ** 2 + 2 * (closing - flight.closing) * flight.range / STEP))
-    : closing;
-  const dt = contact ? 2 * flight.range / (flight.closing + speed) : STEP;
-  const dx = (vx - flight.vx) * dt / STEP;
-  const dy = (vy - flight.vy) * dt / STEP;
-  flight.x += (flight.vx + dx / 2) * dt;
-  flight.y += (flight.vy + dy / 2) * dt;
-  flight.vx += dx;
-  flight.vy += dy;
-  flight.range = contact ? 0 : flight.range - distance;
-  flight.closing = speed;
+  const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, STEP);
+  const contact = firstContact(flight.range, flight.closing, axial);
+  const dt = contact?.dt ?? STEP;
+  const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
+  const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
+  flight.x += horizontal.distance;
+  flight.y += vertical.distance;
+  flight.vx = horizontal.speed;
+  flight.vy = vertical.speed;
+  flight.range = contact ? 0 : flight.range - axial.distance;
+  flight.closing = contact?.speed ?? axial.speed;
   flight.elapsed += dt;
 
   const { offset, drift } = telemetry(flight);
   if (contact) {
-    if (offset > LIMITS.offset) flight.result = 'Missed port';
-    else if (speed > LIMITS.closing) flight.result = 'Hard contact';
-    else if (drift > LIMITS.drift) flight.result = 'Excess drift';
+    if (overLimit(offset, LIMITS.offset)) flight.result = 'Missed port';
+    else if (overLimit(flight.closing, LIMITS.closing)) flight.result = 'Hard contact';
+    else if (overLimit(drift, LIMITS.drift)) flight.result = 'Excess drift';
     else flight.result = 'Docked';
-  } else if (offset > 15 || flight.range > 60) {
+  } else if (overLimit(offset, 15) || overLimit(flight.range, 60)) {
     flight.result = 'Out of range';
   }
 }
@@ -64,8 +82,8 @@ export function step(flight, { right = 0, up = 0, forward = 0, brake = false } =
 /** Predict where full counterthrust would stop the craft. */
 export function stopPoint({ x, y, vx, vy, range, closing }) {
   return {
-    x: x + vx * Math.abs(vx) / (2 * LATERAL_ACCEL),
-    y: y + vy * Math.abs(vy) / (2 * LATERAL_ACCEL),
-    range: range - closing * Math.abs(closing) / (2 * AXIAL_ACCEL),
+    x: x + stopDistance(vx, LATERAL_ACCEL),
+    y: y + stopDistance(vy, LATERAL_ACCEL),
+    range: range - stopDistance(closing, AXIAL_ACCEL),
   };
 }
