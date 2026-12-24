@@ -20144,7 +20144,7 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 The same document for a dry run (`--dry-run`, nothing sent, no key needed) and a run; the progress
 lines (`[2/5] generated ...`) go to stderr. A run that fails part-way is an error document whose
 message says how many beats were done (their MP3s are kept). `error.details` holds the beat ids
-`generated` and `remaining` (the failed beat first). Without `--force`, run again to continue. With
+`generated` and `remaining` (the failed beat first; empty if a `post_tts` hook failed). Without `--force`, run again to continue. With
 `--force`, the same command would pay for the finished beats again: run the `commands` of
 `error.details` in order instead (the message prints them too).
 

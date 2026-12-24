@@ -658,8 +658,8 @@ def run_tts(
 
     ``dry_run`` only prints what would be generated (no API key needed; OpenRouter prices are
     looked up online, see :func:`price_tts`). The API key (Kokoro: the installed extra) is
-    needed only when at least one beat must be synthesised. A failure part-way raises with
-    ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that go on).
+    needed only when at least one beat must be synthesised. A failure after the first request raises with
+    ``details`` ``{generated, remaining}`` (beat ids; with ``force`` also the ``commands`` that voice ``remaining``).
     ``voices`` restricts it to the beats of those voices; ``provider`` replaces every beat's own
     voice provider (tests); ``lookup`` the OpenRouter model lookup.
     """
@@ -778,9 +778,13 @@ def run_tts(
     with suppress(VidgenError, OSError):
         prune_takes(plan.audio_dir)
         drop_written(plan.audio_dir)
-    if lip_sync:
-        _store_missing_visemes(project, plan, out)
-    hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)
+    try:
+        if lip_sync:
+            _store_missing_visemes(project, plan, out)
+        hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)
+    except VidgenError as exc:
+        note = f"\n(all {total} beat(s) were voiced before the error)" if generated else ""
+        raise VidgenError(f"{exc}{note}", details={"generated": generated, "remaining": []}) from exc
     spent = _reported_cost(plan, providers.values())
     if generated:
         out(

@@ -872,7 +872,7 @@ def _with_languages_left(args: argparse.Namespace, failed: str | None, error: Vi
     order = [None, *(name for name, _ in language_variants(base))]
     left = order[order.index(failed):]
     started = error.details.get("commands", [])   # the beats left in the failed language
-    if started:
+    if "remaining" in error.details:   # these commands, or none when only a later step failed, finish it
         left = left[1:]
     if not left or left == order:   # the error says how to go on, or nothing was voiced
         return error

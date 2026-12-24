@@ -776,6 +776,19 @@ def test_a_failed_force_for_every_language_names_the_languages_left(make_project
     assert printed_commands(capsys.readouterr().err) == [["tts", str(root), "--force", "--variant", name, "--beat", "talk_b1"] for name in ("es", "pt")]
 
 
+@pytest.mark.parametrize("failing", [None, "es"])
+def test_a_failed_post_tts_hook_does_not_pay_for_its_language_again(make_project, api: FakeAPI, monkeypatch, capsys, failing) -> None:
+    from vidgen import hooks
+
+    root = make_project(lines_config("A.", language="en", variants={"es": {"language": "es", "voice": {"voice_id": "es"}}}))
+    monkeypatch.setattr(hooks, "dispatch", lambda event, project, **data: fail_check() if (event, project.variant) == ("post_tts", failing)
+                        else hooks.HookContext(project=project, event=event, data=data))
+    assert run(root, "--force", "--all-languages") == 1
+    err = capsys.readouterr().err
+    assert "all 1 beat(s) were voiced before the error" in err
+    assert printed_commands(err) == ([["tts", str(root), "--force", "--variant", "es"]] if failing is None else [])
+
+
 def fail_check() -> None:
     raise VidgenError("not possible now")
 

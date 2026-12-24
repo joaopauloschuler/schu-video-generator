@@ -423,6 +423,10 @@ Bugs / correctness
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
+- [ ] `vidgen imagegen --force` that fails part-way says "run again to continue", but the same command pays for the finished pictures again. Name the scenes left in the next command, as `vidgen tts --force` does
+- [ ] Ctrl+C during `vidgen tts --force` ends in a traceback without the command for the beats left; the same command then pays for the finished beats again
+- [ ] `vidgen tts`: when a file in `audio/` cannot be written (full disk, locked MP3) after a paid MP3 reply, the speech is lost and the next run pays for it again. Keep it first, as PCM and WAV speech is kept
+- [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
 - [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
