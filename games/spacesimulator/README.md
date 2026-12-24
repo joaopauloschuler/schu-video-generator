@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew or practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -25,11 +25,17 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 - Coast on the lower orbit. Tap **E** in the amber window to arm the assisted transfer back up. Tap **Space** in the match window to cancel relative velocity.
 - At **124 m**, dock manually before oxygen or fuel runs out. The header shows oxygen in minutes and seconds and available thrust as Δv in m/s. Braking costs fuel too.
 
+## Lunar Cargo Landing
+
+- Hold **Q** to maintain your vertical speed. **E** adds lift and overrides **Q**. Release both for free fall.
+- Steer with **WASD** and stop horizontal drift with **Space**. Every thruster uses fuel. The cross and header predict where and when you would touch down if you cut thrust now.
+- Land within **6 m** of center, with at most **2.5 m/s** sink and **0.9 m/s** drift. Precision, gentle contact and fuel left earn points.
+
 ## Flight deck
 
 The clock starts on your first control input. **R** restarts the selected mission. After a successful flight, **Next** launches the next mission.
 
-Finish for bronze or meet the board’s silver and gold times. Your browser keeps each mission’s best time locally when storage is available. Rewinding turns the attempt into practice until you restart.
+Finish for bronze or meet the board’s silver and gold targets. Your browser saves your highest lunar score and best times for other missions when storage is available. Rewinding turns the attempt into practice until you restart.
 
 ## Approach and docking
 

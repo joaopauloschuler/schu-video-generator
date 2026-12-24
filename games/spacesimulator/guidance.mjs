@@ -1,6 +1,7 @@
 import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, overLimit, stopPoint,
   targetFrame, telemetry } from './flight.mjs';
 import { LANDING, returning } from './return.mjs';
+import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -17,6 +18,7 @@ export function reading(value, limit) {
 
 /** Freeze the landing checks at wheel contact, even after a long rollout. */
 export function debrief(flight) {
+  if (lunar(flight)) return report(flight, 'Cargo pad', cargoMetrics(flight), PAD);
   if (returning(flight)) {
     const { touchdownSpeed: speed, touchdownBank: bank, touchdownOffset: offset, sink } = flight;
     return report(flight, 'Touchdown', { speed, bank, offset, sink }, LANDING);

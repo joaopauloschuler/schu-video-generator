@@ -1,4 +1,5 @@
 import { departing } from './departure.mjs';
+import { lunar } from './lunar.mjs';
 import { STEP, completed, step } from './flight.mjs';
 
 const RETRY_SECONDS = 3;
@@ -61,8 +62,9 @@ export function flightInput(flight) {
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
-        // On the lower orbit Q means coast, so it must not cancel an E tap.
-        forward: held('KeyE') - (flight.stage !== 'phase' && held('KeyQ')),
+        // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
+        forward: lunar(flight) && held('KeyE') ? 1 :
+          held('KeyE') - (flight.stage !== 'phase' && held('KeyQ')),
         brake: held('Space'),
       }, dt);
       moved = true;

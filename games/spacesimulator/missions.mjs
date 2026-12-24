@@ -1,5 +1,6 @@
 import { RESCUE_ROUTE, rescueFlight } from './rescue.mjs';
 import { RETURN_ROUTE, returnFlight } from './return.mjs';
+import { FUEL, cargoScore, lunarFlight } from './lunar.mjs';
 import { departure } from './departure.mjs';
 import { completed, newFlight } from './flight.mjs';
 
@@ -30,6 +31,11 @@ export const MISSIONS = [
     id: 'rescue', name: 'Orbital Rescue', gold: 55, silver: 80,
     start: rescueFlight(), route: RESCUE_ROUTE, conditions: 'Half an orbit behind · Limited oxygen',
     objective: 'Drop into a faster orbit, intercept the disabled Lark and match velocity. Dock to save the crew.',
+  },
+  {
+    id: 'lunar', name: 'Lunar Cargo Landing', gold: 7200, silver: 5400, points: cargoScore,
+    start: lunarFlight(), conditions: `Moon · ${FUEL} m/s Δv`,
+    objective: 'Guide a four-legged lander onto the lit pad. Score for a soft, accurate delivery with fuel left.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},
@@ -83,40 +89,46 @@ export function missionTime(flight) {
   return Math.round(flight.elapsed * 100) / 100;
 }
 
-export function medal(mission, seconds) {
-  if (seconds <= mission.gold) return 'Gold';
-  return seconds <= mission.silver ? 'Silver' : 'Bronze';
+function improvement(mission, value, previous) {
+  if (previous === null) return Infinity;
+  return mission.points ? value - previous : previous - value;
 }
 
-/** Keep personal bests in simulated centiseconds, even when browser storage is blocked. */
+export function medal(mission, value) {
+  if (improvement(mission, value, mission.gold) >= 0) return 'Gold';
+  return improvement(mission, value, mission.silver) >= 0 ? 'Silver' : 'Bronze';
+}
+
+/** Keep personal bests in seconds or points, even when browser storage is blocked. */
 export function pilotLog(storage = () => globalThis.localStorage) {
   const memory = new Map();
   const key = mission => 'schu-space-simulator/v1/' + mission.id;
 
   function best(mission) {
-    let time = memory.get(mission.id) ?? Infinity;
+    let value = memory.get(mission.id) ?? null;
     try {
       const saved = JSON.parse(storage().getItem(key(mission)));
-      if (Number.isFinite(saved) && saved > 0 && saved < time) {
-        time = saved;
+      if (Number.isFinite(saved) && saved > 0 && improvement(mission, saved, value) > 0) {
+        value = saved;
         memory.set(mission.id, saved);
       }
     } catch { /* Missing or corrupt storage leaves the session record intact. */ }
-    return Number.isFinite(time) ? time : null;
+    return value;
   }
 
   function record(mission, flight, retried) {
     if (retried || !completed(flight)) return null;
     const time = missionTime(flight);
+    const value = mission.points ? mission.points(flight) : time;
     const previous = best(mission);
-    const improved = previous === null || time < previous;
+    const improved = improvement(mission, value, previous) > 0;
     if (improved) {
-      memory.set(mission.id, time);
+      memory.set(mission.id, value);
       try {
-        storage().setItem(key(mission), String(time));
+        storage().setItem(key(mission), String(value));
       } catch { /* Storage may be read-only or full. */ }
     }
-    return { time, medal: medal(mission, time), improved, best: improved ? time : previous };
+    return { time, value, medal: medal(mission, value), improved, best: improved ? value : previous };
   }
 
   return { best, record };

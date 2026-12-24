@@ -3,6 +3,8 @@ import test from 'node:test';
 import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
 import { LANDING } from './return.mjs';
+import { FUEL, PAD, cargoScore, lunarProjection, terrainHeight } from './lunar.mjs';
+import { lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { returnInstruments } from './return-guidance.mjs';
 import { HIGH, onMap, orbitState } from './rescue.mjs';
 import { rescueInstruments } from './rescue-guidance.mjs';
@@ -10,7 +12,7 @@ import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, home, rescue, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, rescue, moon, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
 const longApproach = [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
   [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]];
@@ -411,4 +413,86 @@ test('blocked, malformed or read-only storage does not prevent session records',
     log.record(drift, { result: 'Docked', elapsed: 10.321 }, false);
     assert.equal(log.best(drift), 10.32);
   }
+});
+
+const descent = [[600, 'KeyW', 'KeyQ'], [10900, 'KeyQ'], [1000, 'Space', 'KeyE'], [750]];
+
+test('lunar cargo can earn gold with control inputs and a reserve of fuel', () => {
+  const flight = missionFlight(moon);
+  const input = pilot(flight, descent);
+  assert.equal(flight.result, 'Cargo delivered');
+  assert.ok(completed(flight));
+  assert.equal(input.retrySeconds(), 0);
+  assert.ok(flight.fuel > 8 && flight.fuel < 9);
+  assert.ok(flight.sink > 0.6 && flight.sink < 0.7);
+  assert.ok(Math.hypot(flight.x, flight.y) < 0.001);
+  assert.equal(debrief(flight).checks.sink.exceeded, false);
+  assert.match(lunarReport(flight), /Payload secured/);
+  assert.equal(medal(moon, cargoScore(flight)), 'Gold');
+});
+
+test('lunar rate hold can be overridden with lift and the HUD warns before touchdown', () => {
+  const flight = missionFlight(moon);
+  pilot(flight, descent.slice(0, 2));
+  const hud = lunarInstruments(flight, lunarProjection(flight));
+  assert.equal(hud.warning, true);
+  assert.match(hud.message, /Lift with E/);
+  assert.match(hud.message, /Space/);
+  pilot(flight, [[1000, 'KeyQ', 'KeyE', 'Space'], [750]]);
+  assert.equal(flight.result, 'Cargo delivered');
+});
+
+test('lunar projection matches ballistic contact on rough terrain and rewind restores descent', () => {
+  const flight = missionFlight(moon);
+  const point = lunarProjection(flight);
+  const input = pilot(flight, [[100, 'KeyQ'], [10000]]);
+  assert.equal(flight.result, 'Off pad');
+  assert.equal(debrief(flight).checks.offset.exceeded, true);
+  assert.ok(input.retry());
+  assert.equal(flight.result, null);
+  assert.ok(input.retried && flight.altitude > terrainHeight(flight.x, flight.y));
+  const coast = missionFlight(moon);
+  while (!coast.result && coast.elapsed < 10) step(coast);
+  assert.equal(coast.result, 'Off pad');
+  assert.ok(Math.abs(coast.elapsed - point.seconds) < 1e-6);
+  assert.ok(Math.abs(coast.x - point.x) < 1e-6);
+  assert.ok(Math.abs(coast.altitude - terrainHeight(point.x, point.y)) < 1e-6);
+});
+
+test('lunar thrusters cut off mid-tick and impact requires safe sink and drift', () => {
+  const flight = { ...missionFlight(moon), fuel: 0.01 };
+  step(flight, { forward: 1, right: 1 });
+  assert.equal(flight.fuel, 0);
+  assert.equal(flight.throttle, 0);
+  const coast = { ...flight };
+  step(flight, { forward: 1, brake: true });
+  step(coast);
+  assert.deepEqual(flight, coast);
+  for (const [sink, vx, expected] of [[3, 0, 'Hard landing'], [1, 2, 'Cargo toppled'],
+    [1, PAD.drift, 'Cargo delivered']]) {
+    const low = { ...flight, x: 0, y: 0, altitude: 0.001, vx, sink };
+    step(low);
+    assert.equal(low.result, expected);
+  }
+});
+
+test('lunar medals and saved records prefer higher scores for precision, speed and fuel', () => {
+  const storage = fakeStorage();
+  const log = pilotLog(() => storage);
+  const perfect = { ...missionFlight(moon), result: 'Cargo delivered', elapsed: 15,
+    x: 0, y: 0, vx: 0, vy: 0, sink: 0, fuel: FUEL / 4 };
+  const top = cargoScore(perfect);
+  assert.equal(medal(moon, moon.gold), 'Gold');
+  assert.equal(medal(moon, moon.silver), 'Silver');
+  assert.equal(medal(moon, moon.silver - 1), 'Bronze');
+  assert.equal(log.record(moon, perfect, true), null);
+  assert.equal(log.best(moon), null);
+  assert.ok(log.record(moon, { ...perfect, x: 4 }, false).improved);
+  assert.ok(log.record(moon, perfect, false).improved);
+  for (const changed of [{ x: 1 }, { fuel: 1 }, { sink: 1 }, { vy: 0.5 }]) {
+    const score = log.record(moon, { ...perfect, ...changed }, false);
+    assert.ok(score.value < top && !score.improved);
+  }
+  assert.equal(pilotLog(() => storage).best(moon), top);
+  assert.equal(log.best(home), null);
 });

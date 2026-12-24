@@ -7,7 +7,7 @@ import { chaseFrame } from './sights.mjs';
 
 const { smoothstep, degToRad } = THREE.MathUtils;
 
-function texture(width, height, paint) {
+export function texture(width, height, paint) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

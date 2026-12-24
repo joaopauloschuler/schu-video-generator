@@ -8,6 +8,7 @@ import { activeGate } from './flight.mjs';
 import { returning } from './return.mjs';
 import { departing } from './departure.mjs';
 import { createDepartureView } from './airfield.mjs';
+import { createLunarView } from './lunar-site.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -198,23 +199,21 @@ export function createView(canvas, orbitCanvas) {
   const sunlight = new THREE.DirectionalLight(0xfff1dc, 3.9);
   sunlight.position.set(...SUN);
   const earth = planet(renderer, 'earth', { quality: 'fast', size: 256 });
-  earth.object.scale.setScalar(15000);
-  earth.object.position.set(5500, -14840, -8600);
   earth.update(0, { sun: SUN });
   const stars = starfield();
   const mapCamera = new THREE.PerspectiveCamera(49, 1, 1, 1000000);
   const mapStars = stars.clone();
-  mapStars.position.copy(earth.object.position);
+  mapStars.position.set(5500, -14840, -8600);
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
-  let lark;
+  let lark, lunarSite;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
   scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
-  return (flight, view, orbit) => {
+  return (flight, view, orbit, touchdown) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     const resized = camera.view?.width !== width || camera.view.height !== height;
     if (resized) {
@@ -222,7 +221,23 @@ export function createView(canvas, orbitCanvas) {
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.456 / Math.min(1, width / height)));
     }
     const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
-    const framing = chase ? departure.follow(flight, camera, view, height) : null;
+    const moon = Boolean(touchdown);
+    if (moon && !lunarSite) {
+      lunarSite = createLunarView();
+      scene.add(lunarSite.environment);
+    }
+    if (lunarSite) lunarSite.environment.visible = moon;
+    renderer.shadowMap.enabled = moon;
+    sunlight.visible = !moon;
+    if (moon) {
+      earth.object.scale.setScalar(1000);
+      earth.object.position.set(3900, 1520, -18000);
+    } else {
+      earth.object.scale.setScalar(15000);
+      earth.object.position.copy(mapStars.position);
+    }
+    const framing = moon ? lunarSite.follow(flight, camera, view, height, touchdown) :
+      chase ? departure.follow(flight, camera, view, height) : null;
     const offsetY = height / 2 - view.centerY + (framing?.shift ?? 0);
     const zoom = framing?.zoom ?? 1;
     if (resized || camera.view.offsetY !== offsetY || camera.zoom !== zoom) {
@@ -233,7 +248,7 @@ export function createView(canvas, orbitCanvas) {
     earth.object.visible = !chase || flight.altitude > 3000;
     stars.visible = !orbit && earth.object.visible;
     mapStars.visible = Boolean(orbit);
-    kestrel.visible = !chase && !rescuing(flight);
+    kestrel.visible = !moon && !chase && !rescuing(flight);
     const rescueDock = rescuing(flight) && !orbit;
     if (rescueDock && !lark) {
       lark = disabledShip();
@@ -241,6 +256,13 @@ export function createView(canvas, orbitCanvas) {
     }
     if (lark) lark.structure.visible = rescueDock;
     if (rescueDock) lark.flash(flight.elapsed);
+    if (moon) {
+      scene.fog = null;
+      earth.spinner.rotation.y = -0.5;
+      showGates({});
+      renderer.render(scene, camera);
+      return;
+    }
     if (orbit) {
       const { centerY, earthRadius } = drawOrbitMap(orbitCanvas, orbit, view);
       mapCamera.setViewOffset(width, height, 0, height / 2 - centerY, width, height);

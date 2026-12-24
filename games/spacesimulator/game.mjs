@@ -5,6 +5,8 @@ import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './mission
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { returning } from './return.mjs';
 import { returnInstruments, returnHelp, returnResults } from './return-guidance.mjs';
+import { lunar, lunarProjection } from './lunar.mjs';
+import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { flightInput } from './input.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
@@ -32,6 +34,7 @@ function showStage() {
   const launch = departing(flight);
   const home = returning(flight);
   const chart = onMap(flight);
+  const moon = lunar(flight);
   const runway = stage === 'runway';
   const orbit = stage === 'orbit';
   const leg = activeLeg();
@@ -47,12 +50,13 @@ function showStage() {
     return item;
   }));
   main.dataset.stage = leg;
-  main.classList.toggle('departing', launch || home || chart);
+  const alternate = home || chart || moon;
+  main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart);
   byId('orbitMap').hidden = !chart;
   byId('departure').hidden = !launch;
-  byId('readouts').hidden = !home && !chart;
-  byId('docking').hidden = launch || home || chart;
+  byId('readouts').hidden = !alternate;
+  byId('docking').hidden = launch || alternate;
   byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
   const steering = runway || stage === 'rollout';
@@ -71,9 +75,15 @@ function showStage() {
   }[stage];
   for (const [code, button] of buttons) button.disabled = Boolean(enabled && !enabled.includes(code));
   for (const [key, name] of [
-    ['W', vertical + ' up'], ['S', vertical + ' down'],
+    ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  if (moon) {
+    buttons.get('KeyE').querySelector('span').textContent = 'Lift';
+    buttons.get('KeyQ').querySelector('span').textContent = 'Hold rate';
+    byId('brake').querySelector('span').textContent = 'Stop';
+    return;
+  }
   if (chart) {
     buttons.get('KeyE').querySelector('span').textContent = stage === 'drop' ? 'Economy' : 'Raise';
     buttons.get('KeyQ').querySelector('span').textContent = stage === 'drop' ? 'Fast' : 'Coast';
@@ -140,7 +150,7 @@ function readouts({ metrics, ...cue }) {
   return cue;
 }
 
-function instruments(orbit) {
+function instruments(orbit, touchdown) {
   if (rescuing(flight) && !orbit) byId('missionName').textContent = approachBudget(flight);
   if (orbit && flight.stage === 'drop' && flight.elapsed && !buttons.get('KeyE').disabled) {
     buttons.get('KeyE').disabled = true;
@@ -148,8 +158,10 @@ function instruments(orbit) {
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
+  const cue = touchdown ? readouts(lunarInstruments(flight, touchdown)) :
+    orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
     departing(flight) ? launchInstruments() : dockingInstruments();
+  if (touchdown) byId('missionName').textContent = cue.prediction;
   const { message, warning = false } = input.waitingForRetry
     ? { message: orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
       : 'Rewound · Press a flight control to resume' }
@@ -163,12 +175,13 @@ function render() {
   renderPending = false;
   if (main.dataset.stage !== activeLeg()) showStage();
   const orbit = onMap(flight) ? orbitState(flight) : null;
-  instruments(orbit);
+  const touchdown = lunar(flight) ? lunarProjection(flight) : null;
+  instruments(orbit, touchdown);
   const { left, right, bottom } = header.getBoundingClientRect();
   const view = flightView(innerWidth, innerHeight,
     { left, right, bottom: Math.max(bottom, byId('route').getBoundingClientRect().bottom) },
     byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
-  const projection = draw(flight, view, orbit);
+  const projection = draw(flight, view, orbit, touchdown);
   if (!projection) return;
   const { x, y, pixelsPerMetre } = projection;
   const radius = activeGate(flight)?.radius ?? LIMITS.offset;
@@ -188,7 +201,7 @@ function updateButtons() {
 function showDebrief() {
   const table = byId('debrief');
   table.hidden = !flight.result || departing(flight) || onMap(flight)
-    || exhausted(flight.result) || (returning(flight) && !flight.touchdownSpeed);
+    || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
   table.caption.textContent = caption;
@@ -204,6 +217,10 @@ function showDebrief() {
   }
 }
 
+function scoreLabel(item, value) {
+  return item.points ? value + ' pts' : value.toFixed(2) + ' s';
+}
+
 function missionCard(item, index, best) {
   const button = byId('missionCard').content.firstElementChild.cloneNode(true);
   const field = name => button.querySelector(name);
@@ -213,7 +230,7 @@ function missionCard(item, index, best) {
   if (current) button.setAttribute('aria-current', 'true');
   if (best !== null) {
     const rank = medal(item, best);
-    field('.best').textContent = `${rank} · Best ${best.toFixed(2)} s`;
+    field('.best').textContent = `${rank} · Best ${scoreLabel(item, best)}`;
     field('.best').classList.add(rank);
   }
   field('strong').textContent = item.name;
@@ -222,8 +239,9 @@ function missionCard(item, index, best) {
   field('.conditions').textContent = (item.conditions ??
     `${start.range} m · ${start.closing} m/s closing`) + route;
   field('.objective').textContent = item.objective;
-  field('.targets .Gold').textContent = `Gold ≤ ${item.gold} s`;
-  field('.targets .Silver').textContent = `Silver ≤ ${item.silver} s`;
+  const target = n => item.points ? '≥ ' + n + ' pts' : '≤ ' + n + ' s';
+  field('.targets .Gold').textContent = 'Gold ' + target(item.gold);
+  field('.targets .Silver').textContent = 'Silver ' + target(item.silver);
   button.onclick = () => reset(item);
   return button;
 }
@@ -262,8 +280,8 @@ function showAward() {
   if (award.hidden) return;
   award.className = score?.medal ?? '';
   if (score) {
-    const best = score.improved ? 'Personal best' : `Best ${score.best.toFixed(2)} s`;
-    award.textContent = `${score.medal} · ${score.time.toFixed(2)} s · ${best}`;
+    const best = score.improved ? 'Personal best' : 'Best ' + scoreLabel(mission, score.best);
+    award.textContent = `${score.medal} · ${scoreLabel(mission, score.value)} · ${best}`;
   } else {
     award.textContent = 'Practice flight · Restart for medals and records.';
   }
@@ -286,11 +304,13 @@ function showPanel() {
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   const home = returning(flight);
-  byId('destination').textContent = mission.name + (home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
+  byId('destination').textContent = mission.name + (lunar(flight) ? ' / Moon' :
+    home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = home ? (result ? returnResults[result] : returnHelp) :
+  byId('detail').textContent = lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
+    home ? (result ? returnResults[result] : returnHelp) :
     result ? messages[result] : onMap(flight) ? rescueHelp : departing(flight) ?
     'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
