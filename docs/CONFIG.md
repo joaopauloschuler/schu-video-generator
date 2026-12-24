@@ -1245,11 +1245,12 @@ scenes:
   backdrop beside it, and a [`web`](#web) page shows it where the page is transparent.
 - **Contrast**: with `shade: 0.8`, text in the `text` colour has at least 7:1 on any picture in
   every built-in theme preset; at `0.7` it is 5:1. `dim` text (sources, axis labels) can fall to
-  3:1 on a white or black part of the picture and needs `shade: 0.92` for 4.5:1. Lint's `contrast` rule compares a
-  text with the *most common* colour behind it, so a small bright spot in a busy picture can go
-  unnoticed: look at the storyboard, and blur a busy picture (`blur: 10`).
-- Label plates in the background colour (`diagram`, `sequence`, `iso_diagram`) show as plain boxes on
-  the picture.
+  3:1 on a white or black part of the picture and needs `shade: 0.92` for 4.5:1. Lint's `contrast`
+  rule compares a text with the *most common* colour behind it (the text of a transparent `web`
+  page with the theme's background), so a small bright spot in a busy picture can go unnoticed:
+  look at the storyboard, and blur a busy picture (`blur: 10`).
+- Label plates in the background colour (in `diagram`, `sequence`, `function_plot`, `cell`...) show
+  as plain boxes on the picture.
 
 ## One colour per concept (`terms`)
 

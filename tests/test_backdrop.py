@@ -188,6 +188,17 @@ def test_a_missing_picture_is_placed_where_it_is_written(make_project: Any) -> N
     assert lines("a.svg", None) == ["backdrop: a.svg is an .svg, and a backdrop draws pixels; save it as a PNG"]
 
 
+def test_an_unreadable_picture_is_a_clear_problem(make_project: Any) -> None:
+    project = film(make_project, {}, backdrop={"path": "assets/two.png"})
+    picture = project.root / "assets" / "two.png"
+    whole = picture.read_bytes()
+    picture.write_bytes(b"not a picture")
+    assert [line.split(": cannot identify")[0] for line in backdrop_lines(project)] == ["backdrop.path: cannot read the picture assets/two.png"]
+    picture.write_bytes(whole[:-30])   # its header is whole, its pixels are not
+    with pytest.raises(VidgenError, match="backdrop: cannot read the picture assets/two.png: "):
+        backdrop_pixels(BackdropConfig(path="assets/two.png"), picture, GROUND, 16, 9)
+
+
 def test_a_missing_picture_stops_a_render_before_it_draws(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from vidgen.render import pipeline
 
@@ -223,8 +234,9 @@ def test_a_changed_picture_makes_only_the_scenes_that_may_show_it_stale(make_pro
 
 
 def test_the_camera_starts_every_frame_from_it(make_project: Any) -> None:
-    project = film(make_project, {}, {"backdrop": False}, backdrop={"path": "assets/one.png", "shade": 0})
-    for scene_id, color in (("a", GREEN), ("b", (0, 0, 0))):   # Manim's own, as this test sets no colour
+    covering = {"type": "image", "params": {"path": "assets/two.png", "fit": "cover"}}
+    project = film(make_project, {}, {"backdrop": False}, covering, backdrop={"path": "assets/one.png", "shade": 0})
+    for scene_id, color in (("a", GREEN), ("b", (0, 0, 0)), ("c", (0, 0, 0))):   # Manim's own, as this test sets no colour
         scene, _ = built_scene(project.root, (64, 36), scene_id)
         background = scene.renderer.camera.background
         assert background.shape == (36, 64, 4) and np.abs(background[18, 32, :3].astype(int) - color).max() <= 1

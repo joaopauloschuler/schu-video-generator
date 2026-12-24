@@ -52,10 +52,19 @@ def check_image(project: Any, rel: str, field: str) -> list[str]:
 
 
 def check_pixel_picture(project: Any, rel: str, field: str, drawer: str) -> list[str]:
-    """:func:`check_image` for ``drawer`` (``"this overlay"``), which draws pixels: an SVG is a problem."""
+    """:func:`check_image` for ``drawer`` (``"this overlay"``), which draws pixels: an SVG is a problem,
+    and so is a file whose header Pillow cannot read (the pixels are not decoded)."""
+    from PIL import Image as PILImage
+
     if is_vector(rel):
         return [f"{field}: {rel} is an .svg, and {drawer} draws pixels; save it as a PNG"]
-    return check_image(project, rel, field)
+    problems = check_image(project, rel, field)
+    if not problems:
+        try:
+            PILImage.open(project.root / rel).close()
+        except (OSError, PILImage.DecompressionBombError) as exc:
+            problems = [f"{field}: cannot read the picture {rel}: {exc}"]
+    return problems
 
 
 def is_vector(path: Any) -> bool:
