@@ -290,7 +290,7 @@ def status_lines(project: Project, catalog: Catalog | None) -> tuple[list[str], 
         takes = takes_of(root, shot.id)
         shown = chosen_take(root, shot.id) if shot.spec.place else None
         pick = picks.get(shot.id)
-        how = "picked" if isinstance(pick, int) else "nothing picked: the newest without QA errors" if pick is None else "picked none"
+        how = "picked" if isinstance(pick, int) else "nothing picked: the newest without QA errors, a mock take last" if pick is None else "picked none"
         if not takes:
             state = "no takes yet" + ("; blocked: " + "; ".join(shot.blocked) if shot.blocked else "")
         elif shown is None:

@@ -5,9 +5,9 @@ per shot.
 
 Which take a shot shows (:func:`chosen_take`): the picked one; ``none`` picked: no take (vidgen's
 own picture of the beat); nothing picked: the newest take without QA errors, a mock take only when
-there is no other. A clip already kept
-as a take (same request, same provider) is never added twice. A take is also the second copy of
-a paid clip: :func:`take_of_request` finds it when ``assets/generated_video/`` no longer has it.
+there is no other. A clip already kept as a take (same request, same provider) is never added
+twice. A take is also the second copy of a paid clip: :func:`take_of_request` finds it when
+``assets/generated_video/`` no longer has it.
 """
 
 from __future__ import annotations
@@ -145,13 +145,15 @@ def is_reusable(recorded: str | None, provider: str) -> bool:
 
 def take_of_request(root: Path, key: str, provider: str) -> Take | None:
     """A take, of any shot, that holds the clip of request ``key`` made by ``provider`` (the key does
-    not name the provider: a mock clip must not pass for a paid one); ``None``: there is none."""
+    not name the provider: a mock clip must not pass for a paid one); ``None``: there is none. A
+    take whose record names no provider counts as paid (:func:`is_reusable`): not for a mock run."""
+    makers = (provider,) if provider == MOCK_PROVIDER else (provider, None)
     folder = root / TAKES_DIR
     if not folder.is_dir():
         return None
     for shot in sorted(p.name for p in folder.iterdir() if p.is_dir()):
         for take in takes_of(root, shot, skip_unreadable=True):
-            if take.info.get("key") == key and take.info.get("provider") == provider and take.path.stat().st_size:
+            if take.info.get("key") == key and take.provider in makers and take.path.stat().st_size:
                 return take
     return None
 

@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import locked_message, write_bytes_atomic, write_text_atomic
+from vidgen.fileio import remove_file, write_bytes_atomic, write_text_atomic
 from vidgen.videogen import CLIPS_DIR, COMFYUI_PROVIDER, LEDGER_NAME, MOCK_PROVIDER, JobState, VideoRequest, canonical_request, request_hash
 from vidgen.videogen.ledger import BudgetState, Ledger, LedgerJob, SubmitIntent, intent_refusal, refusal, utc_now
 from vidgen.videogen.models import Catalog, Estimate, RequestCheck, VideoModel, check_request, estimate, load_catalog, money
@@ -96,10 +96,7 @@ def _write_record(clip: Path, record: Mapping[str, Any]) -> None:
 def _clear_cached(clip: Path, record: Mapping[str, Any]) -> None:
     """Make room for a new clip: delete the cache file ``clip`` and only then write the new one's
     ``record``, so that a crash never leaves a clip beside another provider's record."""
-    try:
-        clip.unlink(missing_ok=True)
-    except OSError as exc:
-        raise VidgenError(locked_message(clip, exc)) from None
+    remove_file(clip)
     _write_record(clip, record)
 
 

@@ -247,9 +247,10 @@ def test_a_clip_not_known_to_be_mock_is_never_paid_again(tmp_path: Path, record:
     assert paid_run.plan.clip_provider == mock_run.plan.clip_provider == (maker or "openrouter")
 
 
-def test_a_paid_take_replaces_the_cached_mock_clip(tmp_path: Path) -> None:
+@pytest.mark.parametrize("maker", ["openrouter", None])   # None: a take whose record names no provider counts as paid
+def test_a_paid_take_replaces_the_cached_mock_clip(tmp_path: Path, maker: str | None) -> None:
     cache = cached_clip(tmp_path, '{"provider": "mock"}')
-    kept_take(tmp_path, provider="openrouter", job_id="j7", cost_usd=0.4)
+    kept_take(tmp_path, provider=maker, job_id="j7", cost_usd=0.4)
     api = MockOpenRouter()
     assert pay_openrouter(tmp_path, api).plan.cached and api.requests == [] and cache.read_bytes() == b"the paid clip"
     record = json.loads(cache.with_suffix(".json").read_text(encoding="utf-8"))
