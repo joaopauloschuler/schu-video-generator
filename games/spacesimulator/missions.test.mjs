@@ -210,6 +210,29 @@ test('rescue accepts short control taps, pauses and can rewind into a missed mat
   assert.ok(input.retried);
 });
 
+test('rescue accepts a transfer tap while holding coast after a rewind', () => {
+  const flight = missionFlight(rescue);
+  const input = pilot(flight, [[20000, 'KeyQ']]);
+  assert.equal(flight.result, 'Missed transfer');
+  assert.ok(input.retry());
+  input.press('KeyQ', 'KeyQ', 21000);
+  input.press('KeyE', 'KeyE', 21050);
+  input.release('KeyE', 21100);
+  assert.ok(flight.armed);
+});
+
+test('rescue stops at fuel exhaustion even as individual axes finish braking', () => {
+  const flight = { ...missionFlight(rescue), stage: 'docking', vx: 0.003, closing: 1, fuel: 0.015 };
+  const oxygen = flight.oxygen;
+  step(flight, { brake: true });
+  assert.equal(flight.result, 'Fuel depleted');
+  assert.equal(flight.fuel, 0);
+  assert.equal(flight.vx, 0);
+  assert.ok(Math.abs(flight.closing - 0.988) < 1e-9);
+  assert.ok(Math.abs(flight.elapsed - 0.006) < 1e-9);
+  assert.ok(Math.abs(flight.oxygen - (oxygen - 0.006)) < 1e-9);
+});
+
 test('rescue guidance warns when a slow coast or braking would outlast the remaining resources', () => {
   const flight = { ...missionFlight(rescue), stage: 'docking', x: 0, y: 0, range: 1, closing: 0.1, oxygen: 5 };
   assert.match(flightCue(flight, telemetry(flight), false).message, /Oxygen/);

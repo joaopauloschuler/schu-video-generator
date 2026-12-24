@@ -61,7 +61,8 @@ export function flightInput(flight) {
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
-        forward: held('KeyE') - held('KeyQ'),
+        // On the lower orbit Q means coast, so it must not cancel an E tap.
+        forward: held('KeyE') - (flight.stage !== 'phase' && held('KeyQ')),
         brake: held('Space'),
       }, dt);
       moved = true;

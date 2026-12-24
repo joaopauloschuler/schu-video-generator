@@ -150,11 +150,25 @@ export function flyRescue(flight, { forward, brake }, dt) {
 }
 
 export function flyRescueApproach(flight, controls, dt, advance) {
-  const { elapsed, vx, vy, closing } = flight;
+  const start = { ...flight };
+  const spent = () => Math.abs(flight.vx - start.vx) + Math.abs(flight.vy - start.vy)
+    + Math.abs(flight.closing - start.closing);
   advance(flight, controls, Math.min(dt, flight.oxygen));
-  flight.oxygen = Math.max(0, flight.oxygen - (flight.elapsed - elapsed));
-  const used = Math.abs(flight.vx - vx) + Math.abs(flight.vy - vy) + Math.abs(flight.closing - closing);
-  flight.fuel = Math.max(0, flight.fuel - used);
+  const used = spent();
+  if (used >= start.fuel) {
+    // Braking can stop each axis at a different instant. Replay just the
+    // final tick to find the first time the thrusters run out of fuel.
+    let lo = 0, hi = flight.elapsed - start.elapsed;
+    while (hi - lo > 1e-10) {
+      const mid = (lo + hi) / 2;
+      advance(Object.assign(flight, start), controls, mid);
+      if (spent() < start.fuel) lo = mid;
+      else hi = mid;
+    }
+    advance(Object.assign(flight, start), controls, hi);
+  }
+  flight.oxygen = Math.max(0, start.oxygen - (flight.elapsed - start.elapsed));
+  flight.fuel = Math.max(0, start.fuel - used);
   if (!flight.fuel) flight.result = 'Fuel depleted';
   else if (flight.oxygen < 1e-9) {
     flight.oxygen = 0;
