@@ -703,3 +703,6 @@ Nice-to-have / performance
 - [ ] `line_chart` in 9:16: the most marks allowed (four events, three periods, a forecast) with long labels take about 11 s to lay out (`scenes/chart_marks.py`)
 - [ ] `line_chart` at 5 fps with four steps in a beat under 1 s: the axes stay invisible (at 30 fps they show)
 - [ ] `vidgen narration import reading.m4a` finds no beat in Thai, Lao, Khmer or Burmese: the text without spaces is one word and never equals the shorter words speech to text gives (`closest_windows`, `narration_cut.py`); compare letters there
+- [ ] `vidgen narration import`: a click in a pause that speech to text does not hear can end up at the start of the next beat, which is still `ok` (`narration_cut.py`)
+- [ ] `vidgen narration import`: a beat of only symbols (`...`) is always `not found`, so the exit code is 1
+- [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
