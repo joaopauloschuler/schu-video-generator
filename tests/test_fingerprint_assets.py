@@ -11,6 +11,7 @@ import pytest
 from conftest import minimal_config, write_files
 from vidgen import extensions, registry
 from vidgen.imagegen import GenerateImage, image_request
+from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.project import Project
 from vidgen.render.asset_use import PAGE_TYPES
 from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
@@ -89,6 +90,13 @@ def test_a_generated_picture_makes_only_its_scene_stale(make_project: Any, scene
     for path in (request.path, request.sidecar):
         assert stale(project, path.relative_to(project.root).as_posix()) == {"other"}
     assert stale(project, "assets/generated/0123456789abcdef.png") == set()   # of a prompt no longer used
+
+
+@pytest.mark.parametrize("folder", ["generated", "sheets"])
+def test_kept_image_replies_make_nothing_stale(make_project: Any, folder: str) -> None:
+    project = project_with(make_project, {})
+    for name in (".gitignore", "0123456789abcdef.json"):
+        assert stale(project, f"assets/{folder}/{RECEIVED_DIR}/{name}") == set()
 
 
 def test_the_contents_of_sounds_and_folder_files_make_nothing_stale(make_project: Any) -> None:

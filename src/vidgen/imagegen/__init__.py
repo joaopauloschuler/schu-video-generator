@@ -199,7 +199,8 @@ class SceneImage:
     request: ImageRequest
     #: The scene's validated params (``simplify`` of a vector picture is read from them).
     params: Any = None
-    #: The key of the same request in the other ``format`` (``None``: another model makes that one).
+    #: The key of the same request in the other ``format`` (``None``: another model makes that one, or
+    #: the provider has one format).
     other_format_key: str | None = None
 
     @property
@@ -413,7 +414,8 @@ def find_images(project: Project) -> list[SceneImage]:
             if isinstance(value, GenerateImage):
                 request = image_request(project, value, cartoon=cartoon)
                 other = image_request(project, value.model_copy(update={"format": "png" if value.format == "svg" else "svg"}), cartoon=cartoon)
-                found.append(SceneImage(spec.id, i, name, value, request, params, other.key if other.model == request.model else None))
+                same_model = request.provider == "openrouter" and other.model == request.model
+                found.append(SceneImage(spec.id, i, name, value, request, params, other.key if same_model else None))
     return found
 
 

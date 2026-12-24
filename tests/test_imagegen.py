@@ -518,6 +518,45 @@ def test_an_interruption_while_a_reply_is_kept_keeps_it(api: FakeAPI, gen_projec
     assert scene_images(project)[0].request.exists and len(api.requests) == 1
 
 
+def test_an_interruption_stops_the_run_also_when_the_reply_cannot_be_kept(api: FakeAPI, gen_project, monkeypatch) -> None:
+    project = gen_project([image_scene("a harbour", "one"), image_scene("a mill", "two")])
+    write, failures = received.write_bytes_atomic, [KeyboardInterrupt(), OSError(28, "No space left on device")]
+
+    def write_or_fail(path: Path, data: bytes) -> None:
+        if path.name != "probe.json" and failures:
+            raise failures.pop(0)
+        write(path, data)
+
+    monkeypatch.setattr(received, "write_bytes_atomic", write_or_fail)
+    with pytest.raises(Interrupted):
+        run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert len(api.requests) == 1
+
+
+def test_a_reply_that_makes_the_picture_reader_fail_is_refused(api: FakeAPI, gen_project, monkeypatch) -> None:
+    def broken(data: Any) -> None:
+        raise RuntimeError("Failed to decode image")   # Pillow, for a broken AVIF
+
+    project = gen_project()
+    api.responses = [api_body(b"\0\0\0 ftypavif")]
+    monkeypatch.setattr(Image, "open", broken)
+    for _ in range(2):
+        with pytest.raises(VidgenError, match=r"cannot be read \(RuntimeError: Failed to decode image\)\nThe reply, which may be billed, is kept in"):
+            run_imagegen(project, provider=provider(), out=lambda line: None)
+    run_imagegen(project, provider=provider(), force=True, out=lambda line: None)
+    assert len(api.requests) == 2 and scene_images(project)[0].request.exists
+
+
+def test_a_kept_raster_picture_is_not_stored_as_svg(api: FakeAPI, gen_project, monkeypatch) -> None:
+    fail_first_write(monkeypatch, imagegen_run, OSError("disk"))
+    with pytest.raises(VidgenError, match="is kept in"):
+        run_imagegen(gen_project(), provider=provider(), out=lambda line: None)
+    project = gen_project([image_scene({"prompt": PROMPT, "negative": "people", "format": "svg"})])
+    with pytest.raises(VidgenError, match="format: svg needs imagegen.provider: openrouter"):
+        run_imagegen(project, provider=provider(), out=lambda line: None)
+    assert not scene_images(project)[0].request.exists and len(kept_files(project)) == 1
+
+
 def test_a_reply_that_cannot_be_kept_is_still_stored(api: FakeAPI, gen_project, monkeypatch, caplog) -> None:
     project = gen_project()
     fail_first_write(monkeypatch, received, OSError(28, "No space left on device"))

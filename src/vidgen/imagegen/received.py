@@ -113,11 +113,10 @@ def _find(provider: ImageProvider, request: ImageRequest, key: str) -> Reply | N
 
 def _keep(path: Path, body: bytes) -> None:
     try:
-        try:
-            write_bytes_atomic(path, body)
-        except KeyboardInterrupt:   # the reply is paid for: keep it before stopping
-            write_bytes_atomic(path, body)
-            raise
+        write_bytes_atomic(path, body)
+    except KeyboardInterrupt:   # the reply is paid for: keep it before stopping
+        _keep(path, body)
+        raise
     except (VidgenError, OSError) as exc:   # the picture may still be stored
         log.warning("cannot keep the paid reply as %s: %s", path, exc)
 
@@ -126,17 +125,18 @@ def _read(provider: ImageProvider, request: ImageRequest, path: Path, body: byte
     parse = getattr(provider, "parse", None) or _parse_as_reply
     try:
         return Reply(path, _reported_cost(body), parse(body, request))
-    except VidgenError as exc:
-        return Reply(path, _reported_cost(body), None, str(exc))
+    except Exception as exc:  # noqa: BLE001 - also what Pillow or the XML reader raises for a broken picture
+        refusal = str(exc) if isinstance(exc, VidgenError) else f"the reply cannot be read ({type(exc).__name__}: {exc})"
+        return Reply(path, _reported_cost(body), None, refusal)
 
 
 def _reported_cost(body: bytes) -> float | None:
     """``usage.cost`` of a reply, also of one without a picture."""
     try:
         cost = json.loads(body)["usage"]["cost"]
-    except (ValueError, KeyError, TypeError):
+        return float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return None
-    return float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
 
 
 def _as_reply(picture: GeneratedPicture) -> bytes:
