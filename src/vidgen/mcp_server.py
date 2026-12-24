@@ -1043,7 +1043,7 @@ def build_server(root: Path) -> Any:
 
     @tool("The final video's upload texts for YouTube (title, description with links, chapters, credits and references, "
           "tags; from publish: in video.yaml), written to output/<output>_publish.txt, and a checklist: is the video "
-          "rendered and up to date, do the texts and the thumbnail fit YouTube's limits. Uploads nothing. An error in "
+          "rendered and up to date, does every beat have its voice, do the texts and the thumbnail fit YouTube's limits. Uploads nothing. An error in "
           "the checklist comes back as a tool error; the file is written all the same.", writes)
     async def publish(ctx: Context, project: Project = ".", variant: Variant = None) -> Any:
         return answer(await call(ctx, args_of(["publish"], [str(where(project))], {"variant": variant})))

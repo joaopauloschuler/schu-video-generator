@@ -67,7 +67,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
-| `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`; see [upload texts](#upload-texts-publish-vidgen-publish) |
+| `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`, and `no_voice`; see [upload texts](#upload-texts-publish-vidgen-publish) |
 | `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
@@ -134,6 +134,10 @@ relative to the project folder when the video is inside it). `vidgen export`, `v
 - When the recorded video is gone or changed, or `--output-dir` names a folder without
   that video, they stop with an error that names both files and the `vidgen render` command.
   `motion check --source auto` watches the scene clips instead and notes the reason.
+
+It also records whether the film has sound (`audio`: `false` with `--no-audio`) and, for each beat of
+`scenes[].beats`, `{id, start, end, source, text}`: `source` is `audio` when the beat had an MP3 at the
+render, `estimate` when it was timed from its word count and has no voice.
 
 ## Scenes and beats
 
@@ -341,6 +345,7 @@ publish:               # optional, as is every key
 | `hashtags` | `[]` | one word each; leave the `#` out, or quote it (in YAML `#` starts a comment) |
 | `tags` | `[]` | search keywords; a tag may have several words, but no comma |
 | `credits` | `[]` | written credits, one line each (the top-level `credits:` are the *spoken* ones) |
+| `no_voice` | `false` | `true`: the film is meant to have beats without a voice, or no sound; the checklist accepts it |
 
 - **The description** holds, in this order: `description`, the links, the
   [chapter list](#chapters-in-the-outputs-chapters-metadata), `credits`, the scenes' references and
@@ -348,12 +353,15 @@ publish:               # optional, as is every key
   YouTube would ignore it or with `chapters: {youtube: false}`, the references with
   `citations: {description: false}`.
 - **An error** (exit code 1; the file is written all the same): there is no final render of this
-  video; the title is over 100 characters, the description over 5,000 or the tags over 500
-  together (commas count, a tag with a space counts 2 more); `<` or `>` in the title or
-  description; the thumbnail is over 50 MB.
+  video; the film has beats without a voice (they had no MP3 in `audio/` when it was rendered, or it
+  was rendered with `--no-audio`) and `no_voice` is not set; the title is over 100 characters, the
+  description over 5,000 or the tags over 500 together (commas count, a tag with a space counts 2
+  more); `<` or `>` in the title or description; the thumbnail is over 50 MB.
 - **A warning**: a scene changed since the video was joined (an update of vidgen counts as a
-  change of every scene); no description or tags; the chapter list was left out, or its times are
-  planned ones because there is no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but not made.
+  change of every scene); a beat's recording is of an older text or voice; an older vidgen rendered
+  the film and a beat has no MP3; a film without narrated beats was rendered with `--no-audio`; no
+  description or tags; the chapter list was left out, or its times are planned ones because there is
+  no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
 - A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
   [translation file](#languages-and-translations) translates `publish.title` and
@@ -20325,7 +20333,7 @@ on a failed scene are as for `vidgen render --json`.
 | `variant` | str \| null | |
 | `file` | str | the text file written |
 | `title`, `description`, `tags` | str, str, list | the texts to upload |
-| `checks` | list | `{name, status, message}`: `name` is `video`, `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail` or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail` or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 

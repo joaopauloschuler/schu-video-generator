@@ -20,6 +20,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.publish import PublishResult, tags_length, write_publish
 from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.tts import beat_providers
 
 MakeProject = Callable[..., Path]
 TEXTS = {"a": "A", "b": "B", "c": "C"}
@@ -236,6 +237,71 @@ def test_a_film_joined_in_another_folder(make_project: MakeProject, tmp_path: Pa
     assert result.path.parent == root / "output"
     other = write_publish(Project.load(root, output_dir=tmp_path / "empty"))
     assert statuses(other, "video") == ["error"] and "does not exist" in message(other, "video")
+
+
+def write_voiced_join(project: Project, sources: str, **timings: Any) -> None:
+    """The files of a final render whose beats took their lengths from ``sources``, a letter each:
+    ``a`` audio, ``e`` estimate, ``?`` not recorded (an older vidgen)."""
+    write_recorded_join(project, "film")
+    timings_file = project.render_dir(False) / "timings.json"
+    joined = json.loads(timings_file.read_text(encoding="utf-8")) | timings
+    known = {"a": {"source": "audio"}, "e": {"source": "estimate"}, "?": {}}
+    joined["scenes"][0]["beats"] = [
+        {"id": beat.id, "start": 0.0, "end": 0.1, "text": beat.text, **known[letter]} for (_, beat), letter in zip(project.beats(), sources, strict=True)]
+    timings_file.write_text(json.dumps(joined), encoding="utf-8")
+
+
+def write_recordings(project: Project, states: str) -> None:
+    """An MP3 for each beat, by letter: ``k`` up to date, ``x`` outdated, ``o`` the owner's own, ``-`` none."""
+    project.audio_dir.mkdir()
+    for (_, beat), state in zip(project.beats(), states, strict=True):
+        if state != "-":
+            (project.audio_dir / f"{beat.id}.mp3").write_bytes(b"mp3")
+        if state in "kx":
+            key = beat_providers(project)[beat.id].cache_key(beat.text) if state == "k" else "0" * 40
+            (project.audio_dir / f"{beat.id}.hash").write_text(key, encoding="utf-8")
+
+
+OR_MEANT = ", or set publish.no_voice: true if that is meant"
+BOTH = "run `vidgen tts`, then `vidgen render`"
+
+
+@pytest.mark.parametrize(("sources", "recordings", "timings", "no_voice", "expected"), [
+    ("aa", "kk", {}, False, ("ok", "2 beats")),
+    ("aa", "ko", {}, False, ("ok", "2 beats")),   # the owner's own recording is never old
+    ("ee", "--", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; {BOTH}{OR_MEANT}")),
+    ("ae", "k-", {}, False, ("error", f"no voice in out.mp4 for a_b2; {BOTH}{OR_MEANT}")),
+    ("ae", "o-", {}, False, ("error", f"no voice in out.mp4 for a_b2; run `vidgen tts --beat a_b2`, then `vidgen render`{OR_MEANT}")),
+    ("ee", "kk", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; run `vidgen render`{OR_MEANT}")),   # voiced after the render
+    ("e" * 10, "-" * 10, {}, False, ("error", "no voice in out.mp4 for a_b1, a_b2, a_b3, a_b4, a_b5, a_b6, a_b7, a_b8 and 2 more; ")),
+    ("aa", "kk", {"audio": False}, False, ("error", f"out.mp4 was rendered with --no-audio; run `vidgen render`{OR_MEANT}")),
+    ("", "", {"audio": False}, False, ("warning", f"out.mp4 was rendered with --no-audio; run `vidgen render`{OR_MEANT}")),
+    ("aa", "kk", {"audio": False}, True, ("ok", "none, as publish.no_voice says; out.mp4 was rendered with --no-audio")),
+    ("ee", "--", {}, True, ("ok", "none, as publish.no_voice says")),
+    ("ae", "k-", {}, True, ("ok", "1 of 2 beats, as publish.no_voice says")),
+    ("aa", "kx", {}, False, ("warning", f"the recording of a_b2 is of an older text or voice; {BOTH}")),
+    ("??", "-k", {}, False, ("warning", f"no recording of a_b1, and out.mp4 does not say whether it has the voice; to be sure, {BOTH}")),
+    ("??", "kk", {}, False, ("ok", "2 beats")),
+    ("", "", {}, False, None),
+])
+def test_the_voice_of_the_film(
+    make_project: MakeProject, monkeypatch: pytest.MonkeyPatch, sources: str, recordings: str, timings: dict[str, Any], no_voice: bool,
+    expected: tuple[str, str] | None,
+) -> None:
+    beats = {"beats": [{"text": f"Line {i}"} for i in range(len(sources))]} if sources else {"duration": 1}
+    scene = {"id": "a", "type": "text_card", "params": {"text": "A"}, **beats}
+    root = make_project(config({}, scenes=[scene], publish={"no_voice": no_voice}))
+    monkeypatch.chdir(root)   # the commands name no project from here
+    project = Project.load(root)
+    assert statuses(write_publish(project), "voice") == []   # not rendered yet
+    write_recordings(project, recordings)
+    write_voiced_join(project, sources, **timings)
+    result = write_publish(project)
+    if expected is None:
+        assert statuses(result, "voice") == []
+        return
+    assert statuses(result, "voice") == [expected[0]] and message(result, "voice").startswith(expected[1])
+    assert result.failed == (expected[0] == "error")
 
 
 # ----- the command -------------------------------------------------------------------------------

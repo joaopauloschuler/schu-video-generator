@@ -3179,7 +3179,7 @@ class PublishLink(_Strict):
 
 
 class PublishConfig(_Strict):
-    """The upload texts ``vidgen publish`` writes; a render reads none of them."""
+    """The upload texts ``vidgen publish`` writes, and what its checklist lets pass; a render reads none of them."""
 
     title: str | None = Field(default=None, min_length=1)
     """The title on the platform (default: metadata.title, else the video's title)."""
@@ -3193,6 +3193,8 @@ class PublishConfig(_Strict):
     """Search keywords for the platform's tags field; a tag may have several words, but no comma."""
     credits: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
     """Written credits in the description, one line each (the top-level credits: are the spoken ones)."""
+    no_voice: bool = False
+    """The film is meant to have beats without a voice (a silent or music-only film): vidgen publish does not call it an error."""
 
 
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
@@ -4383,7 +4385,7 @@ class VideoConfig(_Strict):
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
     """Tags of the final MP4 {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
     publish: PublishConfig = Field(default_factory=PublishConfig)
-    """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken."""
+    """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None
     """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)

@@ -14,10 +14,12 @@ from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, yo
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.imagegen import scene_images
-from vidgen.next_command import render_command, thumbnail_command
+from vidgen.next_command import render_command, thumbnail_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, outdated_video_note
+from vidgen.translation import _few
+from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videoplan import Chapter, video_chapters
 
@@ -121,6 +123,10 @@ def tags_length(tags: Sequence[str]) -> int:
 # ----- the checks --------------------------------------------------------------------------------
 
 
+def _final_render_command(project: Project) -> str:
+    return render_command(project.config_file, variant=project.variant, output_dir=project.output_dir_override)
+
+
 def _final_film(project: Project) -> _Film:
     path = project.output_path()
     try:
@@ -134,14 +140,64 @@ def _final_film(project: Project) -> _Film:
         except VidgenError as exc:
             return _Film(path, None, [PublishCheck("video", "error", str(exc))])
     if not path.is_file():
-        command = render_command(project.config_file, variant=project.variant, output_dir=project.output_dir_override)
-        return _Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{command}`, then `vidgen publish` again")])
+        return _Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{_final_render_command(project)}`, then `vidgen publish` again")])
     if timings is None:
         message = f"{path.name} is there, but build/ has no record of its render: vidgen cannot tell whether it is up to date"
         return _Film(path, None, [PublishCheck("video", "warning", message)])
     notes = [message for message in (note, outdated_video_note(project, timings, path)) if message is not None]
     checks = [PublishCheck("video", "warning", message) for message in notes]
     return _Film(path, timings, checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")])
+
+
+def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
+    """The commands that make the film with every voice, as text: ``vidgen tts`` when a recording is
+    missing or outdated, then the render. The first names its beats only when a run for all beats
+    would also replace the owner's own recordings."""
+    to_voice = [status.beat_id for status in statuses if status.state == "missing" or status.is_outdated]
+    render = f"`{_final_render_command(project)}`"
+    if not to_voice:
+        return render
+    has_own_recordings = any(status.state == "stale" and not status.is_outdated for status in statuses)
+    tts = tts_command(project.config_file, force=False, variant=project.variant, beat_ids=to_voice if has_own_recordings else ())
+    return f"`{tts}`, then {render}"
+
+
+def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
+    """Whether the film has the voice of each of its beats, as its render recorded it; none without a
+    record of the render or, in a film with sound, without narrated beats."""
+    if film.timings is None:
+        return []
+    beats = [beat for scene in film.timings["scenes"] for beat in scene["beats"]]
+    is_meant = project.config.publish.no_voice
+    statuses = audio_status(project)
+    run = f"run {_voicing_commands(project, statuses)}"
+    if film.timings.get("audio") is False:
+        if is_meant:
+            return [PublishCheck("voice", "ok", f"none, as publish.no_voice says; {film.path.name} was rendered with --no-audio and has no other sound either")]
+        message = f"{film.path.name} was rendered with --no-audio; {run}, or set publish.no_voice: true if that is meant"
+        return [PublishCheck("voice", "error" if beats else "warning", message)]
+    if not beats:
+        return []
+    silent = [beat["id"] for beat in beats if beat.get("source") == "estimate"]
+    # a render by an older vidgen recorded no `source`
+    unknown = [beat["id"] for beat in beats if "source" not in beat and not mp3_path(project.audio_dir, beat["id"]).is_file()]
+    outdated_ids = {status.beat_id for status in statuses if status.is_outdated}
+    outdated = [beat["id"] for beat in beats if beat["id"] in outdated_ids and beat["id"] not in silent]
+    checks = []
+    if silent and not is_meant:
+        message = f"no voice in {film.path.name} for {_few(silent)}; {run}, or set publish.no_voice: true if that is meant"
+        checks.append(PublishCheck("voice", "error", message))
+    if unknown and not is_meant:
+        message = f"no recording of {_few(unknown)}, and {film.path.name} does not say whether it has the voice; to be sure, {run}"
+        checks.append(PublishCheck("voice", "warning", message))
+    if outdated:
+        checks.append(PublishCheck("voice", "warning", f"the recording of {_few(outdated)} is of an older text or voice; {run}"))
+    if checks:
+        return checks
+    voiced = len(beats) - len(silent) - len(unknown)
+    if voiced == len(beats):
+        return [PublishCheck("voice", "ok", f"{voiced} beat{'' if voiced == 1 else 's'}")]
+    return [PublishCheck("voice", "ok", f"{f'{voiced} of {len(beats)} beats' if voiced else 'none'}, as publish.no_voice says")]
 
 
 def _chapters(project: Project, film: _Film) -> tuple[list[Chapter], list[PublishCheck]]:
@@ -238,7 +294,7 @@ def write_publish(project: Project) -> PublishResult:
     texts = publish_texts(project, chapters)
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
     checks = [
-        *film.checks, *_text_checks(texts, has_own_text), *chapter_checks,
+        *film.checks, *_voice_checks(project, film), *_text_checks(texts, has_own_text), *chapter_checks,
         _subtitles_check(film), _thumbnail_check(project, film), _disclosure_check(project),
     ]
     write_text_atomic(path, texts.file_text())

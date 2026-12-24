@@ -61,6 +61,12 @@ class BeatAudioStatus:
     mp3: Path
     hash_file: Path
 
+    @property
+    def is_outdated(self) -> bool:
+        """Whether the MP3's ``.hash`` says it was made for another text or voice; one without a
+        ``.hash`` is the owner's own recording and counts as current."""
+        return self.state == "stale" and self.hash_file.is_file()
+
 
 def mp3_path(audio_dir: Path, beat_id: str) -> Path:
     """``<audio_dir>/<beat_id>.mp3``."""

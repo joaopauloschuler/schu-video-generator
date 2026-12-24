@@ -4,7 +4,7 @@ A scene is constructed with its config and the active project/theme injected::
 
     scene = SceneClass(spec, project, theme, audio=True)   # needs Manim's config set up
     scene.render()
-    scene.timings()   # {"scene", "duration", "beats": [{"id", "start", "end", "text"}]}
+    scene.timings()   # {"scene", "duration", "beats": [{"id", "start", "end", "source", "text"}]}
 
 Params validation does not need Manim to be configured: ``SceneClass.validate_params(raw)``.
 """
@@ -18,7 +18,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, NamedTuple, Union
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Union
 
 from manim import DEFAULT_WAIT_TIME, NORMAL, Animation, FadeIn, MarkupText, Mobject, MovingCameraScene, Text, Wait, config
 from manim.utils.iterables import list_update
@@ -189,12 +189,14 @@ def one_or_many(item: Any) -> Any:
 
 
 class BeatTiming(NamedTuple):
-    """When a beat was narrated, in seconds from the start of the scene (``end = start + d``)."""
+    """When a beat was narrated, in seconds from the start of the scene (``end = start + d``), and
+    where ``d`` came from (``source``): its MP3 or, without one, the word-count estimate."""
 
     beat_id: str
     start: float
     end: float
     text: str
+    source: Literal["audio", "estimate"]
 
 
 class PlayRecord(NamedTuple):
@@ -905,7 +907,7 @@ class NarratedScene(MovingCameraScene):
         self._voice_until = start + window.heard
         if host_track is not None:
             self.end_lip_sync(self.host.character, host_track)
-        self.beat_log.append(BeatTiming(b.id, start, start + window.heard, b.text))
+        self.beat_log.append(BeatTiming(b.id, start, start + window.heard, b.text, "estimate" if path is None else "audio"))
         if self.capture is not None:
             self.capture.end_segment(b.id)
 
@@ -1193,7 +1195,7 @@ class NarratedScene(MovingCameraScene):
             "scene": self.spec.id,
             "duration": float(self.renderer.time),
             "beats": [
-                {"id": t.beat_id, "start": t.start, "end": t.end, "text": t.text} for t in self.beat_log
+                {"id": t.beat_id, "start": t.start, "end": t.end, "source": t.source, "text": t.text} for t in self.beat_log
             ],
         }
         if self.sfx_log:

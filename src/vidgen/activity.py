@@ -94,16 +94,13 @@ def _joined_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
 
 def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> dict[str, Any]:
     """The scene's activity file content (see the module docstring)."""
-    sources = {}
-    for beat in scene.beats:
-        sources[beat.id] = "audio" if scene.beat_audio(beat) is not None else "estimate"
     beats = [
         {
             "id": entry.beat_id,
             "start": round(entry.start, 6),
             "end": round(entry.end, 6),
             "busy": round(scene.beat_busy.get(entry.beat_id, 0.0), 6),
-            "source": sources.get(entry.beat_id, "estimate"),
+            "source": entry.source,
             "text": entry.text,
             **_joined_keys(scene, entry.beat_id),
         }

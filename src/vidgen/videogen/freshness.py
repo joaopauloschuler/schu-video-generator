@@ -230,12 +230,11 @@ class InputSources:
         return self._renders[scene_id, made]
 
     def voice_is_outdated(self, beat_id: str) -> bool:
-        """Whether the beat's ``.hash`` says its MP3 was made for another text or voice (an MP3
-        without a ``.hash`` is the owner's own and counts as current)."""
+        """Whether the beat's MP3 was made for another text or voice (:attr:`~vidgen.tts.cache.BeatAudioStatus.is_outdated`)."""
         if self._outdated_voices is None:
             from vidgen.tts.cache import audio_status
 
-            self._outdated_voices = {s.beat_id for s in audio_status(self.project) if s.state == "stale" and s.hash_file.is_file()}
+            self._outdated_voices = {s.beat_id for s in audio_status(self.project) if s.is_outdated}
         return beat_id in self._outdated_voices
 
     def stale(self, shot: Shot) -> StaleInputs | None:

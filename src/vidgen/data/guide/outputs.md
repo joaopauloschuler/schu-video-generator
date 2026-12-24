@@ -17,8 +17,9 @@
   frame of a scene works too: `vidgen thumbnail --scene results --beat 2`.
 - **Upload texts**: after the final render, `vidgen publish` writes `<output>_publish.txt` (title,
   description with links, chapters, credits and references, tags, to paste into YouTube) and lists
-  what is missing or over YouTube's limits. The person who uploads answers YouTube's question about
-  synthetic content. `credits:` here are written; the top-level `credits:` are spoken.
+  what is missing or over YouTube's limits. Beats without a voice in the film are an error: run the
+  commands it names, or set `no_voice: true` in `publish:` for a film meant without one. The person
+  who uploads answers YouTube's question about synthetic content. `credits:` here are written; the top-level `credits:` are spoken.
 
   ```yaml
   publish:

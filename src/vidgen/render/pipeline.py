@@ -189,8 +189,7 @@ def warn_audio(project: Project) -> None:
     for state in ("stale", "missing"):
         ids = [s.beat_id for s in statuses if s.state == state]
         if ids:
-            shown = ", ".join(ids[:8]) + (f" (+{len(ids) - 8} more)" if len(ids) > 8 else "")
-            parts.append(f"{state} for {shown}")
+            parts.append(f"{state} for {_few(ids)}")
     if parts:
         log.warning(
             "audio %s; those beats are timed from their text (or old audio) - run `vidgen tts` first",
