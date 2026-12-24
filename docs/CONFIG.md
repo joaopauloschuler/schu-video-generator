@@ -327,7 +327,8 @@ and previews):
 ```
 
 The MP3 or M4A of an [audio-only render](#audio-files-audio_output-loudness-presets-transcripts)
-gets the same chapters and tags; a WAV or Ogg file gets the tags only.
+gets the same chapters and tags; a WAV or Ogg file gets the tags only, and a WAV with the default
+`audio_output` neither (it is a copy of the mix).
 
 ```yaml
 chapters:              # optional; the defaults
