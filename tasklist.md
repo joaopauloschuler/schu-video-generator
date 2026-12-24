@@ -606,6 +606,7 @@ Quality (what an agent's video looks like)
 - [ ] A cut may lose the `ambience` that a left-out scene started (`ambience_entries`, `sound_design.py`); a music cue that names a scene added by `credits` or `cold_open` keeps every cue of the cut from being fitted (`_cut_cues`, `cuts.py`)
 - [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Russian and Greek lines with descenders may sit slightly higher (`BASELINE_CHARS` in `captions.py` is Latin only); Thai without spaces counts as one long word and shrinks
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
+- [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
 - [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)
 - [ ] `also_rendered_note` (`render/pipeline.py`) does not name "another WebGL backend" as a reason, although `_unusable_reason` has it
