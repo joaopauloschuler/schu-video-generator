@@ -28,7 +28,10 @@ header, .controls {
 }
 header { top: max(22px, env(safe-area-inset-top)) }
 .brand, nav { display: flex; gap: 10px; align-items: center }
-.brand svg, dialog small, .mission small { color: var(--mint) }
+.brand { text-align: left; padding: 2px 12px 2px 6px }
+.brand svg { width: 36px; height: 36px }
+.brand small, .brand svg, dialog small, .mission small { color: var(--mint) }
+.brand:active :is(svg, small) { color: inherit }
 .brand b { font-size: 21px; letter-spacing: 5px }
 small, dt {
   display: block;
@@ -40,7 +43,8 @@ small, dt {
 }
 .brand small { margin-top: 3px; font-size: 10px }
 .mission { position: absolute; left: 50%; transform: translateX(-50%); text-align: center }
-time { display: block; margin-top: 5px; font: 17px var(--mono); letter-spacing: 2px }
+time { display: inline-block; margin-top: 5px; font: 17px var(--mono); letter-spacing: 2px }
+#practice { margin-left: 6px; color: var(--amber); font-size: 11px }
 button {
   display: flex;
   align-items: center;
@@ -138,11 +142,68 @@ dialog {
 dialog::backdrop { background: #00071399 }
 h1 { font-size: 28px; margin: 12px 0 }
 p { color: #c1d0e2; line-height: 1.55; margin: 0 0 24px }
-dialog button { color: #07182b; background: var(--mint); width: 100% }
+dialog button { color: #07182b; background: var(--mint); width: 100%; touch-action: pan-y }
 dialog button:hover { background: #adffea }
-#retry[hidden] { display: none }
-#retry:not([hidden]) + #resume { margin-top: 8px; color: var(--mint); background: transparent }
-#retry:not([hidden]) + #resume:hover { background: #17334b }
+button[hidden] { display: none }
+#panel button:not([hidden]) ~ button { margin-top: 8px }
+.secondary, #panel button:not([hidden]) ~ #resume { color: var(--mint); background: transparent }
+.secondary:hover, #panel button:not([hidden]) ~ #resume:hover { background: #17334b }
+#award {
+  margin: -4px 0 16px;
+  padding: 10px;
+  background: #162a40;
+  border-radius: 6px;
+  text-align: center;
+  font: bold 13px/1.4 var(--mono);
+}
+.Gold { color: #ffda7c }
+.Silver { color: #cee3ff }
+.Bronze { color: #ffad82 }
+#board {
+  width: min(736px, 96vw);
+  background: radial-gradient(ellipse at 60% 0, #122d44, transparent 70%), #081426;
+  padding: clamp(14px, 4vw, 28px);
+}
+.board-heading, .card-line, .progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#boardHeading { margin: 6px 0 }
+#back { width: auto; padding-inline: 16px }
+.progress { color: var(--mint); font: 13px var(--mono); margin-block: 10px }
+progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
+#board p { font-size: 14px; margin-bottom: 16px }
+#missionCards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
+.mission-card {
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  font-weight: normal;
+  padding: 16px;
+  color: #f4faff;
+  background: linear-gradient(125deg, #17314c, #0d1d30);
+}
+.mission-card[aria-current] {
+  border-color: var(--mint);
+  background: linear-gradient(125deg, #114047, #0d1d30);
+}
+.mission-card:is(:hover, :focus-visible, :active) { color: #f4faff; background: #1c3e55; border-color: var(--mint) }
+.mission-card small { font-size: 10px; letter-spacing: 1.2px }
+.mission-card strong { margin-top: 5px; font-size: 19px }
+.mission-card svg { color: var(--mint) }
+.conditions, .best { font: 12px var(--mono) }
+.conditions { color: #a7bfd6 }
+.objective { flex: 1; margin-block: 6px; color: #d3e2f2; font-size: 14px; line-height: 1.4 }
+.targets { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12px; font-weight: bold }
+.targets span::before { content: '●'; margin-right: 5px }
+@media (max-width: 680px) {
+  #missionCards { grid-template-columns: 1fr; gap: 8px }
+  .mission-card { padding: 12px }
+  .mission-card strong { font-size: 17px }
+  .best { font-size: 11px }
+}
 #debrief { width: 100%; margin: 0 0 20px; border-collapse: collapse; text-align: right; font-size: 13px }
 #debrief caption { text-align: left; color: var(--mint); font-weight: bold; padding-bottom: 10px }
 #debrief th, #debrief td { padding: 6px 0; border-bottom: var(--edge) }
@@ -165,11 +226,15 @@ dialog button:hover { background: #adffea }
 }
 @media (max-width: 580px) {
   :root { --inset: 12px; --key: 46px }
-  .brand svg { width: 33px }
-  .brand b { font-size: 15px; letter-spacing: 3px }
-  .brand small { display: none }
+  .brand { padding-inline: 6px }
+  .brand svg { width: 18px; height: 18px }
+  .brand b { display: none }
+  .brand small { margin: 0; font-size: 10px; text-transform: none; letter-spacing: 0 }
   .brand, nav { gap: 5px }
-  .mission small, dt { font-size: 9px; letter-spacing: 1px }
+  .mission { width: calc(100% - 194px) }
+  .mission small { font-size: clamp(10px, 3vw, 11px); text-transform: none; letter-spacing: 0 }
+  #practice { margin-left: 2px; font-size: 10px }
+  dt { font-size: 9px; letter-spacing: 1px }
   time { font-size: 14px }
   header { top: max(12px, env(safe-area-inset-top)) }
   .axial button, #brake { gap: 6px; font-size: 13px; padding-inline: 9px }

@@ -15,6 +15,7 @@ export function flightInput(flight) {
   const history = [{ ...flight }];
   let nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
   let waitingForRetry = false;
+  let retried = false;
 
   function clear() {
     holds.clear();
@@ -43,6 +44,7 @@ export function flightInput(flight) {
     previous = undefined;
     paused = false;
     waitingForRetry = true;
+    retried = true;
     return true;
   }
 
@@ -107,6 +109,7 @@ export function flightInput(flight) {
 
   return {
     held, advance, press, release, pause, resume, retry, retrySeconds,
+    get retried() { return retried; },
     get waitingForRetry() { return waitingForRetry; },
     get running() { return !paused && previous !== undefined && !flight.result; },
   };
