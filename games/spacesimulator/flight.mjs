@@ -14,6 +14,13 @@ export function telemetry(flight) {
   return { offset: Math.hypot(x, y), drift: Math.hypot(vx, vy), closing };
 }
 
+/** Radial offset at the contact plane if no further thrust is applied. */
+export function coastOffset({ x, y, vx, vy, range, closing }) {
+  if (closing <= 0) return Infinity;
+  const seconds = range / closing;
+  return Math.hypot(x + vx * seconds, y + vy * seconds);
+}
+
 function thrust(speed, command, acceleration, brake) {
   const change = acceleration * STEP;
   if (!brake) return speed + command * change;

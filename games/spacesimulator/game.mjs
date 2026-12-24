@@ -1,4 +1,4 @@
-import { LIMITS, STEP, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
@@ -34,6 +34,7 @@ function guidance({ offset, drift, closing }) {
   if (drift > LIMITS.drift) return 'Hold Brake to cancel sideways drift';
   if (closing <= 0) return 'Aligned · Use short forward pulses to approach';
   if (closing > LIMITS.closing) return 'Slow to the closing limit before contact';
+  if (coastOffset(flight) > LIMITS.offset) return 'Drifting off target · Brake to cancel drift';
   return 'Ready for capture · Coast to the port';
 }
 
