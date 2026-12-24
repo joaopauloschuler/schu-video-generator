@@ -449,10 +449,11 @@ def tts_document(
 
 def narration_document(project: Project, source: Path, result: NarrationImport, dry_run: bool, elapsed: float) -> dict[str, Any]:
     """The ``vidgen narration --json`` document: the beats that got (or, in a dry run, would get)
-    a recording, those whose audio already was the file, and the files named like no beat."""
+    a recording, those whose audio already was the file, the files named like no beat, and where
+    each beat was found in a reading (``ok`` false when one was not found)."""
     return envelope(
         "narration",
-        True,
+        not result.not_found,
         project=_path(project.root),
         variant=project.variant,
         audio_dir=_path(result.audio_dir),
@@ -470,6 +471,19 @@ def narration_document(project: Project, source: Path, result: NarrationImport, 
         ],
         unchanged=list(result.unchanged),
         unknown=[{"file": _path(path), "suggestion": suggestion} for path, suggestion in result.unknown.items()],
+        cuts=[
+            {
+                "beat": found.beat_id,
+                "state": found.state,
+                "start": None if found.start is None else round(found.start, 3),
+                "end": None if found.end is None else round(found.end, 3),
+                "takes": found.takes,
+                "error_rate": None if found.error_rate is None else round(found.error_rate, 4),
+                "differences": list(found.differences),
+                "notes": list(found.notes),
+            }
+            for found in result.cuts
+        ],
         elapsed=round(elapsed, 3),
     )
 

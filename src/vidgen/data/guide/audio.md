@@ -95,11 +95,15 @@ voices:
 part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
 pay for the finished beats again.
 
-**The person's own voice.** They record one file per beat, named by beat id (`intro_b1.wav`), and
-`vidgen narration import takes/` puts them in `audio/` (`--dry-run` first: it checks every file).
+**The person's own voice.** They read the whole script in one recording, repeating a line that went
+wrong: `vidgen narration import reading.m4a --dry-run` transcribes it once and shows where each beat
+is; the same command without `--dry-run` cuts it into `audio/`. Ask the person to listen to the
+`doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again
+out of order. Or they record one file per beat, named by beat id (`intro_b1.wav`):
+`vidgen narration import takes/` puts them in `audio/` (`--dry-run` checks every file).
 `vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
 `--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
-ask for a new take. Captions and `@word` times are estimates for a recording.
+ask for a new take. Captions and `@word` times are estimates for a file imported by beat id.
 
 **Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
 `vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it

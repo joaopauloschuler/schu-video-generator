@@ -858,7 +858,8 @@ def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
 
 
 def cmd_narration(args: argparse.Namespace) -> CommandResult:
-    """``vidgen narration import``: the author's own recordings into the audio folder, by beat id."""
+    """``vidgen narration import``: the author's own recordings into the audio folder, by beat id
+    or cut from one long reading (exit code 1 when a beat was not found in it)."""
     from vidgen.narration_import import import_narration
 
     started = time.monotonic()
@@ -867,7 +868,7 @@ def cmd_narration(args: argparse.Namespace) -> CommandResult:
     result = import_narration(project, source, beat_ids=args.beat, dry_run=args.dry_run)
     if args.json:
         return jsonout.narration_document(project, source, result, args.dry_run, time.monotonic() - started)
-    return 0
+    return 1 if result.not_found else 0
 
 
 def cmd_readback(args: argparse.Namespace) -> CommandResult:
@@ -3083,13 +3084,13 @@ def build_parser() -> argparse.ArgumentParser:
     all_languages_arg(p)
     p.set_defaults(func=cmd_tts)
 
-    p = sub.add_parser("narration", help="import puts your own recordings (one file per beat, named by beat id) in the audio folder, where `vidgen tts` leaves them alone")
+    p = sub.add_parser("narration", help="import puts your own recordings (one file per beat, named by beat id, or one long reading to cut) in the audio folder, where `vidgen tts` leaves them alone")
     p.add_argument("action", choices=["import"], help="import: copy or convert the recordings; a replaced one is kept")
-    p.add_argument("path", help="a folder with files such as intro_b1.wav (mp3, wav, m4a, flac, ogg), or one such file")
+    p.add_argument("path", help="a folder with files such as intro_b1.wav (mp3, wav, m4a, flac, ogg), one such file, or a reading of several beats, which is transcribed (stt:) and cut")
     project_arg(p)
-    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable); in a reading: its last complete take, also out of order")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder)")
-    p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write nothing")
+    p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write no audio (the transcript of a reading is kept in build/)")
     p.set_defaults(func=cmd_narration)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")

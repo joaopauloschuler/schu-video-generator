@@ -2669,6 +2669,8 @@ vidgen narration import takes/                  # takes/intro_b1.wav -> beat int
 vidgen narration import takes/ --dry-run        # check every file, write nothing
 vidgen narration import takes/ --beat intro_b1  # one beat of the folder (repeatable)
 vidgen narration import intro_b1.m4a my_video --variant pt
+vidgen narration import reading.m4a --dry-run   # one long recording: find every beat in it
+vidgen narration import reading.m4a --beat outro_b2   # its last complete take, wherever it is
 ```
 
 A file belongs to the beat it is named after. MP3 files are copied as they are; WAV, M4A, FLAC and
@@ -2676,6 +2678,23 @@ OGG are converted. The command reads and converts every file before it writes th
 refuses two files for one beat and a file without audio. Files named like no beat are listed (with
 the beat id that is close) and left out. A replaced recording is kept: vidgen's in `audio/.takes/`,
 yours in `audio/.replaced/`. A cold open made of beat ids gets the new recording too.
+
+**One long recording.** A file whose name is no beat id is a reading of several beats. The command
+transcribes it with the `stt:` provider of [`vidgen readback`](#readback-vidgen-readback) (ElevenLabs is paid; the command says
+so first), finds each beat's words and cuts there. The transcript is kept in `build/readback/`, so
+the run after `--dry-run` transcribes nothing. The reader may repeat a line or start again from an
+earlier beat: the last complete take that keeps the beats in order is used. The command prints a table:
+
+| state | meaning |
+|---|---|
+| `ok` | imported; at most 10% of the words were heard differently (each difference is printed) |
+| `doubtful` | imported, listen to it: 10–20% of the words differ, the first or last word was heard as a similar one, there is no pause at a cut, or it holds sound that was not heard as words |
+| `not found` | no complete take in order; the beat keeps the audio it had, and the exit code is 1 |
+
+A take said out of order (a line read again at the end) is named with its time and never used by
+itself: `--beat ID` uses the beat's last complete take in the whole recording. Words of a short beat
+inside a longer beat's line do not count as a take. One take is used whole: no parts of two takes
+are joined, and noise is not removed.
 
 You can also put an MP3 at `audio/<beat>.mp3` yourself, without a `.hash` file beside it. An MP3
 that `vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`.
@@ -2695,8 +2714,9 @@ variant with its own folder when text and voice of the beat are the same there. 
 the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base config's text of the
 beat changes, the variant keeps its copy.
 
-**Word times.** A recording has none: captions and `at: "@word"` use estimates within its speech.
-`vidgen readback` checks what it says.
+**Word times.** A beat cut from a long recording has the times at which its words were heard. A file
+imported by name has none: captions and `at: "@word"` use estimates within its speech. `vidgen
+readback` checks what a recording says.
 
 ## Pronunciation (`pronunciation:`)
 
@@ -20889,6 +20909,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `recordings` | list | the beats that got a recording (dry run: would get): `{beat, file, seconds, cold_open_copy, keeps}`; `cold_open_copy` true for a cold-open copy of an imported beat; `keeps` the copy in `audio/.replaced/` of your earlier recording, else `null` |
 | `unchanged` | list | beat ids whose audio already is the file: voiced by `vidgen tts`, or your recording of an older text (imported without naming it) |
 | `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
+| `cuts` | list | for one long recording, every beat looked for: `{beat, state, start, end, takes, error_rate, differences, notes}`; `state` `ok`, `doubtful` or `not found` (then `ok` of the document is false, the exit code 1, and `start`, `end`, `error_rate` are `null`); `takes` the complete takes heard; else `[]` |
 | `elapsed` | float | seconds |
 
 ### `vidgen imagegen --json`

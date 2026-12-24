@@ -1,25 +1,32 @@
 """``vidgen narration import``: put the author's own recordings in the audio folder, one per beat,
 where ``vidgen tts`` leaves them alone.
 
-A file is matched to its beat by name (``intro_b1.wav`` -> beat ``intro_b1``). Every file is read
-and converted before the first one is written, and a replaced recording is kept like ``vidgen
-tts`` keeps it.
+A file is matched to its beat by name (``intro_b1.wav`` -> beat ``intro_b1``). One file with
+another name is a reading of several beats: it is transcribed (once: the transcript is cached like
+``vidgen readback``'s) and cut where each beat's words are heard (:mod:`vidgen.narration_cut`).
+Every file is read and converted before the first one is written, and a replaced recording is kept
+like ``vidgen tts`` keeps it.
 """
 
 from __future__ import annotations
 
 import difflib
 import logging
-from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+import tempfile
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Literal
 
 import av
 
+from vidgen import narration_cut as cut
 from vidgen.delivery import cold_open_sources
 from vidgen.errors import VidgenError
 from vidgen.project import Project, project_relative
-from vidgen.speech import audio_duration
+from vidgen.readback import audio_digest, cache_path, read_cached, write_cached
+from vidgen.speech import audio_duration, write_alignment
+from vidgen.stt import Transcript, TranscriptWord, stt_settings
 from vidgen.tts.cache import (
     BeatAudioStatus,
     audio_status,
@@ -34,11 +41,15 @@ from vidgen.tts.cache import (
 )
 from vidgen.tts.openrouter import convert_to_mp3
 from vidgen.tts.run import locked_audio_folder
+from vidgen.voicesounds import heard_sound_words
 
 log = logging.getLogger(__name__)
 
 #: The files of a folder that are recordings.
 AUDIO_SUFFIXES = (".mp3", ".wav", ".m4a", ".flac", ".ogg")
+
+#: The sample rate a reading is cut at.
+CUT_RATE = 44100
 
 
 @dataclass
@@ -52,6 +63,25 @@ class ImportedRecording:
     is_copy: bool = False
     #: The copy in ``audio/.replaced/`` of an earlier recording of the author's.
     keeps: Path | None = None
+    #: The spoken text and its character times (:func:`vidgen.speech.write_alignment`), of a
+    #: recording cut from a reading.
+    alignment: tuple[str, Mapping[str, Any]] | None = None
+
+
+@dataclass
+class BeatCut:
+    """Where a beat was found in a reading. ``takes``: its complete takes; ``start`` / ``end``
+    (seconds) and ``error_rate`` of the take used, ``None`` when the beat was not found;
+    ``differences``: what was heard otherwise; ``notes``: why it is doubtful, or what to do."""
+
+    beat_id: str
+    state: Literal["ok", "doubtful", "not found"]
+    takes: int
+    start: float | None = None
+    end: float | None = None
+    error_rate: float | None = None
+    differences: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +95,12 @@ class NarrationImport:
     unchanged: list[str]
     #: Files named like no beat -> the beat id that is close.
     unknown: dict[Path, str | None]
+    #: The beats looked for in a reading, in the order of the video; empty for files named by beat.
+    cuts: list[BeatCut] = field(default_factory=list)
+
+    @property
+    def not_found(self) -> list[str]:
+        return [found.beat_id for found in self.cuts if found.state == "not found"]
 
 
 def _refuse(problems: Sequence[str]) -> VidgenError:
@@ -114,6 +150,131 @@ def _read_as_mp3(path: Path) -> tuple[bytes, float]:
     return data if is_mp3 else convert_to_mp3(data, ["-vn"], source=path.name), seconds
 
 
+def _clock(seconds: float) -> str:
+    tenths = round(seconds * 10)
+    return f"{tenths // 600}:{tenths % 600 // 10:02d}.{tenths % 10}"
+
+
+def _is_reading(path: Path, beat_ids: Collection[str]) -> bool:
+    """Whether ``path`` is one recording of several beats: an audio file not named like a beat,
+    also not in other capitals."""
+    named = path.stem.casefold() in {beat_id.casefold() for beat_id in beat_ids}
+    return path.is_file() and path.suffix.lower() in AUDIO_SUFFIXES and not named
+
+
+def _transcribe(project: Project, path: Path, out: Callable[[str], None]) -> Transcript:
+    """What is said in ``path``, from the cache of ``vidgen readback`` when it was transcribed before."""
+    from vidgen.stt import get_stt_provider
+
+    settings, digest = stt_settings(project), audio_digest(path)
+    stored = cache_path(project, digest, settings)
+    transcript = read_cached(stored, digest, settings)
+    if transcript is not None:
+        return transcript
+    mp3, seconds = _read_as_mp3(path)
+    provider = get_stt_provider(project)
+    provider.check_available()
+    price = "a paid request" if settings["provider"] == "elevenlabs" else "on this computer, free"
+    out(f"transcribing {path.name} ({_clock(seconds)}) with {settings['provider']} {settings['model']}: {price}; the transcript is kept for the next run")
+    with tempfile.TemporaryDirectory(prefix="vidgen-reading-") as folder:
+        copy = Path(folder) / f"{path.stem}.mp3"
+        copy.write_bytes(mp3)
+        transcript = provider.transcribe(copy)
+    write_cached(stored, digest, settings, transcript, path.name)
+    return transcript
+
+
+def _cut_reading(
+    project: Project, path: Path, beat_ids: Sequence[str], out: Callable[[str], None]
+) -> tuple[dict[str, ImportedRecording], list[BeatCut]]:
+    """The recordings cut from the reading ``path``, and where every beat was looked for. With
+    ``beat_ids``, the last complete take of each of these, wherever it is."""
+    from vidgen.render.ffmpeg import decode_mono
+
+    copies, language = cold_open_sources(project), project.config.language
+    beats = {beat.id: beat for _, beat in project.beats() if beat.id not in copies or beat.id in beat_ids}
+    unknown = [beat_id for beat_id in beat_ids if beat_id not in beats]
+    if unknown:
+        raise _refuse([f"--beat {beat_id}: no such beat" for beat_id in unknown])
+    transcript = _transcribe(project, path, out)
+    words = cut.heard_words(transcript)
+    if not words:
+        reason = "speech to text gave no word times, so it cannot be cut" if transcript.text else "no speech was heard"
+        raise _refuse([f"{path.name}: {reason}"])
+    lines = [cut.Line(beat.id, project.pronounced(beat), heard_sound_words(beat.voice_sounds)) for beat in beats.values()]
+    takes = cut.find_takes(lines, words, language)
+    if beat_ids:
+        usable = {beat_id: [take for take in takes[beat_id] if take.usable] for beat_id in beats if beat_id in beat_ids}
+        chosen = {beat_id: of_beat[-1] for beat_id, of_beat in usable.items() if of_beat}
+    else:
+        chosen = cut.choose_takes(takes)
+    samples = decode_mono(path, CUT_RATE)
+    levels = cut.sound_levels(samples, CUT_RATE)
+    imported: dict[str, ImportedRecording] = {}
+    cuts = []
+    for beat_id, beat in beats.items():
+        if beat_ids and beat_id not in beat_ids:
+            continue
+        found = BeatCut(beat_id, "not found", sum(take.usable for take in takes[beat_id]))
+        cuts.append(found)
+        take = chosen.get(beat_id)
+        if take is None:
+            found.notes = _why_not_found(beat_id, takes[beat_id], chosen, words)
+            continue
+        found.start, found.end = span = cut.cut_span(take, words, levels)
+        found.error_rate = take.comparison.wer
+        found.differences = [edit.describe() for edit in take.comparison.edits]
+        unheard = cut.unheard_sound(take, words, levels, span)
+        doubts = ["its first or last word was heard differently"] if take.ends_differ else []
+        if cut.is_cut_in_speech(levels, span):
+            doubts.append("no pause before or after it: listen to the cut")
+        if unheard > cut.MAX_UNHEARD:
+            doubts.append(f"{unheard:.1f} s of sound in it was not heard as words: listen to it")
+        found.state = "doubtful" if doubts or found.error_rate > cut.DOUBTFUL_ERROR_RATE else "ok"
+        found.notes = doubts + ([] if beat_ids else _other_take(beat_id, take.last, takes[beat_id], chosen, words))
+        part = samples[round(span[0] * CUT_RATE) : round(span[1] * CUT_RATE)]
+        audio = convert_to_mp3(part.tobytes(), ["-f", "f32le", "-ar", str(CUT_RATE), "-ac", "1"], source=f"{beat_id} in {path.name}")
+        text = project.spoken(beat).spoken
+        alignment = text, cut.character_times(text, take, words, span, language)
+        imported[beat_id] = ImportedRecording(beat_id, path, audio, len(part) / CUT_RATE, alignment=alignment)
+    return imported, cuts
+
+
+def _other_take(beat_id: str, after: int, takes: Sequence[cut.Take], chosen: Mapping[str, cut.Take], words: Sequence[TranscriptWord]) -> list[str]:
+    """A note on the last usable take of ``takes`` that starts after heard word ``after`` and is no
+    beat's chosen take: it was said out of order."""
+    free = [take for take in takes if take.usable and take.first > after and not any(take.overlaps(other) for other in chosen.values())]
+    if not free:
+        return []
+    earlier = [other for other in chosen.values() if other.last < free[-1].first]
+    place = f", after {max(earlier, key=lambda t: t.first).beat_id}" if earlier else ""
+    return [f"also said at {_clock(words[free[-1].first].start)}{place}: out of order; to use that take: --beat {beat_id}"]
+
+
+def _why_not_found(beat_id: str, takes: Sequence[cut.Take], chosen: Mapping[str, cut.Take], words: Sequence[TranscriptWord]) -> list[str]:
+    notes = _other_take(beat_id, -1, takes, chosen, words)
+    if notes or not takes:
+        return notes
+    nearest = min(takes, key=lambda take: (not take.complete, take.comparison.errors))
+    place = f"{_clock(words[nearest.first].start)}-{_clock(words[nearest.last].end)}"
+    if nearest.usable:
+        return [f"its words at {place} are used for another beat"]
+    if nearest.complete:
+        return [f"its words at {place} are part of the longer line of {nearest.inside}"]
+    return [f"the closest words, at {place}: {'; '.join(edit.describe() for edit in nearest.comparison.edits)}"]
+
+
+def _report_cuts(cuts: Sequence[BeatCut], out: Callable[[str], None]) -> None:
+    width = max(len(found.beat_id) for found in cuts)
+    out(f"{'beat':<{width}}  {'where':<15}  takes  errors  state")
+    for found in cuts:
+        where = "-" if found.start is None or found.end is None else f"{_clock(found.start)}-{_clock(found.end)}"
+        errors = "-" if found.error_rate is None else f"{found.error_rate:.0%}"
+        out(f"{found.beat_id:<{width}}  {where:<15}  {found.takes:>5}  {errors:>6}  {found.state}")
+        for detail in (*found.differences, *found.notes):
+            out(f"    {detail}")
+
+
 def _is_in_place(status: BeatAudioStatus, recording: ImportedRecording) -> bool:
     return status.state != "missing" and status.mp3.read_bytes() == recording.audio
 
@@ -133,21 +294,28 @@ def _cold_open_copies(
             if marker is None or not marker.is_copy:
                 continue
         source = imported[source_id]
-        copies.append(ImportedRecording(copy_id, source.source, source.audio, source.seconds, is_copy=True))
+        copies.append(ImportedRecording(copy_id, source.source, source.audio, source.seconds, is_copy=True, alignment=source.alignment))
     return copies
 
 
 def import_narration(
     project: Project, path: Path, *, beat_ids: Sequence[str] = (), dry_run: bool = False, out: Callable[[str], None] = print
 ) -> NarrationImport:
-    """Import the recordings at ``path``, a folder or one file; ``beat_ids``: only these beats.
-    Raises before anything is written when a file cannot be used. A recording that is in place for
+    """Import the recordings at ``path``, a folder, one file or a reading of several beats, which
+    is cut; ``beat_ids``: only these beats. A beat not found in a reading keeps what it has. Raises before anything is written when a file cannot be used. A recording that is in place for
     an older text counts as one of the current text only when its file or beat is named."""
     texts = {beat.id: beat.text for _, beat in project.beats()}
     if path.is_dir() and path.resolve() == project.audio_dir.resolve():
         raise VidgenError(f"{path} is the video's own audio folder: vidgen tts already keeps your recordings there")
-    files, unknown = _find_files(path, texts, beat_ids)
+    files: dict[str, Path] = {}
+    unknown: dict[Path, str | None] = {}
     imported: dict[str, ImportedRecording] = {}
+    cuts: list[BeatCut] = []
+    if _is_reading(path, texts):
+        imported, cuts = _cut_reading(project, path, beat_ids, out)
+        _report_cuts(cuts, out)
+    else:
+        files, unknown = _find_files(path, texts, beat_ids)
     problems: list[str] = []
     for beat_id, file in files.items():
         try:
@@ -178,7 +346,7 @@ def import_narration(
             out(f"{'would import' if dry_run else 'imported'} {recording.beat_id} from {recording.source.name} ({recording.seconds:.1f} s)")
             if recording.keeps is not None:
                 out(f"    {'would keep' if dry_run else 'kept'} the old {recording.beat_id}.mp3 as {project_relative(recording.keeps, project.root)}")
-    result = NarrationImport(folder, recordings, unchanged, unknown)
+    result = NarrationImport(folder, recordings, unchanged, unknown, cuts)
     _report(project, result, dry_run, out)
     return result
 
@@ -188,6 +356,9 @@ def _write(folder: Path, status: BeatAudioStatus, recording: ImportedRecording, 
         write_own_marker(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)
     else:
         write_own_recording(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)
+    if recording.alignment is not None:
+        spoken, times = recording.alignment
+        write_alignment(folder, recording.beat_id, spoken, recording.audio, times)
 
 
 def _report(project: Project, result: NarrationImport, dry_run: bool, out: Callable[[str], None]) -> None:
@@ -197,5 +368,10 @@ def _report(project: Project, result: NarrationImport, dry_run: bool, out: Calla
         out(f"not imported: {_unknown_text(file, suggestion)}")
     where = project_relative(result.audio_dir, project.root)
     out(f"{'dry run: ' if dry_run else ''}{len(result.recordings)} recording(s) {'to import' if dry_run else 'imported'} into {where}/")
-    if result.recordings:
+    doubtful = [found.beat_id for found in result.cuts if found.state == "doubtful"]
+    if doubtful:
+        out(f"doubtful, listen to them: {', '.join(doubtful)}")
+    if result.not_found:
+        out(f"not found, left as they were: {', '.join(result.not_found)}")
+    if result.recordings and not result.cuts:
         out("note: a recording has no word times, so captions and `@word` times are estimates; `vidgen readback` checks what it says")
