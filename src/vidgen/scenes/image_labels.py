@@ -207,12 +207,19 @@ def _from_edge(box: Region, point: Point) -> Point:
 
 
 def _untangled(order: list[int], place: Place, points: Sequence[Point], start: Start) -> dict[int, Region]:
-    """``place(order)``, the places of one side's labels, after two labels whose lines are tangled have
-    changed places, again and again until none are; at worst the least tangled places. The first
-    ``order`` must have places."""
+    """``place(order)``, the places of one side's labels, after two labels whose lines are tangled, or
+    whose line runs over the other's dot, have changed places, again and again until none do; at worst
+    the places with the fewest tangles, then the fewest dots run over. The first ``order`` must have
+    places."""
+
+    def faults(boxes: dict[int, Region]) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+        return _tangled_pairs(boxes, points, start), _dots_run_over(boxes, points, start)
+
     best = boxes = place(order) or {}
-    fewest = pairs = _tangled_pairs(boxes, points, start)
+    tangled, over = faults(boxes)
+    fewest = len(tangled), len(over)
     for n in range(len(order) ** 2):
+        pairs = tangled or over
         if not pairs:
             break
         one, other = pairs[n % len(pairs)]
@@ -220,10 +227,22 @@ def _untangled(order: list[int], place: Place, points: Sequence[Point], start: S
         boxes = place(swapped)
         if boxes is None:
             continue
-        order, pairs = swapped, _tangled_pairs(boxes, points, start)
-        if len(pairs) < len(fewest):
-            best, fewest = boxes, pairs
+        order, (tangled, over) = swapped, faults(boxes)
+        if (len(tangled), len(over)) < fewest:
+            best, fewest = boxes, (len(tangled), len(over))
     return best
+
+
+def _dots_run_over(boxes: dict[int, Region], points: Sequence[Point], start: Start) -> list[tuple[int, int]]:
+    """The labels of which one's line runs over the other's dot, which then seems to be its part;
+    labels of (nearly) the same part do not count."""
+
+    def runs_over(i: int, j: int) -> bool:
+        a, b, dot = (np.array(p) for p in (start(boxes[i], points[i]), points[i], points[j]))
+        along = min(max(float(np.dot(dot - a, b - a) / np.dot(b - a, b - a)), 0.0), 1.0)
+        return bool(np.linalg.norm(a + along * (b - a) - dot) < DOT_RADIUS and np.linalg.norm(b - dot) > 2 * DOT_RADIUS)
+
+    return [(i, j) for i, j in combinations(boxes, 2) if runs_over(i, j) or runs_over(j, i)]
 
 
 def _tangled_pairs(boxes: dict[int, Region], points: Sequence[Point], start: Start) -> list[tuple[int, int]]:

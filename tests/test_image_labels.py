@@ -3,6 +3,7 @@ steps, the drawn scene per frame, and one tiny render."""
 
 from __future__ import annotations
 
+import math
 import random
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from test_quiz import SQUARE, TALL, WIDE, frame
 from vidgen.cartoon.host_directing import RevealStep
 from vidgen.project import Project
 from vidgen.regions import Region
-from vidgen.scenes.image_labels import ImageLabel, LabelLayout, column_layout, column_sides, row_layout
+from vidgen.scenes.image_labels import DOT_RADIUS, ImageLabel, LabelLayout, column_layout, column_sides, row_layout
 from vidgen.theme import Theme
 
 ROOM = Region(-6.6, -3.5, 6.6, 3.5)
@@ -46,6 +47,12 @@ def crossing(one: Any, other: Any) -> bool:
     s = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / base
     t = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / base
     return 1e-6 < s < 1 - 1e-6 and 1e-6 < t < 1 - 1e-6
+
+
+def distance(point: tuple[float, float], line: Any) -> float:
+    """How far ``point`` is from a segment, from points along it."""
+    (ax, ay), (bx, by) = line
+    return min(math.dist(point, (ax + (bx - ax) * k / 500, ay + (by - ay) * k / 500)) for k in range(501))
 
 
 def assert_tidy(layout: LabelLayout | None, room: Region, aspect: float) -> None:
@@ -89,6 +96,18 @@ def test_labels_swap_until_their_lines_do_not_cross() -> None:
     layout = column_layout(ROOM, 1.5, at, [-1] * 3, [(1.0, 0.6)] * 3)
     assert_tidy(layout, ROOM, 1.5)
     assert layout is not None and layout.boxes[2].y0 > layout.boxes[1].y0 > layout.boxes[0].y0
+
+
+def test_a_line_does_not_run_over_the_dot_of_another_part() -> None:
+    # parts at one height (or above one another), the far one listed first or last
+    for xs in ([0.6, 0.9], [0.9, 0.6]):
+        columns = column_layout(ROOM, 1.5, [(x, 0.5) for x in xs], [1, 1], [(1.0, 0.3)] * 2)
+        rows = row_layout(TALL_ROOM, 1.5, [(0.5, 0.5 - x / 2) for x in xs], [(1.0, 0.3)] * 2)
+        for layout, room in ((columns, ROOM), (rows, TALL_ROOM)):
+            assert_tidy(layout, room, 1.5)
+            assert layout is not None
+            far, near = (layout.lines[xs.index(x)] for x in ((0.6, 0.9) if layout is columns else (0.9, 0.6)))
+            assert distance(near[1], far) > DOT_RADIUS
 
 
 def test_what_does_not_fit_has_no_layout() -> None:
