@@ -668,3 +668,11 @@ Nice-to-have / performance
 - [ ] Lint `animation_overrun` ignores a beat's `pause:`: animations that end inside a 2 s pause are reported against `narration.pad`
 - [ ] Lint `contrast`: `_backdrop` (`introspect.py`) takes a small bold letter drawn at partial opacity for its own background (a dimmed B on a disc: 1.34:1)
 - [ ] `_baseline` (the baseline of a line of text) is written six times in `src/vidgen/scenes/`; move it to `layout.py`
+- [ ] An ordinary sentence in `text:` that YAML reads as syntax stops with the parser's own words (`text: The answer: use less water.` → `mapping values are not allowed here`; also a leading `*word*`, `[gasp]`, `@`, or a half-quoted text), and `in "<unicode string>"` instead of the file name: `read_config_file` (`project.py`) could print the line correctly quoted. `beats: ["One line."]` could mean `{text: ...}`
+- [ ] `vidgen translate-template NAME --lang pt-BR` without a variant tells the author to set `language:` and `translations:` in the base config, so the next `tts` / `render` replaces the original language's audio and video; with `--variant pt` not yet defined it stops. Write `translations/pt.yaml` and print the `variants:` entry to paste
+- [ ] `comparison` columns given `items:` get `did you mean 'title'?` although `title` is set (the key is `points`): `unknown_key_message` (`describe.py`) should skip keys already given
+- [ ] `vidgen plan` shortens the label "**Just right**: ..." to `Right`, and "Water pulls flavour out of ground coffee" to "Water pulls flavour out of ground"
+- [ ] "Visit example.com/coffee" in narration gets no "voice may read literally" warning: `_FRAGMENT` (`narration_text.py`) knows only `http(s)://` and `www.`
+- [ ] Before there is audio, lint can report vidgen's own time estimate as too fast ("4.12 words/s") when a text has a number: the estimate counts "2020" as one word, lint as spoken words
+- [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
+- [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
