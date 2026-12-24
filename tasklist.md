@@ -676,3 +676,11 @@ Nice-to-have / performance
 - [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
 - [ ] Two overlapping `vidgen imagegen` runs both pay for the same pictures: take `folder_lock` (`filelock.py`) as `run_tts` does
+- [ ] Your own recording at `audio/<beat>.mp3` (no `.hash`) counts as stale for ever: the next plain `vidgen tts` pays for that line and puts the synthetic voice in the film (the file goes to `audio/.replaced/`). Add a state "own" that plain `tts` skips and names; `--force` or `--beat ID` replaces it (`plan_tts`, `keep_unknown_recording`, `audio_status`). `narration import` needs it too
+- [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
+- [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
+- [ ] `quiz` in 9:16 with karaoke captions and four options: the option text shrinks to about 60% of the theme's body size, with no lint finding
+- [ ] A zero-byte narration MP3 with a valid hash is "ok" in `validate` and "up to date" in `tts`; only `render` fails
+- [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
+- [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
+- [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16)
