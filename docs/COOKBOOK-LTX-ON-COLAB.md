@@ -368,7 +368,7 @@ before sending it. A G4 (`--gpu G4`, about 11.2 units an hour: set `units_per_ho
   creates or stops a session; stops by itself when the session is gone).
 - After a session vanished, an SSH retry can create a new CPU session of the same name: check
   `colab sessions` shows the GPU before you trust the name again. The VM's disk goes with the
-  session; `vidgen remote` brings each run's takes back as it finishes.
+  session; `vidgen remote` brings each run's takes back as it ends, also a failed one's.
 - Run one `vidgen remote` at a time per project.
 
 ### 6.3 One model at a time

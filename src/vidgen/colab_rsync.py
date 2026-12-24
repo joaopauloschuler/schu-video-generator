@@ -5,13 +5,12 @@
   there too. The left-out top folders (``build``, ``output``, ``exports``, ``media`` and the
   ``--exclude`` ones) and :data:`ALWAYS_SKIPPED` are rsync excludes: rsync neither sends them nor
   deletes or changes them on the VM (``build/`` stays there as a cache).
-- **Down** (:func:`down_args`): after a run that succeeded, what the next step here needs: the
-  files the command's JSON document names (``named``), and everything else outside the
-  left-out folders, plus ``build/`` without its big caches (:data:`BUILD_CACHES`, rebuilt by a
-  render: scene clips, web captures, frames, Manim's media, padded and mixed sound, music). The
+- **Down** (:func:`down_args`): after a run, only ``build/`` without its big caches
+  (:data:`BUILD_CACHES`, rebuilt by a render: scene clips, web captures, frames, Manim's media,
+  padded and mixed sound, music); the run's other files come in a tar (:mod:`vidgen.remote`). The
   web captures' records (:data:`WEB_RECORDS`, small JSON) do come back: the scene fingerprint reads
   the files their pages loaded, so without them a shot's inputs made there look stale here.
-  ``--update`` keeps a file changed here during the run; nothing is deleted here.
+  ``--update`` keeps a newer file here; nothing is deleted here.
 
 Both use ``-rltz`` (times kept, so an unchanged file is not sent again) and ``--timeout``: rsync
 stops when no data moves for :data:`IO_TIMEOUT` seconds. Standard library only.
@@ -23,7 +22,7 @@ import os
 import re
 import shlex
 import shutil
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from vidgen.colab import ColabError, CommandResult, last_line
@@ -92,30 +91,20 @@ def up_args(link: SshLink, local: str, remote: str, exclude: Iterable[str]) -> l
             f"{local.rstrip('/')}/", f"{LOGIN}:{remote.rstrip('/')}/"]
 
 
-def _parents(rel: str) -> list[str]:
-    parts = rel.split("/")
-    return ["/".join(parts[:end]) for end in range(1, len(parts))]
-
-
-def down_filters(exclude: Iterable[str], named: Sequence[str]) -> list[str]:
-    """The filter rules of a bring-back, first match wins: :data:`ALWAYS_SKIPPED`; the ``named``
-    files (and their folders); ``build/`` without :data:`BUILD_CACHES` / :data:`BUILD_TOP_CACHES`
-    (but with the web records, :data:`WEB_RECORDS`);
-    no other ``exclude`` top folder."""
-    rules = _skipped()
-    for rel in named:
-        rules += [f"--include=/{literal(folder)}/" for folder in _parents(rel)] + [f"--include=/{literal(rel)}"]
-    rules += [f"--include=/build/{name}/***" for name in BUILD_KEPT]
+def down_filters() -> list[str]:
+    """The filter rules of a bring-back, first match wins: :data:`ALWAYS_SKIPPED`; ``build/`` without
+    :data:`BUILD_CACHES` / :data:`BUILD_TOP_CACHES` (but with the web records, :data:`WEB_RECORDS`);
+    nothing else."""
+    rules = [*_skipped(), *(f"--include=/build/{name}/***" for name in BUILD_KEPT)]
     rules += ["--include=/build/*/web/", f"--include=/build/*/web/{WEB_RECORDS}", "--exclude=/build/*/web/*"]
     rules += [f"--exclude=/build/*/{name}/" for name in BUILD_CACHES]
     rules += [f"--exclude=/build/{name}/" for name in BUILD_TOP_CACHES]
-    rules += [f"--exclude=/{literal(top)}{tail}" for top in dict.fromkeys(exclude) if top != "build" for tail in ("", "/***")]
-    return list(dict.fromkeys(rules))
+    return [*rules, "--include=/build/", "--exclude=/*"]
 
 
-def down_args(link: SshLink, remote: str, local: str, exclude: Iterable[str], named: Sequence[str]) -> list[str]:
-    """rsync from the VM folder ``remote`` back into the project folder ``local``."""
-    return [*_common(link), "--update", *down_filters(exclude, named), f"{LOGIN}:{remote.rstrip('/')}/", f"{local.rstrip('/')}/"]
+def down_args(link: SshLink, remote: str, local: str) -> list[str]:
+    """rsync ``build/`` from the VM folder ``remote`` back into the project folder ``local``."""
+    return [*_common(link), "--update", *down_filters(), f"{LOGIN}:{remote.rstrip('/')}/", f"{local.rstrip('/')}/"]
 
 
 @dataclass

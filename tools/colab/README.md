@@ -132,22 +132,27 @@ vidgen remote --exclude ltx-test NAME render --preview
 ```
 
 1. checks that `colab sessions` lists `NAME`;
-2. syncs the project to `/content/projects/<folder name>/` with rsync over SSH: files deleted here
+2. fetches the results of the project's last run on `NAME` when they never came back (step 5), and
+   stops while that run is still going on;
+3. syncs the project to `/content/projects/<folder name>/` with rsync over SSH: files deleted here
    are deleted there; `build/`, `output/`, `exports/`, `media/`, `--exclude DIR` top folders,
    `__pycache__`, `.git` and `.vidgen-remote` are never sent or touched there;
-3. checks that the VM's vidgen hash is this computer's (else it stops and prints the
+4. checks that the VM's vidgen hash is this computer's (else it stops and prints the
    `setup_session.py ... --vidgen-only` command) and starts `vidgen ARGS` there detached (`--json`
    added for commands that have it), log in `.vidgen-remote/run.log`; it polls the log after 2 s,
    5 s, then every 10 s, printing its lines; on failure it prints the log tail and returns the exit code;
-4. after a run that succeeded, rsyncs back (`--update`: a file changed here meanwhile is kept;
-   nothing is deleted here) the files the JSON document names, the files the run made or changed
-   outside the never-sent folders, and `build/` without the render caches (`build/*/scenes`, `web`
+5. after the run, also a failed one, brings back in one `.tar` the files the JSON document names and
+   the files the run made or changed outside the never-sent folders. Nothing is deleted here. A
+   file that is newer here is kept and the VM's goes to `.vidgen-remote/unplaced/<run id>/`; a
+   spending ledger (`videogen-ledger*.jsonl`) gets the lines it lacks. If this fails, the exit code
+   stays the run's and the next `vidgen remote NAME` does it first (step 2);
+6. rsyncs back `build/` (`--update`) without the render caches (`build/*/scenes`, `web`
    clips, `frames`, `media`, `padded`, `three_d`, `audio`, `build/music`); the web captures'
    `.json` records do come back, so inputs made on the VM count here.
 
 Without a local `rsync` (Windows), or with `--via exec` (before `NAME`), it sends the files whose
-SHA-256 the VM lacks in one `.tar` (nothing on the VM is deleted) and brings back, in one `.tar`,
-the named files plus `build/final/timings.json` and the run's new files outside `build/`. On the
+SHA-256 the VM lacks in one `.tar` (nothing on the VM is deleted), and of `build/` only
+`build/final/timings.json` comes back. On the
 exec route every `colab` call on a session waits for any other vidgen call on it (a lock file in
 the temp folder); a `colab exec` is cut at 30 s and retried after 3, 10, 20, 30 s. Every VM step is
 safe to repeat. `setup_session.py` and the `comfyui` provider use the same helpers.

@@ -453,9 +453,12 @@ colab stop -s NAME                                 # only when the user says so
 - Synced to `/content/projects/<folder name>/` on the VM with rsync: files deleted here are deleted
   there; `build/`, `output/`, `exports/`, `media/` are never sent (`--exclude DIR` before NAME
   leaves out more).
-- Brought back: the files the command's JSON document names, the files the run made or changed
-  (takes, picks, ledgers), and `build/` without the render caches (scenes, frames, media, web clips,
-  audio). So inputs made on the VM (`generate inputs --guide`) count here too.
+- Brought back, also after a failed run: the files the command's JSON document names, the files the
+  run made or changed (takes, picks, ledgers), and `build/` without the render caches (scenes, frames,
+  media, web clips, audio). So inputs made on the VM (`generate inputs --guide`) count here too.
+- A file that is newer here is kept; the VM's copy goes to `.vidgen-remote/unplaced/<run id>/`. Ledgers are merged.
+- When the connection broke during a run, the next `vidgen remote NAME ...` first fetches that run's
+  results, or stops without sending anything while the run is still going on.
 - Without a local `rsync` (Windows) it syncs with tar: nothing is deleted there and `build/` stays
   there, so make a shot's inputs and its clip on the same machine.
 - After vidgen's code changes, `vidgen remote` stops and prints the `--vidgen-only` setup command.
