@@ -169,7 +169,32 @@ def test_watcher_ends_the_process_when_its_stdin_closes() -> None:
         process.stdout.close()
 
 
-def test_failed_render_step_closes_the_pipe_and_waits(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="SIGINT")
+def test_interrupted_worker_that_does_not_end_is_ended() -> None:
+    code = (
+        "import signal, time\nfrom vidgen.render import worker\nworker.WORKER_END_SECONDS = 0.3\nworker.limit_interrupt()\n"
+        "try:\n    print('ready', flush=True)\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('cleaning', flush=True)\n    time.sleep(30)\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+    assert process.stdout is not None
+    try:
+        assert process.stdout.readline() == b"ready\n"
+        process.send_signal(signal.SIGINT)
+        assert process.stdout.readline() == b"cleaning\n"
+        assert process.wait(timeout=5) == 130
+    finally:
+        process.kill()
+        process.stdout.close()
+
+
+@pytest.mark.parametrize(("error", "steps"), [
+    (ValueError, ["closed", 5.0]),
+    (KeyboardInterrupt, [5.0, "closed", 5.0]),   # the worker cleans up first
+])
+def test_failed_render_step_closes_the_pipe_and_waits(
+    make_project: Any, monkeypatch: pytest.MonkeyPatch, error: type[BaseException], steps: list[Any],
+) -> None:
     calls: list[Any] = []
 
     class Pipe:
@@ -186,13 +211,13 @@ def test_failed_render_step_closes_the_pipe_and_waits(make_project: Any, monkeyp
             calls.append(timeout)
             raise subprocess.TimeoutExpired("worker", 5.0)
 
-    def interrupt(line: str) -> None:
-        raise KeyboardInterrupt
+    def fail(line: str) -> None:
+        raise error
 
     monkeypatch.setattr(pipeline.subprocess, "Popen", lambda cmd, **kwargs: Process())
-    with pytest.raises(KeyboardInterrupt):
-        pipeline._run_worker(Project.load(make_project()), True, "intro", no_audio=True, live=False, on_progress=interrupt)
-    assert calls == ["closed", 5.0]
+    with pytest.raises(error):
+        pipeline._run_worker(Project.load(make_project()), True, "intro", no_audio=True, live=False, on_progress=fail)
+    assert calls == steps
 
 
 @pytest.mark.slow

@@ -47,6 +47,7 @@ from vidgen.fileio import remove_file, write_text_atomic
 from vidgen.filelock import LOCKS_DIR, folder_lock
 from vidgen.render.worker import (
     PROGRESS_PREFIX,
+    WORKER_END_SECONDS,
     scene_activity_path,
     scene_audio_path,
     scene_frames_dir,
@@ -70,8 +71,6 @@ log = logging.getLogger("vidgen.render")
 
 #: Lines of a failed worker's output shown in the error.
 TAIL_LINES = 60
-#: How long a worker has to end after its standard input closes.
-WORKER_END_SECONDS = 5.0
 #: File in the build folder naming the config each joined video was made from.
 OUTPUTS_FILE = "outputs.json"
 
@@ -455,7 +454,10 @@ def _run_worker(
                 for line in lines:
                     on_progress(line)
         returncode = proc.wait()
-    except BaseException:
+    except BaseException as exc:
+        if isinstance(exc, KeyboardInterrupt):   # the worker got the Ctrl+C too: it removes its unfinished files
+            with suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=WORKER_END_SECONDS)
         proc.stdin.close()
         with suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=WORKER_END_SECONDS)

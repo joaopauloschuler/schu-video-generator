@@ -24,12 +24,14 @@ import json
 import logging
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import threading
 import traceback
 from collections.abc import Sequence
 from pathlib import Path
+from types import FrameType
 from typing import Any
 
 from vidgen import __version__
@@ -45,6 +47,8 @@ PROGRESS_PREFIX = "progress: "
 
 #: The exit code of a worker whose parent ended (:func:`watch_parent`).
 PARENT_ENDED_EXIT_CODE = 3
+#: How long a worker has to end after Ctrl+C or after its parent closes the pipe.
+WORKER_END_SECONDS = 5.0
 
 #: Characters that break Manim's own file handling (str.format templates, unescaped concat lists).
 _UNSAFE_FOR_MANIM = ("'", "{", "}")
@@ -395,11 +399,28 @@ def watch_parent() -> None:
     threading.Thread(target=wait_for_end, name="watch-parent", daemon=True).start()
 
 
+def limit_interrupt() -> None:
+    """After Ctrl+C this process has :data:`WORKER_END_SECONDS` to remove its unfinished files, then
+    it is ended: Playwright can wait forever for a browser whose event loop was interrupted. Where
+    Ctrl+C is ignored (a background job), nothing changes."""
+    if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        return
+
+    def interrupt(signum: int, frame: FrameType | None) -> None:
+        timer = threading.Timer(WORKER_END_SECONDS, os._exit, [128 + signum])
+        timer.daemon = True
+        timer.start()
+        signal.default_int_handler(signum, frame)
+
+    signal.signal(signal.SIGINT, interrupt)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Worker entry point; returns the exit code."""
     args = build_parser().parse_args(argv)
     if args.watch_parent:
         watch_parent()   # before the slow import
+        limit_interrupt()
     # imported here: it loads Manim, and vidgen.lint imports this module for its path functions
     from vidgen.three_d.passes import parse_passes
 
