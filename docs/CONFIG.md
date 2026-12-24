@@ -3621,7 +3621,7 @@ language: en                      # optional: the base config's language (none: 
 variants:
   pt:
     language: pt-BR               # BCP-47 tag
-    translations: translations/pt.yaml   # written by `vidgen translate-template --variant pt`
+    translations: translations/pt.yaml   # written by `vidgen translate-template --lang pt-BR`
     pronunciation: {LaTeX: "látec"}      # the base's entries, said the Portuguese way
     voice: {voice_id: "XXXXXXXXXXXXXXXXXXXX"}   # optional: another voice (eleven_multilingual_v2 speaks both)
 ```
@@ -3740,6 +3740,25 @@ a bar chart, `now` of a timeline; `x-vidgen-text: ref`) and action targets namin
 (`bar:4K`, `item:<text>`, `point:<series>@N`) follow its translation through `references`.
 Project scene types mark their own params with `TranslatableStr` / `TextRef`
 (docs/EXTENDING.md).
+
+**A new language.** Give only the tag: `vidgen translate-template --lang pt-BR` writes
+`translations/pt.yaml` and prints the entry to add to the config (it never edits the config):
+
+```yaml
+variants:
+  pt:
+    language: pt-BR
+    translations: translations/pt.yaml
+```
+
+- When the config has a variant in that language, the command updates that variant's file; when it
+  has several, choose one with `--variant`. `pt` and `pt-BR` count as the same language, `pt-BR` and
+  `pt-PT` do not.
+- The new variant is named `pt`, or `pt_PT` when another language uses `pt`. `--variant NAME`
+  with `--lang` chooses another name (letters, digits and `_`).
+- Running the command again before you add the entry keeps the translations.
+- The base config gets a file of its own only when it has `translations:` or `--lang` is its own
+  language (none: English).
 
 **Updating.** Run the command again after editing the config: it keeps every translation whose
 source is unchanged; a changed source keeps the old text with `stale: true` and `old_source` (not
@@ -20601,6 +20620,8 @@ on a failed scene are as for `vidgen render --json`.
 | `path`, `rel` | str | the translation file written, and as the config names it |
 | `language` | str \| null | the file's language |
 | `linked` | bool | the config's `translations:` names this file |
+| `new_variant` | str \| null | the variant this file starts, not in the config yet (`variant` is then `null`) |
+| `variants_entry` | object \| null | what to add under `variants:` for it: `{NAME: {language, translations}}` |
 | `texts` | int | translatable texts listed |
 | `translated` | int | texts with a current translation |
 | `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; a current translation found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |

@@ -1095,6 +1095,8 @@ def translate_template_document(project: Project, result: TemplateResult, warnin
         rel=result.rel,
         language=result.language,
         linked=result.linked,
+        new_variant=result.new_variant,
+        variants_entry=result.variants_entry,
         texts=result.total,
         translated=s.translated,
         untranslated=s.untranslated,

@@ -1117,7 +1117,8 @@ def build_server(root: Path) -> Any:
         return paged(doc, stills, image_offset, images)
 
     @tool("Write or update a variant's translation file: every text to translate with its source (merging what "
-          "it already holds).", writes)
+          "it already holds). For a new language give only language: it starts a variant; add the answer's "
+          "variants_entry under variants: in the config.", writes)
     async def translate_template(
         ctx: Context,
         project: Project = ".",

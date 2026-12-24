@@ -97,11 +97,11 @@ scenes:
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.
-- **Translations**: add a variant with `language: pt-BR` and `translations:`, run
-  `vidgen translate-template --variant pt`, fill in every `text:` of the file (keep it short:
-  translations run longer), `vidgen validate` (lists what is still untranslated),
-  `vidgen tts --variant pt` (voices only translated beats), then storyboard and lint the
-  variant: longer text can overflow where the source fit.
+- **Translations**: run `vidgen translate-template --lang pt-BR`: it writes
+  `translations/pt.yaml` and prints the `variants:` entry to paste into `video.yaml`. Fill in every
+  `text:` of the file (keep it short: translations run longer), then `vidgen validate` (lists what
+  is still untranslated), `vidgen tts --variant pt` (voices only translated beats), then storyboard
+  and lint the variant: longer text can overflow where the source fit.
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
   `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
   Captions burned into the video stay in the source language.

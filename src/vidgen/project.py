@@ -16,7 +16,7 @@ from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, Vo
 from vidgen.cuts import apply_cut
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
-from vidgen.errors import Problem, VidgenError
+from vidgen.errors import Problem, UnknownVariantError, VidgenError
 from vidgen.fileio import read_user_text
 from vidgen.includes import (
     ConfigSource,
@@ -384,6 +384,8 @@ class Project:
         sources = _section_sources(included.data, variant)
         try:   # an audio-only project's sections: problems located in its sections
             project = cls._load_config(config_file, included, variant)
+        except UnknownVariantError:
+            raise
         except VidgenError as exc:
             raise section_error(exc, sources) from None
         project.from_sections = True
@@ -405,7 +407,7 @@ class Project:
             return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins)
         if variant not in base.variants:
             known = ", ".join(sorted(base.variants)) or "(none defined)"
-            raise VidgenError(f"{source}: unknown variant '{variant}'; available variants: {known}")
+            raise UnknownVariantError(f"{source}: unknown variant '{variant}'; available variants: {known}")
         override = base.variants[variant]
         where = f"{source} (variant '{variant}')"
         try:

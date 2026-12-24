@@ -986,6 +986,96 @@ def test_template_needs_a_valid_lang(make_project) -> None:
     assert main(["translate-template", str(root), "--variant", "pt", "--lang", "Portuguese please"]) == 1
 
 
+def template_json(capsys: pytest.CaptureFixture[str], root: Path, *options: str) -> dict[str, Any]:
+    capsys.readouterr()
+    assert main(["translate-template", str(root), *options, "--json"]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("name", ["video.yaml", "video.json"])
+def test_template_starts_a_variant_in_a_new_language(make_project, capsys: pytest.CaptureFixture[str], name: str) -> None:
+    root = make_project(minimal_config(), name=name)
+    config = (root / name).read_text(encoding="utf-8")
+    assert main(["translate-template", str(root), "--lang", "PT-br"]) == 0
+    out, pasted = capsys.readouterr().out.split(
+        f"next: add this to {name} (under an existing `variants:`, only the inner part), fill in the texts, then `vidgen validate`\n"
+    )
+    assert "note:" not in out and "next:" not in out + pasted
+    entry = {"pt": {"language": "pt-BR", "translations": "translations/pt.yaml"}}
+    assert (json.loads if name.endswith(".json") else yaml.safe_load)(pasted) == {"variants": entry}
+    path = root / "translations" / "pt.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("# Translation of 'Test video' (variant 'pt')")
+    assert (root / name).read_text(encoding="utf-8") == config   # never edited
+    # again before the entry is in the config: the translation stays
+    raw = yaml.safe_load(text)
+    raw["entries"]["title"]["text"] = "Vídeo de teste"
+    write_yaml(path, raw)
+    doc = template_json(capsys, root, "--lang", "pt-BR")
+    assert (doc["variant"], doc["new_variant"], doc["variants_entry"], doc["linked"], doc["translated"]) == (None, "pt", entry, False, 1)
+    # the entry in the config: a variant, which the same command now updates
+    make_project({**json.loads(config), **json.loads(pasted)} if name.endswith(".json") else yaml.safe_load(config + pasted), name=name)
+    assert Project.load(root, variant="pt").config.title == "Vídeo de teste" and Project.load(root).config.title == "Test video"
+    doc = template_json(capsys, root, "--lang", "pt-BR")
+    assert (doc["variant"], doc["new_variant"], doc["variants_entry"], doc["linked"], doc["translated"]) == ("pt", None, None, True, 1)
+
+
+def test_template_starts_a_named_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(variants={"tall": {}}))
+    command = ["translate-template", str(root), "--variant", "brasil"]
+    assert main(command) == 1
+    assert "unknown variant 'brasil'; available variants: tall; add --lang TAG to start it" in capsys.readouterr().err
+    assert not (root / "translations").exists()
+    doc = template_json(capsys, root, "--variant", "brasil", "--lang", "pt-BR", "--output", str(root / "br.yaml"))
+    assert doc["variants_entry"] == {"brasil": {"language": "pt-BR", "translations": "br.yaml"}} and (root / "br.yaml").is_file()
+    assert main(["translate-template", str(root), "--variant", "pt-BR", "--lang", "pt-BR"]) == 1
+    assert "--variant pt-BR: a variant name has only letters, digits and _ (e.g. pt_BR)" in capsys.readouterr().err
+
+
+def test_template_starts_a_variant_of_an_audio_only_project(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project({"title": "Talk", "sections": [{"title": "One", "beats": [{"text": "Hello."}]}]})
+    assert template_json(capsys, root, "--variant", "pt", "--lang", "pt")["new_variant"] == "pt"
+
+
+@pytest.mark.parametrize(
+    ("variants", "lang", "variant", "new_variant"),
+    [
+        ({"pt": {"language": "pt-BR"}}, "pt-PT", None, "pt_PT"),
+        ({"brasil": {"language": "PT-br"}, "tall": {}}, "pt-BR", "brasil", None),
+        ({"brasil": {"language": "pt-BR"}}, "pt", "brasil", None),
+        ({"any": {"language": "pt"}, "brasil": {"language": "pt-BR"}}, "pt-BR", "brasil", None),
+        ({}, "en-GB", None, None),   # the base config's own language
+    ],
+)
+def test_template_chooses_the_variant_by_language(
+    make_project, capsys: pytest.CaptureFixture[str], variants: dict[str, Any], lang: str, variant: str | None, new_variant: str | None
+) -> None:
+    doc = template_json(capsys, make_project(minimal_config(variants=variants)), "--lang", lang)
+    assert (doc["variant"], doc["new_variant"]) == (variant, new_variant)
+
+
+def test_template_language_of_several_variants(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(variants={"pt": {"language": "pt-BR"}, "tall": {"language": "pt-BR"}, "es": {"language": "fr"}}))
+    assert main(["translate-template", str(root), "--lang", "pt-BR"]) == 1
+    assert "several variants are in this language: pt (pt-BR), tall (pt-BR); choose one with --variant NAME" in capsys.readouterr().err
+    assert main(["translate-template", str(root), "--lang", "es"]) == 1
+    assert "a variant or translation file already uses the name 'es'; give a new one with --variant NAME" in capsys.readouterr().err
+
+
+def test_template_does_not_take_a_file_in_another_language(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project()
+    assert template_json(capsys, root, "--lang", "pt-BR")["new_variant"] == "pt"
+    assert template_json(capsys, root, "--lang", "pt-PT")["new_variant"] == "pt_PT"
+    assert load_doc(root / "translations" / "pt.yaml").language == "pt-BR"
+
+
+def test_template_of_a_base_config_with_translations(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(translations="mine.yaml"))
+    (root / "mine.yaml").write_text("entries: {}\n", encoding="utf-8")
+    doc = template_json(capsys, root, "--lang", "pt-BR")
+    assert (doc["rel"], doc["linked"], doc["new_variant"]) == ("mine.yaml", True, None)
+
+
 def test_validate_json_reports_translations(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root, _ = translated_project(make_project, texts={"title": "Título"})
     capsys.readouterr()

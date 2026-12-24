@@ -51,8 +51,8 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, field_validator, model_validator
 
-from vidgen.config import ACTION_KEYS, OVERLAY_KEYS, LanguageTag
-from vidgen.errors import Problem, VidgenError
+from vidgen.config import ACTION_KEYS, ID_PATTERN, OVERLAY_KEYS, LanguageTag
+from vidgen.errors import Problem, UnknownVariantError, VidgenError
 from vidgen.text_units import has_letter
 from vidgen.validation import validation_problems
 from vidgen.yamlload import unshared_copy
@@ -1024,11 +1024,83 @@ def project_texts(project: Project) -> tuple[list[TextItem], dict[str, str]]:
     return extract_texts(project.source_data, scene_model, action_model, overlay_model)
 
 
-def template_path(project: Project) -> tuple[Path, str]:
+def _lang_option(tag: str) -> str:
+    """The ``--lang`` value in the usual case; ``VidgenError`` for a malformed tag."""
+    from vidgen.languages import normalize_language
+
+    try:
+        return normalize_language(tag)
+    except ValueError as exc:
+        raise VidgenError(f"--lang: {exc}") from None
+
+
+def _same_language(a: str, b: str) -> bool:
+    """Whether one tag is the other or its more general form (``pt`` and ``pt-BR``, not ``pt-BR`` and ``pt-PT``)."""
+    from vidgen.languages import language_matches
+
+    return language_matches(a, b) or language_matches(b, a)
+
+
+def _variants_in(base: Project, language: str) -> dict[str, str]:
+    """The variants of ``base`` that set ``language``, with the tag each one sets: those with
+    exactly this tag, else those with a more general or more specific one."""
+    tags = {name: override.get("language") for name, override in base.config.variants.items()}
+    same = {name: tag for name, tag in tags.items() if isinstance(tag, str) and _same_language(tag, language)}
+    return {name: tag for name, tag in same.items() if tag.lower() == language.lower()} or same
+
+
+def _new_variant_name(base: Project, language: str) -> str:
+    """The name of a new variant in ``language``: ``pt``, else ``pt_PT``. A name is taken when a
+    variant has it or its translation file is in another language (a variant not yet in the config)."""
+    from vidgen.languages import primary_language
+
+    names = list(dict.fromkeys([primary_language(language), language.replace("-", "_")]))
+    for name in names:
+        if name in base.config.variants:
+            continue
+        path, rel = template_path(base, name)
+        file_language = read_translation_file(path, rel).language if path.is_file() else None
+        if file_language is None or _same_language(file_language, language):
+            return name
+    raise VidgenError(f"--lang {language}: a variant or translation file already uses the name {' and '.join(repr(n) for n in names)}; give a new one with --variant NAME")
+
+
+def load_for_template(path: str | Path, variant: str | None = None, language: str | None = None) -> tuple[Project, str | None]:
+    """The project whose texts ``vidgen translate-template`` lists, and the name of the variant to
+    start (``None``: the project's own file). A ``language`` other than the base config's never
+    means the base config itself, unless that has ``translations:``: it is the variant in that
+    language, or a new one."""
+    from vidgen.languages import primary_language
+    from vidgen.project import Project
+
+    if language is not None:
+        language = _lang_option(language)
+    try:
+        project = Project.load(path, variant=variant)
+    except UnknownVariantError as exc:
+        if language is None:
+            raise VidgenError(f"{exc}; add --lang TAG to start it") from None
+        if variant is None or not re.fullmatch(ID_PATTERN, variant):
+            raise VidgenError(f"--variant {variant}: a variant name has only letters, digits and _ (e.g. {language.replace('-', '_')})") from None
+        return Project.load(path), variant
+    if variant is not None or language is None or project.source_config.translations is not None:
+        return project, None
+    if primary_language(language) == primary_language(project.config.language):
+        return project, None
+    found = _variants_in(project, language)
+    if len(found) > 1:
+        listed = ", ".join(f"{name} ({tag})" for name, tag in found.items())
+        raise VidgenError(f"--lang {language}: several variants are in this language: {listed}; choose one with --variant NAME")
+    if found:
+        return Project.load(path, variant=next(iter(found))), None
+    return project, _new_variant_name(project, language)
+
+
+def template_path(project: Project, new_variant: str | None = None) -> tuple[Path, str]:
     """The translation file of ``project`` and its path as written in the config: the
     ``translations:`` it names, else ``translations/<variant>.yaml`` (``<language>.yaml``, or
-    ``translations.yaml``, without a variant)."""
-    rel = project.source_config.translations
+    ``translations.yaml``, without a variant). With ``new_variant``: that variant's file."""
+    rel = project.source_config.translations if new_variant is None else f"{DEFAULT_FOLDER}/{new_variant}.yaml"
     if rel is None:
         stem = project.variant or project.config.language or "translations"
         rel = f"{DEFAULT_FOLDER}/{stem}.yaml"
@@ -1039,7 +1111,8 @@ def template_path(project: Project) -> tuple[Path, str]:
 class TemplateResult:
     """What ``vidgen translate-template`` wrote: the ``path`` (``rel`` as the config would name
     it), the file's ``language``, the texts listed (``total``), the merge ``stats``, how many
-    references and whether the config already names the file (``linked``)."""
+    references, whether the config already names the file (``linked``) and the variant it starts
+    (``new_variant``: not in the config yet)."""
 
     path: Path
     rel: str
@@ -1048,23 +1121,28 @@ class TemplateResult:
     stats: MergeStats
     references: int
     linked: bool
+    new_variant: str | None = None
+
+    @property
+    def variants_entry(self) -> dict[str, dict[str, Any]] | None:
+        """What to add under the config's ``variants:`` for :attr:`new_variant`."""
+        if self.new_variant is None:
+            return None
+        return {self.new_variant: {"language": self.language, "translations": self.rel}}
 
 
-def write_template(project: Project, language: str | None = None, output: Path | None = None) -> TemplateResult:
+def write_template(project: Project, language: str | None = None, output: Path | None = None, new_variant: str | None = None) -> TemplateResult:
     """Write (or update) the translation file of ``project`` (a variant, usually): every
     translatable text of its source config merged with what the file already holds
     (:func:`merge_template`). ``language`` (BCP-47) defaults to the config's ``language``;
-    ``output`` to :func:`template_path`."""
+    ``output`` to :func:`template_path`. ``new_variant``: the file is for a variant of that name
+    that the config does not have yet (``project`` is the base config; ``language`` is needed)."""
     from vidgen import extensions
     from vidgen.fileio import write_text_atomic
-    from vidgen.languages import normalize_language
 
     if language is not None:
-        try:
-            language = normalize_language(language)
-        except ValueError as exc:
-            raise VidgenError(f"--lang: {exc}") from None
-    path, rel = template_path(project)
+        language = _lang_option(language)
+    path, rel = template_path(project, new_variant)
     if output is not None:
         path = output
         try:
@@ -1080,11 +1158,13 @@ def write_template(project: Project, language: str | None = None, output: Path |
         own = None
     lang = language or own
     doc, stats = merge_template(items, references, existing, lang, project.base_config.language)
-    what = f"variant '{project.variant}'" if project.variant else "the base config"
+    variant = new_variant or project.variant
+    what = f"variant '{variant}'" if variant else "the base config"
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, dump_translation_file(doc, project.source_config.title, what))
-    linked = project.source_config.translations is not None and (project.root / project.source_config.translations).resolve() == path.resolve()
-    return TemplateResult(path, rel, doc.language, len(items), stats, len(doc.references), linked)
+    named = project.source_config.translations if new_variant is None else None
+    linked = named is not None and (project.root / named).resolve() == path.resolve()
+    return TemplateResult(path, rel, doc.language, len(items), stats, len(doc.references), linked, new_variant)
 
 
 def _few(keys: Sequence[str]) -> str:

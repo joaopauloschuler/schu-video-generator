@@ -68,6 +68,10 @@ class VidgenError(Exception):
         self.details: dict[str, Any] = dict(details or {})
 
 
+class UnknownVariantError(VidgenError):
+    """A variant was asked for that the config does not define."""
+
+
 class Interrupted(VidgenError):
     """The user stopped the command with Ctrl+C; the CLI exits with code 130."""
 

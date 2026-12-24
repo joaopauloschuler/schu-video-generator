@@ -872,14 +872,24 @@ def cmd_readback(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
+def _config_text(data: dict[str, Any], config_file: Path) -> str:
+    """``data`` in the format of ``config_file`` (JSON or YAML), to paste into it."""
+    import yaml
+
+    if config_file.suffix.lower() == ".json":
+        return json.dumps(data, indent=2, ensure_ascii=False)
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True).rstrip("\n")
+
+
 def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
     """Write (or update) a variant's translation file: every translatable text with its source,
-    keeping the translations it already holds."""
-    from vidgen.translation import write_template
+    keeping the translations it already holds. For a variant not in the config yet, print the
+    entry to add."""
+    from vidgen.translation import load_for_template, write_template
 
-    project = Project.load(args.project, variant=args.variant)
+    project, new_variant = load_for_template(args.project, args.variant, args.lang)
     output = Path(args.output).resolve() if args.output else None
-    result = write_template(project, language=args.lang, output=output)
+    result = write_template(project, language=args.lang, output=output, new_variant=new_variant)
     if args.json:
         return jsonout.translate_template_document(project, result)
     s = result.stats
@@ -890,6 +900,10 @@ def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
         if keys:
             parts.append(f"{len(keys)} {name}")
     print(f"texts:        {result.total} ({', '.join(parts)}); {result.references} references")
+    if result.variants_entry is not None:
+        print(f"next: add this to {project.config_file.name} (under an existing `variants:`, only the inner part), fill in the texts, then `vidgen validate`")
+        print(_config_text({"variants": result.variants_entry}, project.config_file))
+        return 0
     if not result.linked:
         where = f"variant '{project.variant}'" if project.variant else "config"
         print(f"next: add `translations: {result.rel}` to the {where}, fill in the texts, then `vidgen validate`")
@@ -3139,8 +3153,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("translate-template", help="write or update a variant's translation file (every text to translate)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="the variant to translate (its translations: file, else translations/NAME.yaml)")
-    p.add_argument("--lang", "--language", dest="lang", metavar="TAG", help="language of the translation (BCP-47, e.g. pt-BR; default: the variant's language)")
+    p.add_argument("--variant", metavar="NAME", help="the variant to translate (its translations: file, else translations/NAME.yaml); a new NAME needs --lang")
+    p.add_argument("--lang", "--language", dest="lang", metavar="TAG", help="language of the translation (BCP-47, e.g. pt-BR; default: the variant's language); without --variant: the variant in that language, or a new one (prints the entry to add to the config)")
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of the variant's translations: file")
     p.set_defaults(func=cmd_translate_template)
 
