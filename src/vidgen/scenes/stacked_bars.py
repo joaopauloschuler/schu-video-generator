@@ -1,6 +1,7 @@
 """Stacked bars (``stack`` on ``bar_chart``, with ``series``): one bar per category, made of a segment
 per series. Their checks and :class:`StackedBars`, which builds them with the layouts of ``bar_chart``."""
 
+import math
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -22,8 +23,9 @@ SEGMENT_WIDTH, SEGMENT_HEIGHT = 0.9, 0.8
 #: Sizes tried for the value labels, as shares of the wanted one, before the readable size.
 LABEL_STEPS = (1.0, 0.9, 0.8, 0.7, 0.6)
 
-#: Stroke in the background's colour that parts a segment from the next.
-SEAM_WIDTH = 3
+#: Stroke in the background's colour that parts a segment from the next, and the most of the segment's
+#: length it takes, so that a thin one stays visible.
+SEAM_WIDTH, SEAM_SHARE = 3, 1 / 3
 
 #: How opaque a dimmed segment is, of its full opacity.
 DIMMED = 0.4
@@ -53,7 +55,7 @@ def check_stack(params: Any) -> None:
 
 def _totals(params: Any) -> list[float]:
     """The total of each category, without float noise (0.1 + 0.2 is 0.3)."""
-    return [round(sum(column), 10) for column in zip(*[s.values for s in params.series], strict=True)]
+    return [float(f"{math.fsum(column):.15g}") for column in zip(*[s.values for s in params.series], strict=True)]
 
 
 def _centre_digits(label: Mobject, rect: Rectangle) -> Mobject:
@@ -83,7 +85,7 @@ class StackedBars(GroupedBars):
         """The layout inside ``body``, every segment, and the totals."""
         chart, p, n = self.chart, self.params, self.categories
         if self.is_percent:
-            fmt = p.value_format or honest_format([round(v, 1) for v in self.values])
+            fmt = p.value_format or honest_format([v if v < 100 == round(v, 1) else round(v, 1) for v in self.values])   # no false 100 %
             horizontal = p.horizontal if p.horizontal is not None else chart.is_portrait and n > 5
             ends, totals = [100.0] * n, [VGroup() for _ in range(n)]   # no labels over the bars, no room for them
         else:
@@ -126,7 +128,8 @@ class StackedBars(GroupedBars):
             else:
                 width = min(width * STACK_SHARE / BAR_SHARE, MAX_BAR_WIDTH)
             rect = Rectangle(width=width, height=height).move_to(center).set_fill(colors[s], opacity=BAR_OPACITY)
-            rects.append(rect.set_stroke(self.chart.theme.background, width=SEAM_WIDTH))
+            seam = min(SEAM_WIDTH, 100 * SEAM_SHARE * (width if horizontal else height))   # a stroke of 1 is 0.01 units wide
+            rects.append(rect.set_stroke(self.chart.theme.background, width=seam))
         return rects
 
     def _segment_labels(self, fmt: str, colors: list[str]) -> list[Mobject]:

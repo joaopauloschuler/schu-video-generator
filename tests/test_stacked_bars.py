@@ -119,6 +119,25 @@ def test_totals_have_no_float_noise_and_stay_in_the_frame(make_project) -> None:
         assert all(safe_area_of(size).contains(m, tolerance=0.02) for m in labels)
 
 
+def test_tiny_values_have_their_totals_and_shares(make_project) -> None:
+    tiny = {"labels": ["x", "y"], "series": [{"name": "A", "values": [1e-12, 3e-12]}, {"name": "B", "values": [3e-12, 3e-12]}]}
+    assert [m.original_text for m in totals(built(load(make_project, {**tiny, "stack": True})))] == ["4 × 10⁻¹²", "6 × 10⁻¹²"]
+    assert texts(built(load(make_project, {**tiny, "stack": "percent"})))["bar:A@x"] == "25%"
+
+
+def test_a_share_just_under_all_is_not_written_as_100_percent(make_project) -> None:
+    nearly = [{"name": "A", "values": [9997, 1]}, {"name": "B", "values": [3, 1]}]
+    assert texts(built(load(make_project, {**STACK, "series": nearly, "stack": "percent"})))["bar:A@x"] == "99.97%"
+
+
+def test_a_thin_segment_is_not_hidden_by_its_seam(make_project) -> None:
+    thin = [{"name": "A", "values": [1, 400]}, {"name": "B", "values": [1, 400]}]
+    scene = built(load(make_project, {**STACK, "series": thin}))
+    for name in ("A", "B"):
+        rect = scene.find_targets(f"bar:{name}@x")[0].mobject[0]
+        assert 0 < rect.get_stroke_width() / 100 < 0.5 * rect.height
+
+
 def test_labels_read_on_their_segment_and_a_box_stays_on_it(make_project) -> None:
     scene = built(load(make_project, STACK))
     for target in scene.targets:

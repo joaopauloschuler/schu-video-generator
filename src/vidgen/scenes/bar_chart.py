@@ -516,10 +516,11 @@ class BarChart(ChangingChart, NarratedScene):
 
     def _vertical(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float], per_slot: int = 1) -> dict:
         """The layout of vertical bars for ``values`` (every state's): category labels, the
-        axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (a
-        bar's centre, width, height; ``start``: the value it begins at, default the baseline), ``place`` (a value label), ``cat`` (a category label),
-        ``across`` (the ends of a line over the plot at a value). ``per_slot`` bars side by side
-        share a slot; ``step`` is how far apart they stand, in slots."""
+        axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (the
+        centre, width and height of a bar from ``start``, default the baseline), ``place`` (a
+        value label), ``cat`` (a category label), ``across`` (the ends of a line over the plot
+        at a value). ``per_slot`` bars side by side share a slot; ``step`` is how far apart they
+        stand, in slots."""
         p = self.params
         n = len(p.labels)
         plot_w = body.width * self._plot_share()

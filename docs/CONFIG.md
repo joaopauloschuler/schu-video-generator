@@ -6112,8 +6112,8 @@ with `series`.
 **Stacked bars**: `stack` with `series` draws one bar per category (at most 12), made of a segment per
 series, the first at the bottom (left when horizontal). `true` shows how long each total is: the
 labels are the values, and each bar's total stands at its end. `percent` compares what the totals are
-made of: every bar is 100 % and the labels are shares (rounded, not adjusted to add up to 100). A
-label too large for its segment is left out. Steps, `highlight` and targets are those of grouped bars;
+made of: every bar is 100 % and the labels are shares (rounded, not adjusted to add up to 100;
+`value_format: "{:.0f}"` for whole ones). A label too large for its segment is left out. Steps, `highlight` and targets are those of grouped bars;
 the totals come with the last series and belong to no target. With `reveal: all` the series grow one
 after another. A segment that an action reveals before the ones under it stands in its final place,
 with a gap below. The bars also turn horizontal when more labels fit that way. Negative values, a
