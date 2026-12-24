@@ -80,8 +80,8 @@ _PROS = re.compile(r"^(pros?|advantages?|benefits?|strengths?|good|prós|vantage
 _CONS = re.compile(r"^(cons?|disadvantages?|drawbacks?|weaknesses?|bad|risks?|contras|desvantagens|riscos|pontos fracos)\b", re.IGNORECASE)
 _ARROW = re.compile(r"\s*(?:->|→|=>|⟶|-->)\s*")
 _LEAD = re.compile(r"^(.{1,48}?)\s*(?::|—|–|\s-)\s+(.+)$")
-#: A bold lead; a ``**`` inside one of its code spans does not end it.
-_BOLD_LEAD = re.compile(r"^\*\*(?P<lead>(?:(?P<ticks>`+)(?!`)(?:(?!(?P=ticks)).)+(?P=ticks)|[^`\n])+?)\*\*[:.]?\s*(?P<description>.*)$")
+#: A bold lead and the ``:``, ``.`` or dash after it; a ``**`` inside one of its code spans does not end it.
+_BOLD_LEAD = re.compile(r"^\*\*(?P<lead>(?:(?P<ticks>`+)(?!`)(?:(?!(?P=ticks)).)+(?P=ticks)|[^`\n])+?)\*\*(?:[:.]|\s*(?:—|[-–](?=\s)))?\s*(?P<description>.*)$")
 _MONTHS = (
     "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|"
     "october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
@@ -1079,8 +1079,8 @@ def _is_label(text: str) -> bool:
 
 
 def _lead(text: str) -> tuple[str, str]:
-    """``("Label", "description")`` of an item written ``**Label** description`` or ``Label:
-    description`` (a lead of at most 5 words); ``("", text)`` otherwise. Both parts come back
+    """``("Label", "description")`` of an item written ``**Label** description``, ``**Label** -
+    description`` or ``Label: description`` (a lead of at most 5 words); ``("", text)`` otherwise. Both parts come back
     without inline Markdown."""
     bold = _BOLD_LEAD.match(text.strip())
     if bold is not None and bold["description"]:

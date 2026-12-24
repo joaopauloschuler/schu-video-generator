@@ -937,6 +937,8 @@ def test_own_sentences_are_spoken_beside_an_item_without_one(closing: str) -> No
     ("kind", "items", "beats"),
     [
         ("bullets", "- Pressure in the pipe: under 30 bar\n- **Noise** below 80 dB\n- **Motor** off\n", ["Pressure in the pipe: under 30 bar.", "Noise below 80 dB.", "Motor off."]),
+        ("bullets", "- **Noise** - below 80 dB\n- **Pressure in the pipe** — never let it rise\n- **Frost** -5 °C\n",
+         ["Noise - below 80 dB.", "Never let it rise.", "Frost -5 °C."]),
         ("process", "1. Motor: start it\n2. Pump: keep the valve open all day\n", ["Motor: start it.", "Keep the valve open all day."]),
         ("icon_grid", "- **Speed:** 30 km/h\n- Cost: 5 euros\n", ["Speed: 30 km/h.", "Cost: 5 euros."]),
         ("timeline", "- 1914: war begins\n- 1918: war ends\n", ["War begins.", "War ends."]),

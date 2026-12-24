@@ -20,7 +20,7 @@ MAX_SHOWN_CHARS = 40
 
 #: ``#1`` or ``#fff`` after a space; ``# comment`` and ``## heading`` are meant as comments.
 _LOST = re.compile(r" +(#[^\s#].*)")
-#: The tokens that may follow ``key:``, ``-`` or a comma when no value does.
+#: The tokens that follow a ``key:`` or ``-`` without a value.
 _NO_VALUE = (yaml.KeyToken, yaml.BlockEndToken, yaml.FlowEntryToken, yaml.FlowMappingEndToken, yaml.FlowSequenceEndToken,
              yaml.DocumentEndToken, yaml.DocumentStartToken, yaml.StreamEndToken)
 
