@@ -689,3 +689,13 @@ Nice-to-have / performance
 - [ ] `timeline` in 1:1: when about six dated events do not fit, single texts shrink until unreadable while others stay large (the render warns); shrink them together or put the axis upright. With alternating sides, a stem can cross another event's `until` bar
 - [ ] Icon search: some Lucide tags mislead (`wool`, `yarn`, `thread` find volleyball, `lead` finds guitar, `mouse` finds hand): a `drop_tags` option in `tools/icon_set.json`; and `strategy`, `family`, `window`, `airport`, `change`, `system`, `analysis`, `tax`, `population` find nothing
 - [ ] With pydantic 2.14 `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: an unknown dictionary key is reported as `poses.oops.mouth: key 'mouth': Input should be ...` instead of `poses.oops.mouth.[key]: ...`. Make vidgen's own message the same for every pydantic version, without naming the key twice
+- [ ] `vidgen animatic` stops with FFmpeg's "No such file" when the project path contains `%d`: the concat list lets FFmpeg read the PNG path as a number pattern
+- [ ] `output: ".."` passes `vidgen validate` (the file would be `...mp4`), and so does `overlap: .inf` on a beat, although `pause: .inf` is refused
+- [ ] `vidgen export gif`: when FFmpeg fails or is interrupted, `<name>.partial.gif` stays in `exports/`; `export_gif` encodes outside its `try/finally`, `export_clip` does it right
+- [ ] `vidgen validate` does not warn when the voice's provider needs an API key that is not set (`tts_warnings`)
+- [ ] `vidgen guide workflow`: its list of MCP tools leaves out `motion_check`, `music_plan`, `parts`, `space_page`, `story_draft` and `shorts_suggest`
+- [ ] `vidgen publish` does not mention the translated `<film>.<lang>.srt` files beside the film, so they are easily not uploaded
+- [ ] Feature: `vidgen doctor [PROJECT] [--json]`: one list of what this machine has and lacks (FFmpeg, LaTeX, Chromium, the voice's key or model), with the install hint, and what the project needs of it. Reuse the hints `validate` has
+- [ ] Feature: `vidgen storyboard --changes`: before and after of only the beats whose pictures differ from the last storyboard, so an agent does not read every sheet again after an edit
+- [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
+- [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
