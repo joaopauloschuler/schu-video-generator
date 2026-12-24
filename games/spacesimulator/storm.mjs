@@ -43,6 +43,9 @@ export function flyStorm(flight, { right = 0, up = 0, forward = 0, brake }, dt) 
   const { wind, aligned } = currents(flight);
   const { saturn, sample, breakout, secondJet } = flight;
   const trim = forward < 0;
+  // A fractional last tick must not grant extra time after the carrier leaves.
+  const reeling = breakout && brake && aligned;
+  dt = Math.min(dt, DEADLINE - flight.elapsed, reeling ? (1 - flight.hook) * 2 : Infinity);
   flight.elapsed += dt;
   flight.trimming = trim;
   flight.windTravel += wind * dt;
@@ -54,7 +57,8 @@ export function flyStorm(flight, { right = 0, up = 0, forward = 0, brake }, dt) 
 
   if (breakout) {
     // The tow line reels out twice as fast as it winds in when the pilot slips away.
-    flight.hook = Math.max(0, Math.min(1, flight.hook + dt * (brake && aligned ? 0.5 : -1)));
+    const secured = reeling && currents(flight).aligned;
+    flight.hook = Math.max(0, flight.hook + dt * (secured ? 0.5 : -1));
     if (flight.hook >= 1 - 1e-10) {
       flight.hook = 1;
       flight.result = flight.goal;
@@ -85,5 +89,8 @@ export function flyStorm(flight, { right = 0, up = 0, forward = 0, brake }, dt) 
     }
     if (flight.depth >= CRUSH) flight.result = 'Pressure failure';
   }
-  if (!flight.result && flight.elapsed >= DEADLINE) flight.result = 'Carrier departed';
+  if (!flight.result && flight.elapsed >= DEADLINE - 1e-10) {
+    flight.elapsed = DEADLINE;
+    flight.result = 'Carrier departed';
+  }
 }

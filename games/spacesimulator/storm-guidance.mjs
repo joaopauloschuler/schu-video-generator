@@ -26,11 +26,12 @@ export function stormInstruments(flight) {
   const remaining = Math.ceil(DEADLINE - elapsed);
   let message;
   if (breakout) message = aligned ? 'Hold Space to hook · Q to trim' : key + ' · Get under the carrier';
-  else if (depth > 0.91 && flight.sink > 0.02) message = 'Pressure! Release S · W to climb';
+  else if (depth > 0.88 && flight.sink > 0.02) message = 'Pressure! Release S · W to climb';
   else if (sample === 1) message = aligned ? 'Hold W to ride lift · Q to trim' :
     key + (secondJet ? ' · Cross the shear to jet 2' : ' · Bank into the updraft');
   else if (!level) message = 'Hold S to dive · Scoop at ' + (height * SAMPLE).toFixed(1) + ' km';
-  else message = scooping ? 'Sampling · Release S to level' : 'Hold E to scoop · Deeper scores more';
+  else if (scooping) message = 'Sampling · Release S to level';
+  else message = depth > 0.88 ? 'Hold E to scoop · Stay level' : 'Hold E to scoop · Deeper scores more';
   const percent = n => Math.floor(n * 100);
   const arrow = speed => speed < 0 ? '←' : '→';
   return { message, warning, metrics: [

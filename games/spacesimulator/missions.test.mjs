@@ -8,6 +8,8 @@ import { lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { returnInstruments } from './return-guidance.mjs';
 import { HIGH, onMap, orbitState } from './rescue.mjs';
 import { rescueInstruments } from './rescue-guidance.mjs';
+import { DEADLINE, HOOK_WIDTH, currents } from './storm.mjs';
+import { stormInstruments } from './storm-guidance.mjs';
 import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
@@ -578,4 +580,31 @@ test('stormrider on Saturn has a second jet across the wind shear', () => {
   assert.equal(flight.secondJet, true);
   assert.equal(flight.breakout, false);
   assert.ok(flight.depth > 0);
+});
+
+test('stormrider requires alignment through the final instant of the tow and respects departure', () => {
+  const approach = { ...missionFlight(jupiter), breakout: true, elapsed: DEADLINE - 0.004, hook: 0.998 };
+  approach.x = currents(approach).carrier;
+  const late = { ...approach, hook: 0.997 };
+  step(late, { brake: true });
+  assert.equal(late.result, 'Carrier departed');
+  assert.equal(late.elapsed, DEADLINE);
+  const wide = { ...approach, x: approach.x + HOOK_WIDTH - 0.01, bank: 54 };
+  step(wide, { brake: true, right: 1 });
+  assert.equal(wide.result, 'Carrier departed');
+  step(approach, { brake: true });
+  assert.ok(completed(approach));
+  assert.equal(approach.elapsed, DEADLINE);
+});
+
+test('stormrider warns before pressure failure and allows trim with the sealed scoop held', () => {
+  const flight = missionFlight(saturn);
+  pilot(flight, [[7500, 'KeyS']]);
+  assert.match(stormInstruments(flight).message, /Release S/);
+  pilot(flight, [[2000, 'KeyE', 'KeyQ']]);
+  assert.match(stormInstruments(flight).message, /Stay level/);
+  pilot(flight, [[2200, 'KeyE']]);
+  assert.equal(flight.sample, 1);
+  pilot(flight, [[100, 'KeyE', 'KeyQ']]);
+  assert.ok(flight.trimming);
 });

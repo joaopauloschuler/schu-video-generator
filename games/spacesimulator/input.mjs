@@ -59,12 +59,13 @@ export function flightInput(flight) {
     while (remainder >= STEP || (flush && remainder > 0)) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
       const previousStage = flight.stage;
+      // Holding a disabled scoop after the tank seals must not cancel trim.
+      const forward = held('KeyE') && !(previousStage === 'storm' && flight.sample === 1);
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
         // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
-        forward: lunar(flight) && held('KeyE') ? 1 :
-          held('KeyE') - (flight.stage !== 'phase' && held('KeyQ')),
+        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && held('KeyQ')),
         brake: held('Space'),
       }, dt);
       moved = true;

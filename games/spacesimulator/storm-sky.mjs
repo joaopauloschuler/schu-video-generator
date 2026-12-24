@@ -5,11 +5,20 @@ import { giantSky, noiseTile } from 'vidgen/space-clouds';
 // Sample vidgen's decks and optical depth on a sky dome. The weather tile is
 // baked once, so flying through a cloud needs no full-screen volume march.
 function strip() {
-  const profile = ringProfile(32, { color: [0.83, 0.71, 0.54], gaps: 14 });
-  const bytes = Uint8ClampedArray.from(profile.flatMap(([r, g, b, tau]) =>
-    [r * 255, g * 255, b * 255, tau * 255 / 4]));
+  const profile = ringProfile(32, { color: [0.78, 0.66, 0.48], gaps: 10 });
+  const bytes = Uint8ClampedArray.from(profile.flatMap(([r, g, b, tau], i) => {
+    // Radial distances in Saturn radii, as in Climbing from Saturn. Keep the
+    // Cassini Division open between the bright B ring and the fainter A ring.
+    const radius = 1.21 + (i + 0.5) * 1.06 / profile.length;
+    const division = radius > 1.951 && radius < 2.025;
+    const density = radius < 1.53 ? tau : Math.max(0.35, tau);
+    const shade = radius > 2.025 ? 0.68 : 0.94;
+    return [r * shade * 255, g * shade * 255, b * shade * 255, division ? 0 : density * 255 / 4];
+  }));
   const map = new THREE.DataTexture(new Uint8Array(bytes.buffer), profile.length, 1);
-  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
   map.needsUpdate = true;
   return map;
 }
@@ -50,22 +59,24 @@ export function stormSky(scene) {
       // Like Climbing from Saturn, intersect each ray with the equatorial
       // ring plane. Compress elevation to fit the arch in a chase camera.
       vec3 arch(vec3 sky, vec3 d) {
-        vec3 pole = normalize(vec3(-.32, -.56, -.76));
-        vec3 sight = normalize(vec3(d.x, d.y * 3.2, d.z));
+        vec3 pole = normalize(vec3(-.085, -.65, -.76));
+        vec3 sight = normalize(vec3(d.x * 1.75, d.y * 2.4, d.z));
         float angle = dot(sight, pole);
         if (angle <= 0.) return sky;
         float radius = length(vec3(0., 1., 0.) - sight * (pole.y / angle));
         float u = (radius - 1.21) / 1.06;
-        if (u < 0. || u > 1.) return sky;
         vec4 band = texture2D(rings, vec2(u, .5));
         float light = 1. - exp(-band.a * 4. / max(.3, angle));
-        return mix(sky, band.rgb * 1.42, light * smoothstep(.005, .068, d.y));
+        float edge = 1. - smoothstep(.986, 1., u);
+        return mix(sky, band.rgb, edge * light * smoothstep(.005, .068, d.y));
       }
 
       // Warp the lower deck into a rotating red oval on Jupiter and
       // wind-stretched belts on Saturn. Sample at two moving scales.
       vec3 deck(vec3 d) {
-        vec2 p = d.xz * (.42 - .26 * deep) / max(.02, -d.y) + travel;
+        // A curved deck has a finite horizon. A flat plane compresses whole
+        // repeats of the weather tile into individual scan lines near it.
+        vec2 p = d.xz * (.42 - .26 * deep) / sqrt(.014 + d.y * d.y) + travel;
         p *= vec2(.65, 1.);
         if (ringed) {
           p.x *= .55;
@@ -87,14 +98,14 @@ export function stormSky(scene) {
         vec3 d = normalize(ray);
         vec3 horizon = mix(vec3(1., .68, .39), tint * .20, deep);
         vec3 sky = mix(horizon, ringed ? vec3(.035,.12,.27) : vec3(.10,.09,.18),
-          smoothstep(-.04, .27, d.y));
-        if (ringed) sky = arch(sky, d);
+          smoothstep(-.04, ringed ? .17 : .27, d.y));
         float sun = length(d - normalize(vec3(-.36, .088, -1.)));
         sky += vec3(1., .78, .43) * (.8 * exp(-sun * 8.) + 2. * exp(-sun * 56.));
+        if (ringed) sky = arch(sky, d);
         vec4 over = texture2D(weather, d.xy * vec2(.60,1.4) + travel * .32);
         vec3 ceiling = mix(vec3(.021, .016, .04), .28 * tint, over.r * over.g * 1.8);
         sky = mix(sky, ceiling, deep);
-        if (d.y < 0.) sky = mix(sky, deck(d), smoothstep(0., .12, -d.y));
+        if (d.y < 0.) sky = mix(sky, deck(d), smoothstep(0., .18, -d.y));
         gl_FragColor = vec4(sky + vec3(.17,.22,.33) * flash, 1.);
         #include <colorspace_fragment>
       }`,
