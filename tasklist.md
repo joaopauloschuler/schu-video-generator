@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 592** (the last completed step is 591). Each step raises this number in its commit.
+**Next step number: 593** (the last completed step is 592). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -392,7 +392,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen script`: the whole narration on one page (scene, beat, voice, words, seconds, recorded or not), to approve the words before paying for the voice
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
-- [ ] Grouped bars in `bar_chart`: `series: [{name, values, color?}]` beside `values`, side by side per category with a legend; today only `changes` shows other values, one after another
+- [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
 - [ ] `vidgen motion check` warns about flashing that can trigger seizures (WCAG 2.3.1: more than three flashes in a second over a large part of the frame), also when the flashes are on the beat; today 5 flashes a second give no finding (`find_faults`, `motion_check.py`)
 - [ ] `vidgen article`: the video as a readable web page or Markdown (chapters as headings, one still per picture, the narration as paragraphs, references), with an optional `alt:` text per scene
 - [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
@@ -413,7 +413,8 @@ Bugs / correctness
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
 - [ ] `.srt` cues of neighbouring beats overlap although no words do. With `narration: {pad: 0}` a beat's window is rounded to whole frames (3.91 s at 30 fps is 117 frames, 3.90 s), so the next beat starts up to half a frame before the line ends; before a beat with `overlap:` the cue also lasts through the silent end of the MP3 (about 0.5 s with Kokoro). `overlapping_beats` (`cues.py`) then takes both for lines spoken at once and cuts their captions into one-line cues. End a cue at the end of its speech, or where the next one starts, and ignore an overlap shorter than a frame
 - [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
-- [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name
+- [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name. The same for a translated label in `bar:<name>@<label>` of a `bar_chart` with `series`
+- [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), as if some were drawn twice; the opacities of the labels in `_labels` are all 0.4
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
 - [ ] `vidgen music render calm.yaml` without `--out` replaces an existing `calm.wav` without asking, even one the author made; it needs a way to tell vidgen's own render from the author's file (or a refusal without `--force`)

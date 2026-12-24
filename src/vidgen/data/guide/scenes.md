@@ -39,7 +39,7 @@ project's own scene types, in its theme).
 | a signalling pathway: ligands, receptors, kinase cascades, second messengers, genes, in compartment bands, SBGN-style (arrows, T-bars, P marks); a signal spreading, inhibitors, knockouts, drugs | `pathway` | `title`, `template` (gpcr_camp_pka, rtk_ras_mapk, pi3k_akt), `nodes` (id, kind, label, in, gene, state, marks, role), `edges` (a -> b activates, a -o b catalyses, a => b translocates, an arrow with a bar inhibits, or {from, to, type, effect, site, feedback, label}), `remove`, `species`, `direction`; the actions signal, inhibit, knockout, drug, amplify, focus |
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
-| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines` |
+| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`; 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
 | change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (`null` for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines` |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
@@ -777,6 +777,20 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "A year later Rust overtook it."
     - text: "Then Go climbed as well."
       actions: [{reveal: change2, at: "@climbed"}]   # change 2 on that word
+- id: speedup
+  type: bar_chart
+  params:
+    title: "Render time per minute"
+    labels: ["480p", "1080p", "4K"]
+    series: [{name: before, values: [0.6, 3.1, 14.2]}, {name: after, values: [0.4, 2.6, 9.8]}]   # grouped bars, a legend
+    unit: " min"
+    reveal: per_beat                        # one series per beat
+    highlight: after                        # the last step dims the other series
+  beats:
+    - text: "This is how long a render took before."
+    - text: "And this is how long it takes now."
+      actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]   # targets series:after, bar:after@4K
+    - text: "Every resolution got faster."
 - id: training
   type: line_chart
   params:

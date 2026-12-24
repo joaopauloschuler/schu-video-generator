@@ -20,7 +20,7 @@ _MADE = ("labels", "values", "changes")
 def _fill(data: dict[str, Any], kind: str) -> dict[str, Any]:
     """The chart params of ``particle``'s table: labels, values in %, unit, format, title and the
     source as the caption (an author's caption is kept after the source)."""
-    given = [k for k in _MADE if k in data]
+    given = [k for k in (*_MADE, *(("series",) if kind == "branching" else ())) if k in data]
     if given:
         raise ValueError(f"{kind} takes its {', '.join(given)} from the particle's branching ratios; for your own numbers use "
                          f"type: {'bar_chart' if kind == 'branching' else 'pie'}")
@@ -62,6 +62,8 @@ class Branching(BarChart):
     Action targets: those of ``bar_chart`` — ``title``, ``bar<N>``, ``bar:<label>`` (e.g.
     ``bar:γγ``)."""
 
+    target_patterns = ("title", "bar<N>", "bar:<label>", "line<N>", "line:<label>", "change<N>")
+
     class Params(BarChart.Params):
         particle: str = Field(min_length=1)
         """The decaying particle: H, Z, W+ / W-, pi+ / pi-, pi0, K+ / K-, mu- / mu+."""
@@ -71,6 +73,8 @@ class Branching(BarChart):
         """Made from the particle (do not set): the products' symbols (bb̄, γγ), hadrons, invisible."""
         values: list[float] = Field(default_factory=list)
         """Made from the particle (do not set)."""
+        series: list[Any] = Field(default_factory=list)
+        """Not used (do not set): the bars show one particle's branching ratios."""
 
         @model_validator(mode="before")
         @classmethod

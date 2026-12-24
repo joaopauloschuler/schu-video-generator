@@ -2381,7 +2381,7 @@ host directs itself in every scene with a host:
 
 What each scene type reveals: `bullets` an item per step (`reveal: all`: `item1`), `bar_chart` a
 bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, up or down from
-the first), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
+the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
 `line_chart` a series per step (up or down from its first value to its last) and each of its
 `changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights).
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
@@ -5786,6 +5786,15 @@ compare across changes; the value labels are sized for every value they will sho
 **Reference lines**: `reference_lines` draws a target or a limit across the bars, see
 [charts](#charts-common-to-all-chart-types).
 
+**Grouped bars**: `series` instead of `values` compares 2 to 4 series side by side in each category
+(at most 24 bars). The legend, the axis and the category labels stand from the first beat; `reveal:
+all` grows every series in one step, `per_beat` one series per step. `highlight` names a series: the
+last step dims the others. Targets: `title`, `series<N>` and `series:<name>` (a series' bars with
+their value labels; a `box` goes round its legend entry) and `bar:<name>@<label>` (one bar with its
+value label). The bars turn horizontal when their value labels fit better that way, and in a
+portrait frame with more than 5 bars. `changes`, `sort`, `reference_lines` and `colors` do not go
+with `series`.
+
 Like every chart, the title stands in the `header` band (1.3x in a vertical frame) and label
 sizes are theme size tokens that never go below the readable minimum (see
 [charts](#charts-common-to-all-chart-types)). Value labels keep their size where they can: one
@@ -5799,7 +5808,8 @@ size, each side of the axis reserves only the width of its own labels.
 | param | type | default | |
 |---|---|---|---|
 | `labels` | list[str] | required | |
-| `values` | list[float] | required | same length as `labels`; negatives allowed |
+| `values` | list[float] | required without `series` | same length as `labels`; negatives allowed |
+| `series` | list | `[]` | 2 to 4 of `{name, values, color}` instead of `values`: grouped bars, see above; `color` defaults to that of the [term](#one-colour-per-concept-terms) the name is, else the palette's at the series' position |
 | `title` | str | `""` | |
 | `caption` | str | `""` | note under the chart (e.g. the data source) |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
@@ -5809,7 +5819,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `unit` | str | `""` | appended to every value label (`"%"`, `" ms"`) |
 | `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
-| `highlight` | int \| str | none | bar index (0-based) or label |
+| `highlight` | int \| str | none | bar index (0-based) or label; with `series` the name of a series |
 | `highlight_color` | color | `highlight` | highlighted value label |
 | `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones |
 | `reveal` | `all` \| `per_beat` | `all` | |
@@ -5863,6 +5873,27 @@ A target line that appears on a word:
   beats:
     - text: "Neither suite reaches the target of fifty percent."
       actions: [{reveal: "line:target", at: "@target"}]
+```
+
+Two series side by side, one per beat:
+
+```yaml
+- id: speedup
+  type: bar_chart
+  params:
+    title: "Render time per minute"
+    labels: ["480p", "1080p", "4K"]
+    series:
+      - {name: before, values: [0.6, 3.1, 14.2]}
+      - {name: after, values: [0.4, 2.6, 9.8]}
+    unit: " min"
+    reveal: per_beat
+    highlight: after
+  beats:
+    - text: "This is how long a render took before the change."
+    - text: "And this is how long it takes now."
+      actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]
+    - text: "Every resolution got faster."
 ```
 
 ### `line_chart`
@@ -11080,6 +11111,7 @@ else is [`bar_chart`](#bar_chart)'s.
 | `particle` | particle | — | the decaying particle (above) |
 | `modes` | int | all | only the largest N modes (the caption says so) |
 | `labels`, `values` | — | made | from the model; giving them is an error (use `bar_chart`) |
+| `series` | — | not used | giving it is an error (use `bar_chart`) |
 | `label_size`, `value_size` | size | `body` | the bar chart's, larger here: the products' symbols are short |
 
 The bar chart's params apply: `title` (default "How the Z decays", "How a 125 GeV Higgs boson
@@ -17582,7 +17614,7 @@ a title card, a `transform` of a bar).
 | `text_card` | `text` | highlight, zoom | |
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
-| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
+| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`; with `series`: `title`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change |
 | `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |

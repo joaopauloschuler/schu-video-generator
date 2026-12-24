@@ -241,7 +241,8 @@ BOX = [0.1, 0.1, 0.2, 0.2]
 #: texts; ``EXTRA`` lists texts that cannot carry the prefix).
 SAMPLES: dict[str, list[dict[str, Any]]] = {
     "bar_chart": [{"title": "T:title", "labels": ["T:a", "T:b"], "values": [1, 2], "unit": "T:unit", "caption": "T:caption", "highlight": "T:b",
-                   "reference_lines": [{"value": 1, "label": "T:line"}]}],
+                   "reference_lines": [{"value": 1, "label": "T:line"}]},
+                  {"labels": ["T:a"], "series": [{"name": "T:one", "values": [1]}, {"name": "T:two", "values": [2]}], "highlight": "T:two"}],
     "bullets": [{"heading": "T:heading", "items": ["T:one", {"text": "T:two", "icon": "pencil"}]}],
     "card": [{"text": "T:text", "subtitle": "T:sub"}],
     "chapter": [{"title": "T:chapter", "number": "T:Part II", "subtitle": "T:sub"}],
