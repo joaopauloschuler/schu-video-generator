@@ -1,4 +1,4 @@
-import { APERTURE, DEPARTURE, LINK_RADIUS, MAX_DIVE, MIN_DATA, dilation, images,
+import { APERTURE, DEPARTURE, LINK_DIVE, MAX_DIVE, MIN_DATA, dilation, images,
   offset, radius, relayTargets, reserve } from './signal.mjs';
 
 export const signalHelp = 'Steer with WASD. Press Space in each ring to drop a relay. Wider spacing improves reception. Hold Space on the image with the shorter delay. E dives and Q climbs out. Inside 4 horizon radii, hold Space for at least 50% data. Closer passes recover more detail. Leave before the return margin hits zero.';
@@ -52,7 +52,7 @@ function skim(flight, margin) {
   let message;
   if (danger) message = 'Plunge danger · Hold Q to climb';
   else if (canLeave && (margin < 5 || flight.data === 1 || !flight.receiving)) message = 'Hold Q to escape · 8 radii';
-  else if (r > LINK_RADIUS) message = 'Hold E to dive below 4 radii';
+  else if (flight.dive < LINK_DIVE) message = 'Hold E to dive below 4 radii';
   else if (canLeave) message = 'Q to escape or keep scanning for detail';
   else message = 'Hold Space for 50% data · E for detail';
   return { message, warning: danger || margin < 5, metrics: [

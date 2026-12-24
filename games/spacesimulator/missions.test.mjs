@@ -1,5 +1,5 @@
 import { signalInstruments } from './signal-guidance.mjs';
-import { APERTURE, DEPARTURE, MAX_DIVE, dilation, images, offset, reserve, returnCost, signalScore } from './signal.mjs';
+import { APERTURE, DEPARTURE, LINK_DIVE, MAX_DIVE, dilation, images, offset, reserve, returnCost, signalScore } from './signal.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
@@ -696,4 +696,24 @@ test('last signal only downloads in range and can escape with partial data', () 
   assert.equal(partial.result, 'Signal saved');
   assert.ok(partial.data > 0.5 && partial.data < 1);
   assert.equal(medal(lastSignal, signalScore(partial)), 'Bronze');
+});
+
+test('last signal credits only the in-range portion of a scan in either direction', () => {
+  const flight = missionFlight(lastSignal);
+  pilot(flight, trace);
+  const burn = { forward: 1, brake: true };
+  flight.dive = LINK_DIVE - 0.004;
+  step(flight, burn, 0.004);
+  assert.equal(flight.data, 0);
+  const inbound = { ...flight, dive: LINK_DIVE - 0.004 };
+  const outbound = { ...flight, dive: LINK_DIVE + 0.004 };
+  step(inbound, burn, 0.008);
+  step(outbound, { forward: -1, brake: true }, 0.008);
+  assert.ok(inbound.data > 0 && inbound.receiving);
+  assert.ok(Math.abs(inbound.data - outbound.data) < 1e-12);
+  assert.ok(!outbound.receiving);
+  inbound.data = 0.99999;
+  step(inbound, { brake: true });
+  assert.equal(inbound.data, 1);
+  assert.ok(!inbound.receiving);
 });
