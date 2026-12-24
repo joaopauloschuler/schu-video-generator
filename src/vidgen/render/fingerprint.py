@@ -388,9 +388,10 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     return [t.model_dump(mode="json"), after.duration, beats, *optional]
 
 
-def scene_fingerprint(project: Project, scene_id: str) -> str:
-    """A hex digest of everything (that schu-video-generator knows of) the render of ``scene_id`` depends on."""
-    return fingerprint_digest(fingerprint_inputs(project, scene_id))
+def scene_fingerprint(project: Project, scene_id: str, overlays: Any = None) -> str:
+    """A hex digest of everything (that schu-video-generator knows of) the render of ``scene_id`` depends on.
+    ``overlays``: the project's :func:`_overlay_inputs`, slow to make for each of many scenes."""
+    return fingerprint_digest(fingerprint_inputs(project, scene_id, overlays))
 
 
 def fingerprint_digest(inputs: dict[str, Any]) -> str:
@@ -472,7 +473,7 @@ def drawn_fingerprint(inputs: dict[str, Any], project: Project, preview: bool, s
     return fingerprint_digest({**inputs, "web": {**inputs["web"], "loaded": loaded}})
 
 
-def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
+def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) -> dict[str, Any]:
     """What :func:`scene_fingerprint` digests (a JSON-able mapping)."""
     spec = project.scene(scene_id)
     # Lint settings cannot change pixels or timing (except the readable text size scenes use and
@@ -546,7 +547,7 @@ def fingerprint_inputs(project: Project, scene_id: str) -> dict[str, Any]:
         # a scene asks which sounds sfx/ has (a file replaces a built-in sound), so their names count
         "assets": {rel: None if rel in unused else _stat(path) for rel, path in asset_files.items()
                    if rel not in unused or rel.startswith("sfx/")},
-        "overlays": _overlay_inputs(project),
+        "overlays": _overlay_inputs(project) if overlays is None else overlays,
         # the transition out of the scene changes its end: held instead of faded, faded to a
         # colour, or held longer
         "next_transition": _next_transition(project, scene_id),

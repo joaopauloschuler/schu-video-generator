@@ -387,7 +387,7 @@ def test_stale_scenes_and_their_warning(tmp_path: Path, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(pipeline, "current_render", current)
     assert pipeline.stale_scenes(project, True, ["four", "lines", "one"], True, 2, ("depth",)) == ["one", "four"]
-    assert calls == [(True, sid, True, 2, ("depth",)) for sid in ("one", "lines", "four")]
+    assert [call[:-1] for call in calls] == [(True, sid, True, 2, ("depth",)) for sid in ("one", "lines", "four")]
     assert pipeline.stale_join_note([], ["lines"]) is None
     note = pipeline.stale_join_note(["one", "four"], ["lines"])
     assert note is not None and "out-of-date renders of scene(s) one, four" in note and "without --scene" in note

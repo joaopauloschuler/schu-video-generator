@@ -98,6 +98,8 @@ def render(root: Path, caplog: pytest.LogCaptureFixture, variant: str | None = N
 HOOKS = """
 from vidgen.api import *
 
+print("extension imported")
+
 @hook("pre_render")
 def edits_the_loaded_config(ctx):
     ctx.project.config.theme.background = "#ff0000"
@@ -115,7 +117,8 @@ def imports_late(ctx):
 """
 
 
-def test_renders_of_an_unedited_project_stay_quiet(film: Path, workers: Workers, caplog: pytest.LogCaptureFixture) -> None:
+def test_renders_of_an_unedited_project_stay_quiet(film: Path, workers: Workers, caplog: pytest.LogCaptureFixture,
+                                                   capsys: pytest.CaptureFixture[str]) -> None:
     for options in ({}, {"force": True, "jobs": 2}, {"variant": "wide"}, {"draft": True}, {"scenes": ["b"]}, {}):
         result, logged = render(film, caplog, **options)
         assert result.changed_during_render == [] and EDITED not in logged and "out-of-date" not in logged, options
@@ -125,8 +128,28 @@ def test_renders_of_an_unedited_project_stay_quiet(film: Path, workers: Workers,
     assert render_project(compact, no_audio=True).changed_during_render == []
     write_files(film, {"extensions/hooks.py": HOOKS, "extensions/helper.py": "NAME = 'late.txt'\n"})
     for options in ({}, {"scenes": ["b"]}, {"force": True}):
+        workers.drawn.clear()
+        capsys.readouterr()
         result, logged = render(film, caplog, **options)
         assert result.changed_during_render == [] and EDITED not in logged, options
+        # by this run once and by each (fake) worker
+        assert capsys.readouterr().out.count("extension imported") == 1 + len(workers.drawn), options
+    write_files(film, {"extensions/hooks.py": HOOKS.partition('@hook("post_render")')[0]})
+    render(film, caplog)
+    result, logged = render(film, caplog)   # current until the hook writes its asset
+    assert (result.rendered, result.stale) == ([], list(CARDS))
+    assert "out-of-date renders of scene(s) a, b, c, d: a pre_render hook left them out or changed a file they use" in logged
+
+
+def test_an_extension_edited_during_a_render_is_noticed(film: Path, workers: Workers, caplog: pytest.LogCaptureFixture) -> None:
+    write_files(film, {"extensions/helper.py": "NAME = 'x'\n"})
+    workers.after = {"b": lambda: write_files(film, {"extensions/helper.py": "NAME = 'new'\n"})}
+    result, logged = render(film, caplog)
+    assert result.changed_during_render == ["a", "b"] and "scene(s) a, b changed" in logged and "no longer loads" not in logged
+    workers.after = {"b": lambda: write_files(film, {"extensions/helper.py": "NAME = \n"})}
+    result, logged = render(film, caplog)
+    assert result.rendered == ["a", "b"] and result.changed_during_render == list(CARDS)
+    assert "it no longer loads (error while importing extension extensions/helper.py" in logged
 
 
 def test_an_edit_during_a_render_is_named(film: Path, workers: Workers, caplog: pytest.LogCaptureFixture,
@@ -175,6 +198,12 @@ def test_reused_scenes_edited_during_a_render_are_reported_once(film: Path, work
     # c and d were out of date before: only the other warning names them
     assert (result.changed_during_render, result.stale) == (["b"], ["c", "d"])
     assert "out-of-date renders of scene(s) c, d (their inputs changed since)" in logged and f"{EDITED}: scene(s) b changed" in logged
+    workers.after = {}
+    render(film, caplog)
+    workers.after = {"a": lambda: voice("c")}   # c was current until then
+    result, logged = render(film, caplog, scenes=["a"])
+    assert (result.changed_during_render, result.stale) == (["c"], ["c"])
+    assert "out-of-date" not in logged and f"{EDITED}: scene(s) c changed" in logged
 
 
 def next_command(error: str) -> list[str]:
