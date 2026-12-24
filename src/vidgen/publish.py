@@ -14,7 +14,7 @@ from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, yo
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.imagegen import scene_images
-from vidgen.next_command import render_command
+from vidgen.next_command import render_command, thumbnail_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, outdated_video_note
@@ -109,7 +109,7 @@ def publish_texts(project: Project, chapters: Sequence[Chapter]) -> PublishTexts
         " ".join(f"#{tag}" for tag in publish.hashtags),
     ]
     description = "\n\n".join(block.strip() for block in blocks if block.strip())
-    return PublishTexts(clean_title(publish.title or tags["title"]), description, [clean_title(tag) for tag in publish.tags])
+    return PublishTexts(clean_title(publish.title or tags["title"]), description, list(publish.tags))
 
 
 def tags_length(tags: Sequence[str]) -> int:
@@ -212,7 +212,8 @@ def _thumbnail_check(project: Project, film: _Film) -> PublishCheck:
             return PublishCheck("thumbnail", "error", f"{picture.name} is {size / (1024 * 1024):.1f} MB; YouTube takes up to {limit} MB")
         return PublishCheck("thumbnail", "ok", picture.name)
     if project.config.thumbnail is not None:
-        return PublishCheck("thumbnail", "warning", f"no {own[1].name}; run `vidgen thumbnail`")
+        command = thumbnail_command(project.config_file, variant=project.variant, output_dir=project.output_dir_override)
+        return PublishCheck("thumbnail", "warning", f"no {own[1].name}; run `{command}`")
     return PublishCheck("thumbnail", "reminder", "none: YouTube shows a frame of the video; `vidgen thumbnail` draws a card with the title")
 
 

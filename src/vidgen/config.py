@@ -3152,6 +3152,18 @@ def _hashtag(value: Any) -> Any:
     return tag
 
 
+def _publish_tag(value: Any) -> Any:
+    """A tag on one line, without a comma (YouTube's tags field separates tags at commas)."""
+    if not isinstance(value, str):
+        return value
+    tag = " ".join(value.split())
+    if not tag:
+        raise ValueError("this tag is empty")
+    if "," in tag:
+        raise ValueError(f"{value!r} has a comma, where YouTube starts a new tag: write one tag per entry")
+    return tag
+
+
 class PublishLink(_Strict):
     """A link in the video's description: ``{label, url}``, or the URL alone."""
 
@@ -3177,8 +3189,8 @@ class PublishConfig(_Strict):
     """Links after the text: a URL or {label, url} each."""
     hashtags: list[Annotated[str, BeforeValidator(_hashtag)]] = Field(default_factory=list)
     """Hashtags on the description's last line, one word each, without the # (in YAML # starts a comment)."""
-    tags: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
-    """Search keywords for the platform's tags field; a tag may have several words."""
+    tags: list[Annotated[str, BeforeValidator(_publish_tag)]] = Field(default_factory=list)
+    """Search keywords for the platform's tags field; a tag may have several words, but no comma."""
     credits: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
     """Written credits in the description, one line each (the top-level credits: are the spoken ones)."""
 

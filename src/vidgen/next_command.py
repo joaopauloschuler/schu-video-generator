@@ -1,4 +1,4 @@
-"""The ``vidgen tts`` and ``vidgen render`` commands that go on after a run which stopped part-way."""
+"""The ``vidgen`` commands a message names: what goes on after a run which stopped part-way, or makes a missing file."""
 
 from __future__ import annotations
 
@@ -68,6 +68,15 @@ def render_command(
         "--guide-passes": ",".join(guide_passes) or None, "--intermediate": intermediate,
     }
     for option, value in [*values.items(), *(("--scene", scene_id) for scene_id in scene_ids), ("--max-scenes", max_scenes)]:
+        if value is not None:
+            words += [option, str(value)]
+    return _command_line(words)
+
+
+def thumbnail_command(config_file: Path, *, variant: str | None = None, output_dir: Path | None = None) -> str:
+    """The ``vidgen thumbnail`` command with these options, quoted for this system's shell, to paste in the current folder."""
+    words = ["vidgen", "thumbnail", *_project_words(config_file)]
+    for option, value in (("--variant", variant), ("--output-dir", output_dir)):
         if value is not None:
             words += [option, str(value)]
     return _command_line(words)

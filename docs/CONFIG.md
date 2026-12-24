@@ -314,7 +314,8 @@ vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]
 
 writes the texts to paste into YouTube's upload form, `<output>[_<variant>]_publish.txt` beside the
 video (title, description, tags, each under its own heading line), and prints a checklist. It
-uploads nothing, opens no address and renders nothing.
+uploads nothing, opens no address and renders nothing. Each run writes the file again: change
+`publish:`, not the file.
 
 ```yaml
 publish:               # optional, as is every key
@@ -334,7 +335,7 @@ publish:               # optional, as is every key
 | `description` | `metadata.description` | the text the description starts with |
 | `links` | `[]` | `{label, url}`, or the URL alone |
 | `hashtags` | `[]` | one word each; leave the `#` out, or quote it (in YAML `#` starts a comment) |
-| `tags` | `[]` | search keywords; a tag may have several words |
+| `tags` | `[]` | search keywords; a tag may have several words, but no comma |
 | `credits` | `[]` | written credits, one line each (the top-level `credits:` are the *spoken* ones) |
 
 - **The description** holds, in this order: `description`, the links, the

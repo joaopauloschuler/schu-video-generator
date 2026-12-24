@@ -129,7 +129,7 @@ def test_no_references_when_citations_leave_them_out(make_project: MakeProject) 
 
 def test_a_variant_overrides_and_translates_the_texts(make_project: MakeProject) -> None:
     pt = {"language": "pt", "translations": "pt.yaml", "publish": {"tags": ["lua"]}}
-    root = make_project(config(TEXTS, publish={**FULL, "title": "Tides"}, variants={"pt": pt}))
+    root = make_project(config(TEXTS, publish={**FULL, "title": "Tides"}, thumbnail={"title": "T"}, variants={"pt": pt}))
     assert main(["translate-template", str(root), "--variant", "pt"]) == 0
     entries = yaml.safe_load((root / "pt.yaml").read_text(encoding="utf-8"))
     entries["entries"]["publish.title"]["text"] = "Marés"
@@ -138,7 +138,8 @@ def test_a_variant_overrides_and_translates_the_texts(make_project: MakeProject)
     result = write_publish(Project.load(root, variant="pt"))
     assert (result.path.name, result.texts.title, result.texts.tags) == ("out_pt_publish.txt", "Marés", ["lua"])
     assert result.texts.description.startswith("Sobre as marés.\n\nCode: ")
-    assert "vidgen render" in message(result, "video") and "--variant pt" in message(result, "video")
+    for name, command in (("video", "vidgen render"), ("thumbnail", "vidgen thumbnail")):
+        assert command in message(result, name) and "--variant pt`" in message(result, name)
 
 
 # ----- the config --------------------------------------------------------------------------------
@@ -148,6 +149,8 @@ def test_a_variant_overrides_and_translates_the_texts(make_project: MakeProject)
     ({"hashtags": ["two words"]}, "'two words' has a space (a hashtag is one word)"),
     ({"hashtags": [None]}, "leave the # out"),   # - #tides in YAML
     ({"hashtags": ["#a#b"]}, "is not one hashtag"),
+    ({"tags": ["Paris, France"]}, "'Paris, France' has a comma"),
+    ({"tags": [" "]}, "this tag is empty"),
     ({"links": ["example.org"]}, "is not a web address"),
     ({"links": [{"label": "Code"}]}, "publish.links[0].url"),
 ])
