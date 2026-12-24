@@ -7,9 +7,9 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
+from .chart_numbers import UnchangedFloat
 
 log = logging.getLogger("vidgen.scenes")
 

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 import vidgen.scenes  # noqa: F401 - registers the built-in scenes
 from vidgen import registry
+from vidgen.api import refuse_changed_number
 from vidgen.cli import project_problems
 from vidgen.errors import VidgenError
 from vidgen.icons import _project_manifest
@@ -313,6 +314,21 @@ def test_the_message_of_a_whole_number_field_has_no_example_with_a_fraction(text
 )
 def test_the_message_of_a_number_field_says_which_number_to_write(written: str, message: str) -> None:
     assert _param_problems("stat", f"{{value: {written}}}") == [("value", message)]
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({}, "1:45 is read as the number 105; put it in quotes"),
+        ({"where": "ys[0]", "field": "number"}, f"ys[0]: {AS_105}"),
+        ({"field": "whole"}, "1:45 is read as the number 105; write 105, or the number you mean in one unit"),
+    ],
+)
+def test_the_public_check_advises_for_text_numbers_and_whole_numbers(options: dict[str, str], message: str) -> None:
+    refuse_changed_number(105, **options)
+    with pytest.raises(ValueError) as caught:
+        refuse_changed_number(load_yaml("1:45"), **options)
+    assert str(caught.value) == message
 
 
 @pytest.mark.parametrize("xs", ["[1:30, 2:00]", "[a, 1:30]", "[2024-01-01, 1:30]"])

@@ -532,9 +532,11 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit)`,
   `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
-- `refuse_changed_number(value, where="")` — for a `mode="before"` validator of a param that takes
-  text or a number and draws it as written: a `ValueError` for an unquoted `10:30` (YAML reads 630)
-  or `02134` (1116); numbers written plainly pass.
+- `refuse_changed_number(value, where="", *, field="text")` — for a `mode="before"` validator: a
+  `ValueError` for an unquoted `10:30` (YAML reads 630) or `02134` (1116); numbers written plainly
+  pass. The message says to put it in quotes, for a param that takes text or a number and draws it as
+  written. For a param that takes only numbers give `field="number"`, or `field="whole"` for whole
+  numbers: the message then says to write the number.
 
 **Graphs.** `layered_layout(nodes, edges, direction="LR", layer_gap=1.0, node_gap=0.5,
 routing="straight")` places a directed graph in layers (what the `diagram` scene draws with):

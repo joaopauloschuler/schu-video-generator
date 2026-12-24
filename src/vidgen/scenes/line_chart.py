@@ -15,9 +15,9 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
+from .chart_numbers import UnchangedFloat
 from .dates import increasing_date_positions, is_date_text
 from .math_axes import LiveLabel, Moved
 from .pie import window

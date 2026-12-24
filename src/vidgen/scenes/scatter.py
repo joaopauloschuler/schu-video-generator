@@ -5,9 +5,9 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
 
 from .actions import dim_to
+from .chart_numbers import UnchangedFloat
 
 #: Point marker radius (Manim units) by the number of points drawn: (up to n points, radius).
 _RADII = ((20, 0.11), (60, 0.085), (150, 0.065))

@@ -10,7 +10,6 @@ import numpy as np
 from pydantic import StrictInt
 
 from vidgen.api import *
-from vidgen.yamlload import unchanged_number
 
 from .comparison import _baseline
 
@@ -58,7 +57,7 @@ class IconGroup(SceneParams):
     @field_validator("count", mode="before")
     @classmethod
     def _whole_number(cls, value: Any) -> Any:
-        value = unchanged_number(value, whole=True)
+        refuse_changed_number(value, field="whole")
         if isinstance(value, float) and not value.is_integer():
             raise ValueError(f"{value:g} is not a whole number of icons; use a larger total (2.5 in 100: write 5 with total: 200)")
         return value
@@ -209,7 +208,8 @@ class IconArray(NarratedScene):
         @field_validator("total", mode="before")
         @classmethod
         def _total_as_written(cls, value: Any) -> Any:
-            return unchanged_number(value, whole=True)
+            refuse_changed_number(value, field="whole")
+            return value
 
         @field_validator("count_format")
         @classmethod

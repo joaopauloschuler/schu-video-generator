@@ -7,7 +7,8 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
+
+from .chart_numbers import UnchangedFloat
 
 MINUS = "−"
 #: Between a mantissa and its power of ten.

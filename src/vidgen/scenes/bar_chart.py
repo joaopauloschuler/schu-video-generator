@@ -8,9 +8,9 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
 
 from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
+from .chart_numbers import UnchangedFloat
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
 from .math_axes import Moved
 from .reference_lines import ReferenceLine, check_reference_lines, reference_label, reference_names, stacked

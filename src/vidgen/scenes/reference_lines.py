@@ -5,7 +5,8 @@ labels beside the plot."""
 from collections.abc import Sequence
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
+
+from .chart_numbers import UnchangedFloat
 
 
 class ReferenceLine(SceneParams):

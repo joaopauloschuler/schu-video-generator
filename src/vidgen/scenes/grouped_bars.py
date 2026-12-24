@@ -7,8 +7,8 @@ from functools import partial
 from typing import Any
 
 from vidgen.api import *
-from vidgen.yamlload import UnchangedFloat
 
+from .chart_numbers import UnchangedFloat
 from .line_chart import LineChart
 
 #: Most series, and most bars in all: more are too thin to read.
