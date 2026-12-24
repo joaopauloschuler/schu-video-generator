@@ -4,7 +4,7 @@ export const STEP = 1 / 120;
 export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
 const LATERAL_ACCEL = 1.5;
 const AXIAL_ACCEL = 2;
-const STOP_EPSILON = 1e-12;
+const STOP_EPSILON = 1e-11;
 
 /** Allow for accumulated floating-point error at inclusive limits. */
 export function overLimit(value, limit) {
