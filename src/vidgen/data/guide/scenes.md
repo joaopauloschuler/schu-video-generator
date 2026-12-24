@@ -18,7 +18,7 @@ project's own scene types, in its theme).
 | a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown |
 | A vs B, before / after, pros / cons | `comparison` | `heading`, `columns`, `verdict`, `vs`, `reveal` |
 | exact values to compare across attributes | `table` | `title`, `header`, `rows`, `number_format` |
-| what happened when | `timeline` | `heading`, `events`, `spacing`, `highlight`, `now` |
+| what happened when | `timeline` | `heading`, `events` (`date`, `title`, `text`, `icon`; `until`: a period's end, drawn as a bar), `spacing` (`proportional`: gaps match the years; needed for `until`), `highlight`, `now` |
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
 | something moving through stages | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label` |
 | who sends what to whom, in order: requests and replies between people, services or devices | `sequence` | `heading`, `participants` (2-5: id, label, icon), `messages` ("a -> b: text", "a --> b: text" a reply, "a -> a: text"; always in quotes), `reveal`, `highlight` |

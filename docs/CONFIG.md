@@ -12410,17 +12410,26 @@ more events than beats they are spread evenly. `reveal: all`: every event in ste
 `highlight` adds a last step: the other events dim, the chosen marker and title turn
 `highlight_color`.
 [Action targets](#beat-actions): `heading`, `axis`, `event<N>` and `event:<date>` (1-based; the
-date as shown, e.g. `event:1969`; an event is its marker, stem and text).
+`date` as written, e.g. `event:1969`; an event is its marker, stem, text and period bar).
 
 **Spacing.** `even` (default) puts the events at equal gaps. `proportional` places them by date:
 a number (`1969`, `2.5`), a year, `YYYY-MM` or `YYYY-MM-DD` (unquoted `2024-03-15` works too),
 or an event's own `at` for anything else (`"500 BC"` with `at: -500`); events must be in time
-order, and neighbours that are too close are pulled apart just enough to keep their markers
-apart.
+order. The gaps follow the dates; only events too close for their markers or texts are pulled
+apart, as little as lets every text keep its size.
+
+**Periods.** With `spacing: proportional`, an event with `until` is a period: a bar beside the
+axis from `date` to `until`, which grows with its event. `until` is a number, a year,
+`YYYY-MM(-DD)` or `now` (the date of the `now` event). The date row shows both ends:
+`1939–1945`, `1991–Now` (with `now_label`); with `at`, the date stays as written. Periods that
+overlap get lanes side by side; one that starts when another ends shares its lane. The bars are
+below a horizontal axis or left of a vertical one, or opposite the texts when these all stand on
+one side. The axis reaches to the last end. Bars follow the axis as drawn, so events pulled apart
+stretch the bars that span them.
 
 **Now.** `now` names the present event (0-based index, date or title): it gets a `now_label`
 tag ("Now") and a ring in `now_color`; later events are drawn as planned (hollow markers, a
-dashed progress line).
+dashed progress line, fainter period bars).
 
 **Fitting.** Every event's text shares one size: up to 1.2x the requested sizes (1.5x along a
 vertical axis, which has much more room) when every event has room without more wrapping, else reduced together down to the readable minimum (lint's
@@ -12430,7 +12439,7 @@ detail texts are the limit of a 9:16 frame; 3–6 read best (and stay under lint
 
 | param | type | default | |
 |---|---|---|---|
-| `events` | list (2–10) | required | `{date, title, text, icon, at}` per event, in time order (below) |
+| `events` | list (2–10) | required | `{date, until, title, text, icon, at}` per event, in time order (below) |
 | `heading` | str | `""` | above the timeline, with step 1 |
 | `orientation` | `auto` \| `horizontal` \| `vertical` | `auto` | `auto`: horizontal in landscape and square frames, vertical in portrait |
 | `sides` | `auto` \| `alternate` \| `one` | `auto` | alternate sides of the axis, or all below a horizontal / right of a vertical axis; `auto` picks the layout with the largest text (then the fewest lines) |
@@ -12440,12 +12449,12 @@ detail texts are the limit of a 9:16 frame; 3–6 read best (and stay under lint
 | `now` | int \| str | none | the present event (as `highlight`): a tag and ring; later events hollow with a dashed progress line |
 | `now_label` | str | `"Now"` | text of the tag |
 | `color`, `date_color`, `text_color` | color | `text`, `primary`, `dim` | event title, date, detail text |
-| `marker_color`, `axis_color`, `progress_color` | color | `primary`, `dim`, `primary` | markers and their icons; the axis (drawn faint); the progress line |
+| `marker_color`, `axis_color`, `progress_color` | color | `primary`, `dim`, `primary` | markers, their icons and the period bars; the axis (drawn faint); the progress line |
 | `heading_color`, `highlight_color`, `now_color` | color | `text`, `highlight`, `accent` | |
 | `size`, `date_size`, `text_size`, `heading_size` | size | `body`, `caption`, `caption`, `heading` | event title, date, detail text (all fitted together), heading |
 
-An event is `{date, title, text, icon, at}`: `date` (required; text or a number, shown above the
-title; quote `"10:30"`, unquoted it is an error), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
+An event is `{date, until, title, text, icon, at}`: `date` (required; text or a number, shown above the
+title; quote `"10:30"`, unquoted it is an error), `until` (the end of a period, above), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
 marker) and `at` (a number: its position with `spacing: proportional` when the date is not one).
 
 ```yaml
@@ -12466,6 +12475,16 @@ marker) and `at` (a number: its position with `spacing: proportional` when the d
     - text: "The landing is still the high point."
       actions:
         - {highlight: axis, style: flash}
+- id: stations
+  type: timeline
+  params:
+    spacing: proportional
+    now: 2026
+    events:
+      - {date: 1971, until: 1986, title: "Salyut"}     # a bar from 1971 to 1986
+      - {date: 1973, until: 1979, title: "Skylab"}     # overlaps: a second lane
+      - {date: 1998, until: now, title: "ISS"}         # shown as 1998–Now
+      - {date: 2026, title: "Today"}
 ```
 
 ### `diagram`
@@ -18012,7 +18031,7 @@ a title card, a `transform` of a bar).
 | `stat` | `icon`, `value`, `label`, `comparison`, `context` | reveal, dim, highlight, zoom | `reveal: value` early runs the count; `comparison` is the change chip with its text |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
-| `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem and text; revealing one grows the progress line to it; `event:1969` |
+| `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
 | `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
 | `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
