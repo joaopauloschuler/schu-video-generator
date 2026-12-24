@@ -1,5 +1,6 @@
 """Built-in overlay: ``side_notes`` — short takeaways beside (in 9:16 above) any scene, one per beat."""
 
+import logging
 import math
 from collections.abc import Hashable, Sequence
 from typing import Any, Literal
@@ -9,6 +10,8 @@ from vidgen.api import *
 from .bullets import _baseline
 from .overlays import scene_at, scene_at_problem, start_in_scene
 from .side_column import full_frame_problems, side_column
+
+log = logging.getLogger("vidgen.scenes.side_notes")
 
 #: Seconds a note takes to fade in.
 FADE = 0.4
@@ -109,6 +112,9 @@ class SideNotes(Overlay):
         slot = self.context.scene
         self._starts = [slot.start + (slot.beats[k].start if note.at is None else start_in_scene(self.context, slot.id, note.at))
                         for k, note in enumerate(o.notes)]
+        for note, start in zip(o.notes, self._starts):
+            if start >= slot.cut:
+                log.warning("scene '%s': side note '%s' never appears: its at: %s is after the scene's end (%.1f s)", slot.id, note.text, note.at, slot.cut - slot.start)
         self.pieces = 1 + len(o.notes)   # the column with the heading, then the notes
         column = side_column(self, o.side, o.width)
         heading = VGroup()

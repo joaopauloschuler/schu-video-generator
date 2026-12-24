@@ -276,6 +276,9 @@ def locate_word_anchor(project: Project, scene_id: str, anchor: WordAnchor, beat
     else the estimate); the anchor's beat,
     else the first that says the words (``#N`` counts over the scene). Words only the source texts of
     translated beats say keep their moment there, as a fraction of the line. ``ValueError`` when no beat says them."""
+    quoted = f'"{" ".join(anchor.words)}"'
+    if not beats and anchor.beat is None:
+        raise ValueError(f"at: scene '{scene_id}' has no beats, so nothing in it says {quoted}; give seconds from the scene's start")
     narration = {b: seconds for b, seconds in beats if anchor.beat is None or b == anchor.beat}
     if not narration:
         raise ValueError(f"at: scene '{scene_id}' has no beat '{anchor.beat}' (beats: {', '.join(b for b, _ in beats) or 'none'})")
@@ -294,7 +297,6 @@ def locate_word_anchor(project: Project, scene_id: str, anchor: WordAnchor, beat
         start = times[index].start if index < len(times) else 0.0
         return beat_id, min(max(start + anchor.offset, 0.0), seconds)
     where = f"beat '{anchor.beat}'" if anchor.beat else f"scene '{scene_id}'"
-    quoted = f'"{" ".join(anchor.words)}"'
     if said:
         raise ValueError(f"at: {where} says {quoted} {'once' if len(said) == 1 else f'{len(said)} times'}, so there is no #{anchor.occurrence}")
     words = [w for beat in own.values() for w in timing_units(beat.text)]

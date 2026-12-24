@@ -126,6 +126,13 @@ def test_a_note_fades_in_and_stays(make_project: Any) -> None:
     assert drawn.rgba(0.0)[:, :, 3].any() and drawn.rgba(1.4)[:, :, 3].sum() > drawn.rgba(1.2)[:, :, 3].sum() > drawn.rgba(0.0)[:, :, 3].sum()
 
 
+def test_a_note_after_the_scenes_end_is_reported(make_project: Any, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        Drawn(notes_project(make_project, [takeaways(["One", {"text": "Two", "at": 50}])]), "b")
+    (record,) = caplog.records
+    assert record.getMessage().startswith("scene 'b': side note 'Two' never appears: its at: 50.0 is after the scene's end (")
+
+
 # ----- validation ------------------------------------------------------------------------------------
 
 
@@ -157,6 +164,14 @@ def test_each_scene_is_checked_with_its_own_notes(make_project: Any) -> None:
     assert found(overlays={"takeaways": {"notes": ["One", "Two"]}}) == [f"scenes[1].overlays.takeaways.notes[1]: {text}"]
     longer = {"notes": [*THREE, "Four"]}   # fits its own scene, not the other one
     assert problems(notes_project(make_project, [takeaways()], [spoken("a"), spoken("b", beats=4, overlays={"takeaways": longer})])) == []
+
+
+def test_a_word_in_a_scene_without_beats(make_project: Any) -> None:
+    """The message is shared with ``lower_third``."""
+    lower = {"type": "lower_third", "name": "Ada", "at": "@word"}
+    scene = {**silent("a"), "overlays": {"takeaways": own_notes([{"text": "A", "at": "@word"}]), "guest": lower}}
+    text = "at: scene 'a' has no beats, so nothing in it says \"word\"; give seconds from the scene's start"
+    assert problems(notes_project(make_project, [], [scene])) == [f"scenes[0].overlays.takeaways.notes[0].{text}", f"scenes[0].overlays.guest.{text}"]
 
 
 def test_a_full_frame_scene_type_has_no_room_for_them(make_project: Any) -> None:

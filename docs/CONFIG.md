@@ -19035,7 +19035,8 @@ scene, and `vidgen validate` reports each scene with fewer beats than notes: giv
 
 **Placement** is [`side_picture`](#side_picture)'s: a column in 16:9 and 1:1, a band along the top in 9:16, clear of
 captions, not on `stage` or `card`. All notes have one text size, smaller (down to the readable size) when they are
-long; keep them to a few words. Give a scene a `side_picture` or `side_notes` on one side, not both.
+long; keep them to a few words. A `side_picture` and `side_notes` on one scene
+need different sides; in 9:16 they would share the band, so use only one of them there.
 
 | param | default | |
 |---|---|---|

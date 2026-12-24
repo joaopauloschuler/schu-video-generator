@@ -49,7 +49,7 @@ scenes:
   beat: `overlays: {takeaways: {type: side_notes, heading: Remember, notes: ["Cost grows fast",
   {text: "Medium is enough", icon: check, at: "@medium"}]}}` on the scene. Without `at`, note 2 appears at
   beat 2, so give the scene a beat per note. A few words each; `side`, `width` and the 9:16 band as
-  `side_picture`. Not beside `bullets`, which already is a list.
+  `side_picture`, on the other side from one (9:16 has room for only one). Not beside `bullets`, which already is a list.
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).
