@@ -479,13 +479,18 @@ class _Planner:
                     step_texts[i] = _step_sentence(d[1], d[2], raw[i])
             params: dict[str, Any] = ({"heading": title} if title else {}) | {"events": events}
             reason = f"{len(raw)} dated items -> timeline"
-            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True)
+            # a title of at most 4 words shows the whole text
+            described = [(plain(text).text, d[2]) for text, d in zip(raw, dates) if d is not None and words(d[2]) > 4]
+            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described)
+        described = [(plain(text).text, desc) for (lead, desc), text in zip(leads, raw) if lead]
+        # a description too short for a sentence is said with its label (a date is on screen)
+        step_texts = [own or (sentence(plain(text).text) if lead else None) for own, (lead, _), text in zip(step_texts, leads, raw)]
         if block.ordered and 2 <= len(raw) <= 8:
             labels = self.short_labels(names, LABEL_WORDS)
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
-            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True)
+            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described)
         if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in spoken):
             icons = self.icons_for(spoken)
             if icons is not None:
@@ -494,7 +499,7 @@ class _Planner:
                 choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, spoken))
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
-                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True)
+                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described)
         labels = self.short_labels(names, ITEM_WORDS)
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
@@ -504,7 +509,7 @@ class _Planner:
             todos.append(f"{len(labels)} items: the guide's limit is {MAX_ITEMS} per scene; split the list or cut items")
         kind = "numbered list" if block.ordered else "bullet list"
         reason = f"{kind} of {len(raw)} items -> bullets" + ("" if block.ordered else " (no icon for every item)")
-        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True)
+        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described)
 
     def icons_for(self, nouns: list[str]) -> list[str] | None:
         """A different matching icon for every noun (whole label, then its words, longest
@@ -541,10 +546,17 @@ class _Planner:
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
         items: bool = False,
+        described: Sequence[tuple[str, str]] = (),
     ) -> list[PlannedScene]:
         """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first; one
-        outro beat holds the finished picture, more get scenes of their own."""
+        outro beat holds the finished picture, more get scenes of their own. ``described``: the
+        list items the screen shows without their description, as ``(item, description)``; a TODO
+        names those whose description no beat says."""
         intro, beats, outro, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken, items)
+        unsaid = [f'"{item}"' for item, description in described if not _says([*intro, *beats, *outro], description)]
+        if unsaid:
+            them = "it" if len(unsaid) == 1 else "them"
+            fit_todos = [*fit_todos, f"left out of the narration: {', '.join(unsaid)}; say {them} or delete {them}"]
         if len(outro) == 1:
             beats, outro = beats + outro, []
         scene = PlannedScene(self.scene_id(heading, labels[0] if labels else kind), kind, params, beats, reason=reason, todos=todos + fit_todos)
@@ -1078,6 +1090,12 @@ def _lead(text: str) -> tuple[str, str]:
     if match is not None and words(match[1]) <= 5 and words(match[2]) >= 2:
         return match[1].strip(), match[2].strip()
     return "", clean
+
+
+def _says(beats: Sequence[str], description: str) -> bool:
+    """Whether one of ``beats`` has every word of ``description``, in any order."""
+    wanted = set(re.findall(r"\w+", description.lower()))
+    return any(wanted <= set(re.findall(r"\w+", beat.lower())) for beat in beats)
 
 
 def _step_sentence(lead: str, desc: str, raw: str) -> str | None:

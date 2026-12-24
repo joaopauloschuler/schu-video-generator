@@ -52,6 +52,7 @@ from vidgen.tts.cache import (
 )
 from vidgen.next_command import commands_after_failed_force, go_on_text
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
+from vidgen.yaml_comments import yaml_comment_warnings
 
 log = logging.getLogger(__name__)
 
@@ -678,7 +679,7 @@ def run_tts(
     _sources_first(plan)
     providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
     plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
-    for message in narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
+    for message in yaml_comment_warnings(project) + narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
         log.warning(message)   # before anything is paid for
     where = _relative(plan.audio_dir, project.root)
 

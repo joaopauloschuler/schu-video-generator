@@ -499,7 +499,7 @@ def validate_warnings(project: Project) -> list[str]:
     composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
     the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
     its Chromium, ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
-    emoji left out of on-screen texts, narration the voice would read literally, a
+    emoji left out of on-screen texts, narration the voice would read literally, text YAML drops as a comment, a
     ``preview`` of another shape than the ``format``, and redacted files shown elsewhere."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import cut_warnings, shorts_warnings
@@ -520,9 +520,11 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.translation import has_own_translations, language_warnings, translation_warnings, untranslated_warnings
     from vidgen.tts import tts_warnings
     from vidgen.voices import voice_warnings
+    from vidgen.yaml_comments import yaml_comment_warnings
 
     return (
-        preview_warnings(project.config)
+        yaml_comment_warnings(project)
+        + preview_warnings(project.config)
         + theme_warnings(project)
         + font_warnings(project.root)
         + pronunciation_warnings(project)

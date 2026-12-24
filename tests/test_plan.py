@@ -933,6 +933,39 @@ def test_own_sentences_are_spoken_beside_an_item_without_one(closing: str) -> No
     assert " ".join(section_beats(f"You need three things.\n\n{gear}\n{closing}\n")) == " ".join(["You need three things.", *own, closing])
 
 
+@pytest.mark.parametrize(
+    ("kind", "items", "beats"),
+    [
+        ("bullets", "- Pressure in the pipe: under 30 bar\n- **Noise** below 80 dB\n- **Motor** off\n", ["Pressure in the pipe: under 30 bar.", "Noise below 80 dB.", "Motor off."]),
+        ("process", "1. Motor: start it\n2. Pump: keep the valve open all day\n", ["Motor: start it.", "Keep the valve open all day."]),
+        ("icon_grid", "- **Speed:** 30 km/h\n- Cost: 5 euros\n", ["Speed: 30 km/h.", "Cost: 5 euros."]),
+        ("timeline", "- 1914: war begins\n- 1918: war ends\n", ["War begins.", "War ends."]),
+    ],
+)
+def test_a_short_description_is_spoken_with_its_label(kind: str, items: str, beats: list[str]) -> None:
+    scene = one(f"## Part\n\n{items}", kind)
+    assert scene.beats == beats
+    assert not any("left out" in todo for todo in scene.todos)
+
+
+@pytest.mark.parametrize(
+    ("items", "left_out"),
+    [
+        ("- Pressure: under 30 bar\n- Noise: below 80 dB\n", '"Pressure: under 30 bar"; say it or delete it'),
+        ("- Pressure: never let it rise over 30 bar\n- **Noise:** keep\n",
+         '"Pressure: never let it rise over 30 bar", "Noise: keep"; say them or delete them'),
+        ("- 1914: pressure rises\n- 1918: noise is measured in all of Europe\n", '"1918: noise is measured in all of Europe"; say it or delete it'),
+        ("- Pressure\n- Noise: below 80 dB\n", None),
+    ],
+)
+def test_a_description_the_prose_does_not_say_gets_a_todo(items: str, left_out: str | None) -> None:
+    prose = ["Watch the pressure first.", "Then hold the noise well below 80 dB."]
+    scenes = scenes_of(f"# T\n\n## Part\n\n{' '.join(prose)}\n\n{items}")
+    assert scenes[-1].beats == prose
+    expected = [] if left_out is None else [f"left out of the narration: {left_out}"]
+    assert [todo for todo in scenes[-1].todos if "left out" in todo] == expected
+
+
 def test_nouns_with_a_closing_sentence_keep_their_order() -> None:
     nouns = "- Speed\n- Cost\n- Security\n"
     assert section_beats(f"{nouns}\nThese three add up quickly.\n") == ["Speed.", "Cost.", "Security.", "These three add up quickly."]

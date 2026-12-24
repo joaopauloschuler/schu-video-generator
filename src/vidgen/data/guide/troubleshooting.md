@@ -18,6 +18,7 @@ and `lint` stop with `invalid scenes` and the same lines for the scenes they are
 | `labels has 2 entries but values has 3` | one value per label |
 | `unknown theme color 'x'` | use a token (`primary`, `highlight`...) or quoted hex `"#0B5FFF"`, or add it to `theme.colors` |
 | `invalid hex color` | `#RGB`, `#RRGGBB` or `#RRGGBBAA`, in quotes (YAML reads `#` as a comment) |
+| `YAML reads "#1 in the world" as a comment, so it is lost` | the whole text in quotes (`text: "We are #1 in the world"`); a comment needs a space: `# note` |
 | `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
 | `2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit` | chart data are numbers: write a time in one unit (`125.5`, with `unit: " min"`); quotes do not help |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |

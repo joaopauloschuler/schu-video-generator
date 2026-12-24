@@ -8,7 +8,10 @@ A project is a folder with one config file: `video.yaml` (or `video.yml` / `vide
 Unknown keys are an error everywhere except inside `params`, `theme.colors`, `theme.sizes` and
 the bodies of `variants`, so typos are caught by `vidgen validate`. A key written twice in the
 same mapping is an error too (also in included, translation, pronunciation and score files); a key
-that overrides one merged in with `<<` is fine. Paths are relative to the
+that overrides one merged in with `<<` is fine. YAML reads an unquoted ` #` as the start of a comment:
+`text: We are #1 in the world` keeps only `We are`, and `color: #fff` is empty. `vidgen validate` and
+`vidgen tts` (also `--dry-run`) warn when the character after the `#` is not a space; put the whole
+text in quotes, and write a comment as `# comment`. Paths are relative to the
 project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-and-beats),
 [format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variants](#variants), [theme](#theme), [voice](#voice-voice),
 [narration](#narration-narration), [narration audio](#narration-audio-elevenlabs),
@@ -19720,8 +19723,9 @@ words are cut at their best phrase boundary (a clause mark, then a conjunction, 
 preposition; never after an article), and sentences under 6 words join a neighbour — the author
 guide's beats of 6–15 words. Each reveal step gets one beat: one sentence per item when the counts
 match (the sentences after the block for its items, the ones before as an intro), else the
-sentences that share a word with each item, else the items' own text when they are sentences,
-else a placeholder beat with a TODO. An intro of one short sentence joins the first beat; a
+sentences that share a word with each item, else the items' own text when it is a sentence or has a
+description (a description under 4 words is said with its label: "Pressure: under 30 bar."; a
+timeline leaves the date to the screen), else a placeholder beat with a TODO. An intro of one short sentence joins the first beat; a
 longer one becomes a scene of its own before the block.
 
 **On-screen text** is compressed from the outline: headings ≤ 5 words, list items ≤ 6, labels
@@ -19733,8 +19737,8 @@ a leading "On a miss, ..."; and never ends on a word that leans on the next ("St
 Inline Markdown and HTML tags are removed, but the text of an inline code span is not read as
 either: `` `<video>` `` gives `<video>` and `` `__init__` `` gives `__init__`.
 
-**TODOs** name what a draft cannot know: placeholder beats, narration that repeats the items on
-screen, icon choices, a stat's context and which direction is good, a chart's source caption, a
+**TODOs** name what a draft cannot know: placeholder beats, item descriptions that the prose around the
+list leaves out (`left out of the narration: ...`), narration that repeats the items on screen, icon choices, a stat's context and which direction is good, a chart's source caption, a
 picture to provide, notes for code steps, long lists, beats with parentheses / links / inline
 maths, and more beats than a scene has steps (dead air).
 
