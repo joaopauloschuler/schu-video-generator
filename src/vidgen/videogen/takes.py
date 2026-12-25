@@ -31,6 +31,8 @@ log = logging.getLogger("vidgen.videogen")
 TAKES_DIR = Path("takes")
 #: The picks: ``{shot id: take number | "none"}``.
 PICKS_NAME = "picks.json"
+#: The moves ``vidgen generate move-takes`` has begun, until they are finished (:mod:`vidgen.videogen.take_moves`).
+MOVES_NAME = "moves.json"
 #: What ``pick`` takes besides a number: no take for the shot, or back to the default.
 NONE, AUTO = "none", "auto"
 
@@ -159,7 +161,10 @@ def take_of_request(root: Path, key: str, provider: str) -> Take | None:
 
 
 def load_picks(root: Path) -> dict[str, int | str]:
-    """``takes/picks.json`` (empty when there is none)."""
+    """``takes/picks.json`` (empty when there is none). :class:`VidgenError` while takes wait to be moved
+    (:data:`MOVES_NAME`): a shot could show, or a paid run start from, the wrong one."""
+    if (root / TAKES_DIR / MOVES_NAME).is_file():
+        raise VidgenError(f"{(TAKES_DIR / MOVES_NAME).as_posix()}: moving takes was interrupted; run `vidgen generate move-takes` to finish (free)")
     path = root / TAKES_DIR / PICKS_NAME
     if not path.is_file():
         return {}
@@ -170,6 +175,11 @@ def load_picks(root: Path) -> dict[str, int | str]:
     if not isinstance(data, dict):
         raise VidgenError(f"{path}: expected {{shot: take number}}")
     return data
+
+
+def write_picks(root: Path, picks: Mapping[str, int | str]) -> None:
+    """Write ``picks`` to ``takes/picks.json``."""
+    write_text_atomic(root / TAKES_DIR / PICKS_NAME, json.dumps(dict(sorted(picks.items())), indent=1) + "\n")
 
 
 def showable_takes(takes: Sequence[Take]) -> list[Take]:
@@ -210,9 +220,7 @@ def pick_take(root: Path, shot_id: str, take: str, known: list[str]) -> Take | N
             have = ", ".join(map(str, numbers)) or "none yet (`vidgen generate run --pay`)"
             raise VidgenError(f"shot {shot_id}: no take {take!r}; takes: {have}; or {NONE} (vidgen's own picture) / {AUTO} (the newest without QA errors)")
         picks[shot_id] = int(value)
-    path = root / TAKES_DIR / PICKS_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, json.dumps(dict(sorted(picks.items())), indent=1) + "\n")
+    write_picks(root, picks)
     return chosen_take(root, shot_id)
 
 
@@ -229,6 +237,7 @@ def add_take(
     root: Path, shot_id: str, clip: Path, *, key: str, model: str, provider: str, job_id: str | None, cost: float | None,
     length: float, width: int, height: int, sound: str = "mix", warnings: Sequence[str] = (), opening_picture: Path | None = None,
     usage: Mapping[str, Any] | None = None, sheet: Path | None = None, seed: int | None = None, continues: Mapping[str, Any] | None = None,
+    made_for: Mapping[str, str] | None = None,
 ) -> tuple[Take, bool]:
     """Keep ``clip`` (the cached clip of request ``key``) as the shot's next take, with its QA
     report (for a ``length`` s shot in a ``width`` x ``height`` video, ``sound`` its setting),
@@ -237,7 +246,8 @@ def add_take(
     seconds, compute units), kept in its record, and ``sheet`` the stylesheet picture it was made
     with (``sheet:``, named in its record), ``seed`` the request's seed (``None``: the model's own),
     ``continues`` the take it continues (``{shot, take, frames}``, a ``last_of:`` shot; its speed is
-    measured from the first new frame, :mod:`vidgen.videogen.speed`). The take that already holds the clip when
+    measured from the first new frame, :mod:`vidgen.videogen.speed`), ``made_for`` the shot's own words
+    (:func:`vidgen.videogen.take_moves.made_for`, also added to the record of a take that is there). The take that already holds the clip when
     there is one (:func:`_holds`). Returns it and whether it is new.
 
     The record is written before the clip, without ``qa``, and completed last: a take left without
@@ -246,6 +256,9 @@ def add_take(
     takes = takes_of(root, shot_id)
     for take in takes:
         if _holds(take, clip, key, provider):
+            if made_for and "made_for" not in take.info:
+                take.info["made_for"] = dict(made_for)
+                _write_record(take)
             if "qa" in take.info:
                 return take, False
             _finish_take(take, length=length, width=width, height=height, sound=sound, opening_picture=opening_picture)
@@ -269,6 +282,8 @@ def add_take(
         info["opening_picture"] = opening_picture.relative_to(root).as_posix() if opening_picture.is_relative_to(root) else str(opening_picture)
     if continues:
         info["continues"] = dict(continues)
+    if made_for:
+        info["made_for"] = dict(made_for)
     take = Take(shot_id, number, path, info)
     _write_record(take)
     write_bytes_atomic(path, clip.read_bytes())
@@ -289,4 +304,4 @@ def _finish_take(take: Take, *, length: float, width: int, height: int, sound: s
     take_speed(take)
 
 
-__all__ = ["AUTO", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "is_reusable", "load_picks", "pick_take", "showable_takes", "take_of_request", "take_speed", "takes_of"]
+__all__ = ["AUTO", "MOVES_NAME", "NONE", "TAKES_DIR", "Take", "add_take", "chosen_take", "is_reusable", "load_picks", "pick_take", "showable_takes", "take_of_request", "take_speed", "takes_of", "write_picks"]

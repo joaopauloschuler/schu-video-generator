@@ -217,6 +217,14 @@ def warn_audio(project: Project) -> None:
         log.warning(message)
 
 
+def warn_takes(project: Project) -> None:
+    """Log a warning for each generated take the render shows that was made for another shot."""
+    from vidgen.videogen.take_moves import take_warnings
+
+    for message in take_warnings(project):
+        log.warning(message)
+
+
 def warn_images(project: Project) -> None:
     """Log a warning naming scenes whose generated picture is not made yet (a placeholder is
     rendered). Needs the project session's registry."""
@@ -681,6 +689,7 @@ def render_scenes(
             return SceneRuns()
         with _render_lock(project, preview):
             warn_audio(project)
+            warn_takes(project)
             mark_new_recordings(project)
             warn_images(project)
             to_render = with_carried(project, preview, scene_ids)
@@ -1144,6 +1153,7 @@ def plan_render(
     with extensions.project_session(project) as theme:
         selected = _checked_selection(project, preview, scenes)
         warn_audio(project)
+        warn_takes(project)
         warn_images(project)
         warn_fonts(project)
         planned = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
@@ -1560,6 +1570,7 @@ def _render_and_join(
         selected = _checked_selection(project, preview, scenes)
         ffmpeg = ff.find_ffmpeg()
         warn_audio(project)
+        warn_takes(project)
         mark_new_recordings(project)
         warn_images(project)
         warn_fonts(project)

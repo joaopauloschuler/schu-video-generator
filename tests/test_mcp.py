@@ -209,7 +209,7 @@ TOOLS = {
     "character_sheet", "direct", "screenplay", "cast", "animatic", "music_preview", "story_draft", "shorts_suggest",
     "music_template", "music_patches", "music_render", "music_check", "music_plan", "audio_check", "motion_check",
     "studio_sessions", "studio_read", "studio_check", "studio_propose", "studio_variations",
-    "generate_plan", "generate_run", "generate_status", "generate_takes", "generate_pick", "generate_host_test", "still", "parts", "space_page",
+    "generate_plan", "generate_run", "generate_status", "generate_takes", "generate_pick", "generate_move_takes", "generate_host_test", "still", "parts", "space_page",
 }
 
 

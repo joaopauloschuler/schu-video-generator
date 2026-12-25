@@ -520,7 +520,7 @@ def validate_warnings(project: Project) -> list[str]:
     ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
     ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
     emoji left out of on-screen texts, narration the voice would read literally, text YAML drops as a comment, a
-    ``preview`` of another shape than the ``format``, and redacted files shown elsewhere."""
+    ``preview`` of another shape than the ``format``, redacted files shown elsewhere and generated takes made for another shot."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import cut_warnings, shorts_warnings
     from vidgen.cartoon.cast import acting_warnings, character_look_warnings, character_pose_warnings, front_view_warnings, shared_voice_warnings
@@ -541,6 +541,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.tts import tts_warnings
     from vidgen.video_length import length_warnings
     from vidgen.voices import voice_warnings
+    from vidgen.videogen.take_moves import take_warnings
     from vidgen.yaml_comments import yaml_comment_warnings
 
     return (
@@ -576,6 +577,7 @@ def validate_warnings(project: Project) -> list[str]:
         + install_warnings(project)
         + emoji_warnings(project)
         + redact_warnings(project)
+        + take_warnings(project)
     )
 
 
@@ -2532,7 +2534,7 @@ def cmd_generate(args: argparse.Namespace) -> CommandResult:
         return _generate_host_test(args)
     if args.action in ("plan", "sheets", "inputs", "frames", "subjects"):
         return _generate_shots(args)
-    if args.action in ("run", "status", "takes", "pick"):
+    if args.action in ("run", "status", "takes", "pick", "move-takes"):
         return _generate_workflow(args)
     if args.action == "resolve":
         return _generate_resolve(args)
@@ -2772,7 +2774,8 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
 
 def _generate_workflow(args: argparse.Namespace) -> CommandResult:
-    """``vidgen generate run | status | takes | pick``."""
+    """``vidgen generate run | status | takes | pick | move-takes``."""
+    from vidgen.videogen.take_moves import accept_pick, move_takes
     from vidgen.videogen.takes import chosen_take, pick_take, take_speed, takes_of
     from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines, take_speed_lines
 
@@ -2790,6 +2793,15 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             print(f"next: `vidgen generate takes` (look at the contact sheets), `vidgen generate pick --shot {made[0]} --take N`; "
                   "a later part of a split beat then needs `vidgen generate inputs --guide` (its first frame is this take's last)")
         return 0
+    if args.action == "move-takes":
+        moves, check = move_takes(project, print)
+        if args.json:
+            return jsonout.envelope("generate", True, action="move-takes", moves=[m.to_json() for m in moves], warnings=check.warnings)
+        if not moves:
+            print("nothing to move" + ("" if check.warnings else ": every take shown was made for its shot"))
+        for text in check.warnings:
+            print(f"warning: {text}")
+        return 0
     catalog = catalog_or_none()
     if args.action == "status":
         lines, doc = status_lines(project, catalog)
@@ -2803,6 +2815,7 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
         if not args.shot or len(args.shot) != 1 or args.take is None:
             raise VidgenError("pick needs one --shot ID and --take N (or --take none: vidgen's own picture; --take auto: the newest take without QA errors)")
         shown = pick_take(root, args.shot[0], args.take, known)
+        accept_pick(project, args.shot[0])
         text = f"take {shown.number} ({shown.path.relative_to(root).as_posix()})" if shown else "vidgen's own picture (no take)"
         if args.json:
             return jsonout.envelope("generate", True, action="pick", shot=args.shot[0], shown=shown.number if shown else None)
@@ -3233,12 +3246,12 @@ def build_parser() -> argparse.ArgumentParser:
         "generate",
         help="generated video shots through OpenRouter's video API: models lists the video models; plan lists the shots with their inputs "
         "and cost; sheets makes the reference sheets; inputs cuts the shots' inputs; run makes the clips (a dry run unless --pay); status, "
-        "takes and pick show and choose the takes the film shows; subjects makes the subjects' sheet panels with the image model on the ComfyUI server; ledger shows the spending and budget; host-test checks the Cloudflare "
+        "takes and pick show and choose the takes the film shows; move-takes puts takes back on their shots after beats changed; subjects makes the subjects' sheet panels with the image model on the ComfyUI server; ledger shows the spending and budget; host-test checks the Cloudflare "
         "quick tunnel that shares audio / video inputs (free); frames paints shots' starting pictures from their 3D scene and reference "
         "pictures (a dry run unless --pay)",
     )
     p.add_argument(
-        "action", choices=["models", "plan", "sheets", "subjects", "inputs", "frames", "run", "status", "takes", "pick", "ledger", "resolve", "host-test"],
+        "action", choices=["models", "plan", "sheets", "subjects", "inputs", "frames", "run", "status", "takes", "pick", "move-takes", "ledger", "resolve", "host-test"],
         help="models: OpenRouter's video models with durations, resolutions, aspect ratios, frame images and estimated prices "
         "(public list, no key; cached, works offline from the cache); plan: every generated shot with its inputs, length, estimated cost "
         "and what the budget has left (a dry run); sheets: the reference sheets' pictures (a dry run; --pay makes them); subjects: make the "
@@ -3249,14 +3262,15 @@ def build_parser() -> argparse.ArgumentParser:
         "the budget, stopping at the first failure, never retrying; with videogen.host: quick_tunnel each shot's voice / guide is shared "
         "through its own quick tunnel while its job runs) and keep each clip as a take with QA and a contact sheet; status: each "
         "shot's takes and the one shown, the credit line; takes: every take with its QA findings and contact sheet; pick: choose a shot's "
-        "take (--shot ID --take N | none | auto); ledger: the project's paid jobs, what they cost and what the budget has left; resolve: "
+        "take (--shot ID --take N | none | auto); move-takes: after a beat was inserted, deleted or renamed, move the takes and picks to the "
+        "shots they were made for (free; status shows them first; a take another config uses is copied); ledger: the project's paid jobs, what they cost and what the budget has left; resolve: "
         "say what happened to a submit whose outcome is unknown (--intent ID and --not-charged, --job JOB_ID or --charged [--cost USD]); host-test: "
         "share one tiny generated text file through a Cloudflare quick tunnel, fetch it back through the public address and close "
         "(free: needs cloudflared, sends nothing to OpenRouter)",
     )
     project_arg(p)
     p.add_argument("--refresh", action="store_true", help="models: fetch the list again even when the cached copy is recent")
-    p.add_argument("--variant", metavar="NAME", help="plan, sheets, inputs, frames, run, status, takes, pick: apply a named variant")
+    p.add_argument("--variant", metavar="NAME", help="plan, sheets, inputs, frames, run, status, takes, pick, move-takes: apply a named variant")
     p.add_argument("--shot", action="append", metavar="ID", help="plan, inputs, frames, run, takes: only this shot or beat (repeatable); pick: the shot")
     p.add_argument("--sheet", action="append", metavar="NAME", help="sheets: only this character's sheet, or style (repeatable)")
     p.add_argument("--subject", action="append", metavar="NAME", help="subjects: only this subject's panels (repeatable)")

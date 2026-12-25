@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 652** (the last completed step is 651). Each step raises this number in its commit.
+**Next step number: 653** (the last completed step is 652). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -728,7 +728,6 @@ Nice-to-have / performance
 - [ ] `transcripts.py` and `audio_only.py` draw nothing but are not in `NOT_RENDER_INPUTS` (`fingerprint.py`), so an edit to them makes every scene render stale
 - [ ] MCP `storyboard` with `changes: true` can still answer with a `next_offset`, which the tool then refuses: leave it out and name the sheets' paths
 - [ ] Lint `dead_air` finds nothing in a video with captions: `OverlayLayer.attach` (`overlay_layer.py`) draws the captions into the frame before `MotionTrack.observe` (`activity.py`) compares frames, so each caption word counts as movement. Leave the caption boxes out of the comparison (not `lyrics`), then lint the bundled examples
-- [ ] Paid video takes (`generate`) and `picks.json` are named by beat, so after a beat without `id:` is inserted or deleted the clips show over the wrong lines, and a new paid clip may never show; an edited prompt keeps the old clip silently. `chosen_take` (`videogen/takes.py`) could compare the take's prompt with the shot's, warn, and offer a free command that moves takes and picks to their shots
 - [ ] Without overlays, a scene's fingerprint does not cover `<beat>.align.json`: new word times for the same MP3 leave an `at: "@word"` action at its old time (`fingerprint_inputs`)
 - [ ] Feature: `line_chart` `stops: [4, 6, 10]`: beat *i* draws the curves up to that x, on axes fixed for all the data, so a later beat can reveal the peak and the fall. A colour `highlight` on a chart point changes only a tiny dot: add a larger one
 - [ ] Feature: `vidgen script --compare FILE` and `--apply FILE`: read an edited script page back, list the changed beats with the characters to voice again, and write only those `text:` values into the YAML, comments kept; a beat changed in both places is a conflict and is not written

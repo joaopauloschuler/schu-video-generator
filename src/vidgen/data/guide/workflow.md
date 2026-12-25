@@ -107,7 +107,7 @@ commands are tools with the same JSON documents: `guide`, `plan`, `init`, `valid
 `storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `review`, `subtitles`, `dub_track`, `gallery`,
 `translate_template`, `character_sheet`, `direct`, `screenplay`, `cast`, `animatic`, and `studio_sessions`, `studio_read`,
 `studio_check`, `studio_variations`, `studio_propose` for music a person hands you from `vidgen studio`, and
-`generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,
+`generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_move_takes`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,
 `fail_on`). `list_scenes` gives names and purposes; `search`, then `type`, narrow it. Paths are
 relative to the server's root folder. `storyboard` returns the contact sheets as images (look at
 them; page with `image_offset`), `thumbnail`, `gallery`, `character_sheet` and `generate_takes` their pictures. `render` previews by default. `tts`,

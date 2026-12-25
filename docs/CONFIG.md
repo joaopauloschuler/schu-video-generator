@@ -3800,7 +3800,7 @@ scenes:
   Nothing is sent or paid; `vidgen validate` reports unknown characters and pictures with a
   did-you-mean (`plan` also checks the models and their settings).
 
-### Run, takes and the film (`vidgen generate run | status | takes | pick`)
+### Run, takes and the film (`vidgen generate run | status | takes | pick | move-takes`)
 
 - **Run**: `vidgen generate run [PROJECT] [--shot ID]... [--budget USD] [--pay] [--json]`.
   Without `--pay` a dry run: what would be generated and the estimate; nothing is sent, paid or
@@ -3830,6 +3830,14 @@ scenes:
   picked (`auto`): the newest take without QA errors, a mock take only when there is no other.
   `vidgen generate status` lists each shot's takes and the one shown, the budget, a warning for
   mock takes the film shows, the credit line and the disclosure reminder.
+- **Takes follow their shots**: takes are kept by beat id, and the id of a beat without `id:` changes
+  when a beat before it is inserted or deleted. Each take's record says what it was made for (`made_for`:
+  the shot's `prompt:` and line). `vidgen validate`, `render`, `generate status` and `generate run` name a
+  shown take made for other words, and `vidgen generate move-takes [PROJECT] [--variant NAME] [--json]`
+  (free) moves each take with one matching shot there, with its pick, under a new number. It
+  deletes nothing, copies a take that another config or variant of the folder uses, and finishes an
+  interrupted run. `run --pay` refuses while a take of a selected shot waits to be moved. After an edit of
+  a shot's prompt or line, `generate pick` of its take keeps the take without the warning (`kept_for`).
 - **In the film**: `vidgen render` lays the shown take over its beat (from the beat's start to
   the next beat's; the scene's last beat keeps it to the scene's end), scaled and cropped to the
   format (`fit`), at the video's frame rate (the snapped clip is trimmed, a short one holds its
@@ -20798,7 +20806,7 @@ in the studio's session folders, in the server's process. Generated video: `gene
 (`shot`, `budget`, `variant`; free), `generate_run` (`dry_run` default true, `confirm_cost`,
 `shot`, `budget`, `variant`), `generate_status`, `generate_takes` (`shot`, `images`: returns the
 takes' contact sheets as pictures), `generate_pick` (`shot`, `take`: a number, `none` or
-`auto`) and `generate_host_test` (`keep`: the free quick tunnel check, never shows the
+`auto`), `generate_move_takes` and `generate_host_test` (`keep`: the free quick tunnel check, never shows the
 secret address). Their parameters are the command's
 options in snake_case (`per_beat`, `fail_on`, `no_audio`...); list options take lists. Defaults
 that differ from the CLI, for agents: `render`, `thumbnail` and `export` use the preview (`preview:
@@ -21676,10 +21684,13 @@ stops the run: `ok` false, `error.details.shots` the outcomes so far. `vidgen ge
 --json`: `action` (`status`), `shots` (`{shot, kind, model, takes, shown, picked, blocked}`),
 `budget_usd`, `spent_usd`, `remaining_usd`, `credit` (the credit line, or `null`),
 `disclosure`, `unresolved_intents` (as `intents` above), `mock_takes` (`{shot, take}`: the mock
-provider's test clips the film shows). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
+provider's test clips the film shows), `misplaced_takes` (`{shot, take, made_for}`: takes made for another shot;
+`made_for` `null` when no single shot matches). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
 [{take, path, model, cost_usd, qa, contact_sheet}]}`; `qa`: `{width, height, fps, duration,
 audio, summary, checks: [{check, severity, message}], metrics}`). `vidgen generate pick --json`:
 `action` (`pick`), `shot`, `shown` (the take number, or `null`: vidgen's own picture).
+`vidgen generate move-takes --json`: `action` (`move-takes`), `moves` (`{from, take, to, new_take, copied}`), `warnings` (about
+the takes that stay).
 `vidgen generate host-test --json`: `action` (`host-test`), `host` (the quick tunnel's host
 name; the URL with its secret is never in the document), `close_reason`, `checks` (`{check, ok,
 detail}`). A failed check: `ok` false and the error names it.

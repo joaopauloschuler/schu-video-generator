@@ -172,7 +172,8 @@ scenes:
   (needs `videogen.budget_usd`; stops at the first failure, never retries, never pays twice) →
   `generate takes` (look at every contact sheet and QA finding) → `generate pick --shot ID
   --take N` → `vidgen render`. A take with QA errors (black, frozen) is not shown unless picked;
-  `--take none` keeps vidgen's own picture. A new take needs a changed request (another `seed`).
+  `--take none` keeps vidgen's own picture. After a beat is inserted or deleted, run `vidgen generate move-takes`
+  (free: takes and picks go to the shots they were made for; an `id:` on the beat avoids it). A new take needs a changed request (another `seed`).
   Try the flow free with `videogen: {provider: mock}` (test clips): the paid run then replaces them
   and never starts a `last_of:` shot from one,
   and `generate status`, `vidgen lint` and `vidgen publish` name any the film still shows.

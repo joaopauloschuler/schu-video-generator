@@ -789,8 +789,8 @@ def recording_warnings(project: Project, statuses: Sequence[BeatAudioStatus]) ->
     return unimported_warnings(project, files) + move_warnings(project, others) + foreign_warnings(project, others) + own_text_warnings(project, others)
 
 
-def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> list[Project]:
-    """The base config of ``project`` and its variants whose audio lives in ``audio_dir``.
+def _projects_using(audio_dir: Path | None, project: Project, warn: bool = False) -> list[Project]:
+    """The base config of ``project`` and its variants whose audio lives in ``audio_dir`` (``None``: all).
     ``warn``: log each variant that does not load (else only ``vidgen validate`` reports it)."""
     candidates = [project.base_project]
     for name in project.base_config.variants:
@@ -799,10 +799,10 @@ def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> li
         except VidgenError as exc:
             if warn:
                 _warn_unchecked(f"{project.config_file.name} (variant '{name}')", exc)
-    return [candidate for candidate in candidates if candidate.audio_dir == audio_dir]
+    return [candidate for candidate in candidates if audio_dir is None or candidate.audio_dir == audio_dir]
 
 
-def _siblings_using(audio_dir: Path, project: Project, warn: bool = False) -> Iterator[tuple[str, list[Project]]]:
+def _siblings_using(audio_dir: Path | None, project: Project, warn: bool = False) -> Iterator[tuple[str, list[Project]]]:
     """The file name of each other config of the project folder that loads, and its
     :func:`_projects_using` ``audio_dir``; ``warn`` as there."""
     for path, data in project.sibling_configs():
@@ -944,8 +944,12 @@ def recorded_for_other_lines(audio_dir: Path, recordings: Mapping[str, tuple[byt
 
 def lines_in_folder(project: Project, folder: Path) -> list[dict[str, str]]:
     """Beat id -> its text, as a marker keeps it, in each config and variant of the project folder that uses the audio ``folder``."""
-    users = [*_projects_using(folder, project), *(user for _, sharing in _siblings_using(folder, project) for user in sharing)]
-    return [{beat.id: _written_text(beat.text) for _, beat in user.beats()} for user in users]
+    return [{beat.id: _written_text(beat.text) for _, beat in user.beats()} for user in projects_in_folder(project, folder)]
+
+
+def projects_in_folder(project: Project, audio_dir: Path | None = None) -> list[Project]:
+    """Every config and variant of the project folder that loads (with ``audio_dir``: and uses it), the config of ``project`` first."""
+    return [*_projects_using(audio_dir, project), *(user for _, sharing in _siblings_using(audio_dir, project) for user in sharing)]
 
 
 def _begun_moves(audio_dir: Path) -> OwnMoves | None:

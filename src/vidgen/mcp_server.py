@@ -1000,6 +1000,11 @@ def build_server(root: Path) -> Any:
         options = {"shot": [shot], "take": take, "variant": variant}
         return answer(await call(ctx, args_of(["generate", "pick"], [str(where(project))], options)))
 
+    @tool("After a beat was inserted, deleted or renamed: move the generated takes and their picks to the shots they were made "
+          "for (free; generate_status lists them first). Deletes nothing.", writes)
+    async def generate_move_takes(ctx: Context, project: Project = ".", variant: Variant = None) -> Any:
+        return answer(await call(ctx, args_of(["generate", "move-takes"], [str(where(project))], {"variant": variant})))
+
     @tool("Transcribe the narration MP3s (speech to text, cached) and compare them with the beat texts: word error "
           "rate, misheard words, words heard unclearly or after an odd pause (flags with beat and video times), "
           "suggested fixes. With a paid STT provider (stt.provider: elevenlabs) it needs "

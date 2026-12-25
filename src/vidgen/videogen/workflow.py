@@ -3,6 +3,8 @@
 :func:`run_shots` goes through the plan (:func:`vidgen.videogen.shots.plan_shots`) in video
 order. Without ``pay`` it is a dry run (nothing sent, paid or written). With ``pay``:
 
+- takes made for other shots refuse the whole run when ``vidgen generate move-takes`` (free) would move them
+  from or to a selected shot or the one it starts from (:mod:`vidgen.videogen.take_moves`);
 - a budget is required (``videogen.budget_usd`` or ``budget_usd``; with both, the lower);
 - a selected shot with problems refuses the whole run, and so does a selected shot whose cut
   inputs changed since they were cut (:mod:`vidgen.videogen.freshness`; a free re-cut fixes it, a
@@ -159,6 +161,7 @@ def _plan_and_generate(
     from vidgen.videogen.ledger import intent_refusal
     from vidgen.videogen.run import _cap, generate_clip, get_provider
     from vidgen.videogen.shots import plan_shots
+    from vidgen.videogen.take_moves import check_takes, made_for
 
     root = project.root
     settings = project.config.videogen
@@ -174,6 +177,12 @@ def _plan_and_generate(
         share = ShareOptions.from_config(settings, out=lambda line: out(f"  {line}"))
     plan = plan_shots(project, catalog=catalog, budget_usd=budget_usd, shot_ids=shot_ids)
     report = RunReport(paid=pay)
+    misplaced = check_takes(project).of_shots([name for s in plan.shots for name in (s.shot.id, s.shot.last_of) if name is not None])
+    if pay and any(m.will_move for m in misplaced):
+        text = "; ".join(f"{m.shot} take {m.take} (made for {m.made_for})" for m in misplaced if m.will_move)
+        raise VidgenError(f"not paying: these takes were made for other shots (nothing was sent or paid): {text}; run `vidgen generate move-takes` first (free)")
+    for item in misplaced:
+        out(f"warning: {item.text()}")
     if pay:
         free = all(s.cost == 0 and s.estimate is not None and s.estimate.cost == 0 for s in plan.shots if not s.shot.blocked)
         if _cap(settings, budget_usd) is None and not free:
@@ -198,6 +207,7 @@ def _plan_and_generate(
     if pay and provider is None and settings.provider == COMFYUI_PROVIDER:
         provider = get_provider(settings)
     fmt = project.config.format
+    picks = load_picks(root)
     for item in plan.shots:
         shot = item.shot
         model = shot.spec.model
@@ -216,6 +226,9 @@ def _plan_and_generate(
                 report.shots.append(ShotRun(shot.id, "blocked", model, item.cost, message=message))
                 out(f"shot {shot.id}: blocked ({message}): skipped")
                 continue
+        if shot.id in picks and (seeds or not item.cached):
+            picked = f"take {picks[shot.id]}" if isinstance(picks[shot.id], int) else "none"
+            out(f"shot {shot.id}: {picked} is picked, so a new take shows only after `vidgen generate pick --shot {shot.id} --take N` (or auto)")
         for request in [replace(item.request, seed=n) for n in seeds] or [item.request]:
             try:
                 result = generate_clip(
@@ -238,7 +251,7 @@ def _plan_and_generate(
                     root, shot.id, result.path, key=result.plan.key, model=model, provider=result.plan.clip_provider,
                     job_id=result.job.id if result.job else None, cost=result.cost, length=shot.length, width=fmt.width, height=fmt.height, sound=shot.sound,
                     warnings=result.warnings, opening_picture=shot.starting_picture, usage=result.job.usage if result.job else None,
-                    sheet=shot.sheet, seed=request.seed, continues=continued_take(shot),
+                    sheet=shot.sheet, seed=request.seed, continues=continued_take(shot), made_for=made_for(project, shot.beat.id),
                 )
                 what = "new take" if run.new_take else "the same request as take"
                 cost = f", {money(result.cost)}" if result.cost is not None else ""
@@ -288,11 +301,12 @@ def catalog_or_none() -> Catalog | None:
 
 def status_lines(project: Project, catalog: Catalog | None) -> tuple[list[str], dict[str, Any]]:
     """``vidgen generate status``: per shot its takes and the one shown; the mock takes the
-    film shows, its credit line and the disclosure reminder. Returns the text and its JSON."""
+    film shows, takes made for other shots, its credit line and the disclosure reminder. Returns the text and its JSON."""
     from vidgen.videogen.compose import credit_line, mock_takes, mock_takes_text
     from vidgen.videogen.ledger import BudgetState, Ledger, intent_text
     from vidgen.videogen.run import ledger_path
     from vidgen.videogen.shots import project_shots
+    from vidgen.videogen.take_moves import check_takes
 
     root = project.root
     picks = load_picks(root)
@@ -323,12 +337,15 @@ def status_lines(project: Project, catalog: Catalog | None) -> tuple[list[str], 
     mocks = mock_takes(project)
     if mocks:
         lines.append(f"warning: the film {mock_takes_text(mocks)}")
+    check = check_takes(project)
+    lines += [f"warning: {text}" for text in check.warnings]
     credit = credit_line(project)
     if credit:
         lines += [f"credits: {credit} (added to the description file <output>_chapters.txt)", DISCLOSURE]
     doc = {"shots": shots_json, "budget_usd": budget.cap_usd, "spent_usd": budget.spent_usd, "remaining_usd": budget.remaining_usd,
            "credit": credit or None, "disclosure": DISCLOSURE if credit else None, "unresolved_intents": [i.to_json() for i in unresolved],
-           "mock_takes": [{"shot": t.shot, "take": t.number} for t in mocks]}
+           "mock_takes": [{"shot": t.shot, "take": t.number} for t in mocks],
+           "misplaced_takes": [m.to_json() for m in check.misplaced]}
     return lines, doc
 
 

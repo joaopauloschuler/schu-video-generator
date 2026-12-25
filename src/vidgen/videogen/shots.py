@@ -412,6 +412,11 @@ def _sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?", '."', '!"', '?"')) else text + "."
 
 
+def quoted_line(text: str) -> str:
+    """A beat's text as the prompt quotes it."""
+    return '"' + " ".join(text.replace('"', "'").split()) + '"'
+
+
 def without_framing(words: str) -> tuple[str, list[str]]:
     """``words`` (a character's sheet text) without its picture-framing instructions, and the
     pieces left out. A sentence with a framing clause loses its framing clauses and the clauses
@@ -477,8 +482,7 @@ def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], 
             described.append(f"{display_name(name)} ({words})" if words else display_name(name))
         parts.append("Characters: " + "; ".join(described))
     if spec.line:
-        text = " ".join(shot.beat.text.replace('"', "'").split())
-        parts.append(f'{display_name(shot.speaker)} says: "{text}"' if shot.speaker else f'Spoken over the shot: "{text}"')
+        parts.append(f"{display_name(shot.speaker) + ' says' if shot.speaker else 'Spoken over the shot'}: {quoted_line(shot.beat.text)}")
     guide = spec.guide_source
     if guide in GUIDE_PROMPTS:
         parts.append(GUIDE_PROMPTS[guide])
@@ -1410,6 +1414,6 @@ def plan_shots(
 
 
 __all__ = [
-    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
+    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots", "quoted_line",
     "shot_problems", "shot_prompt", "video_ratio", "without_framing",
 ]
