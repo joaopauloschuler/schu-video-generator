@@ -18679,7 +18679,9 @@ The caps stand at `position` in the safe area, over everything else. At the top 
 move towards the middle of the frame, by at most half its height, to the nearest place that covers
 no text or small part of the scene, else the fewest of them. A later `press` in the same place replaces the caps
 there. A shortcut too long for one row at a readable size takes several rows, broken between chords.
-In a zoomed view the caps are as large as in the whole frame.
+When the camera zooms or moves, the caps keep their size and place in the picture. Over a code
+listing choose a place beside the code (`position: top_right`): `vidgen lint` reports caps on the
+listing as `text_overlap`.
 
 ### Actions on a spoken word
 

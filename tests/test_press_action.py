@@ -4,11 +4,12 @@ them, and one small render (what is on screen in each beat, the clicks, a zoomed
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import yaml
-from manim import Square
+from manim import UR, Rectangle, Square
 
 from conftest import minimal_config
 from test_actions import BARS, beats, render
@@ -23,7 +24,7 @@ from vidgen.lint import SceneContext
 from vidgen.lint.narration_rule import key_words, narration_picture, said_before_shown, unsaid_reveal
 from vidgen.project import Project
 from vidgen.regions import Region, frame_region
-from vidgen.scenes.press_action import parse_shortcut, shortcut_spot
+from vidgen.scenes.press_action import Keycaps, parse_shortcut, shortcut_spot
 from vidgen.translation import extract_texts
 
 
@@ -42,6 +43,7 @@ def test_a_shortcut_is_read_into_the_texts_of_its_caps(written: str, caps: list[
 @pytest.mark.parametrize(("written", "message"), [
     ("Ctrl-P", "did you mean Ctrl+P?"), ("Ctrl-Shift+P", "did you mean Ctrl+Shift+P?"), ("Ctlr+P", "unknown key 'Ctlr'; did you mean Ctrl?"),
     ("Page Up", "PageUp is one word"), ("Ctrl+Caps Lock", "CapsLock is one word"), ("Page-Up", "did you mean PageUp?"),
+    ("Ctrl+K, Ctrl+S", "put only a space between chords"), ("Ctrl+K,Ctrl+S", "put only a space between chords"),
     ("F25", "unknown key 'F25'"), ("Banana", "unknown key 'Banana' (a key is one character"), ("🎉", "unknown key '🎉'"),
     ("Ctrl+", "a key is missing"), ("Ctrl +P", "a key is missing"), ("Ctrl+Ctrl", "the same key twice"), (" ", "which keys?"),
     ("a b c d e", "5 chords, at most 4"), ("Ctrl+Alt+Shift+Win+Fn+A", "6 keys at once, at most 5"),
@@ -118,6 +120,33 @@ def test_the_caps_step_aside_for_text(make_project: Any) -> None:
     assert at("bottom", bounds) == pytest.approx(-2.5)   # nowhere is clear: it stays
 
 
+def test_the_caps_keep_their_place_and_size_in_the_view_when_the_camera_moves(make_project: Any) -> None:
+    theme = extensions.activate(load(make_project, None))
+    whole = frame_region()
+    frame = Rectangle(width=whole.width, height=whole.height)
+    scene: Any = SimpleNamespace(camera=SimpleNamespace(frame=frame), frame_width=whole.width)
+    caps = Keycaps((("Ctrl", "P"),), "", 10.0, 1.0, theme)
+    caps.move_to([3.0, -2.0, 0.0]).stay_in_view(scene)
+    cap = caps.caps[0][0]
+    height, travel, line = caps.height, cap.travel, cap.face.get_stroke_width()
+    frame.scale(0.5).shift(UR)
+    caps.update(0.1)
+    assert caps.get_center() == pytest.approx([2.5, 0.0, 0.0])
+    assert (caps.height, cap.travel, cap.face.get_stroke_width()) == pytest.approx((height / 2, travel / 2, line / 2))
+    frame.scale(2.0).shift(-UR)
+    caps.update(0.1)
+    assert caps.get_center() == pytest.approx([3.0, -2.0, 0.0]) and caps.height == pytest.approx(height)
+
+
+def test_nothing_of_the_lip_is_behind_the_face(make_project: Any) -> None:
+    """It would show through while the cap fades."""
+    theme = extensions.activate(load(make_project, None))
+    cap = Keycaps((("P",),), "", 10.0, 1.0, theme).caps[0][0]
+    points = cap.lip.points
+    assert points[:, 1].min() == pytest.approx(cap.face.get_bottom()[1] - cap.travel)
+    assert not ((abs(points[:, 0] - cap.face.get_x()) < cap.face.width / 4) & (points[:, 1] > cap.face.get_bottom()[1] + 1e-3)).any()
+
+
 @pytest.fixture(scope="module")
 def pressed(tmp_path_factory: pytest.TempPathFactory) -> Any:
     """A rendered chart: two shortcuts in beat 1 (the second in the place of the first), a kept one
@@ -145,6 +174,6 @@ def test_the_caps_last_their_beat_and_click_once_per_chord(pressed: Any) -> None
     clicks = [(event.beat, event.time) for event in pressed.sfx_log if event.sound == "click"]
     assert [beat for beat, _ in clicks] == ["s_b1", "s_b1", "s_b1", "s_b3"]   # F5: no sound
     assert clicks[2][1] - clicks[1][1] == pytest.approx(0.4, abs=0.06)
-    assert callout_area(kept).height == pytest.approx(2 * callout_area(zoomed).height, rel=0.01)   # as large on screen in the zoomed view
+    assert callout_area(kept).height == pytest.approx(callout_area(zoomed).height, rel=0.01)   # both as large as ever, the camera back
     frame = frame_region()
     assert all(area.x0 >= frame.x0 and area.x1 <= frame.x1 for area in map(callout_area, made))

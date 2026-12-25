@@ -95,6 +95,8 @@ def _unknown(chord: str, name: str, following: str) -> str:
         return f"{joined[0]} is one word (not '{name} {following}'; a space starts another chord)"
     if "-" in name and all(part and _cap_text(part) for part in chord.replace("-", "+").split("+")):
         return f"unknown key '{name}'; did you mean {chord.replace('-', '+')}?"
+    if len(parts := re.split("[,;]", name)) > 1 and all(_cap_text(part) for part in parts if part):
+        return f"unknown key '{name}'; put only a space between chords (Ctrl+K Ctrl+S)"
     close = difflib.get_close_matches(name.lower(), list(_WRITTEN), n=1)
     hint = f"; did you mean {_WRITTEN[close[0]][0]}?" if close else ""
     return f"unknown key '{name}'{hint} (a key is one character, as in Ctrl+, or a name such as Ctrl, Cmd, Shift, Enter, Esc, PageUp, Left or F5)"
@@ -104,14 +106,16 @@ def _unknown(chord: str, name: str, following: str) -> str:
 
 
 class Keycap(VGroup):
-    """One key: its ``text`` on a ``face`` that stands on a darker ``lip``."""
+    """One key: its ``text`` on a ``face`` that stands on a darker ``lip`` (only what shows below
+    the face: the rest would show through it while the cap fades)."""
 
     def __init__(self, key: str, size: float, capital: float, theme: Any) -> None:
         self.text = T(key, size, text_color_on("surface", theme=theme), BOLD, terms=False)
         width = max(FACE * capital, self.text.width + 2 * SIDE * capital)
         shape = {"width": width, "height": FACE * capital, "corner_radius": CORNER * capital, "stroke_color": theme.color("dim"), "stroke_width": 2.0}
-        self.lip = RoundedRectangle(**shape, fill_color=mix_colors("dim", "surface", 0.45, theme=theme), fill_opacity=1.0).shift(DOWN * LIP * capital)
         self.face = RoundedRectangle(**shape, fill_color=theme.color("surface"), fill_opacity=1.0)
+        self.lip = Difference(self.face.copy().shift(DOWN * LIP * capital), self.face)
+        self.lip.set_fill(mix_colors("dim", "surface", 0.45, theme=theme), opacity=1.0).set_stroke(theme.color("dim"), width=2.0)
         self.text.move_to(self.face)
         if not reads_right_to_left(key):   # every cap's text stands on one line, a comma or a "Q" too
             probe = T("H" + key, size, "text", BOLD, terms=False)
@@ -159,10 +163,34 @@ class Keycaps(VGroup):
         panel = RoundedRectangle(width=content.width + 2 * PANEL_PAD, height=content.height + 2 * PANEL_PAD, corner_radius=0.2, stroke_width=0)
         panel.set_fill(theme.background, opacity=0.88).move_to(content)
         super().__init__(panel, *parts)
-        self.scale(scale)
-        for cap in (cap for caps in self.caps for cap in caps):
-            cap.travel *= shrink * scale
-            VGroup(cap.lip, cap.face).set_stroke(width=2.0 * scale)
+        for cap in self._all_caps():
+            cap.travel *= shrink
+        self.resize(scale)
+
+    def _all_caps(self) -> list[Keycap]:
+        return [cap for caps in self.caps for cap in caps]
+
+    def resize(self, factor: float) -> None:
+        """Scale everything, the lines and how far the caps go down too."""
+        self.scale(factor)
+        for cap in self._all_caps():
+            cap.travel *= factor
+            VGroup(cap.lip, cap.face).set_stroke(width=cap.face.get_stroke_width() * factor)
+
+    def stay_in_view(self, scene: NarratedScene) -> None:
+        """Keep the place and size they have in the camera's view when it moves (an updater)."""
+        view, scale = view_region(scene)
+
+        def follow(caps: Keycaps) -> None:
+            nonlocal view, scale
+            now, size = view_region(scene)
+            if now != view:
+                spot = now.center + (caps.get_center() - view.center) * size / scale
+                caps.resize(size / scale)
+                caps.move_to(spot)
+                view, scale = now, size
+
+        self.add_updater(follow)
 
 
 def _rows(groups: list[VGroup], count: int, gap: float) -> tuple[list[list[VGroup]], float]:
@@ -193,7 +221,7 @@ class PressKeys(Fade):
     def __init__(self, scene: NarratedScene, keycaps: Keycaps, sound: bool, scale: float) -> None:
         self.scene, self.sound = scene, sound
         self.seconds = REST + PER_CHORD * len(keycaps.caps)
-        super().__init__(keycaps, shift=UP * RISE_BY * scale, rate_func=lambda alpha: smooth(min(1.0, alpha * self.seconds / RISE)))
+        super().__init__(keycaps, shift=UP * RISE_BY * scale, rate_func=lambda alpha: smooth(min(1.0, alpha * self.seconds / RISE)), suspend_mobject_updating=False)
 
     def begin(self) -> None:
         """Place the clicks, now that the run time is known."""
@@ -281,6 +309,7 @@ class Press(Action):
         spot = shortcut_spot(self.made, bounds, self.options.position, avoid, PANEL_PAD * scale)
         self.made.move_to(spot.center)
         self.made.set_z_index(max((m.z_index for m in scene.get_mobject_family_members()), default=0) + 2)
+        self.made.stay_in_view(scene)
         keys = PressKeys(scene, self.made, self.options.sound, scale)
         replaced = [fade_out(caps, rate_func=lambda alpha: keys.rate_func(min(1.0, 2 * alpha))) for caps, area in earlier if _overlaps(spot, area)]
         return [*replaced, keys]
@@ -288,4 +317,4 @@ class Press(Action):
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Fade the caps out."""
         made = getattr(self, "made", None)
-        return [fade_out(part) for part in scene.on_screen_parts(made)] if made is not None else []
+        return [fade_out(part, suspend_mobject_updating=False) for part in scene.on_screen_parts(made)] if made is not None else []
