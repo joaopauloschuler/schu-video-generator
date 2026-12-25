@@ -18448,11 +18448,11 @@ the one key that names an action).
 
 | key | default | |
 |---|---|---|
-| `action` | required | `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `knock`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `lie_on`, `use`, `step_aside`, `get_in`, `ride_to`, `get_out`, `drive_to`, `sail_to`, `lift_off`, `light`, `time_of_day`, `wind`, `blow_away`, `effect`, `host_point`, `host_look`, `host_react`, `host_move`, `host_enter`, `host_exit`, `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel`, `form_gametes`, `fill`, `count`, `ratio`, `chi_square`, `deduce`, `analyse`, `risk`, `cross_over`, `measure`, `rearrange`, `mutate`, `scan`, `cleave`, `repair`, `run`, `simulate`, `resample`, `regional`, or a project action (`vidgen list-scenes` lists them) |
+| `action` | required | `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `press`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `knock`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `lie_on`, `use`, `step_aside`, `get_in`, `ride_to`, `get_out`, `drive_to`, `sail_to`, `lift_off`, `light`, `time_of_day`, `wind`, `blow_away`, `effect`, `host_point`, `host_look`, `host_react`, `host_move`, `host_enter`, `host_exit`, `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel`, `form_gametes`, `fill`, `count`, `ratio`, `chi_square`, `deduce`, `analyse`, `risk`, `cross_over`, `measure`, `rearrange`, `mutate`, `scan`, `cleave`, `repair`, `run`, `simulate`, `resample`, `regional`, or a project action (`vidgen list-scenes` lists them) |
 | `target` | required | a target name, a list of names, or a pattern with `*` / `?` (`bar:*`, `item?`) that must match at least one (`callout` with an `area` and `pan` with `to` need none) |
 | `at` | `0` | when: a fraction of the beat's narration (`0` ≤ at < `1`), or a word the beat says, `"@gradient"` ([below](#actions-on-a-spoken-word)) |
-| `until` | none | a later beat of the same scene: the action lasts until that beat (`dim`, `highlight`, `callout`, `say`, `react`, `look_at`, `turn`, `emote`, `pose`: undone when it starts; `zoom`: the camera is back when it starts; `pan`: the camera moves back when it starts; `follow`: the camera stops following when it starts; `keyframes`, `move_along`: the target moves back) |
-| `run_time` | the action's | seconds the animation takes (`reveal` / `callout` / `pose` 0.8, `dim` / `highlight` / `react` 0.6, `zoom` / `transform` / `follow` 1.0, `pan` 1.5, `look_at` / `emote` 0.5, `say` (the bubble) / `turn` / `effect` (the pop) 0.4, `jump` 0.6 (with `to` on a level: its run-up, crouch, flight and landing), `gesture` per gesture (1.2 for `point`), `walk_to` / `run_to` / `enter` / `exit` as long as the distance needs at their `speed`, `keyframes` until its last key, `move_along` 2.0 or its path's length at its `speed`, `pick_up` / `give` 1.2, `put_down` / `sit_on` 1.0, `lean_on` / `stand_up` 0.8, `lie_on` 1.2, `use` 3.0, `get_in` 1.0, `get_out` 0.9, `ride_to` as long as the distance needs at its `speed`, `drive_to` / `sail_to` as long as the way needs at their `speed`, `lift_off` 4.0, `hold` 0.4, `open` / `close` 0.6, `throw` 0.95–2.1 by the distance, `light` / `wind` 2.0 (the fade), `time_of_day` 6.0 (the fade), `blow_away` by the distance and the wind (0.6–6), `let_go` by how far the balloons rise (1–6), `pour` 2.0; a zoom takes as long again to come back) |
+| `until` | none | a later beat of the same scene: the action lasts until that beat (`dim`, `highlight`, `callout`, `press`, `say`, `react`, `look_at`, `turn`, `emote`, `pose`: undone when it starts; `zoom`: the camera is back when it starts; `pan`: the camera moves back when it starts; `follow`: the camera stops following when it starts; `keyframes`, `move_along`: the target moves back) |
+| `run_time` | the action's | seconds the animation takes (`reveal` / `callout` / `pose` 0.8, `dim` / `highlight` / `react` 0.6, `zoom` / `transform` / `follow` 1.0, `pan` 1.5, `press` 0.6 + 0.4 per chord, `look_at` / `emote` 0.5, `say` (the bubble) / `turn` / `effect` (the pop) 0.4, `jump` 0.6 (with `to` on a level: its run-up, crouch, flight and landing), `gesture` per gesture (1.2 for `point`), `walk_to` / `run_to` / `enter` / `exit` as long as the distance needs at their `speed`, `keyframes` until its last key, `move_along` 2.0 or its path's length at its `speed`, `pick_up` / `give` 1.2, `put_down` / `sit_on` 1.0, `lean_on` / `stand_up` 0.8, `lie_on` 1.2, `use` 3.0, `get_in` 1.0, `get_out` 0.9, `ride_to` as long as the distance needs at its `speed`, `drive_to` / `sail_to` as long as the way needs at their `speed`, `lift_off` 4.0, `hold` 0.4, `open` / `close` 0.6, `throw` 0.95–2.1 by the distance, `light` / `wind` 2.0 (the fade), `time_of_day` 6.0 (the fade), `blow_away` by the distance and the wind (0.6–6), `let_go` by how far the balloons rise (1–6), `pour` 2.0; a zoom takes as long again to come back) |
 
 **Targets** depend on the scene type (`vidgen list-scenes` prints them as `targets:`). Every
 built-in type has some; `<N>` counts from 1 (`item1`, `item2`...), `<text>`/`<label>`/`<name>`
@@ -18550,6 +18550,7 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 | `follow` | — | pans to the target (one character) and then keeps the camera on its feet as it moves, inside the stage, at the camera's zoom: to the end of the scene, or until the `until` beat starts (the camera then stays where it is). A `pan` or another `follow` ends it. On a [platform level](#the-camera-on-a-level-follow) it follows gently (a dead zone, easing) and up and down too. |
 | `transform` | `into` (required: a target not on screen yet), `style` (`auto` default, `replace`, `shapes`, `tex`, `fade`) | morphs the target into `into`, which then stays on screen in its own place (the target is gone). `shapes` moves matching glyphs (what `auto` uses for text and formulas), `replace` morphs point by point (`auto` for other shapes), `tex` matches the TeX parts of two formulas, `fade` cross-fades. `into` must be a target of the scene; text that is not part of the scene cannot be morphed into (give the scene that content, e.g. as a later equation step). If `into` is already on screen, the target fades out into its place (warning). |
 | `callout` | `kind` (`box` default, `circle`, `arrow`, `label`, `spotlight`, `magnifier`), `label`, `area`, `within` (`frame` \| `safe`), `units` (`fraction` \| `px`), `color` (`highlight`; a label that says one of the video's [terms](#one-colour-per-concept-terms): its colour), `label_size` (`caption`), `side` (`auto`, `top`, `bottom`, `left`, `right`), `curved` (arrow), `zoom` (magnifier, `2`), `keep` (`false`), `name` | points at the target — or, without a target, at `area` of the frame — with the [Step 34 callouts](#screenshot): a rounded `box` (label as a tag on its edge), a `circle`, an `arrow` from the label, a `label` beside it (no mark), a `spotlight` (the rest of the view darkened) or a `magnifier` (an enlarged inset of a picture: the target must show one, e.g. `image`). Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). See "Callouts" below. |
+| `press` | as the target: the keys (`- press: Ctrl+Shift+P`); `label`, `position` (`bottom` default, `top`, `center`, `left`, `right`, `bottom_left`...), `sound` (`true`), `keep` (`false`) | shows a [keyboard shortcut](#keyboard-shortcuts-press) as keycaps that are pressed with a click; works on every scene type. Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). |
 | `sfx` | `sound` (or as the target: `- sfx: NAME`), `gain` (`0` dB), `pan` (`0`, a position, or `{from, to}` with `repeat`), `align` (`start` \| `end`), `params` (`duration`, `pitch`, `intensity`), `repeat` (`1`), `every` (`0.5` s), `room` (`audio.sfx_room`) | plays a [sound effect](#sound-effects-sfx) at `at` — exactly then, even while the scene animates; draws nothing, works on every scene type. Its "target" is the sound's name, not a target of the scene; no `until`, no `run_time`. |
 | `wind` | as the target: `- wind: 0.8` (a number from `-1` to `1`, negative blowing left) or `calm`, `breeze`, `windy`, `gale` | on a `stage`: fades the [wind](#wind-wind) from `at` over `run_time` seconds (`2`); it lasts until another `wind` action. Its "target" is the strength, not a target of the scene; no `until`. |
 | `blow_away` | as the target: the prop (`- blow_away: napkin`); `to` (a mark or an x 0–1; default: off the stage downwind) | on a `stage`: the wind blows a light prop away, tumbling, out of a holder's hand too; it lands upright at `to` or is gone ([props that blow away](#props-that-blow-away-blow_away)). No `until`. |
@@ -18651,6 +18652,35 @@ bar:<label>; * and ? match several)`. The JSON Schema checks action names and op
 depend on the params, so only `vidgen validate` checks them. Use `vidgen storyboard --scene ID
 --per-beat 3` to see actions mid-beat.
 
+### Keyboard shortcuts (`press`)
+
+```yaml
+- text: "Press Control Shift P to open the command palette."
+  actions:
+    - {press: Ctrl+Shift+P, label: "Command palette", at: "@Control"}   # keys held together
+- text: "Control K, then Control S, lists every shortcut."
+  actions:
+    - press: Ctrl+K Ctrl+S                                              # a space: one after the other
+- text: "Control and plus makes the text larger."
+  actions:
+    - {press: Ctrl++, position: top, keep: true}                        # the plus key (or Ctrl+Plus)
+```
+
+The caps rise in, then each chord (up to 4, of up to 5 keys) goes down in turn with the built-in
+`click` (`sound: false`: without; `vidgen render --audio-only` draws no scenes and leaves it out).
+A key is one character (quote it where YAML needs it: `press: "Ctrl+,"`, `press: "#"`) or a name,
+in any letter case: `Ctrl` / `Control`, `Cmd` / `Command`, `Option`, `Alt`, `Shift`, `Win`, `Super`,
+`Fn`, `Esc` / `Escape`, `Enter` / `Return`, `Tab`, `Space`, `Backspace`, `Delete`, `Insert`, `Home`,
+`End`, `PageUp`, `PageDown`, `CapsLock`, `PrintScreen`, `Plus`, `F1`–`F24`, and `Left`, `Right`,
+`Up`, `Down`, drawn as arrows. The caps show the keys as you name them, on every system and in every
+language; only `label` is translated.
+
+The caps stand at `position` in the safe area, over everything else. At the top or the bottom they
+move towards the middle of the frame, by at most half its height, to the nearest place that covers
+no text or small part of the scene, else the fewest of them. A later `press` in the same place replaces the caps
+there. A shortcut too long for one row at a readable size takes several rows, broken between chords.
+In a zoomed view the caps are as large as in the whole frame.
+
 ### Actions on a spoken word
 
 Instead of a fraction, `at` can name the word the action belongs to: the action starts as the
@@ -18680,7 +18710,7 @@ narrator begins that word.
   characters or pick the time with `#N`. Kana marks count (`か` is not `が`). In Korean, name the
   word with its particle: `"@GPU는"`.
 - **Every action** takes it: scene actions (`reveal`, `highlight`, `zoom`, `transform`, ...),
-  `callout`, `sfx`, `particles`, the stage's actions (`walk_to`, `jump`, `emote`, `gesture`,
+  `callout`, `press`, `sfx`, `particles`, the stage's actions (`walk_to`, `jump`, `emote`, `gesture`,
   `react`, ...) and the host's. The `lower_third` overlay's `at` takes one too (table in
   [Overlays](#overlays)). A scene's `sfx:` list stays in seconds; for a sound on a word use the
   beat's `sfx` action. A scene's own step can wait for a word too where the scene leaves it to

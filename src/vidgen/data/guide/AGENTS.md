@@ -152,7 +152,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | a vertical video, a YouTube Short | `social` | `docs/COOKBOOK-YOUTUBE-SHORT-FOR-CODING.md` |
 | choosing scene types | `scenes` | `docs/gallery/README.md` |
 | themes, a background picture, colour, icons, accessibility | `design` | `docs/ICONS.md` |
-| highlights, callouts, zooms on the words | `actions` | |
+| highlights, callouts, zooms, keyboard shortcuts on the words | `actions` | |
 | a cartoon with characters on a stage | `cartoons` | |
 | a platform story (levels, jumps, doors) | `platform` | |
 | an isometric village or rooms | `iso` | `docs/COOKBOOK-ISO-CARTOONS.md` |

@@ -1,4 +1,4 @@
-<!-- topic: actions (also: targets, callouts, highlight, zoom) -->
+<!-- topic: actions (also: targets, callouts, highlight, zoom, keyboard) -->
 ## Pointing at things: beat actions and callouts
 
 A beat can act on named **targets** of its scene while it is spoken: `vidgen list-scenes
@@ -10,6 +10,7 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 | `highlight` | make the thing the voice names stand out (`style: color`, `box`, `underline`, `fill`, `flash`) | one target per beat |
 | `dim` | push the rest back (`opacity`) | pair with a highlight, undo with `until` |
 | `callout` | label or point at something (`kind: box`, `circle`, `arrow`, `label`, `spotlight`, `magnifier`) | one per beat; gone at the next beat |
+| `press` | show a keyboard shortcut as keycaps, pressed with a click, on any scene (`- press: Ctrl+Shift+P`; `Ctrl+K Ctrl+S`: one after the other; `label: Save`, `position: top`) | on the word that says it (`at`); gone at the next beat |
 | `zoom` | look closer at a detail, then come back (`hold: true`: stay close, e.g. a Short's last shot; `cut: true`: jump there, at 0 of a scene's first beat the scene opens on it); on a `plot`, `x: [from, to]` / `y: [...]` zoom its axes to that region of the data instead of moving the camera | at most one per scene |
 | `pan` | on a `stage`: move the camera to a character or a mark (`to: right`); on an iso place to a spot (`to: well`) across and up the picture, moving in from the wide view | on a stage wider than the frame (`width: 2`), or on an iso place to look at a thing |
 | `follow` | on a `stage`: keep the camera on a character as it moves (on a platform `level` gently, up and down too; `level: {follow: hero}` follows from the start; on an iso place it zooms in first, to a plain stage's size) | one at a time |

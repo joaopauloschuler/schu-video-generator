@@ -57,7 +57,7 @@ BUILTIN_ACTIONS = [
     "let_go_hands", "lie_on", "lift_off", "light", "lightning", "look_at", "lower", "materialise", "measure", "meet", "motor_walk",
     "move_along", "mutate", "object_face", "object_hide", "object_highlight", "object_move", "object_path",
     "object_rotate", "object_scale", "object_show", "object_spin", "object_walk", "open", "osmosis", "pan", "particles", "pause", "pick_up", "polyadenylate",
-    "pose", "pour", "put_down", "rainbow", "raise", "ratio", "react", "rearrange", "regional", "relabel",
+    "pose", "pour", "press", "put_down", "rainbow", "raise", "ratio", "react", "rearrange", "regional", "relabel",
     "repair", "resample", "reveal", "ride_to", "risk", "run", "run_to", "sail_to", "say", "scan", "secrete",
     "set_state", "sfx", "shot", "shutters", "signal", "simulate", "sit_on", "splice", "stand_up",
     "step_aside", "substitute", "swap_channel", "sweep", "switch_off", "switch_on", "switch_view",

@@ -185,7 +185,7 @@ class CalloutAction(Action):
         return callout_area(o.area, view if o.within == "frame" else bounds)
 
 
-# ----- helpers (also used by the speech bubbles of ``say``, scenes/acting.py) -------------------------
+# ----- helpers (also used by ``say``'s speech bubbles, acting.py, and ``press``) -------------------------
 
 
 def view_region(scene: NarratedScene) -> tuple[Region, float]:
@@ -233,9 +233,9 @@ def _holds(box: Region, area: Region) -> bool:
     return box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1
 
 
-def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region) -> list[Region]:
+def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None) -> list[Region]:
     """Boxes labels keep clear of: the text on screen, callouts on screen, the scene's other
-    small targets on screen (not those holding ``area``) and the overlays (drawn over the frame;
+    small targets on screen (not those holding ``area``, when one is given) and the overlays (drawn over the frame;
     mapped into a zoomed view)."""
     boxes: list[Region] = []
 
@@ -260,7 +260,7 @@ def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[
             boxes.append(t.mobject.extent())
         elif t not in targets:  # other parts of the scene (a node, a bar), not big ones (axes, a map)
             box = _region(scene.on_screen_parts(t))
-            if box.width * box.height < SMALL_TARGET * view.width * view.height and not _holds(box, area):
+            if box.width * box.height < SMALL_TARGET * view.width * view.height and (area is None or not _holds(box, area)):
                 boxes.append(box)
     layer = getattr(scene, "overlay_layer", None)
     if layer is not None:
