@@ -722,3 +722,5 @@ Nice-to-have / performance
 - [ ] With a crossfade, an edit to a picture outside `assets/` that the next scene's own `watermark` names does not make the scene before stale, although that scene's end shows it: `_clip_inputs` (`fingerprint.py`) records such files only with `picture_in_picture` and `side_picture`
 - [ ] Without overlays, an extension scene type that shows other scenes (such as `video_chapters`) is not drawn again after an edit to them: `_scene_overlay_inputs` (`fingerprint.py`) covers it only in videos with overlays. In such videos a long crossfade chain can also show the next scene's citation card (`citations: {show: card}`) at an old time
 - [ ] Two 2 s crossfades around a short scene: the join shortens the second and warns that the scene "ends with only that much silence", also right after `--force` (160x90 at 5 fps, no audio)
+- [ ] `transcripts.py` and `audio_only.py` draw nothing but are not in `NOT_RENDER_INPUTS` (`fingerprint.py`), so an edit to them makes every scene render stale
+- [ ] MCP `storyboard` with `changes: true` can still answer with a `next_offset`, which the tool then refuses: leave it out and name the sheets' paths
