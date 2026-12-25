@@ -22,11 +22,16 @@ def _finds(path: Path, config_file: Path) -> bool:
 def _project_words(config_file: Path) -> list[str]:
     """The project argument that finds ``config_file`` from the current folder: none in its own
     folder, else the folder, or the file when the folder alone does not find it."""
-    config_file, here = config_file.resolve(), Path.cwd().resolve()
-    if _finds(here, config_file):
+    config_file = config_file.resolve()
+    if _finds(Path.cwd().resolve(), config_file):
         return []
-    path = config_file.parent if _finds(config_file.parent, config_file) else config_file
-    return [str(path.relative_to(here) if path.is_relative_to(here) else path)]
+    return [_from_here(config_file.parent if _finds(config_file.parent, config_file) else config_file)]
+
+
+def _from_here(path: Path) -> str:
+    """The absolute ``path``, relative to the current folder when it is in it."""
+    here = Path.cwd().resolve()
+    return str(path.relative_to(here) if path.is_relative_to(here) else path)
 
 
 def _command_line(words: Sequence[str]) -> str:
@@ -47,6 +52,15 @@ def tts_command(
     for option, values in (("--beat", beat_ids), ("--voice", voices)):
         for value in values:
             words += [option, value]
+    return _command_line(words)
+
+
+def import_command(config_file: Path, path: Path, *, variant: str | None = None) -> str:
+    """The ``vidgen narration import`` command for the recording or folder ``path``, quoted for this
+    system's shell, to paste in the current folder."""
+    words = ["vidgen", "narration", "import", _from_here(path), *_project_words(config_file)]
+    if variant is not None:
+        words += ["--variant", variant]
     return _command_line(words)
 
 

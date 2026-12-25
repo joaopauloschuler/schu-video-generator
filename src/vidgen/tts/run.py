@@ -1,5 +1,5 @@
 """``vidgen tts``: generate the narration MP3s that are missing or stale. The author's own
-recordings stay, unless ``--beat`` names their beat or ``--force`` is given.
+recordings stay, also those not imported yet, unless ``--beat`` names their beat or ``--force`` is given.
 
 The caller activates the project's extensions first (so ``pre_tts``/``post_tts`` hooks are
 registered); :func:`run_tts` then plans, dispatches the hooks and generates. Each beat is voiced
@@ -39,6 +39,7 @@ from vidgen.tts.cache import (
     find_recordings,
     foreign_warnings,
     hash_path,
+    import_sources,
     is_foreign,
     is_own_recording,
     is_up_to_date,
@@ -60,6 +61,7 @@ from vidgen.tts.cache import (
     record_written,
     recording_folders,
     stage_recording,
+    unimported_warnings,
     write_received,
     write_take,
 )
@@ -101,6 +103,9 @@ class TTSPlan:
     keeps: dict[str, Path] = field(default_factory=dict)
     #: Beats this run leaves alone because the author recorded them.
     own: list[str] = field(default_factory=list)
+    #: Beat id -> the author's recording that waits for its import (:func:`import_sources`), for the
+    #: beats this run leaves alone because of it.
+    unimported: dict[str, Path] = field(default_factory=dict)
     #: The beats whose ``reuse`` source is the author's recording of the same line.
     own_copies: set[str] = field(default_factory=set)
     up_to_date: list[str] = field(default_factory=list)
@@ -210,16 +215,24 @@ def plan_tts(
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
     plan.recordings = _find_recordings(project, plan, providers)
     own = {status.beat_id for status in audio_status(project, provider) if status.state == "own"}
+    waiting = import_sources(project)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
             continue
         beat_provider = providers[beat.id]
         voice_again = force and (beat.id in beat_ids or not project.says_nothing(beat))
+        is_kept = not voice_again and beat.id not in beat_ids
+        if is_kept and beat.id in waiting and waiting[beat.id].stem == beat.id:
+            plan.unimported[beat.id] = waiting[beat.id]
+            continue
         if not voice_again and is_up_to_date(beat_provider, plan.audio_dir, beat.id, plan.say(beat)):
             plan.up_to_date.append(beat.id)
             continue
-        if beat.id in own and not voice_again and beat.id not in beat_ids:
+        if is_kept and beat.id in own:
             plan.own.append(beat.id)
+            continue
+        if is_kept and beat.id in waiting:   # a cold-open copy: the import of its source beat gives it the recording
+            plan.unimported[beat.id] = waiting[beat.id]
             continue
         plan.todo.append(beat)
         if not force and beat.id in plan.recordings:
@@ -398,6 +411,7 @@ def _apply_pre_tts(project: Project, plan: TTSPlan, force: bool, dry_run: bool) 
     plan.dry = {k: v for k, v in plan.dry.items() if k in selected}
     plan.up_to_date = [b for b in plan.up_to_date if b not in selected]
     plan.own = [b for b in plan.own if b not in selected]
+    plan.unimported = {k: v for k, v in plan.unimported.items() if k not in selected}
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -807,7 +821,7 @@ def _plan_and_voice(
     for message in yaml_comment_warnings(project) + ignored_key_warnings(project) + texts:
         log.warning(message)   # before anything is paid for
     own = [status for status in audio_status(project, provider) if status.beat_id in plan.own]
-    for message in foreign_warnings(project, own) + own_text_warnings(project, own):
+    for message in unimported_warnings(project, plan.unimported.values()) + foreign_warnings(project, own) + own_text_warnings(project, own):
         log.warning(message)
     where = _relative(plan.audio_dir, project.root)
 

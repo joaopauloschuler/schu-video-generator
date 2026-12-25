@@ -27,6 +27,9 @@ log = logging.getLogger(__name__)
 
 AudioState = Literal["ok", "own", "stale", "missing"]
 
+#: The files ``vidgen narration import`` reads as recordings; a video plays only the MP3s.
+AUDIO_SUFFIXES = (".mp3", ".wav", ".m4a", ".flac", ".ogg")
+
 #: Folder in an audio folder that holds copies of recordings while ``vidgen tts`` moves them to
 #: other beat ids. After an interrupted run it may hold the only copy of a recording.
 STAGING_DIR = ".moving"
@@ -653,8 +656,76 @@ def _voice_command(project: Project, beat_ids: Sequence[str]) -> str:
     """The command that voices ``beat_ids``, the author's recordings, after all."""
     from vidgen.next_command import tts_command
 
+    return tts_command(project.config_file, force=False, variant=_variant_of(project, beat_ids), beat_ids=beat_ids)
+
+
+def _variant_of(project: Project, beat_ids: Iterable[str]) -> str | None:
+    """The variant a command on the audio of ``beat_ids`` must name: none when it is the base config's."""
     in_base = project.audio_dir == project.base_project.audio_dir and set(beat_ids) <= {beat.id for _, beat in project.base_project.beats()}
-    return tts_command(project.config_file, force=False, variant=None if in_base else project.variant, beat_ids=beat_ids)
+    return None if in_base else project.variant
+
+
+def unimported_recordings(project: Project) -> dict[str, Path]:
+    """Beat id -> the author's recording that waits for ``vidgen narration import``, in video order:
+    the newest file in ``project.audio_dir`` named by the beat id that is not an MP3 and not empty,
+    when the beat has no MP3 or an older one (by the file times)."""
+    folder = project.audio_dir
+    if not folder.is_dir():
+        return {}
+    files: dict[str, list[Path]] = {}
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() in AUDIO_SUFFIXES and path.suffix.lower() != ".mp3" and _has_audio(path):
+            files.setdefault(path.stem, []).append(path)
+    found = {}
+    for _, beat in project.beats():
+        if beat.id in files:
+            newest, mp3 = max(files[beat.id], key=_modified), mp3_path(folder, beat.id)
+            if not _has_audio(mp3) or _modified(newest) > _modified(mp3):
+                found[beat.id] = newest
+    return found
+
+
+def _modified(path: Path) -> int:
+    return path.stat().st_mtime_ns
+
+
+def import_sources(project: Project) -> dict[str, Path]:
+    """Beat id -> the file whose import gives the beat its audio: :func:`unimported_recordings`, and
+    for a cold-open copy of such a beat that beat's file."""
+    from vidgen.delivery import cold_open_sources
+
+    files = unimported_recordings(project)
+    copies = {copy_id: source_id for copy_id, source_id in cold_open_sources(project).items() if source_id in files and copy_id not in files}
+    lines = beat_lines(project) if copies else {}
+    return files | {copy_id: files[source_id] for copy_id, source_id in copies.items() if lines[copy_id] == lines[source_id]}
+
+
+def import_recordings_command(project: Project, files: Iterable[Path]) -> str:
+    """The command that imports ``files`` of :func:`unimported_recordings`: the file's, or for
+    several the audio folder's, which imports all that wait there."""
+    from vidgen.next_command import import_command
+
+    paths = list(dict.fromkeys(files))
+    return import_command(project.config_file, paths[0] if len(paths) == 1 else project.audio_dir, variant=_variant_of(project, [path.stem for path in paths]))
+
+
+def unimported_warnings(project: Project, files: Iterable[Path]) -> list[str]:
+    """One warning naming ``files`` (:func:`unimported_recordings`) and the free command that
+    imports them; none without any."""
+    paths = list(dict.fromkeys(files))
+    if not paths:
+        return []
+    names = ", ".join(project_relative(path, project.root) for path in paths)
+    state = f"{names} is not imported, so the video does not use it" if len(paths) == 1 else f"{names} are not imported, so the video does not use them"
+    return [f"{state}; run `{import_recordings_command(project, paths)}` (free)"]
+
+
+def recording_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
+    """What there is to say about the author's recordings: not imported, saved over vidgen's MP3, of
+    an older text. A beat whose newer recording waits for its import is named only for that."""
+    waiting = unimported_recordings(project)
+    others = [status for status in statuses if status.beat_id not in waiting]
+    return unimported_warnings(project, waiting.values()) + foreign_warnings(project, others) + own_text_warnings(project, others)
 
 
 def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> list[Project]:

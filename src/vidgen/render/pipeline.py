@@ -190,14 +190,15 @@ def _check_as_drawn(at_start: Project, scene_ids: Collection[str], is_same_code:
 
 def warn_audio(project: Project) -> None:
     """Log one warning for each reason why beats do not have their own current narration: the beats
-    and the ``vidgen tts`` command that voices them. The author's own recordings are as good as
-    vidgen's while their text is the beat's."""
+    and the ``vidgen tts`` command that voices them, or the free one that imports the author's
+    recordings. These are as good as vidgen's while their text is the beat's."""
     from vidgen import tts
 
-    statuses = tts.audio_status(project)
+    statuses, waiting = tts.audio_status(project), tts.import_sources(project)
     owner, other_lines = tts.audio_owner(project) or ("", [])
-    outdated = [s.beat_id for s in statuses if s.state == "stale" and s.beat_id not in other_lines]
-    missing = [s.beat_id for s in statuses if s.state == "missing"]
+    outdated = [s.beat_id for s in statuses if s.state == "stale" and s.beat_id not in other_lines and s.beat_id not in waiting]
+    missing = [s.beat_id for s in statuses if s.state == "missing" and s.beat_id not in waiting]
+    other_lines = [beat_id for beat_id in other_lines if beat_id not in waiting]
     folder = project_relative(project.audio_dir, project.root)
     recordings = _few([f"{folder}/{beat_id}.mp3" for beat_id in other_lines])
     speaks = f"{recordings} speaks {owner}'s line" if len(other_lines) == 1 else f"{recordings} speak {owner}'s lines"
@@ -208,7 +209,7 @@ def warn_audio(project: Project) -> None:
     ):
         if beat_ids:
             log.warning("%s - run `%s`", text, tts_command(project.config_file, force=False, variant=project.variant))
-    for message in tts.foreign_warnings(project, statuses) + tts.own_text_warnings(project, statuses):
+    for message in tts.recording_warnings(project, statuses):
         log.warning(message)
 
 

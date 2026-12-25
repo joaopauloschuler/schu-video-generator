@@ -311,6 +311,22 @@ def test_the_voice_of_the_film(
     assert result.failed == (expected[0] == "error")
 
 
+@pytest.mark.parametrize(("sources", "recordings", "steps"), [
+    ("ee", "-k", "run `vidgen narration import audio/a_b1.wav`, then `vidgen render`"),
+    ("ee", "--", "run `vidgen narration import audio/a_b1.wav`, then `vidgen tts`, then `vidgen render`"),
+])
+def test_a_recording_that_is_not_imported(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch, sources: str, recordings: str, steps: str) -> None:
+    root = make_project(config({}, scenes=[{"id": "a", "type": "text_card", "params": {"text": "A"}, "beats": [{"text": "One"}, {"text": "Two"}]}]))
+    monkeypatch.chdir(root)
+    project = Project.load(root)
+    write_recordings(project, recordings)
+    (project.audio_dir / "a_b1.wav").write_bytes(b"wav")
+    write_voiced_join(project, sources)
+    result = write_publish(project)
+    assert statuses(result, "voice") == ["error", "warning"] and steps + OR_MEANT in message(result, "voice")
+    assert "audio/a_b1.wav is not imported, so the video does not use it" in message(result, "voice")
+
+
 # ----- the command -------------------------------------------------------------------------------
 
 
