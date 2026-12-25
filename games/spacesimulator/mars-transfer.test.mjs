@@ -125,6 +125,26 @@ for (const homebound of [false, true]) {
     near(late.delay - p.delay, DAY);
   });
 
+  test(name + ' exact windows stay available and the hold is at closest approach', () => {
+    for (let burnIndex = 0; burnIndex < 4; burnIndex++) {
+      const f = { ...start(homebound), burnIndex, windowOffset: 0 };
+      const { departureTime } = marsTransferPlan(f);
+      f.missionTime = departureTime;
+      near(marsTransferPlan(f).delay, 0);
+      f.missionTime -= DAY;
+      tap(f, { right: -1 });
+      near(marsTransferPlan(f).delay, 0);
+      for (const windowOffset of [-1, 0, 1]) {
+        const p = marsTransferPlan({ ...f, windowOffset });
+        const planet = homebound ? p.earth : p.mars;
+        const range = t => distance(p.path(t), planet(t));
+        near(range(p.duration), (homebound ? 6371 : 3390) + p.periapsis);
+        assert.ok(range(p.duration - 1) > range(p.duration));
+        assert.ok(range(p.duration + 1) > range(p.duration));
+      }
+    }
+  });
+
   test(name + ' minimum budget protects reserves through every trim command', () => {
     const f = start(homebound);
     f.transferReserve += 50;

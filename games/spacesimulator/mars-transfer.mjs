@@ -40,9 +40,12 @@ function transfer(from, to, extra) {
   const end = extra ? Math.acos((1 - to.orbit / a) / e) : Math.PI;
   const duration = (end - e * Math.sin(end)) / n;
   const span = Math.atan2(b * Math.sin(end), a * (Math.cos(end) - e));
+  // Differentiate the ellipse at the crossing in the departure frame.
+  const endRate = n / (1 - e * Math.cos(end));
+  const vx = -a * Math.sin(end) * endRate, vy = b * Math.cos(end) * endRate;
   const parking = Math.sqrt(from.mu / (from.radius + from.park));
   const injection = Math.round(1000 * (Math.hypot(Math.SQRT2 * parking, speed - circular) - parking));
-  return { a, e, b, n, span, duration, injection, from, to };
+  return { a, e, b, n, span, duration, vx, vy, injection, from, to };
 }
 
 const EXTRA = [0, 0.2, 0.5, 0.9]; // km/s above the Hohmann departure impulse
@@ -63,7 +66,25 @@ function launchWindow(arc, now) {
   const { from, to, span, duration } = arc;
   const phase = longitude(to, now + duration) - longitude(from, now) - span;
   const wait = phase / (rate(from.orbit) - rate(to.orbit));
-  return now + (wait % SYNODIC + SYNODIC) % SYNODIC;
+  const delay = (wait % SYNODIC + SYNODIC) % SYNODIC;
+  // Round away sub-microsecond errors at the window and at whole-day taps.
+  if (SYNODIC - delay < 1e-6) return now;
+  const rounded = Math.round(delay / DAY) * DAY;
+  return now + (Math.abs(delay - rounded) < 1e-6 ? rounded : delay);
+}
+
+function closestApproach(arc, start, target, crossing, radius) {
+  const { vx, vy, to, duration } = arc;
+  const midpoint = duration / 2;
+  const c = Math.cos(start), s = Math.sin(start), n = rate(to.orbit);
+  // Relative velocity if the correction aimed at the planet's center.
+  const x = vx * c - vy * s + target.y * n + (target.x - crossing.x) / midpoint;
+  const y = vx * s + vy * c - target.x * n + (target.y - crossing.y) / midpoint;
+  // Aiming off-center by r also adds r / midpoint to that velocity.
+  // Choose r perpendicular to the final relative velocity at the hold.
+  const angle = Math.atan2(y, x) - Math.acos(-radius / (midpoint * Math.hypot(x, y)));
+  const offset = polar(radius, angle);
+  return { x: target.x + offset.x, y: target.y + offset.y };
 }
 
 /** Add these flat fields at Kestrel or after the Mars rendezvous. Reserves are in m/s. */
@@ -89,7 +110,6 @@ export function marsTransferPlan(flight) {
   const windowTime = launchWindow(arc, now);
   const departureTime = windowTime + windowOffset * DAY;
   const start = longitude(from, departureTime);
-  const end = longitude(to, departureTime + duration);
   const earth = time => polar(AU, longitude(EARTH, departureTime + time));
   const mars = time => polar(MARS.orbit, longitude(MARS, departureTime + time));
   const target = (homebound ? earth : mars)(duration);
@@ -112,7 +132,7 @@ export function marsTransferPlan(flight) {
   const ready = aligned && affordable && inside;
   const sign = homebound ? -1 : 1;
   const launch = polar(sign * (from.radius + from.park), start);
-  const approach = polar(to.orbit - sign * (to.radius + periapsis), end);
+  const approach = closestApproach(arc, start, target, crossing, to.radius + periapsis);
   function path(time) {
     const p = ellipsePosition(arc, time, start);
     // Blend out the parking orbit. At midpoint apply a velocity change so
