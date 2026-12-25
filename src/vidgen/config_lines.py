@@ -79,8 +79,8 @@ def _child(places: Sequence[_Place], key: str) -> list[_Place]:
 
 
 def _loaded(node: yaml.Node) -> Any:
-    """The value of a scalar node."""
-    return node.value if node.tag == "tag:yaml.org,2002:str" else UniqueKeyLoader("").construct_object(node)
+    """The value of a node."""
+    return node.value if node.tag == "tag:yaml.org,2002:str" else UniqueKeyLoader("").construct_object(node, deep=True)
 
 
 def _is_written(node: yaml.Node, value: Any) -> bool:
@@ -132,7 +132,9 @@ def _deepest(places: Sequence[_Place], path: str, certain: _Place | None = None,
             items, index = here.node.value, int(item[1])
             if value is not _KNOWN:
                 merged_item = _ITEM.match(merged)
-                value = value[int(merged_item[1])]   # an IndexError or TypeError: no line
+                if int(merged_item[1]) >= len(value):   # a missing item, e.g. the second of `[1]`
+                    return here if _is_written(here.node, value) else certain
+                value = value[int(merged_item[1])]
                 merged = merged[merged_item.end():]
                 if index >= len(items) or not _is_written(items[index], value):
                     return certain
@@ -155,7 +157,7 @@ def _name(item: Any, key: str) -> Any:
     """The ``key`` (a scene's ``id``, a beat's ``text``) of a list item, a node or a loaded value; a plain item is its own."""
     if isinstance(item, yaml.Node):
         node = _entries(item)[key][1] if key in _entries(item) else item
-        return _loaded(node) if isinstance(node, yaml.ScalarNode) else None
+        return None if node is item and not isinstance(item, yaml.ScalarNode) else _loaded(node)
     return item.get(key) if isinstance(item, Mapping) else item
 
 
@@ -179,7 +181,8 @@ class ConfigLines:
         scene_id, place = None, None
         try:
             if in_scene:
-                scene_id = _name(self.data["scenes"][int(_SCENE.match(merged)[1])], "id")
+                scene = self.data["scenes"][int(_SCENE.match(merged)[1])]
+                scene_id = scene.get("id") if isinstance(scene, Mapping) else None
                 place = self._scene_place(path, merged)
             elif path:
                 same = problem.file is None and path == merged

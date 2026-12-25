@@ -1,8 +1,8 @@
 <!-- topic: troubleshooting (also: errors, fixes, lint, validate, problems) -->
 ## Troubleshooting: messages and fixes
 
-**`vidgen validate`** (each problem names a config path; `--json` lists them all; `render`, `storyboard`
-and `lint` stop with `invalid scenes` and the same lines for the scenes they are about to draw):
+**`vidgen validate`** (each problem names its line, its scene and a config path; `--json` lists them all;
+`render`, `storyboard` and `lint` stop with `invalid scenes` and the same lines for the scenes they are about to draw):
 
 | message says | fix |
 |---|---|

@@ -20342,7 +20342,7 @@ one error that lists every problem where `vidgen validate` places it (also with 
 
 ```text
 error: invalid scenes
-  scenes[3].params.path: file not found: assets/plan.png (looked for /films/demo/assets/plan.png)
+  video.yaml:31 (scene plan)  scenes[3].params.path: file not found: assets/plan.png (looked for /films/demo/assets/plan.png)
 ```
 
 A render checks after its `pre_render` hooks, which may make the files, and includes the scenes that
