@@ -39,10 +39,11 @@ export function stormScore(flight) {
   return Math.round(3000 + 5000 * flight.quality + 2000 * (1 - flight.elapsed / DEADLINE));
 }
 
-export function flyStorm(flight, { right = 0, up = 0, forward = 0, brake }, dt) {
+export function flyStorm(flight, {
+  right = 0, up = 0, forward = 0, brake, fireQ: trim = forward < 0, fireE: scoop = forward > 0,
+}, dt) {
   const { wind, aligned } = currents(flight);
   const { saturn, sample, breakout, secondJet } = flight;
-  const trim = forward < 0;
   // A fractional last tick must not grant extra time after the carrier leaves.
   const reeling = breakout && brake && aligned;
   dt = Math.min(dt, DEADLINE - flight.elapsed, reeling ? (1 - flight.hook) * 2 : Infinity);
@@ -73,7 +74,7 @@ export function flyStorm(flight, { right = 0, up = 0, forward = 0, brake }, dt) 
     flight.depth = Math.max(barrier, flight.depth + flight.sink * dt);
     if (flight.depth === barrier && flight.sink < 0) flight.sink = 0;
     flight.peak = Math.max(flight.peak, flight.depth);
-    flight.scooping = forward > 0 && flight.depth >= SAMPLE && sample < 1;
+    flight.scooping = scoop && flight.depth >= SAMPLE && sample < 1;
     if (flight.scooping) {
       const amount = Math.min(1 - sample, dt / 2);
       flight.sample += amount;

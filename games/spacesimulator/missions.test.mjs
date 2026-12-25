@@ -634,21 +634,54 @@ test('stormrider requires alignment through the final instant of the tow and res
   assert.equal(approach.elapsed, DEADLINE);
 });
 
-test('stormrider warns before pressure failure and allows trim with the sealed scoop held', () => {
+test('stormrider lets the pilot trim and scoop in either order and release either control', () => {
+  for (const [first, second, source = second] of [
+    ['KeyQ', 'KeyE'], ['KeyE', 'KeyQ'], ['KeyQ', 'KeyE', 1], ['KeyE', 'KeyQ', 1],
+  ]) {
+    const flight = { ...missionFlight(jupiter), depth: 0.6 };
+    const input = flightInput(flight);
+    input.press(first, first, 0);
+    input.press(source, second, 100);
+    const before = flight.sample;
+    input.advance(200);
+    assert.ok(flight.trimming && flight.scooping);
+    assert.ok(flight.sample > before && flight.bank < 0);
+
+    input.release(first, 200);
+    const atRelease = flight.sample;
+    input.advance(300);
+    assert.equal(flight.trimming, second === 'KeyQ');
+    assert.equal(flight.scooping, second === 'KeyE');
+    assert.equal(flight.sample > atRelease, second === 'KeyE');
+  }
+});
+
+test('stormrider accepts the forward axis for callers without separate trim and scoop inputs', () => {
+  const flight = { ...missionFlight(jupiter), depth: 0.6 };
+  step(flight, { forward: -1 });
+  assert.ok(flight.trimming && !flight.scooping);
+  step(flight, { forward: 1 });
+  assert.ok(!flight.trimming && flight.scooping);
+});
+
+test('stormrider warns before pressure failure and keeps trim active when the scoop seals', () => {
   const flight = missionFlight(saturn);
   pilot(flight, [[7500, 'KeyS']]);
   assert.match(stormInstruments(flight).message, /Release S/);
-  pilot(flight, [[2000, 'KeyE', 'KeyQ']]);
+  pilot(flight, [[2000, 'KeyQ']]);
   assert.match(stormInstruments(flight).message, /Stay level/);
   pilot(flight, [[1998, 'KeyE']]);
   const input = flightInput(flight);
   input.press(1, 'KeyE', 0);
   input.press(null, 'KeyE', 0);
-  input.press('KeyQ', 'KeyQ', 4);
+  input.press('KeyQ', 'KeyQ', 0);
+  input.advance(10);
   assert.equal(flight.sample, 1);
+  assert.ok(!flight.scooping && flight.trimming);
+  assert.ok(input.held('KeyQ'));
   assert.equal(input.held('KeyE'), false);
-  assert.equal(input.press(2, 'KeyE', 6), false);
-  input.advance(14);
+  assert.equal(input.press(2, 'KeyE', 10), false);
+  input.advance(20);
   assert.ok(flight.trimming);
 });
 
