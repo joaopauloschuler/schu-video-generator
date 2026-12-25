@@ -227,3 +227,24 @@ def test_a_named_lyrics_file_is_not_replaced(rendered: Callable[..., Path], name
     with pytest.raises(VidgenError, match="out.pt-BR.vtt is a file this project uses"):
         subtitles(root)
     assert named.read_text(encoding="utf-8") == "mine" and not named.with_suffix(".srt").exists()
+
+
+def test_the_sounds_of_the_video_get_the_variants_names(rendered: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    from vidgen import translated_subtitles
+
+    data = config(subtitles={"sounds": True})
+    data["variants"]["pt"]["subtitles"] = {"sound_names": {"thunder": "trovão"}}
+    root = rendered(data)
+    find = translated_subtitles.source_video
+
+    def with_effects(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]:
+        video, timings = find(project, preview)
+        timings["scenes"][0]["sfx"] = [{"sound": "thunder", "time": 0.1}, {"sound": "knock", "time": 3.1}]
+        return video, {**timings, "audio": True}
+
+    monkeypatch.setattr(translated_subtitles, "source_video", with_effects)
+    result = subtitles(root)
+    srt = result.srt.read_text(encoding="utf-8")
+    assert srt.startswith("1\n00:00:00,100 --> 00:00:01,250\n[trovão]\n\n2\n00:00:01,250 --> 00:00:03,000\nOlá") and srt.count("[") == 1
+    assert "[trovão]" in result.vtt.read_text(encoding="utf-8")
+    assert any("do not describe knock" in message for message in caplog.messages)

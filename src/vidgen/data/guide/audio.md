@@ -3,7 +3,8 @@
 
 **Voice.** One narrator (`voice: {voice_id: ...}`) for explainers. `voices:` plus a scene's or
 beat's `voice:` for interviews and dialogue; label speakers (`label`) so subtitles and captions
-can name them (`subtitles: {speakers: name}`).
+can name them (`subtitles: {speakers: name}`). In a story, `subtitles: {sounds: true}` also describes
+sounds and music (`[thunder rumbles]`) for viewers without sound; `sound_names` gives your own files words.
 
 **Choosing a voice provider.** ElevenLabs, the default provider (key `ELEVENLABS_API_KEY`), sounds the most
 natural, sends the neighbouring beats for smooth intonation and can time every word exactly

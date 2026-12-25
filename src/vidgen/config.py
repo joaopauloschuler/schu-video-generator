@@ -553,11 +553,19 @@ class VoiceEntry(_Strict):
     """Where this speaker sounds in stereo, applied in the mix: -1 (left) to 1 (right), or far_left, left, centre, right, far_right; default centre (not inherited from the base voice)."""
 
 
+#: What the subtitles call a sound: one line without brackets that fits a subtitle line with them.
+SoundDescription = Annotated[str, Field(max_length=40, pattern=r"^[^\[\]\s][^\[\]\r\n]*$")]
+
+
 class SubtitlesConfig(_Strict):
-    """The optional ``subtitles:`` section: what the SRT file shows besides the narration."""
+    """The optional ``subtitles:`` section: what the subtitle files show besides the narration."""
 
     speakers: Literal["off", "name"] = "off"
     """name: put the speaker's label before a beat's first cue when the speaker changes ("Ana: ..."); also the captions' default."""
+    sounds: bool = False
+    """true: describe the sounds and the music in brackets ([thunder rumbles], [calm music]) for viewers who do not hear them; in the SRT and WebVTT files only."""
+    sound_names: dict[str, SoundDescription | None] = Field(default_factory=dict)
+    """What sounds: true calls a sound, voice sound, ambience or music bed, mood, theme or music file ({thunder: "thunder rumbles"}); null: not described; music: music files and project pieces."""
 
 
 #: Default outline and feature colour of a character: a dark ink that reads on light and dark themes.

@@ -1,6 +1,6 @@
 """Transcripts of an audio-only render from its timings: plain text with the
 speakers' names and the chapter titles, SRT and WebVTT cues timed by the words
-(:func:`vidgen.render.pipeline.video_cues`, the cues a video's SRT holds), and the chapter list
+(:func:`vidgen.render.pipeline.subtitle_cues`, the cues a video's SRT holds), and the chapter list
 ``<output>_chapters.txt`` (the same file a video render writes).
 
 The plain text starts with the title; each chapter starts with ``[M:SS] Title``; each turn of a
@@ -100,12 +100,12 @@ def write_transcripts(project: Project, timings: dict[str, Any], preview: bool, 
     """Write the transcripts ``kinds`` (``txt``, ``srt``, ``vtt``, ``chapters``) of an audio-only
     render; returns the files written (``chapters`` only when there are chapters or references,
     as for a video)."""
-    from vidgen.render.pipeline import video_cues, write_chapter_list
+    from vidgen.render.pipeline import subtitle_cues, write_chapter_list
 
     kinds = list(kinds)
     paths = transcript_paths(project, preview)
     written: dict[str, Path] = {}
-    cues = video_cues(project, timings) if {"srt", "vtt"} & set(kinds) else []
+    cues = subtitle_cues(project, timings) if {"srt", "vtt"} & set(kinds) else []
     for kind in kinds:
         if kind == "txt":
             write_text_atomic(paths["txt"], plain_text(project, timings))

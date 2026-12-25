@@ -3,7 +3,8 @@
 The cues are the variant's beat texts at the times of the base video's ``timings.json``, written
 beside the video as ``<output>[_preview].<language>.srt`` and ``.vtt`` (many players load a file
 named that way by themselves). The narration is in another language, so no word times are read
-from it: the words are estimated over each beat (over the full line of one that is interrupted).
+from it: the words are estimated over each beat (over the full line of one that is interrupted). The variant's ``subtitles:`` says
+whether and how the video's sounds are described.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from vidgen.fileio import write_text_atomic
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.pipeline import _render_command
+from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import cues_from_timings, format_srt
 from vidgen.text_units import has_letter
 from vidgen.transcripts import format_vtt
@@ -98,6 +100,7 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
         "scenes": [{**scene, "beats": [{**beat, "text": texts[beat["id"]]} for beat in scene["beats"]]} for scene in timings["scenes"]],
     }
     cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
+    cues = with_sounds(cues, heard_sounds(base, timings, variant.config), timings["duration"])
     srt = video.with_name(f"{video.stem}.{language}.srt")
     vtt = srt.with_suffix(".vtt")
     for project in (base, variant):

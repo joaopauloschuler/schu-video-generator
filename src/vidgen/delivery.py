@@ -464,11 +464,14 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     from vidgen.chapter_export import clean_title
     from vidgen.fileio import replace_file, write_text_atomic
     from vidgen.render.pipeline import video_cues
+    from vidgen.sound_cues import heard_sounds, sounds_between, with_sounds
     from vidgen.subtitles import format_srt
     from vidgen.transcripts import format_vtt, plain_text
 
     out = project.config.audio_output
     kinds = _part_transcript_kinds(project)
+    has_cues = bool({"srt", "vtt"} & set(kinds))
+    heard = heard_sounds(project, timings) if has_cues else []
     files: list[tuple[Part, Path]] = []
     transcripts: dict[str, Path] = {}
     for part, wav in zip(parts, mixed):
@@ -482,7 +485,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
             audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)), cover=audio_encode.cover_file(project))
         files.append((part, path))
         own = part_timings(timings, part)
-        cues = video_cues(project, own) if {"srt", "vtt"} & set(kinds) else []
+        cues = with_sounds(video_cues(project, own), sounds_between(heard, part.start, part.end), own["duration"]) if has_cues else []
         for kind in kinds:
             target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)

@@ -372,6 +372,7 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.clip_join import match_previous_problems
     from vidgen.clip_pace import pace_problems
     from vidgen.sfx import config_problems as sfx_problems
+    from vidgen.sound_cues import config_problems as sound_name_problems
     from vidgen.soundfont import soundfont_problems
     from vidgen.thumbnail import thumbnail_problems
     from vidgen.terms import term_color_problems
@@ -421,6 +422,7 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(match_previous_problems(project.config))
             problems.extend(pace_problems(project.config))
             problems.extend(Problem(loc, message) for loc, message in sfx_problems(project.config, project.root))
+            problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
             problems.extend(thumbnail_problems(project, theme))

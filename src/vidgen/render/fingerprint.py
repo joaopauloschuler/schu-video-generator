@@ -76,7 +76,7 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py",
-        "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "subtitles.py", "themelist.py", "tts",
+        "render/asset_use.py", "render/fingerprint.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
@@ -246,7 +246,7 @@ def _staging(project: Project, spec: Any) -> Any:
 def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
-    their voices, the named voices and the subtitles settings (captions' speakers), the source
+    their voices, the named voices and ``subtitles.speakers`` (the captions' default), the source
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
     named voices when it is not alphabetical (a speaker's default colour is its position's; the
     digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
@@ -281,7 +281,7 @@ def _overlay_inputs(project: Project) -> Any:
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
-    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices", "subtitles"}), **({"sources": sources} if sources else {}),
+    return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices": True, "subtitles": {"speakers"}}), **({"sources": sources} if sources else {}),
             **({"voice_order": order} if order != sorted(order) else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
 
 

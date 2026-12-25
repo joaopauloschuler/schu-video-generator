@@ -47,7 +47,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
 | `host` | none | a cartoon host beside the content of every scene (not `stage` or `card` scenes): a character name, or `{character, side, size, place, floor, floor_color, facing, speaks, pose, expression, auto_direct}`; see [a host beside any scene](#a-host-beside-any-scene-host) |
-| `subtitles` | `{speakers: off}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices) |
+| `subtitles` | `{speakers: off, sounds: false, sound_names: {}}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds) |
 | `narration` | see [narration](#narration-narration) | beat padding, duration estimate |
 | `pronunciation` | `{}` | how the narrator says terms (TTS text only), see [pronunciation](#pronunciation-pronunciation) |
 | `terms` | `{}` | one colour per concept: `{loss: tertiary, gradient: "#E07A5F"}` (theme colour tokens or hex), or `{term: {color, tex}}`; the term is drawn in its colour wherever it is on-screen text, its `tex` parts in equations; see [one colour per concept](#one-colour-per-concept-terms) |
@@ -4331,6 +4331,42 @@ list; in a project the lists its beats' voices use, with how many beats use each
 "..."`, `removed by the project (null)`) and the beats whose text it changes. With
 `pronunciation_defaults: false` it says that no built-in entry is used. JSON: see
 [below](#vidgen-list-pronunciation---json).
+
+### Sounds in the subtitles (`subtitles.sounds`)
+
+For viewers who watch without sound, `sounds: true` adds descriptions of the sounds and the music
+to the subtitle files:
+
+```yaml
+subtitles:
+  sounds: true
+  sound_names: {knock: "three slow knocks", chime: "a bell", creak: null}
+```
+
+```
+[thunder rumbles, three slow knocks]
+Who is there?
+```
+
+- **What is described**: sound effects (`sfx`, stage sounds, stings), voice sounds (`[gasp]` in a
+  beat), ambience and music, each where it starts; again only after 5 s without it. Sounds that only
+  accent the picture are left out: `whoosh`, `swoosh`, `pop`, `click`, `tick`, `typing`, `riser`,
+  `chime`, `success`, `error`, `thud`, `coin`, `twinkle`, `room_tone`. The sounds a `web` page
+  plays itself are not known here.
+- **`sound_names`** (default `{}`) gives a sound its own words (at most 40 characters, without
+  brackets), or `null` to leave it out. The keys are the names of sounds (your `assets/sfx/` files
+  too), voice sounds, ambience and music beds, moods, themes and music files (`storm` for
+  `assets/music/storm.mp3`); `music` names every other music file and project piece. Without
+  a name, your own sound file is described by its file name and your own music as `music`.
+- **Where**: in a pause of at least 1 s a cue of its own (1 to 3 s), otherwise the first line of the
+  spoken cue. Music and ambience starting under speech wait up to 10 s for a pause. The spoken cues
+  keep their times.
+- **Which files**: the SRT of a video, the SRT and WebVTT of an audio-only render and of `vidgen
+  subtitles`; not the text transcript, the animatic or burned-in captions. Changing these settings
+  renders no scene again.
+- **Languages**: the built-in descriptions are English. In a video or variant of another `language`
+  only the sounds in `sound_names` are described (`variants: {pt: {subtitles: {sound_names:
+  {thunder: "trovão"}}}}`); a warning lists the others.
 
 ## Background music (`music`)
 

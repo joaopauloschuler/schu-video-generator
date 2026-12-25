@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, transitions
+from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, sound_cues, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
 from vidgen.next_command import go_on_text, render_command, tts_command
@@ -59,6 +59,7 @@ from vidgen.render.worker import (
 )
 from vidgen.languages import language_rules
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
+from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
@@ -162,6 +163,9 @@ def _check_scenes(project: Project) -> None:
     problems = sfx.config_problems(project.config, project.root)
     if problems:
         raise VidgenError("\n".join(["invalid sound effects", *(f"  {loc}: {message}" for loc, message in problems)]))
+    problems = sound_cues.config_problems(project.config, project.root)
+    if problems:
+        raise VidgenError("\n".join(["invalid subtitles", *(f"  {loc}: {message}" for loc, message in problems)]))
     from vidgen.music import config_problems as music_problems
 
     problems = music_problems(project.config, project.root)
@@ -922,12 +926,18 @@ def _overlaps(project: Project, fps: int, renders: list[tuple[Path, dict[str, An
 
 
 def video_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
-    """The subtitle cues of the video with the combined ``timings`` (what its SRT holds): word
+    """The spoken cues of the video with the combined ``timings``: word
     times from the narration MP3s, what the TTS got for each beat, its speaker, the language, the config's interruptions."""
     spoken = {beat.id: project.spoken(beat) for _, beat in project.beats()}
     return cues_from_timings(
         timings, project.audio_dir, project.pronunciation, project.speaker_tags(), project.config.language, spoken, project.interrupted_lines()
     )
+
+
+def subtitle_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
+    """:func:`video_cues` and, with ``subtitles.sounds``, the descriptions of the sounds and the
+    music among them: what the subtitle files of a render hold."""
+    return with_sounds(video_cues(project, timings), heard_sounds(project, timings), timings["duration"])
 
 
 def description_sources(project: Project) -> list[str]:
@@ -1623,7 +1633,7 @@ def _render_and_join(
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)
         srt = project.srt_path(preview)
-        write_text_atomic(srt, format_srt(video_cues(project, timings)))
+        write_text_atomic(srt, format_srt(subtitle_cues(project, timings)))
         chapters_file = write_chapter_list(project, preview, timings)
         index = write_frames_index(project, preview, timings, frames) if frames else None
         post: dict[str, Any] = {
