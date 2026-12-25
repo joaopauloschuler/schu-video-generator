@@ -1081,8 +1081,11 @@ def total_seconds(plan: Sequence[ScenePlan]) -> float | None:
     return round(sum(known), 1) if len(known) == len(seconds) else None
 
 
-def render_plan_document(project: Project, plan: Sequence[ScenePlan], preview: bool, audio: bool, elapsed: float) -> dict[str, Any]:
-    """The ``vidgen render --dry-run --json`` document: what a render would do with each scene."""
+def render_plan_document(
+    project: Project, plan: Sequence[ScenePlan], join_changes: list[str] | None, preview: bool, audio: bool, elapsed: float
+) -> dict[str, Any]:
+    """The ``vidgen render --dry-run --json`` document: what a render would do with each scene, and what
+    changed of all that the join adds to them (``None``: unknown)."""
     fmt = project.render_format(preview)
     return envelope(
         "render",
@@ -1096,6 +1099,7 @@ def render_plan_document(project: Project, plan: Sequence[ScenePlan], preview: b
         format={"width": fmt.width, "height": fmt.height, "fps": fmt.fps},
         scenes=[dataclasses.asdict(scene) for scene in plan],
         total_seconds=total_seconds(plan),
+        join_changes=join_changes,
         elapsed=round(elapsed, 3),
     )
 

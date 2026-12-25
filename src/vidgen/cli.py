@@ -1072,15 +1072,16 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
 def _render_dry_run(args: argparse.Namespace, project: Project, started: float) -> CommandResult:
     """``vidgen render --dry-run``: which scenes would be rendered, why and roughly how long it takes; writes nothing."""
     from vidgen.browser.frames_clip import duration_text
-    from vidgen.render.pipeline import plan_render
+    from vidgen.render.pipeline import plan_render, planned_join_changes
     from vidgen.render.reasons import reasons_text
 
     preview = args.preview or args.draft
     plan = plan_render(
         project, preview, args.scene or None, args.no_audio, _stills_per_beat(args), args.force, args.max_scenes, _guide_passes(args),
     )
+    join_changes = planned_join_changes(project, preview)
     if args.json:
-        return jsonout.render_plan_document(project, plan, preview, not args.no_audio, time.monotonic() - started)
+        return jsonout.render_plan_document(project, plan, join_changes, preview, not args.no_audio, time.monotonic() - started)
     width = max(len(scene.id) for scene in plan)
     said = {"render": "render", "later": "later run", "current": "current", "stale": "reused, out of date"}
     for scene in plan:
@@ -1093,6 +1094,8 @@ def _render_dry_run(args: argparse.Namespace, project: Project, started: float) 
         line += f", {'time unknown' if total is None else f'~{duration_text(total)}'} with one job, without the join"
     if later:
         line += f"; {len(later)} more in later runs (--max-scenes), then the video is joined"
+    elif join_changes:
+        line += f"; the video is joined again: {', '.join(join_changes)} changed"
     print(line)
     return 0
 

@@ -58,6 +58,7 @@ from vidgen.render.worker import (
     write_json,
 )
 from vidgen.languages import language_rules
+from vidgen.render.join_inputs import changed_join_inputs, has_join_record, join_record, played_sounds
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
 from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
@@ -1475,8 +1476,9 @@ def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tu
 
 
 def outdated_video_note(project: Project, timings: dict[str, Any], video: Path | None = None) -> str | None:
-    """The warning for a joined video (its combined ``timings``) whose scenes are not the ones
-    ``project`` has now; ``None`` when they are, or when that is unknown (an old ``timings.json``).
+    """The warning for a joined video (its combined ``timings``) whose scenes, or what the join added to
+    them (:mod:`vidgen.render.join_inputs`), are not the ones ``project`` has now; ``None`` when they
+    are, or when that is unknown (an old ``timings.json``).
     ``video``: the file, when it is not at the project's output path (:func:`joined_video`)."""
     from vidgen import extensions
 
@@ -1488,19 +1490,34 @@ def outdated_video_note(project: Project, timings: dict[str, Any], video: Path |
     render = project.config.render.model_copy(update={"intermediate": timings.get("intermediate", project.config.render.intermediate)})
     as_joined.config = project.config.model_copy(update={"render": render})
     ids = [spec.id for spec in project.config.scenes]
+    changed: list[str] = []
+    differences: list[str] = []
     try:
         with extensions.project_session(as_joined):  # its scene types: one built on Web has more inputs
             differing = _changed_since(as_joined, joined)
+        changed = [sid for sid in ids if sid in differing]
+        differences = _scene_differences(list(joined), ids, changed)
     except Exception:  # noqa: BLE001 - it runs the project's extensions, and only warns: never fail the command for it
-        return None
-    changed = [sid for sid in ids if sid in differing]
-    differences = _scene_differences(list(joined), ids, changed)
+        log.debug("the scenes cannot be compared with the joined ones", exc_info=True)
+    parts = changed_join_inputs(project, timings)
+    if parts:
+        differences.append(f"{', '.join(parts)} changed")
     if not differences:
         return None
     preview = bool(timings.get("preview"))
     reason = " (their inputs or vidgen itself)" if changed else ""
     return (f"{(video or project.output_path(preview)).name} is out of date: {', '.join(differences)} since it was joined{reason}; "
             f"run {_render_command(project, preview)}")
+
+
+def planned_join_changes(project: Project, preview: bool) -> list[str] | None:
+    """What the next join adds to the scenes other than the last one did
+    (:func:`~vidgen.render.join_inputs.changed_join_inputs`); ``None`` when no join of this config is on record."""
+    try:
+        join = last_join(project, preview)
+    except VidgenError:
+        return None
+    return changed_join_inputs(project, join[1]) if join is not None and has_join_record(join[1]) else None
 
 
 def _refuse_render(project: Project, preview: bool, frames: int, max_scenes: int | None) -> None:
@@ -1580,6 +1597,7 @@ def _render_and_join(
         if note is not None:
             print(note, flush=True)
         extensions_before_hooks = _extension_source(project)
+        config_before_hooks = project.config.model_copy(deep=True) if hooks.registered("pre_render") else None
         ctx = hooks.dispatch(
             "pre_render",
             project,
@@ -1659,7 +1677,10 @@ def _render_and_join(
         if changes is not None:
             log.warning("%s, so the video may mix two versions; run %s (it renders only what is out of date)", changes, next_command())
         print("joining scenes", flush=True)
+        sounds = played_sounds([_recorded_timings(project, preview, sid) for sid in known])
+        join_inputs = join_record(project, sounds, not no_audio, config_before_hooks)   # before the join: an edit during it is a later one
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
+        timings["join_inputs"] = join_inputs
         timings_file = _record_join(project, preview, output, timings)
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)

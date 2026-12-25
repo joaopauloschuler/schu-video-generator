@@ -16,6 +16,7 @@ from vidgen.imagegen import scene_images
 from vidgen.next_command import render_command, thumbnail_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
+from vidgen.render.join_inputs import changed_join_inputs
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
@@ -90,11 +91,13 @@ class PublishResult:
 
 @dataclass(frozen=True)
 class _Film:
-    """The final video's file (which may not exist) and, when it is there, its combined timings."""
+    """The final video's file (which may not exist) and, when it is there, its combined timings and the
+    :data:`~vidgen.render.join_inputs.PARTS` that changed since it was joined."""
 
     path: Path
     timings: dict[str, Any] | None
     checks: list[PublishCheck]
+    changed_join_inputs: Sequence[str] = ()
 
 
 # ----- the texts ---------------------------------------------------------------------------------
@@ -144,7 +147,8 @@ def _final_film(project: Project) -> _Film:
         return _Film(path, None, [PublishCheck("video", "warning", message)])
     notes = [message for message in (note, outdated_video_note(project, timings, path)) if message is not None]
     checks = [PublishCheck("video", "warning", message) for message in notes]
-    return _Film(path, timings, checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")])
+    checks = checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")]
+    return _Film(path, timings, checks, changed_join_inputs(project, timings))
 
 
 def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
@@ -218,6 +222,9 @@ def _chapters(project: Project, film: _Film) -> tuple[list[Chapter], list[Publis
         return [], []
     if film.timings is None:
         return chapters, [PublishCheck("chapters", "warning", "the times are planned ones, not the film's; run `vidgen publish` again after the render")]
+    if "chapters" in film.changed_join_inputs:
+        message = f"{len(chapters)} chapters, with the titles they had when {film.path.name} was joined; render again"
+        return chapters, [PublishCheck("chapters", "warning", message)]
     return chapters, [PublishCheck("chapters", "ok", f"{len(chapters)} chapters")]
 
 
@@ -256,6 +263,8 @@ def _text_checks(texts: PublishTexts, has_own_text: bool) -> list[PublishCheck]:
 def _subtitles_check(film: _Film) -> PublishCheck:
     srt = film.path.with_suffix(".srt")   # the render writes it beside the video
     if srt.is_file():
+        if "subtitles" in film.changed_join_inputs:
+            return PublishCheck("subtitles", "warning", f"{srt.name} was written with other subtitle settings; render again")
         return PublishCheck("subtitles", "ok", f"{srt.name}: upload it with the video")
     return PublishCheck("subtitles", "warning", f"no {srt.name}; `vidgen render` writes it with the video")
 

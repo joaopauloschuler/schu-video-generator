@@ -165,6 +165,13 @@ It also records whether the film has sound (`audio`: `false` with `--no-audio`) 
 `scenes[].beats`, `{id, start, end, source, text}`: `source` is `audio` when the beat had an MP3 at the
 render, `estimate` when it was timed from its word count and has no voice.
 
+`join_inputs` holds a digest of each part that the join adds to the scenes: `music`, `ambience`,
+`sound effects` (the project's own files), `audio settings`, `chapters`, `MP4 tags` and `subtitles`.
+Files count by their content. A part that a `pre_render` hook changed in memory is `null` and never
+compared. After an edit to one of them, the commands above and `vidgen review` say
+`x.mp4 is out of date: music, chapters changed since it was joined`. The next `vidgen render` joins
+the video again; it draws only scenes that changed.
+
 ## Scenes and beats
 
 ```yaml
@@ -420,10 +427,10 @@ publish:               # optional, as is every key
   description over 5,000 or the tags over 500 together (commas count, a tag with a space counts 2
   more); `<` or `>` in the title or description; the thumbnail is over 50 MB; the film shows the
   mock provider's test clips (`videogen: {provider: mock}`).
-- **A warning**: a scene changed since the video was joined (an update of vidgen counts as a
-  change of every scene); a beat's recording is of an older text or voice; a beat has no MP3 and an
-  older vidgen's render does not tell whether it had one; a film without narrated beats was rendered
-  with `--no-audio`; no description or tags; the chapter list was left out, or its times are planned
+- **A warning**: a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
+  changed since the video was joined (an update of vidgen counts as a change of every scene); a
+  beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
+  not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no description or tags; the chapter list was left out, or its times are planned
   ones because there is no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but
   not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
@@ -20390,6 +20397,10 @@ demo   render  params changed: steps, title  ~40 s
 1 of 2 scene(s) to render, ~40 s with one job, without the join
 ```
 
+The video is joined again on every render. When music, loudness, chapters, tags or subtitle settings
+changed since the last join, the last line says so:
+`0 of 2 scene(s) to render; the video is joined again: music, chapters changed`.
+
 A render prints the same reason: `[1/1] demo: rendering (params changed: steps, title)`. Reasons name
 the params, beats, narration audio, files and config sections that changed. A scene last rendered by a
 vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
@@ -21223,7 +21234,9 @@ or `--scene`, `commands` also has a command for each language not rendered yet.
 With `--dry-run` nothing is rendered ([which scenes, and why](#storyboard-vidgen-storyboard)): `project`,
 `variant`, `preview`, `draft`, `audio`, `format` and `elapsed` as above, `dry_run: true`,
 `total_seconds` (roughly, of the scenes to render in this run one after the other, without the join;
-`null`: unknown) and `scenes`, a list of `{id, type, status, reasons, seconds}`: `status` is `render`,
+`null`: unknown), `join_changes` (the parts of `join_inputs` in `timings.json` that changed since the
+last join, such as `["music", "chapters"]`; `null`: no join on record) and `scenes`, a list of
+`{id, type, status, reasons, seconds}`: `status` is `render`,
 `later` (left for a later run by `--max-scenes`), `current` (reused) or `stale` (reused with `--scene`
 although out of date), `reasons` lists why it is rendered or stale (`[]` when current), `seconds`
 is roughly its render time (`null`: unknown, or reused).

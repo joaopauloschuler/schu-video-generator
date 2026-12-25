@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 655** (the last completed step is 654). Each step raises this number in its commit.
+**Next step number: 656** (the last completed step is 655). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -755,3 +755,5 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen narration record`: a local page that shows one beat at a time, records it from the microphone, plays it back and keeps it as the author's own recording; only the beats without an up-to-date recording come up
 - [ ] Feature: lint rule `reading_time`: warn when the words that appear together leave before they can be read (a long `quote` in a short scene passes lint); leave out words the beat speaks
 - [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
+- [ ] An audio-only render (`vidgen render --audio-only`) records no `join_inputs`: `vidgen audio check` says nothing when the music, the loudness or a sound file changed since (`render/join_inputs.py`)
+- [ ] `vidgen render` joins and mixes the video again when no scene, no file and no part of `join_inputs` changed: skip the join then
