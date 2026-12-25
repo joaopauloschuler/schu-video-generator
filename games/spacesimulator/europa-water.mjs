@@ -4,7 +4,7 @@ import { noiseTile } from 'vidgen/space-clouds';
 import { CHIMNEYS } from './europa-ocean.mjs';
 import { bathymetry } from './europa-bathymetry.mjs';
 
-const lighting = `
+export const lighting = `
   uniform vec3 lamps[2], axes[2];
   uniform vec4 ping;
   float spot(vec3 delta, vec3 axis) {
@@ -18,12 +18,7 @@ const lighting = `
   }
 `;
 
-const rockFragment = lighting + `
-  uniform sampler2D field;
-  uniform float sampling;
-  varying vec3 p;
-  varying vec2 ground;
-
+export const shaft = `
   // Minimize the distance between the eye ray and the beam axis, divided
   // by cone width. Stop the scattered light at the first piece of rock.
   float shaft(vec3 ray, float reach, vec3 source, vec3 axis) {
@@ -39,6 +34,14 @@ const rockFragment = lighting + `
     float path = smoothstep(-r,r,reach-t) * smoothstep(0.,r,t);
     return path * light * (1.-smoothstep(20.,46.,z)) / (1. + 0.086*z);
   }
+`;
+
+const rockFragment = lighting + shaft + `
+  uniform sampler2D field;
+  uniform float sampling;
+  varying vec3 p;
+  varying vec2 ground;
+
   void main() {
     vec3 look = p - cameraPosition;
     float d = length(look);
@@ -132,7 +135,7 @@ function particles(scene, positions, uniforms, vertex, fragment, additive) {
 
 // Integrate the oscillating currents at each mote's resting place. Wrap
 // the volume around the camera so the same flecks survive a recorder seek.
-function marineSnow(scene, uniforms, random) {
+export function marineSnow(scene, uniforms, random) {
   const positions = Array.from({ length: 5100 * 3 }, () => random() * 42);
   particles(scene, positions, uniforms, lighting + `
     uniform float t, focal;
@@ -196,8 +199,8 @@ function smokers(scene, uniforms, random) {
   `, false);
 }
 
-/** Rock, suspended sediment and thermal plumes share the ROV's lamp and pulse coordinates. */
-export function createWater(scene, lamps, axes) {
+/** Common optical field and time-varying inputs for the two sonar views. */
+export function waterOptics(lamps, axes) {
   const { size, data } = noiseTile();
   const field = new THREE.DataTexture(data, size, size);
   field.wrapS = field.wrapT = THREE.RepeatWrapping;
@@ -207,16 +210,24 @@ export function createWater(scene, lamps, axes) {
   const ping = new THREE.Vector4();
   const uniforms = { field: { value: field }, lamps: { value: lamps }, axes: { value: axes },
     ping: { value: ping }, t: { value: 0 }, focal: { value: 0 }, sampling: { value: 0 } };
+  return { uniforms, update(f, focal, wave) {
+    uniforms.t.value = f.elapsed;
+    uniforms.focal.value = focal;
+    uniforms.sampling.value = +(f.stage === 'subArm');
+    if (wave) ping.set(wave.x, -wave.depth, -wave.y, wave.radius);
+    else ping.w = -10;
+  } };
+}
+
+/** Rock, suspended sediment and thermal plumes share the ROV's lamp and pulse coordinates. */
+export function createWater(scene, lamps, axes) {
+  const { uniforms, update } = waterOptics(lamps, axes);
   const relief = rock(scene, uniforms);
   const random = rng(2417);
   smokers(scene, uniforms, random);
   marineSnow(scene, uniforms, random);
   return (f, focal, wave) => {
     relief(f);
-    uniforms.t.value = f.elapsed;
-    uniforms.focal.value = focal;
-    uniforms.sampling.value = +(f.stage === 'subArm');
-    if (wave) ping.set(wave.x, -wave.depth, -wave.y, wave.radius);
-    else ping.w = -10;
+    update(f, focal, wave);
   };
 }

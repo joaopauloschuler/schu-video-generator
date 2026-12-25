@@ -67,7 +67,7 @@ function thruster(hull, fittings, x) {
   return rotor;
 }
 
-function vehicle(hull, lamps, axes, glow) {
+function vehicle(hull, lamps, axes, glow, serial) {
   const fittings = new THREE.Group();
   hull.add(fittings);
   const decks = [], rotors = [];
@@ -86,7 +86,7 @@ function vehicle(hull, lamps, axes, glow) {
     ctx.fillRect(0, 0, 256, 96);
     ctx.font = 'bold 82px monospace';
     ctx.fillStyle = '#faffff';
-    ctx.fillText('E–01', 26, 78);
+    ctx.fillText(serial, 26, 78);
   });
   part(fittings, new THREE.PlaneGeometry(0.39, 0.147), new THREE.MeshBasicMaterial({ map: label }), 0, 0.005, 0.76);
   for (const sign of [-1, 1]) {
@@ -238,17 +238,26 @@ function sampler(scene, hull) {
   };
 }
 
-/** A free-swimming vehicle. The arm and cable endpoints are in world space. */
-export function createROV(scene, glow) {
+/** Shared pressure hull, navigation lights and independently gimballed lamps. */
+export function createSurveyROV(scene, glow, serial) {
   const hull = new THREE.Group();
   scene.add(hull);
   const lamps = [new THREE.Vector3(), new THREE.Vector3()];
   const axes = lamps.map(() => new THREE.Vector3());
-  const move = vehicle(hull, lamps, axes, glow);
-  const tether = cable(scene), sample = sampler(scene, hull);
-  return { lamps, axes, update(f, pose) {
+  const move = vehicle(hull, lamps, axes, glow, serial);
+  return { hull, lamps, axes, update(f, pose) {
     hull.position.set(f.subX, -f.subDepth, -f.subY);
     move(f, pose);
+  } };
+}
+
+/** A free-swimming vehicle. The arm and cable endpoints are in world space. */
+export function createROV(scene, glow) {
+  const rov = createSurveyROV(scene, glow, 'E–01');
+  const { hull, lamps, axes } = rov;
+  const tether = cable(scene), sample = sampler(scene, hull);
+  return { lamps, axes, update(f, pose) {
+    rov.update(f, pose);
     tether(f, hull);
     sample(f);
   } };

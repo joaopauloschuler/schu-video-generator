@@ -55,7 +55,7 @@ function landmarks(scene, glow) {
 
 // A pulse has an expanding waterline and great circles. The water shader
 // also draws its true spherical intersection with every surveyed surface.
-function wavefront(scene) {
+export function wavefront(scene) {
   const pulse = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: 0x58ffdc, transparent: true,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -111,6 +111,25 @@ function contact(scene, glow) {
   };
 }
 
+export function lampTexture() {
+  return texture(96, 96, ctx => {
+    const gradient = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    for (const [offset, color] of [[0, '#fff'], [0.09, '#ffffffae'], [0.39, '#ffffff34'], [1, '#ffffff00']]) {
+      gradient.addColorStop(offset, color);
+    }
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 96, 96);
+  });
+}
+
+export function frameSub(camera, pose, width, height) {
+  const { eye, focus, focal, centerX, centerY } = pose;
+  camera.position.set(eye.x, -eye.depth, -eye.y);
+  camera.lookAt(focus.x, -focus.depth, -focus.y);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 * height / focal));
+  camera.setViewOffset(width, height, width / 2 - centerX, height / 2 - centerY, width, height);
+}
+
 /** Lazily built underwater view, shared by piloting, sampling and recorder playback. */
 export function createEuropaSubView(renderer, orbitCanvas) {
   const scene = new THREE.Scene();
@@ -122,14 +141,7 @@ export function createEuropaSubView(renderer, orbitCanvas) {
   const rim = new THREE.DirectionalLight(0x77deff, 3.5);
   rim.position.set(-0.4, 0.28, -0.92);
   scene.add(key, rim, new THREE.HemisphereLight(0xd0f5ff, 0x436493, 1.32));
-  const glow = texture(96, 96, ctx => {
-    const gradient = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
-    for (const [offset, color] of [[0, '#fff'], [0.09, '#ffffffae'], [0.39, '#ffffff34'], [1, '#ffffff00']]) {
-      gradient.addColorStop(offset, color);
-    }
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 96, 96);
-  });
+  const glow = lampTexture();
   const chart = createSonarMap(orbitCanvas);
   const rov = createROV(scene, glow);
   const water = createWater(scene, rov.lamps, rov.axes);
@@ -137,15 +149,11 @@ export function createEuropaSubView(renderer, orbitCanvas) {
   return (flight, view, width, height) => {
     renderer.shadowMap.enabled = false;
     const pose = subCamera(flight, view, width, height);
-    const { eye, focus, focal, centerX, centerY } = pose;
-    camera.position.set(eye.x, -eye.depth, -eye.y);
-    camera.lookAt(focus.x, -focus.depth, -focus.y);
-    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 * height / focal));
-    camera.setViewOffset(width, height, width / 2 - centerX, height / 2 - centerY, width, height);
+    frameSub(camera, pose, width, height);
     const pings = sonarPulses(flight);
     const wave = flight.subPulse < PING_SECONDS && pings.at(-1);
     rov.update(flight, pose);
-    water(flight, focal * renderer.getPixelRatio(), wave);
+    water(flight, pose.focal * renderer.getPixelRatio(), wave);
     pulse(wave);
     echo(flight);
     light(flight);
