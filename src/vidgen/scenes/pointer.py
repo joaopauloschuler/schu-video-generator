@@ -7,7 +7,6 @@ from typing import Any
 import numpy as np
 
 from vidgen.api import *
-from vidgen.helpers import styled
 
 from .captions import _drawn, _line_text
 from .icon_grid import _baseline
@@ -121,7 +120,7 @@ class TypedField(VGroup):
         self.cover.move_to(area.center)
         capital = CAPITALS * area.height
         self.text = _line_text(_drawn(words), 48, ink, NORMAL, terms=False)
-        self.text.scale(capital / float(styled(Text, theme, "H", 48, ink, NORMAL).height))
+        self.text.scale(capital / float(T("H", 48, ink).height))
         # a capital's height at each side, less when the text needs the room; then smaller text
         margin = min(capital, max((area.width - self.text.width) / 2, SIDE_ROOM * area.width))
         if self.text.width > area.width - 2 * margin:
