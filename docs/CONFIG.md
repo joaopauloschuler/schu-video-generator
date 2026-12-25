@@ -148,7 +148,7 @@ so do not give a film the name of a recording that only one of its variants name
 `build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it) and the config file it was made from
 (`config`). When another config joins its video, `vidgen render` first moves the file to
-`build/.../joined/<config file>.json`. `vidgen export`, `vidgen publish`, `vidgen subtitles`,
+`build/.../joined/<config file>.json`. `vidgen export`, `vidgen publish`, `vidgen subtitles`, `vidgen dub-track`,
 `vidgen motion check` and a shot's `audio: mix` use the video recorded for their config:
 
 - After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
@@ -4050,6 +4050,28 @@ cues stay within the beat's time in the video; inside it the words are timed by 
 `language:` of its own and the video's scenes and beats (a Short or a re-cut variant needs its own
 render). Beats that show the source text and beats edited since the render are listed as warnings.
 Captions burned into the video stay in its language.
+
+**Dub track.** `vidgen dub-track [PROJECT] --variant pt [--max-speed 1.2] [--format m4a|mp3|wav]
+[--preview] [--output-dir DIR] [--json]` writes the variant's narration, with the base video's music
+and effects, as one audio file exactly as long as the rendered **base** video, for YouTube's extra
+audio languages on one video: `<output>[_preview].<language>.m4a` beside the video. The variant needs
+what translated subtitles need, and a current recording of each beat (`vidgen tts --variant pt`, or
+your own); only the base is rendered. The picture is the base's, so its beats set the times:
+
+| the base's next beat | the variant's line |
+|---|---|
+| starts after this one | must end 0.1 s before it, and before its own scene ends |
+| [overlaps](#overlapping-lines-overlap-interrupt) it | may last as long as the base's own line, 3 dB lower from where the next one starts |
+| interrupts it | is cut where the next one starts, when `--max-speed` does not end it before |
+
+A line that is longer plays faster with the same pitch, up to `--max-speed` (1 to 2). When that is not
+enough the command writes nothing and lists each such line with the seconds it needs and has and the speed that
+would fit: shorten its translation, or allow that speed. Silence at the end of a recording does not count.
+The music dips under the variant's lines, and `audio:` normalises the mix as in the video.
+
+The sound of `video_clip` scenes is in the track. Sounds that an extension's scene adds itself with `add_sound` are
+left out. Gasps and other [voice sounds](#voice-sounds) that are effects stay where the base has them, and the mouths of
+characters follow the original language. A video rendered with `--no-audio` must be rendered again.
 
 ### Dubbing (`dub`, `--all-languages`)
 
@@ -19422,7 +19444,7 @@ render:
   compact, 420 MB lossless) instead of the whole film's; `--max-scenes N` still renders in steps.
 - **Two runs at once.** While one command renders into a render folder (`build/preview`,
   `build/final_vertical`...), a second `render`, and a `storyboard`, `lint` or other command that
-  has scenes to render there, is refused. The error names the folder and the process number of the
+  has scenes to render there, is refused, and so is a second `dub-track` of one variant. The error names the folder and the process number of the
   first command. The operating system releases the lock when that command ends, also when it is
   killed; the files in `build/.locks/` stay and need no cleaning. A folder that cannot be locked
   (some network drives) gives a warning, and the command goes on.
@@ -20717,7 +20739,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -21230,6 +21252,24 @@ on a failed scene are as for `vidgen render --json`.
 | `cues` | int | subtitles in each file |
 | `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed |
 | `outdated` | list | ids of beats whose text changed since the video was rendered |
+
+### `vidgen dub-track --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str | |
+| `preview` | bool | for the preview render |
+| `file` | str | the audio file written |
+| `source` | str | the rendered base video it is for |
+| `language` | str | the variant's language |
+| `seconds` | float | the length of the file and of the video |
+| `speeds` | list | `{beat, speed}` for each beat that plays faster than recorded |
+| `cut` | list | ids of beats that stop where the next beat interrupts them |
+| `untranslated`, `stale` | list | ids of beats that say the source text: not translated; translated before the source changed |
+| `outdated` | list | ids of beats whose text changed since the video was rendered |
+
+Lines that are too long make `ok` false; `error.details.too_long` then lists `{beat, needed, available, over, speed}`:
+the seconds the line needs, has and is over at `--max-speed`, and the speed that fits.
 
 ### `vidgen slides --json`
 

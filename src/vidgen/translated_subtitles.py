@@ -29,6 +29,32 @@ from vidgen.translation import _few, source_text_beats
 log = logging.getLogger("vidgen.subtitles")
 
 
+@dataclass(frozen=True)
+class TranslatedVideo:
+    """The rendered base ``video`` with its ``timings``, and a variant in another ``language`` whose
+    beats fit it (:func:`translated_video`): the ids of the beats that have the source text
+    (``untranslated``; ``stale``: the source changed since it was translated) and of those whose text
+    changed since the video was rendered (``outdated``)."""
+
+    video: Path
+    timings: dict[str, Any]
+    language: str
+    untranslated: list[str]
+    stale: list[str]
+    outdated: list[str]
+
+    def warn(self, verb: str) -> None:
+        """Log a warning for each kind of beat; ``verb``: what a beat does with the source text."""
+        if self.untranslated:
+            log.warning("%d beat(s) are not translated and %s the source text: %s", len(self.untranslated), verb, _few(self.untranslated))
+        if self.stale:
+            log.warning(
+                "%d beat(s) %s the source text because it changed since they were translated (stale): %s", len(self.stale), verb, _few(self.stale)
+            )
+        if self.outdated:
+            log.warning("the video still says the old text of %s; render it again", _few(self.outdated))
+
+
 @dataclass
 class SubtitlesResult:
     """What :func:`write_translated_subtitles` wrote: the files, the ``source`` video, the
@@ -64,11 +90,10 @@ def _difference(wanted: list[str], found: list[str]) -> str:
     return "; ".join(parts) or "another order"
 
 
-def write_translated_subtitles(base: Project, variant: Project, preview: bool = False) -> SubtitlesResult:
-    """Write the SRT and WebVTT files of ``variant``'s language for the rendered video of
-    ``base`` (the same project without a variant). Raises :class:`VidgenError`, before writing
-    anything, when the variant has no language or translation of its own or other scenes or beats
-    than the video; logs a warning for beats without a translation or changed since the render."""
+def translated_video(base: Project, variant: Project, preview: bool) -> TranslatedVideo:
+    """The rendered video of ``base`` (the same project without a variant), checked against
+    ``variant``. Raises :class:`VidgenError` when the variant has no language or translation of its
+    own or other scenes or beats than the video."""
     video, timings = source_video(base, preview)
     name, language = variant.variant, variant.config.language
     if language is None or language == base.config.language:
@@ -95,6 +120,16 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
 
     spoken_texts = {beat["id"]: beat["text"] for scene in timings["scenes"] for beat in scene["beats"]}
     outdated = [beat.id for _, beat in base.beats() if beat.text != spoken_texts[beat.id]]
+    return TranslatedVideo(video, timings, language, untranslated, stale, outdated)
+
+
+def write_translated_subtitles(base: Project, variant: Project, preview: bool = False) -> SubtitlesResult:
+    """Write the SRT and WebVTT files of ``variant``'s language for the rendered video of ``base``.
+    Raises :class:`VidgenError`, before writing anything, when they do not fit
+    (:func:`translated_video`); logs a warning for beats without a translation or changed since the render."""
+    checked = translated_video(base, variant, preview)
+    video, timings, language = checked.video, checked.timings, checked.language
+    texts = {beat.id: beat.text for _, beat in variant.beats()}
     translated = {
         **timings,
         "scenes": [{**scene, "beats": [{**beat, "text": texts[beat["id"]]} for beat in scene["beats"]]} for scene in timings["scenes"]],
@@ -107,10 +142,5 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
         refuse_overwriting_sources(project, [srt, vtt])
     write_text_atomic(srt, format_srt(cues))
     write_text_atomic(vtt, format_vtt(cues))
-    if untranslated:
-        log.warning("%d beat(s) are not translated and show the source text: %s", len(untranslated), _few(untranslated))
-    if stale:
-        log.warning("%d beat(s) show the source text because it changed since they were translated (stale): %s", len(stale), _few(stale))
-    if outdated:
-        log.warning("the video still says the old text of %s; render it again", _few(outdated))
-    return SubtitlesResult(srt, vtt, video, language, len(cues), untranslated, stale, outdated)
+    checked.warn("show")
+    return SubtitlesResult(srt, vtt, video, language, len(cues), checked.untranslated, checked.stale, checked.outdated)

@@ -190,6 +190,7 @@ from vidgen.tts.cache import (  # noqa: E402
     orphaned_audio,
     own_text_warnings,
     recording_warnings,
+    voicing_commands,
 )
 
 __all__ = [
@@ -208,4 +209,5 @@ __all__ = [
     "own_text_warnings",
     "recording_warnings",
     "tts_warnings",
+    "voicing_commands",
 ]

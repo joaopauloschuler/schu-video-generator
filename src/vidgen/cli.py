@@ -42,7 +42,7 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "subtitles", "translate-template", "slides", "review", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "review", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
     "generate", "motion", "parts", "space-page", "publish", "narration", "script",
 )
@@ -1711,6 +1711,23 @@ def cmd_subtitles(args: argparse.Namespace) -> CommandResult:
     print(f"subtitles [{result.language}]: {result.cues} cues for {result.source.name}")
     print(f"srt: {result.srt}")
     print(f"vtt: {result.vtt}")
+    return 0
+
+
+def cmd_dub_track(args: argparse.Namespace) -> CommandResult:
+    """Write a language variant's narration as an audio track for the base video."""
+    from vidgen.dub_track import write_dub_track
+
+    base = Project.load(args.project, output_dir=args.output_dir)
+    result = write_dub_track(base, Project.load(args.project, variant=args.variant), args.preview, args.format, args.max_speed)
+    if args.json:
+        return jsonout.dub_track_document(base, args.variant, result, args.preview)
+    print(f"dub track [{result.language}]: {result.seconds:.2f} s for {result.source.name}")
+    if result.speeds:
+        print(f"sped up: {', '.join(f'{beat_id} {speed:g}x' for beat_id, speed in result.speeds.items())}")
+    if result.cut:
+        print(f"cut by the next line: {', '.join(result.cut)}")
+    print(f"file: {result.file}")
     return 0
 
 
@@ -3548,6 +3565,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preview", action="store_true", help="for the preview render")
     output_dir_arg(p)
     p.set_defaults(func=cmd_subtitles)
+
+    p = sub.add_parser("dub-track", help="a language variant's narration with the base video's music and effects, as one audio file as long as that video")
+    project_arg(p)
+    p.add_argument("--variant", required=True, metavar="NAME", help="the variant whose language and recordings to use")
+    p.add_argument("--max-speed", type=float, default=1.2, metavar="X", help="speed up a line that is too long for its beat at most this much, 1 to 2 (default: 1.2)")
+    p.add_argument("--format", choices=("m4a", "mp3", "wav"), default="m4a", help="the audio format (default: m4a)")
+    p.add_argument("--preview", action="store_true", help="for the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_dub_track)
 
     p = sub.add_parser("gallery", help="render every scene type's sample (16:9 and 9:16) into a Markdown gallery with stills, GIFs and YAML")
     p.add_argument("project", nargs="?", default=None, help="also show this project's own scene types, in its theme (default: the project in . if any)")

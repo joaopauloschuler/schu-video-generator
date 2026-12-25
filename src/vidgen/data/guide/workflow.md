@@ -102,7 +102,7 @@ stdout, `{version, ok, warnings, ..., error?}`, exit code 0 exactly when `ok`. `
 **Through MCP.** When your client has the vidgen MCP server (`vidgen mcp --root DIR`), the same
 commands are tools with the same JSON documents: `guide`, `plan`, `init`, `validate`, `schema`,
 `list_scenes`, `list_icons`, `list_themes`, `list_sfx`, `list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `audio_check`,
-`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `review`, `subtitles`, `gallery`,
+`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `review`, `subtitles`, `dub_track`, `gallery`,
 `translate_template`, `character_sheet`, `direct`, `screenplay`, `cast`, `animatic`, and `studio_sessions`, `studio_read`,
 `studio_check`, `studio_variations`, `studio_propose` for music a person hands you from `vidgen studio`, and
 `generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,
