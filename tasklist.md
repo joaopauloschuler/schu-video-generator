@@ -696,7 +696,7 @@ Nice-to-have / performance
 - [ ] `vidgen export gif`: when FFmpeg fails or is interrupted, `<name>.partial.gif` stays in `exports/`; `export_gif` encodes outside its `try/finally`, `export_clip` does it right
 - [ ] `vidgen validate` does not warn when the voice's provider needs an API key that is not set (`tts_warnings`)
 - [ ] `vidgen guide workflow`: its list of MCP tools leaves out `motion_check`, `music_plan`, `parts`, `space_page`, `story_draft` and `shorts_suggest`
-- [ ] `vidgen publish` does not mention the translated `<film>.<lang>.srt` files beside the film, so they are easily not uploaded
+- [ ] Feature: `vidgen publish --all-languages`: one upload pack for one film in several languages (title, description, SRT, audio track per variant). Today `publish` does not mention the `<film>.<lang>.srt` files beside the film, and `publish --variant pt` calls a variant that has only translated subtitles unrendered (`publish.py`, `translated_video` in `translated_subtitles.py`)
 - [ ] Feature: `vidgen doctor [PROJECT] [--json]`: one list of what this machine has and lacks (FFmpeg, LaTeX, Chromium, the voice's key or model), with the install hint, and what the project needs of it. Reuse the hints `validate` has
 - [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
 - [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
@@ -736,3 +736,9 @@ Nice-to-have / performance
 - [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
 - [ ] `highlight: comparison` on a `stat` paints the change chip and its text one colour, so the change cannot be read (`KeyNumber.comparison_row`; `stats` draws the chip as an outline only, but that would change `stat`'s pictures)
 - [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit
+- [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: the module imports `needed_decimals` from `vidgen.layout`. Export it from `vidgen.api` (the owner's decision), as for `video_clip.py`
+- [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
+- [ ] `line_chart` in 9:16: two end labels can overlap when their lines end at different x with nearly equal values (`_place_notes`)
+- [ ] `vidgen generate sheets --pay` and `frames --pay` do not check for takes that wait for `move-takes`, as `run --pay` does; one unreadable take record in a shot's folder makes `run --pay` refuse every shot, not only that one
+- [ ] With `sections:` and a variant whose `cut:` reorders scenes, a config problem's `location` names the wrong section (its line is right). A value inside a `cut:` entry gets the scene's line instead of the cut's, and a variant's problem gets no line when an included file is JSON (`config_lines.py`)
+- [ ] `vidgen validat` lists all commands without "did you mean validate?"
