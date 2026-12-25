@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 634** (the last completed step is 633). Each step raises this number in its commit.
+**Next step number: 635** (the last completed step is 634). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -414,8 +414,6 @@ Bugs / correctness
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] The `opacity` attribute of an SVG shape or group is ignored without a warning (Manim reads only `fill-opacity` and `stroke-opacity`), so half-transparent parts are drawn solid: `svgclean.py` could turn it into those two
 - [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
-- [ ] `vidgen split-sheet --names hero` writes over an existing `hero.png` in the output folder without asking
-- [ ] `vidgen music render calm.yaml` without `--out` replaces an existing `calm.wav` without asking, even one the author made; it needs a way to tell vidgen's own render from the author's file (or a refusal without `--force`)
 - [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `bar_chart`: `highlight: true` counts as index 1; a repeated label makes `bar:<label>` name two bars. Refuse them with a clear message

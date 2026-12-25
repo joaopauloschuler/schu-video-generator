@@ -14,6 +14,7 @@ from test_videogen_first_frame_in import in_guide_project, picture_file, the_sho
 from test_videogen_input_freshness import stub_render
 from test_videogen_shots import CATALOG
 
+from vidgen import cli
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GeneratedPicture, ImageRequest
 from vidgen.imagegen.openrouter import ModelInfo, check_request, request_body
@@ -184,6 +185,30 @@ def test_split_sheet_refuses_bad_input(tmp_path: Path, kwargs: dict[str, Any], w
     Image.new("RGB", (60, 30)).save(sheet)
     with pytest.raises(VidgenError, match=words):
         split_sheet(sheet, out_dir=tmp_path / "out", **kwargs)
+
+
+def test_split_sheet_replaces_existing_panels_only_with_force(tmp_path: Path) -> None:
+    sheet, out = tmp_path / "sheet.png", tmp_path / "out"
+    Image.new("RGB", (60, 30), (10, 20, 30)).save(sheet)
+    out.mkdir()
+    for name in ("a", "c"):
+        (out / f"{name}.png").write_bytes(b"the author's")
+    with pytest.raises(VidgenError, match="--force") as info:
+        split_sheet(sheet, out_dir=out, names=["a", "b", "c"], columns=3)
+    assert str(out / "a.png") in str(info.value) and str(out / "c.png") in str(info.value) and "b.png" not in str(info.value)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == {"a.png": b"the author's", "c.png": b"the author's"}
+    assert cli.main(["split-sheet", str(sheet), "--out", str(out), "--names", "a,b,c", "--columns", "3", "--force"]) == 0
+    assert [Image.open(out / f"{name}.png").size for name in "abc"] == [(20, 30)] * 3
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_split_sheet_never_replaces_the_sheet_itself(tmp_path: Path, force: bool) -> None:
+    sheet = tmp_path / "hero.png"
+    Image.new("RGB", (60, 30)).save(sheet)
+    before = sheet.read_bytes()
+    with pytest.raises(VidgenError, match="the sheet picture itself"):
+        split_sheet(sheet, out_dir=tmp_path, names=["side", "hero"], columns=2, force=force)
+    assert sheet.read_bytes() == before and not (tmp_path / "side.png").exists()
 
 
 def test_file_refs_label_the_role_sentence_in_input_order(make_project) -> None:

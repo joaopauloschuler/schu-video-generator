@@ -3786,8 +3786,9 @@ scenes:
 - **File reference labels** (`refs:` items `{file: path, shows: morag}`, `file` required, `shows` a character name or your own words): the prompt's role sentence names those
   pictures in their actual input order (`@image1 and @image2 show Morag`); a shot with no `shows` keeps its prompt exactly. Works in both `first_frame_in`
   modes (without `first_frame_in: guide` only the labelled pictures are named).
-- **Split a sheet into panels** (`vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... [--names A,B,C] [--scale N] [--out DIR]`): free, cuts one
+- **Split a sheet into panels** (`vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... [--names A,B,C] [--scale N] [--out DIR] [--force]`): free, cuts one
   picture into named PNGs by a grid (panels must divide into whole pixels) or by explicit boxes, enlarged with ffmpeg's Lanczos (`crop`, then `scale:flags=lanczos`).
+  If a panel file already exists it writes nothing and names them all; `--force` replaces them, but never the sheet picture itself.
 - **A first frame with references** (`videogen.models.<id>.first_frame_with_references`; default vidgen's
   record: false for `bytedance/seedance-*`, unknown for other models): `false` is a problem in `generate plan` / `run` for a shot sending both
   (a shot already paid for is noted, not blocked), naming `first_frame_in: guide`; `true` overrides vidgen's record. Unknown models are not blocked.
@@ -4674,10 +4675,12 @@ minutes (the beds take most of it). JSON: see [below](#vidgen-music---json).
 A **score file** is a piece of music written in YAML and played by schu-video-generator's own synthesizer (the
 instruments of the built-in beds): key, tempo, time signature, named sections, a chord
 progression and tracks of step patterns, with effects. `vidgen music render SCORE.yaml [--out
-FILE.wav|FILE.mp3] [--json]` writes it as a WAV or an MP3 (default `<score>.wav` in the current
+FILE.wav|FILE.mp3] [--force] [--json]` writes it as a WAV or an MP3 (default `<score>.wav` in the current
 folder; 48 kHz stereo, −28 LUFS like a bed, a seamless loop unless `loop: false`; the MP3 needs an
 ffmpeg with libmp3lame) and prints the sections (start, bars, key, chords), the tracks and their
-effects, the loudness and the true peak. Instead of a path it takes a name: a project piece in the
+effects, the loudness and the true peak. Without `--out` it replaces an existing `<score>.wav` only if
+that is an unchanged render of its own (every WAV it writes carries a mark with a checksum of the
+samples) or with `--force`; an explicit `--out` always replaces. Instead of a path it takes a name: a project piece in the
 current folder's `assets/music` (`vidgen music render my_theme`), or a built-in bed (`tidewater`,
 `skyline` and `time_of_flight` are score files; another bed is written as it plays, its own code — its editable
 template is `vidgen music template BED`); a name that is both a bed and a project piece is

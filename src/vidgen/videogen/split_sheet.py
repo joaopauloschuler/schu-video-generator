@@ -73,14 +73,27 @@ def _names(names: Sequence[str] | None, count: int) -> list[str]:
     return found
 
 
+def _refuse_overwriting(picture: Path, targets: Sequence[Path], force: bool) -> None:
+    """:class:`VidgenError` when a target is the sheet itself, or exists already without ``force``."""
+    existing = [target for target in targets if target.exists()]
+    for target in existing:
+        if target.samefile(picture):
+            raise VidgenError(f"the panel {target} would replace the sheet picture itself: give it another name with --names or another folder with --out")
+    if existing and not force:
+        raise VidgenError(
+            f"already there: {', '.join(map(str, existing))}. Nothing was written; give other --names, another --out, or --force to replace"
+        )
+
+
 def split_sheet(
     picture: Path, *, out_dir: Path | None = None, names: Sequence[str] | None = None, columns: int | None = None, rows: int | None = None,
-    gap: int = 0, boxes: Sequence[str] | None = None, scale: float = 1.0,
+    gap: int = 0, boxes: Sequence[str] | None = None, scale: float = 1.0, force: bool = False,
 ) -> list[SplitPanel]:
     """Write the panels of ``picture`` as ``<out_dir>/<name>.png`` (default folder:
     ``<sheet name>_panels`` beside the picture) and return them. A grid needs ``columns`` (and
     ``rows``, default 1); ``boxes`` (``X,Y,W,H`` texts) replace it. Raises :class:`VidgenError`
-    for an unreadable picture, a box off the picture, or names that do not fit the panels."""
+    for an unreadable picture, a box off the picture, names that do not fit the panels, or a panel
+    file that exists (``force`` replaces it, but never the sheet itself)."""
     from PIL import Image, UnidentifiedImageError
 
     from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg
@@ -108,14 +121,15 @@ def split_sheet(
         found = grid_boxes(width, height, columns or 1, rows or 1, gap)
     panel_names = _names(names, len(found))
     folder = out_dir if out_dir is not None else picture.parent / f"{picture.stem}_panels"
+    targets = [folder / f"{name}.png" for name in panel_names]
+    _refuse_overwriting(picture, targets, force)
     folder.mkdir(parents=True, exist_ok=True)
     ffmpeg = find_ffmpeg()
     panels: list[SplitPanel] = []
-    for name, box in zip(panel_names, found):
+    for name, path, box in zip(panel_names, targets, found):
         x, y, w, h = box
         size = (round(w * scale), round(h * scale))
         graph = f"crop={w}:{h}:{x}:{y}" + (f",scale={size[0]}:{size[1]}:flags=lanczos" if scale != 1.0 else "")
-        path = folder / f"{name}.png"
         run_ffmpeg(ffmpeg, ["-i", str(picture), "-vf", graph, "-frames:v", "1", str(path)], f"cutting panel {name} of {picture.name}")
         panels.append(SplitPanel(name, path, box, size))
     return panels

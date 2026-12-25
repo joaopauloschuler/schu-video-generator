@@ -2098,9 +2098,9 @@ def _section_instruments(track: dict[str, Any]) -> str:
 
 
 def _music_render(args: argparse.Namespace) -> CommandResult:
-    """``vidgen music render SCORE.yaml [--out FILE.wav|FILE.mp3]``: play a score file."""
+    """``vidgen music render SCORE.yaml [--out FILE.wav|FILE.mp3] [--force]``: play a score file."""
     from vidgen import loudness
-    from vidgen.sfx import RATE, write_wav
+    from vidgen.sfx import RATE, is_own_render, write_wav
     from vidgen.studio import load_music_score, render_music_score, score_outline
 
     from vidgen.music import BUILTIN_BEDS, bed_loop
@@ -2113,12 +2113,15 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
     out = Path(args.out) if args.out else Path(stem + ".wav")
     if out.suffix.lower() not in (".wav", ".mp3"):
         raise VidgenError(f"music render: --out must be a .wav or .mp3 file, got {out}")
+    if found is not None and found.suffix.lower() not in (".yaml", ".yml"):
+        raise VidgenError(f"music render: {found} is not a score file (.yaml); vidgen music check {found} measures an audio file")
+    if not args.out and not args.force and out.exists() and not is_own_render(out):
+        raise VidgenError(f"music render: {out} exists and is not an unchanged render of vidgen's (a render from an older vidgen has no mark "
+                          "to tell); give another name with --out, or --force to replace it")
     if kind == "bed":  # a bed made by its own code: its loop as it plays
         bed = BUILTIN_BEDS[args.project]
         return _write_bed(bed, bed_loop(bed.name), out, args.json)
     assert found is not None
-    if found.suffix.lower() not in (".yaml", ".yml"):
-        raise VidgenError(f"music render: {found} is not a score file (.yaml); vidgen music check {found} measures an audio file")
     path = found
     score = load_music_score(path)
     notes: list[str] = []
@@ -2128,7 +2131,7 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
 
         write_mp3(audio, out)
     else:
-        write_wav(out, audio)
+        write_wav(out, audio, mark=True)
     meter = loudness.measure(len(audio), lambda a, b: audio[a:b])
     outline = score_outline(score)
     if args.json:
@@ -2158,7 +2161,7 @@ def _write_bed(bed: Any, audio: Any, out: Path, as_json: bool) -> CommandResult:
 
         write_mp3(audio, out)
     else:
-        write_wav(out, audio)
+        write_wav(out, audio, mark=True)
     meter = loudness.measure(len(audio), lambda a, b: audio[a:b])
     if as_json:
         outline = {"title": bed.name, "bed": bed.name, "key": bed.key, "tempo": bed.tempo, "time": "4/4", "bars": None, "loop": True, "seed": None,
@@ -2700,7 +2703,7 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
     panels = split_sheet(
         Path(args.picture), out_dir=Path(args.out) if args.out else None, names=args.names.split(",") if args.names else None,
-        columns=args.columns, rows=args.rows, gap=args.gap, boxes=args.box or None, scale=args.scale,
+        columns=args.columns, rows=args.rows, gap=args.gap, boxes=args.box or None, scale=args.scale, force=args.force,
     )
     if args.json:
         return jsonout.envelope("split-sheet", True, panels=[{"name": p.name, "path": str(p.path), "box": list(p.box), "size": list(p.size)} for p in panels])
@@ -3100,7 +3103,8 @@ def build_parser() -> argparse.ArgumentParser:
                    "space-air: space scenes in the air and beside giant ships (a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")
     p.add_argument("--compare", metavar="OTHER", help="check: a second score or audio file (or a piece's or bed's name): a side-by-side table and a two-row spectrogram")
-    p.add_argument("--force", action="store_true", help="template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
+    p.add_argument("--force", action="store_true", help="render: replace <score>.wav here even if it is not vidgen's own render (an explicit --out always replaces); "
+                   "template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
     p.add_argument("--no-composed", dest="composed", action="store_false", help="page: leave out the composed moods' clips")
     p.set_defaults(func=cmd_music)
 
@@ -3229,6 +3233,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--names", metavar="A,B,C", help="file names of the panels, in order (default panel1, panel2, ...)")
     p.add_argument("--scale", type=float, default=1.0, metavar="N", help="scale each panel by this factor with Lanczos resampling (default 1)")
     p.add_argument("--out", metavar="DIR", help="folder for the panels (default <sheet name>_panels beside the picture)")
+    p.add_argument("--force", action="store_true", help="replace panel files that exist (never the sheet picture itself)")
     json_arg(p)
     p.set_defaults(func=cmd_split_sheet)
 
