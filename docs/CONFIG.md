@@ -2656,7 +2656,7 @@ host directs itself in every scene with a host:
 What each scene type reveals: `bullets` an item per step (`reveal: all`: `item1`), `bar_chart` a
 bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, up or down from
 the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
-`line_chart` a series per step (up or down from its first value to its last), each event and period and each of its
+`line_chart` a series per step (up or down from its first value to its last; with `stops` the first series, as it goes in that step), each event and period and each of its
 `changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
 `image` with `labels` the picture and then a label per step.
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
@@ -6560,8 +6560,8 @@ What each bar is made of, as shares, one series per beat:
 
 ### `line_chart`
 
-Steps: one per series (`reveal: per_beat`, default; the axes come with the first) or all
-series in beat 1 (`all`), then one per event and period in the order of the x axis, then one per
+Steps: one per series (`reveal: per_beat`, default; the axes come with the first), all
+series in beat 1 (`all`) or one per stop (`stops`), then one per event and period in the order of the x axis, then one per
 entry of `changes`. Each line ends with a `name value` label
 (for a line that ends before the last x, where it covers the least of the lines and labels); when those labels would be
 too wide (e.g. in portrait) the names move to a legend, placed in a corner of the plot that no
@@ -6602,12 +6602,24 @@ where their values lie on the new axis as they fade, the new ones slide in. `y_m
 fix an end; `rescale: false` keeps one axis covering every change. Change N plays in its own
 step, or on a spoken word with `{reveal: change<N>, at: "@word"}`.
 
+**A curve told in parts**: with `stops: [4, 8]` step 1 draws every line up to x = 4, step 2 up to
+8 and the last step the rest, on axes that fit all the data from the start, so a later beat can
+reveal the peak and the fall. Each end label rides at the end of its line and says the last value
+reached; the label of a series that begins later appears with it.
+
+- A stop is a number or a date, also between two `x` (the line is cut there and its label keeps
+  the value of the `x` before), or one of the category names. Stops go on along the axis, after the
+  first `x`; a last stop at the last `x` adds no step.
+- On a word, `reveal: series<N>` brings all lines up to the first stop at which that series has
+  begun, `reveal: "point:<name>@<x>"` up to the stop that holds the point.
+- Not with `changes`, `forecast_from`, `reveal: all` or `trace`.
+
 **A cursor on a line**: `{trace: series1, to: 4}` (or `series:<name>`) sweeps a dot along that
 line to x = 4 with the line's value over it (between two points, the straight line's), on a
 word with `at: "@word"`; on dates and category names, `to` is the position in `x` from 1 (`to: 3`: the
 third; `to: 2.5`: halfway from the second to the third).
 The cursor stays and rides along when the line changes; `until: <beat>` takes it back to the
-first x.
+first x. A chart with `stops` takes no `trace`.
 
 **Missing values**: `null` in a series (`[3, null, 2, 1]`) leaves a gap in its line. A value
 between two gaps shows as a dot even with `dots: false`, the end label stands at the last value,
@@ -6647,6 +6659,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `stops` | list of numbers, dates or `x` texts | `[]` | each step draws all lines on to the next of these x, the last step the rest; see above |
 | `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values, within `y_min` / `y_max` when set; `label` is required and unique, `color` defaults to `text` |
 | `events` | list | `[]` | up to 4 of `{at, label, color}`; labels are unique, `color` defaults to `text` |
 | `periods` | list | `[]` | up to 3 of `{from, to, label, color}`; `from` before `to`, labels unique, `color` defaults to `accent` |
@@ -6693,6 +6706,23 @@ Lines that change (the axis rescales) and a cursor on a word:
       actions: [{trace: "series:loss", to: 4, at: "@six"}]
     - text: "With a better learning rate the loss drops much faster."
     - text: "And after pretraining, both curves start far better."
+```
+
+A curve told in parts: the rise, the peak, the fall:
+
+```yaml
+- id: wave
+  type: line_chart
+  params:
+    title: "New cases per week"
+    x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    x_label: week
+    series: {cases: [12, 30, 75, 160, 290, 410, 380, 220, 90, 35]}
+    stops: [4, 6]
+  beats:
+    - text: "For four weeks the numbers climb."
+    - text: "In week six they peak."
+    - text: "Then the wave breaks."
 ```
 
 A target line that appears on a word:

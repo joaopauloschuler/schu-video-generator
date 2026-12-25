@@ -43,7 +43,7 @@ project's own scene types, in its theme).
 | two to six key numbers together (a year in numbers, KPIs) | `stats` | `items` (value, label, prefix, suffix, unit, icon, comparison; one per beat), `heading`, `highlight` |
 | categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
 | what each total is made of (revenue by product, energy mix) | `bar_chart` | `labels`, `series`, `stack: true` (values and totals) or `stack: percent` (every bar 100 %), `reveal: per_beat`, `highlight` (a series) |
-| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on) |
+| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
 | measurements and models on scientific axes: log, symlog, reversed or broken axes with units, 10ⁿ and SI prefixes, panels sharing an axis, orbits at an equal aspect; data inline or from a CSV | `plot` | `title`, `series` (name, x and y or points, style, dashed), `data` (a CSV, units in its headers: "time (s)"), `x` / `y` (label, unit, scale, min, max, reversed, format, breaks), `panels`, `aspect` |
@@ -880,6 +880,17 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "Then came ChatGPT."
     - text: "And by the end of the decade it may double again."
       actions: [{reveal: forecast, at: "@decade"}]   # without it the forecast is drawn with the line
+- id: wave
+  type: line_chart
+  params:
+    title: "New cases per week"
+    x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    x_label: week
+    series: {cases: [12, 30, 75, 160, 290, 410, 380, 220, 90, 35]}
+    stops: [4]                              # beat 1 draws up to week 4, beat 2 the rest; the axes fit all the data
+  beats:
+    - text: "For four weeks the numbers climb."
+    - text: "In week six they peak, and then the wave breaks."
 - id: size_vs_accuracy
   type: scatter
   params:

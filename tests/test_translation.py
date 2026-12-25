@@ -302,6 +302,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
          "reference_lines": [{"value": 1, "label": "T:line"}], "events": [{"at": "T:feb", "label": "T:event"}],
          "periods": [{"from": "T:jan", "to": "T:feb", "label": "T:period"}], "forecast_from": "T:feb", "forecast_label": "T:forecast"},
         {"x": [1, 2], "series": [{"name": "T:named", "values": [1, 2]}]},
+        {"x": ["T:q1", "T:q2", "T:q3"], "series": {"T:s2": [1, 2, 1]}, "stops": ["T:q2"]},
     ],
     "map": [
         {
@@ -440,12 +441,13 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
 SAMPLES["flowchart"] = SAMPLES["diagram"]
 EXTRA: dict[str, set[str]] = {"diagram": {"Alpha", "Gamma", "T:edge"}, "flowchart": {"Alpha", "Gamma", "T:edge"}, "stat": {","},
                               "iso_diagram": {"Alpha", "Gamma", "T:edge"}, "sequence": {"Alpha", "Gamma", "T:message"}, "chat": {"Alpha", "Gamma", "T:message"}}
-#: References each sample's TextRef params make (place -> text key, relative to the scene).
+#: References the TextRef params of each type's first sample make (place -> text key, relative to the scene); ``type#k``: of its sample k.
 REFS: dict[str, dict[str, str]] = {
     "bar_chart": {"params.highlight": "params.labels[1]", "params.difference.from": "params.labels[0]", "params.difference.to": "params.labels[1]"},
     "heatmap": {"params.highlight[0]": "params.rows[0]"},
     "icon_grid": {"params.groups[1][0]": "params.items[1].label", "params.highlight": "params.items[0].label"},
     "line_chart": {"params.events[0].at": "params.x[1]", "params.periods[0].from": "params.x[0]", "params.periods[0].to": "params.x[1]", "params.forecast_from": "params.x[1]"},
+    "line_chart#2": {"params.stops[0]": "params.x[1]"},
     "photos": {"params.highlight": "params.items[1].label"},
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},
@@ -520,8 +522,9 @@ def test_every_translatable_param_is_listed(name: str) -> None:
         for item in items:
             assert read_text(data, item.key) == item.source, item.key   # every key leads back to its text
         keys += [i.key for i in items]
-        if k == 0:
-            want = {f"scenes.s.{place}": f"scenes.s.{key}" for place, key in REFS.get(name, {}).items()}
+        place_of = name if k == 0 else f"{name}#{k}"
+        if k == 0 or place_of in REFS:
+            want = {f"scenes.s.{place}": f"scenes.s.{key}" for place, key in REFS.get(place_of, {}).items()}
             assert refs == want
     # every param marked translatable in the type's models is used by a sample
     used = {seg.value for key in keys for seg in parse_key(key) if seg.kind in ("field", "item")}

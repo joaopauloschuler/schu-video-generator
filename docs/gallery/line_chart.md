@@ -4,7 +4,7 @@
 
 **Use it for:** change over time, trends.
 
-`reveal: per_beat` (default): series *i* is drawn at beat *i* (the axes appear with the first one; spread evenly when there are more series than beats). `all`: every series is drawn in the first beat. Each series ends with a `name value` label. Each of `changes` is a step of its own: the lines morph to its values and the y axis rescales when they leave it or would look flat (`rescale`), or on a word with `{reveal: change<N>, at: "@word"}`. `{trace: series<N>, to: x}` sweeps a cursor dot with the line's value along it. A missing value (null) is a gap in its line, without a point target. After the series, each of `events` and `periods` is a step, in the order of the x axis; from `forecast_from` the lines are dashed.
+`reveal: per_beat` (default): series *i* is drawn at beat *i* (the axes appear with the first one; spread evenly when there are more series than beats). `all`: every series is drawn in the first beat. Each series ends with a `name value` label. Each of `changes` is a step of its own: the lines morph to its values and the y axis rescales when they leave it or would look flat (`rescale`), or on a word with `{reveal: change<N>, at: "@word"}`. `{trace: series<N>, to: x}` sweeps a cursor dot with the line's value along it. A missing value (null) is a gap in its line, without a point target. With `stops` every step draws all lines on to the next of these x and the last step draws the rest. After the series, each of `events` and `periods` is a step, in the order of the x axis; from `forecast_from` the lines are dashed.
 
 Last beat, 16:9 and 9:16:
 
@@ -50,6 +50,7 @@ From the author guide (`vidgen guide scenes`):
 | `x_format` | `str \| None` |  | Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers). |
 | `unit` | `str` |  | Appended to y values. |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: series i is drawn at beat i; all: every series in beat 1. |
+| `stops` | `list[float \| str]` |  | The lines are drawn stop by stop, all of them together, on axes that fit all the data: step 1 up to the first x, the next up to the second, then the rest. Numbers, dates or names as in x, e.g. [4, 8]. Not with changes, forecast_from or reveal: all. |
 | `changes` | `list[dict[str, list[float]] \| list[float]]` |  | Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}. |
 | `rescale` | `bool` | `True` | At a change the y axis rescales when the new values leave it or span less than half of it (y_min / y_max stay fixed); false: one y axis covering every change. |
 | `reference_lines` | `list[ReferenceLine]` |  | Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and the y axis covers it. |

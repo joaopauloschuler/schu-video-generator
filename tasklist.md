@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 654** (the last completed step is 653). Each step raises this number in its commit.
+**Next step number: 655** (the last completed step is 654). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -729,7 +729,7 @@ Nice-to-have / performance
 - [ ] MCP `storyboard` with `changes: true` can still answer with a `next_offset`, which the tool then refuses: leave it out and name the sheets' paths
 - [ ] Lint `dead_air` finds nothing in a video with captions: `OverlayLayer.attach` (`overlay_layer.py`) draws the captions into the frame before `MotionTrack.observe` (`activity.py`) compares frames, so each caption word counts as movement. Leave the caption boxes out of the comparison (not `lyrics`), then lint the bundled examples
 - [ ] Without overlays, a scene's fingerprint does not cover `<beat>.align.json`: new word times for the same MP3 leave an `at: "@word"` action at its old time (`fingerprint_inputs`)
-- [ ] Feature: `line_chart` `stops: [4, 6, 10]`: beat *i* draws the curves up to that x, on axes fixed for all the data, so a later beat can reveal the peak and the fall. A colour `highlight` on a chart point changes only a tiny dot: add a larger one
+- [ ] `line_chart`: a colour `highlight` on a chart point changes only a tiny dot: add a larger one
 - [ ] Feature: `vidgen script --compare FILE` and `--apply FILE`: read an edited script page back, list the changed beats with the characters to voice again, and write only those `text:` values into the YAML, comments kept; a beat changed in both places is a conflict and is not written
 - [ ] `vidgen plan` shortens the step "Fold it four times" to "Fold it four", and turns a table `Hours | Height (cm)` into a `bar_chart` without either column heading
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3

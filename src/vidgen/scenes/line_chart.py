@@ -1,7 +1,7 @@
 """``line_chart``: one or more series drawn over shared x values, with end-value labels; with
 ``changes`` the lines morph to new values between beats (the y axis rescaling when needed), and
-the ``trace`` action sweeps a cursor dot along a line. ``events``, ``periods`` and a forecast mark places on
-the x axis (``chart_marks``).
+the ``trace`` action sweeps a cursor dot along a line; with ``stops`` the lines grow together from x to x.
+``events``, ``periods`` and a forecast mark places on the x axis (``chart_marks``).
 
 Axes, ticks and labels are plain ``Text`` (Manim's ``Axes`` number labels need LaTeX).
 """
@@ -10,7 +10,7 @@ import logging
 import math
 import re
 from collections.abc import Sequence
-from itertools import groupby
+from itertools import groupby, zip_longest
 from typing import Any, Literal
 
 import numpy as np
@@ -20,6 +20,7 @@ from vidgen.api import *
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .chart_marks import PLOT_GAP, Event, Period, SpanLabel, XValue, add_dashes, label_rows, split_path
 from .chart_numbers import UnchangedFloat
+from .chart_stops import last_reached, path_until
 from .dates import date_as_text, date_position, increasing_date_positions, is_date_text
 from .math_axes import LiveLabel, Moved
 from .pie import window
@@ -33,6 +34,9 @@ LINE_LABEL_SHARE = 0.25
 #: Space between two labels stacked right of the plot, and the same with reference lines: their
 #: labels may wrap, and two labels must stand further apart than the text lines of one.
 NOTE_GAP, LINE_NOTE_GAP = 0.16, 0.4
+
+#: Share of a step with ``stops`` after which a line's new end label fades in; the lines stand by then.
+LABEL_FADE = 0.75
 
 #: Most of the body's height that the labels above the plot (events, periods, forecast) may take.
 MARK_LABELS_SHARE = 0.36
@@ -94,7 +98,8 @@ class LineChart(ChangingChart, NarratedScene):
     is a step of its own: the lines morph to its values and the y axis rescales when they leave
     it or would look flat (``rescale``), or on a word with ``{reveal: change<N>, at: "@word"}``.
     ``{trace: series<N>, to: x}`` sweeps a cursor dot with the line's value along it. A missing
-    value (null) is a gap in its line, without a point target. After the series, each of
+    value (null) is a gap in its line, without a point target. With ``stops`` every step draws all
+    lines on to the next of these x and the last step draws the rest. After the series, each of
     ``events`` and ``periods`` is a step, in the order of the x axis; from ``forecast_from`` the
     lines are dashed.
 
@@ -107,6 +112,8 @@ class LineChart(ChangingChart, NarratedScene):
     """
 
     outro = 0.5
+    #: Markers on screen that their line has not reached yet (their ids).
+    _unreached: frozenset[int] = frozenset()
     target_patterns = ("title", "axes", "series<N>", "series:<name>", "point:<name>@<x>", "line<N>", "line:<label>",
                        "event<N>", "event:<label>", "period<N>", "period:<label>", "forecast", "change<N>")
 
@@ -126,12 +133,18 @@ class LineChart(ChangingChart, NarratedScene):
     @classmethod
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """One step per series, rising or falling as its values do from first to last
-        (``reveal: all``: one step, the first series), then one per event and period, then one per
+        (``reveal: all``: one step, the first series; with ``stops`` one per stop, as the first
+        series does up to there), then one per event and period, then one per
         change, rising or falling as the lines' last values do."""
         series = params.series_list()
         if params.reveal == "all":
             series = series[:1]
         steps = [RevealStep(f"series{i}", value_trend(_known(s.values))) for i, s in enumerate(series, start=1)]
+        if params.stops:
+            xs = params.x_positions()
+            known = [(x, v) for x, v in zip(xs, series[0].values) if v is not None]
+            ys = np.interp([xs[0], *params.stop_positions()], *zip(*known)).tolist()
+            steps = [RevealStep("series1", value_trend(pair)) for pair in zip(ys, ys[1:])]
         ends = [sum(_known(values)[-1] for values in state) for state in params.states()]
         steps += [RevealStep(name) for name in params.marks_in_order()]
         return steps + [RevealStep(f"change{k}", value_trend(ends[k - 1 : k + 1])) for k in range(1, len(ends))]
@@ -141,6 +154,8 @@ class LineChart(ChangingChart, NarratedScene):
         """``trace`` sweeps a series' cursor to an x inside the chart."""
         if not name.startswith("series"):
             return ("target", f"{name}: trace sweeps a cursor along a line_chart series (series<N> or series:<name>)")
+        if params.stops:
+            return ("target", f"{name}: the lines are drawn stop by stop (stops), so no cursor can sweep along them")
         if options.scale is not None:
             return ("scale", f"{name}: scale is for a function_plot's vector; sweep the cursor with to")
         if any(None in s.values for i, s in enumerate(params.series_list(), start=1) if name in (f"series{i}", f"series:{s.name}")):
@@ -209,6 +224,8 @@ class LineChart(ChangingChart, NarratedScene):
         """Appended to y values."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: series i is drawn at beat i; all: every series in beat 1."""
+        stops: list[XValue] = Field(default_factory=list)
+        """The lines are drawn stop by stop, all of them together, on axes that fit all the data: step 1 up to the first x, the next up to the second, then the rest. Numbers, dates or names as in x, e.g. [4, 8]. Not with changes, forecast_from or reveal: all."""
         changes: list[dict[TextRef, list[UnchangedFloat]] | list[UnchangedFloat]] = Field(default_factory=list)
         """Values the lines change to, one entry per change: {series name: [values]} (series left out keep theirs) or, with one series, just [values]; change N plays in its own step after the series are drawn, or on a word with {reveal: changeN, at: '@word'}."""
         rescale: bool = True
@@ -308,7 +325,35 @@ class LineChart(ChangingChart, NarratedScene):
                 if self.y_max is not None and line.value > self.y_max:
                     raise ValueError(f"reference_lines[{i}]: {line.value:g} is above y_max ({self.y_max:g}); raise y_max or leave it out")
             self._check_marks()
+            self._check_stops()
             return self
+
+        def _check_stops(self) -> None:
+            """Refuse stops that do not go on along the x axis and params they do not go with."""
+            if not self.stops:
+                return
+            if self.changes:
+                raise ValueError("stops cannot be used with changes")
+            if self.forecast_from is not None:
+                raise ValueError("stops cannot be used with forecast_from")
+            if self.reveal == "all":
+                raise ValueError("stops cannot be used with reveal: all (stops draw every series together already; leave reveal out)")
+            texts = [stop if isinstance(stop, str) else _number_text(stop) for stop in self.stops]
+            before = self.x_positions()[0]
+            for i, stop in enumerate(self.stops):
+                position = self.position_of(stop, f"stops[{i}]")
+                if position <= before:
+                    if i == 0:
+                        raise ValueError(f"stops[0]: {texts[0]} is the first x, so nothing would be drawn; start after it")
+                    raise ValueError(f"stops[{i}]: {texts[i]} must come after the stop before it ({texts[i - 1]})")
+                before = position
+
+        def stop_positions(self) -> list[float]:
+            """Up to where on the x axis each step draws the lines: the ``stops``, then the last x
+            (once); empty without ``stops``."""
+            stops = [self.position_of(stop) for stop in self.stops]
+            end = self.x_positions()[-1]
+            return stops if not stops or stops[-1] == end else [*stops, end]
 
         def _check_marks(self) -> None:
             """Refuse events, periods and a forecast that have no place on the x axis."""
@@ -399,10 +444,27 @@ class LineChart(ChangingChart, NarratedScene):
                 states.append([list(given.get(s.name, before)) for s, before in zip(series, states[-1])])
             return states
 
+        def shows_dots(self) -> bool:
+            """Whether the data points have markers."""
+            return self.dots if self.dots is not None else len(self.x) <= 12
+
+        def label_values(self) -> list[list[float]]:
+            """What every series' end label says in each state, or at each stop: its last value (a
+            series that begins after a stop: what the label will say first)."""
+            if not self.stops:
+                return [[_known(values)[-1] for values in state] for state in self.states()]
+            columns = []
+            for s in self.series_list():
+                points = np.array([[x, math.nan if v is None else v, 0.0] for x, v in zip(self.x_positions(), s.values)])
+                paths = [path_until(points, _runs(s.values), stop, self.shows_dots()) for stop in self.stop_positions()]
+                said = [s.values[last_reached(points, path)] for path in paths if path]
+                columns.append([said[0]] * (len(paths) - len(said)) + said)
+            return [list(row) for row in zip(*columns)]
+
         def label_format(self) -> str:
-            """The format of the end labels (``value_format``, else honest about every state's end values)."""
-            lines = [_known(values) for state in self.states() for values in state]
-            return self.value_format or honest_format([line[-1] for line in lines], [v for line in lines for v in line])
+            """The format of the end labels (``value_format``, else honest about every value they say)."""
+            values = [v for state in self.states() for line in state for v in _known(line)]
+            return self.value_format or honest_format([v for row in self.label_values() for v in row], values)
 
         def series_list(self) -> list[Series]:
             """The series as a list of :class:`Series` (a mapping becomes one per key)."""
@@ -421,7 +483,8 @@ class LineChart(ChangingChart, NarratedScene):
     def construct(self) -> None:
         p = self.params
         series = p.series_list()
-        states = p.states()
+        stops, show_dots = p.stop_positions(), p.shows_dots()
+        states = p.states() * max(1, len(stops))   # at every stop the same values, with end labels of its own
         colors = [self.theme.color(s.color) if s.color else self._term_color(s.name) or self.theme.palette_color(i) for i, s in enumerate(series)]
         fmt = p.label_format()
         body = self.safe_area
@@ -441,12 +504,15 @@ class LineChart(ChangingChart, NarratedScene):
         # end-of-line annotations, for every state (measured first: they decide the right
         # margin). When "name value" labels would take more than a third of the width, the
         # names move to a legend and the line ends show only the values.
+        said = p.label_values()
+        if stops:  # last, for measuring and as the labels drawn: the longest text each will ever say on its way
+            said.append([max(_known(s.values), key=lambda v: len(format_value(v, fmt).replace(" ", ""))) for s in series])
         self._named = p.annotate
         show_legend = not p.annotate and len(series) > 1
-        state_notes = [self._notes_for(state) for state in states]
+        state_notes = [self._notes_for(values) for values in said]
         if p.annotate and max(n.width for notes in state_notes for n in notes) > body.width * 0.34:
             self._named, show_legend = False, True
-            state_notes = [self._notes_for(state) for state in states]
+            state_notes = [self._notes_for(values) for values in said]
         reference_values = [line.value for line in p.reference_lines]
         labels = [reference_label(line, p.value_format, p.unit, size, body.width * LINE_LABEL_SHARE, "left") for line in p.reference_lines]
         note_w = max((n.width for notes in [*state_notes, labels] for n in notes), default=0.0)
@@ -517,16 +583,21 @@ class LineChart(ChangingChart, NarratedScene):
         # line's label stands (its left, its y)
         self._points = [frame_points(ax, state) for ax, state in zip(every_axes, states)]
         self._spots, self._reference_spots = [], []
+        # how far the lines are drawn at each stop, and where each then ends (None: it has not begun)
+        self._runs, self._stops = runs, [axes.x_pos(x) for x in stops]
+        self._tips: list[list[np.ndarray | None]] = []
         state_labels = [[label.copy() for label in labels] for _ in states]
         for k, (ax, notes, tags) in enumerate(zip(every_axes, state_notes, state_labels)):
-            ends = [pts[stretches[-1].stop - 1] for pts, stretches in zip(self._points[k], runs)] if notes else []
-            ends += [np.array([plot.x1, ax.y_pos(v), 0.0]) for v in reference_values]
-            self._place_notes([*notes, *tags], ends, plot, line_paths(self._points[k]) + reference_paths(ax) + event_paths(ax), legend, bool(tags))
+            drawn_to = [path_until(pts, stretches, self._stops[k] if stops else math.inf, show_dots) for pts, stretches in zip(self._points[k], runs)]
+            self._tips.append([path[-1][-1] if path else None for path in drawn_to])
+            ended = [(note, tip) for note, tip in zip(notes, self._tips[k]) if tip is not None]
+            ended += [(tag, np.array([plot.x1, ax.y_pos(v), 0.0])) for tag, v in zip(tags, reference_values)]
+            paths = [np.vstack([sample_path(stretch) for stretch in path]) for path in drawn_to if path]
+            self._place_notes([note for note, _ in ended], [end for _, end in ended], plot, paths + reference_paths(ax) + event_paths(ax), legend, bool(tags))
             spots = [np.array([n.get_left()[0], n.get_center()[1]]) for n in [*notes, *tags]]
             self._spots.append(spots[: len(notes)])
             self._reference_spots.append(spots[len(notes) :])
 
-        show_dots = p.dots if p.dots is not None else len(xs) <= 12
         lines, ahead, marks = [], [], []   # ahead: the dashed part of each line from the forecast on, with its markers
         for points, c, stretches in zip(self._points[0], colors, runs):
             line, dashes = VMobject(stroke_color=c, stroke_width=4), VMobject(stroke_color=c, stroke_width=4)
@@ -543,7 +614,8 @@ class LineChart(ChangingChart, NarratedScene):
             lines.append(VGroup(line, VGroup(*[dot for dot in shown if dot not in later])))
             ahead.append(VGroup(dashes, VGroup(*later)))
         has_forecast = [bool(dashes.has_points() or len(later)) for dashes, later in ahead]
-        notes = state_notes[0]
+        notes = state_notes[-1] if stops else state_notes[0]
+        self._marker_shapes = {id(dot): dot.points.copy() for line in lines for dot in line[1]} if stops else {}
         self._lines, self._marks, self._notes = lines, marks, notes
         self._now_points = [pts.copy() for pts in self._points[0]]
         self._now_values = [np.array(values, dtype=float) for values in states[0]]
@@ -575,6 +647,10 @@ class LineChart(ChangingChart, NarratedScene):
                 parts.append(FadeIn(note, shift=RIGHT * 0.15))
             return AnimationGroup(*parts, lag_ratio=0.45)
 
+        def bring(i: int) -> list[Animation]:
+            """Series i drawn; with ``stops`` every line, up to the first stop at which it has begun."""
+            return self.go_to_state(next(k for k, tips in enumerate(self._tips) if tips[i] is not None)) if stops else [draw(i)]
+
         def intro() -> list[Animation]:
             anims = ([FadeIn(frame)] if len(frame) and not self.on_screen_parts(frame) else []) + ([FadeIn(grid)] if not self.on_screen_parts(grid) else [])
             for line in self._reference_lines:
@@ -602,13 +678,15 @@ class LineChart(ChangingChart, NarratedScene):
         self._series_of: dict[int, int] = {}
         for i, s in enumerate(series):
             group = VGroup(lines[i], *([ahead[i]] if has_forecast[i] else []), *([notes[i]] if notes else []))
-            drawn.append(self.target([f"series{i + 1}", f"series:{s.name}"], group, entrance=lambda i=i: self.entrance(chart) + [draw(i)]))
+            drawn.append(self.target([f"series{i + 1}", f"series:{s.name}"], group, entrance=lambda i=i: self.entrance(chart) + bring(i)))
             self._series_of[id(drawn[-1])] = i
             for j, x in enumerate(x_names):
                 dot = marks[i][j]
                 if dot is None:
                     continue
-                if dot in ahead[i][1].submobjects:
+                if stops:
+                    appear = lambda i=i, j=j, dot=dot: self._bring_point(chart, i, j, dot)
+                elif dot in ahead[i][1].submobjects:
                     appear = lambda i=i: self.entrance(drawn[i]) or self.entrance("forecast")
                 else:
                     appear = (lambda i=i: self.entrance(drawn[i])) if dot in lines[i][1].submobjects else (lambda i=i, dot=dot: self.entrance(drawn[i]) + [FadeIn(dot, scale=0.5)])
@@ -618,6 +696,8 @@ class LineChart(ChangingChart, NarratedScene):
             self.target("forecast", VGroup(forecast_label, *[ahead[i] for i in range(len(series)) if has_forecast[i]]), entrance=lambda: self.entrance(chart) + draw_forecast())
         self._mark_targets(plot, events_x, periods_x, mark_labels, chart)
         self.setup_changes(len(p.changes), VGroup(grid, *[d.mobject for d in drawn]))
+        if stops:
+            self._state = -1   # the stop the lines are drawn up to: none yet
 
         def series_steps(indices: list[int]) -> list[Animation]:  # entrance(): never drawn twice
             hidden = [i for i in indices if not self.is_shown(drawn[i])]
@@ -626,8 +706,10 @@ class LineChart(ChangingChart, NarratedScene):
                 anims = [LaggedStart(*anims, lag_ratio=0.2)]
             return self.entrance(chart) + anims
 
-        if p.reveal == "all":
-            steps: list = [lambda: series_steps(list(range(len(series))))]
+        if stops:
+            steps: list = [lambda k=k: self.entrance(chart) + self.go_to_state(k) for k in range(len(stops))]
+        elif p.reveal == "all":
+            steps = [lambda: series_steps(list(range(len(series))))]
         else:
             steps = [(lambda i=i: series_steps([i])) for i in range(len(series))]
         steps += [(lambda name=name: self._mark_step(name)) for name in p.marks_in_order()]
@@ -676,20 +758,40 @@ class LineChart(ChangingChart, NarratedScene):
         target = self.find_targets(name)[0]
         return [] if waits_for_reveal(self, target.names) else self.entrance(target)
 
-    def _notes_for(self, state: list[list[float | None]]) -> list[Mobject]:
-        """The end labels of every series at a state's values: ``name value``, or (names in a
-        legend) the value in the series' colour; none without ``annotate``."""
+    def _notes_for(self, values: list[float]) -> list[Mobject]:
+        """The end labels that say every series' entry of ``values``: ``name value``, or (names in
+        a legend) the value in the series' colour; none without ``annotate``."""
         if not self.params.annotate:
             return []
-        size, fmt = self._label_size, self._fmt
+        size = self._label_size
         series = self.params.series_list()
         if self._named:
-            return [VGroup(self.text(s.name, size=size, color=c), self._value_text(_known(values)[-1], "text")).arrange(RIGHT, buff=0.15) for s, c, values in zip(series, self._colors, state)]
-        return [self._value_text(_known(values)[-1], c) for c, values in zip(self._colors, state)]
+            return [VGroup(self.text(s.name, size=size, color=c), self._value_text(value, "text")).arrange(RIGHT, buff=0.15) for s, c, value in zip(series, self._colors, values)]
+        return [self._value_text(value, c) for c, value in zip(self._colors, values)]
 
     def _value_text(self, value: float, color: str) -> Text:
         """A bold value label of the end of a line."""
         return self.text(format_value(value, self._fmt, self.params.unit), size=self._label_size, color=color, weight=BOLD)
+
+    def _value_part(self, note: Mobject) -> Text:
+        """The value in an end label (beside the name, or alone)."""
+        return note[1] if self._named else note
+
+    def _set_note(self, i: int, value: float, spot: np.ndarray) -> None:
+        """Series ``i``'s end label saying ``value``, its left end and middle at ``spot``."""
+        note = self._notes[i]
+        text = self._value_part(note)
+        new = self._value_text(value, "text" if self._named else self._colors[i])
+        if new.original_text != text.original_text:
+            if self._stops:  # only the shapes (there are enough glyphs): the colours of a dim or a highlight stay
+                for glyph, shape in zip_longest(text, new):
+                    glyph.set_points(np.repeat(new[0].points[:1], 4, axis=0) if shape is None else shape.points)
+            else:
+                text.become(keep_opacity(new, text))
+            text.original_text = new.original_text  # become() keeps the old string (layout dump)
+            if self._named:
+                note.arrange(RIGHT, buff=0.15)
+        note.shift([spot[0] - note.get_left()[0], spot[1] - note.get_center()[1], 0])
 
     def _set_series(self, i: int, points: np.ndarray, values: np.ndarray, spot: np.ndarray | None) -> None:
         """Series ``i`` drawn through ``points`` (frame), its end label saying the last of
@@ -700,15 +802,7 @@ class LineChart(ChangingChart, NarratedScene):
             dot.move_to(q)
         if self._notes and spot is not None:
             self._now_spots[i] = spot
-            note = self._notes[i]
-            text = note[1] if self._named else note
-            new = self._value_text(float(values[-1]), "text" if self._named else self._colors[i])
-            if new.original_text != text.original_text:
-                text.become(keep_opacity(new, text))
-                text.original_text = new.original_text  # become() keeps the old string (layout dump)
-                if self._named:
-                    note.arrange(RIGHT, buff=0.15)
-            note.shift([spot[0] - note.get_left()[0], spot[1] - note.get_center()[1], 0])
+            self._set_note(i, float(values[-1]), spot)
         cursor = self._cursors.get(i)
         if cursor is not None:
             cursor.place(cursor.x)
@@ -716,7 +810,9 @@ class LineChart(ChangingChart, NarratedScene):
     def play_change(self, old: int, new: int) -> list[Animation]:
         """Every line morphs to state ``new``'s values, its end label counting and sliding, a
         cursor on it riding along; the y axis rescales first if state ``new`` has another one.
-        Series not on screen yet take their new shape at once."""
+        Series not on screen yet take their new shape at once. With ``stops`` the lines grow."""
+        if self._stops:
+            return self._grow(old, new)
         values = self.params.states()[new]
         anims: list[Animation] = []
         for i in range(len(self._lines)):
@@ -740,6 +836,68 @@ class LineChart(ChangingChart, NarratedScene):
         if goal is not self._axes_now:
             anims = self._rescale(self._axes_now, goal, anims)
         return anims
+
+    def _grow(self, old: int, new: int) -> list[Animation]:
+        """Every line that has begun by stop ``new`` grows on to it from stop ``old`` (-1: from the
+        first x), all at the same x at every moment. An end label rides at its line's end and goes
+        over to its place at the stop; the label of a line that has just begun fades in there."""
+        start, goal = self._plot.x0 if old < 0 else self._stops[old], self._stops[new]
+        begun = [i for i, tip in enumerate(self._tips[new]) if tip is not None]
+        fresh = [i for i in begun if old < 0 or self._tips[old][i] is None]
+        pace = window(0.0, LABEL_FADE if fresh and self._notes else 1.0, linear)
+        fade = window(LABEL_FADE, 1.0, linear)
+
+        def offset(k: int, i: int) -> np.ndarray:
+            return self._spots[k][i] - self._tips[k][i][:2]
+
+        def grow(_: Mobject, a: float, i: int) -> None:
+            x = goal if a >= 1 else lerp(start, goal, pace(a))
+            if i in fresh:
+                self._draw_until(i, x, offset(new, i) if self._notes else None)
+                if self._notes:
+                    self._notes[i].set_fill(opacity=fade(a))
+            else:
+                self._draw_until(i, x, lerp(offset(old, i), offset(new, i), pace(a)) if self._notes else None)
+
+        anims: list[Animation] = [UpdateFromAlphaFunc(self._lines[i][0], lambda m, a, i=i: grow(m, a, i), rate_func=linear) for i in begun]
+        anims += [Moved(self._lines[i][1]) for i in begun if len(self._lines[i][1])]
+        anims += [Moved(self._notes[i]) for i in begun if self._notes]
+        return anims + self._move_reference_lines(self._axes_now, self._reference_spots[new])
+
+    def _draw_until(self, i: int, x: float, offset: np.ndarray | None) -> None:
+        """Series ``i`` drawn up to the frame ``x``: its line, its markers and its end label, which
+        says the last value reached, ``offset`` away from the line's end. The markers further on
+        are on screen as mere points at the line's end, so that a ``dim`` holds and undoes on them too."""
+        line = self._lines[i][0]
+        points = self._points[0][i]
+        path = path_until(points, self._runs[i], x, self.params.shows_dots())
+        line.clear_points()
+        for stretch in path:
+            line.append_points(VMobject().set_points_as_corners(stretch).points)
+        tip = path[-1][-1] if path else points[self._runs[i][0].start]
+        for dot, point in zip(self._marks[i], points):
+            shape = self._marker_shapes.get(id(dot))
+            if shape is None:
+                continue
+            if point[0] <= x:
+                dot.set_points(shape)
+                self._unreached -= {id(dot)}
+            else:
+                dot.set_points(np.tile(tip, (len(shape), 1)))
+                self._unreached |= {id(dot)}
+        if path and offset is not None:
+            self._set_note(i, float(self._now_values[i][last_reached(points, path)]), tip[:2] + offset)
+
+    def _bring_point(self, chart: Target, i: int, j: int, dot: Mobject) -> list[Animation]:
+        """With ``stops``: the lines up to the stop that holds point ``j`` of series ``i``, and its
+        ``dot`` when the line has no markers."""
+        growth = self.go_to_state(next(k for k, x in enumerate(self._stops) if x >= self._points[0][i][j][0]))
+        appear = [] if id(dot) in self._marker_shapes else [FadeIn(dot, scale=0.5, rate_func=window(LABEL_FADE if growth else 0.0, 1.0))]
+        return self.entrance(chart) + growth + appear
+
+    def on_screen_parts(self, target: Target | Mobject) -> list[Mobject]:
+        """As for every scene, without the markers the line has not reached (``stops``)."""
+        return [m for m in super().on_screen_parts(target) if id(m) not in self._unreached]
 
     def _move_reference_lines(self, goal: ChartAxes, spots: list[np.ndarray]) -> list[Animation]:
         """Every reference line moves to its value on the axes ``goal``, its label to its entry
