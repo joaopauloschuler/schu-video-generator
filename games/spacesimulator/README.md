@@ -4,6 +4,17 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Mars Sample Return
+
+Open **Missions (M) → Mars Sample Return**. Launch from Runway 36 and dock at Kestrel. Hold **E** to refuel and load the drone, then press **Space**.
+
+- On each transfer, choose speed with **W/S** and center the launch window with **A/D**. Press **Space** to burn. **Q/E** change time warp and **Space** switches views. At midcourse, trim the pass with **A/D** and confirm with **Space**. Press **Space** again at arrival.
+- At Mars, hold **A** or **D** to bank. Press **Space** at 540 m/s above 3 km for the chute. At 42 m, steer the gold marker into the ring with **WASD**. **Space** hovers. Hold **E** for the last 8 m.
+- Fly the drone with **WASD**. Hold **Space** over the seam to scan, tap to land, then pulse to drill. Release to cool. Fly back and hold **Space** over the lander to deliver the sealed core.
+- Hold **E** to launch. Press **Space** above 120 m to turn and again at 250 km to enter orbit. Dock manually from 20 m, plan the Earth transfer and bank immediately on reentry. Land and brake to a stop on Runway 36.
+
+**P** shows help. **R** restores the latest Mars checkpoint. Resume through **Missions** or confirm a fresh start. Mars and Moon saves are independent. Practice leaves both unchanged.
+
 ## Earth–Moon Odyssey
 
 Open **Missions (M) → Earth–Moon Odyssey** for one continuous round trip. The mission clock includes time warp. Fuel shows remaining Δv in m/s, including boosters at launch. Hard landings, rough docking and fast rover driving can damage the hull.
@@ -77,7 +88,7 @@ The clock starts on your first control input. In single missions, **R** restarts
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
-After a failure, **Retry** (**Practice** in Expedition and Odyssey) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
+After a failure, **Retry** (**Practice** in Expedition, Odyssey and Mars Sample Return) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
 
 ## Flight recorder
 

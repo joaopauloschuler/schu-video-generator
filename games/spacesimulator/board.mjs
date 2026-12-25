@@ -7,7 +7,7 @@ export function element(tag, text, style) {
   return node;
 }
 
-/** Keep the three independent board panels and their button states in sync. */
+/** Keep the board panels and their button states in sync. */
 export function boardModes(render) {
   const tabs = document.querySelectorAll('.board-modes button');
   function select(mode) {

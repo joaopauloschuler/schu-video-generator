@@ -3,6 +3,7 @@ import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, nex
 import { LANDING, inEntryCorridor, returning } from './return.mjs';
 import { committed } from './mountain.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
+import { SITE as MARS_SITE, marsLanding } from './mars-flight.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -11,7 +12,8 @@ const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', wa
 
 export function rewindCue(flight, cue, orbit) {
   const { stage, elapsed, armed } = flight;
-  if (stage === 'moonClimb') return { message: 'Rewound · Press Space to resume the guided climb' };
+  if (stage === 'moonClimb' || stage === 'marsClimb') return { message: 'Rewound · Press Space to resume the guided climb' };
+  if (stage === 'marsChute') return { message: 'Rewound · Press Space to resume descent' };
   if (orbit) {
     const needsAction = !armed && (orbit.windowOpen || stage === 'match');
     const resume = !elapsed || needsAction ? '' : stage === 'match' ? 'Space to resume · ' : 'Q to resume · ';
@@ -35,6 +37,7 @@ export function reading(value, limit) {
 /** Freeze the landing checks at wheel contact, even after a long rollout. */
 export function debrief(flight) {
   if (lunar(flight)) return report(flight, 'Cargo pad', cargoMetrics(flight), PAD);
+  if (flight.stage === 'marsDescent') return report(flight, 'Mars lakebed', marsLanding(flight), MARS_SITE);
   if (returning(flight)) {
     const { touchdownSpeed: speed, touchdownBank: bank, touchdownOffset: offset, sink } = flight;
     return report(flight, 'Touchdown', { speed, bank, offset, sink }, LANDING);

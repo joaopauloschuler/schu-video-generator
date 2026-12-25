@@ -8,6 +8,10 @@ import { drawMarsTransferMap } from './mars-transfer-map.mjs';
 
 const smooth = THREE.MathUtils.smoothstep;
 export const createMarsGlobe = renderer => planet(renderer, 'mars', { quality: 'fast', size: 256 });
+export const createMarsOrbiter = (width, height) => transferShip({
+  seed: 86, ring: true, spine: 31, engines: 4, accent: 0xd95328, foil: 'amber',
+  detail: Math.min(width, height) < 600 ? 'far' : 'near',
+});
 
 // A tracking camera with distances compressed to keep both planets in
 // sight. The map uses true heliocentric positions with enlarged globes.
@@ -42,7 +46,7 @@ function track(ship, sky, light, flight, plan, view, focal, shift) {
 }
 
 /** Build only upon entering the solar map. Borrow both globes across scene changes. */
-export function createMarsTransferView(renderer, orbitCanvas, earth, mars = createMarsGlobe(renderer)) {
+export function createMarsTransferView(renderer, orbitCanvas, earth, mars = createMarsGlobe(renderer), orbiter = createMarsOrbiter) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 3000);
   const sky = spaceSky(renderer, {
@@ -63,12 +67,9 @@ export function createMarsTransferView(renderer, orbitCanvas, earth, mars = crea
     // Keep the lens axis centered for the Sun's diffraction and flare.
     const shift = view.centerY + (view.down - view.up) / 2 - height / 2;
     frame(camera, width, height, height / 2, focal);
-    if (!chart && !ship) {
-      ship = transferShip({
-        seed: 86, ring: true, spine: 31, engines: 4, accent: 0xd95328, foil: 'amber',
-        detail: Math.min(width, height) < 600 ? 'far' : 'near',
-      });
-      scene.add(ship.object);
+    if (!chart) {
+      ship ??= orbiter(width, height);
+      if (ship.object.parent !== scene) scene.add(ship.object);
     }
     if (ship) ship.object.visible = !chart;
     if (chart) sky.object.rotation.set(0, 0, 0);

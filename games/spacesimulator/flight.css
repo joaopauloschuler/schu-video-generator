@@ -218,15 +218,15 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 .objective { flex: 1; margin-block: 6px; color: #d3e2f2; font-size: 14px; line-height: 1.4 }
 .targets { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12px; font-weight: bold }
 .targets span::before { content: '●'; margin-right: 5px }
-:is(#expedition, #odyssey):not([hidden]) {
+:is(#expedition, .journey):not([hidden]) {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
   gap: var(--pad);
   margin-top: var(--pad);
 }
 .itinerary { grid-row: 1; padding: 18px; border: var(--edge); border-radius: 12px; background: #061423b8 }
-:is(#expedition, #odyssey) h2 { margin: 8px 0; font-size: 24px }
-#expeditionChoices, :is(#confirmRestart, #confirmOdyssey):not([hidden]) { display: grid; gap: 8px }
+:is(#expedition, .journey) h2 { margin: 8px 0; font-size: 24px }
+#expeditionChoices, :is(#confirmRestart, [data-action=confirm]):not([hidden]) { display: grid; gap: 8px }
 #expeditionChoices .mission-card { gap: 0; padding: 13px 15px }
 #expeditionChoices .objective { margin-bottom: 0 }
 #spares { font: bold 13px var(--mono); white-space: nowrap }
@@ -277,14 +277,16 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   .mission-card { padding: 12px }
   .mission-card strong { font-size: 17px }
   .best { font-size: 11px }
-  :is(#expedition, #odyssey):not([hidden]) { grid-template-columns: 1fr }
+  :is(#expedition, .journey):not([hidden]) { grid-template-columns: 1fr }
   .itinerary { grid-row: auto; padding: 12px }
   .flight-track li { min-height: 42px }
   .board-top { padding-block: 8px }
   .board-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px }
-  #odysseyTab { grid-column: 1 / -1 }
   #board { scroll-padding-top: 166px }
+}
+@media (max-width: 860px) {
   .board-modes button { font-size: 13px }
+  .board-modes svg { flex: 0 0 19px }
 }
 @media (max-height: 460px) {
   .board-top { position: static }
@@ -544,6 +546,23 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   border-color: #efbe6b99;
 }
 #odysseyTab[aria-pressed=false]:hover { background: #244568 }
+#marsTab {
+  color: #281518;
+  background: #ffb083;
+  border-color: #ffb085;
+}
+#marsTab[aria-pressed=false] {
+  color: #ffc098;
+  background: linear-gradient(110deg, #552821, #2d2034);
+  border-color: #ed845e;
+}
+#marsTab[aria-pressed=false]:hover { background: #713e3a }
+#mars :is([data-action=launch], [data-action=resume], [data-action=replace]) { background: #ffb083 }
+#mars :is([data-action=launch], [data-action=resume], [data-action=replace]):hover { background: #ffd1a8 }
+#mars .odyssey-banner { background: radial-gradient(ellipse at right, #7d352b, #170f22 76%) }
+#marsStatus, #mars .itinerary small { color: #ffb083 }
+[data-journey=mars] :is(.brand svg, #missionName, #odysseyKit, #destination) { color: #ffbe99 }
+[data-journey=mars] #odysseyProgress .current { background: #ff9568 }
 .odyssey-banner {
   margin-bottom: 16px;
   overflow: hidden;
@@ -552,11 +571,11 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   background: radial-gradient(ellipse at bottom left, #184171, #07111f 80%);
 }
 .odyssey-banner svg { display: block; width: 100%; max-height: 145px }
-#board #odysseyStorage { margin-block: 12px; font-size: 13px }
-#board #confirmOdyssey p { margin: 0 }
-#odyssey .itinerary { grid-column: 2; align-self: start }
-#odysseyTrack { margin-bottom: 0 }
-#odysseyTrack .done strong { color: var(--mint) }
+#board .storage { margin-block: 12px; font-size: 13px }
+#board [data-action=confirm] p { margin: 0 }
+.journey .itinerary { grid-column: 2; align-self: start }
+.journey .flight-track { margin-bottom: 0 }
+.journey .done strong { color: var(--mint) }
 #odysseyReport {
   padding: 12px;
   border-left: 3px solid var(--mint);
@@ -574,13 +593,13 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #odysseyReport span { display: block; margin-top: 5px }
 #odysseyCheckpoint { color: #c1d0e2; font: 13px/1.4 Arial, sans-serif }
 @media (max-width: 680px) {
-  #odyssey .itinerary { grid-column: auto }
+  .journey .itinerary { grid-column: auto }
   .odyssey-banner { margin-bottom: 10px }
   .odyssey-banner svg { max-height: 80px }
 }
 @media (max-height: 650px) {
   .odyssey-banner svg { max-height: 62px }
-  #board #odyssey p { line-height: 1.35; margin-bottom: 10px }
+  #board .journey p { line-height: 1.35; margin-bottom: 10px }
 }
 
 .odyssey .brand b { font-size: 16px; text-transform: uppercase; letter-spacing: 1px }
@@ -604,8 +623,9 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #odysseyProgress .current { background: var(--amber); box-shadow: 0 0 6px #ffc57599 }
 .resources b { color: white }
 #odysseySave:not(.warning) { color: var(--mint) }
-.odyssey .axial:not(:has(button:not([hidden]))), .odyssey[data-stage=moonClimb] #brake:disabled { display: none }
-.odyssey[data-stage=moonSite] .pad { grid-template-columns: repeat(2, var(--key)) }
+.odyssey .axial:not(:has(button:not([hidden]))),
+.odyssey:is([data-stage=moonClimb], [data-stage=marsClimb], [data-stage=marsChute]) #brake:disabled { display: none }
+.odyssey .pad:has([data-code=KeyW][hidden]) { grid-template-columns: repeat(2, var(--key)) }
 @media (max-width: 580px), (max-height: 650px) {
   #odysseyHud { top: calc(max(12px, env(safe-area-inset-top)) + 50px) }
 }

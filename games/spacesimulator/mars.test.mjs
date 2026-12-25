@@ -8,6 +8,8 @@ import { MARS_LEGS, marsLabels, marsLeg } from './mars-legs.mjs';
 import { DAY, MARS_TRANSFER_CAPACITY } from './mars-transfer.mjs';
 import { MARS_RCS } from './mars-flight.mjs';
 import { sampleAboard } from './mars-drone.mjs';
+import { debrief, rewindCue } from './guidance.mjs';
+import { journeyFuel, odysseyDetail, odysseyInstruments, sampleStatus } from './odyssey-guidance.mjs';
 import { fly, launch, dock, reentry, touchdown } from './journey-controls.test-helper.mjs';
 
 function flyRoundTrip() {
@@ -164,6 +166,46 @@ test('fly a continuous Mars sample return and reload every official handoff', ()
     assert.deepEqual(restored.flight, trip.checkpoint);
     assert.ok(!restored.input.running && Object.isFrozen(trip.checkpoint) && Object.isFrozen(trip.checkpoint.gates));
   }
+});
+
+test('Mars recorder chapters use the live instruments, help and active fuel tank', () => {
+  const review = attempt.input.review();
+  for (const { index, label } of review.chapters) {
+    review.seek(index);
+    const { flight } = review.frame;
+    const { stage } = flight;
+    const cue = odysseyInstruments(flight);
+    const detail = odysseyDetail(flight);
+    assert.doesNotMatch(JSON.stringify([cue, detail, sampleStatus(flight)]), /moon|seismic|rover|NaN|undefined/i, label);
+    if (marsLabels(flight)) {
+      assert.equal(cue.metrics.length, 4, label);
+      assert.ok(cue.message && detail, label);
+    } else assert.equal(cue, null, label);
+    if (stage === 'service') assert.equal(cue.metrics[1][3], MARS_TRANSFER_CAPACITY + ' m/s');
+    if (stage === 'marsDock') assert.match(detail, /orbiter/);
+    if (stage === 'marsChute' || stage === 'marsClimb') assert.match(rewindCue(flight, cue).message, /Space/);
+    const lander = [3, 4, 5].includes(marsLeg(stage).index);
+    assert.equal(journeyFuel(flight), Math.floor(lander ? flight.landerFuel : flight.propellant) + ' m/s', label);
+  }
+  assert.equal(sampleStatus(reload('marsNode').checkpoint), 'Drone aboard');
+  assert.equal(sampleStatus(reload('droneBack').checkpoint), 'Core sealed');
+  assert.equal(sampleStatus(reload('entry').checkpoint), 'Core aboard');
+  assert.match(odysseyDetail(review.frame.flight), /sealed 60 cm core/);
+});
+
+test('Mars debrief identifies the failing vehicle and uses local landing limits', () => {
+  function detail(stage, result) {
+    return odysseyDetail({ ...reload(stage).checkpoint, result });
+  }
+  assert.match(detail('marsEntry', 'Missed parachute'), /540 m\/s/);
+  assert.match(detail('marsEntry', 'Mars shield lost'), /shield/);
+  assert.match(detail('marsDock', 'Propellant depleted'), /lander/);
+  assert.match(detail('entry', 'Sample missing'), /without the sealed core/);
+  const landing = { ...reload('marsDescent').checkpoint, x: 7, y: 0, sink: 2.3 };
+  const { caption, checks } = debrief(landing);
+  assert.match(caption, /Mars lakebed/);
+  assert.ok(checks.sink.exceeded && !checks.offset.exceeded);
+  assert.equal(debrief(reload('marsDock').checkpoint).checks.closing.limit, '0.50');
 });
 
 test('one recorder follows the full trip and permits practice during both passive stages', () => {

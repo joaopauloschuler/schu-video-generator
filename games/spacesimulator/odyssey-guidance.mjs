@@ -3,6 +3,12 @@ import { LUNAR_SITES, lunarVisit } from './odyssey-lunar.mjs';
 import { lunarVisitHelp, lunarVisitInstruments, lunarVisitLabels, lunarVisitReport } from './odyssey-lunar-guidance.mjs';
 import { transferring, transferCoast, transferNode } from './odyssey-transfer.mjs';
 import { transferHelp, transferInstruments, transferLabels } from './odyssey-transfer-guidance.mjs';
+import { MARS_TRANSFER_CAPACITY, marsTransferring } from './mars-transfer.mjs';
+import { marsTransferHelp, marsTransferInstruments } from './mars-transfer-guidance.mjs';
+import { marsFlying } from './mars-flight.mjs';
+import { marsFlightHelp, marsFlightInstruments, marsFlightReport } from './mars-flight-guidance.mjs';
+import { CORE_DEPTH, marsDroning, sampleAboard } from './mars-drone.mjs';
+import { marsDroneHelp, marsDroneInstruments, marsDroneReport } from './mars-drone-guidance.mjs';
 
 export const ODYSSEY_LEGS = [
   ['Launch into Earth orbit', { runway: 'Runway 36', climb: 'Climb', insertion: 'Orbit insertion' }],
@@ -30,6 +36,22 @@ export function missionClock(seconds) {
 export const kitStatus = flight => flight.stationInstalled ? 'Kit installed' : flight.kit ? 'Kit aboard' : 'No kit';
 export const SERVICE_LABELS = Object.freeze({ KeyE: 'Refuel', Space: 'Depart' });
 
+export function sampleStatus(flight) {
+  if (flight.result === 'Sample missing') return 'Core missing';
+  if (sampleAboard(flight)) return 'Core aboard';
+  if (flight.sampleSealed) return 'Core sealed';
+  if (flight.stage === 'droneDrill') return 'Core ' + Math.floor(flight.coreDepth) + ' cm';
+  if (marsDroning(flight)) return 'Survey';
+  return flight.kit ? 'Drone aboard' : 'No core';
+}
+
+/** The orbiter keeps its own fuel during the entire surface sortie. */
+export const usingLander = flight => marsFlying(flight) || marsDroning(flight) || flight.stage === 'marsDock';
+
+export function journeyFuel(flight) {
+  return Math.floor(usingLander(flight) ? flight.landerFuel : flight.propellant) + ' m/s';
+}
+
 /** Only replace the standard flight controls where the pilot has a different job. */
 export function odysseyLabels(flight) {
   if (flight.stage === 'service') return SERVICE_LABELS;
@@ -44,6 +66,9 @@ export function odysseyLabels(flight) {
 }
 
 export function odysseyInstruments(flight, projection) {
+  if (marsTransferring(flight)) return marsTransferInstruments(flight);
+  if (marsFlying(flight)) return marsFlightInstruments(flight);
+  if (marsDroning(flight)) return marsDroneInstruments(flight);
   if (transferring(flight)) return transferInstruments(flight);
   if (lunarVisit(flight)) {
     const cue = lunarVisitInstruments(flight, projection);
@@ -52,13 +77,16 @@ export function odysseyInstruments(flight, projection) {
   }
   if (flight.stage !== 'service') return null;
   const { kit, propellant } = flight;
+  const mars = flight.destination === 'mars';
+  const capacity = mars ? MARS_TRANSFER_CAPACITY : CAPACITY;
   return {
-    message: kit ? 'Seismic kit aboard · Space to depart' : 'Docked · Hold E to refuel and load the kit',
+    message: kit ? (mars ? 'Drone' : 'Seismic kit') + ' aboard · Space to depart' :
+      'Docked · Hold E to refuel and load the ' + (mars ? 'drone' : 'kit'),
     metrics: [
       ['Port', '03', '', 'Kestrel'],
-      ['Tank', Math.floor(100 * propellant / CAPACITY), '%', CAPACITY + ' m/s'],
-      ['Kit', kit ? 'Ready' : 'Wait', '', 'Seismic'],
-      ['Next', 'Moon', '', kit ? 'Space' : 'Hold E'],
+      ['Tank', Math.floor(100 * propellant / capacity), '%', capacity + ' m/s'],
+      [mars ? 'Drone' : 'Kit', kit ? 'Ready' : 'Wait', '', mars ? 'Core drill' : 'Seismic'],
+      ['Next', mars ? 'Mars' : 'Moon', '', kit ? 'Space' : 'Hold E'],
     ],
   };
 }
@@ -66,6 +94,20 @@ export function odysseyInstruments(flight, projection) {
 /** Return null for the standard runway, docking and landing instructions. */
 export function odysseyDetail(flight) {
   const { result, stage } = flight;
+  if (flight.destination === 'mars') {
+    if (result === 'Sample missing') return 'The crew reached Earth without the sealed core. Restore the checkpoint to bring the sample home.';
+    if (result === 'Landed') return 'The crew is back on Runway 36. The sealed ' + CORE_DEPTH + ' cm core from the Martian lakebed is ready for analysis.';
+    if (result === 'Vehicle damaged') return 'Brake early at the docking ports and flare gently over the lakebed and runway to protect the hull.';
+    if (stage === 'service') return 'Hold E to fill the orbiter tanks and load the drilling drone. Save enough fuel for both transfers. Press Space to plan the flight to Mars.';
+    if (marsTransferring(flight)) return marsTransferHelp(flight);
+    if (marsFlying(flight)) return result ? marsFlightReport(flight) : marsFlightHelp(flight);
+    if (marsDroning(flight)) return result || flight.drillLocked ? marsDroneReport(flight) : marsDroneHelp(flight);
+    if (stage === 'marsDock') {
+      if (result === 'Propellant depleted') return 'The lander ran out of fuel. Coast between short thrust pulses. Save fuel for braking.';
+      if (!result) return 'Dock the lander with the orbiter to bring the core home. Center the diamond with WASD. E moves forward and Q reverses thrust. Brake with Space. Meet all three limits at contact.';
+    }
+    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop on the runway and deliver the sealed core.';
+  }
   if (result === 'Propellant depleted') return 'Keep full power through the climb and level at 150 km. At Kestrel, coast between short thrust pulses. Braking also uses fuel.';
   if (result === 'Vehicle damaged') return 'Gentle docking and soft landings protect the hull. Slow the rover below 5 m/s on steep ground.';
   if (result === 'Landed') return 'The seismic station is transmitting from ' + LUNAR_SITES[flight.lunarSite].name + '. Your crew is back on Runway 36.';

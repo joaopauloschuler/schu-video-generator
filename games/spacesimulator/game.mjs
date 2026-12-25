@@ -13,8 +13,10 @@ import { expeditionBoard, expeditionPanel } from './expedition-view.mjs';
 import { boardModes } from './board.mjs';
 import { odyssey } from './odyssey.mjs';
 import { transferMap, transferring } from './odyssey-transfer.mjs';
-import { odysseyDetail, odysseyInstruments, odysseyLabels } from './odyssey-guidance.mjs';
-import { odysseyBoard, odysseyPanel, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
+import { marsJourney } from './mars.mjs';
+import { marsTransferCoast, marsTransferMap, marsTransferring } from './mars-transfer.mjs';
+import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
+import { journeyDeck, odysseyPanel, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { returning } from './return.mjs';
 import { returnInstruments, returnHelp, returnResults } from './return-guidance.mjs';
@@ -36,8 +38,7 @@ const buttons = new Map([...document.querySelectorAll('[data-code]')].map(b => [
 
 const log = pilotLog();
 const journey = expedition();
-const trip = odyssey();
-let mission, flight, input, attempt;
+let mission, flight, input, attempt, deck;
 let draw;
 let renderPending = false;
 
@@ -49,11 +50,14 @@ function resumeFromBoard() {
 const showExpedition = expeditionBoard(journey, flyLeg, resumeFromBoard, () => {
   if (dialog.open) expeditionPanel(journey, attempt, flight.result, input.retried);
 });
-const showOdyssey = odysseyBoard(trip, flyOdyssey, resumeFromBoard);
+const decks = {
+  odyssey: journeyDeck('odyssey', odyssey(), flyOdyssey, resumeFromBoard),
+  mars: journeyDeck('mars', marsJourney(), flyOdyssey, resumeFromBoard),
+};
 const selectBoard = boardModes(mode => {
   const live = !input.retried && !flight.result;
   showExpedition(mode === 'expedition', Boolean(attempt && live));
-  if (mode === 'odyssey') showOdyssey(flight.odyssey && live ? flight : null);
+  decks[mode]?.showBoard(live && deck?.id === mode ? flight : null);
 });
 
 const recorder = recorderControls(main, render, () => {
@@ -88,27 +92,30 @@ function showStage(flight) {
   }));
   main.dataset.stage = leg;
   const rock = mountain(flight);
-  const labels = flight.odyssey && odysseyLabels(flight);
+  const labels = deck?.labels(flight);
   const alternate = home || chart || moon || riding || rock || signal(flight) || Boolean(labels);
   main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA));
   const map = byId('orbitMap');
-  map.hidden = !chart && !(rock && !committed(flight)) && !transferMap(flight);
-  map.setAttribute('aria-label', transferring(flight) ? 'Earth–Moon transfer path and arrival window.' :
+  map.hidden = !chart && !(rock && !committed(flight)) && !transferMap(flight) && !marsTransferMap(flight);
+  map.setAttribute('aria-label', marsTransferring(flight) ? 'Earth–Mars transfer path, launch window and arrival corridor.' :
+    transferring(flight) ? 'Earth–Moon transfer path and arrival window.' :
     rock ? 'Asteroid sockets, push arrows and Earth clearance forecast.' :
     'Earth orbit map. Mint rescue ship and amber Lark.');
   byId('departure').hidden = !launch;
   byId('readouts').hidden = !alternate;
   byId('docking').hidden = launch || alternate;
-  if (flight.odyssey) showOdysseyLeg(leg);
+  if (deck) showOdysseyLeg(deck, leg);
   else byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
   for (const [code, button] of buttons) {
     button.hidden = Boolean(labels && !labels[code]);
     button.removeAttribute('aria-label');
+    button.removeAttribute('title');
     if (!labels || !labels[code]) continue;
     const key = code.replace('Key', '');
     button.setAttribute('aria-label', labels[code] + ', ' + key);
+    button.title = labels[code] + ' (' + key + ')';
     const action = button.querySelector('span');
     if (action) action.textContent = labels[code];
   }
@@ -176,7 +183,7 @@ function dockingInstruments(flight) {
   const gate = activeGate(flight);
   const target = targetFrame(flight);
   const data = telemetry(target);
-  byId('rangeLabel').textContent = gate ? gateLabel(flight) : 'Range';
+  byId('rangeLabel').textContent = gate ? gateLabel(flight) : flight.stage === 'marsDock' ? 'Orbiter' : 'Range';
   byId('range').textContent = target.range.toFixed(2);
   const limits = gate ? { offset: gate.radius } : LIMITS;
   for (const [name, value] of Object.entries(data)) {
@@ -224,7 +231,7 @@ function instruments(flight, orbit, touchdown) {
     if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
-  if (flight.odyssey) updateOdysseyHud(flight, trip, recorder.frame, input.retried);
+  if (deck) updateOdysseyHud(flight, deck, recorder.frame, input.retried);
   else byId('clock').textContent = flight.stage === 'deflect' ? 'Burn ' + (WINDOW - flight.burns).toFixed(1) + ' s' :
     signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
     clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
@@ -238,7 +245,9 @@ function instruments(flight, orbit, touchdown) {
   if (touchdown) byId('missionName').textContent = cue.prediction;
   if (flight.odyssey && !recorder.frame && !input.running && !flight.result) {
     if (flight.stage === 'roverOut') cue.message = 'Hold W to unfold the rover · A/D to steer';
-    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast') cue.message = 'Tap E to resume the coast · Space for map';
+    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast' || marsTransferCoast(flight)) {
+      cue.message = 'Tap E to resume the coast · Space for map';
+    }
   }
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }
@@ -252,7 +261,8 @@ function render() {
   renderPending = false;
   const state = recorder.frame?.flight ?? flight;
   if (main.dataset.stage !== activeLeg(state) ||
-      (transferring(state) && transferMap(state) === byId('orbitMap').hidden)) showStage(state);
+      (transferring(state) && transferMap(state) === byId('orbitMap').hidden) ||
+      (marsTransferring(state) && marsTransferMap(state) === byId('orbitMap').hidden)) showStage(state);
   const orbit = onMap(state) ? orbitState(state) : null;
   const touchdown = lunar(state) ? lunarProjection(state) : null;
   instruments(state, orbit, touchdown);
@@ -284,7 +294,8 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || (flight.odyssey && !['orbit', 'lunar', 'glide', 'rollout'].includes(flight.stage))
+  const lakebed = ['Missed lakebed', 'Hard Mars landing', 'Lander tipped'].includes(flight.result);
+  table.hidden = !flight.result || (flight.odyssey && !lakebed && !['orbit', 'lunar', 'marsDock', 'glide', 'rollout'].includes(flight.stage))
     || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
@@ -337,7 +348,7 @@ function pauseFlight() {
   render();
 }
 
-function showBoard(mode = flight.odyssey ? 'odyssey' : attempt ? 'expedition' : 'singleMissions') {
+function showBoard(mode = deck?.id ?? (attempt ? 'expedition' : 'singleMissions')) {
   if (!dialog.open) {
     pauseFlight();
     // An input boundary can finish a flight before the next animation frame.
@@ -408,7 +419,7 @@ function showPanel() {
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective);
   if (flight.odyssey) byId('award').hidden = true;
   else showAward();
-  odysseyPanel(trip, flight, input.retried);
+  odysseyPanel(deck, flight, input.retried);
   expeditionPanel(journey, attempt, result, input.retried);
   showDebrief();
   byId('review').hidden = !result;
@@ -430,7 +441,7 @@ function showPanel() {
 function showFlight() {
   updateButtons();
   const reset = byId('reset');
-  const action = !flight.odyssey ? 'Reset flight' : trip.checkpoint ? 'Restore checkpoint' : 'View Odyssey';
+  const action = !deck ? 'Reset flight' : deck.trip.checkpoint ? 'Restore checkpoint' : 'View ' + deck.title;
   reset.title = action + ' (R)';
   reset.setAttribute('aria-label', action);
   byId('practice').hidden = !input.retried;
@@ -444,11 +455,13 @@ function beginFlight(selected, official, session) {
   attempt = official;
   mission = selected;
   ({ flight, input } = session);
+  deck = flight.odyssey ? decks[flight.destination ?? 'odyssey'] : null;
+  document.body.dataset.journey = deck?.id ?? '';
   main.classList.toggle('odyssey', Boolean(flight.odyssey));
   byId('odysseyHud').hidden = !flight.odyssey;
   const brand = byId('openMissions');
   brand.classList.toggle('expedition', Boolean(attempt));
-  brand.querySelector('b').textContent = flight.odyssey ? 'Odyssey' : !attempt ? 'SCHU' : attempt.leg ? 'Leg ' + attempt.leg + '/5' : 'Halo';
+  brand.querySelector('b').textContent = deck ? deck.brand : !attempt ? 'SCHU' : attempt.leg ? 'Leg ' + attempt.leg + '/5' : 'Halo';
   brand.querySelector('small').textContent = attempt ? 'Expedition ▾' : 'Missions ▾';
   showFlight();
 }
@@ -469,12 +482,12 @@ function flyLeg(official) {
 function restartFlight() {
   if (!flight.odyssey && !attempt) return reset(mission);
   if (attempt && journey.run.chosen !== mission.id) return showBoard();
-  if (flight.odyssey && !trip.checkpoint) return showBoard();
+  if (deck && !deck.trip.checkpoint) return showBoard();
   if (!dialog.open) {
     input.pause(performance.now());
     if (flight.result) return showPanel();
   }
-  if (flight.odyssey) flyOdyssey(trip.resume());
+  if (deck) flyOdyssey(deck.trip.resume());
   else flyLeg(journey.launch(mission.id));
 }
 
