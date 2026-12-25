@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm, explore a black hole or practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm, explore a black hole, deflect an asteroid or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -43,11 +43,26 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 - Hold **E** to spiral below four horizon radii. Release to hold orbit. Hold **Space** to recover at least half the data. A closer pass reveals more detail and costs more time.
 - Hold **Q** to escape to eight radii. The fleet leaves at 52 seconds on its clock. **Margin** already subtracts the flight home. The assisted spiral approximates time dilation with a succession of circular orbits.
 
+## Move a Mountain
+
+- **W/S** choose slow, reverse or rapid spin before the first mount. **A/D** select a socket. Tap **Space** to mount Q, then choose a different socket for E and tap **Space** again.
+- Hold **Q** or **E** to push along its arrow. Adjacent engines can fire together. Opposite engines cancel together, so alternate them half a turn apart. Each has 3.8 seconds of fuel.
+- Move the projected cross off Earth. The red X marks the original collision course. Aim for the gold ring to score extra points alongside clearance and remaining fuel.
+- Press **Space** to commit or wait for the 24-second burn window to close. The flyby accelerates the predicted straight-line coast. The camera enlarges the asteroid for visibility. Retry rewinds to before the coast.
+
 ## Flight deck
 
 The clock starts on your first control input. **R** restarts the selected mission. After a successful flight, **Next** launches the next mission.
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
+
+After a failure, **Retry** rewinds about three seconds, stopping at your last retry or takeover. **Fly again** starts over.
+
+## Flight recorder
+
+Open **Flight recorder** after any finish. Drag the timeline or use **←/→** to step through the flight. **Jump to…** goes straight to a stage, gate crossing or the result. Press **P** to play or pause and tap **1×** to change speed. **Debrief** or **Esc** returns to the original result.
+
+If three seconds is too late, rewind farther and choose **Take over**. Your next flight input resumes from that point in practice. The new flight replaces everything after that point. Starting over clears the recording.
 
 ## Approach and docking
 
@@ -63,7 +78,6 @@ In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright 
 - While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
 - Stay within 15 m of the approach axis and 60 m of the port (180 m for Runway to Kestrel and Orbital Rescue). A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
-- After a failure, **Retry** rewinds about three seconds of flight, or as far as the last retry. Press a thruster or **Brake** to resume. **Fly again** starts over.
 - Press **P** for pause and help. The on-screen controls also support touch.
 - Hold **Enter** on a focused thruster button to fire it. **Space** activates the center control regardless of focus. An assistive click without a press duration fires for one physics tick (1/120 s).
 

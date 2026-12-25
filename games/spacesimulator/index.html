@@ -41,6 +41,10 @@
         </svg>
         <span><b>SCHU</b><small>Missions ▾</small></span>
       </button>
+      <div id="recorderHeader" hidden>
+        <small>Flight recorder</small>
+        <span id="recordedKeys" title="Recorded controls"></span>
+      </div>
       <div class="mission">
         <small id="missionName"></small>
         <time id="clock">00:00</time><span id="practice" hidden>Practice</span>
@@ -53,6 +57,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>
         </button>
       </nav>
+      <button id="backToDebrief" hidden title="Back to debrief (Esc)" aria-keyshortcuts="Escape">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Debrief
+      </button>
     </header>
 
     <ol id="route" aria-label="Flight plan" hidden></ol>
@@ -103,6 +111,25 @@
       </div>
       <button id="brake" data-code="Space"><kbd>Space</kbd><span>Brake</span></button>
     </section>
+    <section id="recorder" hidden aria-label="Flight recorder">
+      <button id="playback" title="Play or pause (P)" aria-keyshortcuts="P">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="play" fill="currentColor" d="M6 4l13 8L6 20Z"/>
+          <path class="pause" d="M8 5v14M16 5v14" stroke-width="4"/>
+        </svg>
+        <span>Play</span>
+      </button>
+      <button id="rate" title="Change playback speed">1×</button>
+      <div class="track">
+        <span id="elapsed"></span><span id="duration"></span>
+        <input id="timeline" type="range" min="0" step="1" aria-label="Flight time">
+        <div id="marks" aria-hidden="true"></div>
+      </div>
+      <select id="chapters" aria-label="Jump to flight event">
+        <option value="" disabled selected>Jump to…</option>
+      </select>
+      <button id="takeover">Take over<small>Practice</small></button>
+    </section>
   </main>
   <dialog id="panel" aria-labelledby="heading">
     <small id="destination"></small>
@@ -126,6 +153,12 @@
     </table>
     <button id="retry" hidden></button>
     <button id="next" hidden></button>
+    <button id="review" class="secondary" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4Z"/>
+      </svg>
+      Flight recorder
+    </button>
     <button id="resume"></button>
     <button id="chooseMission" class="secondary" aria-haspopup="dialog">Missions</button>
   </dialog>

@@ -1,3 +1,5 @@
+import { APPROACH, BONUS, encounter, flyby, mountainScore } from './mountain.mjs';
+import { mountainInstruments, mountainReport } from './mountain-guidance.mjs';
 import { signalInstruments } from './signal-guidance.mjs';
 import { APERTURE, DEPARTURE, LINK_DIVE, MAX_DIVE, dilation, images, offset, reserve, returnCost, signalScore } from './signal.mjs';
 import assert from 'node:assert/strict';
@@ -14,17 +16,17 @@ import { DEADLINE, HOOK_WIDTH, currents } from './storm.mjs';
 import { stormInstruments } from './storm-guidance.mjs';
 import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
+import { flightRecorder } from './recorder.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 
-const [runway, home, rescue, moon, jupiter, saturn, lastSignal, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
+const [runway, home, rescue, moon, jupiter, saturn, lastSignal, mountain, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
 const longApproach = [[1000, 'KeyD'], [1000, 'KeyW'], [1000, 'Space'],
   [6000, 'KeyE'], [4300], [5800, 'KeyQ'], [1200]];
 const ascent = [...takeoff, [18500], [1500, 'Space'], [12500]];
 
 // Exercise actual holds, releases and coasts. Advance in chunks within the frame cap.
-function pilot(flight, commands) {
-  const input = flightInput(flight);
+function pilot(flight, commands, input = flightInput(flight)) {
   let now = 0;
   for (const [milliseconds, ...keys] of commands) {
     for (const key of keys) input.press(key, key, now);
@@ -44,7 +46,7 @@ test('the featured departure and direct missions each start a fresh replay', () 
   MISSIONS.forEach((mission, index) => {
     const start = missionFlight(mission);
     const attempt = missionFlight(mission);
-    pilot(attempt, [[500, mission === lastSignal ? 'KeyW' : 'KeyE']]);
+    pilot(attempt, [[500, mission === lastSignal || mission === mountain ? 'KeyW' : 'KeyE']]);
     assert.notDeepEqual(attempt, start);
     assert.deepEqual(missionFlight(mission), start);
     assert.equal(nextMission(mission), MISSIONS[index + 1]);
@@ -754,4 +756,260 @@ test('last signal credits only the in-range portion of a scan in either directio
   step(inbound, { brake: true });
   assert.equal(inbound.data, 1);
   assert.ok(!inbound.receiving);
+});
+
+const adjacent = [[100, 'Space'], [100, 'Space']];
+const opposite = [[100, 'Space'], [100, 'KeyD'], [100, 'KeyD'], [100, 'KeyD'], [100, 'Space']];
+const flyPast = [[100, 'Space'], [9000]];
+
+test('mountain burns both engines together and flies the forecast through the gold ring', () => {
+  const flight = missionFlight(mountain);
+  const input = pilot(flight, [...adjacent, [3500, 'KeyQ', 'KeyE']]);
+  assert.ok(flight.firingQ && flight.firingE);
+  assert.ok(Math.abs(flight.fuelQ - 0.3) < 1e-10);
+  assert.equal(flight.fuelQ, flight.fuelE);
+  const forecast = encounter(flight);
+  assert.ok(!forecast.hit && forecast.error < BONUS.radius);
+  assert.match(mountainInstruments(flight).message, /gold ring/);
+  const committed = { ...flight };
+  pilot(flight, flyPast, input);
+  assert.ok(completed(flight));
+  assert.equal(flight.clearance, forecast.miss);
+  assert.equal(medal(mountain, mountainScore(flight)), 'Gold');
+  assert.match(mountainReport(flight), /1763 km/);
+  const review = input.review();
+  review.seek(review.chapters.find(chapter => chapter.label === 'Encounter').index);
+  const closest = review.frame.flight;
+  assert.equal(closest.coast, APPROACH);
+  assert.equal(flyby(closest).time, forecast.time);
+  assert.equal(flyby(closest).altitude, flight.clearance);
+  assert.ok(flyby(flight).altitude > flight.clearance);
+  assert.ok(mountainScore({ ...flight, fuelQ: 0 }) < mountainScore(flight));
+  assert.ok(input.takeOver(review.index));
+  assert.equal(input.press('KeyQ', 'KeyQ', 0), false);
+  pilot(flight, [[100, 'Space'], [3000]], input);
+  assert.equal(flight.clearance, encounter(committed).miss);
+});
+
+test('mountain opposite engines cancel simultaneous burns but win half a turn apart', () => {
+  const crash = missionFlight(mountain);
+  const input = pilot(crash, [...opposite, [4000, 'KeyQ', 'KeyE'], ...flyPast]);
+  assert.equal(crash.result, 'Earth impact');
+  assert.equal(crash.clearance, 0);
+  assert.equal(crash.fuelQ + crash.fuelE, 0);
+  assert.ok(Math.abs(crash.x - mountain.start.x) < 1e-8);
+  assert.ok(Math.abs(crash.y - mountain.start.y) < 1e-8);
+  assert.ok(input.retry());
+  assert.equal(crash.stage, 'deflect');
+  assert.ok(crash.fuelQ > 2.5);
+  const flight = missionFlight(mountain);
+  pilot(flight, [...opposite, [3200, 'KeyQ'], [5800], [3200, 'KeyE'], ...flyPast]);
+  assert.ok(completed(flight));
+  assert.ok(flight.clearance > 1500);
+});
+
+test('mountain retry skips the time spent waiting for automatic commit with empty tanks', () => {
+  const flight = missionFlight(mountain);
+  const input = pilot(flight, [...opposite, [4000, 'KeyQ', 'KeyE'], [30000]]);
+  assert.equal(flight.result, 'Earth impact');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'deflect');
+  assert.ok(flight.fuelQ > 2.5 && flight.fuelE > 2.5);
+  assert.ok(input.enabled('KeyQ') && input.enabled('KeyE'));
+});
+
+test('mountain placement and commit count taps shorter than the clock resolution', () => {
+  const flight = missionFlight(mountain);
+  const input = flightInput(flight);
+  for (const [i, key] of ['KeyW', 'KeyD', 'Space', 'Space', 'Space'].entries()) {
+    const now = i * 20;
+    assert.ok(input.press(key, key, now));
+    assert.ok(input.release(key, now));
+    input.advance(now + 20);
+  }
+  assert.equal(flight.spin, 1);
+  assert.equal(flight.q, 1);
+  assert.equal(flight.e, 2);
+  assert.equal(flight.stage, 'coast');
+});
+
+test('mountain blocks occupied sockets and lets a pilot rewind an impact to change the burns', () => {
+  const flight = missionFlight(mountain);
+  const input = pilot(flight, [[100, 'Space'], [100, 'KeyA'], [100, 'Space']]);
+  assert.equal(flight.e, null);
+  assert.match(mountainInstruments(flight).message, /free socket/);
+  pilot(flight, [[100, 'KeyD'], [100, 'Space'], ...flyPast], input);
+  assert.equal(flight.result, 'Earth impact');
+  const review = input.review();
+  review.seek(review.chapters.find(chapter => chapter.label === 'Deflect').index);
+  assert.ok(input.takeOver(review.index));
+  assert.equal(flight.clearance, null);
+  assert.equal(flight.coast, 0);
+  pilot(flight, [[3200, 'KeyQ', 'KeyE'], ...flyPast], input);
+  assert.ok(input.retried && completed(flight));
+  assert.equal(pilotLog().record(mountain, flight, input.retried), null);
+});
+
+test('mountain handles direct, grazing and near-grazing contact inside a partial tick', () => {
+  for (const x of [0, 6375 - 1e-7, 6375, 6375 + 1e-7]) {
+    const flight = { ...missionFlight(mountain), stage: 'coast', coast: APPROACH - 0.002, x, y: 0 };
+    const forecast = encounter(flight);
+    assert.ok(flyby(flight).altitude > 0);
+    step(flight);
+    assert.equal(flight.stage, 'encounter');
+    assert.equal(flight.coast, APPROACH);
+    assert.equal(forecast.hit, x <= 6375);
+    assert.equal(flight.clearance, Math.max(0, x - 6375));
+    assert.ok(Math.abs(flyby(flight).altitude - flight.clearance) < 1e-9);
+  }
+});
+
+test('mountain reverse and rapid spin reward different socket and burn schedules', () => {
+  for (const [spin, keys] of [
+    [1, [[100, 'KeyW'], [100, 'KeyD'], [100, 'KeyD'], ...adjacent, [3350, 'KeyQ', 'KeyE']]],
+    [2, [[100, 'KeyS'], [100, 'KeyA'], ...adjacent, [1800, 'KeyQ', 'KeyE'], [4650], [1700, 'KeyQ', 'KeyE']]],
+  ]) {
+    const flight = missionFlight(mountain);
+    pilot(flight, [...keys, ...flyPast]);
+    assert.equal(flight.spin, spin);
+    assert.ok(completed(flight));
+    assert.equal(missionFlight(mountain).spin, 0);
+  }
+});
+
+test('flight recorder scrubs from docking back through both gates and the launch', () => {
+  const flight = missionFlight(runway);
+  const input = pilot(flight, [...ascent, ...longApproach]);
+  const result = { ...flight };
+  const review = input.review();
+  assert.deepEqual(review.frame.flight, missionFlight(runway));
+  assert.deepEqual(review.chapters.map(event => event.label),
+    ['Runway', 'Climb', 'Insertion', 'Orbit', 'Gate 1 clear', 'Gate 2 · Dock', 'Docked']);
+  review.seek(review.last);
+  assert.deepEqual(review.frame.flight, result);
+  assert.equal(input.takeOver(review.index), false);
+  for (const gate of [2, 1]) {
+    const { index } = review.chapters[3 + gate];
+    review.seek(index);
+    assert.equal(review.frame.flight.gateIndex, gate);
+    assert.equal(review.frame.flight.range, runway.gates[gate - 1].range);
+    review.seek(index - 1);
+    assert.equal(review.frame.flight.gateIndex, gate - 1);
+  }
+  review.seek(review.chapters[3].index);
+  assert.equal(review.frame.flight.orbitTime, review.frame.flight.elapsed);
+  review.seek(review.chapters[1].index);
+  assert.equal(review.frame.flight.stage, 'climb');
+  assert.deepEqual(flight, result);
+  assert.equal(input.retried, false);
+  assert.ok(input.takeOver(review.index));
+  assert.equal(flight.gates, runway.gates);
+  assert.equal(flight.gateIndex, 0);
+  assert.equal(flight.orbitTime, 0);
+});
+
+test('flight recorder pauses, seeks and replays a failure without disturbing the debrief', () => {
+  const flight = missionFlight(home);
+  const input = pilot(flight, [[4200, 'KeyQ'], [4000, 'KeyE']]);
+  const original = { ...flight };
+  input.pause(8200);
+  const review = input.review();
+  assert.equal(review.playing, false);
+  review.toggle(100);
+  assert.ok(review.advance(1100, 0.5));
+  assert.ok(Math.abs(review.frame.flight.elapsed - 0.5) < 0.11);
+  assert.deepEqual(review.frame.commands, ['KeyQ']);
+  review.toggle(1100);
+  assert.equal(review.advance(2000), false);
+  review.toggle(3000);
+  review.seek(review.chapters[1].index);
+  assert.equal(review.playing, false);
+  assert.equal(review.frame.flight.stage, 'burn');
+  assert.equal(review.frame.flight.burn, 0);
+  review.toggle(4000);
+  review.advance(5300, 4);
+  assert.equal(review.index, review.last);
+  assert.equal(review.playing, false);
+  assert.deepEqual(review.frame.flight, original);
+  assert.equal(original.result, 'Burn too long');
+  review.toggle(5400);
+  assert.equal(review.index, 0);
+  assert.equal(input.review().index, 0);
+  assert.deepEqual(flight, original);
+  assert.equal(input.running, false);
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'burn');
+});
+
+test('flight recorder replaces the abandoned future and bounds Retry at the takeover', () => {
+  const flight = missionFlight(home);
+  const input = pilot(flight, [[4200, 'KeyQ'], [4000, 'KeyE']]);
+  const review = input.review();
+  review.seek(review.last - 3);
+  assert.ok(input.takeOver(review.index));
+  assert.equal(input.review(), null);
+  assert.ok(input.waitingForRetry && input.retried);
+  assert.equal(input.held('KeyE'), false);
+  assert.equal(input.press(null, 'Space', 8000), false);
+  assert.equal(input.advance(10000), false);
+  assert.deepEqual(flight, review.frame.flight);
+  pilot(flight, [[5000, 'KeyE']], input);
+  assert.ok(input.retrySeconds() < 0.5);
+  assert.ok(input.retry());
+  assert.deepEqual(flight, review.frame.flight);
+  pilot(flight, [[1000, 'KeyE']], input);
+  assert.ok(input.takeOver(0));
+  assert.deepEqual(flight, missionFlight(home));
+  pilot(flight, [...deorbit, [9000]], input);
+  const second = input.review();
+  assert.deepEqual(second.chapters.map(event => event.label), ['Undock', 'Burn', 'Entry', 'Heat shield lost']);
+  assert.ok(input.retried);
+});
+
+test('flight recorder practice cannot replace a record even with a faster successful flight', () => {
+  const log = pilotLog(() => fakeStorage());
+  const flight = missionFlight(final);
+  const finish = [[1000, 'KeyE'], [800, 'KeyQ'], [1400]];
+  const input = pilot(flight, [[1000, 'Space'], ...finish]);
+  const score = log.record(final, flight, input.retried);
+  assert.ok(score.improved);
+  assert.ok(input.takeOver(0));
+  pilot(flight, finish, input);
+  assert.ok(completed(flight) && flight.elapsed < score.time);
+  assert.equal(log.record(final, flight, input.retried), null);
+  assert.equal(log.best(final), score.time);
+  assert.equal(input.retry(), false);
+  assert.equal(input.review().chapters.at(-1).label, 'Docked');
+});
+
+test('flight recorder captures route changes even within a single control stage', () => {
+  for (const [mission, commands] of [[saturn, [...sampleStorm, ...ringFlight, hook]], [lastSignal, dive]]) {
+    const flight = missionFlight(mission);
+    const review = pilot(flight, commands).review();
+    assert.deepEqual(review.chapters.slice(0, -1).map(event => event.label.toLowerCase()), mission.route);
+    review.seek(review.chapters.at(-2).index);
+    assert.equal(review.frame.flight.result, null);
+    if (mission === saturn) assert.ok(review.frame.flight.breakout);
+    else assert.ok(review.frame.flight.data >= 0.5);
+  }
+});
+
+test('flight recorder bounds long holds while preserving landmarks and recent full detail', () => {
+  const flight = missionFlight(home);
+  const recorder = flightRecorder(flight, () => []);
+  for (let tick = 1; tick <= 18000; tick++) {
+    flight.elapsed = tick / 10;
+    if (tick === 17950) flight.stage = 'burn';
+    recorder.record();
+  }
+  flight.elapsed += 0.002;
+  flight.result = 'Burn too long';
+  recorder.record();
+  const review = recorder.review();
+  assert.ok(review.last < 4096);
+  assert.equal(review.frame.flight.elapsed, 0);
+  assert.deepEqual(review.chapters.map(event => event.elapsed), [0, 1795, flight.elapsed]);
+  review.seek(review.last);
+  assert.deepEqual(review.frame.flight, flight);
+  assert.ok(Math.abs(recorder.retryPoint().seconds - 3) < 0.11);
 });

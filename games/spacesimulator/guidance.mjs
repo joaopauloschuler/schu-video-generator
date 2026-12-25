@@ -1,5 +1,5 @@
-import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, overLimit, stopPoint,
-  targetFrame, telemetry } from './flight.mjs';
+import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, nextGateOutOfReach,
+  overLimit, stopPoint, targetFrame, telemetry } from './flight.mjs';
 import { LANDING, returning } from './return.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { missionTime } from './missions.mjs';
@@ -99,6 +99,9 @@ function gateCue(flight, gate, stop) {
     } else {
       if (stop.range < closing * WARNING_SECONDS) {
         return { message: 'Brake now · Too fast for final approach', warning: true, contactTime };
+      }
+      if (nextGateOutOfReach(flight, coast.seconds)) {
+        return { message: `Brake now · Too fast for gate ${flight.gateIndex + 2}`, warning: true, contactTime };
       }
       return { message: 'On course · Coast through the gate', contactTime };
     }

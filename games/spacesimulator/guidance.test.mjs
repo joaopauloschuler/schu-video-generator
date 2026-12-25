@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
 import { debrief, flightCue, guidance, reading } from './guidance.mjs';
+import { MISSIONS, missionFlight } from './missions.mjs';
 
 function cue(changes, braking = false) {
   const flight = { ...newFlight(), ...changes };
@@ -286,6 +287,48 @@ test('gate guidance uses the active radius and restores docking advice after cle
   const inbound = { ...flight, x: 0.5, closing: 1 };
   assert.deepEqual(cue(inbound), { message: 'On course · Coast through the gate', contactTime: 'ETA 1.0 s' });
   assert.match(hint({ ...flight, gateIndex: 1, closing: 0.5 }), /^Ready for capture/);
+});
+
+test('slalom warns before coasting through a gate too fast to reach the next one', () => {
+  const slalom = missionFlight(MISSIONS.find(mission => mission.id === 'slalom'));
+  const approach = { ...slalom, range: 38, x: -3, y: 1.5, closing: 8 };
+  assert.deepEqual(cue(approach), {
+    message: 'Brake now · Too fast for gate 2', warning: true, contactTime: 'ETA 1.0 s',
+  });
+  // At 6.5 m/s the pilot can stretch the crossing to 2.5 seconds by reversing.
+  assert.match(hint({ ...approach, closing: 6.5 }), /Coast through/);
+  assert.match(hint({ ...approach, x: -5, y: 2.5, vx: 2, vy: -1 }), /Coast through/);
+  assert.match(hint({ ...approach, gateIndex: 1, range: 28, x: 1.5, y: -1.5 }), /Too fast for gate 3/);
+  assert.match(hint({ ...approach, closing: 12 }), /Too fast for final approach/);
+  assert.match(hint({ ...approach, y: 4 }), /On course to miss gate/);
+});
+
+test('gate guidance checks both axes at the same time throughout the crossing window', () => {
+  // Both axes drift at 4 m/s from the first gate. The second can be reached
+  // near 1.1 s, but neither the earliest nor the latest crossing lines up.
+  function approach(x, y, radius = 0.1) {
+    return { x: -4, y: -4, vx: 4, vy: 4, range: 24, closing: 4, gateIndex: 0,
+      gates: [{ x: 0, y: 0, range: 20, radius: 1 }, { x, y, range: 16, radius }] };
+  }
+  assert.match(hint(approach(4.4, 4.4)), /Coast through/);
+  assert.match(hint(approach(3, 6)), /Too fast for gate 2/);
+  assert.match(hint(approach(2, 2)), /Too fast for gate 2/);
+  // Near 1 s the closest corner sweeps past the rim, missing by 4 mm.
+  assert.match(hint(approach(2.335, 5.164, 1)), /Too fast for gate 2/);
+  assert.match(hint(approach(2.34, 5.164, 1)), /Coast through/);
+});
+
+test('gate guidance allows a tangent pass, a stop short and a clear last gate', () => {
+  // Full reverse touches the plane at 2 s. Each lateral axis can move 3 m,
+  // leaving the nearest point exactly one radius (0.6, 0.8) from center.
+  const first = { x: 0, y: 0, range: 20, radius: 1 };
+  const second = { x: 3.6, y: 3.8, range: 16, radius: 1 };
+  const approach = { x: 0, y: 0, range: 24, closing: 4, gateIndex: 0, gates: [first, second] };
+  assert.match(hint(approach), /Coast through/);
+  const wide = { ...approach, gates: [first, { ...second, x: 3.601 }] };
+  assert.match(hint(wide), /Too fast for gate 2/);
+  assert.match(hint({ ...wide, closing: 3.999 }), /Coast through/);
+  assert.match(hint({ ...wide, gateIndex: 1, x: 3.601, y: 3.8 }), /Coast through/);
 });
 
 test('clearing a gate under braking does not hide an unsafe impact beyond it', () => {

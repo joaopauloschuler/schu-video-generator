@@ -1,9 +1,9 @@
+import { committed, mounting } from './mountain.mjs';
 import { departing } from './departure.mjs';
 import { lunar } from './lunar.mjs';
-import { STEP, completed, step } from './flight.mjs';
+import { STEP, step } from './flight.mjs';
+import { flightRecorder } from './recorder.mjs';
 
-const RETRY_SECONDS = 3;
-const SAMPLES_PER_SECOND = 10;
 const STEERING = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'];
 const AXIAL = ['KeyQ', 'KeyE', 'Space'];
 const ALL_COMMANDS = [...STEERING, 'KeyQ', 'KeyE'];
@@ -21,6 +21,9 @@ const STAGE_COMMANDS = {
   pair: STEERING,
   trace: STEERING,
   skim: AXIAL,
+  'mount Q': STEERING,
+  'mount E': ['KeyA', 'KeyD', 'Space'],
+  deflect: AXIAL,
 };
 
 /** Track physical holds and untimed button activations on the flight clock (milliseconds). */
@@ -32,12 +35,16 @@ export function flightInput(flight) {
   let previous;
   let remainder = 0;
   let paused = false;
-  const history = [{ ...flight }];
-  let nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
+  const recorder = flightRecorder(flight, () => ALL_COMMANDS.filter(held));
   let waitingForRetry = false;
   let retried = false;
 
   function enabled(code) {
+    if (committed(flight)) return waitingForRetry && code === 'Space';
+    if (flight.stage === 'deflect') {
+      if (code === 'KeyQ') return flight.fuelQ > 0;
+      if (code === 'KeyE') return flight.fuelE > 0;
+    }
     if (flight.stage === 'storm') {
       if (code === 'Space') return flight.breakout;
       if (code === 'KeyE') return flight.sample < 1;
@@ -53,23 +60,8 @@ export function flightInput(flight) {
     remainder = 0;
   }
 
-  function record() {
-    if (flight.elapsed < nextSample) return;
-    history.push({ ...flight });
-    if (history.length > RETRY_SECONDS * SAMPLES_PER_SECOND + 1) history.shift();
-    nextSample += 1 / SAMPLES_PER_SECOND;
-  }
-
-  function retrySeconds() {
-    if (!flight.result || completed(flight)) return 0;
-    return flight.elapsed - history[0].elapsed;
-  }
-
-  function retry() {
-    if (!retrySeconds()) return false;
-    Object.assign(flight, history[0]);
-    history.length = 1;
-    nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
+  function takeOver(index) {
+    if (!recorder.rewind(index)) return false;
     clear();
     previous = undefined;
     paused = false;
@@ -87,25 +79,28 @@ export function flightInput(flight) {
     while (remainder >= STEP || (flush && remainder > 0)) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
       const previousStage = flight.stage;
-      const forward = held('KeyE');
+      const selecting = mounting(flight);
+      const forward = held('KeyE'), reverse = held('KeyQ');
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
         // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
-        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && held('KeyQ')),
+        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && reverse),
+        fireQ: reverse, fireE: forward,
         brake: held('Space'),
-      }, dt);
+      }, dt, recorder.record);
+      recorder.record();
       moved = true;
       if (flight.result) {
         clear();
         break;
       }
       // Keep pitch and power through liftoff. Release holds at a change of controls.
-      const reset = flight.stage !== previousStage && !departing(flight);
+      // Socket and spin choices advance once per press.
+      const reset = selecting || (flight.stage !== previousStage && !departing(flight));
       for (const [source, code] of holds) {
         if (reset || !enabled(code)) holds.delete(source);
       }
-      record();
       remainder -= dt;
       for (const [code, duration] of pulses) {
         if (reset || duration <= dt || !enabled(code)) pulses.delete(code);
@@ -129,7 +124,12 @@ export function flightInput(flight) {
 
   function release(source, now) {
     if (!holds.has(source)) return false;
-    advance(now, true);
+    const code = holds.get(source);
+    const moved = advance(now, true);
+    // A discrete tap still counts if the clock gives both events the same timestamp.
+    if (!moved && (mounting(flight) || (flight.stage === 'deflect' && code === 'Space'))) {
+      pulses.set(code, STEP);
+    }
     holds.delete(source);
     return true;
   }
@@ -146,7 +146,9 @@ export function flightInput(flight) {
   }
 
   return {
-    enabled, held, advance, press, release, pause, resume, retry, retrySeconds,
+    enabled, held, advance, press, release, pause, resume, takeOver, review: recorder.review,
+    retry: () => takeOver(recorder.retryPoint()?.index),
+    retrySeconds: () => recorder.retryPoint()?.seconds ?? 0,
     get retried() { return retried; },
     get waitingForRetry() { return waitingForRetry; },
     get running() { return !paused && previous !== undefined && !flight.result; },

@@ -1,3 +1,5 @@
+import { mountain } from './mountain.mjs';
+import { createMountainView } from './mountain-view.mjs';
 import { signal } from './signal.mjs';
 import { createSignalView } from './signal-view.mjs';
 import { storm } from './storm.mjs';
@@ -211,7 +213,7 @@ export function createView(canvas, orbitCanvas) {
   mapStars.position.set(5500, -14840, -8600);
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
-  let lark, lunarSite, stormView, signalView;
+  let lark, lunarSite, stormView, signalView, mountainView;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
@@ -225,6 +227,17 @@ export function createView(canvas, orbitCanvas) {
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
+    }
+    if (mountain(flight)) {
+      renderer.shadowMap.enabled = false;
+      earth.object.visible = true;
+      mountainView ??= createMountainView(renderer, orbitCanvas, earth);
+      mountainView(flight, view, width, height);
+      return;
+    }
+    if (earth.object.parent !== scene) {
+      scene.add(earth.object);
+      earth.setSun(SUN);
     }
     if (signal(flight)) {
       renderer.shadowMap.enabled = false;

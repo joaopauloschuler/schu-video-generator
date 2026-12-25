@@ -1,10 +1,12 @@
-import { signal, signalLeg, reserve } from './signal.mjs';
+import { WINDOW, committed, mountain, mounting } from './mountain.mjs';
+import { mountainHelp, mountainInstruments, mountainReport } from './mountain-guidance.mjs';
+import { signal, reserve } from './signal.mjs';
 import { signalHelp, signalInstruments, signalReport } from './signal-guidance.mjs';
-import { storm, stormLeg } from './storm.mjs';
+import { storm } from './storm.mjs';
 import { stormHelp, stormInstruments, stormReport } from './storm-guidance.mjs';
 import { exhausted, rescuing, onMap, orbitState } from './rescue.mjs';
 import { approachBudget, rescueHelp, rescueInstruments, rescueResults } from './rescue-guidance.mjs';
-import { LIMITS, activeGate, completed, targetFrame, telemetry } from './flight.mjs';
+import { LIMITS, activeGate, activeLeg, completed, targetFrame, telemetry } from './flight.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { returning } from './return.mjs';
@@ -12,6 +14,7 @@ import { returnInstruments, returnHelp, returnResults } from './return-guidance.
 import { lunar, lunarProjection } from './lunar.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { flightInput } from './input.mjs';
+import { recorderControls } from './recorder-view.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
 
@@ -29,13 +32,16 @@ let mission, flight, input;
 let draw;
 let renderPending = false;
 
-function activeLeg() {
-  if (signal(flight)) return signalLeg(flight);
-  if (storm(flight)) return stormLeg(flight);
-  return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
-}
+const recorder = recorderControls(main, render, () => {
+  // Reopen the original result, including its award, without scoring again.
+  render();
+  dialog.showModal();
+  byId('review').focus();
+}, index => {
+  if (input.takeOver(index)) showFlight();
+});
 
-function showStage() {
+function showStage(flight) {
   const stage = flight.stage ?? 'docking';
   const launch = departing(flight);
   const home = returning(flight);
@@ -44,7 +50,7 @@ function showStage() {
   const riding = storm(flight);
   const runway = stage === 'runway';
   const orbit = stage === 'orbit';
-  const leg = activeLeg();
+  const leg = activeLeg(flight);
   const route = byId('route');
   const plan = mission.route ?? [];
   route.hidden = !plan.length;
@@ -57,10 +63,14 @@ function showStage() {
     return item;
   }));
   main.dataset.stage = leg;
-  const alternate = home || chart || moon || riding || signal(flight);
+  const rock = mountain(flight);
+  const alternate = home || chart || moon || riding || rock || signal(flight);
   main.classList.toggle('departing', launch || alternate);
-  main.classList.toggle('chart', chart);
-  byId('orbitMap').hidden = !chart;
+  main.classList.toggle('chart', chart || (rock && !mounting(flight)));
+  const map = byId('orbitMap');
+  map.hidden = !chart && !(rock && !committed(flight));
+  map.setAttribute('aria-label', rock ? 'Asteroid sockets, push arrows and Earth clearance forecast.' :
+    'Earth orbit map. Mint rescue ship and amber Lark.');
   byId('departure').hidden = !launch;
   byId('readouts').hidden = !alternate;
   byId('docking').hidden = launch || alternate;
@@ -73,6 +83,14 @@ function showStage() {
     ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  if (rock) {
+    for (const [key, name] of [['A', 'Previous socket'], ['D', 'Next socket'], ['W', 'Next spin'], ['S', 'Previous spin']]) {
+      buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+    }
+    for (const key of ['Q', 'E']) buttons.get('Key' + key).querySelector('span').textContent = 'Fire ' + key;
+    byId('brake').querySelector('span').textContent = mounting(flight) ? 'Mount' : committed(flight) ? 'Coast' : 'Commit';
+    return;
+  }
   if (signal(flight)) {
     const diving = stage === 'skim';
     buttons.get('KeyE').querySelector('span').textContent = 'Dive';
@@ -103,7 +121,7 @@ function showStage() {
   byId('brake').querySelector('span').textContent = (launch && !runway) || gliding ? 'Level' : 'Brake';
 }
 
-function launchInstruments() {
+function launchInstruments(flight) {
   const runway = flight.stage === 'runway';
   byId('airspeed').textContent = Math.floor(flight.speed);
   byId('altitude').textContent = (flight.altitude / 1000).toFixed(flight.altitude < 10000 ? 2 : 1);
@@ -117,7 +135,7 @@ function launchInstruments() {
   return departureCue(flight);
 }
 
-function dockingInstruments() {
+function dockingInstruments(flight) {
   const gate = activeGate(flight);
   const target = targetFrame(flight);
   const data = telemetry(target);
@@ -133,7 +151,7 @@ function dockingInstruments() {
     byId(name + 'Limit').textContent = limit === undefined ? (name === 'closing' ? 'axial' : 'lateral') :
       '≤ ' + limit.toFixed(2) + (name === 'offset' ? ' m' : ' m/s');
   }
-  const cue = flightCue(flight, data, input.held('Space'));
+  const cue = flightCue(flight, data, recorder.frame?.commands.includes('Space') ?? input.held('Space'));
   byId('contactTime').textContent = cue.contactTime ?? (gate ? 'to gate' : 'to port');
   return cue;
 }
@@ -157,7 +175,7 @@ function readouts({ metrics, ...cue }) {
   return cue;
 }
 
-function instruments(orbit, touchdown) {
+function instruments(flight, orbit, touchdown) {
   if (rescuing(flight) && !orbit) byId('missionName').textContent = approachBudget(flight);
   if (orbit) {
     const label = buttons.get('KeyQ').querySelector('span');
@@ -165,16 +183,21 @@ function instruments(orbit, touchdown) {
     if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
-  byId('clock').textContent = signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
+  byId('clock').textContent = flight.stage === 'deflect' ? 'Burn ' + (WINDOW - flight.burns).toFixed(1) + ' s' :
+    signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
     clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = signal(flight) ? readouts(signalInstruments(flight)) :
+  const cue = mountain(flight) ? readouts(mountainInstruments(flight)) :
+    signal(flight) ? readouts(signalInstruments(flight)) :
     storm(flight) ? readouts(stormInstruments(flight)) :
     touchdown ? readouts(lunarInstruments(flight, touchdown)) :
     orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
-    departing(flight) ? launchInstruments() : dockingInstruments();
+    departing(flight) ? launchInstruments(flight) : dockingInstruments(flight);
   if (touchdown) byId('missionName').textContent = cue.prediction;
-  const { message, warning = false } = input.waitingForRetry
-    ? { message: orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
+  const { message, warning = false } = recorder.frame && flight.result
+    ? { message: flight.result, warning: !completed(flight) }
+    : input.waitingForRetry
+    ? { message: committed(flight) ? 'Rewound · Press Space to coast' :
+      orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
       : 'Rewound · Press a flight control to resume' }
     : cue;
   const hint = byId('guidance');
@@ -184,18 +207,20 @@ function instruments(orbit, touchdown) {
 
 function render() {
   renderPending = false;
-  if (main.dataset.stage !== activeLeg()) showStage();
-  const orbit = onMap(flight) ? orbitState(flight) : null;
-  const touchdown = lunar(flight) ? lunarProjection(flight) : null;
-  instruments(orbit, touchdown);
+  const state = recorder.frame?.flight ?? flight;
+  if (main.dataset.stage !== activeLeg(state)) showStage(state);
+  const orbit = onMap(state) ? orbitState(state) : null;
+  const touchdown = lunar(state) ? lunarProjection(state) : null;
+  instruments(state, orbit, touchdown);
   const { left, right, bottom } = header.getBoundingClientRect();
   const view = flightView(innerWidth, innerHeight,
     { left, right, bottom: Math.max(bottom, byId('route').getBoundingClientRect().bottom) },
-    byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(), controls.getBoundingClientRect());
-  const projection = draw(flight, view, orbit, touchdown);
+    byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(),
+    (recorder.frame ? byId('recorder') : controls).getBoundingClientRect());
+  const projection = draw(state, view, orbit, touchdown);
   if (!projection) return;
   const { x, y, pixelsPerMetre } = projection;
-  const radius = activeGate(flight)?.radius ?? LIMITS.offset;
+  const radius = activeGate(state)?.radius ?? LIMITS.offset;
   const marker = targetMarker(view, x, y, radius * pixelsPerMetre);
   main.style.setProperty('--sight-y', `${view.centerY}px`);
   main.style.setProperty('--sight-scale', view.scale);
@@ -215,7 +240,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
+  table.hidden = !flight.result || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
@@ -319,13 +344,14 @@ function showPanel() {
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   const home = returning(flight);
-  byId('destination').textContent = mission.name + (signal(flight) ? ' / Relay' :
+  byId('destination').textContent = mission.name + (mountain(flight) ? ' / Earth' : signal(flight) ? ' / Relay' :
     storm(flight) ? ' / Skyhook' : lunar(flight) ? ' / Moon' :
     home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = signal(flight) ? (result ? signalReport(flight) : signalHelp) :
+  byId('detail').textContent = mountain(flight) ? (result ? mountainReport(flight) : mountainHelp) :
+    signal(flight) ? (result ? signalReport(flight) : signalHelp) :
     storm(flight) ? (result ? stormReport(flight) : stormHelp(flight)) :
     lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
     home ? (result ? returnResults[result] : returnHelp) :
@@ -334,6 +360,7 @@ function showPanel() {
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
   showAward();
   showDebrief();
+  byId('review').hidden = !result;
   const next = completed(flight) && nextMission(mission);
   byId('next').hidden = !next;
   if (next) byId('next').textContent = 'Next · ' + next.name;
@@ -350,7 +377,7 @@ function showFlight() {
   byId('practice').hidden = !input.retried;
   if (board.open) board.close();
   if (dialog.open) dialog.close();
-  showStage();
+  showStage(flight);
   render();
 }
 
@@ -374,7 +401,9 @@ function refresh() {
 }
 
 function frame() {
-  if (input.advance(performance.now())) refresh();
+  const now = performance.now();
+  if (recorder.frame) recorder.advance(now);
+  else if (input.advance(now)) refresh();
   if (renderPending) render();
   requestAnimationFrame(frame);
 }
@@ -393,6 +422,10 @@ function bindControls() {
     closeBoard();
   };
   byId('next').onclick = () => reset(nextMission(mission));
+  byId('review').onclick = () => {
+    dialog.close();
+    recorder.open(input.review());
+  };
   byId('retry').onclick = () => {
     if (input.retry()) showFlight();
   };
@@ -404,12 +437,13 @@ function bindControls() {
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const { code, repeat } = event;
-    if (code === 'KeyR' && !repeat) return reset();
-    if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
-    if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
     const activate = code === 'Enter' || code === 'NumpadEnter';
     // Holding Enter across a dialog close must not activate the restored focus.
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
+    if (recorder.frame) return recorder.keydown(event);
+    if (code === 'KeyR' && !repeat) return reset();
+    if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
+    if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
     if (board.open || dialog.open) return;
     const command = activate ? event.target?.dataset?.code : code;
     if (!buttons.has(command)) return;

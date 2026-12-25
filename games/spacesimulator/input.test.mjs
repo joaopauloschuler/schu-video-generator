@@ -161,3 +161,42 @@ test('a short failed attempt rewinds to its start without reviving a pulse or po
     assert.equal(input.retry(), false);
   }
 });
+
+test('flight recorder captures taps and untimed activations between samples, then coasting', () => {
+  for (const source of [null, 1]) {
+    const flight = { ...newFlight(), x: 0, y: 0, range: 0.06, closing: 0.4 };
+    const input = flightInput(flight);
+    input.press(source, 'KeyE', 0);
+    if (source !== null) input.release(source, 2);
+    input.advance(200);
+    const review = input.review();
+    review.seek(1);
+    near(review.frame.flight.elapsed, source === null ? STEP : 0.002);
+    assert.deepEqual(review.frame.commands, ['KeyE']);
+    review.seek(2);
+    assert.ok(review.frame.flight.elapsed < 0.1);
+    assert.deepEqual(review.frame.commands, []);
+    near(review.frame.flight.closing, flight.closing);
+  }
+});
+
+test('flight recorder preserves sub-tick contact but discards live controls on takeover', () => {
+  const start = { ...newFlight(), x: 0, y: 0, range: 0.000004 };
+  const flight = { ...start };
+  const input = flightInput(flight);
+  input.press(null, 'KeyE', 0);
+  input.press(1, 'KeyD', 0);
+  input.pause(4);
+  const review = input.review();
+  assert.equal(review.last, 1);
+  near(review.duration, 0.002);
+  review.seek(review.last);
+  assert.equal(review.frame.flight.result, 'Docked');
+  assert.deepEqual(review.frame.commands, ['KeyD', 'KeyE']);
+  assert.equal(input.takeOver(review.index), false);
+  assert.ok(input.takeOver(0));
+  assert.equal(input.release(1, 200), false);
+  assert.equal(input.held('KeyE') || input.held('KeyD'), false);
+  assert.equal(input.advance(1000), false);
+  assert.deepEqual(flight, start);
+});

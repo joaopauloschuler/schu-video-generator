@@ -1,5 +1,6 @@
-import { flySignal, signal } from './signal.mjs';
-import { flyStorm, storm } from './storm.mjs';
+import { flyMountain, mountain } from './mountain.mjs';
+import { flySignal, signal, signalLeg } from './signal.mjs';
+import { flyStorm, storm, stormLeg } from './storm.mjs';
 import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './rescue.mjs';
 import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
@@ -35,6 +36,13 @@ export function completed(flight) {
 
 export function activeGate(flight) {
   return flight.gates?.[flight.gateIndex];
+}
+
+/** The flight plan can change legs without switching physics or controls. */
+export function activeLeg(flight) {
+  if (signal(flight)) return signalLeg(flight);
+  if (storm(flight)) return stormLeg(flight);
+  return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
 }
 
 /** Express position in metres relative to the next aperture or the docking port. */
@@ -98,6 +106,54 @@ function firstContact(range, initial, { speed, distance, acceleration }, duratio
   return { dt: Math.min(duration, dt), speed: impact };
 }
 
+/** Return true only if coasting through the active gate precludes reaching the next. */
+export function nextGateOutOfReach(flight, coastSeconds) {
+  const { x, y, vx, vy, closing, gates, gateIndex } = flight;
+  const next = gates?.[gateIndex + 1];
+  if (!next || closing <= 0) return false;
+
+  const gap = gates[gateIndex].range - next.range;
+  const stopTime = closing / AXIAL_ACCEL;
+  function crossing(forward) {
+    const axial = motion(closing, forward, AXIAL_ACCEL, false, stopTime);
+    return firstContact(gap, closing, axial, stopTime);
+  }
+  const latest = crossing(-1);
+  if (!latest) return false; // Stopping short leaves time to reposition.
+
+  // Independent thrusters can reach a square around the drifting craft.
+  // Each edge extends farthest at an endpoint (linear drift plus quadratic reach).
+  function missesThroughout(start, end) {
+    const startReach = LATERAL_ACCEL * start ** 2 / 2;
+    const endReach = LATERAL_ACCEL * end ** 2 / 2;
+    function axisGap(offset, velocity) {
+      const a = offset + velocity * (coastSeconds + start);
+      const b = offset + velocity * (coastSeconds + end);
+      const lower = Math.min(a - startReach, b - endReach);
+      const upper = Math.max(a + startReach, b + endReach);
+      return Math.max(0, lower) + Math.min(0, upper);
+    }
+    const dx = axisGap(x - next.x, vx);
+    const dy = axisGap(y - next.y, vy);
+    const offset = Math.hypot(dx, dy);
+    if (overLimit(offset, next.radius)) return true;
+    // The axes can line up at different times even within one tick. Project both
+    // onto the direction of the nearest corner. The minimum is still at an endpoint.
+    if (end - start <= STEP) {
+      if (!dx || !dy) return false;
+      function projectedGap(time, reach) {
+        const cx = x - next.x + vx * (coastSeconds + time);
+        const cy = y - next.y + vy * (coastSeconds + time);
+        return (cx * dx + cy * dy - reach * (Math.abs(dx) + Math.abs(dy))) / offset;
+      }
+      return overLimit(Math.min(projectedGap(start, startReach), projectedGap(end, endReach)), next.radius);
+    }
+    const middle = (start + end) / 2;
+    return missesThroughout(start, middle) && missesThroughout(middle, end);
+  }
+  return missesThroughout(crossing(1).dt, latest.dt);
+}
+
 function outsidePractice(offset, range, limits) {
   return overLimit(offset, limits.offset) || overLimit(range, limits.range);
 }
@@ -125,7 +181,7 @@ function practiceExit(sample, start, end, limits) {
   return practiceExit(sample, start, middle, limits) ?? practiceExit(sample, middle, end, limits);
 }
 
-function advance(flight, controls, duration) {
+function advance(flight, controls, duration, onGate) {
   const { right = 0, up = 0, forward = 0, brake = false } = controls;
   const start = { dt: 0, offset: Math.hypot(flight.x, flight.y), range: flight.range };
   const limits = practiceLimits(flight);
@@ -170,7 +226,8 @@ function advance(flight, controls, duration) {
         return;
       }
       flight.gateIndex++;
-      if (final.dt < duration) advance(flight, controls, duration - final.dt);
+      onGate?.();
+      if (final.dt < duration) advance(flight, controls, duration - final.dt, onGate);
       return;
     }
     const { offset, drift } = telemetry(flight);
@@ -182,21 +239,23 @@ function advance(flight, controls, duration) {
 }
 
 /** Advance up to one tick (seconds), stopping at a miss, contact or practice exit. */
-export function step(flight, controls = {}, duration = STEP) {
+export function step(flight, controls = {}, duration = STEP, onGate) {
   if (flight.result) return;
   if (departing(flight)) flyDeparture(flight, controls, duration);
   else if (returning(flight)) flyReturn(flight, controls, duration);
+  else if (mountain(flight)) flyMountain(flight, controls, duration);
   else if (signal(flight)) flySignal(flight, controls, duration);
   else if (storm(flight)) flyStorm(flight, controls, duration);
   else if (lunar(flight)) flyLunar(flight, controls, duration);
   else if (onMap(flight)) flyRescue(flight, controls, duration);
   else if (rescuing(flight)) flyRescueApproach(flight, controls, duration, advance);
-  else advance(flight, controls, duration);
+  else advance(flight, controls, duration, onGate);
 }
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight) || storm(flight) || signal(flight)) return null;
+  if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight)
+      || storm(flight) || signal(flight) || mountain(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.

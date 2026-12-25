@@ -340,3 +340,115 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 @media (max-width: 359px) {
   .chart kbd { display: none }
 }
+
+.reviewing :is(.brand, nav, .controls) { display: none }
+#recorderHeader small { color: var(--mint); letter-spacing: 1.2px }
+#recordedKeys { display: block; margin-top: 5px; font: bold 14px var(--mono) }
+#backToDebrief { padding-inline: 14px }
+.reviewing {
+  --transport-height: 66px;
+  --transport-bottom: max(var(--inset), env(safe-area-inset-bottom));
+}
+.reviewing .instruments { bottom: calc(var(--transport-bottom) + var(--transport-height) + 18px) }
+#recorder:not([hidden]) {
+  position: absolute;
+  inset-inline: var(--gutter);
+  bottom: var(--transport-bottom);
+  height: var(--transport-height);
+  max-width: 800px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 90px 52px minmax(0, 1fr) 112px 112px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 15px;
+  border: var(--edge);
+  background: linear-gradient(110deg, #10293ef2, #061322f5);
+  box-shadow: 0 8px 32px #0006;
+}
+#playback { background: var(--mint); color: #041423 }
+#playback:hover { background: #adffea }
+#playback.playing .play, #playback:not(.playing) .pause { display: none }
+#rate { padding: 0; font: bold 14px var(--mono) }
+#chapters {
+  width: 100%;
+  height: 44px;
+  border-radius: 9px;
+  border: var(--edge);
+  background: #0a192a;
+  color: inherit;
+  font: bold 14px Arial, sans-serif;
+  padding-left: 10px;
+  cursor: pointer;
+}
+#takeover { flex-direction: column; gap: 2px; border-color: #74ffe08c }
+#takeover:disabled { border: var(--edge); opacity: 0.75 }
+#takeover small { color: var(--mint); font-size: 10px }
+#takeover:disabled small { color: var(--amber) }
+#takeover:enabled:active small { color: inherit }
+.track {
+  position: relative;
+  height: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  margin-inline: 6px;
+  font: 13px var(--mono);
+  color: #b2c7db;
+}
+#elapsed { color: var(--mint); font-weight: bold }
+#timeline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding-top: 14px;
+  accent-color: var(--mint);
+  cursor: pointer;
+  touch-action: none;
+}
+#marks { position: absolute; inset: auto 8px 0; pointer-events: none }
+#marks span {
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 5px;
+  background: var(--amber);
+}
+#timeline:focus-visible, #chapters:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
+@media (max-width: 680px), (max-height: 520px) {
+  #recorderHeader small { text-transform: none; letter-spacing: 0; font-size: 11px }
+  #recordedKeys { font-size: 12px }
+  #backToDebrief { padding-inline: 8px; font-size: 13px }
+  #backToDebrief svg { width: 16px }
+  #recorder:not([hidden]) {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 90px 90px;
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  #playback span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #takeover, #chapters { font-size: 13px }
+  #chapters { padding-left: 3px }
+  #takeover small { font-size: 9px; letter-spacing: 1px }
+  .track { font-size: 12px; margin-inline: 2px }
+}
+@media (max-width: 540px) {
+  .reviewing { --transport-height: 110px }
+  #recorder:not([hidden]) { grid-template-columns: 44px 44px minmax(0, 1fr) 88px; align-content: center }
+  .track { grid-row: 1; grid-column: 1 / -1 }
+}
+@media (max-height: 520px) {
+  .reviewing { --transport-bottom: max(4px, env(safe-area-inset-bottom)) }
+  .reviewing .instruments { bottom: calc(var(--transport-bottom) + var(--transport-height) + 5px) }
+}
+@media (max-height: 520px) and (min-width: 541px) {
+  .reviewing { --transport-height: 54px }
+}

@@ -44,7 +44,7 @@ function paintVehicle(ctx, craft, scale, size, target) {
 }
 
 /** A transparent chart, registered with the Three.js globe behind it. */
-export function drawOrbitMap(canvas, state, view) {
+export function chartContext(canvas, view) {
   const { clientWidth: width, clientHeight: height } = canvas;
   const pixel = Math.min(devicePixelRatio, 2);
   if (canvas.width !== Math.round(width * pixel) || canvas.height !== Math.round(height * pixel)) {
@@ -53,12 +53,17 @@ export function drawOrbitMap(canvas, state, view) {
   }
   const ctx = canvas.getContext('2d');
   const centerY = view.centerY + (view.down - view.up) / 2;
+  ctx.setTransform(pixel, 0, 0, pixel, width * pixel / 2, centerY * pixel);
+  ctx.clearRect(-width / 2, -centerY, width, height);
+  return { ctx, width, height, centerY };
+}
+
+export function drawOrbitMap(canvas, state, view) {
+  const { ctx, width, height, centerY } = chartContext(canvas, view);
   const room = Math.min(view.left, view.right, (view.up + view.down) / 2);
   const radius = Math.max(12, room - Math.min(24, room * 0.19));
   const scale = radius / HIGH;
   const size = Math.min(1.25, Math.max(0.52, radius / 138));
-  ctx.setTransform(pixel, 0, 0, pixel, width * pixel / 2, centerY * pixel);
-  ctx.clearRect(-width / 2, -centerY, width, height);
   const { ship, target, time, plan, path, intercept } = state;
   function stroke(color, weight = 1, dash = []) {
     ctx.lineWidth = weight;

@@ -1,3 +1,4 @@
+import { mountainFlight, mountainScore } from './mountain.mjs';
 import { signalFlight, signalScore } from './signal.mjs';
 import { stormFlight, stormScore } from './storm.mjs';
 import { RESCUE_ROUTE, rescueFlight } from './rescue.mjs';
@@ -56,6 +57,12 @@ export const MISSIONS = [
     start: signalFlight(), route: ['relay', 'pair', 'trace', 'skim', 'escape'],
     conditions: 'Black hole · 52 s on the mothership',
     objective: 'Drop two relays, find the true image and recover the lost observatory’s data before time runs out.',
+  },
+  {
+    id: 'mountain', name: 'Move a Mountain', gold: 8100, silver: 6100, points: mountainScore,
+    start: mountainFlight(), route: ['mount Q', 'mount E', 'deflect', 'coast', 'encounter'],
+    conditions: 'Earth defense · Three spin rates',
+    objective: 'Mount two engines on a spinning asteroid. Time each burn to miss Earth and fly through the gold ring.',
   },
   {
     id: 'kestrel', name: 'Kestrel', gold: 16, silver: 26, start: {},
