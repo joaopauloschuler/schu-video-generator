@@ -1,12 +1,27 @@
 import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, nextGateOutOfReach,
   overLimit, stopPoint, targetFrame, telemetry } from './flight.mjs';
-import { LANDING, returning } from './return.mjs';
+import { LANDING, inEntryCorridor, returning } from './return.mjs';
+import { committed } from './mountain.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
 const ALIGNMENT_ADVICE_SECONDS = 3;
 const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', warning: true };
+
+export function rewindCue(flight, cue, orbit) {
+  const { stage, elapsed, armed } = flight;
+  if (orbit) {
+    const needsAction = !armed && (orbit.windowOpen || stage === 'match');
+    const resume = !elapsed || needsAction ? '' : stage === 'match' ? 'Space to resume · ' : 'Q to resume · ';
+    return { ...cue, message: 'Rewound · ' + resume + cue.message };
+  }
+  if (stage === 'burn') {
+    const action = inEntryCorridor(flight.burn) ? 'Press Space to coast into reentry' : cue.message;
+    return { ...cue, message: 'Rewound · ' + action };
+  }
+  return { message: committed(flight) ? 'Rewound · Press Space to coast' : 'Rewound · Press a flight control to resume' };
+}
 
 /** Show small violations even when rounding would hide them. */
 export function reading(value, limit) {

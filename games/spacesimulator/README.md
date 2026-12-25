@@ -21,6 +21,7 @@ Return through **Missions → Expedition** to see your medals or restart the cur
 ## Kestrel to Runway 36
 
 - Back away with **Q** until 16 m clear. Hold **E** and release at **90 m/s** of retrograde burn. The entry corridor accepts 75–105 m/s within nine seconds.
+- If you rewind into the entry corridor during the burn, press **Space** to coast into reentry without adding thrust.
 - Hold **A** or **D** to bank through peak heating until below **15 km**. **W/S** adjust pitch and drag. **Space** levels the wings and resets trim. The descent accelerates up to 18×.
 - At **225 m**, hold **Q** to slow to 90 m/s. Release to glide. Tap **A/D** to line up and hold **W** at **12 m** to flare.
 - Touch down within 24 m of the centerline at up to 110 m/s, 3 m/s sink and 8° bank. Hold **Space** to stop on the runway.

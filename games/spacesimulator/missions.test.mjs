@@ -14,7 +14,7 @@ import { HIGH, onMap, orbitState } from './rescue.mjs';
 import { rescueInstruments } from './rescue-guidance.mjs';
 import { DEADLINE, HOOK_WIDTH, currents } from './storm.mjs';
 import { stormInstruments } from './storm-guidance.mjs';
-import { debrief, flightCue } from './guidance.mjs';
+import { debrief, flightCue, rewindCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { flightRecorder } from './recorder.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
@@ -242,6 +242,31 @@ test('rescue accepts a transfer tap while holding coast after a rewind', () => {
   assert.ok(flight.armed);
 });
 
+test('rescue rewinds keep the route choice, window actions and armed countdowns', () => {
+  const flight = missionFlight(rescue);
+  const { phase, window, raise, match } = orbitState(flight).times;
+  for (const [stage, elapsed, armed, action, warning] of [
+    ['drop', 0, false, /Q for more oxygen or E to save fuel/, false],
+    ['drop', 1, false, /Q to resume.*Lower orbit in/, false],
+    ['phase', phase, false, /Q to resume.*window opens in/, false],
+    ['phase', window, false, /Press E.*Window closes in/, true],
+    ['phase', window, true, /Q to resume.*Climb armed/, false],
+    ['raise', raise, false, /Q to resume.*Match window in/, false],
+    ['match', match, false, /Press Space to match/, true],
+    ['match', match, true, /Space to resume.*Match armed/, false],
+  ]) {
+    Object.assign(flight, { stage, elapsed, armed });
+    const orbit = orbitState(flight);
+    const live = rescueInstruments(flight, orbit);
+    const frozen = rewindCue(flight, live, orbit);
+    assert.match(frozen.message, action);
+    assert.ok(frozen.message.endsWith(live.message));
+    assert.equal(frozen.warning, warning);
+    if (elapsed) assert.match(frozen.message, /\d+\.\d s/);
+    if (warning || !elapsed) assert.equal(frozen.message, 'Rewound · ' + live.message);
+  }
+});
+
 test('rescue stops at fuel exhaustion even as individual axes finish braking', () => {
   const flight = { ...missionFlight(rescue), stage: 'docking', vx: 0.003, closing: 1, fuel: 0.015 };
   const oxygen = flight.oxygen;
@@ -307,6 +332,38 @@ test('undocking releases reverse thrust and the burn requires a timely cutoff', 
   const short = missionFlight(home);
   pilot(short, [[4200, 'KeyQ'], [2000, 'KeyE'], [8000]]);
   assert.equal(short.result, 'Missed burn');
+});
+
+test('rewound burns allow Space to coast only within the inclusive entry corridor', () => {
+  for (const [burn, source] of [
+    [74.999], [75 - 1e-9, null], [75, 'Space'], [90, 1], [105, null], [105 + 1e-9, 1], [105.001],
+  ]) {
+    const flight = { ...missionFlight(home), stage: 'burn', burn, window: 0.1 };
+    const input = flightInput(flight);
+    assert.equal(input.press('Space', 'Space', 0), false);
+    pilot(flight, [[200, 'KeyE']], input);
+    assert.ok(input.retry());
+    assert.ok(input.enabled('KeyE'));
+    assert.equal(input.press(2, 'KeyQ', 300), false);
+    assert.equal(input.advance(1000), false);
+    assert.equal(flight.burn, burn);
+    const cue = rewindCue(flight, returnInstruments(flight));
+    if (source === undefined) {
+      assert.equal(input.press(null, 'Space', 1000), false);
+      assert.ok(input.waitingForRetry);
+      assert.doesNotMatch(cue.message, /Space/);
+      continue;
+    }
+    assert.match(cue.message, /Space to coast/);
+    assert.ok(input.press(source, 'Space', 1000));
+    assert.equal(input.enabled('Space'), false);
+    input.advance(1010);
+    assert.equal(flight.stage, 'entry');
+    assert.equal(flight.result, null);
+    assert.equal(flight.burn, burn);
+    assert.equal(flight.throttle, 0);
+    assert.equal(input.held('Space'), false);
+  }
 });
 
 test('entry requires heat management, and final approach needs alignment, airbrake, flare and rollout', () => {
@@ -984,7 +1041,8 @@ test('flight recorder replaces the abandoned future and bounds Retry at the take
   assert.equal(input.review(), null);
   assert.ok(input.waitingForRetry && input.retried);
   assert.equal(input.held('KeyE'), false);
-  assert.equal(input.press(null, 'Space', 8000), false);
+  assert.ok(input.enabled('Space'));
+  assert.equal(input.press(null, 'KeyQ', 8000), false);
   assert.equal(input.advance(10000), false);
   assert.deepEqual(flight, review.frame.flight);
   pilot(flight, [[5000, 'KeyE']], input);

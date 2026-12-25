@@ -1,6 +1,7 @@
 import { committed, mounting } from './mountain.mjs';
 import { departing } from './departure.mjs';
 import { lunar } from './lunar.mjs';
+import { inEntryCorridor } from './return.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -41,6 +42,7 @@ export function flightInput(flight) {
 
   function enabled(code) {
     if (committed(flight)) return waitingForRetry && code === 'Space';
+    if (flight.stage === 'burn' && code === 'Space') return waitingForRetry && inEntryCorridor(flight.burn);
     if (flight.stage === 'deflect') {
       if (code === 'KeyQ') return flight.fuelQ > 0;
       if (code === 'KeyE') return flight.fuelE > 0;

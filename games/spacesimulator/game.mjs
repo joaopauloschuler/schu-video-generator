@@ -17,7 +17,7 @@ import { lunar, lunarProjection } from './lunar.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
-import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
+import { debrief, flightCue, formatTime, gateLabel, reading, rewindCue } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
 
 const byId = id => document.getElementById(id);
@@ -191,6 +191,10 @@ function instruments(flight, orbit, touchdown) {
     const label = buttons.get('KeyQ').querySelector('span');
     const name = flight.stage === 'drop' && !flight.elapsed ? 'Fast' : 'Coast';
     if (label.textContent !== name) label.textContent = name;
+  } else if (flight.stage === 'burn') {
+    const label = byId('brake').querySelector('span');
+    const name = input.enabled('Space') ? 'Coast' : 'Brake';
+    if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = flight.stage === 'deflect' ? 'Burn ' + (WINDOW - flight.burns).toFixed(1) + ' s' :
@@ -205,11 +209,7 @@ function instruments(flight, orbit, touchdown) {
   if (touchdown) byId('missionName').textContent = cue.prediction;
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }
-    : input.waitingForRetry
-    ? { message: committed(flight) ? 'Rewound · Press Space to coast' :
-      orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
-      : 'Rewound · Press a flight control to resume' }
-    : cue;
+    : input.waitingForRetry ? rewindCue(flight, cue, orbit) : cue;
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
   hint.classList.toggle('warning', warning);
