@@ -225,7 +225,12 @@ export function safeTitanFlight(f) {
   if (stage === 'titanFlight') {
     const takeoff = titanLandings > 0 && f.altitude === 2 && f.climb === 5 && f.pitch === 12 && f.bank === 0 &&
       f.speed === Math.hypot(f.vx, f.vy) && f.speed <= 36 && titanDepth(f.x, f.y, f.titanSeed) >= DRAFT;
-    return takeoff || safeCruise(f);
+    if (!takeoff && !safeCruise(f)) return false;
+    // At a steep shore even an immediate climb can hit land. Keep the
+    // sailing checkpoint so the pilot can turn around before taking off.
+    const preview = { ...f };
+    flyTitanFlight(preview, takeoff ? { up: 1 } : {}, 1.5);
+    return !preview.result && preview.stage === stage;
   }
   if (!(f.altitude === 0 && titanDepth(f.x, f.y, f.titanSeed) >= DRAFT)) return false;
   if (titanAnchored) return matches(f, { ...stopped, x: f.anchorX, y: f.anchorY });

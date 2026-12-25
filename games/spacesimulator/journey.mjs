@@ -53,7 +53,7 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
     persisted = storage().getItem(key);
     const data = JSON.parse(persisted);
     if (data?.version === VERSION) {
-      if (!openEnded && data.status === 'complete') status = 'complete';
+      if (!openEnded && data.status === 'complete' && !Object.hasOwn(data, 'flight')) status = 'complete';
       if (data.status === 'active') {
         const flight = { ...data.flight, gates: RUNWAY.gates };
         if (safe(flight)) {
@@ -68,7 +68,7 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
   function save(flight, restart = false) {
     // A second tab may have continued the survey. Check before updating
     // either its atlas or its checkpoint. An explicit restart still wins.
-    if (prepare && !restart && persisted) {
+    if (prepare && !restart) {
       try {
         const current = storage().getItem(key);
         if (current && current !== persisted) {

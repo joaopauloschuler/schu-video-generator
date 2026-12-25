@@ -174,6 +174,19 @@ test('wind and turbulence perturb the same commands and the shore arrests a boat
   assert.ok(boat.x < shore - 100 && !boat.result);
 });
 
+test('a takeoff facing a steep shore cannot displace the safe sailing checkpoint', () => {
+  const f = { ...release(0, true), stage: 'titanSail', altitude: 0, x: 0, y: -2650, heading: 90,
+    speed: 0, vy: 0, titanLandings: 1 };
+  advanceTitanClock(f, 100);
+  flyTitanFlight(f, { up: 1 }, 60);
+  assert.ok(safeTitanFlight(f));
+  flyTitanFlight(f, { forward: 1 }, 0);
+  assert.equal(f.stage, 'titanFlight');
+  assert.ok(!safeTitanFlight(f));
+  pilot(f)(1500, 'W');
+  assert.equal(f.result, 'Titan terrain strike');
+});
+
 test('warn about terrain, explain hard impact, and bar recovery without evidence', () => {
   const f = release();
   pilot(f)(25000, 'S');

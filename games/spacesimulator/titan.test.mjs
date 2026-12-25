@@ -173,6 +173,8 @@ test('Runway 36 to Kraken Mare and back with a returned sonar profile and indepe
     assert.equal(titanJourney(storage).status, 'new', stage);
   }
   const done = writes.filter(w => w.key === KEY).at(-1).text;
+  values.set(KEY, JSON.stringify({ ...JSON.parse(checkpoints.get('runway')), status: 'complete' }));
+  assert.equal(titanJourney(storage).status, 'new');
   values.set(KEY, done);
   const before = writes.length;
   assert.ok(input.takeOver(review.chapters.find(c => c.label === 'Floatplane').index));
@@ -275,6 +277,21 @@ test('a later session can survey without an older tab replacing its progress', (
   const count = writes.length;
   older.hold(10000, 'S');
   older.input.pause(10000);
+  assert.equal(writes.length, count);
+  assert.deepEqual(titanExploration(storage).checkpoint, trip.checkpoint);
+});
+
+test('a session that started offline cannot overwrite another tab when storage returns', () => {
+  const { storage, writes } = memory();
+  let online = false;
+  const older = pilot(titanExploration(() => online ? storage() : null));
+  const trip = titanExploration(storage);
+  const current = pilot(trip);
+  current.hold(5800, 'W');
+  current.tap();
+  online = true;
+  const count = writes.length;
+  older.hold(10000, 'S');
   assert.equal(writes.length, count);
   assert.deepEqual(titanExploration(storage).checkpoint, trip.checkpoint);
 });
