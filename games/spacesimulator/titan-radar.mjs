@@ -47,30 +47,33 @@ function chart() {
 }
 
 function storms() {
-  const side = 26;
+  // Sample the moving air mass at fixed cell centres. One spare cell on
+  // each edge lets the weather slide continuously under the radar clip.
+  const side = 28;
   const ctx = buffer(side), pixels = ctx.createImageData(side, side);
   let last;
-  return (f, range) => {
-    const cell = range*2/side;
-    const x = Math.round(f.x/cell), y = Math.round(f.y/cell), time = Math.floor(f.titanTime/3)*3;
-    const key = [x, y, range, time, f.titanSeed].join(',');
+  return (chart, range, scale, { cloudX, cloudY }, titanSeed) => {
+    const cell = range*2/(side-2);
+    const x = Math.round(cloudX/cell), y = Math.round(cloudY/cell);
+    const key = [x, y, range, titanSeed].join(',');
     if (key !== last) {
       for (let i = 0; i < side*side; i++) {
-        const air = titanWeather({ x: (x+i%side+.5)*cell-range, y: (y-Math.floor(i/side)-.5)*cell+range,
-          altitude: 0, titanTime: time, titanSeed: f.titanSeed });
+        const air = titanWeather({ x: (x+i%side+.5-side/2)*cell, y: (y-Math.floor(i/side)-.5+side/2)*cell,
+          altitude: 0, titanTime: 0, titanSeed });
         pixels.data.set([242, 64, 87, 109*air.storm*air.storm], i*4);
       }
       ctx.putImageData(pixels, 0, 0);
       last = key;
     }
-    return ctx.canvas;
+    const width = side*cell*scale;
+    chart.drawImage(ctx.canvas, (x*cell-cloudX)*scale-width/2, (cloudY-y*cell)*scale-width/2, width, width);
   };
 }
 
 /** North-up radar. Cyan squares mark traffic, gold diamonds mark the active fix. */
 export function createTitanRadar(canvas) {
   const survey = chart(), weather = storms();
-  return (f, view) => {
+  return (f, view, air = titanWeather(f)) => {
     const { ctx } = chartContext(canvas, view);
     const h = view.up + view.down;
     const r = Math.min(112, Math.min(view.left, view.right)*.35, h*.305);
@@ -88,7 +91,7 @@ export function createTitanRadar(canvas) {
     ctx.fill();
     ctx.clip();
     ctx.drawImage(survey(f), (-radius-f.x)*scale, (f.y-radius)*scale, 2*radius*scale, 2*radius*scale);
-    ctx.drawImage(weather(f,range), -r,-r,2*r,2*r);
+    weather(ctx,range,scale,air,f.titanSeed);
     for (const fraction of [.33, .67]) ring(ctx, center, fraction*r, '#98deef91', 1, [1,3]);
     ctx.beginPath();
     for (let i = 0; i < 24; i++) {

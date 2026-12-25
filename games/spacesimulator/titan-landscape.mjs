@@ -135,10 +135,13 @@ function cliffs(scene, uniforms) {
     return f => {
       const current = tile.update(f, child);
       child = current;
+      // A wholly submerged grid contributes nothing to either camera.
+      // Keep tracking its boundary so the next grid's hole stays aligned.
+      mesh.visible = current.land;
       if (current.shifted) {
         geo.attributes.position.needsUpdate = geo.attributes.coarse.needsUpdate = true;
         geo.attributes.slope.needsUpdate = true;
-        geo.computeBoundingSphere();
+        if (current.land) geo.computeBoundingSphere();
       }
       if (current.cut) geo.index.needsUpdate = true;
     };

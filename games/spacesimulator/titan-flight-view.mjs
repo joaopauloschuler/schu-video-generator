@@ -19,6 +19,7 @@ function mothership(scene, glow, orbiter) {
     new THREE.MeshBasicMaterial({ color: 0x63ffe9, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, opacity: .14 }));
   shaft.position.y = 49;
+  shaft.renderOrder = 4;
   cradle.add(bay, shaft);
   const lights = [];
   for (const sign of [-1, 1]) {
@@ -67,6 +68,6 @@ export function createTitanFlightView(renderer, orbitCanvas, saturn = createSatu
     carrier(f, width, height, sky.uniforms.lightDir.value);
     landscape(f, pose, camera, width, height);
     renderer.render(scene, camera);
-    radar(f, view);
+    radar(f, view, air);
   };
 }

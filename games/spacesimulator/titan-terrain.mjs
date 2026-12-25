@@ -12,7 +12,7 @@ function grid(step) {
   const slope = new Float32Array(count * 2);
   const indices = new Uint16Array(SIDE * SIDE * 6);
   let heights = new Float32Array(count), scratch = new Float32Array(count);
-  let centerX, centerZ, holeX, holeZ, seed;
+  let centerX, centerZ, holeX, holeZ, seed, land;
 
   function update(f, child) {
     const cx = 4 * Math.round(f.x / (4 * step));
@@ -20,12 +20,14 @@ function grid(step) {
     const dx = cx - centerX, dz = cz - centerZ;
     const shifted = cx !== centerX || cz !== centerZ || seed !== f.titanSeed;
     if (shifted) {
+      land = false;
       for (let j = 0; j <= SIDE; j++) for (let i = 0; i <= SIDE; i++) {
         const k = j * STRIDE + i;
         const x = step * (i + cx - SIDE / 2), z = step * (j + cz - SIDE / 2);
         const cached = seed === f.titanSeed && i + dx >= 0 && i + dx <= SIDE && j + dz >= 0 && j + dz <= SIDE;
         const h = cached ? heights[k + dx + dz * STRIDE] : titanHeight(x, -z, f.titanSeed);
         scratch[k] = h;
+        if (scratch[k] >= 0) land = true;
         position[3*k] = x;
         position[3*k+1] = h;
         position[3*k+2] = z;
@@ -62,7 +64,7 @@ function grid(step) {
       holeX = cutX;
       holeZ = cutZ;
     }
-    return { shifted, cut, cx, cz };
+    return { shifted, cut, cx, cz, land };
   }
   const cells = step === 2 ? SIDE**2 : SIDE**2 - (SIDE/2)**2;
   return { position, coarse, slope, indices, step, update, count: cells*6 };

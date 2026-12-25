@@ -41,12 +41,13 @@ test('the chase boom, heading and folded wings agree across splashdown and repla
 
 test('the rolling terrain keeps seeded heights, coverage and seams after turns and seeks', () => {
   const grids = titanTerrain(), start = titanFlightFields();
-  for (const [x,y] of [[8107,-3510], [8119,-3489], [-2219,-1804], [8107,-3510]]) {
+  for (const [x,y] of [[8107,-3510], [8119,-3489], [0,0], [1,1], [-2219,-1804], [8107,-3510]]) {
     let child, area = 0;
     for (const grid of grids) {
       const current = grid.update({ ...start,x,y }, child);
       child = current;
       const { position, coarse, slope, indices, count, step } = grid;
+      assert.equal(current.land, position.some((v,i) => i%3 === 1 && v >= 0));
       assert.ok(slope.every(Number.isFinite));
       assert.ok(indices.subarray(0,count).every(i => i < position.length/3));
       area += count/6 * step**2;
