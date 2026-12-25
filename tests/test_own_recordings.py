@@ -888,7 +888,7 @@ def test_recordings_follow_an_inserted_a_deleted_and_a_restored_line(abc: Path, 
     rewrite(abc, "New.", "A.", "B.", "C.")
     monkeypatch.chdir(abc)
     before = files_of(abc / "audio")
-    warning = "your recordings moved with their lines (talk_b1.mp3 is now talk_b2, talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them (free)"
+    warning = "your recordings moved with their lines (talk_b1.mp3 is now talk_b2, talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them for free, and voices only lines without a recording"
     assert main(["validate"]) == 0 and warning in (err := capsys.readouterr().err) and "older text" not in err
     caplog.clear()
     warn_audio(Project.load(abc))

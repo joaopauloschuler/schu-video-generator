@@ -664,7 +664,7 @@ def move_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list
         return []
     shown = [f"{moved_name(beat_id, source)} is now {beat_id}" for beat_id, source in list(moved.items())[:3]] + (["…"] if len(moved) > 3 else [])
     command = tts_command(project.config_file, force=False, variant=_variant_of(project, moved))
-    return [f"your recordings moved with their lines ({', '.join(shown)}); `{command}` renames them (free)"]
+    return [f"your recordings moved with their lines ({', '.join(shown)}); `{command}` renames them for free, and voices only lines without a recording"]
 
 
 def foreign_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
