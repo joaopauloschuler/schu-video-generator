@@ -845,3 +845,267 @@ def test_readback_and_script_name_a_waiting_recording(make_project, monkeypatch,
     assert main(["script"]) == 0
     page = capsys.readouterr().out
     assert "Beats: 2 (1 recorded by you but not imported yet, 1 not recorded yet)" in page and "estimated, recorded by you but not imported yet" in page
+
+
+# ----- recordings follow their lines ---------------------------------------------------------------
+
+
+def record_lines(root: Path, *audio: bytes, folder: str = "audio") -> None:
+    """Put ``audio`` in place as the author's recordings of the first beats, and have them marked."""
+    (root / folder).mkdir(parents=True, exist_ok=True)
+    for n, recording in enumerate(audio, start=1):
+        (root / folder / f"talk_b{n}.mp3").write_bytes(recording)
+    render_marks(root)
+
+
+def render_marks(config: Path, **load: Any) -> None:
+    """Mark the new recordings, as ``vidgen render`` does."""
+    tts_run.mark_new_recordings(Project.load(config, **load))
+
+
+def rewrite(root: Path, *texts: str, **overrides: Any) -> None:
+    edit(root, lambda d: d.update(lines_config(*texts, **overrides)))
+
+
+def set_records(root: Path, folder: str = "audio") -> dict[str, str]:
+    """Beat id -> the text its marker has."""
+    return {path.name.removesuffix(".own.json"): marker(root, path.name.removesuffix(".own.json"), folder)["text"] for path in (root / folder).glob("*.own.json")}
+
+
+@pytest.fixture
+def abc(make_project, api: FakeAPI) -> Path:   # noqa: F811
+    """A video whose three lines the author recorded."""
+    root = make_project(lines_config("A.", "B.", "C."))
+    record_lines(root, b"a", b"b", b"c")
+    assert set_records(root) == {"talk_b1": "A.", "talk_b2": "B.", "talk_b3": "C."}
+    return root
+
+
+def test_recordings_follow_an_inserted_a_deleted_and_a_restored_line(abc: Path, api: FakeAPI, monkeypatch, capsys, caplog) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    timings = align(abc, "A.", b"a").read_bytes()
+    rewrite(abc, "New.", "A.", "B.", "C.")
+    monkeypatch.chdir(abc)
+    before = files_of(abc / "audio")
+    warning = "your recordings moved with their lines (talk_b1.mp3 is now talk_b2, talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them (free)"
+    assert main(["validate"]) == 0 and warning in (err := capsys.readouterr().err) and "older text" not in err
+    caplog.clear()
+    warn_audio(Project.load(abc))
+    assert [message.partition(" - ")[0] for message in caplog.messages] == ["audio made for another text or voice: talk_b1", warning]
+    assert main(["tts", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "would move your recording talk_b1.mp3 to talk_b2.mp3\n" in out and "dry run: 1 beat(s) to generate, 4 characters; 0 up to date" in out
+    assert "keep" not in out and files_of(abc / "audio") == before
+
+    assert main(["tts"]) == 0 and "moved your recording talk_b3.mp3 to talk_b4.mp3\n" in capsys.readouterr().out
+    assert audio_of(abc) == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"b", "talk_b4": b"c"} and states(abc) == ["ok", "own", "own", "own"]
+    assert (abc / "audio" / "talk_b2.align.json").read_bytes() == timings and not (abc / "audio" / "talk_b1.align.json").exists()
+    assert [path.name for path in (abc / "audio" / ".replaced").iterdir()] == [".gitignore"]
+
+    rewrite(abc, "A.", "B.", "C.")
+    assert main(["tts", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert [(move["beat"], Path(move["from"]).name) for move in document["moved"]] == [("talk_b1", "talk_b2.mp3"), ("talk_b2", "talk_b3.mp3"), ("talk_b3", "talk_b4.mp3")]
+    assert audio_of(abc) == {"talk_b1": b"a", "talk_b2": b"b", "talk_b3": b"c"} and set_records(abc) == {"talk_b1": "A.", "talk_b2": "B.", "talk_b3": "C."}
+
+    rewrite(abc, "B.", "C.")
+    assert main(["tts"]) == 0 and "kept the old talk_b1.mp3 in audio/.replaced/\n" in capsys.readouterr().out
+    assert audio_of(abc) == {"talk_b1": b"b", "talk_b2": b"c"}
+    rewrite(abc, "A.", "B.", "C.")
+    assert main(["tts"]) == 0 and "to talk_b1.mp3" in capsys.readouterr().out
+    assert audio_of(abc) == {"talk_b1": b"a", "talk_b2": b"b", "talk_b3": b"c"} and api.texts() == ["New."]
+
+
+def test_recordings_move_before_the_key_is_asked_for(abc: Path, monkeypatch, capsys) -> None:
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    rewrite(abc, "New.", "A.", "B.", "C.")
+    assert run(abc) == 1 and "ELEVENLABS_API_KEY" in capsys.readouterr().err
+    assert audio_of(abc) == {"talk_b2": b"a", "talk_b3": b"b", "talk_b4": b"c"}
+
+
+def test_an_edited_line_does_not_stop_the_others(abc: Path, api: FakeAPI) -> None:   # noqa: F811
+    rewrite(abc, "New.", "A.", "Edited.", "C.")
+    run(abc)
+    assert audio_of(abc) == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"MP3:Edited.", "talk_b4": b"c"}
+    assert [copy.read_bytes() for copy in (abc / "audio" / ".replaced").glob("*.mp3")] == [b"b"]
+
+
+def test_a_named_beat_is_voiced_after_the_moves(abc: Path, api: FakeAPI) -> None:   # noqa: F811
+    rewrite(abc, "New.", "A.", "B.", "C.")
+    assert run(abc, "--beat", "talk_b2") == 0
+    assert audio_of(abc) == {"talk_b2": b"MP3:A.", "talk_b3": b"b", "talk_b4": b"c"} and api.texts() == ["A."]
+    assert [copy.read_bytes() for copy in (abc / "audio" / ".replaced").glob("*.mp3")] == [b"a"]
+
+
+@pytest.mark.parametrize("texts, expected", [
+    (("New.", "Yes.", "B.", "Yes."), {"talk_b2": b"y1", "talk_b3": b"b", "talk_b4": b"y2"}),
+    (("B.", "Yes."), {"talk_b1": b"y1", "talk_b2": b"b", "talk_b3": b"y2"}),   # which one was deleted?
+    (("Yes.", "Yes.", "B."), {"talk_b1": b"y1", "talk_b2": b"y2", "talk_b3": b"b"}),
+])
+def test_a_repeated_line(make_project, api: FakeAPI, texts, expected) -> None:   # noqa: F811
+    root = make_project(lines_config("Yes.", "B.", "Yes."))
+    record_lines(root, b"y1", b"b", b"y2")
+    rewrite(root, *texts)
+    run(root)
+    assert {beat_id: audio for beat_id, audio in audio_of(root).items() if not audio.startswith(b"MP3:")} == expected
+
+
+def test_vidgens_takes_beside_moved_recordings_are_not_paid_for_again(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B.", "C."))
+    run(root, "--beat", "talk_b2")
+    for beat_id in ("talk_b1", "talk_b3"):
+        (root / "audio" / f"{beat_id}.mp3").write_bytes(beat_id.encode())
+    run(root)
+    rewrite(root, "New.", "A.", "B.", "C.")
+    run(root)
+    assert audio_of(root) == {"talk_b1": b"MP3:New.", "talk_b2": b"talk_b1", "talk_b3": b"MP3:B.", "talk_b4": b"talk_b3"}
+    assert api.texts() == ["B.", "New."]
+
+
+def test_an_interrupted_move_is_finished_by_the_next_run(abc: Path, api: FakeAPI, monkeypatch) -> None:   # noqa: F811
+    align(abc, "A.", b"a")
+    (abc / "audio" / "talk_b3.wav").write_bytes(b"wav c")
+    os.utime(abc / "audio" / "talk_b3.wav", (1, 1))
+    rewrite(abc, "C.", "A.", "Edited.")
+    start, project = files_of(abc / "audio"), Project.load(abc)
+    shutil.copytree(abc / "audio", abc / "start")
+
+    def interrupted_at(step: int) -> bool:
+        """Whether the moves stopped before their file operation ``step``."""
+        count = 0
+
+        def counted(operation):
+            def call(*args: Any, **kwargs: Any) -> Any:
+                nonlocal count
+                count += 1
+                if count == step:
+                    raise KeyboardInterrupt
+                return operation(*args, **kwargs)
+            return call
+
+        with monkeypatch.context() as patch:
+            patch.setattr("vidgen.fileio.os.replace", counted(os.replace))
+            patch.setattr(Path, "unlink", counted(Path.unlink))
+            try:
+                with tts_run.locked_audio_folder(project, False, lambda line: None):
+                    return False
+            except KeyboardInterrupt:
+                return True
+
+    def moved_files() -> dict[str, bytes]:
+        return {name: data for name, data in files_of(abc / "audio").items() if not name.endswith(".tmp")}
+
+    assert not interrupted_at(0)
+    final = moved_files()
+    assert audio_of(abc) == {"talk_b1": b"c", "talk_b2": b"a"} and b"b" in final.values() and "talk_b2.align.json" in final
+    step = 1
+    while True:
+        shutil.rmtree(abc / "audio")
+        shutil.copytree(abc / "start", abc / "audio")
+        if not interrupted_at(step):
+            break
+        kept = set(files_of(abc / "audio").values())
+        assert {data for name, data in start.items() if name.endswith((".mp3", ".wav"))} <= kept, step
+        assert not interrupted_at(0) and moved_files() == final, step
+        step += 1
+    assert step > 20 and api.requests == []
+
+
+def test_a_recording_saved_after_an_interrupted_move_stays(abc: Path, api: FakeAPI, lock) -> None:   # noqa: F811
+    rewrite(abc, "New.", "A.", "B.", "C.")
+    with lock("talk_b3.mp3"):
+        assert run(abc) == 1
+    (abc / "audio" / "talk_b3.mp3").write_bytes(b"a new take of B")
+    run(abc)
+    assert audio_of(abc) == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"a new take of B", "talk_b4": b"c"}
+    assert [copy.read_bytes() for copy in (abc / "audio" / ".replaced").glob("*.mp3")] == [b"b"]
+
+
+def test_a_recording_that_another_config_uses_stays(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    video, _ = two_films(make_project, lines_config("A."), lines_config("A."))
+    record_lines(video.parent, b"a")
+    rewrite(video.parent, "New.", "A.")
+    capsys.readouterr()
+    run(video)
+    assert audio_of(video.parent) == {"talk_b1": b"a", "talk_b2": b"MP3:A."}
+    assert "talk_b1: your recording says an older text" in capsys.readouterr().err
+
+
+def test_a_variant_copies_the_right_line_before_the_base_has_moved_it(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(translated("pt", base=("A.", "B."), lines=("A.", "Dois.")))
+    record_lines(root, b"a", b"b")
+    edit(root, lambda d: [scene["beats"].insert(0, {"text": "New."}) for scene in (d["scenes"][0], d["variants"]["pt"]["scenes"][0])])
+    run(root, "--variant", "pt")
+    assert audio_of(root, "audio/pt") == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"MP3:Dois."}
+    run(root)
+    assert audio_of(root) == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"b"} and api.texts() == ["New.", "Dois."]
+    assert states(root, variant="pt") == ["ok", "own", "ok"]
+
+
+def test_a_cold_open_copies_its_line_after_the_move(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B.", cold_open=["talk_b2"]))
+    record_lines(root, b"a", b"b")
+    run(root)
+    rewrite(root, "New.", "A.", "B.", cold_open=["talk_b3"])
+    assert run(root, "--dry-run") == 0 and "dry run: 2 beat(s) to generate, 4 characters" in capsys.readouterr().out
+    run(root)
+    audio = audio_of(root)
+    assert audio["talk_b3"] == audio["cold_open_talk_b3"] == b"b" and api.texts() == ["New."]
+
+
+def test_a_file_the_moved_recording_was_imported_from_does_not_wait_for_the_new_line(make_project, api: FakeAPI, monkeypatch) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    wav(root / "audio" / "talk_b1.wav")
+    assert import_from(root, root / "audio") == 0
+    rewrite(root, "New.", "A.")
+    recording = audio_of(root)["talk_b1"]
+    run(root)
+    assert audio_of(root) == {"talk_b1": b"MP3:New.", "talk_b2": recording} and not (root / "audio" / "talk_b1.wav").exists()
+    assert len(list((root / "audio" / ".replaced").glob("talk_b1-*.wav"))) == 1
+
+
+def test_importing_the_new_line_moves_the_others_first(make_project, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A."))
+    takes = tmp_path / "takes"
+    takes.mkdir()
+    (takes / "talk_b1.mp3").write_bytes(mp3s[0])
+    assert import_from(root, takes) == 0
+    rewrite(root, "New.", "A.")
+    capsys.readouterr()
+    assert import_from(root, takes) == 0   # its name is that of the new line now
+    assert "talk_b1.mp3 is your recording of another line, so it is not imported" in capsys.readouterr().err
+    assert audio_of(root) == {"talk_b2": mp3s[0]}
+    (takes / "talk_b1.mp3").write_bytes(mp3s[1])
+    assert import_from(root, takes) == 0 and audio_of(root) == {"talk_b1": mp3s[1], "talk_b2": mp3s[0]}
+
+
+def test_what_does_not_follow_a_line(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    """Files renamed by hand, and beats with an ``id:``."""
+    root = make_project(lines_config("A.", "B."))
+    record_lines(root, b"a", b"b")
+    rewrite(root, "New.", "A.", "B.")
+    audio = root / "audio"
+    (audio / "talk_b2.mp3").rename(audio / "talk_b3.mp3")
+    (audio / "talk_b1.mp3").rename(audio / "talk_b2.mp3")
+    run(root)
+    assert audio_of(root) == {"talk_b1": b"MP3:New.", "talk_b2": b"a", "talk_b3": b"b"} and "moved" not in capsys.readouterr().out
+
+    def set_beats(*beats: tuple[str, str]) -> None:
+        edit(root, lambda d: d["scenes"][0].update(beats=[{"id": beat_id, "text": text} for beat_id, text in beats]))
+
+    set_beats(("one", "A."), ("two", "B."))
+    for beat_id in ("one", "two"):
+        (audio / f"{beat_id}.mp3").write_bytes(beat_id.encode())
+    render_marks(root)
+    set_beats(("one", "B."), ("two", "A."))
+    assert states(root) == ["own", "own"] and tts.audio_status(Project.load(root))[0].text_changed
+
+
+def test_a_render_marks_only_a_recording_whose_line_is_certain(make_project, api: FakeAPI) -> None:   # noqa: F811
+    video, _ = two_films(make_project, lines_config("A.", "Same.", "C."), lines_config("B.", "Same.", "C."))
+    root = video.parent
+    run(video, "--beat", "talk_b3")
+    (root / "audio" / "talk_b3.mp3").write_bytes(b"saved over vidgen's")
+    record_lines(root, b"a", b"same")
+    assert set_records(root) == {"talk_b2": "Same."}

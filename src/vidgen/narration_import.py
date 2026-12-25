@@ -38,6 +38,7 @@ from vidgen.tts.cache import (
     mp3_path,
     own_text_warnings,
     read_own_marker,
+    recorded_for_other_lines,
     unimported_recordings,
     write_own_marker,
     write_own_recording,
@@ -347,7 +348,11 @@ def import_narration(
         statuses = {status.beat_id: status for status in audio_status(project)}
         in_place = [b for b, r in imported.items() if _is_in_place(statuses[b], r)]
         older = [] if beat_ids or path.is_file() else [b for b in in_place if statuses[b].text_changed]
-        unchanged = [b for b in in_place if b in older or statuses[b].state == "ok"]
+        unnamed = {} if beat_ids or path.is_file() else {b: (r.audio, texts[b]) for b, r in imported.items() if b not in older}
+        others = recorded_for_other_lines(folder, unnamed)   # a file named before its line moved to another beat
+        for beat_id in others:
+            log.warning("%s is your recording of another line, so it is not imported; --beat %s imports it", imported[beat_id].source.name, beat_id)
+        unchanged = [b for b in imported if b in older or b in others or (b in in_place and statuses[b].state == "ok")]
         for message in own_text_warnings(project, [statuses[b] for b in older]):
             log.warning(message)
         for beat_id in unchanged:
@@ -366,7 +371,8 @@ def import_narration(
                 out(f"    {'would keep' if dry_run else 'kept'} the old {recording.beat_id}.mp3 as {project_relative(recording.keeps, project.root)}")
         if not dry_run:
             for beat_id, file in files.items():
-                _make_as_new(mp3_path(folder, beat_id), file)
+                if beat_id not in others:
+                    _make_as_new(mp3_path(folder, beat_id), file)
     result = NarrationImport(folder, recordings, unchanged, unknown, cuts)
     _report(project, result, dry_run, out)
     return result

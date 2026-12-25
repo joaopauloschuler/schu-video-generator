@@ -392,7 +392,7 @@ def tts_document(
     a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
-    in a dry run), up to date and left alone as the author's own recordings, and the orphaned MP3s."""
+    in a dry run), up to date and left alone as the author's own recordings, those renamed after their line moved, and the orphaned MP3s."""
     from vidgen.tts.cache import import_commands, orphaned_audio
 
     def engine(voice: Any) -> dict[str, Any]:
@@ -466,6 +466,7 @@ def tts_document(
         generated=[] if dry_run else [b["beat"] for b in beats],
         up_to_date=list(plan.up_to_date),
         own=list(plan.own),
+        moved=[{"beat": beat_id, "from": _path(source)} for beat_id, source in plan.moves.items()],
         unimported=[
             {"beat": beat_id, "file": _path(file), "command": import_commands(project, [file])[0]} for beat_id, file in plan.unimported.items()
         ],

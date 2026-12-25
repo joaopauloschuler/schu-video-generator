@@ -110,7 +110,9 @@ yet, and `vidgen tts` does not pay for its beat: run the free `vidgen narration 
 that `vidgen validate`, `tts`, `render` and `publish` print.
 `vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
 `--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
-ask for a new take. Captions and `@word` times are estimates for a file imported by beat id or saved by hand.
+ask for a new take. After a beat without `id:` is inserted or deleted, `vidgen tts` first renames the
+recordings to the beats that say their lines (free, no key). Captions and `@word` times are estimates
+for a file imported by beat id or saved by hand.
 
 **Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
 `vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it

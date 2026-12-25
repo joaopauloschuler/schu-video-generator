@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from vidgen import hooks
 from vidgen.config import BeatConfig, VoiceConfig
@@ -27,7 +27,9 @@ from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
 from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers, ignored_key_warnings
 from vidgen.tts.cache import (
+    REPLACED_DIR,
     TAKES_DIR,
+    apply_own_moves,
     atomic_write,
     audio_owner,
     audio_status,
@@ -37,6 +39,7 @@ from vidgen.tts.cache import (
     drop_takes,
     drop_written,
     find_recordings,
+    finish_own_moves,
     foreign_warnings,
     hash_path,
     import_sources,
@@ -45,17 +48,21 @@ from vidgen.tts.cache import (
     is_up_to_date,
     keep_take,
     keep_unknown_recording,
+    lines_in_folder,
     mark_own_recording,
     move_to_own_folder,
+    moved_name,
     mp3_path,
     orphaned_audio,
     own_folders,
     own_marker_path,
+    own_moves,
     own_recording_text,
     own_sources,
     own_text_warnings,
     prune_takes,
     read_hash,
+    read_own_marker,
     read_written,
     received_path,
     record_written,
@@ -63,6 +70,7 @@ from vidgen.tts.cache import (
     stage_recording,
     unimported_recordings,
     unimported_warnings,
+    write_own_marker,
     write_received,
     write_take,
 )
@@ -71,6 +79,8 @@ from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 from vidgen.yaml_comments import yaml_comment_warnings
 
 log = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 @dataclass
@@ -104,6 +114,9 @@ class TTSPlan:
     keeps: dict[str, Path] = field(default_factory=dict)
     #: Beats this run leaves alone because the author recorded them.
     own: list[str] = field(default_factory=list)
+    #: Beat id -> the author's recording this run renames to the beat's (a dry run: would rename), as
+    #: its line is that beat's now (:func:`~vidgen.tts.cache.own_moves`).
+    moves: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> the author's recording that waits for its import (:func:`import_sources`), for the
     #: beats this run leaves alone because of it.
     unimported: dict[str, Path] = field(default_factory=dict)
@@ -216,7 +229,8 @@ def plan_tts(
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
     plan.recordings = _find_recordings(project, plan, providers)
     statuses = audio_status(project, provider)
-    own = {status.beat_id for status in statuses if status.state == "own"}
+    own = {status.beat_id for status in statuses if status.state == "own" or status.moved_from is not None}
+    plan.moves = {status.beat_id: status.moved_from for status in statuses if status.moved_from is not None}
     waiting, waiting_here = import_sources(project, statuses), unimported_recordings(project)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
@@ -231,7 +245,8 @@ def plan_tts(
             plan.up_to_date.append(beat.id)
             continue
         if is_kept and beat.id in own:
-            plan.own.append(beat.id)
+            if beat.id not in plan.moves:
+                plan.own.append(beat.id)
             continue
         if is_kept and beat.id in waiting:   # a line it shares with its source beat or the base config, whose file waits
             plan.unimported[beat.id] = waiting[beat.id]
@@ -248,7 +263,7 @@ def plan_tts(
             k: v for k, v in plan.reuse.items()
             if k not in dry or not (v.parent.name == TAKES_DIR or (v.parent not in folders and dry[k].parent in folders))
         }
-        overwritten = {mp3_path(plan.audio_dir, beat.id) for beat in plan.todo}
+        overwritten = {mp3_path(plan.audio_dir, beat.id) for beat in plan.todo} - set(plan.moves.values())
         copies = {k: v for k, v in own_sources(project).items() if v not in overwritten}
         plan.own_copies = {beat.id for beat in plan.todo if beat.id in copies and beat.id not in own}
         plan.reuse.update((beat_id, copies[beat_id]) for beat_id in plan.own_copies)
@@ -599,6 +614,7 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
     local = any(plan.engine(b).provider == "kokoro" for b in plan.todo)
+    moving = {source.stem for source in plan.moves.values()}
     for beat in plan.todo:
         source = plan.reuse.get(beat.id)
         note = f"copy from {_relative(source, project.root)}" if source else f"{len(plan.say(beat))} chars"
@@ -616,7 +632,7 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         if emotion is not None:
             note += f", {emotion.name}"
         out(f"would generate {beat.id}.mp3 ({note})")
-        if (kept := keep_unknown_recording(plan.audio_dir, beat.id, dry_run=True)) is not None:
+        if beat.id not in moving and (kept := keep_unknown_recording(plan.audio_dir, beat.id, dry_run=True)) is not None:
             plan.keeps[beat.id] = kept
             out(f"    would keep {_kept_text(project, beat.id, kept)}")
         if plan.say(beat) != beat.text:
@@ -761,24 +777,73 @@ def run_tts(
     voice provider (tests); ``lookup`` the OpenRouter model lookup. Unless ``dry_run``, a run in
     another process that writes the same audio folder is refused (:class:`VidgenError`).
     When that folder has the lines of another config, ``project`` gets its own (:func:`_leave_shared_folder`).
+    The author's recordings first move to the beats that say their lines (:func:`_move_own_recordings`).
     """
-    with locked_audio_folder(project, dry_run, out, provider):   # before the plan: it says what to pay for
-        return _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+    with locked_audio_folder(project, dry_run, out, provider) as moves:   # before the plan: it says what to pay for
+        plan = _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+        plan.moves = moves
+        return plan
 
 
 @contextmanager
 def locked_audio_folder(
     project: Project, dry_run: bool, out: Callable[[str], None], provider: TTSProvider | None = None
-) -> Iterator[None]:
+) -> Iterator[dict[str, Path]]:
     """Hold the lock of the audio folder ``project`` writes, after moving it out of a folder with
-    another config's lines (:func:`_leave_shared_folder`)."""
+    another config's lines (:func:`_leave_shared_folder`) and the author's recordings to the beats
+    that say their lines; yields the latter (:func:`_move_own_recordings`)."""
     with _audio_lock(project, dry_run):
-        moved = _leave_shared_folder(project, provider, dry_run, out)
-        if not moved:
-            yield
-    if moved:
+        finished = {} if dry_run else _or_go_on(lambda: finish_own_moves(project.audio_dir, out))
+        has_left = _leave_shared_folder(project, provider, dry_run, out)
+        if not has_left:
+            yield finished | _move_own_recordings(project, provider, dry_run, out)
+    if has_left:
         with _audio_lock(project, dry_run):
-            yield
+            yield finished | _move_own_recordings(project, provider, dry_run, out)
+
+
+def _move_own_recordings(project: Project, provider: TTSProvider | None, dry_run: bool, out: Callable[[str], None]) -> dict[str, Path]:
+    """Rename the author's recordings whose lines are other beats' now (:func:`~vidgen.tts.cache.own_moves`);
+    returns beat id -> the MP3 that became its own. A dry run only says so."""
+    audio_dir, moves = project.audio_dir, own_moves(project, provider)
+    moving = {source.stem for source in moves.sources.values()}
+    replaced = [beat_id for beat_id in moves.sources if beat_id not in moving and is_own_recording(audio_dir, beat_id)]
+    if dry_run:
+        for beat_id, source in moves.sources.items():
+            out(f"would move your recording {moved_name(beat_id, source)} to {beat_id}.mp3")
+    elif moves.sources:
+        _or_go_on(lambda: apply_own_moves(audio_dir, moves, out))
+    for beat_id in replaced:
+        out(f"{'would keep' if dry_run else 'kept'} the old {beat_id}.mp3 in {_relative(audio_dir / REPLACED_DIR, project.root)}/")
+    return moves.sources
+
+
+def _or_go_on(move: Callable[[], T]) -> T:
+    """What ``move`` returns; an error in it says how to go on."""
+    try:
+        return move()
+    except (VidgenError, OSError) as exc:
+        raise VidgenError(f"cannot move your recordings to the beats that say their lines: {exc}\n(none is lost; run the same command again to go on)") from None
+
+
+def mark_new_recordings(project: Project) -> None:
+    """Record the beat text of each MP3 the author has put in the audio folder since the last
+    ``vidgen tts``, so that it can follow its line; ``vidgen render`` calls it. An MP3 whose line is not
+    certain (saved over vidgen's, or another config has another text there) gets no marker, nor does
+    one in a folder that cannot be written."""
+    audio_dir = project.audio_dir
+    with suppress(VidgenError, OSError):
+        new = [
+            status for status in audio_status(project)
+            if status.state == "own" and not status.replaced and read_own_marker(audio_dir, status.beat_id, status.mp3.read_bytes()) is None
+        ]
+        if not new:
+            return
+        users = lines_in_folder(project)
+        with _audio_lock(project, dry_run=False):
+            for status in new:
+                if len({lines[status.beat_id] for lines in users if status.beat_id in lines}) == 1:
+                    write_own_marker(audio_dir, status.beat_id, status.mp3.read_bytes(), status.text)
 
 
 def _audio_lock(project: Project, dry_run: bool) -> AbstractContextManager[Any]:

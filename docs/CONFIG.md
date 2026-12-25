@@ -2758,8 +2758,9 @@ wrote; commit that file with `audio/`. A recording whose hash the file does not 
 written by `vidgen tts`. Before `vidgen tts` replaces an MP3 that may be yours, it copies it to
 `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and prints that path; if the copy
 fails, the beat stops before any request. `--dry-run` prints `would keep ...`. The folder ignores
-itself in git; `vidgen tts` never deletes or reuses anything in it. To use such a recording again,
-copy it back as `audio/<beat>.mp3`.
+itself in git; `vidgen tts` deletes nothing in it and uses nothing from it, except the
+[recording of a line you deleted](#your-own-recordings-vidgen-narration-import). To use another
+recording again, copy it back as `audio/<beat>.mp3`.
 
 **A WAV, M4A, FLAC or OGG in `audio/`** named by a beat id is a recording of yours too: the video uses
 it only after the free [`vidgen narration import`](#your-own-recordings-vidgen-narration-import), and
@@ -2876,6 +2877,26 @@ that run). When the beat's text differs, `vidgen validate`, `tts`, `render` and 
 record the line again, or voice it with `vidgen tts --beat ID`. If the recording fits the new text,
 import it again with `--beat ID` or as one file; importing the whole folder leaves it marked as older.
 Commit these files with `audio/`.
+
+**Inserted or deleted beats.** Beats without `id:` are numbered, so a beat inserted or deleted before
+them changes their ids. The next `vidgen tts` (also `vidgen narration import`) first renames your MP3s, with
+their word times, to the beats that say their lines, by the text in `audio/<beat>.own.json`: `moved your
+recording talk_b1.mp3 to talk_b2.mp3`. That is free and needs no key; then `vidgen tts` voices the
+new line as usual. Until then `vidgen validate`, `render` and `publish` warn, and `--dry-run` lists the
+renames.
+
+- `vidgen render` also writes the `.own.json` of an MP3 you put there. Edits made before any of these
+  commands saw the MP3 cannot be recognised.
+- The recording of a deleted line goes to `audio/.replaced/` when another one takes its place, and comes
+  back when the line does. A WAV, M4A, FLAC or OGG in `audio/` that a renamed MP3 was imported from goes
+  there too when its beat gets no other recording.
+- The recordings of a line that several beats say keep their order. When there are more or fewer of them
+  than such beats, they stay where they are, and so does a recording that would replace one of them.
+- A recording also stays when another config or variant that uses the folder still has its line at that beat.
+- Beats with an `id:` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
+- After an interruption, the next run goes on; nothing is lost.
+- Importing a folder leaves out a file whose recording is in use for another line already, such as one
+  named before the beats were renumbered. `--beat ID` imports it.
 
 **Copies.** `vidgen tts` copies your recording, for free, to the cold-open copy of its beat and to a
 variant with its own folder when text and voice of the beat are the same there. After a new take,
@@ -21501,6 +21522,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |
+| `moved` | list | your recordings renamed (dry run: to rename) after a beat was inserted or deleted: `{beat, from}`; `from` is the MP3 that is now `beat`'s |
 | `unimported` | list | beats skipped because your recording in the audio folder is not imported yet: `{beat, file, command}`; `command` is the `vidgen narration import` command that imports `file` (for a cold-open copy its source beat's, for a line a variant shares with the base config the file in `audio/`) |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
 | `elapsed` | float | seconds |
@@ -21512,7 +21534,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `project`, `variant`, `audio_dir` | str \| null | the project, the variant and the audio folder written |
 | `source`, `dry_run` | str, bool | the folder or file imported; whether nothing was written |
 | `recordings` | list | the beats that got a recording (dry run: would get): `{beat, file, seconds, cold_open_copy, keeps}`; `cold_open_copy` true for a cold-open copy of an imported beat; `keeps` the copy in `audio/.replaced/` of your earlier recording, else `null` |
-| `unchanged` | list | beat ids whose audio already is the file: voiced by `vidgen tts`, or your recording of an older text (imported without naming it) |
+| `unchanged` | list | beat ids whose audio already is the file: voiced by `vidgen tts`, or your recording of an older text or another beat's line (imported without naming it) |
 | `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
 | `cuts` | list | for one long recording, every beat looked for: `{beat, state, start, end, takes, error_rate, differences, notes}`; `state` `ok`, `doubtful` or `not found` (then `ok` of the document is false, the exit code 1, and `start`, `end`, `error_rate` are `null`); `takes` the complete takes heard; else `[]` |
 | `elapsed` | float | seconds |

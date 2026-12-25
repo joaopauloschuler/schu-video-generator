@@ -183,7 +183,7 @@ def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
     sources = {beat["id"]: _length_source(project, beat) for beat in beats}
     silent = [beat_id for beat_id, source in sources.items() if source == "estimate"]
     unknown = [beat_id for beat_id, source in sources.items() if source is None]
-    outdated_ids = {status.beat_id for status in statuses if status.state == "stale"}
+    outdated_ids = {status.beat_id for status in statuses if status.state == "stale" and status.moved_from is None}
     outdated = [beat_id for beat_id, source in sources.items() if beat_id in outdated_ids and source != "estimate"]
     checks = []
     if silent and not is_meant:

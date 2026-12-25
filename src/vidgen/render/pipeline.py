@@ -63,6 +63,7 @@ from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
+from vidgen.tts.run import mark_new_recordings
 
 if TYPE_CHECKING:
     from vidgen.config import RenderConfig
@@ -197,7 +198,9 @@ def warn_audio(project: Project) -> None:
     statuses = tts.audio_status(project)
     waiting = tts.import_sources(project, statuses)
     owner, other_lines = tts.audio_owner(project) or ("", [])
-    outdated = [s.beat_id for s in statuses if s.state == "stale" and s.beat_id not in other_lines and s.beat_id not in waiting]
+    outdated = [
+        s.beat_id for s in statuses if s.state == "stale" and s.moved_from is None and s.beat_id not in other_lines and s.beat_id not in waiting
+    ]
     missing = [s.beat_id for s in statuses if s.state == "missing" and s.beat_id not in waiting]
     other_lines = [beat_id for beat_id in other_lines if beat_id not in waiting]
     folder = project_relative(project.audio_dir, project.root)
@@ -667,6 +670,7 @@ def render_scenes(
             return SceneRuns()
         with _render_lock(project, preview):
             warn_audio(project)
+            mark_new_recordings(project)
             warn_images(project)
             to_render = with_carried(project, preview, scene_ids)
             check_drawn_scenes(project, to_render, theme)
@@ -1544,6 +1548,7 @@ def _render_and_join(
         selected = _checked_selection(project, preview, scenes)
         ffmpeg = ff.find_ffmpeg()
         warn_audio(project)
+        mark_new_recordings(project)
         warn_images(project)
         to_render = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
         known = [s.id for s in project.config.scenes]
