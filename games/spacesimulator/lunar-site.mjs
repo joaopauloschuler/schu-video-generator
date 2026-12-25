@@ -3,6 +3,8 @@ import { craft } from 'vidgen/space-craft';
 import { rng } from 'vidgen/music-time';
 import { texture } from './airfield.mjs';
 import { PAD, terrainHeight } from './lunar.mjs';
+import { roving } from './odyssey-lunar.mjs';
+import { createRoverView } from './odyssey-rover-view.mjs';
 
 const TAU = 2 * Math.PI;
 const { degToRad, smoothstep } = THREE.MathUtils;
@@ -155,10 +157,15 @@ function frame(camera, view, height, ship, marker) {
   return { shift: -centerY };
 }
 
-export function createLunarView() {
-  const environment = new THREE.Group();
+export function lunarLander() {
   const ship = craft('lander', { seed: 17, foil: 'gold', accent: 0xdb5621, legs: 4 });
   for (const skin of ['foil', 'foil-silver', 'aluminium', 'steel']) ship.materials[skin].metalness = 0.36;
+  return ship;
+}
+
+export function createLunarView() {
+  const environment = new THREE.Group();
+  const ship = lunarLander();
   ship.object.rotation.set(-Math.PI / 2, 0, 0.66);
   const sun = new THREE.DirectionalLight(0xffefd9, 4.1);
   sun.position.set(-65, 36, 24);
@@ -170,9 +177,18 @@ export function createLunarView() {
   sun.shadow.bias = -0.0004;
   const flame = new THREE.PointLight(0xff9f49, 0, 10);
   const { symbol, material } = predictionMarker();
-  environment.add(regolith(rng(331)), pad(), sun, ship.object, flame, symbol);
+  environment.add(regolith(rng(331)), pad(), sun, sun.target, ship.object, flame, symbol);
+  let rover;
   function follow(flight, camera, view, height, prediction) {
     const { x, y, altitude, throttle, elapsed, ax, ay } = flight;
+    const driving = roving(flight);
+    const launching = flight.stage === 'moonLift';
+    const rim = flight.lunarSite === 1;
+    sun.target.position.set(driving ? flight.roverX : 0, 0, driving ? -flight.roverY : 0);
+    if (rim) sun.position.set(65, 17, -11);
+    else sun.position.set(-65, 36, 24);
+    sun.position.add(sun.target.position);
+    sun.color.setHex(rim ? 0xffc399 : 0xffefd9);
     ship.object.position.set(x, altitude + ship.size.length / 2, -y);
     ship.update(elapsed, { throttle, rcs: (t, i, j) => {
       if (!ax && !ay) return 0;
@@ -181,9 +197,25 @@ export function createLunarView() {
     } });
     flame.position.set(x, altitude + 1, -y);
     flame.intensity = throttle * 48;
-    symbol.position.set(prediction.x, prediction.altitude + 0.15, -prediction.y);
-    symbol.visible = !flight.result;
-    material.color.setHex(Math.hypot(prediction.x, prediction.y) <= PAD.offset ? 0x50ffe0 : 0xffb538);
+    symbol.visible = Boolean(prediction) && !flight.result;
+    if (prediction) {
+      symbol.position.set(prediction.x, prediction.altitude + 0.15, -prediction.y);
+      material.color.setHex(Math.hypot(prediction.x, prediction.y) <= PAD.offset ? 0x50ffe0 : 0xffb538);
+    } else symbol.position.set(0, 0, 0);
+    if (driving || launching) rover ??= createRoverView(environment);
+    if (rover) rover.group.visible = driving || launching;
+    if (driving || launching) {
+      const framing = rover.follow(flight, camera, view, height);
+      if (driving) return framing;
+      const focal = height / (2 * Math.tan(degToRad(camera.fov) / 2));
+      const range = 19 * focal / Math.max(1, Math.min(view.up + view.down, view.left * 1.8));
+      const pitch = degToRad(16 - 26 * smoothstep(altitude, 1, 38));
+      camera.position.copy(ship.object.position);
+      camera.position.y += range * Math.sin(pitch);
+      camera.position.z += range * Math.cos(pitch);
+      camera.rotation.set(-pitch, 0, 0);
+      return { shift: (view.up - view.down) / 2 };
+    }
     return frame(camera, view, height, ship.object, symbol.position);
   }
   return { environment, follow };
