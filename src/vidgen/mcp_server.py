@@ -76,7 +76,7 @@ poses, expressions and mouth shapes, `direct` what auto_direct adds to a cartoon
 scene's page at exact times without rendering it; \
 `music_template` / `music_patches` / `music_render` / `music_check` write and check original music as score files \
 (assets/music/NAME.yaml, played with music: NAME; the guide's topic "audio" has the recipe), `music_plan` a music \
-video's storyboard and draft from one, `publish` writes the title, description and tags to paste into YouTube, `motion_check` watches a rendered video for flicker and black frames (and, in dark \
+video's storyboard and draft from one, `publish` writes the title, description and tags to paste into YouTube, `motion_check` watches a rendered video for flicker, black frames and flashing that can trigger seizures (and, in dark \
 space pictures, over-exposed discs, shimmering stars and banding), `parts` shows the ready-made three.js parts on a contact sheet, `space_page` writes a space scene's page out as code. A person shaping music in \
 `vidgen studio` may hand you a session with listening notes: `studio_sessions` -> `studio_read` -> `studio_check` -> \
 `studio_propose` (one line per note; `studio_variations` gives four variations to start from). Every \
@@ -792,7 +792,9 @@ def build_server(root: Path) -> Any:
 
     @tool("Watch a rendered video for motion faults, for agents that cannot watch it: decodes it at 160 px wide (no render) "
           "and reports black or blank frames inside a scene, one- or two-frame flashes and drop-outs, flicker, popping regions, "
-          "strobing, frozen stretches and brightness jumps at cuts, and in dark (space) pictures over-exposed discs, shimmering "
+          "strobing, flashing that can trigger seizures (more than three flashes in a second over a quarter of the frame: an error, "
+          "on the beat too; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, and in dark (space) "
+          "pictures over-exposed discs, shimmering "
           "stars, banding and empty frames (a star field is not a blank frame), each with time, frame, scene and severity (pulses on the "
           "score's hits and notes are info). Returns the findings' contact strips as pictures (the finding's frames framed in red).", writes)
     async def motion_check(

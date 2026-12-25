@@ -1141,11 +1141,15 @@ severity: `blank` (black or flat frames entered abruptly inside a scene: a frame
 draw, e.g. a NaN in a shader; **error**), `flash` (one or two frames much brighter or darker than
 both neighbours), `flicker` (the light going up and down every frame or two), `pop` (a region
 shown for one or two frames), `strobe` (a pattern turning about half its repeat a frame),
+`flashing` (more than three flashes in a second over a quarter of the frame or more: can trigger
+seizures; **error**, on the beat too: slow the flashes down, soften them or make them smaller),
 `frozen` (no visible change for 1.5 s or more) and `cut_jump` (a big change of brightness across
 a cut). Flashes, pops and pulses on the score's drum hits and note starts are info: a reaction to
-the music, not a fault. Each finding has a contact strip PNG (`build/<quality>/motion/`, the
-finding's frames framed in red): open the errors' and warnings' strips, then `vidgen still` the
-scene at that time to find the cause. Without a whole render, `--source scenes` reads the scene
+the music, not a fault. No `flashing` finding does not mean that the video is safe: smaller areas,
+saturated red and fine reversing patterns are not checked, and a draft has too few frames to show
+most flashing (check the final render). Each finding has a contact strip PNG
+(`build/<quality>/motion/`, the finding's frames framed in red): open the errors' and warnings'
+strips, then `vidgen still` the scene at that time to find the cause. Without a whole render, `--source scenes` reads the scene
 clips in `build/`. Thresholds: `--threshold NAME=VALUE` (`docs/CONFIG.md`, "Motion check"); MCP
 `motion_check` returns the strips as pictures.
 

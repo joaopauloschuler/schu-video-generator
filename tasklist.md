@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 636** (the last completed step is 635). Each step raises this number in its commit.
+**Next step number: 637** (the last completed step is 636). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -388,7 +388,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
-- [ ] `vidgen motion check` warns about flashing that can trigger seizures (WCAG 2.3.1: more than three flashes in a second over a large part of the frame), also when the flashes are on the beat; today 5 flashes a second give no finding (`find_faults`, `motion_check.py`)
 - [ ] `vidgen article`: the video as a readable web page or Markdown (chapters as headings, one still per picture, the narration as paragraphs, references), with an optional `alt:` text per scene
 - [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
 - [ ] `picture_in_picture`: the clip's own sound, one clip across several scenes, trim and speed, rendering only the scene whose clip changed; `lower_third` and `lyrics` making way for it

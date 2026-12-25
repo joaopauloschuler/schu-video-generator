@@ -332,7 +332,9 @@ vidgen motion check output/my_video.mp4          # any file
 - **Read the errors first.** `blank` inside a scene is a frame that failed to draw: open the
   strip, find the scene and time, then `vidgen still my_video --scene ID --at SECONDS` to see the
   page at that moment, and look for a division by zero, a `normalize` of a zero vector or a
-  `pow` of a negative number in the shaders.
+  `pow` of a negative number in the shaders. `flashing` is more than three flashes in a second over a
+  quarter of the frame, which can trigger seizures: slow the flashes down, soften them or make them
+  smaller, also when they are on the beat.
 - **Warnings are worth a look.** A one-frame `flash` or drop-out that does not fall on a hit or
   note is often a camera passing through an object, a value jumping on a section boundary or a
   reaction without its attack; `flicker` is something oscillating every frame or two (a value

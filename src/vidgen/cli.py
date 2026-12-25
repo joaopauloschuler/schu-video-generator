@@ -1209,8 +1209,8 @@ def _loudness_line(mix: dict[str, Any], limiter: bool = False) -> str:
 
 def cmd_motion(args: argparse.Namespace) -> CommandResult:
     """``vidgen motion check FILE|PROJECT``: watch a rendered video at low resolution for blank
-    frames, flashes, flicker, pops, strobing, frozen stretches and jumps at cuts, with a contact
-    strip per finding; nothing is rendered."""
+    frames, flashes, flicker, pops, strobing, flashing that can trigger seizures, frozen stretches
+    and jumps at cuts, with a contact strip per finding; nothing is rendered."""
     from vidgen import motion_check
 
     target = Path(args.target)
@@ -3329,7 +3329,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "motion",
         help="motion check: watch a rendered video (a file or a project's render) at low resolution for blank or black frames, "
-        "one-frame flashes, flicker, popping, strobing, frozen stretches and jumps at cuts, and in dark (space) pictures for "
+        "one-frame flashes, flicker, popping, strobing, flashing that can trigger seizures (more than three flashes in a second over a "
+        "quarter of the frame), frozen stretches and jumps at cuts, and in dark (space) pictures for "
         "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding",
     )
     p.add_argument("action", choices=["check"], help="check: decode the video at 160 px wide and report each fault with its time, frame, scene and severity")

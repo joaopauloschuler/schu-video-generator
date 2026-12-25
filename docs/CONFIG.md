@@ -20140,8 +20140,8 @@ vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on w
 --draft] [--output-dir DIR] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject
 SCENE ...] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
 pictures: Step 369) watches a rendered video for what a still cannot show: frames
-that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, frozen
-stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
+that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, flashing that
+can trigger seizures, frozen stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
 banding and nearly empty frames. It renders nothing.
 
 - **What it watches.** A video file; or a project's rendered video (`output/<name>.mp4`, the
@@ -20154,8 +20154,8 @@ banding and nearly empty frames. It renders nothing.
   the rendered video was joined.
 - **How.** ffmpeg decodes the video once at 160 px wide (area scaling) and pipes the raw frames;
   each frame is reduced to its mean luma and spread, colour means, a 16-bin luma histogram and
-  10 x 10 px block means with each block's change from 1, 2 and 3 frames before, then dropped (about
-  1 KB a frame). Parallel Space and Escapement (3 min at 1280x720 each) take about 25 s on 2 cores.
+  10 x 10 px block means with each block's change from 1, 2 and 3 frames before and its linear light,
+  then dropped (about 1.5 KB a frame). Parallel Space and Escapement (3 min at 1280x720 each) take about 25 s on 2 cores.
 - **Dark pictures** (Step 369). The same ffmpeg run also scales each frame to `detail_width` (640
   px; the 160 px picture's bytes are the same as without it). A frame with at least `dark_share`
   of its 160 px pixels under `dark_level` is measured there too: its **star points** (a pixel
@@ -20184,6 +20184,7 @@ banding and nearly empty frames. It renders nothing.
 | `flicker` | warning; info when beat-locked | the luma going up and down (steps of `flicker`, or `flicker_block` in `flicker_blocks` blocks or more) on `flicker_share` of the frames of a `flicker_window`-frame window; when `beat_share` of its peaks fall on the score's events: beat-locked pulses (info). A kick's pulse that decays over a few frames is neither |
 | `pop` | warning; info when small (under `pop_blocks` blocks) or on hits | blocks that change by `pop` and come back within `pop_revert` of it one or two frames later, while the blocks around them stay still (three in four under `pop_quiet`, none changing by `pop`: else it is something moving); over `pop_area` of the frame it is a flash. The strip marks the place with a yellow box |
 | `strobe` | warning | `strobe_blocks` blocks or more alternating between two pictures (a change of `strobe`, and two frames back almost the same) on `strobe_share` of a second's frames, the region's brightness staying: a wheel or pattern moving about half its repeat a frame |
+| `flashing` | error, also on hits and notes and across cuts | more than `flashes_per_second` flashes in one second over `flashing_area` of the frame or more: they can trigger seizures (see **Flashing** below) |
 | `frozen` | info | frames without visible change (mean change under `frozen`; at 160 px a small slow change, such as thin text fading in, counts as none) for `frozen_seconds` or longer inside a scene (a title held on purpose, or a page whose clock stopped) |
 | `cut_jump` | info | a luma step of `cut_luma` or a histogram distance of `cut_hist` across a cut (a scene start, or a clip's start) |
 | `blank` (dark pictures) | error inside a scene; info at a cut | also: black frames entered from (or left to) a star field of 4 x `star_field` points or a subject over `vanish_area`, the luma barely moving; and a subject over `vanish_area` gone in one frame and back within `vanish_seconds` while the stars stay ("N frames of stars only"), not across a cut |
@@ -20192,6 +20193,24 @@ banding and nearly empty frames. It renders nothing.
 | `banding` | info | `band_share` or more of a dark frame in flat steps for `band_seconds`: runs of `band_run` px of one value between steps of 1 or 2 codes, three steps the same way (a staircase; grain on a flat background goes up and down). x264 at crf 18 flattens a dark gradient's fine dither into such steps |
 | `empty` | info | a dark frame with fewer than `star_field` stars and a subject under `empty_area`, for `empty_seconds`: a small thing alone on black |
 | `lost` | warning | only in the scenes named with `--subject`: dark frames with no subject (only stars, or black) for `lost_seconds` |
+
+**Flashing.** More than three flashes in a second over a large part of the picture can trigger seizures in people
+with photosensitive epilepsy (WCAG 2.3.1). A flash is a rise and a fall of the relative luminance
+(linear light, not luma) of `flashing_step` or more, the darker level under `flashing_dark`; ramps
+over several frames count.
+
+- **Together.** Only light that changes the same way within a frame or two over `flashing_area` of
+  the frame counts, in the whole frame or in one half of it (so left and right flashing in turn
+  count). Moving stripes and pans have as many places getting lighter as darker, and cancel. Wide
+  ones passing more than three times a second (a light and a dark stripe together about a third of the
+  frame or more) can count: much of one half then goes light and dark.
+- **On purpose.** The score's hits do not make it info, so a music video that strobes on the beat
+  ends with exit code 1. Slow the flashes down, soften them or make the area smaller.
+  `--threshold flashes_per_second=N` raises the limit, `--fail-on never` keeps the exit code 0.
+- **What it does not check.** The area is a quarter of the frame, not WCAG's smaller one (a quarter of
+  any 10 degrees of view); flashes of saturated red and fine reversing patterns are not looked for. A
+  draft's 8 frames a second are too few to show most flashing (under 8 fps it is not checked at
+  all): check the final render. No finding does not mean that the video is safe.
 
 Findings of one kind closer than `group_seconds` are one finding. The aliasing of a rotation that
 lands near a whole repeat a frame (it seems to turn slowly or backwards) is not found: it looks
@@ -20227,7 +20246,9 @@ like slow motion in the pixels, and only the scene knows the intended speed.
 | `band_share` | 0.15 | | `band_seconds` | 1.0 |
 | `empty_area` | 0.002 | | `empty_seconds` | 2.0 |
 | `lost_seconds` | 1.0 | | `shimmer_reach` | 48 |
-| `shimmer_point` | 0.6 | | | |
+| `shimmer_point` | 0.6 | | `flashes_per_second` | 3 |
+| `flashing_area` | 0.25 | | `flashing_step` | 0.1 (linear light, not luma) |
+| `flashing_dark` | 0.8 (linear light, not luma) | | | |
 
 **Output.** A line per finding, most severe first, then by time:
 
@@ -20964,7 +20985,7 @@ files against each other); `ok` is false when any file or that check fails.
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
 | `counts` | object | `{error, warning, info}` |
-| `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops and strobing |
+| `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops, strobing and flashing |
 | `out` | str | the strips' folder (`null` with `--no-strips`) |
 | `thresholds` | object | every threshold as used |
 

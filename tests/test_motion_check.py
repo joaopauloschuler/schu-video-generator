@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -38,12 +39,12 @@ def u8(frames: list[np.ndarray]) -> Iterator[np.ndarray]:
 
 
 def check(frames: list[np.ndarray], cuts: tuple[int, ...] = (), hits: list[float] | None = None,
-          th: mc.Thresholds = TH) -> list[mc.Finding]:
+          th: mc.Thresholds = TH, fps: float = FPS) -> list[mc.Finding]:
     """The findings of ``frames`` (0..1 floats) as one video, scenes cut at ``cuts``."""
     feats = mc.measure([u8(frames)])
     edges = [0, *cuts, len(frames)]
     scenes = [mc.SceneSpan(f"s{k}", a, b) for k, (a, b) in enumerate(zip(edges, edges[1:]))]
-    source = mc.Source("test", [mc.Segment(Path("x.mp4"))], FPS, scenes, np.array(hits or [], float))
+    source = mc.Source("test", [mc.Segment(Path("x.mp4"))], fps, scenes, np.array(hits or [], float))
     return mc.find_faults(feats, source, th)
 
 
@@ -161,6 +162,106 @@ def test_a_wheel_turning_half_a_spoke_a_frame_strobes() -> None:
     (found,) = check(frames)
     assert (found.kind, found.severity) == ("strobe", "warning") and found.box is not None
     assert 18 <= found.frame <= 23 and 66 <= found.end <= 70
+
+
+def flashing(frames: list[np.ndarray], fps: float = FPS, **kwargs: Any) -> list[mc.Finding]:
+    return [f for f in check(frames, fps=fps, **kwargs) if f.kind == "flashing"]
+
+
+def lit_for(t: int, rate: float, fps: float = FPS) -> bool:
+    """Whether a light flashing ``rate`` times a second is on at frame ``t`` (half of each period)."""
+    return (t * rate / fps) % 1 < 0.5
+
+
+def flash_over(share: np.ndarray | float, rate: float, fps: float = FPS, seconds: float = 2) -> list[np.ndarray]:
+    """Grey frames whose light goes from 0.1 to 0.7 (gamma values) ``rate`` times a second where ``share`` is 1."""
+    lamp = np.broadcast_to(np.asarray(share, np.float32), (H, W))[..., None]
+    return [np.repeat(0.1 + 0.6 * lamp * lit_for(t, rate, fps), 3, axis=2) for t in range(round(seconds * fps))]
+
+
+def block_area(count: int) -> np.ndarray:
+    """The first ``count`` of the frame's 32 blocks, row by row."""
+    return np.kron((np.arange(32) < count).reshape(4, 8), np.ones((10, 10)))
+
+
+@pytest.mark.parametrize("fps", [30, 10])
+def test_five_flashes_a_second_are_an_error_and_three_are_not(fps: int) -> None:
+    (found,) = flashing(flash_over(1, 5, fps), fps)
+    assert (found.kind, found.severity, found.value, found.box) == ("flashing", "error", 5, (0, 0, 1, 1))
+    assert found.message.startswith("5 flashes in a second over 100% of the frame: can trigger seizures")
+    assert found.frame == round(fps / 10) and found.end >= 1.7 * fps  # from the first change of light
+    assert flashing(flash_over(1, 3, fps), fps) == []
+
+
+def test_flashing_is_found_on_the_beat_across_cuts_and_beside_other_findings() -> None:
+    frames = [scene(t) * (2.0 if lit_for(t, 5) else 0.6) for t in range(90)]  # over a moving picture
+    alone = flashing(frames)
+    assert [f.severity for f in alone] == ["error"]
+    assert flashing(frames, hits=[float(t) for t in range(0, 90, 6)]) == alone
+    assert [(f.frame, f.end) for f in flashing(frames, cuts=(20, 40, 60))] == [(alone[0].frame, alone[0].end)]
+    from_its_cut = flashing([*flash_over(0, 5), *flash_over(1, 5)], cuts=(60,))
+    assert [(f.frame, f.scene) for f in from_its_cut] == [(60, "s1")]
+    every_other = [scene(t) * (2.0 if t % 2 else 0.6) for t in range(60)]
+    assert {"flicker", "flashing"} <= {f.kind for f in check(every_other)} and flashing(every_other)[0].value == 15
+
+
+def test_flashes_with_ramps_of_three_frames_count_at_every_strength() -> None:
+    strength = np.linspace(0.4, 1, W, dtype=np.float32)[None, :, None]  # a flash weaker towards the left
+    frames = [np.ones((H, W, 3), np.float32) * strength * abs((t % 6) - 3) / 3 for t in range(60)]
+    (found,) = flashing(frames)
+    assert found.value == 5 and found.box == (0, 0, 1, 1)
+
+
+def test_flashing_needs_a_quarter_of_the_frame_going_the_same_way() -> None:
+    (found,) = flashing(flash_over(block_area(10), 5))
+    assert "over 31% of the frame" in found.message and found.box == (0, 0, 1, 0.5)
+    assert flashing(flash_over(block_area(6), 5)) == []
+    left = np.arange(W) < W / 2
+    sides = [np.where((left if lit_for(t, 5) else ~left)[None, :, None], 0.7, 0.1) * np.ones((H, W, 3)) for t in range(60)]
+    assert [f.value for f in flashing(sides)] == [5]  # left and right in turn: the whole frame's light stays the same
+
+
+def test_parts_flashing_a_frame_apart_flash_together_and_in_turn_they_do_not() -> None:
+    lamps = [block_area(5), np.roll(block_area(5), 10, axis=0)]  # 16% of the frame each, one below the other
+    for lag, count in ((1, 1), (3, 0)):  # a period is 6 frames
+        frames = [np.repeat((0.1 + 0.6 * sum(lamp * lit_for(t + k * lag, 5) for k, lamp in enumerate(lamps)))[..., None], 3, axis=2) for t in range(60)]
+        assert len(flashing(frames)) == count, lag
+
+
+def test_bright_levels_are_not_flashing() -> None:
+    assert flashing([np.full((H, W, 3), 1.0 if lit_for(t, 5) else 0.92) for t in range(60)]) == []  # linear 1.0 and 0.83
+    assert len(flashing([np.full((H, W, 3), 1.0 if lit_for(t, 5) else 0.85) for t in range(60)])) == 1  # 1.0 and 0.69
+
+
+@pytest.mark.parametrize("rate", [4, 10])
+@pytest.mark.parametrize("period", [20, 40])
+def test_moving_stripes_are_not_flashing(rate: int, period: int) -> None:
+    x = np.arange(W)
+    frames = [np.where((x / period - t * rate / FPS) % 1 < 0.5, 0.8, 0.1)[None, :, None] * np.ones((H, W, 3)) for t in range(60)]
+    assert flashing(frames) == []
+
+
+@pytest.mark.parametrize("speed", [5, 20])
+def test_a_pan_over_light_and_dark_patches_is_not_flashing(speed: int) -> None:
+    patches = np.kron(np.random.default_rng(3).random((4, 64)), np.ones((10, 10)))[..., None]
+    assert flashing([np.repeat(np.roll(patches, -speed * t, axis=1)[:, :W], 3, axis=2) for t in range(60)]) == []
+
+
+def test_flashing_follows_its_thresholds_and_needs_enough_frames() -> None:
+    frames = flash_over(1, 5)
+    for setting in ("flashes_per_second=5", "flashing_area=1.1", "flashing_step=0.6", "flashing_dark=0"):
+        assert flashing(frames, th=TH.with_overrides([setting])) == [], setting
+    assert len(flashing(frames[:27])) == 1  # a video shorter than a second
+    assert flashing(frames[:15]) == [] and flashing(frames[:1]) == []
+    assert flashing([np.full((H, W, 3), 0.7 * (t % 2)) for t in range(14)], fps=7) == []
+    assert mc.check_flashing(mc.measure([u8([f[:8] for f in frames])]), TH, FPS) == []  # lower than one block
+
+
+def test_two_bursts_of_flashes_are_two_findings_with_their_own_place() -> None:
+    right = 1 - block_area(32) * (np.arange(W) < W / 2)
+    dark = flash_over(0, 5, seconds=1)
+    found = flashing([*flash_over(1, 5), *dark, *flash_over(right, 10)])
+    assert [(f.value, f.box) for f in found] == [(5, (0, 0, 1, 1)), (10, (0.5, 0, 1, 1))]
 
 
 def test_frozen_stretches_are_info_and_a_cut_splits_them() -> None:
