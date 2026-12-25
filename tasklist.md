@@ -757,3 +757,4 @@ Nice-to-have / performance
 - [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
 - [ ] An audio-only render (`vidgen render --audio-only`) records no `join_inputs`: `vidgen audio check` says nothing when the music, the loudness or a sound file changed since (`render/join_inputs.py`)
 - [ ] `vidgen render` joins and mixes the video again when no scene, no file and no part of `join_inputs` changed: skip the join then
+- [ ] `audio.sfx_room` is not in a scene's fingerprint: after a change, `vidgen render` keeps the old sound of the effects without a word (`render/fingerprint.py`); check `audio.room` too, for effects in a scene where only the narrator speaks
