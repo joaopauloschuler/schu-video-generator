@@ -19,7 +19,10 @@ With a ``terminal_compare`` scene, the contents of both transcript files whereve
 With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``);
 with ``lyrics``, where the music starts and stops and the lyric files scenes name.
 On an isometric place with name tags, the labels and colours of the voices whose characters may speak there.
-With transitions, the one into the next scene (it changes how the scene ends).
+With transitions, the one into the next scene (it changes how the scene ends); with the video's own
+``transition``, whether the scene is the first, which it does not lead into.
+With symbols taken from other scenes (``from_scene``), the type and params of those scenes and of
+those they take values from.
 With ``carry``: what the next scene carries out of the scene (kept on screen at
 its end), and for a scene that carries objects in, the fingerprint of the scene before.
 With a ``web`` scene (also a scene of an extension type that subclasses
@@ -247,9 +250,9 @@ def _overlay_inputs(project: Project) -> Any:
     """What overlays read from the other scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and ``subtitles.speakers`` (the captions' default), the source
-    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the order of the
-    named voices when it is not alphabetical (a speaker's default colour is its position's; the
-    digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
+    texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the gene symbols
+    captions write in italics (:func:`_caption_genes`), the order of the named voices when it is
+    not alphabetical (a speaker's default colour is its position's; the digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
     with picture_in_picture or side_picture the scenes' own clips and pictures (:func:`_clip_inputs`);
     ``None`` without overlays."""
     cfg = project.config
@@ -281,8 +284,25 @@ def _overlay_inputs(project: Project) -> Any:
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
+    genes = _caption_genes(project)
     return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices": True, "subtitles": {"speakers"}}), **({"sources": sources} if sources else {}),
-            **({"voice_order": order} if order != sorted(order) else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
+            **({"voice_order": order} if order != sorted(order) else {}), **({"genes": genes} if genes else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
+
+
+def _caption_genes(project: Project) -> list[str]:
+    """With captions: the gene symbols the video's scenes declare. The project's types are loaded
+    when one is not registered, so they are the same in and outside a session."""
+    from vidgen import extensions
+    from vidgen.overlays import overlay_entries
+    from vidgen.videoplan import scene_types
+
+    overlays_known = all(entry.kind is not None for entry in overlay_entries(project)[0])
+    with scene_types(project) if overlays_known else extensions.project_session(project):
+        if not any(_is_overlay(entry, ("captions",), "vidgen.scenes.captions", "Captions") for entry in overlay_entries(project)[0]):
+            return []
+        from vidgen.scenes.captions import video_gene_symbols
+
+        return sorted(video_gene_symbols(project))
 
 
 def _lyrics_inputs(project: Project) -> dict[str, Any]:
@@ -388,6 +408,23 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     beats = [[b.id, _stat(project.audio_dir / f"{b.id}.mp3"), b.text] for b in after.beats]
     optional = [part for part in (_joins(after), _set_timing(after)) if part]
     return [t.model_dump(mode="json"), after.duration, beats, *optional]
+
+
+def _value_sources(project: Project, spec: SceneConfig) -> dict[str, list[Any]]:
+    """Scene id -> ``[type, params]`` of the scenes whose results the scene's ``symbols`` take
+    (``from_scene: <id>`` or ``<id>.<result>``), directly or through one another."""
+    scenes = {s.id: s for s in project.config.scenes}
+    found: dict[str, list[Any]] = {}
+    waiting = [spec]
+    while waiting:
+        symbols = waiting.pop().params.get("symbols")
+        for symbol in symbols if isinstance(symbols, list) else []:
+            reference = symbol.get("from_scene") if isinstance(symbol, dict) else None
+            source = scenes.get(reference.partition(".")[0].strip()) if isinstance(reference, str) else None
+            if source is not None and source.id != spec.id and source.id not in found:
+                found[source.id] = [source.type, source.model_dump(mode="json", include={"params"})["params"]]
+                waiting.append(source)
+    return found
 
 
 def scene_fingerprint(project: Project, scene_id: str, overlays: Any = None) -> str:
@@ -664,6 +701,12 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         data["carry"] = [str(e) for e in spec.carry]
         data["carry_from"] = scene_fingerprint(project, before)
     index = [s.id for s in project.config.scenes].index(scene_id)
+    if spec.transition is None and project.config.transition is not None and project.config.transition.type != "cut":
+        # the video's transition leads into every scene but the first
+        data["incoming"] = index > 0
+    value_sources = _value_sources(project, spec)
+    if value_sources:
+        data["from_scenes"] = value_sources
     if index > 0 and spec.params.get("match_previous"):
         # a clip matched to the clip of the scene before reads that clip's last
         # shown frame: that scene's render inputs and its clip file, wherever it is

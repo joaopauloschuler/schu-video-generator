@@ -129,13 +129,13 @@ def iso_scene(scene_id: str, beat: dict[str, Any], scene_type: str = "stage", **
 
 
 def stale_after(make_project: Any, before: dict[str, Any], after: dict[str, Any]) -> set[str]:
-    """The scenes whose fingerprint differs between two configs with the same scenes."""
+    """The scenes of both configs whose fingerprint differs between them."""
     digests = []
     for config in (before, after):
         project = Project.load(make_project(minimal_config(**config)))
         with extensions.project_session(project):
             digests.append({s.id: scene_fingerprint(project, s.id) for s in project.config.scenes})
-    return {scene_id for scene_id, digest in digests[0].items() if digests[1][scene_id] != digest}
+    return {scene_id for scene_id, digest in digests[0].items() if digests[1].get(scene_id, digest) != digest}
 
 
 def test_name_tag_voices_make_only_the_places_where_they_may_speak_stale(make_project: Any, tmp_path: Path) -> None:
@@ -202,3 +202,73 @@ def test_caption_contrast_makes_only_scenes_that_draw_captions_stale(make_projec
     assert stale_after(make_project, config(None, **fades), config(12, **fades)) == {"shown", "before", "own"}
     assert stale_after(make_project, config(None, overlays=[]), config(12, overlays=[])) == {"own"}
     assert stale_after(make_project, config(None, overlays=[{"type": "watermark", "text": "v"}]), config(12, overlays=[{"type": "watermark", "text": "v"}])) == {"own"}
+
+
+def calculation(scene_id: str, *symbols: Any, title: str = "") -> dict[str, Any]:
+    return {"id": scene_id, "type": "calculation", "duration": 2,
+            "params": {"symbols": list(symbols), "calculations": [{"name": "v", "expr": "2*x"}], **({"title": title} if title else {})}}
+
+
+def test_an_edit_to_a_scene_makes_the_scenes_that_take_its_results_stale(make_project: Any) -> None:
+    def config(value: str, other_text: str = "x") -> dict[str, Any]:
+        return {"scenes": [
+            calculation("speed", {"name": "x", "value": value}),
+            calculation("energy", {"name": "x", "from_scene": "speed.v"}),
+            calculation("heat", {"name": "x", "from_scene": "energy"}),   # through energy
+            calculation("own", {"name": "x", "value": "7 m"}),
+            {"id": "other", "type": "text_card", "duration": 2, "params": {"text": other_text}},
+        ]}
+
+    assert stale_after(make_project, config("3 m"), config("4 m")) == {"speed", "energy", "heat"}
+    assert stale_after(make_project, config("3 m"), config("3 m", other_text="y")) == {"other"}
+    project = Project.load(make_project(minimal_config(**config("3 m"))))
+    assert "from_scenes" not in fingerprint_inputs(project, "own")   # its renders stay current
+
+
+def test_loops_and_malformed_values_from_other_scenes_do_not_stop_the_fingerprint(make_project: Any) -> None:
+    scenes = [calculation("a", {"name": "x", "from_scene": "b"}), calculation("b", {"name": "x", "from_scene": "a"}),
+              calculation("bad", {"name": "x", "from_scene": "gone.v"}, {"name": "y", "from_scene": 3}, "z"),
+              {"id": "text", "type": "text_card", "duration": 2, "params": {"text": "x", "symbols": "a"}}]
+    project = Project.load(make_project(minimal_config(scenes=scenes)))
+    taken = {s.id: list(fingerprint_inputs(project, s.id).get("from_scenes", {})) for s in project.config.scenes}
+    assert taken == {"a": ["b"], "b": ["a"], "bad": [], "text": []}
+
+
+@pytest.mark.parametrize("transition", ["fade_color", "iris_in", "crossfade", "push"])
+def test_a_scene_that_becomes_the_first_or_no_longer_is_goes_stale(make_project: Any, transition: str) -> None:
+    def config(*ids: str, **own: Any) -> dict[str, Any]:
+        scenes = [{"id": i, "type": "text_card", "duration": 2, "params": {"text": i}} for i in ids]
+        return {"scenes": [{**s, **own} if s["id"] == "a" else s for s in scenes], "transition": transition}
+
+    assert stale_after(make_project, config("opening", "a", "b"), config("a", "b")) == {"a"}
+    assert stale_after(make_project, config("a", "b"), config("opening", "a", "b")) == {"a"}
+    assert stale_after(make_project, config("opening", "a", "b"), config("a", "opening", "b")) == {"opening", "a"}
+    own = {"transition": {"type": "fade_color"}}
+    assert stale_after(make_project, config("opening", "a", "b", **own), config("a", "b", **own)) == set()
+
+
+def test_only_the_videos_transition_records_whether_a_scene_is_the_first(make_project: Any) -> None:
+    for transition in (None, "cut"):
+        config = {"transition": transition} if transition else {}
+        project = Project.load(make_project(minimal_config(**config)))
+        assert "incoming" not in fingerprint_inputs(project, project.config.scenes[0].id)
+
+
+def test_a_renamed_gene_makes_the_scenes_of_a_captioned_video_stale(make_project: Any, tmp_path: Path) -> None:
+    """Captions write in italics the gene symbols any scene declares."""
+    write_files(tmp_path, {"proj/extensions/loud.py": "from vidgen.api import overlay\nfrom vidgen.scenes.captions import Captions\n\n\n@overlay('loud')\nclass Loud(Captions):\n    pass\n"})
+
+    def config(gene: str, *overlays: str) -> dict[str, Any]:
+        pathway = {"nodes": [{"id": "g", "kind": "gene", "label": gene}], "edges": []}
+        return {"scenes": [{"id": "talk", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": "The FOS gene."}]},
+                           {"id": "path", "type": "pathway", "duration": 2, "params": pathway}],
+                "extensions": ["extensions"], "overlays": [{"type": kind, **({"text": "v"} if kind == "watermark" else {})} for kind in overlays]}
+
+    for captions in ("captions", "loud"):
+        assert stale_after(make_project, config("FOS", captions), config("JUN", captions)) == {"talk", "path"}
+        project = Project.load(make_project(minimal_config(**config("FOS", captions))))
+        outside = fingerprint_inputs(project, "talk")
+        with extensions.project_session(project):
+            assert fingerprint_inputs(project, "talk") == outside
+        assert outside["overlays"]["genes"] == ["FOS"]
+    assert stale_after(make_project, config("FOS", "watermark"), config("JUN", "watermark")) == {"path"}

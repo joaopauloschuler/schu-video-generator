@@ -92,6 +92,28 @@ def test_an_edit_is_named(film: Path, change: Callable[[dict[str, Any]], Any], r
     assert (demo.status, demo.reasons) == ("render", reasons)
 
 
+def test_an_edit_elsewhere_that_a_scene_shows_is_named(tmp_path: Path) -> None:
+    def calculations(config: dict[str, Any], x: Any = 3) -> None:
+        result = {"calculations": [{"name": "v", "expr": "2*x"}]}
+        config["transition"] = "fade_color"
+        config["scenes"][1:] = [
+            {"id": "speed", "type": "calculation", "duration": 2, "params": {**result, "symbols": [{"name": "x", "value": x}]}},
+            {"id": "energy", "type": "calculation", "duration": 2, "params": {**result, "symbols": [{"name": "x", "from_scene": "speed.v"}]}},
+        ]
+
+    def reasons(change: Callable[[dict[str, Any]], Any]) -> dict[str, list[str]]:
+        return {sid: scene.reasons for sid, scene in plan_of(write_film(tmp_path / "film", change)).items() if scene.status == "render"}
+
+    project = write_film(tmp_path / "film", calculations)
+    for scene in project.config.scenes:
+        record(project, scene.id)
+    assert reasons(lambda c: calculations(c, x=4)) == {
+        "speed": ["params changed: symbols"], "energy": ["the scenes it takes values from changed: speed"]}
+    assert reasons(lambda c: (calculations(c), c["scenes"].pop(0))) == {"speed": ["it became, or is no longer, the first scene"]}
+    without = reasons(lambda c: (calculations(c), c.pop("transition")))   # the setting is told, not the place of the scenes
+    assert "config changed: transition" in without["speed"] and not any("first scene" in r for r in without["speed"])
+
+
 @pytest.mark.parametrize(("name", "data", "reason"), [
     ("audio/d1.mp3", None, "narration audio changed: d1"),
     ("assets/photo.png", PNG + b"!", "files changed: assets/photo.png"),

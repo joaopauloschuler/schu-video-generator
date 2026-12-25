@@ -20189,8 +20189,10 @@ settings name outside `assets/` or in `assets/music/` (size and modification tim
 `build/` or the output folder), on an [isometric place](#isometric-places-iso) the labels and
 colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), also
 every scene's beats, MP3s and type, which place the scene in the video, and the named voices and
-their order (captions may colour speakers by it); the transition into the
-next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
+their order (captions may colour speakers by it), and with captions the gene symbols the scenes
+declare (written in italics); the transition into the next scene; with the video's own `transition`,
+whether the scene is the first one; with symbols taken [`from_scene`](#calculation), the type and
+params of those scenes; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
 scene whose fingerprint changed is rendered again. So `vidgen storyboard` right after `vidgen render --preview
 --frames` renders nothing, and after an edit it renders only the edited scenes.

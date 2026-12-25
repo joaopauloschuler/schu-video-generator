@@ -39,6 +39,8 @@ _SECTIONS = {
     "next_transition": "the next scene or the transition into it changed",
     "next_carry": _KEPT_BY_NEXT,
     "next_host": _KEPT_BY_NEXT,
+    "incoming": "it became, or is no longer, the first scene",
+    "from_scenes": "the scenes it takes values from changed",
     "carry_from": _CONTINUES,
     "match_previous": _CONTINUES,
     "staging": "where its voices sound from changed",
@@ -48,9 +50,9 @@ _SECTIONS = {
     "cut_places": "the beats its cut leaves out changed",
     "reveals": "how many reveal steps its beats show changed",
 }
-_NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config"}
+_NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config", "from_scenes"}
 #: Sections a scene has only with a param or setting that is told by name when it comes or goes.
-_WITH_SETTING = {"carry_from", "match_previous"}
+_WITH_SETTING = {"carry_from", "incoming", "match_previous"}
 
 
 def _changed(before: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
