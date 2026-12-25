@@ -293,3 +293,77 @@ def test_genes_of_an_extensions_scene_type_are_the_same_outside_a_session(make_p
     drawn = Project.load(root)
     with extensions.project_session(drawn):
         assert [fingerprint_inputs(drawn, sid) for sid in ("a", "b", "c")] == outside
+
+
+CAPTIONS = {"type": "captions"}
+LOGO = {"type": "watermark", "text": "v"}
+NAME = {"overlays": {"name": {"type": "lower_third", "name": "Ada"}}}
+
+
+def film(*overlays: dict[str, Any], a: str = "One two.", own: dict[str, dict[str, Any]] | None = None, **config: Any) -> dict[str, Any]:
+    """The narrated scenes ``a`` (saying ``a``), ``b`` and ``c`` with captions and ``overlays``;
+    ``own``: more keys of a scene, by its id."""
+    texts = {"a": a, "b": "Three four.", "c": "Five six."}
+    scenes = [{"id": i, "type": "text_card", "params": {"text": "x"}, "beats": [{"text": text}], **(own or {}).get(i, {})} for i, text in texts.items()]
+    return {"scenes": scenes, "overlays": [CAPTIONS, *overlays], **config}
+
+
+@pytest.mark.parametrize("transition", ["cut", "crossfade", "push"])
+def test_an_edit_to_a_captioned_scene_leaves_the_scenes_after_it_current(make_project: Any, transition: str) -> None:
+    longer = {"a": "One two three four five."}
+    shared = {"transition": transition}
+    assert stale_after(make_project, film(LOGO, **shared), film(LOGO, **longer, **shared)) == {"a"}
+    named = {"own": {"c": NAME}}   # drawn in c, and in the end of b that a crossfade blends with it
+    drawn = {"b", "c"} if transition == "crossfade" else {"c"}
+    assert stale_after(make_project, film(**named, **shared), film(**longer, **named, **shared)) == {"a"} | drawn
+
+
+@pytest.mark.parametrize(("transition", "drawn"), [("crossfade", {"a"}), ("push", set())])
+def test_a_crossfade_draws_the_next_scenes_overlays(make_project: Any, transition: str, drawn: set[str]) -> None:
+    for own, more in (({"b": NAME}, drawn), ({}, set())):   # a lower third may follow the edited scene c
+        before, after = (film(own={**own, "c": c}, transition=transition) for c in ({}, {"chapter": "End"}))
+        assert stale_after(make_project, before, after) == {"b", "c"} | more
+
+
+def test_the_scene_after_the_next_counts_where_it_may_move_the_next_scenes_citation_card(make_project: Any) -> None:
+    def config(show: str, chapter: dict[str, Any]) -> dict[str, Any]:
+        own = {"b": {"references": [{"label": "X 2020", "doi": "10.1000/x"}]}, "c": chapter}
+        return film(own=own, transition="crossfade", citations={"show": show})
+
+    for show, moved in (("card", {"a"}), ("footer", set())):
+        assert stale_after(make_project, config(show, {}), config(show, {"chapter": "End"})) == {"b", "c"} | moved
+
+
+def test_the_speaker_before_a_scene_counts_for_its_first_tag(make_project: Any) -> None:
+    voices = {name: {"voice_id": name} for name in ("ana", "ben")}
+    ana, ben = ({"own": {"a": {"voice": name}, "b": {"voice": "ana"}, "c": {"voice": "ana"}}, "voices": voices} for name in ("ana", "ben"))
+    assert stale_after(make_project, film(**ana), film(**ben)) == {"a", "b"}
+
+
+LOUDER = "from vidgen.api import overlay\nfrom vidgen.scenes.captions import Captions\n\n\n@overlay({name})\nclass Louder(Captions):\n    pass\n"
+
+
+@pytest.mark.parametrize(("overlay", "extension"), [
+    ({**LOGO, "from": "a"}, ""),
+    ({**LOGO, "to": 60}, ""),
+    ({"type": "progress_bar"}, ""),
+    ({"type": "louder"}, LOUDER.format(name="'louder'")),
+    (LOGO, LOUDER.format(name="'captions', override=True")),
+    ({"type": "citations"}, LOUDER.format(name="'citations'")),   # no built-in overlay type has this name
+])
+def test_an_overlay_that_may_follow_the_video_makes_every_scene_stale(make_project: Any, tmp_path: Path, overlay: dict[str, Any], extension: str) -> None:
+    write_files(tmp_path, {"proj/extensions/louder.py": extension})
+    shared = {"extensions": ["extensions"]}
+    assert stale_after(make_project, film(overlay, **shared), film(overlay, a="One.", **shared)) == {"a", "b", "c"}
+    extensions.load_builtins()
+    root = tmp_path / "proj"
+    outside = fingerprint_inputs(Project.load(root), "b")
+    project = Project.load(root)
+    with extensions.project_session(project):   # as the worker takes them
+        assert fingerprint_inputs(project, "b") == outside
+
+
+def test_an_alignment_makes_only_its_scene_stale(make_project: Any) -> None:
+    project = Project.load(make_project(minimal_config(**film(LOGO, own={"c": {"overlays": False}}))))
+    assert stale(project, "audio/b_b1.align.json") == {"b"}
+    assert stale(project, "audio/c_b1.align.json") == {"c"}   # an interrupting line starts by it, captions or not

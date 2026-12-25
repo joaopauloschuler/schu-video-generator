@@ -18893,7 +18893,10 @@ silent scene its `duration`. Built-in scenes keep to this exactly. A scene whose
 past its narration (lint `animation_overrun`) or an extension scene that times itself
 differently shifts the scenes after it; `vidgen render` then warns that overlays timed in the
 video (`from` / `to` in seconds or a scene, a lower third running over a cut) are off there.
-Render the scenes again after `vidgen tts` so the plan uses the real audio.
+Render the scenes again after `vidgen tts` so the plan uses the real audio. An overlay that may follow the
+video (every type but `captions` and `watermark`, and these with `from` / `to`) makes `vidgen render` draw
+the scenes it is on again after an edit to any scene; with only captions and a watermark, `vidgen render`
+draws the edited scene again (and the scene before it, when a transition joins them).
 
 **Lint.** Overlays are checked like the scene (text size, contrast, cut off by the frame), and
 the rule `overlay_overlap` reports an overlay covering the scene's text or icons. Their own
@@ -20191,10 +20194,11 @@ extension code, the files under `assets/` except `assets/music/`, the contents o
 `assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
 settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
 `build/` or the output folder), on an [isometric place](#isometric-places-iso) the labels and
-colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), also
-every scene's beats, MP3s and type, which place the scene in the video, and the named voices and
-their order (captions may colour speakers by it), and with captions the gene symbols the scenes
-declare (written in italics); the transition into the next scene; with the video's own `transition`,
+colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), the named voices and
+their order (captions may colour speakers by it), the speaker tags the scene's captions show, and with
+captions the gene symbols the scenes declare (written in italics), and unless only `captions` and `watermark` without
+`from` / `to` are drawn on the scene, also every scene's beats, MP3s and type, which place the scene in the
+video; the transition into the next scene; with the video's own `transition`,
 whether the scene is the first one; with symbols taken [`from_scene`](#calculation), the type and
 params of those scenes; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a

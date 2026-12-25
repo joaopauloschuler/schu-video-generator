@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 647** (the last completed step is 646). Each step raises this number in its commit.
+**Next step number: 648** (the last completed step is 647). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -720,3 +720,4 @@ Nice-to-have / performance
 - [ ] `diagram` in 9:16: a long node name shrinks inside a mostly empty node instead of wrapping
 - [ ] A reference line's label wraps between a number and its unit ("Best to drink 58 / °C")
 - [ ] Feature: `vidgen export clip --max-mb N`: an MP4 that fits an upload limit (two-pass encoding, a smaller width when the bitrate gets too low), as `export gif` has; round an odd `--width` to even there
+- [ ] With a crossfade, an edit to a picture outside `assets/` that the next scene's own `watermark` names does not make the scene before stale, although that scene's end shows it: `_clip_inputs` (`fingerprint.py`) records such files only with `picture_in_picture` and `side_picture`

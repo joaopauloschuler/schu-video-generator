@@ -211,7 +211,7 @@ def test_a_clip_outside_the_allowed_folder_is_reported(tmp_path: Path) -> None:
 def test_a_changed_clip_makes_the_render_stale(make_project: Any, clip: bytes, own: bool) -> None:
     """Also of the scene before: a crossfade draws the next scene's clip."""
     scenes = [silent("a"), silent("b", **({"overlays": {"face": pip()}} if own else {}))]
-    project = pip_project(make_project, clip, [] if own else [pip()], scenes)
+    project = pip_project(make_project, clip, [] if own else [pip()], scenes, transition="crossfade")
 
     def fingerprints() -> list[str]:
         with extensions.project_session(project):

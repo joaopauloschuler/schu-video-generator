@@ -84,7 +84,7 @@ def beats(config: dict[str, Any]) -> list[dict[str, Any]]:
     (lambda c: c.update(theme={"background": "#112233"}), ["config changed: theme"]),
     (lambda c: c["scenes"][2].update(transition="crossfade"), ["the next scene or the transition into it changed"]),
     (lambda c: c["scenes"][1].update(carry=["text"]), ["scene settings changed: carry"]),
-    (lambda c: c.update(overlays=[{"id": "o", "type": "progress_bar"}]), ["config changed: overlays", "what the overlays follow in the video changed"]),
+    (lambda c: c.update(overlays=[{"id": "o", "type": "progress_bar"}]), ["config changed: overlays", "what its overlays show changed"]),
     (lambda c: c.update(lint={"rules": {"min_font": {"min_size": 0.9}}}), ["lint settings that rendering uses changed"]),
 ])
 def test_an_edit_is_named(film: Path, change: Callable[[dict[str, Any]], Any], reasons: list[str]) -> None:

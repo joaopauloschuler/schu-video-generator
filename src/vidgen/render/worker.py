@@ -254,7 +254,7 @@ def render_scene(
     from vidgen.capture import FrameCapture, StillWriter
     from vidgen.fonts import register_bundled_fonts
     from vidgen.introspect import LayoutRecorder
-    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests
+    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests, overlays_follow_video
 
     if frames < 0:
         raise VidgenError("frames per beat must not be negative")
@@ -334,7 +334,7 @@ def render_scene(
     if project.draft:
         timings["render"]["draft"] = True
     if layer is not None:  # what the overlays were drawn for (the pipeline checks the plan held)
-        timed = any(o.timed for o in layer.overlays)
+        timed = any(o.timed for o in layer.overlays) and overlays_follow_video(project, scene_id)
         slot = layer.overlays[0].context.scene if timed else None
         timings["render"]["overlays"] = {
             "ids": [o.id for o in layer.overlays],

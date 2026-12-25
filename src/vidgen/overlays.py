@@ -39,6 +39,9 @@ if TYPE_CHECKING:
 #: Gap (units) kept between a reserved overlay and the scene's shrunken safe area.
 RESERVE_GAP = 0.2
 
+#: Built-in overlay types that show the same on a scene wherever it is in the video.
+SCENE_OVERLAYS = frozenset({"captions", "watermark"})
+
 #: What a ``validate_project`` message names before its ``": "``: an option or an item of a list option.
 _OPTION_PATH = re.compile(r"[^\W\d]\w*(\[\d+\](\.[^\W\d]\w*)?)?")
 
@@ -350,6 +353,14 @@ class OverlayEntry:
             if isinstance(value, dict):
                 return value
         return None
+
+
+def follows_video(entry: OverlayEntry) -> bool:
+    """Whether what the entry shows on a scene may depend on the rest of the video: always but for the
+    built-in :data:`SCENE_OVERLAYS` without ``from`` / ``to``. Ask in a session of the project:
+    an extension may override a built-in type."""
+    own_scene = entry.kind is not None and entry.kind.builtin and entry.kind.name in SCENE_OVERLAYS
+    return not own_scene or entry.config.from_ is not None or entry.config.to is not None
 
 
 def _default_ids(configs: Sequence[OverlayConfig]) -> list[str]:

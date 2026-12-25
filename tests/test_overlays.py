@@ -229,7 +229,7 @@ def test_fingerprint_follows_other_scenes_only_with_overlays(make_project) -> No
             return scene_fingerprint(p, "a")
 
     assert fingerprints([], "one") == fingerprints([], "one two")
-    with_overlays = [{"type": "watermark", "text": "w"}]
+    with_overlays = [{"type": "progress_bar"}]
     assert fingerprints(with_overlays, "one") != fingerprints(with_overlays, "one two")
 
 
@@ -244,15 +244,15 @@ def test_fingerprint_follows_other_scenes_pauses_and_outro(make_project) -> None
     def space(**params: Any) -> dict[str, Any]:
         return {"id": "b", "type": "space", "params": params, "duration": 3}
 
-    watermark = [{"type": "watermark", "text": "w"}]
+    bar = [{"type": "progress_bar"}]
     paused = {**bullets("b"), "beats": [{"text": WORDS, "pause": 2}, {"text": WORDS}]}
     for before, after, key, value in ((bullets("b"), paused, "pauses", {"b_b1": 2.0}), (space(), space(fade=False), "outro", 0.0)):
-        old, old_scene = fingerprint(before, watermark)
-        new, new_scene = fingerprint(after, watermark)
+        old, old_scene = fingerprint(before, bar)
+        new, new_scene = fingerprint(after, bar)
         assert old != new and new_scene[key] == value
         assert not {"pauses", "outro"} & old_scene.keys()
         assert fingerprint(before, [])[0] == fingerprint(after, [])[0]
-    assert "outro" not in fingerprint(space(fade=True), watermark)[1]
+    assert "outro" not in fingerprint(space(fade=True), bar)[1]
 
 
 # ----- registry, listing, schema --------------------------------------------------------------------
@@ -631,6 +631,31 @@ def test_list_scenes_prints_the_overlay_types(tmp_path: Path, monkeypatch: pytes
     section = out[out.index("overlays (video `overlays:`"):]
     assert re.search(r"\nlower_third +builtin\n", section) and re.search(r"\nwatermark +builtin  \(lint skips: contrast\)", section)
     assert "    corner: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' = 'bottom_right'" in section
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_a_captioned_scene_is_reused_when_the_scene_before_it_gets_longer(make_project, media: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Its frames are the ones a new render of it draws, and the join does not call its overlays off."""
+    from vidgen.render.pipeline import render_project
+
+    def film(words: str) -> Project:
+        cards = [{"id": i, "type": "text_card", "params": {"text": i}, "beats": [{"text": text}]} for i, text in (("a", words), ("b", WORDS))]
+        cards[1]["references"] = [{"label": "Ada 1843", "doi": "10.1000/x"}]
+        small = {"width": 160, "height": 90, "fps": 5}
+        return project(make_project, cards, [{"type": "captions", "style": "karaoke"}, {"type": "watermark", "text": "w"}],
+                       format=small, citations={"show": "card", "card_seconds": 1})
+
+    drawn, rendered = [], []
+    for words in ("one two", f"{WORDS} {WORDS} nine"):
+        p = film(words)
+        # before encoding, which may give the same frames slightly other values
+        drawn.append(np.stack(render(p, "b", media, size=(160, 90)).frames_seen))
+        with caplog.at_level("WARNING", logger="vidgen.render"):
+            render_project(p, no_audio=True)
+        rendered.append((p.render_dir(False) / "scenes" / "b.mp4").stat().st_mtime_ns)
+    assert rendered[0] == rendered[1] and np.array_equal(*drawn)
+    assert "timed in the video" not in caplog.text
 
 
 def test_join_warns_when_a_scene_does_not_start_where_planned(make_project, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

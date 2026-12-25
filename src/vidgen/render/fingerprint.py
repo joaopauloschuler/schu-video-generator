@@ -16,7 +16,9 @@ other scenes name, other scenes' generated pictures, and what the sounds in ``as
 The ``include:`` files are part of the config (merged into it), and so are the sets a scene uses
 (in its params); the SVGs and pictures an included file names outside ``assets/`` count like assets.
 With a ``terminal_compare`` scene, the contents of both transcript files wherever they are in the project.
-With overlays, also what the planned timeline reads from every scene (``vidgen.videoplan``);
+With overlays that follow the video, also what the planned timeline reads from every scene (``vidgen.videoplan``);
+when only captions and watermarks are drawn, only that of the scene and of one a transition joins to its
+end, the speaker tags of its beats and the voices (:func:`_scene_overlay_inputs`);
 with ``lyrics``, where the music starts and stops and the lyric files scenes name.
 On an isometric place with name tags, the labels and colours of the voices whose characters may speak there.
 With transitions, the one into the next scene (it changes how the scene ends); with the video's own
@@ -54,7 +56,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig, VideoConfig
@@ -63,6 +65,7 @@ from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.includes import project_relative
 from vidgen.music import PROJECT_MUSIC_DIR
 from vidgen.project import DEFAULT_OUTPUT_DIR, Project
+from vidgen.pronunciation import Spoken
 from vidgen.references import has_citations
 from vidgen.word_anchors import translated_beats
 
@@ -247,19 +250,26 @@ def _staging(project: Project, spec: Any) -> Any:
     return {"beats": beats, "follow_stage": follow}
 
 
+def _said(spoken: Spoken) -> str | list[Any]:
+    """What captions time a beat's words by: its spoken text and, where that differs from the
+    written one, which characters stand for which."""
+    places = [[r.start, r.end, r.spoken_start, r.spoken_end] for r in spoken.replacements]
+    return [spoken.spoken, places] if places else spoken.spoken
+
+
 def _overlay_inputs(project: Project) -> Any:
-    """What overlays read from the other scenes (their planned timeline: types, durations, beat
+    """What the video's overlays read from its scenes (their planned timeline: types, durations, beat
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and ``subtitles.speakers`` (the captions' default), the source
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the gene symbols
-    captions write in italics (:func:`_caption_genes`), the order of the named voices when it is
+    captions write in italics (:func:`_known_overlays`), the order of the named voices when it is
     not alphabetical (a speaker's default colour is its position's; the digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
     with picture_in_picture or side_picture the scenes' own clips and pictures (:func:`_clip_inputs`);
-    ``None`` without overlays."""
+    ``None`` without overlays. A scene records its part of it (:func:`_scene_overlay_inputs`)."""
     cfg = project.config
     if not cfg.overlays and not any(isinstance(s.overlays, dict) for s in cfg.scenes):
         return None
-    said = {b.id: project.pronounced(b).spoken for _, b in project.beats()}  # captions time words by their spoken form
+    said = {b.id: _said(project.spoken(b)) for _, b in project.beats()}
     speakers = project.voice_names()  # captions name / colour speakers
     scenes = [
         {
@@ -285,34 +295,92 @@ def _overlay_inputs(project: Project) -> Any:
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
-    genes = _caption_genes(project)
+    genes = _known_overlays(project).genes
     return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices": True, "subtitles": {"speakers"}}), **({"sources": sources} if sources else {}),
             **({"voice_order": order} if order != sorted(order) else {}), **({"genes": genes} if genes else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
 
 
-#: The last config :func:`_caption_genes` was asked for and its answer.
-_CAPTION_GENES: dict[str, tuple[VideoConfig, list[str]]] = {}
+class _KnownOverlays(NamedTuple):
+    """What the fingerprint takes from the types of a project's overlays and scenes: with captions,
+    the ``genes`` the scenes declare, and the locations of the overlay entries ``following``
+    the video (:func:`vidgen.overlays.follows_video`)."""
+
+    genes: list[str]
+    following: frozenset[str]
 
 
-def _caption_genes(project: Project) -> list[str]:
-    """With captions: the gene symbols the video's scenes declare. Outside a session of the project
-    its types are loaded, as an extension may add or override them, once per project config: the
-    symbols are the same in and outside a session."""
+#: The last config :func:`_known_overlays` was asked for and its answer.
+_KNOWN_OVERLAYS: dict[str, tuple[VideoConfig, _KnownOverlays]] = {}
+
+
+def _known_overlays(project: Project) -> _KnownOverlays:
+    """The project's :class:`_KnownOverlays`. Outside a session of the project its types are loaded,
+    as an extension may add or override them, once per project config: the answer is the same in
+    and outside a session."""
     from vidgen import extensions, runtime
-    from vidgen.overlays import overlay_entries
+    from vidgen.overlays import follows_video, overlay_entries
 
-    config, genes = _CAPTION_GENES.get("last", (None, []))
-    if config is project.config:
-        return genes
+    last = _KNOWN_OVERLAYS.get("last")
+    if last is not None and last[0] is project.config:
+        return last[1]
     in_session = runtime.has_context() and runtime.current_project().extension_dirs == project.extension_dirs
     with nullcontext() if in_session else extensions.project_session(project):
-        genes = []
-        if any(_is_overlay(entry, ("captions",), "vidgen.scenes.captions", "Captions") for entry in overlay_entries(project)[0]):
+        genes: list[str] = []
+        entries = overlay_entries(project)[0]
+        if any(_is_overlay(entry, ("captions",), "vidgen.scenes.captions", "Captions") for entry in entries):
             from vidgen.scenes.captions import video_gene_symbols
 
             genes = sorted(video_gene_symbols(project))
-    _CAPTION_GENES["last"] = (project.config, genes)
-    return genes
+        known = _KnownOverlays(genes, frozenset(entry.location for entry in entries if follows_video(entry)))
+    _KNOWN_OVERLAYS["last"] = (project.config, known)
+    return known
+
+
+def _drawn_scenes(project: Project, spec: SceneConfig) -> list[SceneConfig]:
+    """The scenes whose overlays the scene's render draws: its own and, when a crossfade leads out
+    of it, the next scene's."""
+    from vidgen.transitions import effective
+
+    scenes = project.config.scenes
+    after = [s.id for s in scenes].index(spec.id) + 1
+    crossfade = after < len(scenes) and effective(project.config, after).type == "crossfade"
+    return [spec, scenes[after]] if crossfade else [spec]
+
+
+def overlays_follow_video(project: Project, scene_id: str) -> bool:
+    """Whether an overlay drawn in the scene's render may depend on the rest of the video
+    (:func:`vidgen.overlays.follows_video`)."""
+    from vidgen.overlays import overlay_entries
+
+    following = _known_overlays(project).following
+    drawn = _drawn_scenes(project, project.scene(scene_id))
+    return any(entry.location in following and entry.selects(scene) for entry in overlay_entries(project)[0] for scene in drawn)
+
+
+def _scene_overlay_inputs(project: Project, spec: SceneConfig, video: Any) -> Any:
+    """The scene's part of ``video``, the project's :func:`_overlay_inputs`: all of it when an
+    overlay it draws follows the video. Else the scene itself (its alignments also time its
+    actions and interruptions) and the next one when a transition joins them (its length limits
+    the transition), and for the captions and watermarks drawn the voices, the genes and the
+    drawn beats' ``tags``, the speaker labels (one depends on who spoke before)."""
+    from vidgen.overlays import overlay_entries
+    from vidgen.transitions import effective
+
+    if video is None or overlays_follow_video(project, spec.id):
+        return video
+    config = project.config
+    drawn = _drawn_scenes(project, spec)
+    first = last = [s.id for s in config.scenes].index(spec.id)
+    if first + 1 < len(config.scenes) and effective(config, first + 1).type != "cut":
+        last += 1
+        if len(drawn) > 1 and drawn[1].references and config.citations.show == "card":
+            last += 1   # the next scene's card is timed from its end, which the transition after it may move
+    part = {"scenes": video["scenes"][first : last + 1]}
+    if not any(entry.selects(scene) for entry in overlay_entries(project)[0] for scene in drawn):
+        return part
+    beats = {beat.id for scene in drawn for beat in scene.beats}
+    part["tags"] = {beat_id: label for beat_id, label in project.speaker_tags("name").items() if beat_id in beats}
+    return {**part, **{key: video[key] for key in ("voices", "voice_order", "genes") if key in video}}
 
 
 def _lyrics_inputs(project: Project) -> dict[str, Any]:
@@ -377,20 +445,14 @@ def _caption_contrast(project: Project, spec: SceneConfig) -> float | None:
     """The contrast ratio the captions and lyrics drawn in the scene's render keep (its own, and
     the next scene's during a crossfade); ``None`` without any or at the rule's default."""
     from vidgen.overlays import overlay_entries
-    from vidgen.transitions import effective
 
     ratio = project.config.lint.rules.contrast.min_ratio
     if ratio == ContrastRule().min_ratio:
         return None
 
-    scenes = project.config.scenes
-    drawn = [spec]
-    after = [s.id for s in scenes].index(spec.id) + 1
-    if after < len(scenes) and effective(project.config, after).type == "crossfade":
-        drawn.append(scenes[after])
     captions = [entry for entry in overlay_entries(project)[0]
                 if _is_overlay(entry, ("captions", "lyrics"), "vidgen.scenes.captions", "TimedText")]
-    return ratio if any(entry.selects(scene) for entry in captions for scene in drawn) else None
+    return ratio if any(entry.selects(scene) for entry in captions for scene in _drawn_scenes(project, spec)) else None
 
 
 def _next_scene(project: Project, scene_id: str) -> Any:
@@ -642,7 +704,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         # a scene asks which sounds sfx/ has (a file replaces a built-in sound), so their names count
         "assets": {rel: None if rel in unused else _stat(path) for rel, path in asset_files.items()
                    if rel not in unused or rel.startswith("sfx/")},
-        "overlays": _overlay_inputs(project) if overlays is None else overlays,
+        "overlays": _scene_overlay_inputs(project, spec, _overlay_inputs(project) if overlays is None else overlays),
         # the transition out of the scene changes its end: held instead of faded, faded to a
         # colour, or held longer
         "next_transition": _next_transition(project, scene_id),

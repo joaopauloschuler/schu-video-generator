@@ -376,7 +376,8 @@ def test_render_fingerprint(make_project) -> None:
     with_captions = {"overlays": [{"type": "captions"}]}
     plain = Project.load(make_project(config(**with_captions), folder="plain2"))
     said = Project.load(make_project(config(pronunciation=KPHI, **with_captions), folder="said2"))
-    assert scene_fingerprint(plain, "b") != scene_fingerprint(said, "b")   # captions' word times change
+    changed = {sid for sid in ("a", "b") if scene_fingerprint(plain, sid) != scene_fingerprint(said, sid)}
+    assert changed == {"a"}   # captions' word times change where the term is said
 
 
 def test_the_documented_example_does_what_the_docs_say() -> None:

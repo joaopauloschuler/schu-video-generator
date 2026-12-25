@@ -68,7 +68,7 @@ class Citations(Overlay):
     def state(self, t: float) -> Hashable | None:
         """``("card",)`` at the end of a card scene, else the numbers shown (``None``: nothing)."""
         scene_time = t - self.context.scene.start
-        if self.show == "card" and self.refs and scene_time >= self._card_from():
+        if self.show == "card" and self.refs and scene_time >= self._card_from() - 1e-6:
             return ("card",)
         numbers = self._numbers_at(scene_time)
         if not numbers and self.credit is None:

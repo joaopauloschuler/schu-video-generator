@@ -222,7 +222,8 @@ def test_the_picture_is_a_file_of_the_project(make_project: Any, tmp_path: Path)
 @pytest.mark.parametrize("own", [False, True])
 def test_a_changed_picture_makes_the_render_stale(make_project: Any, own: bool) -> None:
     """Also of the scene before: a crossfade draws the next scene's picture."""
-    project = photo_project(make_project, [] if own else [photo()], [silent("a"), silent("b", **({"overlays": {"mine": own_photo()}} if own else {}))])
+    project = photo_project(make_project, [] if own else [photo()], [silent("a"), silent("b", **({"overlays": {"mine": own_photo()}} if own else {}))],
+                            transition="crossfade")
 
     def fingerprints() -> list[str]:
         with extensions.project_session(project):

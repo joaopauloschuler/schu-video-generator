@@ -405,9 +405,10 @@ def test_projects_without_lyrics_keep_their_fingerprints(make_project: Any) -> N
     captions = [{"type": "captions"}]
     assert not [key for key in inputs(captions)["overlays"] if key.startswith("lyrics")]
     assert inputs(captions) == inputs(captions, music={**SONG, "start": 3.0})
-    # a scene's own lyrics count like the video's
+    # a scene's own lyrics count like the video's, also where a crossfade draws them
     own = [silent("a"), silent("b", overlays={"words": LYRICS})]
-    assert inputs([], own)["overlays"]["lyrics_music"] == [[0.0, None, None]]
+    assert "lyrics_music" not in inputs([], own)["overlays"]
+    assert inputs([], own, transition="crossfade")["overlays"]["lyrics_music"] == [[0.0, None, None]]
 
 
 def test_a_scene_s_own_lyric_file_counts_for_the_scene_before(make_project: Any) -> None:

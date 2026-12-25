@@ -434,6 +434,7 @@ def test_fingerprint_follows_beat_voices_only_with_overlays(make_project) -> Non
     edit(root, lambda d: d["voices"]["ana"].update(label="Ana B."))
     assert scene_fingerprint(Project.load(root), "intro") == before   # no overlays: labels change no pixels
     edit(root, lambda d: d.update(overlays=[{"type": "captions"}]))
-    before = scene_fingerprint(Project.load(root), "intro")
-    edit(root, lambda d: d["scenes"][1].update(voice="ben"))
-    assert scene_fingerprint(Project.load(root), "intro") != before   # captions tag speakers by the order
+    before = {sid: scene_fingerprint(Project.load(root), sid) for sid in ("intro", "talk", "end")}
+    edit(root, lambda d: d["scenes"][0].update(voice="ana"))
+    project = Project.load(root)
+    assert {sid for sid in before if scene_fingerprint(project, sid) != before[sid]} == {"intro", "talk"}   # captions tag speakers by the order

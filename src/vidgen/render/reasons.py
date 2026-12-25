@@ -46,7 +46,7 @@ _SECTIONS = {
     "staging": "where its voices sound from changed",
     "name_tags": "the voices its name tags show changed",
     "citations": "the video's citations changed",
-    "overlays": "what the overlays follow in the video changed",
+    "overlays": "what its overlays show changed",
     "cut_places": "the beats its cut leaves out changed",
     "reveals": "how many reveal steps its beats show changed",
 }
