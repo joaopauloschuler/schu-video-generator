@@ -332,7 +332,6 @@ def test_chart_axes_keep_room_and_label_sizes_follow_the_theme(frame: str) -> No
     assert chart_label_size(8) == pytest.approx(readable_size())   # never below the floor
 
 
-@pytest.mark.slow
 def test_x_tick_labels_stand_on_one_baseline(frame: str) -> None:
     area = Region(-3, -1.5, 3, 1.5)
     labels = ("Jan", "July", "Aug")
@@ -351,6 +350,7 @@ def test_legend_names_stand_on_one_baseline_beside_their_swatches(frame: str) ->
     assert all(mark.get_y() == pytest.approx(hens[0].get_y(), abs=5e-3) for mark, _ in row)   # the middle of the H
 
 
+@pytest.mark.slow
 def test_legend_spot_and_auto_legend(frame: str) -> None:
     plot = Region(-3, -3, 3, 3)
     assert np.allclose(legend_spot((1.0, 0.5), plot, []), [3 - 0.15 - 0.5, 3 - 0.15 - 0.25, 0])   # top right first
