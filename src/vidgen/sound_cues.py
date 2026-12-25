@@ -106,7 +106,9 @@ MIN_SECONDS, MAX_SECONDS = 1.0, 3.0
 #: Music and ambience that start under speech wait this long for a pause to be described in.
 BACKGROUND_WAIT = 10.0
 #: A description that does not fit on a line with the others moves at most this many seconds on.
-FULL_LINE_WAIT = 3.0
+FULL_LINE_WAIT = 10.0
+#: Sounds and music turned down to this level (dB) or lower are not heard, so not described.
+INAUDIBLE_DB = -40.0
 
 
 class HeardSound(NamedTuple):
@@ -173,19 +175,24 @@ class _Names:
 
 def _effects(project: Project, timings: Mapping[str, Any], names: _Names) -> Iterator[HeardSound]:
     """The scenes' sound effects (stings and generated voice sounds too)."""
-    from vidgen.sfx import RATE, SfxEvent, SoundLibrary
+    from vidgen.sfx import BUILTIN_SOUNDS, RATE, SfxEvent, SoundLibrary
 
     library = SoundLibrary(project.root)
     lines = {beat["id"]: (float(beat["start"]), float(beat["end"])) for scene in timings["scenes"] for beat in scene["beats"]}
     for scene in timings["scenes"]:
         for event in map(SfxEvent.from_json, scene.get("sfx", [])):
-            text = names.text([event.sound], SOUND_TEXTS.get(event.sound, event.sound.replace("_", " ").replace("-", " ")))
+            if event.gain + project.config.sfx.gain <= INAUDIBLE_DB:
+                continue
+            # a project's sound is not the bed of the same name (assets/sfx/neon.wav)
+            own = SOUND_TEXTS[event.sound] if event.sound in BUILTIN_SOUNDS else event.sound.replace("_", " ").replace("-", " ")
+            text = names.text([event.sound], own)
             if text is None:
                 continue
             # a project's sound file may be gone since the render (vidgen subtitles)
             seconds = len(library.audio(event.sound, event.params)) / RATE if library.knows(event.sound) else 0.0
             start = max(event.time - (seconds if event.align == "end" else 0.0), 0.0)
-            yield HeardSound(start, start + seconds, text, line=lines.get(event.beat or ""))
+            if start < timings["duration"]:
+                yield HeardSound(start, start + seconds, text, line=lines.get(event.beat or ""))
 
 
 def _said_sounds(project: Project, timings: Mapping[str, Any], names: _Names) -> Iterator[HeardSound]:
@@ -201,16 +208,19 @@ def _said_sounds(project: Project, timings: Mapping[str, Any], names: _Names) ->
                 continue
             start, end = float(timed["start"]), float(timed["end"])
             for span in beat_sound_spans(project, beat, max(end - start, interrupted.get(beat.id, 0.0))):
-                if span.generated or start + span.start >= end:   # after the cut of an interrupted line
+                if span.generated or (beat.id in interrupted and start + span.start >= end):   # after the cut of the line
                     continue
                 text = names.text([span.kind], SOUND_TEXTS[span.kind])
                 if text is not None:
-                    yield HeardSound(start + span.start, min(start + span.end, end), text, line=(start, end))
+                    yield HeardSound(min(start + span.start, end), min(start + span.end, end), text, line=(start, end))
 
 
 def _background(project: Project, timings: Mapping[str, Any], names: _Names) -> Iterator[HeardSound]:
     """The music, scene by scene (``music: false`` is silent, a scene's ``mood`` its own), and the
     ambience beds."""
+    from vidgen.music import is_bed
+    from vidgen.scoring import resolve
+
     mix = timings.get("mix") or {}
     for entry in mix.get("ambience", []):
         text = names.text([entry["bed"]], SOUND_TEXTS[entry["bed"]])
@@ -219,22 +229,24 @@ def _background(project: Project, timings: Mapping[str, Any], names: _Names) -> 
     scenes = [(spec.music, float(scene["start"])) for spec, scene in zip(project.config.scenes, timings["scenes"])]
     ends = [start for _, start in scenes[1:]] + [float(timings["duration"])]
     for entry in mix.get("music", []):
-        composed = entry["source"].startswith("compose: ")
+        played = resolve(project.config, entry["theme"]).source if "theme" in entry else entry["source"]
+        composed = played.startswith("compose: ")
         for (setting, scene_start), scene_end in zip(scenes, ends):
             start, end = max(float(entry["start"]), scene_start), min(float(entry["end"]), scene_end)
-            if setting is False or end <= start:
+            level = entry.get("volume", 0.0) + (setting.volume if isinstance(setting, SceneMusic) else 0.0)
+            if setting is False or end <= start or level <= INAUDIBLE_DB:
                 continue
-            source = _music_name(entry["source"])
+            source = _music_name(played)
             if composed:
-                source = (setting.mood if isinstance(setting, SceneMusic) else None) or entry["source"].split()[1]
-            has_words = composed or entry["kind"] == "bed"   # a file or a project piece is just "music"
+                source = (setting.mood if isinstance(setting, SceneMusic) else None) or played.split()[1]
+            has_words = composed or is_bed(played)   # a file or a project piece is just "music"
             text = names.text([*([entry["theme"]] if "theme" in entry else []), source, *([] if has_words else [MUSIC])],
                               SOUND_TEXTS[source if has_words else MUSIC])
             if text is not None:
                 yield HeardSound(start, end, text, True)
 
 
-def _runs(heard: Iterable[HeardSound]) -> list[HeardSound]:
+def without_repeats(heard: Iterable[HeardSound]) -> list[HeardSound]:
     """``heard`` in time order, sounds with one text less than :data:`REPEAT_GAP` apart as one."""
     runs: list[HeardSound] = []
     last: dict[str, int] = {}
@@ -249,7 +261,7 @@ def _runs(heard: Iterable[HeardSound]) -> list[HeardSound]:
 
 
 def heard_sounds(project: Project, timings: Mapping[str, Any], config: VideoConfig | None = None) -> list[HeardSound]:
-    """The sounds to describe in the video with the combined ``timings``, in time order: none
+    """The sounds to describe in the video with the combined ``timings``, repeats included: none
     unless ``subtitles.sounds`` is on and the video has audio. ``config`` (default the
     project's): whose settings, names and language they get (a translation's); in another language
     than English only the sounds in ``sound_names`` are described and a warning lists the others."""
@@ -257,11 +269,11 @@ def heard_sounds(project: Project, timings: Mapping[str, Any], config: VideoConf
     if not config.subtitles.sounds or not timings.get("audio"):
         return []
     names = _Names(config.subtitles.sound_names, primary_language(config.language) == "en")
-    runs = _runs([*_effects(project, timings, names), *_said_sounds(project, timings, names), *_background(project, timings, names)])
+    heard = [*_effects(project, timings, names), *_said_sounds(project, timings, names), *_background(project, timings, names)]
     if names.missing:
         log.warning("subtitles.sounds: the subtitles do not describe %s: the built-in descriptions are English; name them in subtitles.sound_names "
                     "(language %s)", ", ".join(names.missing), config.language)
-    return runs
+    return heard
 
 
 def sounds_between(heard: Iterable[HeardSound], start: float, end: float) -> list[HeardSound]:
@@ -301,7 +313,7 @@ class _Pause:
         """Describe ``sound`` as it starts, with one that starts within a second, else after it."""
         at = min(max(sound.start, self.start), self.end - MIN_SECONDS)
         while at <= self.end - MIN_SECONDS:   # each round starts later than the one before
-            near = next(((s, texts) for s, texts in self.descriptions if abs(s - at) < MIN_SECONDS), None)
+            near = next(((s, texts) for s, texts in self.descriptions if abs(s - at) < MIN_SECONDS - 1e-6), None)   # (s + 1) - s may be under 1
             if near is None:
                 self.descriptions.append((at, [sound.text]))
                 return True
@@ -348,13 +360,13 @@ def _pauses(cues: Sequence[Cue], duration: float) -> list[_Pause]:
 def with_sounds(cues: list[Cue], heard: Sequence[HeardSound], duration: float) -> list[Cue]:
     """The spoken ``cues`` of ``duration`` seconds of audio with ``heard`` described: in a pause
     of at least :data:`MIN_SECONDS` as a cue of its own, else as the first line of the spoken cue
-    it falls in (between two cues: its own line's, else the next). The spoken cues keep their
-    times and no new cue overlaps one."""
+    it falls in (between two cues: its own line's, else the next; when that is full, a later one,
+    else the one before). The spoken cues keep their times and no new cue overlaps one."""
     if not heard:
         return cues
     pauses = _pauses(cues, duration)
     slots: list[_Pause | _SpokenCue] = sorted([*pauses, *map(_SpokenCue, cues)], key=lambda slot: slot.start)
-    for sound in sorted(heard, key=lambda h: h.is_background):   # what happens before what plays on
+    for sound in sorted(without_repeats(heard), key=lambda h: h.is_background):   # what happens before what plays on
         at = sound.start
         latest = min(sound.end - MIN_SECONDS, at + BACKGROUND_WAIT) if sound.is_background else at
         pause = next((p for p in pauses if p.end > at and p.start <= latest), None)
@@ -362,8 +374,8 @@ def with_sounds(cues: list[Cue], heard: Sequence[HeardSound], duration: float) -
             continue
         if sound.line is not None:   # a breath just after a line belongs to that line
             at = min(max(at, sound.line[0]), sound.line[1] - 0.01)
-        left = [slot for slot in slots if slot.end > at] or slots[-1:]
-        for slot in [*left[:1], *(slot for slot in left[1:] if slot.start <= at + FULL_LINE_WAIT)]:
-            if slot.add(sound):
-                break
+        left = [slot for slot in slots if slot.end > at and slot.start <= at + FULL_LINE_WAIT]
+        before = [slot for slot in slots if slot.end <= at][-1:]
+        if not any(slot.add(sound) for slot in [*left, *before]):
+            log.warning("subtitles.sounds: no room to describe '%s' at %.1f s", sound.text, sound.start)
     return sorted((cue for slot in slots for cue in slot.cues()), key=lambda cue: cue.start)

@@ -3,8 +3,8 @@
 The cues are the variant's beat texts at the times of the base video's ``timings.json``, written
 beside the video as ``<output>[_preview].<language>.srt`` and ``.vtt`` (many players load a file
 named that way by themselves). The narration is in another language, so no word times are read
-from it: the words are estimated over each beat (over the full line of one that is interrupted). The variant's ``subtitles:`` says
-whether and how the video's sounds are described.
+from it: the words are estimated over each beat (over the full line of one that is interrupted).
+The variant's ``subtitles:`` says whether and how the video's sounds are described.
 """
 
 from __future__ import annotations

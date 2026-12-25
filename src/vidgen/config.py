@@ -37,7 +37,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
-from vidgen.text_units import estimated_words, timing_units
+from vidgen.text_units import estimated_words, text_columns, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
 from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
@@ -553,8 +553,16 @@ class VoiceEntry(_Strict):
     """Where this speaker sounds in stereo, applied in the mix: -1 (left) to 1 (right), or far_left, left, centre, right, far_right; default centre (not inherited from the base voice)."""
 
 
-#: What the subtitles call a sound: one line without brackets that fits a subtitle line with them.
-SoundDescription = Annotated[str, Field(max_length=40, pattern=r"^[^\[\]\s][^\[\]\r\n]*$")]
+def _sound_description(value: str) -> str:
+    """What the subtitles call a sound: one line that fits a subtitle line with its brackets.
+    Players take ``<...>`` as formatting and hide it."""
+    if not value.strip() or len(value.splitlines()) > 1 or any(c in value for c in "[]<>") or text_columns(value) > 40:
+        raise ValueError("write the words on one line, at most 40 characters (20 Chinese or Japanese ones), without [ ] < >; null leaves the sound out")
+    return value.strip()
+
+
+#: The words of a sound in ``subtitles.sound_names``.
+SoundDescription = Annotated[str, AfterValidator(_sound_description)]
 
 
 class SubtitlesConfig(_Strict):

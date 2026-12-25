@@ -20,8 +20,9 @@ from vidgen.music import BUILTIN_BEDS
 from vidgen.project import Project
 from vidgen.render.fingerprint import NOT_RENDER_INPUTS, scene_fingerprint
 from vidgen.render.pipeline import subtitle_cues, video_cues
+from vidgen.scoring import resolve
 from vidgen.sfx import BUILTIN_SOUNDS
-from vidgen.sound_cues import SOUND_TEXTS, HeardSound, config_problems, heard_sounds, sounds_between, with_sounds
+from vidgen.sound_cues import SOUND_TEXTS, HeardSound, config_problems, heard_sounds, sounds_between, with_sounds, without_repeats
 from vidgen.subtitles import Cue, format_srt
 from vidgen.voicesounds import VOICE_SOUNDS
 
@@ -61,7 +62,7 @@ def load(make_project: Callable[..., Path]) -> Callable[..., Project]:
 
 
 def texts(project: Project, of: dict[str, Any]) -> list[tuple[float, str]]:
-    return [(round(h.start, 2), h.text) for h in heard_sounds(project, of)]
+    return [(round(h.start, 2), h.text) for h in without_repeats(heard_sounds(project, of))]
 
 
 # ----- where the descriptions go ---------------------------------------------------------------------
@@ -106,6 +107,23 @@ def test_after_the_last_line_without_room_the_last_cue_says_it() -> None:
     assert with_sounds([], [effect(0.1, "a")], 0.5) == []
 
 
+def test_a_full_line_loses_no_description(caplog: pytest.LogCaptureFixture) -> None:
+    long, wide = "a" * 30, "b" * 30
+    dense = [Cue(0.0, 6.0, "One."), Cue(6.0, 12.0, "Two.")]
+    assert [c.text for c in with_sounds(dense, [effect(0.5, long), music(0.0, 12.0, wide)], 12.0)] == [f"[{long}]\nOne.", f"[{wide}]\nTwo."]
+    assert [c.text for c in with_sounds(dense, [effect(7.0, long), effect(8.0, wide)], 12.0)] == [f"[{wide}]\nOne.", f"[{long}]\nTwo."]
+    assert not caplog.messages
+    with_sounds(dense[:1], [effect(0.5, long), effect(1.0, wide)], 6.0)
+    assert "no room to describe" in caplog.text
+
+
+def test_long_descriptions_at_an_unround_time_follow_each_other() -> None:
+    start = 7.770255
+    assert (start + 1.0) - start < 1.0   # the rounding this test is about
+    got = with_sounds([], [effect(start, "a" * 30), effect(start, "b" * 30)], 20.0)
+    assert [round(c.start - start, 6) for c in got] == [0.0, 1.0]
+
+
 def test_new_cues_overlap_nothing_and_spoken_times_stay() -> None:
     heard = [effect(k * 0.37, f"sound {k}") for k in range(50)] + [music(0, 9), music(9, 20, "tense music")]
     got = with_sounds(list(SPOKEN), heard, 20.0)
@@ -148,7 +166,7 @@ def test_names_repeats_and_project_sounds(load: Callable[..., Project]) -> None:
         *(sfx(f"step_{ground}", 6.0 + k * 0.5) for k, ground in enumerate(("wood", "stone", "grass"))),
         sfx("footstep", 14.0),
     )
-    assert texts(project, rendered) == [
+    assert texts(project, {**rendered, "duration": 20.0}) == [
         (3.0, "it thunders"), (6.0, "footsteps"), (7.0, "wind"), (9.0, "dog bark"), (14.0, "footsteps"),
     ]
 
@@ -160,13 +178,36 @@ def test_music_and_ambience(load: Callable[..., Project]) -> None:
     assert texts(project, timings(music=[CALM], ambience=[{"bed": "rain", "start": 1.0, "end": 9.0}, {"bed": "room_tone", "start": 0.0, "end": 9.0}])) == [
         (0.0, "calm music"), (1.0, "rain")]
     assert texts(project, timings(music=[{**CALM, "source": "assets/music/thunder.mp3", "kind": "file"}])) == [(0.0, "music")]
-    assert texts(project, timings(music=[{**CALM, "theme": "tension"}])) == [(0.0, "low strings")]
     assert texts(project, timings(music=[composed])) == [(0.0, "playful music")]
     scene.music = type(scene).model_validate({"id": "x", "type": "t", "duration": 1, "music": {"mood": "tense"}}).music
     assert texts(project, timings(music=[composed])) == [(0.0, "playful music"), (6.0, "tense music")]
     scene.music = False
     (heard,) = heard_sounds(project, timings(music=[CALM]))
     assert (heard.start, heard.end) == (0.0, 6.0)
+
+
+def test_themes_are_called_by_their_name_or_what_they_play(load: Callable[..., Project]) -> None:
+    themes = {"tension": "enigma", "hope": {"source": "bright", "transpose": 2}, "love": "assets/music/love.mp3"}
+    project = load({"sounds": True, "sound_names": {"laugh": None, "tension": "low strings"}}, score={"themes": themes})
+
+    def theme(name: str) -> dict[str, Any]:
+        """As the mix reports it: the source is the theme's label."""
+        play = resolve(project.config, name)
+        return {**CALM, "source": play.label, "kind": "theme" if play.changes_score else "bed", "theme": name}
+
+    assert [texts(project, timings(music=[theme(name)]))[0][1] for name in ("tension", "hope", "love", "calm")] == [
+        "low strings", "bright music", "music", "calm music"]
+
+
+def test_what_nobody_hears_is_not_described(load: Callable[..., Project]) -> None:
+    project = load({"sounds": True, "sound_names": {"laugh": None}})
+    rendered = timings(sfx("thunder", 1.0, gain=-60), sfx("knock", 12.5), music=[{**CALM, "volume": -60.0}])
+    assert heard_sounds(project, rendered) == []
+
+
+def test_a_project_sound_is_not_the_bed_of_its_name(load: Callable[..., Project]) -> None:
+    project = load({"sounds": True, "sound_names": {"laugh": None}})
+    assert texts(project, timings(sfx("neon", 7.0))) == [(7.0, "neon")]
 
 
 def test_another_language_gets_only_given_names(load: Callable[..., Project], caplog: pytest.LogCaptureFixture) -> None:
@@ -189,8 +230,9 @@ def test_the_files_of_a_split_render_describe_their_own_sounds(load: Callable[..
     mixed = mix_parts(parts, tmp_path)
     for part in mixed:
         part.path.write_bytes(b"")
-    written = write_parts(project, False, timings(sfx("thunder", 9.0), music=[CALM]), parts, mixed)
-    assert "[laughs]\nNobody answered." in written.transcripts["srt_01"].read_text(encoding="utf-8")
+    effects = [sfx("thunder", 5.5), sfx("thunder", 9.0)]   # one run of thunder over both files
+    written = write_parts(project, False, timings(*effects, music=[CALM]), parts, mixed)
+    assert "[laughs, thunder rumbles]\nNobody answered." in written.transcripts["srt_01"].read_text(encoding="utf-8")
     assert written.transcripts["srt_02"].read_text(encoding="utf-8") == (
         "1\n00:00:00,000 --> 00:00:03,000\n[calm music]\n\n2\n00:00:03,000 --> 00:00:06,000\n[thunder rumbles]\n")
 
@@ -198,9 +240,9 @@ def test_the_files_of_a_split_render_describe_their_own_sounds(load: Callable[..
 # ----- the settings ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("text", ["[boom]", "two\nlines", "", " ", "x" * 41])
+@pytest.mark.parametrize("text", ["[boom]", "two\nlines", "", " ", "x" * 41, "雷" * 21, "<b>boom</b>"])
 def test_a_description_is_one_short_line(text: str) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="write the words on one line"):
         VideoConfig.model_validate(story({"sound_names": {"thunder": text}}))
 
 

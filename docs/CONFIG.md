@@ -4351,22 +4351,24 @@ Who is there?
 - **What is described**: sound effects (`sfx`, stage sounds, stings), voice sounds (`[gasp]` in a
   beat), ambience and music, each where it starts; again only after 5 s without it. Sounds that only
   accent the picture are left out: `whoosh`, `swoosh`, `pop`, `click`, `tick`, `typing`, `riser`,
-  `chime`, `success`, `error`, `thud`, `coin`, `twinkle`, `room_tone`. The sounds a `web` page
-  plays itself are not known here.
+  `chime`, `success`, `error`, `thud`, `coin`, `twinkle`, `room_tone`; so is what is turned down
+  to -40 dB or lower. The sounds a `web` page plays itself and those of video clips are not known here.
 - **`sound_names`** (default `{}`) gives a sound its own words (at most 40 characters, without
-  brackets), or `null` to leave it out. The keys are the names of sounds (your `assets/sfx/` files
+  `[ ] < >`), or `null` to leave it out. The keys are the names of sounds (your `assets/sfx/` files
   too), voice sounds, ambience and music beds, moods, themes and music files (`storm` for
   `assets/music/storm.mp3`); `music` names every other music file and project piece. Without
   a name, your own sound file is described by its file name and your own music as `music`.
 - **Where**: in a pause of at least 1 s a cue of its own (1 to 3 s), otherwise the first line of the
-  spoken cue. Music and ambience starting under speech wait up to 10 s for a pause. The spoken cues
-  keep their times.
+  spoken cue. Music and ambience starting under speech wait up to 10 s for a pause. A description
+  without room on its line moves to a cue near it, and a warning names one with no room at all. The
+  spoken cues keep their times.
 - **Which files**: the SRT of a video, the SRT and WebVTT of an audio-only render and of `vidgen
   subtitles`; not the text transcript, the animatic or burned-in captions. Changing these settings
   renders no scene again.
 - **Languages**: the built-in descriptions are English. In a video or variant of another `language`
   only the sounds in `sound_names` are described (`variants: {pt: {subtitles: {sound_names:
-  {thunder: "trovão"}}}}`); a warning lists the others.
+  {thunder: "trovão"}}}}`); a warning lists the others. A variant also has the names of the project:
+  give those their words in its language too.
 
 ## Background music (`music`)
 
