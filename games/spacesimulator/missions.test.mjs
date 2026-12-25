@@ -14,10 +14,11 @@ import { HIGH, onMap, orbitState } from './rescue.mjs';
 import { rescueInstruments } from './rescue-guidance.mjs';
 import { DEADLINE, HOOK_WIDTH, currents } from './storm.mjs';
 import { stormInstruments } from './storm-guidance.mjs';
-import { debrief, flightCue } from './guidance.mjs';
+import { debrief, flightCue, rewindCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { flightRecorder } from './recorder.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
+import { expedition } from './expedition.mjs';
 
 const [runway, home, rescue, moon, jupiter, saturn, lastSignal, mountain, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
@@ -241,6 +242,31 @@ test('rescue accepts a transfer tap while holding coast after a rewind', () => {
   assert.ok(flight.armed);
 });
 
+test('rescue rewinds keep the route choice, window actions and armed countdowns', () => {
+  const flight = missionFlight(rescue);
+  const { phase, window, raise, match } = orbitState(flight).times;
+  for (const [stage, elapsed, armed, action, warning] of [
+    ['drop', 0, false, /Q for more oxygen or E to save fuel/, false],
+    ['drop', 1, false, /Q to resume.*Lower orbit in/, false],
+    ['phase', phase, false, /Q to resume.*window opens in/, false],
+    ['phase', window, false, /Press E.*Window closes in/, true],
+    ['phase', window, true, /Q to resume.*Climb armed/, false],
+    ['raise', raise, false, /Q to resume.*Match window in/, false],
+    ['match', match, false, /Press Space to match/, true],
+    ['match', match, true, /Space to resume.*Match armed/, false],
+  ]) {
+    Object.assign(flight, { stage, elapsed, armed });
+    const orbit = orbitState(flight);
+    const live = rescueInstruments(flight, orbit);
+    const frozen = rewindCue(flight, live, orbit);
+    assert.match(frozen.message, action);
+    assert.ok(frozen.message.endsWith(live.message));
+    assert.equal(frozen.warning, warning);
+    if (elapsed) assert.match(frozen.message, /\d+\.\d s/);
+    if (warning || !elapsed) assert.equal(frozen.message, 'Rewound · ' + live.message);
+  }
+});
+
 test('rescue stops at fuel exhaustion even as individual axes finish braking', () => {
   const flight = { ...missionFlight(rescue), stage: 'docking', vx: 0.003, closing: 1, fuel: 0.015 };
   const oxygen = flight.oxygen;
@@ -306,6 +332,38 @@ test('undocking releases reverse thrust and the burn requires a timely cutoff', 
   const short = missionFlight(home);
   pilot(short, [[4200, 'KeyQ'], [2000, 'KeyE'], [8000]]);
   assert.equal(short.result, 'Missed burn');
+});
+
+test('rewound burns allow Space to coast only within the inclusive entry corridor', () => {
+  for (const [burn, source] of [
+    [74.999], [75 - 1e-9, null], [75, 'Space'], [90, 1], [105, null], [105 + 1e-9, 1], [105.001],
+  ]) {
+    const flight = { ...missionFlight(home), stage: 'burn', burn, window: 0.1 };
+    const input = flightInput(flight);
+    assert.equal(input.press('Space', 'Space', 0), false);
+    pilot(flight, [[200, 'KeyE']], input);
+    assert.ok(input.retry());
+    assert.ok(input.enabled('KeyE'));
+    assert.equal(input.press(2, 'KeyQ', 300), false);
+    assert.equal(input.advance(1000), false);
+    assert.equal(flight.burn, burn);
+    const cue = rewindCue(flight, returnInstruments(flight));
+    if (source === undefined) {
+      assert.equal(input.press(null, 'Space', 1000), false);
+      assert.ok(input.waitingForRetry);
+      assert.doesNotMatch(cue.message, /Space/);
+      continue;
+    }
+    assert.match(cue.message, /Space to coast/);
+    assert.ok(input.press(source, 'Space', 1000));
+    assert.equal(input.enabled('Space'), false);
+    input.advance(1010);
+    assert.equal(flight.stage, 'entry');
+    assert.equal(flight.result, null);
+    assert.equal(flight.burn, burn);
+    assert.equal(flight.throttle, 0);
+    assert.equal(input.held('Space'), false);
+  }
 });
 
 test('entry requires heat management, and final approach needs alignment, airbrake, flare and rollout', () => {
@@ -633,21 +691,54 @@ test('stormrider requires alignment through the final instant of the tow and res
   assert.equal(approach.elapsed, DEADLINE);
 });
 
-test('stormrider warns before pressure failure and allows trim with the sealed scoop held', () => {
+test('stormrider lets the pilot trim and scoop in either order and release either control', () => {
+  for (const [first, second, source = second] of [
+    ['KeyQ', 'KeyE'], ['KeyE', 'KeyQ'], ['KeyQ', 'KeyE', 1], ['KeyE', 'KeyQ', 1],
+  ]) {
+    const flight = { ...missionFlight(jupiter), depth: 0.6 };
+    const input = flightInput(flight);
+    input.press(first, first, 0);
+    input.press(source, second, 100);
+    const before = flight.sample;
+    input.advance(200);
+    assert.ok(flight.trimming && flight.scooping);
+    assert.ok(flight.sample > before && flight.bank < 0);
+
+    input.release(first, 200);
+    const atRelease = flight.sample;
+    input.advance(300);
+    assert.equal(flight.trimming, second === 'KeyQ');
+    assert.equal(flight.scooping, second === 'KeyE');
+    assert.equal(flight.sample > atRelease, second === 'KeyE');
+  }
+});
+
+test('stormrider accepts the forward axis for callers without separate trim and scoop inputs', () => {
+  const flight = { ...missionFlight(jupiter), depth: 0.6 };
+  step(flight, { forward: -1 });
+  assert.ok(flight.trimming && !flight.scooping);
+  step(flight, { forward: 1 });
+  assert.ok(!flight.trimming && flight.scooping);
+});
+
+test('stormrider warns before pressure failure and keeps trim active when the scoop seals', () => {
   const flight = missionFlight(saturn);
   pilot(flight, [[7500, 'KeyS']]);
   assert.match(stormInstruments(flight).message, /Release S/);
-  pilot(flight, [[2000, 'KeyE', 'KeyQ']]);
+  pilot(flight, [[2000, 'KeyQ']]);
   assert.match(stormInstruments(flight).message, /Stay level/);
   pilot(flight, [[1998, 'KeyE']]);
   const input = flightInput(flight);
   input.press(1, 'KeyE', 0);
   input.press(null, 'KeyE', 0);
-  input.press('KeyQ', 'KeyQ', 4);
+  input.press('KeyQ', 'KeyQ', 0);
+  input.advance(10);
   assert.equal(flight.sample, 1);
+  assert.ok(!flight.scooping && flight.trimming);
+  assert.ok(input.held('KeyQ'));
   assert.equal(input.held('KeyE'), false);
-  assert.equal(input.press(2, 'KeyE', 6), false);
-  input.advance(14);
+  assert.equal(input.press(2, 'KeyE', 10), false);
+  input.advance(20);
   assert.ok(flight.trimming);
 });
 
@@ -950,7 +1041,8 @@ test('flight recorder replaces the abandoned future and bounds Retry at the take
   assert.equal(input.review(), null);
   assert.ok(input.waitingForRetry && input.retried);
   assert.equal(input.held('KeyE'), false);
-  assert.equal(input.press(null, 'Space', 8000), false);
+  assert.ok(input.enabled('Space'));
+  assert.equal(input.press(null, 'KeyQ', 8000), false);
   assert.equal(input.advance(10000), false);
   assert.deepEqual(flight, review.frame.flight);
   pilot(flight, [[5000, 'KeyE']], input);
@@ -1012,4 +1104,46 @@ test('flight recorder bounds long holds while preserving landmarks and recent fu
   review.seek(review.last);
   assert.deepEqual(review.frame.flight, flight);
   assert.ok(Math.abs(recorder.retryPoint().seconds - 3) < 0.11);
+});
+
+test('expedition medals follow real flights and remain separate from personal bests and practice', () => {
+  const storage = fakeStorage();
+  const journey = expedition(() => storage);
+  const log = pilotLog(() => storage);
+  const attempt = journey.start();
+  const departure = missionFlight(runway);
+  const input = pilot(departure, [[5500, 'KeyE', 'KeyA']]);
+  const settle = () => attempt.finish(departure, input.retried, log.record(runway, departure, input.retried));
+  settle();
+  input.review().seek(0);
+  settle();
+  assert.ok(input.retry());
+  pilot(departure, [[5500, 'KeyE', 'KeyA']], input);
+  assert.ok(departure.result);
+  settle();
+  assert.ok(input.takeOver(0));
+  pilot(departure, [...ascent, ...longApproach], input);
+  assert.ok(completed(departure));
+  settle();
+  assert.equal(log.best(runway), null);
+  assert.deepEqual(journey.run.log, [{ id: 'runway', result: 'Failed' }]);
+
+  log.record(runway, { result: 'Docked', elapsed: 57 }, false);
+  assert.deepEqual(expedition(() => storage).run, journey.run);
+  for (const [mission, commands] of [
+    [runway, [...ascent, ...longApproach]], [moon, descent], [saturn, [...sampleStorm, ...ringFlight, hook]],
+    [lastSignal, dive], [home, [...touchdown, [12000, 'Space']]],
+  ]) {
+    const leg = journey.launch(mission.id);
+    const flight = missionFlight(mission);
+    const controls = pilot(flight, commands);
+    const award = log.record(mission, flight, controls.retried);
+    leg.finish(flight, controls.retried, award);
+    assert.equal(journey.run.log.at(-1).result, award.medal);
+    if (mission === moon) journey.skipHalo();
+  }
+  assert.equal(journey.run.status, 'complete');
+  assert.equal(journey.run.spares, 1);
+  journey.start();
+  assert.equal(pilotLog(() => storage).best(runway), 57);
 });

@@ -8,6 +8,8 @@ import { exhausted, rescuing, onMap, orbitState } from './rescue.mjs';
 import { approachBudget, rescueHelp, rescueInstruments, rescueResults } from './rescue-guidance.mjs';
 import { LIMITS, activeGate, activeLeg, completed, targetFrame, telemetry } from './flight.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
+import { expedition } from './expedition.mjs';
+import { expeditionBoard, expeditionPanel } from './expedition-view.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { returning } from './return.mjs';
 import { returnInstruments, returnHelp, returnResults } from './return-guidance.mjs';
@@ -15,7 +17,7 @@ import { lunar, lunarProjection } from './lunar.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
-import { debrief, flightCue, formatTime, gateLabel, reading } from './guidance.mjs';
+import { debrief, flightCue, formatTime, gateLabel, reading, rewindCue } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
 
 const byId = id => document.getElementById(id);
@@ -28,9 +30,17 @@ const controls = document.querySelector('.controls');
 const buttons = new Map([...document.querySelectorAll('[data-code]')].map(b => [b.dataset.code, b]));
 
 const log = pilotLog();
-let mission, flight, input;
+const journey = expedition();
+let mission, flight, input, attempt;
 let draw;
 let renderPending = false;
+
+const selectBoard = expeditionBoard(journey, flyLeg, () => {
+  closeBoard();
+  if (dialog.open) resume();
+}, () => {
+  if (dialog.open) expeditionPanel(journey, attempt, flight.result, input.retried);
+});
 
 const recorder = recorderControls(main, render, () => {
   // Reopen the original result, including its award, without scoring again.
@@ -181,6 +191,10 @@ function instruments(flight, orbit, touchdown) {
     const label = buttons.get('KeyQ').querySelector('span');
     const name = flight.stage === 'drop' && !flight.elapsed ? 'Fast' : 'Coast';
     if (label.textContent !== name) label.textContent = name;
+  } else if (flight.stage === 'burn') {
+    const label = byId('brake').querySelector('span');
+    const name = input.enabled('Space') ? 'Coast' : 'Brake';
+    if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = flight.stage === 'deflect' ? 'Burn ' + (WINDOW - flight.burns).toFixed(1) + ' s' :
@@ -195,11 +209,7 @@ function instruments(flight, orbit, touchdown) {
   if (touchdown) byId('missionName').textContent = cue.prediction;
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }
-    : input.waitingForRetry
-    ? { message: committed(flight) ? 'Rewound · Press Space to coast' :
-      orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
-      : 'Rewound · Press a flight control to resume' }
-    : cue;
+    : input.waitingForRetry ? rewindCue(flight, cue, orbit) : cue;
   const hint = byId('guidance');
   if (hint.textContent !== message) hint.textContent = message;
   hint.classList.toggle('warning', warning);
@@ -292,7 +302,7 @@ function pauseFlight() {
   render();
 }
 
-function showBoard() {
+function showBoard(showExpedition = Boolean(attempt)) {
   if (!dialog.open) {
     pauseFlight();
     // An input boundary can finish a flight before the next animation frame.
@@ -304,6 +314,7 @@ function showBoard() {
   byId('progress').max = MISSIONS.length;
   byId('progress').value = completed;
   byId('missionCards').replaceChildren(...MISSIONS.map((item, i) => missionCard(item, i, bests[i])));
+  selectBoard(showExpedition, Boolean(attempt && !input.retried && !flight.result));
   board.showModal();
   board.scrollTop = 0;
 }
@@ -316,6 +327,7 @@ function closeBoard() {
 function showAward() {
   const award = byId('award');
   const score = log.record(mission, flight, input.retried);
+  attempt?.finish(flight, input.retried, score);
   award.hidden = !score && !input.retried;
   if (award.hidden) return;
   award.className = score?.medal ?? '';
@@ -323,7 +335,7 @@ function showAward() {
     const best = score.improved ? 'Personal best' : 'Best ' + scoreLabel(mission, score.best);
     award.textContent = `${score.medal} · ${scoreLabel(mission, score.value)} · ${best}`;
   } else {
-    award.textContent = 'Practice flight · Restart for medals and records.';
+    award.textContent = attempt ? 'Practice flight · No medals or records.' : 'Practice flight · Restart for medals and records.';
   }
 }
 
@@ -359,15 +371,19 @@ function showPanel() {
     'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
     'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective;
   showAward();
+  expeditionPanel(journey, attempt, result, input.retried);
   showDebrief();
   byId('review').hidden = !result;
-  const next = completed(flight) && nextMission(mission);
+  const next = !attempt && completed(flight) && nextMission(mission);
   byId('next').hidden = !next;
   if (next) byId('next').textContent = 'Next · ' + next.name;
   const seconds = input.retrySeconds();
   byId('retry').hidden = !seconds;
-  if (seconds) byId('retry').textContent = `Retry · Rewind ${formatTime(seconds)}`;
+  byId('retry').classList.toggle('secondary', Boolean(attempt));
+  if (seconds) byId('retry').textContent = `${attempt ? 'Practice' : 'Retry'} · Rewind ${formatTime(seconds)}`;
+  byId('resume').hidden = Boolean(attempt && result);
   byId('resume').textContent = result ? 'Fly again' : 'Resume flight';
+  byId('chooseMission').textContent = attempt && result ? 'Single missions' : 'Missions';
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -381,11 +397,30 @@ function showFlight() {
   render();
 }
 
-function reset(selected = mission) {
+function reset(selected, official = null) {
+  attempt = official;
   mission = selected;
   flight = missionFlight(mission);
   input = flightInput(flight);
+  const brand = byId('openMissions');
+  brand.classList.toggle('expedition', Boolean(attempt));
+  brand.querySelector('b').textContent = !attempt ? 'SCHU' : attempt.leg ? 'Leg ' + attempt.leg + '/5' : 'Halo';
+  brand.querySelector('small').textContent = attempt ? 'Expedition ▾' : 'Missions ▾';
   showFlight();
+}
+
+function flyLeg(official) {
+  if (official) reset(MISSIONS.find(item => item.id === official.id), official);
+}
+
+function restartFlight() {
+  if (!attempt) return reset(mission);
+  if (journey.run.chosen !== mission.id) return showBoard(true);
+  if (!dialog.open) {
+    input.pause(performance.now());
+    if (flight.result) return showPanel();
+  }
+  flyLeg(journey.launch(mission.id));
 }
 
 function resume() {
@@ -414,8 +449,9 @@ function release(source) {
 
 function bindControls() {
   byId('pause').onclick = showPanel;
-  byId('reset').onclick = () => reset();
-  byId('openMissions').onclick = byId('chooseMission').onclick = showBoard;
+  byId('reset').onclick = byId('expeditionAction').onclick = restartFlight;
+  byId('openMissions').onclick = () => showBoard();
+  byId('chooseMission').onclick = () => showBoard(Boolean(attempt && !flight.result));
   byId('back').onclick = closeBoard;
   board.oncancel = event => {
     event.preventDefault();
@@ -429,7 +465,7 @@ function bindControls() {
   byId('retry').onclick = () => {
     if (input.retry()) showFlight();
   };
-  byId('resume').onclick = () => flight.result ? reset() : resume();
+  byId('resume').onclick = () => flight.result ? restartFlight() : resume();
   dialog.oncancel = event => {
     event.preventDefault();
     resume();
@@ -441,7 +477,7 @@ function bindControls() {
     // Holding Enter across a dialog close must not activate the restored focus.
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
     if (recorder.frame) return recorder.keydown(event);
-    if (code === 'KeyR' && !repeat) return reset();
+    if (code === 'KeyR' && !repeat && !board.open) return restartFlight();
     if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
     if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
     if (board.open || dialog.open) return;

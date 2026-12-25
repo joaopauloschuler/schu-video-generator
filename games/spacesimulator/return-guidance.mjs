@@ -1,5 +1,5 @@
 import { RUNWAY } from './departure.mjs';
-import { BRAKING, BURN, BURN_MARGIN, CLEARANCE, LANDING } from './return.mjs';
+import { BRAKING, BURN, BURN_MARGIN, CLEARANCE, LANDING, inEntryCorridor } from './return.mjs';
 
 export const returnHelp = 'Back away with Q, then hold E for a 90 m/s retrograde burn. Bank with A or D to limit heat. ' +
   'W and S adjust pitch. Space levels the wings and resets trim. At 225 m use Q to slow to 90 m/s. ' +
@@ -35,7 +35,7 @@ export function returnInstruments(flight) {
     ],
   };
   if (stage === 'burn') return {
-    message: burn >= BURN - BURN_MARGIN ? 'Release E now · Entry corridor reached' :
+    message: inEntryCorridor(burn) ? 'Release E now · Entry corridor reached' :
       `Hold E to burn retrograde · Aim for ${BURN} m/s`,
     warning: burn > BURN || flight.window < 2,
     metrics: [

@@ -6,6 +6,8 @@ export const BURN = 90;
 export const BURN_MARGIN = 15;
 export const BRAKING = 8;
 export const LANDING = { speed: 110, sink: 3, bank: 8, offset: 24 };
+const BURN_EPSILON = 1e-8;
+const MAX_BURN = BURN + BURN_MARGIN + BURN_EPSILON;
 const BURN_WINDOW = 9;
 const GLIDE_HEIGHT = 225;
 const ENTRY_SLOPE = 0.15;
@@ -33,14 +35,18 @@ function leaveStation(flight, forward, brake, dt) {
   }
 }
 
+export function inEntryCorridor(burn) {
+  return burn >= BURN - BURN_MARGIN - BURN_EPSILON && burn <= MAX_BURN;
+}
+
 function deorbit(flight, forward, dt) {
   flight.throttle = forward > 0 ? 1 : 0;
   flight.window -= dt;
   if (forward > 0) flight.burn += 30 * dt;
   flight.speed = ORBIT_SPEED - flight.burn;
-  if (flight.burn > BURN + BURN_MARGIN + 1e-8) flight.result = 'Burn too long';
+  if (flight.burn > MAX_BURN) flight.result = 'Burn too long';
   else if (flight.window < 0) flight.result = 'Missed burn';
-  else if (forward <= 0 && flight.burn >= BURN - BURN_MARGIN - 1e-8) {
+  else if (forward <= 0 && inEntryCorridor(flight.burn)) {
     flight.stage = 'entry';
     flight.pitch = 24;
     flight.distance = -flight.altitude / ENTRY_SLOPE + (BURN - flight.burn) * 10;
