@@ -19,7 +19,7 @@ from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
-from vidgen.tts.cache import BeatAudioStatus, audio_status, foreign_warnings, mp3_path, own_text_warnings
+from vidgen.tts.cache import BeatAudioStatus, audio_status, import_commands, import_sources, mp3_path, recording_warnings, unimported_recordings
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
@@ -148,12 +148,14 @@ def _final_film(project: Project) -> _Film:
 
 
 def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
-    """The commands that make the film with every voice, as text: ``vidgen tts`` when a recording is
-    missing or outdated, then the render."""
-    render = f"`{_final_render_command(project)}`"
-    if all(status.state in ("ok", "own") for status in statuses):
-        return render
-    return f"`{tts_command(project.config_file, force=False, variant=project.variant)}`, then {render}"
+    """The commands that make the film with every voice, as text: the import of the author's
+    recordings that wait for it, ``vidgen tts`` when another beat's recording is missing or outdated
+    (or is copied from the base config once imported there), then the render."""
+    waiting, here = import_sources(project, statuses), unimported_recordings(project).values()
+    commands = import_commands(project, waiting.values())
+    if any(status.state not in ("ok", "own") and waiting.get(status.beat_id) not in here for status in statuses):
+        commands.append(tts_command(project.config_file, force=False, variant=project.variant))
+    return ", then ".join(f"`{command}`" for command in [*commands, _final_render_command(project)])
 
 
 def _length_source(project: Project, beat: dict[str, Any]) -> str | None:
@@ -198,8 +200,7 @@ def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
         checks.append(PublishCheck("voice", "warning", message))
     if outdated:
         checks.append(PublishCheck("voice", "warning", f"the recording of {_few(outdated)} is of an older text or voice; {run}"))
-    own_warnings = foreign_warnings(project, statuses) + own_text_warnings(project, statuses)
-    checks += [PublishCheck("voice", "warning", message) for message in own_warnings]
+    checks += [PublishCheck("voice", "warning", message) for message in recording_warnings(project, statuses)]
     if checks:
         return checks
     voiced = len(beats) - len(silent) - len(unknown)

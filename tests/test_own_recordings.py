@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shlex
 import shutil
 from pathlib import Path
 from typing import Any
@@ -604,3 +606,242 @@ def test_import_of_the_mp3_already_saved_over_vidgens(make_project, api: FakeAPI
     assert import_from(root, take) == 0 and marker(root)["text"] == "B."   # the author says it is the line
     (status,) = tts.audio_status(Project.load(root))
     assert (status.state, status.text_changed, status.replaced) == ("own", False, False) and not status.hash_file.exists()
+
+
+# ----- a recording in the audio folder that is not imported ---------------------------------------
+
+
+def set_age(path: Path, seconds: int) -> Path:
+    """Set the time of ``path`` to ``seconds`` before a fixed moment."""
+    os.utime(path, (1_700_000_000 - seconds,) * 2)
+    return path
+
+
+def warned_command(err: str, name: str) -> list[str]:
+    """The arguments of the ``vidgen narration import`` command in the one warning naming ``name``."""
+    (line,) = [line for line in err.splitlines() if name in line]
+    return shlex.split(line.split("`")[1])[1:]
+
+
+@pytest.mark.parametrize("variant", [None, "pt"])
+def test_an_unimported_recording_is_named_and_not_paid_for(make_project, api: FakeAPI, monkeypatch, capsys, caplog, variant: str | None) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    root = make_project(translated("pt"))
+    options = ["--variant", variant] if variant else []
+    folder = "audio/pt" if variant else "audio"
+    wav(root / folder / "talk_b1.wav")
+    monkeypatch.chdir(root)
+    command = ["narration", "import", f"{folder}/talk_b1.wav", *options]
+    warning = f"{folder}/talk_b1.wav is not imported, so the video does not use it; run `{shlex.join(['vidgen', *command])}` (free)"
+    assert main(["validate"]) == 0 and warning in capsys.readouterr().err
+    assert main(["tts", "--dry-run", "--json", *options]) == 0
+    document = json.loads(capsys.readouterr().out)
+    text = "Dois." if variant else "B."
+    assert document["characters"] == len(text) and [beat["beat"] for beat in document["beats"]] == ["talk_b2"]
+    assert document["unimported"] == [{"beat": "talk_b1", "file": str(root / folder / "talk_b1.wav"), "command": shlex.join(["vidgen", *command])}]
+    assert main(["tts", *options]) == 0 and warned_command(capsys.readouterr().err, "talk_b1.wav") == command
+    assert api.texts() == [text] and states(root, variant=variant) == ["missing", "ok"]
+    caplog.clear()
+    warn_audio(Project.load(root, variant=variant))
+    assert caplog.messages == [warning]   # no `vidgen tts` for it
+
+    assert main(command) == 0 and states(root, variant=variant) == ["own", "ok"]
+    capsys.readouterr()
+    assert main(["validate"]) == 0 and "talk_b1.wav" not in capsys.readouterr().err
+    assert main(["tts", *options]) == 0 and len(api.requests) == 1
+
+
+@pytest.mark.parametrize("options", [("--beat", "talk_b1"), ("--force",)])
+def test_an_unimported_recording_is_voiced_over_on_request(make_project, api: FakeAPI, capsys, options) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    wav(root / "audio" / "talk_b1.wav")
+    assert run(root, "--voice", "default") == 0 and api.requests == []
+    assert run(root, *options) == 0 and recorded(root) == says("A.")
+    capsys.readouterr()
+    assert main(["validate", str(root)]) == 0 and "talk_b1.wav" not in capsys.readouterr().err   # the MP3 is newer
+
+
+@pytest.mark.parametrize(("state", "wav_age", "is_waiting"), [
+    ("ok", 5, True), ("ok", 20, False), ("own", 5, True), ("own", 20, False), ("empty", 20, True)])
+def test_a_recording_waits_while_it_is_newer_than_the_mp3(make_project, api: FakeAPI, capsys, state: str, wav_age: int, is_waiting: bool) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    if state == "ok":
+        run(root)
+    else:
+        put_recording(root, b"mine" if state == "own" else b"")
+    set_age(root / "audio" / "talk_b1.mp3", 10)
+    set_age(wav(root / "audio" / "talk_b1.wav"), wav_age)
+    capsys.readouterr()
+    assert run(root, "--dry-run", "--json") == 0
+    document = json.loads(capsys.readouterr().out)
+    assert ([entry["beat"] for entry in document["unimported"]] == ["talk_b1"]) == is_waiting and document["beats"] == []
+
+
+def test_files_that_do_not_wait(make_project) -> None:
+    from vidgen.tts.cache import unimported_recordings
+
+    root = make_project(lines_config("A.", "B."))
+    for name in (".takes/talk_b1.wav", ".replaced/talk_b1.wav", "talk_9.wav", "talk_b1_old.wav"):
+        wav(root / "audio" / name)
+    (root / "audio" / "talk_b1.wav").write_bytes(b"")
+    (root / "audio" / "talk_b2.txt").write_text("B.", encoding="utf-8")
+    assert unimported_recordings(Project.load(root)) == {}
+    newer = set_age(wav(root / "audio" / "talk_b2.WAV"), 5)
+    set_age(wav(root / "audio" / "talk_b2.flac"), 10)
+    assert unimported_recordings(Project.load(root)) == {"talk_b2": newer}
+
+
+def test_several_recordings_are_imported_from_the_audio_folder(make_project, monkeypatch, tmp_path: Path, mp3s, capsys) -> None:
+    root = make_project(lines_config("A.", "B.", "C."))
+    monkeypatch.chdir(root.parent)   # the command names the project
+    (root / "audio").mkdir()
+    (root / "audio" / "talk_b3.mp3").write_bytes(mp3s[0])
+    assert import_from(root, root / "audio") == 1
+    assert "is the video's own audio folder: no .wav, .m4a, .flac, .ogg file" in capsys.readouterr().err
+    for name in ("talk_b1.wav", "talk_b2.wav", "talk_b1.ogg"):
+        wav(root / "audio" / name)
+    set_age(root / "audio" / "talk_b1.ogg", 0)
+    set_age(root / "audio" / "talk_b3.mp3", 0)
+    assert import_from(root, root / "audio", "--beat", "talk_b3") == 1 and "--beat talk_b3: no recording to import" in capsys.readouterr().err
+    assert main(["validate", str(root)]) == 0
+    command = warned_command(capsys.readouterr().err, "audio/talk_b1.wav, audio/talk_b2.wav are not imported")
+    assert command == ["narration", "import", str(Path(root.name) / "audio"), root.name]
+    assert main(command) == 0 and states(root) == ["own"] * 3 and audio_of(root)["talk_b3"] == mp3s[0]
+    assert not (root / "audio" / "talk_b3.own.json").exists() and import_from(root, root / "audio") == 1
+
+
+def test_importing_what_is_in_place_settles_the_file_times(make_project, capsys) -> None:
+    root = make_project(lines_config("A."))
+    recording = wav(root / "audio" / "talk_b1.wav")
+    assert import_from(root, recording) == 0
+    set_age(root / "audio" / "talk_b1.mp3", 10)   # a git clone wrote the MP3 first
+    assert import_from(root, recording) == 0
+    capsys.readouterr()
+    assert main(["validate", str(root)]) == 0 and "talk_b1.wav" not in capsys.readouterr().err
+
+
+def test_a_cold_open_waits_with_its_beat(make_project, api: FakeAPI, monkeypatch, caplog) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    root = make_project(lines_config("A.", "B.", cold_open=["talk_b1"]))
+    wav(root / "audio" / "talk_b1.wav")
+    monkeypatch.chdir(root)
+    assert run(root) == 0 and api.texts() == ["B."]
+    caplog.clear()
+    warn_audio(Project.load(root))
+    (warning,) = caplog.messages
+    assert main(warned_command(warning, "talk_b1.wav")) == 0 and states(root) == ["own", "own", "ok"]
+
+
+def test_a_hook_can_have_an_unimported_beat_voiced(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    wav(root / "audio" / "talk_b1.wav")
+    write_files(root, {"extensions/all.py": """
+        from vidgen.api import *
+
+        @hook("pre_tts")
+        def voice_all(ctx):
+            ctx.data["beats"] = ["talk_b1"]
+        """})
+    assert run(root, "--json") == 0 and recorded(root) == says("A.")
+    assert json.loads(capsys.readouterr().out)["unimported"] == []
+
+
+def test_a_newer_recording_replaces_the_advice_to_record_again(make_project, capsys) -> None:
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    run(root)
+    set_text(root, "B.")
+    set_age(root / "audio" / "talk_b1.mp3", 10)
+    wav(root / "audio" / "talk_b1.wav")
+    capsys.readouterr()
+    assert main(["validate", str(root)]) == 0
+    err = capsys.readouterr().err
+    assert "talk_b1.wav is not imported" in err and "older text" not in err
+
+
+def test_a_config_that_moves_to_its_own_folder_takes_the_waiting_recordings_along(make_project, api: FakeAPI, monkeypatch, capsys) -> None:   # noqa: F811
+    coffee, tea = two_films(make_project, tea=lines_config("Tea.", "Thanks.", "Bye."))
+    audio = coffee.parent / "audio"
+    assert run(coffee) == 0
+    (audio / "talk_b3.mp3").write_bytes(b"mine")
+    set_age(audio / "talk_b3.mp3", 10)
+    for name in ("talk_b2.wav", "talk_b3.wav"):
+        wav(audio / name)
+    set_age(audio / "talk_b2.mp3", 10)
+    set_age(audio / "talk_b2.wav", 5)
+    set_age(audio / "talk_b3.wav", 5)
+    monkeypatch.chdir(coffee.parent)
+    paid, before = len(api.requests), files_of(audio)
+    capsys.readouterr()
+    assert main(["tts", "tea.yaml", "--dry-run", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert [beat["beat"] for beat in document["beats"]] == ["talk_b1"]
+    assert [entry["command"] for entry in document["unimported"]] == [f"vidgen narration import audio/talk_b{n}.wav tea.yaml" for n in (2, 3)]
+    assert main(["tts", "tea.yaml"]) == 0 and api.texts()[paid:] == ["Tea."] and files_of(audio) == before
+    command = warned_command(capsys.readouterr().err, "talk_b2.wav")
+    assert command == ["narration", "import", "audio/tea.yaml", "tea.yaml"]
+    assert audio_of(coffee.parent, "audio/tea.yaml")["talk_b3"] == b"mine"   # the video plays it until the import
+    assert main(command) == 0 and states(tea) == ["ok", "own", "own"] and audio_of(coffee.parent, "audio/tea.yaml")["talk_b3"] != b"mine"
+    assert main(["tts", "tea.yaml"]) == 0 and len(api.requests) == paid + 1 and "not imported" not in capsys.readouterr().err
+
+
+def test_a_waiting_recording_is_imported_into_the_folder_a_config_gets(make_project, api: FakeAPI, monkeypatch, capsys) -> None:   # noqa: F811
+    coffee, tea = two_films(make_project)
+    run(coffee)
+    for name in ("talk_b1.wav", "talk_b2.wav"):
+        wav(coffee.parent / "audio" / name)
+    monkeypatch.chdir(coffee.parent)
+    capsys.readouterr()
+    assert main(["tts", "tea.yaml", "--dry-run"]) == 0
+    command = warned_command(capsys.readouterr().err, "talk_b1.wav")
+    assert command == ["narration", "import", "audio", "tea.yaml"]
+    assert main(command) == 0 and states(tea) == ["own", "own"] and Project.load(tea).audio_dir.name == "tea.yaml"
+    assert main(["tts", "tea.yaml"]) == 0 and len(api.requests) == 2
+
+
+def test_a_variant_waits_for_the_recording_it_shares_with_the_base(make_project, api: FakeAPI, monkeypatch, capsys, caplog) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    root = make_project(translated("pt", base=("A.", "B.", "C."), lines=("A.", "Dois.", "C.")) | {"cold_open": ["talk_b1"]})
+    monkeypatch.chdir(root)
+    assert run(root, "--variant", "pt", "--beat", "talk_b3") == 0   # current: it does not wait
+    for name in ("talk_b1.wav", "talk_b2.wav", "talk_b3.wav"):
+        wav(root / "audio" / name)
+    capsys.readouterr()
+    assert main(["tts", "--variant", "pt"]) == 0 and api.texts() == ["C.", "Dois."]
+    assert warned_command(capsys.readouterr().err, "talk_b1.wav is not imported") == ["narration", "import", "audio/talk_b1.wav"]
+    assert main(["validate"]) == 0 and capsys.readouterr().err.count("talk_b1.wav") == 1   # not again for the variant
+    caplog.clear()
+    warn_audio(Project.load(root, variant="pt"))
+    (warning,) = caplog.messages
+    assert main(warned_command(warning, "talk_b1.wav")) == 0
+    assert main(["tts", "--variant", "pt"]) == 0 and len(api.requests) == 2
+    assert states(root, variant="pt") == ["own", "own", "ok", "ok"]
+    assert audio_of(root, "audio/pt")["talk_b1"] == audio_of(root)["talk_b1"]
+
+
+def test_a_variant_does_not_wait_for_another_line_of_the_base(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = make_project(translated("pt"))
+    wav(root / "audio" / "talk_b1.wav")
+    assert run(root, "--variant", "pt") == 0 and api.texts() == ["Um.", "Dois."] and "not imported" not in capsys.readouterr().err
+
+
+def test_readback_and_script_name_a_waiting_recording(make_project, monkeypatch, capsys) -> None:
+    from vidgen.pronunciation import Pronunciation
+    from vidgen.readback import _beats_with_audio, beat_suggestions, compare_beat
+    from vidgen.stt import Transcript
+
+    root = make_project(lines_config("A.", "B."))
+    wav(root / "audio" / "talk_b1.wav")
+    monkeypatch.chdir(root)
+    command = "vidgen narration import audio/talk_b1.wav"
+    _, skipped, imports = _beats_with_audio(Project.load(root), ())
+    assert skipped == [("talk_b1", f"not imported yet (run `{command}`, free)"), ("talk_b2", "no audio (run `vidgen tts`)")]
+    stale = compare_beat("talk", "talk_b1", Pronunciation([]).apply("One two."), Transcript("One."), "en")
+    stale.audio = "stale"
+    assert f"run `{command}` and readback again" in beat_suggestions(stale, imports["talk_b1"])[0]
+    assert main(["script"]) == 0
+    page = capsys.readouterr().out
+    assert "Beats: 2 (1 recorded by you but not imported yet, 1 not recorded yet)" in page and "estimated, recorded by you but not imported yet" in page

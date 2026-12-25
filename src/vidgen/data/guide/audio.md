@@ -105,7 +105,9 @@ is; the same command without `--dry-run` cuts it into `audio/`. Ask the person t
 `doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again
 out of order. Or they record one file per beat, named by beat id (`intro_b1.wav`):
 `vidgen narration import takes/` puts them in `audio/` (`--dry-run` checks every file). An MP3 saved
-over `audio/<beat>.mp3` counts as theirs too.
+over `audio/<beat>.mp3` counts as theirs too. A WAV, M4A, FLAC or OGG saved in `audio/` is not used
+yet, and `vidgen tts` does not pay for its beat: run the free `vidgen narration import audio/intro_b1.wav`
+that `vidgen validate`, `tts`, `render` and `publish` print.
 `vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
 `--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
 ask for a new take. Captions and `@word` times are estimates for a file imported by beat id or saved by hand.

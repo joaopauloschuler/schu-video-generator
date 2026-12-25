@@ -481,12 +481,12 @@ def _suggestion(edit: Edit, spoken: Spoken) -> str:
     return "heard differently: may be a transcription slip; listen to the beat and regenerate it if the voice is wrong"
 
 
-def beat_suggestions(result: BeatReadback) -> list[str]:
+def beat_suggestions(result: BeatReadback, import_command: str | None = None) -> list[str]:
     """What to do about a beat: the edits' suggestions (once each, the beat id filled in), a
-    note first when the audio is stale."""
+    note first when the audio is stale (``import_command``: the author's newer recording waits for it)."""
     out: list[str] = []
     if result.audio == "stale":
-        out.append(f"the audio is stale (the text or voice changed since it was generated): run `vidgen tts --beat {result.beat}` and readback again")
+        out.append(f"the audio is stale (the text or voice changed since it was generated): run `{import_command or f'vidgen tts --beat {result.beat}'}` and readback again")
     for edit in result.edits:
         text = edit.suggestion.replace("<id>", result.beat)
         if text not in out:
@@ -629,9 +629,9 @@ class ReadbackResult:
         return term_reports(self.beats)
 
 
-def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[tuple[str, str, Path, str]], list[tuple[str, str]]]:
-    """``(scene, beat, mp3, audio state)`` of the selected beats that have an MP3, and the
-    skipped ``(beat, reason)``."""
+def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[tuple[str, str, Path, str]], list[tuple[str, str]], dict[str, str]]:
+    """``(scene, beat, mp3, audio state)`` of the selected beats that have an MP3, the skipped
+    ``(beat, reason)``, and the import command of each beat whose recording waits for it."""
     from vidgen import tts
 
     known = [beat.id for _, beat in project.beats()]
@@ -639,14 +639,16 @@ def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[t
     if unknown:
         raise VidgenError(f"unknown beat(s): {', '.join(unknown)}")
     chosen, skipped = [], []
-    for status in tts.audio_status(project):
+    statuses = tts.audio_status(project)
+    imports = {beat_id: tts.import_commands(project, [file])[0] for beat_id, file in tts.import_sources(project, statuses).items()}
+    for status in statuses:
         if beat_ids and status.beat_id not in beat_ids:
             continue
         if status.state == "missing":
-            skipped.append((status.beat_id, "no audio (run `vidgen tts`)"))
+            skipped.append((status.beat_id, f"not imported yet (run `{imports[status.beat_id]}`, free)" if status.beat_id in imports else "no audio (run `vidgen tts`)"))
         else:
             chosen.append((status.scene_id, status.beat_id, status.mp3, status.state))
-    return chosen, skipped
+    return chosen, skipped, imports
 
 
 def run_readback(
@@ -670,7 +672,7 @@ def run_readback(
     threshold = project.config.lint.rules.readback.max_wer if max_wer is None else max_wer
     if not 0 <= threshold < 1:
         raise VidgenError("--max-wer must be at least 0 and below 1")
-    chosen, skipped = _beats_with_audio(project, beat_ids)
+    chosen, skipped, imports = _beats_with_audio(project, beat_ids)
     result = ReadbackResult(settings, threshold, skipped=skipped, flag_settings=project.config.lint.rules.unclear_speech)
     pending: list[tuple[int, str, Path, Path, str]] = []
     transcripts: dict[str, Transcript] = {}
@@ -700,7 +702,7 @@ def run_readback(
         compared.audio = state
         compared.cached = beat not in {p[1] for p in pending}
         compared.flagged = compared.wer > threshold
-        compared.suggestions = beat_suggestions(compared) if compared.edits else []
+        compared.suggestions = beat_suggestions(compared, imports.get(beat)) if compared.edits else []
         compared.flags = beat_flags(project, compared, result.flag_settings)
         result.beats.append(compared)
     set_video_times(result.flags, beat_video_starts(project))

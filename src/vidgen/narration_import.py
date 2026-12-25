@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import os
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -28,13 +29,16 @@ from vidgen.readback import audio_digest, cache_path, read_cached, write_cached
 from vidgen.speech import audio_duration, write_alignment
 from vidgen.stt import Transcript, TranscriptWord, stt_settings
 from vidgen.tts.cache import (
+    AUDIO_SUFFIXES,
     BeatAudioStatus,
     audio_status,
     beat_lines,
     keep_take,
     keep_unknown_recording,
+    mp3_path,
     own_text_warnings,
     read_own_marker,
+    unimported_recordings,
     write_own_marker,
     write_own_recording,
 )
@@ -43,9 +47,6 @@ from vidgen.tts.run import locked_audio_folder
 from vidgen.voicesounds import heard_sound_words
 
 log = logging.getLogger(__name__)
-
-#: The files of a folder that are recordings.
-AUDIO_SUFFIXES = (".mp3", ".wav", ".m4a", ".flac", ".ogg")
 
 #: The sample rate a reading is cut at.
 CUT_RATE = 44100
@@ -138,6 +139,22 @@ def _find_files(path: Path, known: Collection[str], beat_ids: Sequence[str]) -> 
     if problems:
         raise _refuse(problems)
     return {beat_id: same[0] for beat_id, same in by_beat.items()}, unknown
+
+
+def _waiting_files(project: Project, path: Path, known: Collection[str], beat_ids: Sequence[str]) -> dict[str, Path]:
+    """Beat id -> its recording that waits in ``path``, the video's own audio folder
+    (:func:`unimported_recordings`), only those of ``beat_ids`` when given."""
+    waiting = unimported_recordings(project)
+    if not waiting:
+        suffixes = ", ".join(suffix for suffix in AUDIO_SUFFIXES if suffix != ".mp3")
+        raise VidgenError(
+            f"{path} is the video's own audio folder: no {suffixes} file in it is named by a beat id and newer than the beat's MP3 "
+            "(an MP3 of yours there is in use already)"
+        )
+    problems = [f"--beat {beat_id}: no {'recording to import' if beat_id in known else 'such beat'}" for beat_id in beat_ids if beat_id not in waiting]
+    if problems:
+        raise _refuse(problems)
+    return {beat_id: file for beat_id, file in waiting.items() if not beat_ids or beat_id in beat_ids}
 
 
 def _read_as_mp3(path: Path) -> tuple[bytes, float]:
@@ -300,18 +317,19 @@ def _cold_open_copies(
 def import_narration(
     project: Project, path: Path, *, beat_ids: Sequence[str] = (), dry_run: bool = False, out: Callable[[str], None] = print
 ) -> NarrationImport:
-    """Import the recordings at ``path``, a folder, one file or a reading of several beats, which
-    is cut; ``beat_ids``: only these beats. A beat not found in a reading keeps what it has. Raises
-    before anything is written when a file cannot be used. A recording that is in place for an older
-    text counts as one of the current text only when its file or beat is named."""
+    """Import the recordings at ``path``: a folder, one file, a reading of several beats, which is
+    cut, or the video's own audio folder, of which only the files that wait there are imported
+    (:func:`unimported_recordings`); ``beat_ids``: only these beats. A beat not found in a reading
+    keeps what it has. Raises before anything is written when a file cannot be used. A recording that
+    is in place for an older text counts as one of the current text only when its file or beat is named."""
     texts = {beat.id: beat.text for _, beat in project.beats()}
-    if path.is_dir() and path.resolve() == project.audio_dir.resolve():
-        raise VidgenError(f"{path} is the video's own audio folder: vidgen tts already keeps your recordings there")
     files: dict[str, Path] = {}
     unknown: dict[Path, str | None] = {}
     imported: dict[str, ImportedRecording] = {}
     cuts: list[BeatCut] = []
-    if _is_reading(path, texts):
+    if path.is_dir() and path.resolve() == project.audio_dir.resolve():
+        files = _waiting_files(project, path, texts, beat_ids)
+    elif _is_reading(path, texts):
         imported, cuts = _cut_reading(project, path, beat_ids, out)
         _report_cuts(cuts, out)
     else:
@@ -346,9 +364,20 @@ def import_narration(
             out(f"{'would import' if dry_run else 'imported'} {recording.beat_id} from {recording.source.name} ({recording.seconds:.1f} s)")
             if recording.keeps is not None:
                 out(f"    {'would keep' if dry_run else 'kept'} the old {recording.beat_id}.mp3 as {project_relative(recording.keeps, project.root)}")
+        if not dry_run:
+            for beat_id, file in files.items():
+                _make_as_new(mp3_path(folder, beat_id), file)
     result = NarrationImport(folder, recordings, unchanged, unknown, cuts)
     _report(project, result, dry_run, out)
     return result
+
+
+def _make_as_new(mp3: Path, source: Path) -> None:
+    """Give ``mp3`` a file time not before that of the imported ``source``, which then no longer
+    counts as waiting (:func:`unimported_recordings`), also when its audio was in place already."""
+    modified = source.stat().st_mtime_ns
+    if mp3.stat().st_mtime_ns < modified:
+        os.utime(mp3, ns=(modified, modified))
 
 
 def _write(folder: Path, status: BeatAudioStatus, recording: ImportedRecording, text: str) -> None:
