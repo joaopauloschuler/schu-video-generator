@@ -154,6 +154,40 @@ export function marsTransferPlan(flight) {
   };
 }
 
+const entryBurn = ({ aim, periapsis, corridor }) => BURN + 4 * (aim - periapsis) / corridor;
+
+/** Reprice both burns before accepting a transfer or a later handoff on the same arc. */
+export function safeMarsTransfer(flight) {
+  const { stage, homebound, propellant, burnIndex, warpIndex, transferTime, burnPilotTime, trimStep } = flight;
+  const fuel = homebound ? flight.homeFuel : MARS_TRANSFER_CAPACITY;
+  const start = marsTransferFields(homebound);
+  if (homebound && (fuel < MIN_MARS_INBOUND || fuel > MARS_TRANSFER_CAPACITY - MIN_MARS_OUTBOUND)) return false;
+  if (stage === start.stage) {
+    return propellant === fuel && Object.entries(start).every(([key, value]) => flight[key] === value);
+  }
+  if (!Number.isInteger(burnIndex) || !arcFor(flight) || !Number.isInteger(warpIndex) || !WARPS[warpIndex] ||
+      !Number.isInteger(flight.windowOffset) || !Number.isInteger(trimStep) || flight.showTrajectory ||
+      flight.transferReserve !== start.transferReserve || flight.nodeTime <= 0 ||
+      burnPilotTime < flight.orbitTime || burnPilotTime > flight.elapsed) return false;
+  const coast = homebound ? 'homeCoast' : 'marsCoast';
+  const first = stage === coast || marsTransferTrim(flight);
+  const halfway = marsTransferTrim(flight) || stage === 'marsFinal' || stage === 'homeFinal';
+  // At the trim hold the pilot has not entered any pulses yet. Reconstruct
+  // the suggested correction to check the remaining budget.
+  const plan = marsTransferPlan(first ? { ...flight, stage: coast } : flight);
+  if (!plan.ready || plan.delay < 0 || flight.injectionTime !== plan.departureTime ||
+      transferTime !== (stage === coast ? 0 : halfway ? plan.midpoint : plan.duration) ||
+      propellant !== fuel - plan.injection - (first ? 0 : plan.trim)) return false;
+  if ((first && trimStep !== 0) || (stage === coast && warpIndex !== start.warpIndex) ||
+      (marsTransferCoast(flight) && burnPilotTime !== flight.elapsed)) return false;
+  const arrival = flight.injectionTime + transferTime;
+  if (marsTransferring(flight) || stage === 'marsEntry' || stage === 'entry') {
+    if (flight.missionTime !== arrival) return false;
+  } else if (flight.missionTime <= arrival) return false;
+  if (!homebound && !marsTransferring(flight) && flight.entryPass !== plan.periapsis) return false;
+  return flight.entryBurn === (stage === 'entry' ? entryBurn(plan) : 0);
+}
+
 /** Consume one discrete command. Only coast and launch advance the simulated clock. */
 export function flyMarsTransfer(flight, { right = 0, up = 0, forward = 0, brake = false }, dt) {
   flight.elapsed += dt;
@@ -199,8 +233,7 @@ export function flyMarsTransfer(flight, { right = 0, up = 0, forward = 0, brake 
   if (!brake) return;
   if (flight.stage === 'marsApproach') return 'mars';
   if (flight.stage === 'homeApproach') {
-    const { aim, periapsis, corridor } = marsTransferPlan(flight);
-    flight.entryBurn = BURN + 4 * (aim - periapsis) / corridor;
+    flight.entryBurn = entryBurn(marsTransferPlan(flight));
     return 'entry';
   }
 }

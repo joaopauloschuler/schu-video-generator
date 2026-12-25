@@ -1,17 +1,12 @@
-import { flightInput } from './input.mjs';
-import { LIMITS, overLimit } from './flight.mjs';
-import { MISSIONS, missionFlight } from './missions.mjs';
-import { ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
+import { docked, journey, journeyFlight, matches, safeEntry, validSnapshot } from './journey.mjs';
 import { FUEL, PAD, cargoMetrics, lunarFlight } from './lunar.mjs';
-import { inEntryCorridor, returnFlight } from './return.mjs';
-import { CAPACITY, LAUNCH_BUDGET, earthEntry } from './odyssey-flight.mjs';
+import { returnFlight } from './return.mjs';
+import { CAPACITY, LAUNCH_BUDGET } from './odyssey-flight.mjs';
 import { MIN_INBOUND, transferFields, transferPlan } from './odyssey-transfer.mjs';
 import { CIRCULARIZE, LUNAR_SITES, MIN_LUNAR, SURVEY_RADIUS, lunarOrbitFields, roverTarget } from './odyssey-lunar.mjs';
 
 export { CAPACITY, LAUNCH_BUDGET };
-const RUNWAY = MISSIONS.find(mission => mission.id === 'runway');
 const KEY = 'schu-space-simulator/odyssey';
-const VERSION = 1;
 // Save only the handoff to each controllable leg. A bad approach, failed
 // launch or overspeed glide must never replace a recoverable checkpoint.
 const STAGES = [
@@ -19,13 +14,6 @@ const STAGES = [
   'moonLanded', 'roverOut', 'roverBack', 'moonLift', 'moonOrbit', 'earthNode', 'earthCoast',
   'earthApproach', 'entry',
 ];
-
-function initial() {
-  return { ...missionFlight(RUNWAY), odyssey: true, goal: 'Landed', missionTime: 0,
-    propellant: LAUNCH_BUDGET, condition: 100, kit: false };
-}
-
-const matches = (flight, fields) => Object.entries(fields).every(([key, value]) => flight[key] === value);
 
 function safeTransfer(flight, homebound) {
   const { stage, burnIndex, nodeStep, warpIndex, transferTime, injectionTime, injectionPilotTime } = flight;
@@ -78,34 +66,19 @@ function safeLanding(flight) {
 
 /** Validate the flat snapshot against the fields and reserves for this handoff. */
 function safe(flight) {
-  const { stage, elapsed, missionTime, propellant, condition, gateIndex, lunarSite } = flight;
+  const { stage, elapsed, propellant, lunarSite } = flight;
   if (!STAGES.includes(stage)) return false;
   const reached = name => STAGES.indexOf(stage) >= STAGES.indexOf(name);
   const homebound = reached('earthNode');
-  const shape = initial();
+  const shape = journeyFlight();
   if (reached('moonNode')) Object.assign(shape, transferFields(homebound));
   if (reached('moonSite')) Object.assign(shape, lunarOrbitFields());
   if (reached('lunar')) Object.assign(shape, lunarFlight());
   if (stage === 'entry') Object.assign(shape, returnFlight());
-  if (Object.keys(flight).length !== Object.keys(shape).length ||
-      !Object.entries(shape).every(([key, sample]) => typeof sample === 'number'
-        ? Number.isFinite(flight[key]) && Math.abs(flight[key]) < 1e12
-        : typeof flight[key] === typeof sample)) return false;
-  if (stage === 'runway') return matches(flight, shape);
-  if (flight.odyssey !== true || flight.goal !== 'Landed' || flight.result !== null ||
-      condition <= 0 || condition > 100 || propellant < 0 || propellant > CAPACITY ||
-      flight.orbitTime <= 0 || elapsed < flight.orbitTime || missionTime <= 0 ||
+  if (!validSnapshot(flight, shape, CAPACITY) ||
       flight.kit !== (reached('moonNode') && !reached('roverBack'))) return false;
-  if (stage === 'orbit') {
-    // The usual approach takes 30 m/s. Leave room for steering and braking.
-    return propellant >= 50 && gateIndex === 0 && flight.range === RUNWAY.start.range &&
-      flight.altitude >= ORBIT_ALTITUDE && flight.speed >= ORBIT_SPEED &&
-      matches(flight, { x: shape.x, y: shape.y, closing: 0, vx: 0, vy: 0 });
-  }
-  if (gateIndex !== RUNWAY.gates.length || flight.range !== 0 || flight.closing !== 0) return false;
-  if (!reached('lunar') && (flight.vx !== 0 || flight.vy !== 0 ||
-      overLimit(Math.hypot(flight.x, flight.y), LIMITS.offset))) return false;
-  if (stage === 'service') return propellant > 0;
+  if (!reached('moonNode')) return true;
+  if (flight.range !== 0 || flight.closing !== 0 || (!reached('lunar') && !docked(flight))) return false;
   if (flight.homebound !== homebound || !safeTransfer(flight, homebound)) return false;
   if (stage === 'moonNode') return propellant === CAPACITY;
   if (!reached('moonSite')) return true;
@@ -120,65 +93,10 @@ function safe(flight) {
   if (!reached('moonOrbit')) return safeLanding(flight);
   if (stage === 'moonOrbit') return flight.altitude === 100000 && propellant >= MIN_INBOUND + CIRCULARIZE - 1e-7;
   if (stage === 'earthNode') return propellant >= MIN_INBOUND;
-  if (stage !== 'entry') return true;
-  if (!inEntryCorridor(flight.entryBurn)) return false;
-  const entry = { orbitTime: flight.orbitTime, entryBurn: flight.entryBurn };
-  earthEntry(entry);
-  return matches(flight, entry);
+  return stage !== 'entry' || safeEntry(flight);
 }
 
-/** One official save slot. Pilot practice and recorder playback cannot write it. */
-export function odyssey(storage = () => globalThis.localStorage) {
-  let active, checkpoint = null, saved = false, status = 'new';
-  try {
-    const data = JSON.parse(storage().getItem(KEY));
-    if (data?.version === VERSION) {
-      if (data.status === 'complete') status = 'complete';
-      if (data.status === 'active') {
-        const flight = { ...data.flight, gates: RUNWAY.gates };
-        if (safe(flight)) {
-          checkpoint = Object.freeze(flight);
-          status = 'active';
-        }
-      }
-      saved = status !== 'new';
-    }
-  } catch { /* Missing or corrupt saves leave the runway available. */ }
-
-  function save(flight) {
-    if (flight.result) {
-      if (flight.stage !== 'rollout' || flight.result !== flight.goal || flight.speed !== 0) return;
-      checkpoint = null;
-      status = 'complete';
-    } else {
-      if (!safe(flight)) return;
-      checkpoint = Object.freeze({ ...flight });
-      status = 'active';
-    }
-    try {
-      const data = { version: VERSION, status };
-      // The immutable gates always come from the mission, never from storage.
-      if (checkpoint) data.flight = { ...checkpoint, gates: undefined };
-      storage().setItem(KEY, JSON.stringify(data));
-      saved = true;
-    } catch { saved = false; }
-  }
-
-  function resume() {
-    if (!checkpoint) return null;
-    const flight = { ...checkpoint };
-    active = flight;
-    const input = flightInput(flight, () => {
-      if (flight === active) save(flight);
-    });
-    return { flight, input };
-  }
-
-  return {
-    start() { save(initial()); return resume(); },
-    resume,
-    get checkpoint() { return checkpoint; },
-    get status() { return status; },
-    get saved() { return saved; },
-  };
+/** Earth–Moon Odyssey, with its original version 1 save slot. */
+export function odyssey(storage) {
+  return journey(KEY, journeyFlight, safe, storage);
 }

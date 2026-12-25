@@ -15,10 +15,10 @@ export const ODYSSEY_LEGS = [
   ['Land on Runway 36', { entry: 'Reentry', glide: 'Final approach', rollout: 'Rollout' }],
 ];
 
-export function odysseyLeg(stage) {
-  const index = ODYSSEY_LEGS.findIndex(([, stages]) => Object.hasOwn(stages, stage));
-  const name = ODYSSEY_LEGS[index][1][stage];
-  return { index, name, title: `${index + 1}/${ODYSSEY_LEGS.length} · ${name}` };
+export function odysseyLeg(stage, legs = ODYSSEY_LEGS) {
+  const index = legs.findIndex(([, stages]) => Object.hasOwn(stages, stage));
+  const name = legs[index][1][stage];
+  return { index, name, title: `${index + 1}/${legs.length} · ${name}` };
 }
 
 export function missionClock(seconds) {
@@ -28,10 +28,11 @@ export function missionClock(seconds) {
 }
 
 export const kitStatus = flight => flight.stationInstalled ? 'Kit installed' : flight.kit ? 'Kit aboard' : 'No kit';
+export const SERVICE_LABELS = Object.freeze({ KeyE: 'Refuel', Space: 'Depart' });
 
 /** Only replace the standard flight controls where the pilot has a different job. */
 export function odysseyLabels(flight) {
-  if (flight.stage === 'service') return { KeyE: 'Refuel', Space: 'Depart' };
+  if (flight.stage === 'service') return SERVICE_LABELS;
   if (transferring(flight)) {
     const { KeyA, KeyD, KeyW, KeyS, KeyE, KeyQ, Space } = transferLabels(flight);
     if (transferNode(flight)) return { KeyA, KeyD, KeyW, KeyS, Space };

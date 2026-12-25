@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CHUTE, INSERTION, MARS_RCS, SITE, TURN_HEIGHT, chuteReady, descentFuel, flyMarsFlight,
-  marsEntryFields, marsFlightTap, marsFlying, marsLanding, marsLaunchFields, terrainHeight,
+  marsEntryFields, marsFlightTap, marsFlying, marsLanding, marsLaunchFields, safeMarsDescent, terrainHeight,
 } from './mars-flight.mjs';
 import {
   marsFlightHelp, marsFlightInstruments, marsFlightLabels, marsFlightReport,
@@ -47,6 +47,8 @@ function approach(pass, bank = -1) {
   checkStage(flight, 'marsChute');
   hold(flight, 16);
   checkStage(flight, 'marsDescent');
+  assert.ok(safeMarsDescent(flight));
+  assert.ok(!safeMarsDescent({ ...flight, landerFuel: flight.landerFuel + 1 }));
   const takeover = { ...flight };
   hold(flight, 3);
   near(flight.elapsed, takeover.elapsed + 3);
@@ -137,6 +139,7 @@ test('early deployment interlocks, peak heat, and a generous chute window before
   flyMarsFlight(late, space, 0);
   hold(late, 12);
   checkStage(late, 'marsDescent');
+  assert.ok(safeMarsDescent(late));
   hold(flight, 6);
   assert.equal(flight.result, 'Missed parachute');
   assert.match(marsFlightReport(flight), /540/);

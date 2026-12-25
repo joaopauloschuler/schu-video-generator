@@ -9,6 +9,9 @@ export const marsFlightTap = ({ stage }, code) =>
 
 const GRAVITY = 3.71;
 const ENTRY_SPEED = 4400;
+const MAX_BANK = 50, BANK_DRIFT = 0.00000032;
+const entrySlope = pass => 0.16 + (45 - pass) * 0.002;
+const CANOPY_SINK = 82;
 export const CHUTE = { speed: 540, floor: 3000, cut: 480 };
 export const chuteReady = ({ speed, altitude }) => speed <= CHUTE.speed && altitude >= CHUTE.floor;
 export const SITE = { offset: 8, sink: 2.2, drift: 1.5 };
@@ -26,6 +29,36 @@ export const MARS_RCS = 50;
 const RESERVE = BOOST_LIMIT + INJECTION + INSERTION + MARS_RCS;
 const FUEL_EPSILON = 1e-8;
 export const descentFuel = flight => flight.landerFuel - RESERVE;
+
+/** The automatic retro burn hands off at rest laterally with fuel for the full descent. */
+export function safeMarsDescent(flight) {
+  const entry = marsEntryFields(flight.entryPass);
+  // The retro burn has constant acceleration. Its final throttle fixes the
+  // speed at canopy release and hence the amount of fuel still in the tank.
+  const deceleration = BOOST * flight.throttle - GRAVITY;
+  const cutSpeed = Math.sqrt(DESCENT ** 2 + 2 * deceleration * (CHUTE.cut - HANDOVER));
+  const cost = BOOST * flight.throttle * (cutSpeed - DESCENT) / deceleration;
+  return !flight.descending && !flight.marsLanded && flight.altitude === HANDOVER &&
+    flight.speed === DESCENT && flight.sink === DESCENT && flight.vx === 0 && flight.vy === 0 &&
+    flight.ax === 0 && flight.ay === 0 && cutSpeed >= CANOPY_SINK - 0.001 && flight.throttle < 1 &&
+    flight.distance > 0 && flight.distance <= (entry.altitude - CHUTE.floor) / entrySlope(flight.entryPass) &&
+    Math.abs(flight.x - entry.x) <= flight.distance * MAX_BANK * BANK_DRIFT + 1e-8 && flight.y === entry.y &&
+    Math.abs(entry.landerFuel - flight.landerFuel - cost) < 0.001;
+}
+
+/** Check the launch reserve and the orbit before or after circularization. */
+export function safeMarsOrbit(flight) {
+  const spent = flight.boostBurn + INJECTION + (flight.marsOrbitReached ? INSERTION : 0);
+  if (flight.marsLanded || flight.boostBurn <= 0 || flight.boostBurn > BOOST_LIMIT ||
+      flight.turnHeight < TURN_HEIGHT || flight.climbTime !== POWER_TIME + COAST_TIME ||
+      flight.landerFuel + spent > marsEntryFields().landerFuel) return false;
+  if (flight.stage === 'entry') return flight.landerFuel > 0;
+  if (Math.abs(flight.altitude - 250000) > 1e-6 || flight.throttle !== 0) return false;
+  if (flight.stage === 'marsOrbit') {
+    return flight.landerFuel >= MARS_RCS + INSERTION - FUEL_EPSILON && Math.abs(flight.speed - speed(HIGH)) < 1e-6;
+  }
+  return flight.speed === CIRCULAR && (flight.homebound ? flight.landerFuel > 0 : flight.landerFuel >= MARS_RCS);
+}
 
 /** Pad-relative metres east and north. The lakebed is level under all four feet. */
 export function terrainHeight(x, y) {
@@ -59,15 +92,15 @@ function enter(flight, { right = 0, brake }, dt) {
   flight.missionTime += seconds;
   // Banking flies a longer path through the air. Heading hold limits the
   // cross-range error, then rolls level for parachute deployment.
-  flight.bank = right && speed > 900 ? clamp(bank + right * 58 * dt, -50, 50) : level(bank, 70 * dt);
+  flight.bank = right && speed > 900 ? clamp(bank + right * 58 * dt, -MAX_BANK, MAX_BANK) : level(bank, 70 * dt);
   const density = Math.exp(-altitude / 10800);
-  const slope = 0.16 + (45 - entryPass) * 0.002;
-  const drag = 0.000063 * (1 + 0.82 * Math.abs(flight.bank) / 50) * density * speed ** 2;
+  const slope = entrySlope(entryPass);
+  const drag = 0.000063 * (1 + 0.82 * Math.abs(flight.bank) / MAX_BANK) * density * speed ** 2;
   flight.speed += (GRAVITY * slope - drag) * seconds;
   flight.sink = Math.min(flight.speed, Math.max(100, flight.speed * slope));
   const travel = Math.sqrt(flight.speed ** 2 - flight.sink ** 2) * seconds;
   flight.distance += travel;
-  flight.x += travel * flight.bank * 0.00000032;
+  flight.x += travel * flight.bank * BANK_DRIFT;
   flight.altitude -= flight.sink * seconds;
   const heat = 8.9 * Math.sqrt(density) * (flight.speed / ENTRY_SPEED) ** 3;
   flight.heat += (heat - flight.heat) * (1 - Math.exp(-3 * dt));
@@ -84,8 +117,8 @@ function parachute(flight, dt) {
     const seconds = Math.min(warp * dt, (altitude - CHUTE.cut) / sink);
     flight.altitude = Math.max(CHUTE.cut, altitude - sink * seconds);
     flight.missionTime += seconds;
-    flight.sink = 82 + (sink - 82) * Math.exp(-seconds / 6);
-    flight.speed = Math.max(flight.sink, 82 + (flight.speed - 82) * Math.exp(-seconds / 4));
+    flight.sink = CANOPY_SINK + (sink - CANOPY_SINK) * Math.exp(-seconds / 6);
+    flight.speed = Math.max(flight.sink, CANOPY_SINK + (flight.speed - CANOPY_SINK) * Math.exp(-seconds / 4));
     return;
   }
   // Release the canopy and brake to the manual sink rate above the lakebed.

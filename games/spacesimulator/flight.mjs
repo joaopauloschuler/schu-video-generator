@@ -6,6 +6,7 @@ import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
 import { flyLunar, lunar } from './lunar.mjs';
 import { flyOdyssey } from './odyssey-flight.mjs';
+import { sampleAboard } from './mars-drone.mjs';
 
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
@@ -32,6 +33,9 @@ export function newFlight() {
 }
 
 export function completed(flight) {
+  if (flight.destination === 'mars') {
+    return flight.result === 'Landed' && flight.stage === 'rollout' && flight.speed === 0 && sampleAboard(flight);
+  }
   return flight.result === (flight.goal ?? 'Docked');
 }
 
@@ -210,9 +214,11 @@ function advance(flight, controls, duration, onGate) {
   const final = exit ?? end;
   if (flight.odyssey) {
     flight.missionTime += final.dt;
-    flight.propellant -= Math.abs(final.horizontal.speed - flight.vx) +
+    const tank = flight.stage === 'marsDock' ? 'landerFuel' : 'propellant';
+    const cost = Math.abs(final.horizontal.speed - flight.vx) +
       Math.abs(final.vertical.speed - flight.vy) + Math.abs(final.axial.speed - flight.closing);
-    if (flight.propellant <= 0) flight.result = 'Propellant depleted';
+    flight[tank] = Math.max(0, flight[tank] - cost);
+    if (flight[tank] === 0) flight.result = 'Propellant depleted';
   }
   flight.x = final.x;
   flight.y = final.y;
@@ -263,7 +269,7 @@ export function step(flight, controls = {}, duration = STEP, onGate) {
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.odyssey && flight.stage !== 'orbit') return null;
+  if (flight.odyssey && flight.stage !== 'orbit' && flight.stage !== 'marsDock') return null;
   if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight)
       || storm(flight) || signal(flight) || mountain(flight)) return null;
   const projected = { ...flight, elapsed: 0 };

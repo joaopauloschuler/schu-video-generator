@@ -3,6 +3,10 @@ import { departing } from './departure.mjs';
 import { lunar } from './lunar.mjs';
 import { inEntryCorridor } from './return.mjs';
 import { transferring } from './odyssey-transfer.mjs';
+import { marsTransferring } from './mars-transfer.mjs';
+import { marsFlightTap } from './mars-flight.mjs';
+import { marsDroneTap } from './mars-drone.mjs';
+import { marsLabels } from './mars-legs.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -56,8 +60,12 @@ export function flightInput(flight, onTransition) {
   let retried = false;
 
   function enabled(code) {
-    if (flight.stage === 'moonClimb') return waitingForRetry && code === 'Space';
+    if (['moonClimb', 'marsChute', 'marsClimb'].includes(flight.stage)) return waitingForRetry && code === 'Space';
     if (flight.stage === 'service' && code === 'Space') return flight.kit;
+    if (flight.destination === 'mars') {
+      const labels = marsLabels(flight);
+      if (labels) return Object.hasOwn(labels, code);
+    }
     if (committed(flight)) return waitingForRetry && code === 'Space';
     if (flight.stage === 'burn' && code === 'Space') return waitingForRetry && inEntryCorridor(flight.burn);
     if (flight.stage === 'deflect') {
@@ -146,7 +154,8 @@ export function flightInput(flight, onTransition) {
     waitingForRetry = false;
     // Apply each discrete command at its actual timestamp, even if several
     // taps occur in one frame. A held key cannot repeat across the handoff.
-    if (transferring(flight) || ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) ||
+    if (marsTransferring(flight) || marsFlightTap(flight, code) || marsDroneTap(flight, code) ||
+        transferring(flight) || ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) ||
         (stage === 'service' && code === 'Space')) {
       if (source !== null) tapped.add(source);
       pulses.set(code, STEP);

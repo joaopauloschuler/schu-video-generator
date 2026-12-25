@@ -6,37 +6,7 @@ import { MISSIONS, pilotLog } from './missions.mjs';
 import { CAPACITY, LAUNCH_BUDGET, odyssey } from './odyssey.mjs';
 import { MIN_LUNAR } from './odyssey-lunar.mjs';
 import { transferPlan } from './odyssey-transfer.mjs';
-
-function fly({ input }) {
-  let now = 0;
-  return (ms, keys = '') => {
-    const commands = Array.from(keys, key => key === ' ' ? 'Space' : 'Key' + key);
-    for (const code of commands) assert.ok(input.press(code, code, now), code);
-    for (let left = ms; left > 0; left -= 200) {
-      now += Math.min(left, 200);
-      input.advance(now);
-    }
-    for (const code of commands) input.release(code, now);
-  };
-}
-
-function launch(hold) {
-  hold(4500, 'E');
-  hold(1000, 'W');
-  hold(18500);
-  hold(1500, ' ');
-  hold(12500);
-}
-
-function dock(hold) {
-  hold(1000, 'D');
-  hold(1000, 'W');
-  hold(1000, ' ');
-  hold(6000, 'E');
-  hold(4300);
-  hold(5800, 'Q');
-  hold(1200);
-}
+import { fly, launch, dock, reentry, touchdown } from './journey-controls.test-helper.mjs';
 
 test('one recorder follows takeoff, Kestrel, the survey and home to a full stop', () => {
   const saves = new Map();
@@ -128,15 +98,10 @@ test('one recorder follows takeoff, Kestrel, the survey and home to a full stop'
   assert.equal(flight.burn, flight.entryBurn);
   assert.ok(flight.missionTime > 550000 && flight.elapsed < 155);
   const entryTime = flight.missionTime;
-  hold(800);
-  hold(8000, 'D');
-  hold(18000);
+  reentry(hold);
   assert.equal(flight.stage, 'glide');
   assert.ok(flight.missionTime > entryTime + 300);
-  hold(14000, 'Q');
-  hold(1400);
-  hold(1000, 'W');
-  hold(9000);
+  touchdown(hold);
   assert.equal(flight.stage, 'rollout');
   assert.equal(trip.checkpoint.stage, 'entry');
   assert.ok(flight.speed > 0 && !completed(flight));
@@ -167,12 +132,12 @@ test('one recorder follows takeoff, Kestrel, the survey and home to a full stop'
     const corrupt = odyssey(() => ({ getItem: () => JSON.stringify(data) }));
     assert.equal(corrupt.resume(), null, name + ' ' + field);
   }
-  const reentry = reload('entry');
-  const failed = reentry.resume();
+  const entryRetry = reload('entry');
+  const failed = entryRetry.resume();
   fly(failed)(12000, ' ');
   assert.equal(failed.flight.result, 'Heat shield lost');
-  assert.equal(reentry.resume().flight.heat, 0);
-  assert.equal(reentry.checkpoint.stage, 'entry');
+  assert.equal(entryRetry.resume().flight.heat, 0);
+  assert.equal(entryRetry.checkpoint.stage, 'entry');
 
   const review = input.review();
   assert.ok(review.chapters.every(item => !item.label.includes('undefined')));

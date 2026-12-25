@@ -15,6 +15,8 @@ export const STRATA = [
   { name: 'Clay', bottom: 60, rate: 11, heat: 36, color: '#7ab3bc' },
 ];
 export const CORE_DEPTH = STRATA.at(-1).bottom;
+export const sampleAboard = flight => flight.sampleDelivered === true && flight.sampleSealed === true &&
+  flight.handoff === HANDOFF_TIME && flight.coreDepth === CORE_DEPTH;
 export const drillLayer = depth => STRATA.find(layer => depth < layer.bottom) ?? STRATA.at(-1);
 
 /** Start in a hover above the actual lander. All heights are relative to the pad datum. */
