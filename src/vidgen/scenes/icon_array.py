@@ -10,7 +10,8 @@ import numpy as np
 from pydantic import StrictInt
 
 from vidgen.api import *
-from vidgen.layout import text_baseline
+
+from .baselines import text_baseline
 
 
 log = logging.getLogger("vidgen.scenes")

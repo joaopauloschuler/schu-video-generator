@@ -8,9 +8,9 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import baseline_reach, text_baseline
 
 from .actions import dim_to
+from .baselines import baseline_reach, text_baseline
 from .chart_numbers import UnchangedFloat
 from .pie import window
 

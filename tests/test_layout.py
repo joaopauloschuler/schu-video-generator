@@ -29,6 +29,7 @@ from vidgen.layout import (
     wrap_lines,
 )
 from vidgen.rtl_text import RtlParagraph, RtlText
+from vidgen.scenes.baselines import text_baseline
 from vidgen.text_units import split_word
 from vidgen.theme import Theme
 
@@ -142,15 +143,15 @@ def test_the_baseline_of_a_line_whatever_its_letters(text_media: None) -> None:
         drop = beside[0].get_bottom()[1] - rest.get_bottom()[1]
         alone, row = cls(text, font=font, font_size=40), fit_text(text, 50, size=40, theme=Theme())[0]
         for line in (alone.shift(UP), row):
-            assert layout.text_baseline(line) - line.get_bottom()[1] == pytest.approx(2 * drop, abs=0.01), text
+            assert text_baseline(line) - line.get_bottom()[1] == pytest.approx(2 * drop, abs=0.01), text
 
 
 def test_the_baseline_of_a_wrapped_line_and_of_loose_glyphs(text_media: None) -> None:
     block = fit_text("a nice oar\na gypsy quay\nsix more oars", 50, size=40, theme=Theme())
-    first, second, third = (layout.text_baseline(row) for row in block)
+    first, second, third = (text_baseline(row) for row in block)
     assert first - second == pytest.approx(second - third, abs=0.01)
     glyphs = VGroup(*block[1])   # no text known: their median bottom
-    assert layout.text_baseline(glyphs) == pytest.approx(float(np.median([glyph.get_bottom()[1] for glyph in glyphs])))
+    assert text_baseline(glyphs) == pytest.approx(float(np.median([glyph.get_bottom()[1] for glyph in glyphs])))
 
 
 @pytest.mark.slow

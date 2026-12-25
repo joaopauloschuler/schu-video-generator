@@ -28,7 +28,7 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, baseline_reach, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years, text_baseline
+from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, localized_number
 from vidgen.plotcore.figure import label_greedy, label_stride
@@ -369,6 +369,8 @@ def chart_axes(
     plot, e.g. a chart's y axis before and after it rescales).
     Labels that would collide are thinned to every k-th one (an ``uneven`` axis: one by one).
     Text sizes use :func:`chart_label_size`; nothing is added to a scene."""
+    from vidgen.scenes.baselines import baseline_reach, text_baseline   # the scenes import this module
+
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     dim = resolve_color(axis_color, theme)
@@ -474,6 +476,8 @@ def chart_legend(
     that fit ``max_width`` (``stack``: one entry per row; shrunk if one entry alone is wider).
     ``swatch`` is ``line``, ``dashed`` (a dashed line), ``box``, ``band`` (a faint wide box: a shaded band) or a marker shape (:data:`CHART_MARKERS`). Rows are
     ``VGroup`` s of items, items ``VGroup(swatch, name)``."""
+    from vidgen.scenes.baselines import text_baseline   # the scenes import this module
+
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     h = styled(Text, theme, "H", s, color, NORMAL).height

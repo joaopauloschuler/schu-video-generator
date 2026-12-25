@@ -6,8 +6,8 @@ from collections.abc import Hashable, Sequence
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.layout import fit_text_sized, text_baseline
 
+from .baselines import text_baseline
 from .overlays import scene_at, scene_at_problem, start_in_scene
 from .side_column import full_frame_problems, side_column
 
@@ -130,6 +130,8 @@ class SideNotes(Overlay):
     def _notes(self, width: float, room: float) -> VGroup:
         """A row ``(marker, text)`` per note, one under the other, all at one text size: the largest
         from the theme's ``body`` down to the readable size at which they fit into ``width`` x ``room``."""
+        from vidgen.layout import fit_text_sized
+
         notes = self.options.notes
         gaps = max(len(notes) - 1, 1)
         least_gap = min(NOTE_GAP[0], 0.3 * room / gaps)   # smaller in a very low band

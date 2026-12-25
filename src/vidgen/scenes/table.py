@@ -8,9 +8,9 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import text_baseline
 
 from .actions import dim_to
+from .baselines import text_baseline
 
 log = logging.getLogger("vidgen.scenes")
 
