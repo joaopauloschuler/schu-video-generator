@@ -252,14 +252,14 @@ def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[
 
     for mob in scene.mobjects:
         walk(mob)
-    shown = {id(m) for m in scene.get_mobject_family_members()}
     for t in scene.targets:
-        if not any(id(p) in shown for p in t.mobject.get_family()):
+        parts = scene.on_screen_parts(t)
+        if not parts:
             continue
         if isinstance(t.mobject, Callout):  # its parts are on screen, not the group
             boxes.append(t.mobject.extent())
         elif t not in targets:  # other parts of the scene (a node, a bar), not big ones (axes, a map)
-            box = _region(scene.on_screen_parts(t))
+            box = _region(parts)
             if box.width * box.height < SMALL_TARGET * view.width * view.height and (area is None or not _holds(box, area)):
                 boxes.append(box)
     layer = getattr(scene, "overlay_layer", None)

@@ -156,6 +156,15 @@ def test_a_dim_holds_while_the_line_grows_and_undoes_all_of_it(make_project) -> 
     assert line.get_stroke_opacity() == 1 and all(m.get_fill_opacity() == 1 for m in fills)
 
 
+def test_a_callout_leaves_out_the_points_further_on(make_project) -> None:
+    beats = [{"text": "one", "actions": [{"callout": "point:rise@2", "label": "start"}]}, {"text": "two"}]
+    scene = laid_out(load(make_project, TWO, beats), "c")
+    go(scene, 0)
+    (use,) = scene._actions.uses
+    scene._apply_now(use.action.apply(scene, scene.find_targets("point:rise@2")))
+    assert scene.on_screen_parts(use.action.made)
+
+
 def test_a_long_value_between_two_stops_is_said_in_full(make_project) -> None:
     scene = laid_out(load(make_project, {**X, "series": {"peak": [1, 2, 1250, 8, 9]}, "stops": [2]}, [{"text": "one"}]), "c")
     go(scene, 0)
