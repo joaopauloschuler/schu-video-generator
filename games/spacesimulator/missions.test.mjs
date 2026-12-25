@@ -18,6 +18,7 @@ import { debrief, flightCue } from './guidance.mjs';
 import { flightInput } from './input.mjs';
 import { flightRecorder } from './recorder.mjs';
 import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
+import { expedition } from './expedition.mjs';
 
 const [runway, home, rescue, moon, jupiter, saturn, lastSignal, mountain, kestrel, final, drift, rendezvous, halo, slalom] = MISSIONS;
 const takeoff = [[4500, 'KeyE'], [1000, 'KeyW']];
@@ -1012,4 +1013,46 @@ test('flight recorder bounds long holds while preserving landmarks and recent fu
   review.seek(review.last);
   assert.deepEqual(review.frame.flight, flight);
   assert.ok(Math.abs(recorder.retryPoint().seconds - 3) < 0.11);
+});
+
+test('expedition medals follow real flights and remain separate from personal bests and practice', () => {
+  const storage = fakeStorage();
+  const journey = expedition(() => storage);
+  const log = pilotLog(() => storage);
+  const attempt = journey.start();
+  const departure = missionFlight(runway);
+  const input = pilot(departure, [[5500, 'KeyE', 'KeyA']]);
+  const settle = () => attempt.finish(departure, input.retried, log.record(runway, departure, input.retried));
+  settle();
+  input.review().seek(0);
+  settle();
+  assert.ok(input.retry());
+  pilot(departure, [[5500, 'KeyE', 'KeyA']], input);
+  assert.ok(departure.result);
+  settle();
+  assert.ok(input.takeOver(0));
+  pilot(departure, [...ascent, ...longApproach], input);
+  assert.ok(completed(departure));
+  settle();
+  assert.equal(log.best(runway), null);
+  assert.deepEqual(journey.run.log, [{ id: 'runway', result: 'Failed' }]);
+
+  log.record(runway, { result: 'Docked', elapsed: 57 }, false);
+  assert.deepEqual(expedition(() => storage).run, journey.run);
+  for (const [mission, commands] of [
+    [runway, [...ascent, ...longApproach]], [moon, descent], [saturn, [...sampleStorm, ...ringFlight, hook]],
+    [lastSignal, dive], [home, [...touchdown, [12000, 'Space']]],
+  ]) {
+    const leg = journey.launch(mission.id);
+    const flight = missionFlight(mission);
+    const controls = pilot(flight, commands);
+    const award = log.record(mission, flight, controls.retried);
+    leg.finish(flight, controls.retried, award);
+    assert.equal(journey.run.log.at(-1).result, award.medal);
+    if (mission === moon) journey.skipHalo();
+  }
+  assert.equal(journey.run.status, 'complete');
+  assert.equal(journey.run.spares, 1);
+  journey.start();
+  assert.equal(pilotLog(() => storage).best(runway), 57);
 });

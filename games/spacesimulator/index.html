@@ -136,6 +136,7 @@
     <h1 id="heading"></h1>
     <p id="detail"></p>
     <p id="award" hidden></p>
+    <p id="expeditionNote" hidden></p>
     <table id="debrief" hidden>
       <caption></caption>
       <thead>
@@ -151,6 +152,7 @@
         <tr data-metric="closing"><th scope="row">Closing (m/s)</th><td></td><td></td><td></td></tr>
       </tbody>
     </table>
+    <button id="expeditionAction" hidden></button>
     <button id="retry" hidden></button>
     <button id="next" hidden></button>
     <button id="review" class="secondary" hidden>
@@ -164,16 +166,43 @@
   </dialog>
 
   <dialog id="board" aria-labelledby="boardHeading">
-    <div class="board-heading">
-      <div>
-        <small>Flight deck &nbsp;/&nbsp; Kestrel</small>
+    <div class="board-top">
+      <div class="board-heading">
         <h1 id="boardHeading">Mission board</h1>
+        <button id="back" class="secondary">Back</button>
       </div>
-      <button id="back" class="secondary">Back</button>
+      <div class="board-modes" role="group" aria-label="Flight mode">
+        <button id="missionsTab" aria-controls="singleMissions">Single missions</button>
+        <button id="expeditionTab" aria-controls="expedition">Expedition · 5 legs</button>
+      </div>
     </div>
-    <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
-    <p>Select a mission to start a new flight. Finish for bronze or meet the medal targets. Rewinds are for practice.</p>
-    <div id="missionCards"></div>
+    <div id="singleMissions">
+      <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
+      <p>Pick a mission for a fresh flight. Finish for bronze or meet the medal targets. Rewinds are for practice.</p>
+      <div id="missionCards"></div>
+    </div>
+    <div id="expedition" hidden>
+      <section aria-labelledby="expeditionHeading">
+        <div class="card-line">
+          <small id="expeditionStatus"></small>
+          <span id="spares"></span>
+        </div>
+        <h2 id="expeditionHeading"></h2>
+        <p id="briefing"></p>
+        <div id="expeditionChoices"></div>
+        <p id="expeditionSave"></p>
+      </section>
+      <section class="itinerary" aria-label="Expedition route">
+        <small id="routeProgress"></small>
+        <ol id="expeditionTrack"></ol>
+        <button id="restartExpedition" class="secondary">Start over</button>
+        <div id="confirmRestart" hidden>
+          <p>Replace this expedition and its medal log? Personal bests stay on file.</p>
+          <button id="keepExpedition" class="secondary">Keep expedition</button>
+          <button id="replaceExpedition">Replace and launch</button>
+        </div>
+      </section>
+    </div>
   </dialog>
   <template id="missionCard">
     <button class="mission-card">

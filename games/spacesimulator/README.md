@@ -4,6 +4,14 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Expedition
+
+Open **Missions → Expedition** and launch from Runway 36. Choose rescue or lunar cargo, Jupiter or Saturn, then a black hole or asteroid mission before flying home. Each choice locks when you launch.
+
+Start with two spares. Each failed leg uses one. Fail with none left and the expedition ends. After leg two, dock in the optional **Halo run** to earn a spare. A miss costs nothing.
+
+Return through **Missions → Expedition** to see your medals or restart the current leg. The browser saves your route on this device when storage is available. Single missions, rewinds and recorder takeovers leave the expedition unchanged.
+
 ## Runway to orbit
 
 - Hold **E** to reach full power. Release to keep that setting or press **Q** to reduce it. Steer with **A/D** and brake with **Space**.
@@ -52,11 +60,11 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 
 ## Flight deck
 
-The clock starts on your first control input. **R** restarts the selected mission. After a successful flight, **Next** launches the next mission.
+The clock starts on your first control input. **R** restarts the selected mission. In single missions, **Next** launches the next mission after a successful flight.
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
-After a failure, **Retry** rewinds about three seconds, stopping at your last retry or takeover. **Fly again** starts over.
+After a failure, **Retry** (**Practice** in an expedition) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
 
 ## Flight recorder
 

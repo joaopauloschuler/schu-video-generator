@@ -33,6 +33,7 @@ header { top: max(22px, env(safe-area-inset-top)) }
 .brand small, .brand svg, dialog small, .mission small { color: var(--mint) }
 .brand:active :is(svg, small) { color: inherit }
 .brand b { font-size: 21px; letter-spacing: 5px }
+.brand.expedition b { font-size: 18px; letter-spacing: 1px; text-transform: uppercase }
 small, dt {
   display: block;
   text-transform: uppercase;
@@ -161,10 +162,24 @@ button[hidden] { display: none }
 .Silver { color: #cee3ff }
 .Bronze { color: #ffad82 }
 #board {
+  --pad: clamp(14px, 4vw, 28px);
   width: min(736px, 96vw);
-  background: radial-gradient(ellipse at 60% 0, #122d44, transparent 70%), #081426;
-  padding: clamp(14px, 4vw, 28px);
+  background: linear-gradient(#10293e, #081426 520px);
+  padding: 0 var(--pad) var(--pad);
+  scroll-padding-top: 128px;
 }
+.board-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--pad));
+  padding: 14px var(--pad) 12px;
+  background: linear-gradient(110deg, #10293e, #0d2236);
+  border-bottom: var(--edge);
+}
+.board-modes { display: flex; margin-top: 10px; gap: 8px }
+.board-modes [aria-pressed=false] { color: #d3e2f2; background: #071629 }
+.board-modes [aria-pressed=false]:hover { color: var(--mint); background: #17334b }
 .board-heading, .card-line, .progress {
   display: flex;
   align-items: center;
@@ -203,11 +218,75 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 .objective { flex: 1; margin-block: 6px; color: #d3e2f2; font-size: 14px; line-height: 1.4 }
 .targets { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12px; font-weight: bold }
 .targets span::before { content: '●'; margin-right: 5px }
+#expedition:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: var(--pad);
+  margin-top: var(--pad);
+}
+.itinerary { grid-row: 1; padding: 18px; border: var(--edge); border-radius: 12px; background: #061423b8 }
+#expedition h2 { margin: 8px 0; font-size: 24px }
+#expeditionChoices, #confirmRestart:not([hidden]) { display: grid; gap: 8px }
+#expeditionChoices .mission-card { gap: 0; padding: 13px 15px }
+#expeditionChoices .objective { margin-bottom: 0 }
+#spares { font: bold 13px var(--mono); white-space: nowrap }
+#board #expeditionSave, #board #confirmRestart p { font-size: 13px; margin: 12px 0 0 }
+#expeditionTrack { list-style: none; padding: 0; margin: 10px 0 }
+#expeditionTrack li {
+  display: grid;
+  position: relative;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  color: #b6cadd;
+  font-size: 14px;
+}
+#expeditionTrack li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  height: 100%;
+  top: 50%;
+  border-left: 2px dotted #47617a;
+}
+#expeditionTrack li.done::before { border-left: 2px solid #53b69f }
+#expeditionTrack b {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: #0c2438;
+  border: 1px solid #47617a;
+  border-radius: 50%;
+  font: bold 13px var(--mono);
+}
+#expeditionTrack .done { color: #f4faff }
+#expeditionTrack .done b { color: var(--mint); border-color: currentColor }
+#expeditionTrack [aria-current] { color: var(--mint); font-weight: bold }
+#expeditionTrack [aria-current] b { color: #061321; background: var(--mint); box-shadow: 0 0 14px #74ffe059 }
+#expeditionTrack strong { font: bold 12px var(--mono) }
+.losses { display: block; font-size: 12px; margin-top: 3px; font-weight: normal }
+.losses, .Failed, .Retry { color: var(--amber) }
+.medal-tally { display: flex; gap: 14px; flex-wrap: wrap; font: bold 15px var(--mono) }
+.medal-tally span::before { content: '●'; margin-right: 5px }
+#expeditionNote { color: var(--mint); margin: 0 0 14px; font: bold 13px/1.35 var(--mono) }
 @media (max-width: 680px) {
   #missionCards { grid-template-columns: 1fr; gap: 8px }
   .mission-card { padding: 12px }
   .mission-card strong { font-size: 17px }
   .best { font-size: 11px }
+  #expedition:not([hidden]) { grid-template-columns: 1fr }
+  .itinerary { grid-row: auto; padding: 12px }
+  #expeditionTrack li { min-height: 42px }
+  .board-top { padding-block: 8px }
+  .board-modes { margin-top: 6px }
+  .board-modes button { font-size: 13px }
+}
+@media (max-height: 460px) {
+  .board-top { position: static }
+  #board { scroll-padding-top: 0 }
 }
 #debrief { width: 100%; margin: 0 0 20px; border-collapse: collapse; text-align: right; font-size: 13px }
 #debrief caption { text-align: left; color: var(--mint); font-weight: bold; padding-bottom: 10px }
@@ -234,6 +313,8 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   .brand { padding-inline: 6px }
   .brand svg { width: 18px; height: 18px }
   .brand b { display: none }
+  .brand.expedition b { display: block; font-size: 11px }
+  .brand.expedition svg { display: none }
   .brand small { margin: 0; font-size: 10px; text-transform: none; letter-spacing: 0 }
   .brand, nav { gap: 5px }
   .mission { width: calc(100% - 194px) }
