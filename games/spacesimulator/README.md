@@ -1,6 +1,6 @@
 # schu-space-simulator
 
-Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm, explore a black hole or practice a shorter approach.
+Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions** (**M**) to fly home, rescue a crew, land on the Moon, ride a giant storm, explore a black hole, deflect an asteroid or practice a shorter approach.
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
@@ -42,6 +42,13 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 - Use **WASD** and **Space** to drop a relay inside each ring. Wider spacing speeds up reception. Steer to the image with the shorter delay and hold **Space** to tune in.
 - Hold **E** to spiral below four horizon radii. Release to hold orbit. Hold **Space** to recover at least half the data. A closer pass reveals more detail and costs more time.
 - Hold **Q** to escape to eight radii. The fleet leaves at 52 seconds on its clock. **Margin** already subtracts the flight home. The assisted spiral approximates time dilation with a succession of circular orbits.
+
+## Move a Mountain
+
+- **W/S** choose slow, reverse or rapid spin before the first mount. **A/D** select a socket. Tap **Space** to mount Q, then choose a different socket for E and tap **Space** again.
+- Hold **Q** or **E** to push along its arrow. Adjacent engines can fire together. Opposite engines cancel together, so alternate them half a turn apart. Each has 3.8 seconds of fuel.
+- Move the projected cross off Earth. The red X marks the original collision course. Aim for the gold ring to score extra points alongside clearance and remaining fuel.
+- Press **Space** to commit or wait for the 24-second burn window to close. The flyby accelerates the predicted straight-line coast. The camera enlarges the asteroid for visibility. Retry rewinds to before the coast.
 
 ## Flight deck
 

@@ -94,7 +94,9 @@ export function flightRecorder(flight, commands) {
   function retryPoint() {
     if (!flight.result || completed(flight) || flight.elapsed <= boundary.flight.elapsed) return null;
     let index = frames.length - 2;
-    while (frames[index] !== boundary && frames[index].flight.elapsed > flight.elapsed - RETRY_SECONDS) index--;
+    // A committed flyby has no steering. Retry before the last burn decision.
+    const cutoff = flight.elapsed - RETRY_SECONDS - (flight.coast ?? 0);
+    while (frames[index] !== boundary && frames[index].flight.elapsed > cutoff) index--;
     return { index, seconds: flight.elapsed - frames[index].flight.elapsed };
   }
 

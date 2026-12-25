@@ -1,3 +1,4 @@
+import { committed, mounting } from './mountain.mjs';
 import { departing } from './departure.mjs';
 import { lunar } from './lunar.mjs';
 import { STEP, step } from './flight.mjs';
@@ -20,6 +21,9 @@ const STAGE_COMMANDS = {
   pair: STEERING,
   trace: STEERING,
   skim: AXIAL,
+  'mount Q': STEERING,
+  'mount E': ['KeyA', 'KeyD', 'Space'],
+  deflect: AXIAL,
 };
 
 /** Track physical holds and untimed button activations on the flight clock (milliseconds). */
@@ -36,6 +40,11 @@ export function flightInput(flight) {
   let retried = false;
 
   function enabled(code) {
+    if (committed(flight)) return waitingForRetry && code === 'Space';
+    if (flight.stage === 'deflect') {
+      if (code === 'KeyQ') return flight.fuelQ > 0;
+      if (code === 'KeyE') return flight.fuelE > 0;
+    }
     if (flight.stage === 'storm') {
       if (code === 'Space') return flight.breakout;
       if (code === 'KeyE') return flight.sample < 1;
@@ -70,12 +79,14 @@ export function flightInput(flight) {
     while (remainder >= STEP || (flush && remainder > 0)) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
       const previousStage = flight.stage;
-      const forward = held('KeyE');
+      const selecting = mounting(flight);
+      const forward = held('KeyE'), reverse = held('KeyQ');
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
         // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
-        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && held('KeyQ')),
+        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && reverse),
+        fireQ: reverse, fireE: forward,
         brake: held('Space'),
       }, dt, recorder.record);
       recorder.record();
@@ -85,7 +96,8 @@ export function flightInput(flight) {
         break;
       }
       // Keep pitch and power through liftoff. Release holds at a change of controls.
-      const reset = flight.stage !== previousStage && !departing(flight);
+      // Socket and spin choices advance once per press.
+      const reset = selecting || (flight.stage !== previousStage && !departing(flight));
       for (const [source, code] of holds) {
         if (reset || !enabled(code)) holds.delete(source);
       }

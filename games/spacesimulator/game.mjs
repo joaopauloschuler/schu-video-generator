@@ -1,3 +1,5 @@
+import { WINDOW, committed, mountain, mounting } from './mountain.mjs';
+import { mountainHelp, mountainInstruments, mountainReport } from './mountain-guidance.mjs';
 import { signal, reserve } from './signal.mjs';
 import { signalHelp, signalInstruments, signalReport } from './signal-guidance.mjs';
 import { storm } from './storm.mjs';
@@ -61,10 +63,14 @@ function showStage(flight) {
     return item;
   }));
   main.dataset.stage = leg;
-  const alternate = home || chart || moon || riding || signal(flight);
+  const rock = mountain(flight);
+  const alternate = home || chart || moon || riding || rock || signal(flight);
   main.classList.toggle('departing', launch || alternate);
-  main.classList.toggle('chart', chart);
-  byId('orbitMap').hidden = !chart;
+  main.classList.toggle('chart', chart || (rock && !mounting(flight)));
+  const map = byId('orbitMap');
+  map.hidden = !chart && !(rock && !committed(flight));
+  map.setAttribute('aria-label', rock ? 'Asteroid sockets, push arrows and Earth clearance forecast.' :
+    'Earth orbit map. Mint rescue ship and amber Lark.');
   byId('departure').hidden = !launch;
   byId('readouts').hidden = !alternate;
   byId('docking').hidden = launch || alternate;
@@ -77,6 +83,14 @@ function showStage(flight) {
     ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+  if (rock) {
+    for (const [key, name] of [['A', 'Previous socket'], ['D', 'Next socket'], ['W', 'Next spin'], ['S', 'Previous spin']]) {
+      buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
+    }
+    for (const key of ['Q', 'E']) buttons.get('Key' + key).querySelector('span').textContent = 'Fire ' + key;
+    byId('brake').querySelector('span').textContent = mounting(flight) ? 'Mount' : committed(flight) ? 'Coast' : 'Commit';
+    return;
+  }
   if (signal(flight)) {
     const diving = stage === 'skim';
     buttons.get('KeyE').querySelector('span').textContent = 'Dive';
@@ -169,9 +183,11 @@ function instruments(flight, orbit, touchdown) {
     if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
-  byId('clock').textContent = signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
+  byId('clock').textContent = flight.stage === 'deflect' ? 'Burn ' + (WINDOW - flight.burns).toFixed(1) + ' s' :
+    signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
     clock(flight.elapsed / 60) + ':' + clock(flight.elapsed % 60);
-  const cue = signal(flight) ? readouts(signalInstruments(flight)) :
+  const cue = mountain(flight) ? readouts(mountainInstruments(flight)) :
+    signal(flight) ? readouts(signalInstruments(flight)) :
     storm(flight) ? readouts(stormInstruments(flight)) :
     touchdown ? readouts(lunarInstruments(flight, touchdown)) :
     orbit ? readouts(rescueInstruments(flight, orbit)) : returning(flight) ? readouts(returnInstruments(flight)) :
@@ -180,7 +196,8 @@ function instruments(flight, orbit, touchdown) {
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }
     : input.waitingForRetry
-    ? { message: orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
+    ? { message: committed(flight) ? 'Rewound · Press Space to coast' :
+      orbit ? (flight.stage === 'match' ? 'Rewound · Press Space to match' : 'Rewound · Q to coast')
       : 'Rewound · Press a flight control to resume' }
     : cue;
   const hint = byId('guidance');
@@ -223,7 +240,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  table.hidden = !flight.result || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
+  table.hidden = !flight.result || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;
   const { caption, checks } = debrief(flight);
@@ -327,13 +344,14 @@ function showPanel() {
     'Out of range': 'Brake earlier to stay inside the practice area.',
   };
   const home = returning(flight);
-  byId('destination').textContent = mission.name + (signal(flight) ? ' / Relay' :
+  byId('destination').textContent = mission.name + (mountain(flight) ? ' / Earth' : signal(flight) ? ' / Relay' :
     storm(flight) ? ' / Skyhook' : lunar(flight) ? ' / Moon' :
     home ? ' / Earth' : rescuing(flight) ? ' / Lark' : ' / Port 03');
   byId('heading').textContent = result || 'Flight paused';
   const objective = activeGate(flight) ? 'Clear the bright gates in order, then slow down for docking.' :
     'At contact, keep closing speed, offset and drift within the limits shown.';
-  byId('detail').textContent = signal(flight) ? (result ? signalReport(flight) : signalHelp) :
+  byId('detail').textContent = mountain(flight) ? (result ? mountainReport(flight) : mountainHelp) :
+    signal(flight) ? (result ? signalReport(flight) : signalHelp) :
     storm(flight) ? (result ? stormReport(flight) : stormHelp(flight)) :
     lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
     home ? (result ? returnResults[result] : returnHelp) :
