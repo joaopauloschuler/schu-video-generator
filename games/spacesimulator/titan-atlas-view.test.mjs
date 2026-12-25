@@ -38,6 +38,20 @@ function atlasPanel(t) {
   return getElementById;
 }
 
+test('auto guidance shows the carrier instead of directing the returning pilot to Echo Rings', t => {
+  const panel = atlasPanel(t);
+  const trip = titanExploration(() => null);
+  const show = createTitanAtlasView(trip.atlas, trip.target);
+  const { flight } = trip.start();
+  show({ ...flight, titanFree: false, titanEvidence: true, titanTime: 450 });
+  assert.equal(panel('titanSiteName').textContent, 'Carrier');
+  assert.match(panel('titanFinding').textContent, /1220 m.*500 m/);
+  assert.ok(panel('titanWaypoint').disabled);
+  panel('titanSites').children[0].onclick();
+  assert.equal(panel('titanSiteName').textContent, 'Echo Rings');
+  assert.ok(!panel('titanWaypoint').disabled);
+});
+
 test('the atlas previews sites, steers only the live survey and reveals science after discovery', t => {
   const panel = atlasPanel(t);
   const trip = titanExploration(() => null);

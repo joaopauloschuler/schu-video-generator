@@ -1,9 +1,9 @@
 import { element } from './board.mjs';
 import { GOLD, ICE, MINT, label, ring, shipMarker, stroke } from './transfer-chart.mjs';
-import { titanNavigation } from './titan-flight.mjs';
+import { TITAN_PICKUP, titanNavigation } from './titan-flight.mjs';
 import { createTitanSurveyChart } from './titan-radar.mjs';
 import { TITAN_GRID, titanCatalogued, titanCoverage, titanSiteCount } from './titan-survey.mjs';
-import { TITAN_SEED, TITAN_SITES, titanSite } from './titan-world.mjs';
+import { TITAN_SEED, TITAN_SITES } from './titan-world.mjs';
 
 const byId = id => document.getElementById(id);
 const methods = {
@@ -15,7 +15,7 @@ const methods = {
 };
 
 function coordinates(site) {
-  const axis = (value, units) => Math.abs(value) + ' m ' + units[Number(value < 0)];
+  const axis = (value, units) => Math.round(Math.abs(value)) + ' m ' + units[Number(value < 0)];
   return axis(site.x, 'EW') + ' · ' + axis(site.y, 'NS');
 }
 
@@ -51,10 +51,15 @@ function drawChart(canvas, terrain, survey, flight, selected) {
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  if (selected.action === 'pickup') {
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(point.x - 12, point.y - 12, 24, 24);
+  }
   TITAN_SITES.forEach((site, index) => {
     const p = plot(site);
-    const color = site === selected ? GOLD : titanCatalogued(survey, site.id) ? MINT : ICE;
-    if (site === selected) ring(ctx, p, 24, GOLD, 3);
+    const color = site.id === selected.id ? GOLD : titanCatalogued(survey, site.id) ? MINT : ICE;
+    if (site.id === selected.id) ring(ctx, p, 24, GOLD, 3);
     ring(ctx, p, 15, color, 3);
     ctx.fillStyle = '#061124';
     ctx.fill();
@@ -90,15 +95,18 @@ export function createTitanAtlasView(atlas, target) {
       (atlas.saved || !survey.titanFinds ? '' : ' Atlas saved for this session only.');
 
     function select(site, reveal = false) {
+      const pickup = site.action === 'pickup';
       const known = titanCatalogued(survey, site.id);
       for (const button of sites.children) button.setAttribute('aria-pressed', button.dataset.site === site.id);
-      byId('titanMethod').textContent = (known ? 'Logged' : 'Survey') + ' · ' + site.action;
+      byId('titanMethod').textContent = pickup ? 'Auto · Pickup' : (known ? 'Logged' : 'Survey') + ' · ' + site.action;
       byId('titanSiteName').textContent = site.name;
       byId('titanCoordinates').textContent = coordinates(site);
-      byId('titanFinding').textContent = known ? site.info : methods[site.action];
-      waypoint.disabled = site.id === flight?.titanTarget;
-      waypoint.textContent = waypoint.disabled ? 'Waypoint set' : 'Set waypoint';
-      waypoint.onclick = () => target(site.id);
+      byId('titanFinding').textContent = pickup ?
+        `Fly at ${site.altitude} m and tap Space within ${TITAN_PICKUP.radius} m at cruise speed.` :
+        known ? site.info : methods[site.action];
+      waypoint.disabled = pickup || site.id === flight?.titanTarget;
+      waypoint.textContent = pickup ? 'Tracking carrier' : waypoint.disabled ? 'Waypoint set' : 'Set waypoint';
+      waypoint.onclick = pickup ? null : () => target(site.id);
       drawChart(canvas, terrain, survey, flight, site);
       if (reveal) {
         // The board reserves its sticky header via scroll-padding.
@@ -129,6 +137,6 @@ export function createTitanAtlasView(atlas, target) {
       }
       if (nearest) select(nearest, true);
     };
-    select(titanSite(fix?.id) ?? TITAN_SITES[0]);
+    select(fix ?? TITAN_SITES[0]);
   };
 }
