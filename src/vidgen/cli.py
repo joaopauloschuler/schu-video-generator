@@ -1259,6 +1259,7 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
 def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
     """Render what is needed with frame stills and write contact sheets (PNG) of the video."""
     from vidgen.storyboard import make_storyboard
+    from vidgen.storyboard_changes import changes_text
 
     started = time.monotonic()
     project = Project.load(args.project, variant=args.variant)
@@ -1270,11 +1271,14 @@ def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
         width=args.width,
         jobs=args.jobs,
         force=args.force,
+        changes=args.changes,
     )
     if args.json:
         return jsonout.storyboard_document(project, result, time.monotonic() - started)
     reused = f", {len(result.reused)} reused" if result.reused else ""
     print(f"rendered {len(result.rendered)} scene(s){reused}")
+    if result.changes is not None:
+        print(changes_text(result.changes))
     print(f"storyboard: {result.folder}")
     for sheet in result.sheets:
         rel = sheet.path.relative_to(result.folder).as_posix()
@@ -3404,6 +3408,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--width", type=int, default=DEFAULT_SHEET_WIDTH, metavar="PX", help=f"sheet width in pixels (default: {DEFAULT_SHEET_WIDTH})")
     jobs_arg(p)
     p.add_argument("--force", action="store_true", help="render the scenes again even if their stills are current")
+    p.add_argument("--changes", action="store_true", help="list only before/after sheets of the stills that differ from the last storyboard")
     p.set_defaults(func=cmd_storyboard)
 
     p = sub.add_parser("animatic", help="the storyboard's stills timed to the narration, with audio and captions, as an MP4 (no Manim when the stills are current)")
