@@ -7553,8 +7553,9 @@ portrait screenshots); all in the theme's `surface` and `dim` colours.
 
 [Action targets](#beat-actions): `title`, `image` (the picture with its frame), `caption`, `callout<N>`
 (numbered over all steps, in the order written), `callout:<label>`, `step<N>` (a step's callouts and typed text;
-revealing it plays the step, so `{reveal: step2, at: "button"}` starts it on that word), `cursor` (when a step clicks). Revealing a callout early draws it (one of a focus step brings its
-step, with the camera); a step whose callouts are all on screen already is skipped at its beat.
+revealing it plays the step, so `{reveal: step2, at: "@button"}` starts it on that word), `cursor` (when a step clicks). Revealing a callout early draws it (one of a focus step brings its
+step, with the camera); a step whose callouts are all on screen already, or whose
+picture a later step has replaced, is skipped at its beat.
 
 | param | type | default | |
 |---|---|---|---|

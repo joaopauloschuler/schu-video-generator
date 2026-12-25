@@ -227,9 +227,17 @@ def screenshot_problems(project: Any, params: Any) -> list[str]:
         return problems
     from vidgen.pictures import open_upright
 
-    width, height = open_upright(project.root / params.path).size
+    sizes = {}
+    for field, path in [("path", params.path), *later]:
+        try:
+            sizes[field] = open_upright(project.root / path).size
+        except (OSError, SyntaxError) as exc:   # a file that ends too early, for one
+            problems.append(f"{field}: cannot read the picture {path}: {exc}")
+    if problems:
+        return problems
+    width, height = sizes["path"]
     for field, path in later:
-        w, h = open_upright(project.root / path).size
+        w, h = sizes[field]
         if params.units == "px" and (w, h) != (width, height):
             problems.append(f"{field}: {path} is {w} x {h} px and the first picture {width} x {height} px; with units: px they must have the same size")
         elif abs((w / h) / (width / height) - 1) > ASPECT_TOLERANCE:
@@ -655,7 +663,10 @@ class Screenshot(NarratedScene):
     # ----- animation ---------------------------------------------------------------------------
 
     def _step(self, k: int) -> list[Animation]:
-        """Step ``k`` at its beat; nothing when an action revealed it, or all its callouts, already."""
+        """Step ``k`` at its beat; nothing when an action revealed it, or all its callouts, already, or
+        brought a later step's picture (the step is about one that is gone)."""
+        if self._picture_step(k) < self._shown_picture:
+            return []
         made = self._callouts[k]
         is_shown = k in self._done if self.params.steps[k].uses_app else made and all(self.on_screen_parts(m) for m in made)
         return [] if is_shown else self._arrive(k)
@@ -724,8 +735,8 @@ class Screenshot(NarratedScene):
             old, new = self._image_at(self._shown_picture), self._image_at(k)
             fades = during(*shares["picture"])
             anims.append(FadeIn(new, rate_func=fades))
-            if np.any(new.pixel_array[..., 3] < 255):
-                anims.append(FadeOut(old, rate_func=fades))
+            if np.any(new.pixel_array[..., 3] < 255):   # late, so that the background hardly shows through both
+                anims.append(FadeOut(old, rate_func=lambda alpha: fades(alpha) ** 4))
             else:   # covered by the new picture: only taken away in the end
                 anims.append(Animation(old, remover=True))
             anims += [FadeOut(part, rate_func=fades) for j, field in self._fields.items() if j < k for part in self.on_screen_parts(field)]

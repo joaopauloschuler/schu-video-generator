@@ -9,6 +9,7 @@ import numpy as np
 from vidgen.api import *
 from vidgen.helpers import styled
 
+from .captions import _drawn, _line_text
 from .icon_grid import _baseline
 
 #: Outline of the cursor: its tip at the origin, 1 unit tall.
@@ -19,6 +20,8 @@ CURSOR_HEIGHT, RIPPLE_RADIUS = 0.44, 0.42
 TYPING_SPEED, TYPING_MIN, TYPING_MAX = 14.0, 0.4, 4.0
 #: Height of the typed capitals and margin of the cover, as shares of the field's height.
 CAPITALS, COVER_INSET = 0.4, 0.06
+#: Smallest space left and right of the typed text, as a share of the field's width.
+SIDE_ROOM = 0.1
 #: Volume of the typing in dB (it lasts under the narration; a click is one short sound).
 TYPING_GAIN = -6.0
 
@@ -117,16 +120,19 @@ class TypedField(VGroup):
         self.cover = Rectangle(width=area.width - 2 * inset, height=area.height - 2 * inset, stroke_width=0, fill_color=color, fill_opacity=1.0)
         self.cover.move_to(area.center)
         capital = CAPITALS * area.height
-        self.text = styled(Text, theme, words, 48, ink, NORMAL, terms=False, disable_ligatures=True)
+        self.text = _line_text(_drawn(words), 48, ink, NORMAL, terms=False)
         self.text.scale(capital / float(styled(Text, theme, "H", 48, ink, NORMAL).height))
-        room = area.width - 2 * capital
-        if self.text.width > room:
-            self.text.scale(room / self.text.width)
+        # a capital's height at each side, less when the text needs the room; then smaller text
+        margin = min(capital, max((area.width - self.text.width) / 2, SIDE_ROOM * area.width))
+        if self.text.width > area.width - 2 * margin:
+            fit = (area.width - 2 * margin) / self.text.width
+            self.text.scale(fit)
+            capital *= fit
         #: What is drawn, in order (a space is a dot of size 0).
         self.glyphs = [glyph for glyph in self.text.submobjects if glyph.width > 0]
         self.text.shift(UP * (area.center[1] - capital / 2 - _baseline(VGroup(*self.glyphs))))
         edge = RIGHT if self.reads_rtl else LEFT
-        self.text.align_to([area.x1 - capital if self.reads_rtl else area.x0 + capital, 0, 0], edge)
+        self.text.align_to([area.x1 - margin if self.reads_rtl else area.x0 + margin, 0, 0], edge)
         self.caret = Rectangle(width=0.12 * capital, height=1.6 * capital, stroke_width=0, fill_color=ink, fill_opacity=0.0)
         self.caret.move_to([self.text.get_edge_center(edge)[0], area.center[1], 0])
         super().__init__(self.cover, self.text, self.caret)

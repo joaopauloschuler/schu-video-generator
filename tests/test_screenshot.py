@@ -16,7 +16,7 @@ from PIL import Image
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, beats, render
+from test_actions import beat_total, beats, laid_out, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
 from vidgen import api, registry, runtime, schema
@@ -26,6 +26,7 @@ from vidgen.cli import check_project
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, frame_region, readable_size, safe_area
+from vidgen.scenes.pointer import TypedField
 from vidgen.theme import Theme
 
 FPS = 5
@@ -278,6 +279,7 @@ def test_pixel_areas_are_checked_against_the_image(make_project) -> None:
     [({"path": "assets/none.png"}, {}, "steps[0].path: file not found: assets/none.png"),
      ({"path": "assets/next.svg"}, {}, "steps[0].path: assets/next.svg is an .svg, and screenshot draws pixels"),
      ({"path": "assets/tall.png"}, {}, "steps[0].path: assets/tall.png (100 x 160 px) has another shape than the first picture (160 x 100 px)"),
+     ({"path": "assets/cut_off.png"}, {}, "steps[0].path: cannot read the picture assets/cut_off.png: "),
      ({"path": "assets/large.png"}, {"units": "px"}, "with units: px they must have the same size"),
      ({"click": [170, 20]}, {"units": "px"}, "steps[0].click: [170.0, 20.0] is not inside the image (160 x 100 px)"),
      ({"type": "x", "at": [10, 90, 20, 20]}, {"units": "px"}, "steps[0].at: [10.0, 90.0, 20.0, 20.0] is not inside the image"),
@@ -288,6 +290,8 @@ def test_the_pictures_and_places_of_steps_are_checked(make_project, step: dict[s
     project = load(make_project, [shot([step], **changes)])
     for name, size in (("tall", (100, 160)), ("large", (320, 200))):
         Image.fromarray(quadrants(size)).save(project.root / "assets" / f"{name}.png")
+    whole = (project.root / "assets" / "app.png").read_bytes()
+    (project.root / "assets" / "cut_off.png").write_bytes(whole[: len(whole) // 2])
     problems = check_project(project)
     assert problems == [] if message is None else len(problems) == 1 and message in problems[0]
 
@@ -424,6 +428,40 @@ def load_app(make_project, steps: list[Any], *actions: Any, **changes: Any) -> P
     project = load(make_project, [scene])
     Image.fromarray(quadrants((160, 100))[::-1]).save(project.root / "assets" / "next.png")
     return project
+
+
+@pytest.mark.parametrize(
+    ("words", "size"),
+    [("Buy milk", (4.0, 0.5)), ("x " * 80, (4.0, 0.5)), ("Buy milk", (1.0, 3.0)), ("7", (0.5, 0.5)), ("cafe\u0301", (4.0, 0.5)), ("नमस्ते क्षत्रिय", (4.0, 0.5))],
+    ids=["short", "long", "tall_field", "square_field", "accent", "joined_letters"],
+)
+def test_typed_text_is_one_upright_line_inside_its_field(ctx, words: str, size: tuple[float, float]) -> None:
+    area = Region(0.0, -size[1], size[0], 0.0)
+    field = TypedField(" ".join(words.split()), area, picture(), Theme())
+    x0, x1 = field.text.get_left()[0], field.text.get_right()[0]
+    assert area.x0 < x0 < x1 < area.x1 and field.glyphs[0].get_x() <= field.glyphs[-1].get_x()   # not mirrored
+    middle = np.median([(g.get_top()[1] + g.get_bottom()[1]) / 2 for g in field.glyphs])
+    assert field.text.height < 0.8 * size[1] and abs(middle - area.center[1]) < 0.15 * size[1]
+    assert np.ptp([g.get_bottom()[1] for g in field.glyphs]) < max(g.height for g in field.glyphs)   # one line
+
+
+def test_a_step_about_a_picture_already_replaced_is_left_out(make_project) -> None:
+    scene = laid_out(load_app(make_project, APP_STEPS), "s")
+    scene._arrive(2)   # as {reveal: step3} does
+    assert scene._step(0) == scene._step(1) == [] and scene._step(3) != []
+
+
+def test_a_transparent_picture_leaves_late_under_the_next(make_project) -> None:
+    project = load_app(make_project, APP_STEPS)
+    pixels = quadrants((160, 100))
+    pixels[:5, :5, 3] = 0
+    Image.fromarray(pixels).save(project.root / "assets" / "next.png")
+    scene = laid_out(project, "s")
+    shares = {"picture": (0.0, 1.0)}
+    comes, leaves = scene._use_app(2, shares)[:2]
+    assert leaves.mobject is scene._img and leaves.rate_func(1.0) == 1
+    seen = [1 - (1 - comes.rate_func(a)) * leaves.rate_func(a) for a in np.linspace(0, 1, 21)]
+    assert min(seen) > 0.9
 
 
 @pytest.mark.slow
