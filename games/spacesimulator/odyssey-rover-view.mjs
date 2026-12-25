@@ -115,22 +115,35 @@ function surveyRing({ x, y }) {
     new THREE.MeshBasicMaterial({ color: 0xffc247 }));
 }
 
-function chase(camera, view, height, flight, lift, drop) {
+function chase(camera, view, height, flight, lift, drop, beacon, turn) {
   const { roverX, roverY, roverYaw, x, y } = flight;
   const room = Math.max(1, view.up + view.down);
   const focal = height / (2 * Math.tan(degToRad(camera.fov) / 2));
-  const range = 6.35 * focal / Math.max(1, Math.min(view.left * 1.45, room * 0.78));
-  // Crane up when the lander would block the chase camera, especially at deployment.
+  // Tuck in and crane up to clear the lander as the rover rolls off the pad.
   const behind = (roverX - x) * Math.sin(roverYaw) + (roverY - y) * Math.cos(roverYaw);
-  const close = 1 - smoothstep(Math.hypot(roverX - x, roverY - y), 6, 15);
-  const pitch = 0.39 + 0.65 * close * smoothstep(behind, 1, 5);
+  const close = 1 - smoothstep(Math.hypot(roverX - x, roverY - y), 6, 14);
+  const crane = close * smoothstep(behind, 1, 5);
+  const range = 10 - 5 * crane;
+  const pitch = 0.28 + 0.58 * crane;
   const yaw = roverYaw - 1.42 * (1 - drop);
   const east = roverX - range * Math.cos(pitch) * Math.sin(yaw);
   const north = roverY - range * Math.cos(pitch) * Math.cos(yaw);
   camera.position.set(east, Math.max(lift + 1.1 + range * Math.sin(pitch),
     terrainHeight(east, north) + 2.6), -north);
   camera.lookAt(roverX, lift + 1.1, -roverY + 2.9 * (1 - drop));
-  return { shift: (view.up - view.down) / 2 - 0.13 * room };
+  // Keep the rover at 63% of the clear height. Widen the lens if the top
+  // of the camera-facing diamond would cross the HUD on approach.
+  let lens = range * Math.max(1, Math.min(view.left * 1.45, room * 0.78)) / 6.35;
+  const aligned = drop * smoothstep(Math.cos(turn), 0.4, 0.9);
+  if (aligned) {
+    const point = camera.worldToLocal(beacon.position.clone());
+    const top = point.y + 0.55 * beacon.scale.y;
+    if (top > 0 && point.z < 0) {
+      const fit = 0.58 * room * -point.z / top;
+      lens += aligned * Math.min(0, fit - lens);
+    }
+  }
+  return { shift: (view.up - view.down) / 2 - 0.13 * room, zoom: lens / focal };
 }
 
 export function createRoverView(environment) {
@@ -150,12 +163,14 @@ export function createRoverView(environment) {
     beacon.visible = driving;
     if (!driving) return;
     const target = roverTarget(flight);
-    const altitude = target.inside ? 1.7 : flight.stationInstalled ? 6.9 : 2.8;
-    beacon.position.set(target.x, terrainHeight(target.x, target.y) + altitude +
+    // Keep the marker above the lander or the rover mast even inside the ring.
+    const altitude = Math.max(lift + 3.8,
+      terrainHeight(target.x, target.y) + (flight.stationInstalled ? 6.9 : 2.8));
+    beacon.position.set(target.x, altitude +
       0.065 * target.distance + 0.16 * Math.sin(flight.elapsed * 4), -target.y);
     beacon.scale.setScalar(0.71 + target.distance * 0.048);
     guide.color.setHex(target.inside ? 0x5effcf : 0xffc247);
-    const framing = chase(camera, view, height, flight, lift, drop);
+    const framing = chase(camera, view, height, flight, lift, drop, beacon, target.turn);
     beacon.quaternion.copy(camera.quaternion);
     return framing;
   } };
