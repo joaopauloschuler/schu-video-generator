@@ -214,6 +214,27 @@ test('higher crossings trade time and propellant for protection, preserving entr
   assert.ok(europaTransferPlan(direct).ready);
 });
 
+test('checkpoints must survive committed radiation and leave an affordable way home', () => {
+  const f = outbound(2, true);
+  commit(f);
+  for (const stage of ['europaCoast', 'europaCapture', 'iceSortie', 'escapeBelt']) {
+    assert.equal(f.stage, stage);
+    // At 12% only a polar crossing is survivable, but it exceeds our reserve.
+    assert.ok(!safeEuropaTransfer({ ...f, condition: 12 }), stage);
+    assert.ok(safeEuropaTransfer({ ...f, condition: 13 }), stage);
+    if (stage === 'europaCoast') wait(f, 12);
+    else if (stage === 'europaCapture') {
+      assert.equal(commit(f), 'captured');
+      f.stage = 'iceSortie';
+    } else if (stage === 'iceSortie') Object.assign(f, europaTransferFields(true));
+  }
+  steer(f, -1);
+  commit(f);
+  assert.equal(f.stage, 'escapeCoast');
+  assert.ok(!safeEuropaTransfer({ ...f, condition: 36 }));
+  assert.ok(safeEuropaTransfer({ ...f, condition: 37 }));
+});
+
 test('map toggles, fractional warp and replay preserve cumulative radiation damage', () => {
   const f = outbound();
   commit(f);

@@ -217,6 +217,16 @@ export function safeEuropaTransfer(flight) {
     }
   }
   if (index && (local || stage === HOME[0] ? missionTime < time : missionTime !== time)) return false;
+  // Replay above prices the completed burns. At a coast boundary the dose is
+  // still ahead, and damage on the ice can make the cheapest escape lethal.
+  const crossing = stage === 'europaCoast' || stage === 'escapeCoast';
+  const hull = flight.condition - (crossing ? coast(flight, stage).route.wear : 0);
+  if (hull <= 0) return false;
+  const beforeCapture = stage === 'europaCoast' || stage === 'europaCapture';
+  if (beforeCapture || local || stage === HOME[0]) {
+    const available = fuel - (beforeCapture ? capture : 0);
+    if (!paths.some(path => hull > path.wear && available >= homeReserve + path.cost)) return false;
+  }
   return fuel === propellant && flight.condition > 0 && flight.condition <= condition &&
     flight.entryBurn === (entry ? encounter(flight, 'terraAim').entryBurn : 0);
 }
