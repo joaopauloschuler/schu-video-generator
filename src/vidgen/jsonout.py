@@ -1511,6 +1511,7 @@ def _changes_json(changes: StoryboardChanges) -> dict[str, Any]:
         ],
         "new": [{**place(still), "path": _path(still.path)} for still in changes.new],
         "removed": [place(still) for still in changes.removed],
+        "uncompared": changes.uncompared,
     }
 
 

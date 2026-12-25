@@ -59,9 +59,9 @@ class Sheet:
 @dataclass
 class StoryboardResult:
     """What :func:`make_storyboard` did: the sheets (video pages first, then scenes in config
-    order; only the ``changes`` pages when it compared with kept stills), the scenes rendered for
-    it and those whose stills were reused, the ``(scene_id, message)`` warnings of the workers and
-    what changed (``None``: not asked)."""
+    order; when it compared with kept stills, only the ``changes`` pages, then the sheets of the
+    scenes that had none), the scenes rendered for it and those whose stills were reused, the
+    ``(scene_id, message)`` warnings of the workers and what changed (``None``: not asked)."""
 
     folder: Path
     format: FormatConfig
@@ -308,7 +308,7 @@ def make_storyboard(
     if changes:
         result.changes = compare_stills(kept, sections, frame_size, not scenes, folder / "changes")
         if result.changes.baseline:
-            result.sheets = []
+            result.sheets = [sheet for sheet in result.sheets if sheet.scene in result.changes.uncompared]
         if result.changes.changed:
             subtitle = "  ·  ".join([
                 f"{'preview' if preview else 'final'} {fmt.width}x{fmt.height}", *([f"variant {project.variant}"] if project.variant else []),
@@ -318,6 +318,6 @@ def make_storyboard(
                 f"{project.config.title} — storyboard changes", subtitle, change_scenes(result.changes, sections), frame_size,
                 width=width, detail=True,
             )
-            result.sheets = _write_pages(pages, folder, "changes", "changes", None)
+            result.sheets = _write_pages(pages, folder, "changes", "changes", None) + result.sheets
     keep_stills(kept, sections, frame_size, not scenes)
     return result

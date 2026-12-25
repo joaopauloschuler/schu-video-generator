@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -447,6 +448,17 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
     assert doc["rendered"] == ["q"] and [(s["kind"], s["scene"]) for s in doc["sheets"]] == [("scene", "q")]
     assert not list((build / "storyboard").glob("video-*.png"))
     assert (build / "storyboard" / "scenes" / "m-1.png").is_file()
+
+    # --changes when only q has kept stills: its change, then the usual sheets of the other scenes
+    kept = build / "storyboard_previous" / "1"
+    shutil.rmtree(kept)
+    assert main(["storyboard", str(root), "--scene", "q"]) == 0
+    capsys.readouterr()
+    Image.new("RGB", (96, 54), "red").save(next((kept / "q").glob("*.png")))
+    code, doc, _ = run_json(["storyboard", str(root), "--json", "--changes"], capsys)
+    assert doc["rendered"] == [] and doc["changes"]["uncompared"] == ["m", "t"] and doc["changes"]["new"] == []
+    assert [(s["kind"], s["scene"]) for s in doc["sheets"]] == [("changes", None), ("scene", "m"), ("scene", "t")]
+    documented("uncompared")
 
     # another count of stills per beat renders again; labels group the beat's stills
     code, doc, _ = run_json(["storyboard", str(root), "--json", "--per-beat", "2", "--width", "800"], capsys)

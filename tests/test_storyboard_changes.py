@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from vidgen import jsonout
+from vidgen import jsonout, storyboard_changes
 from vidgen.render.fingerprint import NOT_RENDER_INPUTS
 from vidgen.sheets import SheetScene, SheetStill, _label, compose_pages, still_title
 from vidgen.storyboard_changes import StoryboardChanges, change_scenes, changes_text, compare_stills, keep_stills
@@ -104,6 +104,52 @@ def test_a_few_scenes_are_compared_and_updated_alone(board: Board) -> None:
     assert [x.still.beat_id for x in changes.changed] == ["d1"] and not changes.removed
 
 
+def test_scenes_without_kept_stills_are_not_called_new(board: Board) -> None:
+    a, c = board.draw({"a/b1-1": 0, "c/d1-1": 0})
+    keep_stills(board.kept, [a], SIZE, whole_video=False)
+    changes = board.compare([a, c])
+    assert (changes.compared, changes.new, changes.uncompared) == (1, [], ["c"])
+    assert changes_text(changes) == "changes: 0 of 1 still changed; scenes without kept stills, not compared: c"
+
+
+@pytest.mark.parametrize("content", ["", "{", "[]", '{"width": 20, "height": 10, "stills": [{}]}'])
+def test_a_damaged_index_counts_as_no_kept_stills(board: Board, content: str) -> None:
+    a, c = board.draw({"a/b1-1": 0, "c/d1-1": 0})
+    keep_stills(board.kept, [a, c], SIZE, True)
+    (board.kept / "index.json").write_text(content, encoding="utf-8")
+    assert not board.compare([a, c]).baseline
+    keep_stills(board.kept, [a], SIZE, whole_video=False)
+    assert board.compare([a, c]).uncompared == ["c"]
+
+
+@pytest.mark.parametrize("content", [None, b"", b"\x89PNG\r\n\x1a\n" + bytes(40)])
+def test_an_unreadable_kept_picture_counts_as_no_kept_stills(board: Board, content: bytes | None) -> None:
+    scenes = board.draw({"a/b1-1": 0})
+    keep_stills(board.kept, scenes, SIZE, True)
+    kept = board.kept / "a" / "b1-1.png"
+    kept.unlink() if content is None else kept.write_bytes(content)
+    assert not board.compare(scenes).baseline
+
+
+@pytest.mark.parametrize("whole_video", [True, False])
+@pytest.mark.parametrize("failing", ["remove_tree", "_copy"])
+def test_an_interrupted_update_counts_as_no_kept_stills(
+    board: Board, monkeypatch: pytest.MonkeyPatch, failing: str, whole_video: bool
+) -> None:
+    a, c = board.draw({"a/b1-1": 0, "c/d1-1": 0})
+    keep_stills(board.kept, [a, c], SIZE, True)
+
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(storyboard_changes, failing, interrupt)
+        keep_stills(board.kept, [a], SIZE, whole_video)
+    assert not board.compare([a, c]).baseline
+    keep_stills(board.kept, [a, c], SIZE, True)
+    assert changes_text(board.compare([a, c])) == "changes: none (2 stills compared)"
+
+
 def test_change_pages_pair_before_and_after(board: Board) -> None:
     keep_stills(board.kept, board.draw({"a/b1-1": 0, "c/d1-m2": 0}, (1000, 2)), (1000, 2), True)
     scenes = board.draw({"a/b1-1": 1, "c/d1-m2": 240}, (1000, 2))
@@ -123,7 +169,7 @@ def test_json_shape(board: Board) -> None:
     assert (doc["baseline"], doc["compared"]) == (True, 1)
     assert set(changed) == {"scene", "beat", "k", "n", "mid", "share", "before", "after"} and changed["share"] == 0.25
     assert (new["beat"], Path(new["path"]).name) == ("n1", "n1-1.png")
-    assert doc["removed"] == [{"scene": "a", "beat": "b2", "k": 1, "mid": None}]
+    assert doc["removed"] == [{"scene": "a", "beat": "b2", "k": 1, "mid": None}] and doc["uncompared"] == []
 
 
 def test_the_module_is_not_a_render_input() -> None:
