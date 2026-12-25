@@ -2660,6 +2660,15 @@ one beat regenerates only that beat: the neighbours' text is sent for intonation
 of the hash, and neither is `context`. Hash files written by the original kphi3 script are
 accepted while `output_format` and `settings` keep their defaults.
 
+**Nothing to say.** A beat whose spoken text has no letter, number or spoken sign (`...`, `—`, `♪`,
+an emoji) is never requested: `vidgen tts` names every such beat it would voice and stops before the
+first request (`--dry-run` lists them as a `problem:`), and `vidgen validate` warns. For a silence,
+take the beat out and set `pause: S` on the beat before it, or use a scene without beats and with a
+`duration`; to keep the beat, give it a silent recording
+([`vidgen narration import`](#your-own-recordings-vidgen-narration-import)). A `pronunciation:`
+entry that gives the text words, a voice sound the voice says and an audio tag you wrote
+(`[whispers]`) count as something to say.
+
 **Moved lines.** A beat without current audio whose text and voice are already recorded under
 another beat id (beats inserted, deleted or reordered, a scene renamed) gets a copy of that
 recording: no request, no cost, no API key. The files of ids no longer used stay. During a run,
@@ -3759,7 +3768,7 @@ scenes:
   (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else its only
   take without QA errors; a source with several such takes and no pick blocks the shot with the `generate pick` command) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
   means its last part. Problems in the plan: an unknown shot, the shot itself, or shots that wait for each other. A source
-  with no take to show blocks the shot, and a run never pays for a shot and the clip it starts from in one pass (the owner looks at each
+  with no take to show blocks the shot, and so does one that shows a mock take unless `provider: mock` is set (make a real take, or pick one). A run never pays for a shot and the clip it starts from in one pass (the owner looks at each
   clip first; a run also skips a shot whose source's shown take changed while it ran). Picking another take of the source makes the
   shot stale (`vidgen generate plan` says so, `run --pay` refuses): `vidgen generate inputs` cuts the new picture.
 - **Overlay** (`build/videogen/<shot>/overlay.png`, made by `vidgen generate inputs --guide` for a shot with a starting picture and a guide): the picture
@@ -21225,7 +21234,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `unknown_cost` | int | beats to synthesise with no known price (ElevenLabs, OpenRouter models that bill the generated audio, OpenRouter not reachable) |
 | `price_note` | str \| null | what the estimate is based on (`OpenRouter prices of <date>`, that they could not be read, the ElevenLabs note, `free (local): ...` for Kokoro) |
 | `prices` | object | `{model: {per_character, basis}}` of the OpenRouter models used (`per_character` `null` when unknown; `basis` says why) |
-| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
+| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed; every provider: `problems` names the beats with nothing to say (`...`) |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
 | `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |

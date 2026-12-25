@@ -25,7 +25,7 @@ from vidgen.imagegen import PriceQuote
 from vidgen.narration_text import narration_text_warnings
 from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
-from vidgen.tts import TTSProvider, beat_providers
+from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers
 from vidgen.tts.cache import (
     TAKES_DIR,
     atomic_write,
@@ -111,7 +111,7 @@ class TTSPlan:
     #: OpenRouter model -> its price per character (:func:`price_tts`).
     rates: dict[str, PriceQuote] = field(default_factory=dict)
     #: What OpenRouter's live list says about the voices (``notes``) and what a real run refuses
-    #: before paying (``problems``: a model it does not have).
+    #: before paying (``problems``: a model it does not have, beats with nothing to say).
     notes: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     #: What the estimate is based on (shown with the total).
@@ -563,7 +563,17 @@ def _mark_own_recordings(project: Project, plan: TTSPlan) -> None:
             write_own_marker(plan.audio_dir, beat_id, audio, project.beat(beat_id).text)
 
 
+def _nothing_to_say(project: Project, plan: TTSPlan) -> list[str]:
+    """The problem of the beats ``plan`` would request that give their voice nothing to say; none
+    without any."""
+    beat_ids = [beat.id for beat in plan.synthesised() if project.says_nothing(beat)]
+    if not beat_ids:
+        return []
+    return [f"nothing to say in {', '.join(beat_ids)} (no letter, number or spoken sign): {NOTHING_TO_SAY_FIX}"]
+
+
 def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], out: Callable[[str], None]) -> None:
+    plan.problems += _nothing_to_say(project, plan)
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
     local = any(plan.engine(b).provider == "kokoro" for b in plan.todo)
@@ -602,8 +612,9 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
             out(f"  price of {model}: {quote.basis}")
         for note in plan.notes:
             out(f"  note: {note}")
-        for problem in plan.problems:
-            out(f"  problem: {problem} (a real run refuses)")
+    for problem in plan.problems:
+        out(f"  problem: {problem} (a real run refuses)")
+    if routed or local:
         out(f"  cost: {estimate_text(plan)}")
 
 
@@ -693,9 +704,11 @@ def _request_or_convert(
         ) from None
 
 
-def _check_before_paying(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
-    """Fail before the first request if a key, or the ffmpeg a beat needs afterwards, is missing,
-    or the record of written MP3s cannot be read."""
+def _check_before_paying(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
+    """Fail before the first request if a beat to request says nothing, a key, or the ffmpeg a beat
+    needs afterwards, is missing, or the record of written MP3s cannot be read."""
+    if problems := _nothing_to_say(project, plan):
+        raise VidgenError("\n".join(problems))
     read_written(plan.audio_dir)
     for provider in {id(p): p for p in (providers[beat.id] for beat in plan.synthesised())}.values():
         provider.check_credentials()
@@ -801,7 +814,7 @@ def _plan_and_voice(
         return plan
 
     _say_own_recordings(plan, out)
-    _check_before_paying(plan, providers)
+    _check_before_paying(project, plan, providers)
     _mark_own_recordings(project, plan)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
         price_tts(plan, lookup=lookup)  # a model OpenRouter does not have: refused before paying

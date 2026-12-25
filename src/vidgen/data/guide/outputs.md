@@ -165,7 +165,8 @@ scenes:
   `generate takes` (look at every contact sheet and QA finding) → `generate pick --shot ID
   --take N` → `vidgen render`. A take with QA errors (black, frozen) is not shown unless picked;
   `--take none` keeps vidgen's own picture. A new take needs a changed request (another `seed`).
-  Try the flow free with `videogen: {provider: mock}` (test clips): the paid run then replaces them,
+  Try the flow free with `videogen: {provider: mock}` (test clips): the paid run then replaces them
+  and never starts a `last_of:` shot from one,
   and `generate status`, `vidgen lint` and `vidgen publish` name any the film still shows.
   After any edit to the scene, the line or its MP3, `generate plan` blocks the shot ("inputs changed
   since they were cut") and `run --pay` refuses: run the command the plan names (`generate inputs`,

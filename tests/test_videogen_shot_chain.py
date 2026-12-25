@@ -26,10 +26,10 @@ from vidgen.videogen.takes import add_take, pick_take
 MODEL = "bytedance/seedance-2.0-fast"
 
 
-def keep_take(root: Path, shot: str, key: str, seconds: float = 1.0, **kwargs: Any) -> None:
+def keep_take(root: Path, shot: str, key: str, seconds: float = 1.0, provider: str = "mock", **kwargs: Any) -> None:
     """Keep a small clip as a new take of ``shot`` (the last-frame shade depends on ``seconds``)."""
     clip = write_clip(root / "fake" / f"{key}.mp4", seconds=seconds, size="32x18", fps=5, audio=False)
-    add_take(root, shot, clip, key=key, model=MODEL, provider="mock", job_id=None, cost=None, length=seconds, width=32, height=18, **kwargs)
+    add_take(root, shot, clip, key=key, model=MODEL, provider=provider, job_id=None, cost=None, length=seconds, width=32, height=18, **kwargs)
 
 
 def chain_project(make_project, **spec: Any) -> Path:
@@ -88,6 +88,34 @@ def test_guide_mode_opens_on_the_picture(make_project) -> None:
     keep_take(root, "a", "k1")
     shot = shots_of(root)["b"]
     assert shot.opening_picture == shot.last_of_picture and not any(i.frame for i in shot.inputs)
+
+
+def paid_chain(make_project, folder: str) -> Path:
+    return make_project(config(shot_of("a"), shot_of("b", first_frame="last_of:a"), provider="openrouter"), folder=folder)
+
+
+def test_a_paid_run_does_not_start_from_a_source_with_only_mock_takes(make_project) -> None:
+    root = paid_chain(make_project, "mock_only")
+    keep_take(root, "a", "k1")
+    keep_take(root, "a", "k2")
+    shot = shots_of(root)["b"]
+    (blocked,) = [b for b in shot.blocked if "last_of:a" in b]
+    assert "shot a shows take 2, a test clip of the mock provider" in blocked and "`vidgen generate run --pay --shot a`" in blocked
+    assert shot.last_of_take is None and shot.last_of_picture is None and not any(i.frame for i in shot.inputs)
+    edit(root, lambda d: d["videogen"].update(provider="mock"))
+    pick_take(root, "a", "1", ["a"])
+    assert shots_of(root)["b"].last_of_take.number == 1   # a mock run may
+
+
+def test_a_paid_run_does_not_start_from_a_picked_mock_take(make_project) -> None:
+    root = paid_chain(make_project, "mock_picked")
+    keep_take(root, "a", "k1")
+    keep_take(root, "a", "k2", provider="openrouter")
+    assert shots_of(root)["b"].last_of_take.number == 2
+    pick_take(root, "a", "1", ["a"])
+    shot = shots_of(root)["b"]
+    assert shot.last_of_take is None
+    assert any("take 1, a test clip" in b and "`vidgen generate pick --shot a --take N`" in b and "--pay" not in b for b in shot.blocked)
 
 
 # ----- last_of: the cut, freshness ---------------------------------------------------------------
@@ -151,10 +179,10 @@ def test_a_source_with_no_take_does_not_stop_the_other_cuts(make_project) -> Non
     assert any("no starting picture yet" in line for line in lines)
 
 
-def split_project(make_project, first_frame: str) -> Path:
+def split_project(make_project, first_frame: str, **videogen: Any) -> Path:
     """One beat of about 11.9 s for veo-3.1-lite (6 s at most): two parts."""
     beat = {"id": "w", "text": " ".join(["word"] * 30), "generated_shot": {"kind": "action", "model": "google/veo-3.1-lite", "first_frame": first_frame}}
-    return make_project(config(beat), folder=f"split_{first_frame}")
+    return make_project(config(beat, **videogen), folder=f"split_{first_frame}")
 
 
 def test_a_later_part_starts_from_the_part_before_it(make_project) -> None:
@@ -175,6 +203,14 @@ def test_a_later_part_gets_the_last_frame_of_the_part_before_it(make_project) ->
     assert [p.name for p in written] == ["last_of.w_p1.1.png"]
     second = shots_of(root)["w_p2"]
     assert [i.path.name for i in second.inputs if i.kind == "image"] == ["last_of.w_p1.1.png"]
+
+
+def test_a_paid_later_part_does_not_start_from_a_mock_part(make_project) -> None:
+    root = split_project(make_project, "render", provider="openrouter")
+    keep_take(root, "w_p1", "k1")
+    second = shots_of(root)["w_p2"]
+    assert second.last_of == "w_p1" and second.last_of_take is None
+    assert any("a test clip of the mock provider" in b and "--shot w_p1" in b for b in second.blocked)
 
 
 def test_parts_without_a_starting_picture_are_not_chained(make_project) -> None:

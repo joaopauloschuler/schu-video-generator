@@ -19,6 +19,13 @@ from vidgen.errors import VidgenError
 if TYPE_CHECKING:
     from vidgen.project import Project
 
+#: What to do with a beat that gives its voice nothing to say.
+NOTHING_TO_SAY_FIX = (
+    "for a silence, take the beat out and set `pause: S` (seconds) on the beat before it, or use a scene without beats and with a `duration`; "
+    "to keep the beat, give it a silent recording (`vidgen narration import`)"
+)
+
+
 class TTSProvider(Protocol):
     """What the TTS command needs from a provider. Constructing one never needs an API key.
 
@@ -78,7 +85,8 @@ def tts_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about the voices (no network): OpenRouter models and voices
     not in the bundled list, Kokoro voices not in its list or of another language, the Kokoro
     extra not installed, ``timestamps`` with a provider or language that returns no timings, own
-    recordings of an older text."""
+    recordings of an older text, beats without current audio that say nothing."""
+    from vidgen.delivery import cold_open_sources
     from vidgen.tts import kokoro
     from vidgen.tts.openrouter import model_warnings
 
@@ -93,7 +101,14 @@ def tts_warnings(project: Project) -> list[str]:
             if said not in seen:
                 seen.add(said)
                 out.append(warning)
-    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project) + own_text_warnings(project, audio_status(project))
+    statuses = audio_status(project)
+    copies = cold_open_sources(project)
+    unvoiced = {s.beat_id for s in statuses if s.state in ("missing", "stale")} - copies.keys()
+    out += [
+        f"beat {beat.id}: its text {beat.text!r} gives the voice nothing to say, so `vidgen tts` does not request its audio: {NOTHING_TO_SAY_FIX}"
+        for _, beat in project.beats() if beat.id in unvoiced and project.says_nothing(beat)
+    ]
+    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project) + own_text_warnings(project, statuses)
 
 
 def speaks_emotion_by_name(voice: VoiceConfig) -> bool:

@@ -947,7 +947,7 @@ def test_an_interrupted_force_for_every_language_names_the_languages_left(make_p
     assert [shlex.split(command)[1:] for command in error["details"]["commands"]] == commands
     assert [main(command) for command in commands] == [0, 0] and len(api.requests) == 6 + 1
 
-    def interrupted_check(plan: Any, providers: Any) -> None:
+    def interrupted_check(project: Any, plan: Any, providers: Any) -> None:
         if plan.audio_dir.name == "es":
             raise KeyboardInterrupt
 
@@ -971,7 +971,7 @@ def test_a_failed_force_for_every_language_names_the_languages_left(make_project
     assert [main(command) for command in commands] == [0, 0] and len(api.requests) == 6 + 1
 
     capsys.readouterr()
-    monkeypatch.setattr("vidgen.tts.run._check_before_paying", lambda plan, providers: plan.audio_dir.name == "es" and fail_check())
+    monkeypatch.setattr("vidgen.tts.run._check_before_paying", lambda project, plan, providers: plan.audio_dir.name == "es" and fail_check())
     assert run(root, "--force", "--all-languages", "--beat", "talk_b1") == 1   # fails before the first request in es
     assert printed_commands(capsys.readouterr().err) == [["tts", str(root), "--force", "--variant", name, "--beat", "talk_b1"] for name in ("es", "pt")]
 
@@ -1150,6 +1150,52 @@ def test_every_provider_is_checked_before_the_first_request(make_project, api: F
     monkeypatch.setattr("vidgen.tts.run.beat_providers", lambda project: {"talk_b1": provider(), "talk_b2": NotReady(VoiceConfig())})
     assert run(root) == 1
     assert "second key missing" in capsys.readouterr().err and api.requests == []
+
+
+# ----- a beat with nothing to say -------------------------------------------------------------------
+
+
+def test_beats_with_nothing_to_say_stop_the_run_before_any_request(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("One.", "...", "♪"))
+    assert run(root) == 1
+    err = capsys.readouterr().err
+    assert "nothing to say in talk_b2, talk_b3" in err and "`pause: S`" in err and "vidgen narration import" in err
+    assert api.requests == [] and not list(root.glob("audio/*.mp3"))
+    assert run(root, "--beat", "talk_b1") == 0 and api.texts() == ["One."]
+
+
+def test_a_dry_run_names_the_beats_with_nothing_to_say(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("One.", "..."))
+    assert run(root, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "  problem: nothing to say in talk_b2 (" in out and "(a real run refuses)" in out
+    assert run(root, "--dry-run", "--json") == 0
+    (problem,) = json.loads(capsys.readouterr().out)["problems"]
+    assert "talk_b2" in problem and api.requests == []
+
+
+def test_an_own_recording_of_a_beat_with_nothing_to_say_is_fine(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("...", "Two."))
+    put_recording(root, b"silence")
+    assert run(root) == 0 and api.texts() == ["Two."]
+    capsys.readouterr()
+    assert main(["validate", str(root)]) == 0 and "nothing to say" not in capsys.readouterr().err
+
+
+def test_the_emotion_tag_is_not_something_to_say(make_project) -> None:
+    config = lines_config("...", "[whispers]", "...", voice={"model_id": "eleven_v3", "emotion": "excited"}, pronunciation={"—": "dash"})
+    config["scenes"][0]["beats"][2]["text"] = "—"
+    project = Project.load(make_project(config))
+    assert project.spoken(project.beat("talk_b1")).spoken == "[excited] ..."
+    assert [project.says_nothing(project.beat(f"talk_b{n}")) for n in (1, 2, 3)] == [True, False, False]
+
+
+def test_validate_warns_about_a_beat_with_nothing_to_say(make_project, no_key, capsys) -> None:
+    root = make_project(lines_config("One.", "...", "—"))
+    assert main(["validate", str(root)]) == 0
+    captured = capsys.readouterr()
+    lines = [line for line in (captured.err + captured.out).splitlines() if "nothing to say" in line]
+    assert len(lines) == 2 and "beat talk_b2: its text '...'" in lines[0] and "talk_b3" in lines[1]
 
 
 # ----- a recording without a hash is kept -----------------------------------------------------------

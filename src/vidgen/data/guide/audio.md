@@ -126,6 +126,7 @@ Entries match whole words, but Chinese and Japanese text has no spaces: `行` al
 unless that word has its own entry (`银行: 银行`). In Korean, `서울` in `서울은` needs `whole_word: false`.
 A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and TODO as written:
 `vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
+`vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
 
 ```yaml
 pronunciation:

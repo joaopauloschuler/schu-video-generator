@@ -26,6 +26,7 @@ from vidgen.project import Project
 from vidgen.pronunciation import Pronunciation, compile_rule
 from vidgen.readback import audio_digest, cache_path, compare_beat, report_lines, run_readback, write_cached
 from vidgen.render import fingerprint
+from vidgen.speech import says_nothing
 from vidgen.speech_flags import WordFlag, beat_flags, flag_words
 from vidgen.stt import Transcript, TranscriptWord, stt_settings
 from vidgen.stt.faster_whisper import SAMPLE_RATE, FasterWhisperProvider, load_audio
@@ -371,3 +372,16 @@ def test_mcp_lint_readback_asks_before_a_paid_provider(tmp_path: Path) -> None:
         assert not (root / "proj" / "build").exists()
 
     run_session(root, body)
+
+
+# ----- texts with nothing to say -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["", " ", "...", "…", "—", "?!", "* * *", "♪", "✓", "🎵 🙂", "㊗️", "㊙", "\u3164", "\u115f\u1160\uffa0", "\u200b", "\u2800"])
+def test_a_text_without_a_spoken_character_says_nothing(text: str) -> None:
+    assert says_nothing(text)
+
+
+@pytest.mark.parametrize("text", ["Oh...", "7", "½", "你", "ﾊ", "नमस्ते", "%", "‰", "٪", "&", "@", "#", "§", "€", "+", "°", "©", "㎏", "™", "1️⃣", "♪ la ♪"])
+def test_a_text_with_a_spoken_character_says_something(text: str) -> None:
+    assert not says_nothing(text)

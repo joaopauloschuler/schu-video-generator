@@ -610,15 +610,24 @@ class Project:
         changes = {beat.id: self.pronounced(beat).builtin_terms for _, beat in self.beats()}
         return {beat_id: terms for beat_id, terms in changes.items() if terms}
 
+    def _untagged(self, beat: BeatConfig) -> Spoken:
+        """:meth:`spoken` without the emotion's audio tag."""
+        spoken = self.pronounced(beat)
+        return voiced_spoken(spoken, beat.voice_sounds, self.beat_voice(beat.id)) if beat.voice_sounds else spoken
+
+    def says_nothing(self, beat: BeatConfig) -> bool:
+        """Whether ``beat`` gives its voice nothing to say (:func:`vidgen.speech.says_nothing`):
+        its pronunciation and voice sounds count, the emotion tag vidgen adds does not."""
+        from vidgen.speech import says_nothing   # loads numpy and PyAV
+
+        return says_nothing(self._untagged(beat).spoken)
+
     def spoken(self, beat: BeatConfig) -> Spoken:
         """What the TTS gets for ``beat``: its text with its pronunciation applied, what its
         voice says for its voice sounds (:func:`vidgen.voicesounds.voiced_spoken`) and, for an
         ElevenLabs v3 voice, its emotion's audio tag before it."""
-        spoken = self.pronounced(beat)
-        voice = self.beat_voice(beat.id)
-        if beat.voice_sounds:
-            spoken = voiced_spoken(spoken, beat.voice_sounds, voice)
-        cues = named_cues(self.beat_emotion(beat.id)) if is_tagged_voice(voice) else None
+        spoken = self._untagged(beat)
+        cues = named_cues(self.beat_emotion(beat.id)) if is_tagged_voice(self.beat_voice(beat.id)) else None
         return spoken.inserted([(0, f"{cues.tag} ", "emotion")]) if cues is not None else spoken
 
     def spoken_texts(self) -> dict[str, str]:

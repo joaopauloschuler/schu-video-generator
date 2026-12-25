@@ -100,6 +100,27 @@ def spoken_characters(text: str) -> int:
     return sum(1 for ch in text if ch.isalnum())
 
 
+_SPOKEN_MARKS = frozenset("%‰٪&@#§")
+#: Letters by category that show and say nothing (the Hangul fillers).
+_INVISIBLE_LETTERS = frozenset("\u115f\u1160\u3164\uffa0")
+#: Emoji that NFKC turns into Chinese characters (the "congratulations" and "secret" buttons).
+_IDEOGRAPH_EMOJI = str.maketrans("", "", "\u3297\u3299")
+
+
+def _is_spoken(ch: str) -> bool:
+    """Whether a voice says the character ``ch``: a letter, a digit, a currency or maths sign, or a
+    sign such as ``%``, ``°`` and ``©``; not punctuation, an emoji or a picture such as ``✓`` and ``♪``."""
+    category = unicodedata.category(ch)
+    if category == "So":
+        return not "\u2190" <= ch <= "\u2bff" and ch < "\U0001f000"
+    return (category[0] in "LN" and ch not in _INVISIBLE_LETTERS) or category in ("Sc", "Sm") or ch in _SPOKEN_MARKS
+
+
+def says_nothing(text: str) -> bool:
+    """Whether ``text`` has no character a voice says (``...``, ``—``, ``♪``, an emoji, nothing)."""
+    return not any(map(_is_spoken, unicodedata.normalize("NFKC", text.translate(_IDEOGRAPH_EMOJI))))
+
+
 # ----- speech in an audio file ------------------------------------------------------------------
 
 #: Speech starts/ends where the 10 ms envelope first/last exceeds this level below the peak.

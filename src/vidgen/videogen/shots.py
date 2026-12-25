@@ -931,9 +931,10 @@ def project_shots(project: Project, catalog: Catalog | None) -> list[Shot]:
 
 def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool) -> None:
     """Find the source of every ``first_frame: last_of:`` shot among ``shots``: its problems (an
-    unknown shot, itself, a cycle), or the take to cut from, or why it is blocked. A beat's id
-    means its last part; ``parts_known`` false (no model list): ``<beat>_p<n>`` is taken on trust.
-    A later part of a split beat with a starting picture starts from the part before it."""
+    unknown shot, itself, a cycle), or the take to cut from, or why it is blocked (also a mock take
+    in a run that is not mock). A beat's id means its last part; ``parts_known`` false (no model
+    list): ``<beat>_p<n>`` is taken on trust. A later part of a split beat with a starting picture
+    starts from the part before it."""
     ids = {s.id: s for s in shots}
     last_part = {s.beat.id: s.id for s in shots}
     sources: dict[str, str] = {}
@@ -979,6 +980,9 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
                 "then plan this shot again: a run never pays for a shot and the clip it starts from in one pass"
             )
             continue
+        if not is_reusable(take.provider, project.config.videogen.provider):
+            shot.blocked.append(_mock_source_blocked(project.root, source, take))
+            continue
         unpicked = _unpicked_takes(project.root, source) if shot.spec.last_of_shot is not None else 0
         if unpicked:
             shot.blocked.append(
@@ -988,6 +992,17 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
             )
             continue
         shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number, shot.spec.continue_frames)
+
+
+def _mock_source_blocked(root: Path, source: str, take: Take) -> str:
+    """Why a run that is not mock does not start a shot from ``take``, the mock take shot ``source`` shows."""
+    if all(t.is_mock for t in takes_of(root, source)):
+        fix = f"Make a real take first (`vidgen generate run --pay --shot {source}`), look at it"
+    else:
+        fix = (f"Look at its other takes (`vidgen generate takes --shot {source}`), pick a real one "
+               f"(`vidgen generate pick --shot {source} --take N`)")
+    return (f"first_frame: last_of:{source}: shot {source} shows take {take.number}, a test clip of the mock provider, "
+            f"so this shot would start from a test picture. {fix}, then plan this shot again")
 
 
 def _unpicked_takes(root: Path, shot_id: str) -> int:
