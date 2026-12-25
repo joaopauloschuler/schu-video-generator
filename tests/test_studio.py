@@ -385,6 +385,22 @@ def test_music_render_replaces_only_its_own_default_file(
     for options in (["--force"], ["--out", str(out)]):
         out.write_bytes(authors)
         assert cli.main(["music", "render", name, *options]) == 0 and is_own_render(out)
+    out.unlink()
+    out.mkdir()
+    calls.clear()
+    capsys.readouterr()
+    for options in ([], ["--force"], ["--out", str(out)]):
+        assert cli.main(["music", "render", name, *options]) == 1 and "is a folder" in capsys.readouterr().err
+    assert not calls
+
+
+def test_music_render_names_the_problems_of_a_score_before_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("theme.yaml").write_text(yaml.safe_dump(_score(tempoo=1)), encoding="utf-8")
+    Path("theme.wav").write_bytes(b"the author's")
+    assert cli.main(["music", "render", "theme.yaml"]) == 1 and "tempoo" in capsys.readouterr().err
 
 
 # ----- Step 185: the instrument library and effects ----------------------------------------------------

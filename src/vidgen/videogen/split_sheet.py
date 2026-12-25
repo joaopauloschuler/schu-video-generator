@@ -65,8 +65,8 @@ def _names(names: Sequence[str] | None, count: int) -> list[str]:
     found = [n.strip() for n in names]
     if len(found) != count:
         raise VidgenError(f"--names gives {len(found)} name(s) for {count} panel(s)")
-    if len(set(found)) != len(found):
-        raise VidgenError("--names: the panel names must differ")
+    if len({name.casefold() for name in found}) != len(found):   # Hero.png and hero.png are one file on Windows
+        raise VidgenError("--names: the panel names must differ (in more than upper and lower case)")
     bad = [n for n in found if not _NAME.match(n)]
     if bad:
         raise VidgenError(f"--names: {bad[0]!r} is not a file name (use letters, digits, _ and -)")
@@ -74,11 +74,13 @@ def _names(names: Sequence[str] | None, count: int) -> list[str]:
 
 
 def _refuse_overwriting(picture: Path, targets: Sequence[Path], force: bool) -> None:
-    """:class:`VidgenError` when a target is the sheet itself, or exists already without ``force``."""
+    """:class:`VidgenError` when a target is the sheet itself or a folder, or exists already without ``force``."""
     existing = [target for target in targets if target.exists()]
     for target in existing:
         if target.samefile(picture):
             raise VidgenError(f"the panel {target} would replace the sheet picture itself: give it another name with --names or another folder with --out")
+        if target.is_dir():
+            raise VidgenError(f"the panel {target} is a folder: give it another name with --names or another folder with --out")
     if existing and not force:
         raise VidgenError(
             f"already there: {', '.join(map(str, existing))}. Nothing was written; give other --names, another --out, or --force to replace"

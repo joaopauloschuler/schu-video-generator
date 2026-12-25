@@ -2115,15 +2115,15 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
         raise VidgenError(f"music render: --out must be a .wav or .mp3 file, got {out}")
     if found is not None and found.suffix.lower() not in (".yaml", ".yml"):
         raise VidgenError(f"music render: {found} is not a score file (.yaml); vidgen music check {found} measures an audio file")
+    score = None if found is None else load_music_score(found)
+    if out.is_dir():
+        raise VidgenError(f"music render: {out} is a folder; give another file name with --out")
     if not args.out and not args.force and out.exists() and not is_own_render(out):
         raise VidgenError(f"music render: {out} exists and is not an unchanged render of vidgen's (a render from an older vidgen has no mark "
                           "to tell); give another name with --out, or --force to replace it")
-    if kind == "bed":  # a bed made by its own code: its loop as it plays
+    if found is None or score is None:  # a bed made by its own code: its loop as it plays
         bed = BUILTIN_BEDS[args.project]
         return _write_bed(bed, bed_loop(bed.name), out, args.json)
-    assert found is not None
-    path = found
-    score = load_music_score(path)
     notes: list[str] = []
     audio = render_music_score(score, notes)
     if out.suffix.lower() == ".mp3":
@@ -2139,7 +2139,7 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
         return jsonout.music_render_document(outline, out, len(audio) / RATE, meter.integrated, meter.true_peak, warnings)
     for note in notes:
         print(f"warning: {note}", file=sys.stderr)
-    print(f"{outline['title'] or path.stem}: {score.key.name}, {score.tempo:g} BPM, {outline['time']}, {score.bars} bars = {score.seconds:.2f} s "
+    print(f"{outline['title'] or found.stem}: {score.key.name}, {score.tempo:g} BPM, {outline['time']}, {score.bars} bars = {score.seconds:.2f} s "
           f"({'a seamless loop' if score.loop else f'one pass, {len(audio) / RATE:.2f} s with its ending'})")
     for s in outline["sections"]:
         print(f"    {s['start']:7.2f} s  {s['name']:<10} {s['bars']:>3} bars  {s['key']:<10} {' '.join(s['chords'])}")

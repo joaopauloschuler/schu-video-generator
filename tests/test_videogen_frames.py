@@ -176,6 +176,7 @@ def test_split_sheet_writes_named_scaled_panels(tmp_path: Path) -> None:
     ({"boxes": ["0,0,999,999"]}, "not inside"),
     ({"columns": 2, "names": ["a"]}, "name"),
     ({"columns": 2, "names": ["a", "../x"]}, "file name"),
+    ({"columns": 2, "names": ["Hero", "hero"]}, "must differ"),   # one file on Windows and macOS
     ({"columns": 2, "boxes": ["0,0,1,1"]}, "either"),
     ({}, "say how"),
     ({"columns": 2, "scale": 0}, "scale"),
@@ -209,6 +210,16 @@ def test_split_sheet_never_replaces_the_sheet_itself(tmp_path: Path, force: bool
     with pytest.raises(VidgenError, match="the sheet picture itself"):
         split_sheet(sheet, out_dir=tmp_path, names=["side", "hero"], columns=2, force=force)
     assert sheet.read_bytes() == before and not (tmp_path / "side.png").exists()
+
+
+def test_split_sheet_refuses_a_folder_before_it_replaces_a_panel(tmp_path: Path) -> None:
+    sheet, out = tmp_path / "sheet.png", tmp_path / "out"
+    Image.new("RGB", (60, 30)).save(sheet)
+    (out / "b.png").mkdir(parents=True)
+    (out / "a.png").write_bytes(b"the author's")
+    with pytest.raises(VidgenError, match="b.png is a folder"):
+        split_sheet(sheet, out_dir=out, names=["a", "b"], columns=2, force=True)
+    assert (out / "a.png").read_bytes() == b"the author's"
 
 
 def test_file_refs_label_the_role_sentence_in_input_order(make_project) -> None:
