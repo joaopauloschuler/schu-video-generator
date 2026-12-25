@@ -161,6 +161,16 @@ def _makes_characters_speak(extension_source: str) -> bool:
     return re.search(r"\b(speak|Say)\b", extension_source) is not None
 
 
+#: The ways to the video's other scenes, planned timeline and voices, not the package ``vidgen.scenes``.
+_WHOLE_VIDEO = re.compile(r"(?<!vidgen)\.scenes\b|['\"]scenes['\"]|\.beats\(|video_chapters|video_?plan|\bvoices\b|voice_names|speaker_", re.IGNORECASE)
+
+
+def _reads_whole_video(extension_source: str) -> bool:
+    """Whether an extension's scene type or action may show something of the video's other scenes
+    (its source has one of the names; a false match only renders more often)."""
+    return _WHOLE_VIDEO.search(extension_source) is not None
+
+
 def _stat(path: Path) -> list[int] | None:
     try:
         st = path.stat()
@@ -357,16 +367,17 @@ def overlays_follow_video(project: Project, scene_id: str) -> bool:
     return any(entry.location in following and entry.selects(scene) for entry in overlay_entries(project)[0] for scene in drawn)
 
 
-def _scene_overlay_inputs(project: Project, spec: SceneConfig, video: Any) -> Any:
+def _scene_overlay_inputs(project: Project, spec: SceneConfig, video: Any, extension_source: str) -> Any:
     """The scene's part of ``video``, the project's :func:`_overlay_inputs`: all of it when an
-    overlay it draws follows the video. Else the scene itself (its alignments also time its
-    actions and interruptions) and the next one when a transition joins them (its length limits
-    the transition), and for the captions and watermarks drawn the voices, the genes and the
-    drawn beats' ``tags``, the speaker labels (one depends on who spoke before)."""
+    overlay it draws follows the video or an extension may read it (:func:`_reads_whole_video`).
+    Else the scene itself (its alignments also time its actions and interruptions) and the next
+    one when a transition joins them (its length limits the transition), and for the captions and
+    watermarks drawn the voices, the genes and the drawn beats' ``tags``, the speaker labels (one
+    depends on who spoke before)."""
     from vidgen.overlays import overlay_entries
     from vidgen.transitions import effective
 
-    if video is None or overlays_follow_video(project, spec.id):
+    if video is None or _reads_whole_video(extension_source) or overlays_follow_video(project, spec.id):
         return video
     config = project.config
     drawn = _drawn_scenes(project, spec)
@@ -704,7 +715,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         # a scene asks which sounds sfx/ has (a file replaces a built-in sound), so their names count
         "assets": {rel: None if rel in unused else _stat(path) for rel, path in asset_files.items()
                    if rel not in unused or rel.startswith("sfx/")},
-        "overlays": _scene_overlay_inputs(project, spec, _overlay_inputs(project) if overlays is None else overlays),
+        "overlays": _scene_overlay_inputs(project, spec, _overlay_inputs(project) if overlays is None else overlays, extension_source),
         # the transition out of the scene changes its end: held instead of faded, faded to a
         # colour, or held longer
         "next_transition": _next_transition(project, scene_id),

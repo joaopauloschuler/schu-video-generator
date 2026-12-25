@@ -20207,7 +20207,9 @@ scene whose fingerprint changed is rendered again. So `vidgen storyboard` right 
 A new title re-renders only the scenes that show it, such as a cut's end card. When the
 project's extension code has the word `config` and the name of one of `title`, `output`,
 `output_dir` and `preview`, that setting counts for every scene; when it has the word `music`,
-so do the files in `assets/music/`. A preview of another size or frame rate is always rendered
+so do the files in `assets/music/`. In a video with overlays, extension code that may read the other scenes,
+the chapters or the voices (`config.scenes`, `video_chapters`, `voices`...) makes every scene follow an edit to any
+scene. A preview of another size or frame rate is always rendered
 again.
 For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
 anywhere in the project, even when the file size and modification time stay the same.

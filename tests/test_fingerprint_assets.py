@@ -363,6 +363,22 @@ def test_an_overlay_that_may_follow_the_video_makes_every_scene_stale(make_proje
         assert fingerprint_inputs(project, "b") == outside
 
 
+@pytest.mark.parametrize(("reads", "scenes"), [
+    ("video_chapters(self.project)", {"a", "b", "c"}),
+    ("self.project.config.scenes", {"a", "b", "c"}),
+    ("self.project.voice_names()", {"a", "b", "c"}),
+    ("self.project.config.theme", {"a"}),
+])
+def test_an_extension_that_may_read_the_whole_video_makes_every_captioned_scene_stale(
+    make_project: Any, tmp_path: Path, reads: str, scenes: set[str],
+) -> None:
+    """Such as a scene type that lists the chapters with their start times."""
+    write_files(tmp_path, {"proj/extensions/agenda.py": "from vidgen.api import *\nfrom vidgen.scenes.text_card import TextCard\n\n\n@scene('agenda')\n"
+                           f"class Agenda(TextCard):\n    def construct(self):\n        self.shown = {reads}\n        super().construct()\n"})
+    shared = {"extensions": ["extensions"], "own": {"b": {"type": "agenda"}}}
+    assert stale_after(make_project, film(**shared), film(a="One.", **shared)) == scenes
+
+
 def test_an_alignment_makes_only_its_scene_stale(make_project: Any) -> None:
     project = Project.load(make_project(minimal_config(**film(LOGO, own={"c": {"overlays": False}}))))
     assert stale(project, "audio/b_b1.align.json") == {"b"}
