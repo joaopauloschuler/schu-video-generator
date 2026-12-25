@@ -13136,7 +13136,7 @@ early at its own place and leaves the gap for message 3.
 **People** are written as their id (`- Ana`: the id is also the name) or as `{id, label, icon, side}`:
 `id` (letters, digits, spaces, `_`, `.`, `-`), `label` (the name, default the id), `icon` beside it and
 `side: left | right` (default: the first person left, the others right). Name and icon stand above the
-first of several messages in a row by one person.
+first of several messages in a row by one person, and above the topmost one on screen once that first has left.
 
 **Messages** are `"bank: text"`: the text is everything after the first `:`. **Write them in quotes**:
 YAML reads a bare `- bank: text` as a mapping, and `vidgen validate` says so. The long form is

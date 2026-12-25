@@ -71,7 +71,7 @@ class ChatMessage(SceneParams):
 
     source: str = Field(alias="from")
     """Id of the person who writes it."""
-    text: TranslatableStr = Field(min_length=1)
+    text: TranslatableStr
     """What the bubble says."""
     typing: bool = False
     """Show three dots in its place first, as if the person were typing."""
@@ -92,19 +92,35 @@ class ChatMessage(SceneParams):
     def _source(cls, value: str) -> str:
         return value.strip()
 
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("the message is empty; write what the person says")
+        return value
+
     @classmethod
     def __get_pydantic_json_schema__(cls, core_schema: Any, handler: Any) -> dict[str, Any]:
         """The shorthand string is also a message (JSON Schema ``anyOf`` string | object)."""
         return {"anyOf": [{"type": "string", "pattern": ":"}, handler(core_schema)]}
 
 
-def view(slots: Sequence[tuple[float, float]], room: float, bottom: int) -> dict[int, float]:
+class Slot(NamedTuple):
+    """Where a message stands as if there were room for all: its ``top`` and ``bottom``, downwards
+    from 0, and the free height ``above`` it that the person's name needs when it is the topmost
+    message on screen (0 for the first of a run, whose name is part of it)."""
+
+    top: float
+    bottom: float
+    above: float = 0.0
+
+
+def view(slots: Sequence[Slot], room: float, bottom: int) -> dict[int, float]:
     """Which messages show when message ``bottom`` is the last one, and how far below the top of
-    the ``room`` each begins. ``slots``: the ``(top, bottom)`` of every message, downwards from 0,
-    as if there were room for all. The stack moves up only as far as ``bottom`` needs, and a
-    message that would then be cut off at the top is left out."""
-    shift = max(0.0, slots[bottom][1] - room)
-    return {i: top - shift for i, (top, _) in enumerate(slots[: bottom + 1]) if top - shift >= -1e-6 or i == bottom}
+    the ``room`` each begins. The stack moves up only as far as ``bottom`` needs, and a message
+    that would then be cut off at the top (or leave no room for the name above it) is left out."""
+    shift = max(0.0, slots[bottom].bottom - room)
+    return {i: slot.top - shift for i, slot in enumerate(slots[: bottom + 1]) if slot.top - shift >= slot.above - 1e-6 or i == bottom}
 
 
 @scene("chat")
@@ -207,6 +223,7 @@ class Chat(NarratedScene):
         ]
         self._introduced: set[int] = set()
         self._shown: dict[int, float] = {}
+        self._named: int | None = None   # the topmost message, while the name stands above it again
         self._move: ChatMove | None = None
         marked = {int(name.removeprefix("message")) - 1 for name in p.highlight}
         if not marked <= self._best_view(marked).keys():
@@ -237,11 +254,11 @@ class Chat(NarratedScene):
         width = body.width
         if not self.is_portrait:
             width = min(width, max(max(b.plate.width for b in self._bubbles) / self.bubble_shares[0], self.narrowest * width))
-        self._top = float(body.center[1]) + min(self._slots[-1][1], self._room) / 2
+        self._top = float(body.center[1]) + min(self._slots[-1].bottom, self._room) / 2
         for i, (message, bubble) in enumerate(zip(p.messages, self._bubbles)):
             on_left = p.side(message.source) == "left"
             x = float(body.center[0]) + (-1 if on_left else 1) * width / 2
-            for mob in (bubble.group, bubble.dots):
+            for mob in (bubble.group, bubble.dots, bubble.again):
                 mob.shift(RIGHT * x)
             self._put(i, view(self._slots, self._room, i)[i])
 
@@ -257,17 +274,18 @@ class Chat(NarratedScene):
         floor = min(asked, readable_size())
         for size in (asked * factor for factor in self.factors):
             slots = self._measured(body, size)
-            if size >= floor and slots and slots[-1][1] <= body.height:
+            if size >= floor and slots and slots[-1].bottom <= body.height:
                 return size, True
         size = asked
         while True:
             slots = self._measured(body, size)
             together = 2 if size > floor else 1
-            if slots and all(slots[i][1] - slots[max(i + 1 - together, 0)][0] <= body.height for i in range(len(slots))):
+            tops = [slot.top - slot.above for slot in slots or []]
+            if slots and all(slot.bottom - tops[max(i + 1 - together, 0)] <= body.height for i, slot in enumerate(slots)):
                 return size, size >= floor
             size = max(size * 0.94, floor) if size > floor else size * 0.94
 
-    def _measured(self, body: Region, size: float) -> list[tuple[float, float]] | None:
+    def _measured(self, body: Region, size: float) -> list[Slot] | None:
         """The slots at ``size``, measured without building the texts, or ``None`` when a word is
         wider than a bubble."""
         look = _Look(size)
@@ -279,20 +297,21 @@ class Chat(NarratedScene):
             heights.append(m.height + 2 * look.pad_y + (look.header if self.params.starts_run(i) else 0.0))
         return self._stack([h * 1.02 for h in heights], size)   # measured heights are within a few percent
 
-    def _stack(self, heights: Sequence[float], size: float) -> list[tuple[float, float]]:
-        """The ``(top, bottom)`` of messages of these heights below one another, downwards from 0."""
-        gaps = _Look(size)
-        slots: list[tuple[float, float]] = []
+    def _stack(self, heights: Sequence[float], size: float) -> list[Slot]:
+        """The slots of messages of these heights below one another."""
+        look = _Look(size)
+        slots: list[Slot] = []
         for i, height in enumerate(heights):
-            top = slots[-1][1] + (gaps.between_runs if self.params.starts_run(i) else gaps.in_run) if slots else 0.0
-            slots.append((top, top + height))
+            first = self.params.starts_run(i)
+            top = slots[-1].bottom + (look.between_runs if first else look.in_run) if slots else 0.0
+            slots.append(Slot(top, top + height, 0.0 if first else look.header))
         return slots
 
     # ----- drawing ---------------------------------------------------------------------------
 
     def _bubble(self, index: int, size: float, widest: float) -> "_Bubble":
-        """Message ``index`` with its outer edge at x 0: a plate with the text and, on the first of a
-        run, the person's name and icon above it; and the plate with three dots."""
+        """Message ``index`` with its outer edge at x 0: a plate with the text and the person's name
+        and icon above it; and the plate with three dots."""
         p = self.params
         message = p.messages[index]
         look = _Look(size)
@@ -312,18 +331,17 @@ class Chat(NarratedScene):
         dots = VGroup(*[Dot(radius=0.075 * look.unit, color=ink).set_opacity(0.7) for _ in range(3)]).arrange(RIGHT, buff=0.11 * look.unit)
         waiting = plate(dots.width + 2 * look.pad_x, look.line + 2 * look.pad_y)
         inward = RIGHT if left else LEFT
-        header = 0.0
-        name = VGroup()
-        if p.starts_run(index):
-            header = look.header
-            name = self._name(next(q for q in p.people if q.id == message.source), look, widest, left)
-            name.move_to(DOWN * look.name_line / 2, aligned_edge=-inward).shift(inward * 0.06 * look.unit)
+        first = p.starts_run(index)
+        header = look.header if first else 0.0
+        name = self._name(next(q for q in p.people if q.id == message.source), look, widest, left)
+        name.move_to(UP * (look.header - header - look.name_line / 2), aligned_edge=-inward).shift(inward * 0.06 * look.unit)
         for shape, content in ((body, text), (waiting, dots)):
             shape.move_to(DOWN * header, aligned_edge=UP - inward)
             content.move_to(shape)
         for mob in (text, dots, name):
             mob.set_z_index(1)
-        return _Bubble(VGroup(body, text, name), body, text, name, VGroup(waiting, dots), header + body.height, float(body.get_y()))
+        name, again = (name, VGroup()) if first else (VGroup(), name)
+        return _Bubble(VGroup(body, text, name), body, text, name, again, VGroup(waiting, dots), header + body.height, float(body.get_y()))
 
     def _name(self, person: ChatPerson, look: "_Look", widest: float, left: bool) -> VGroup:
         """The person's name and icon, the icon on the outer side."""
@@ -338,11 +356,11 @@ class Chat(NarratedScene):
     # ----- moving ----------------------------------------------------------------------------
 
     def _put(self, index: int, below_top: float) -> None:
-        """Move message ``index`` (and its dots) to ``below_top`` under the top of the conversation."""
+        """Move message ``index`` (with its dots and name) to ``below_top`` under the top of the conversation."""
         bubble = self._bubbles[index]
         way = UP * (self._goal(index, below_top) - float(bubble.plate.get_y()))
-        bubble.group.shift(way)
-        bubble.dots.shift(way)
+        for mob in (bubble.group, bubble.dots, bubble.again):
+            mob.shift(way)
 
     def _goal(self, index: int, below_top: float) -> float:
         """The y of the middle of the plate of message ``index``, ``below_top`` under the top."""
@@ -354,6 +372,11 @@ class Chat(NarratedScene):
         last = max(self._introduced | wanted, default=0)
         views = [view(self._slots, self._room, bottom) for bottom in range(last + 1)]
         return max(reversed(views), key=lambda shown: len(wanted & shown.keys()))
+
+    def _name_above(self, goal: dict[int, float]) -> int | None:
+        """The topmost message of the view ``goal`` when the first of its run is not in it."""
+        top = min(goal)
+        return top if top in self._introduced and not self.params.starts_run(top) else None
 
     def entrance(self, target: Target | str) -> list[Animation]:
         """As the base class, but messages that are not on screen come in one common move of the
@@ -400,6 +423,15 @@ class Chat(NarratedScene):
             else:   # it comes back with its new look
                 change.begin()
                 change.finish()
+        top = min(goal)
+        if top not in marked and self._bubbles[top].again:
+            faded = np.array([1.0, 1.0, 1.0, self.dimmed_opacity])
+            change = Repaint(self._bubbles[top].again, lambda _, fill, stroke: (fill * faded, stroke * faded))
+            if top == self._named:
+                anims.append(change)
+            else:
+                change.begin()
+                change.finish()
         return anims
 
 
@@ -423,13 +455,15 @@ class _Look:
 
 class _Bubble(NamedTuple):
     """A message's mobjects: ``group`` = VGroup(plate, text, name) (the target; ``name`` is empty
-    after the first of a run) and ``dots``, the plate shown before a ``typing`` message; its
-    ``height`` with the name, and the middle of the plate below its top (``plate_y``, negative)."""
+    after the first of a run), ``again``, the name for a later one of a run while it is the topmost
+    on screen, and ``dots``, the plate shown before a ``typing`` message; its ``height`` with the
+    name, and the middle of the plate below its top (``plate_y``, negative)."""
 
     group: VGroup
     plate: VMobject
     text: Mobject
     name: VGroup
+    again: VGroup
     dots: VGroup
     height: float
     plate_y: float
@@ -441,6 +475,7 @@ class _Veil:
     def __init__(self, mobject: Mobject, share: Callable[[float], float]) -> None:
         #: The share at each moment of the move (0-1).
         self.share = share
+        self.mobject = mobject
         self.full = [(m, m.fill_rgbas.copy(), m.stroke_rgbas.copy()) for m in mobject.get_family() if isinstance(m, VMobject)]
 
     def show(self, share: float) -> None:
@@ -477,6 +512,9 @@ class ChatMove(Animation):
     dots_in = (0.15, 0.3)
     dots_out = (0.64, 0.72)
     typed_in = (0.7, 0.88)
+    #: ... when the name above the topmost message goes, and when it comes.
+    name_out = (0.0, 0.3)
+    name_in = (0.6, 1.0)
     #: A leaving message has faded after this way, a new one rises by this much (Manim units).
     fade_way = 0.45
     rise = 0.15
@@ -485,11 +523,10 @@ class ChatMove(Animation):
         super().__init__(VGroup(), introducer=True, **kwargs)
         self.chat = chat
         self.wanted = set(wanted)
-        self.leaving: list[int] = []
+        self.gone: list[Mobject] = []   # off the scene at the end
         self.slides: list[_Slide] = []
         self.veils: list[_Veil] = []
         self.carried: list[Animation] = []
-        self.dots: list[Mobject] = []
         self._alpha = 0.0
 
     def create_starting_mobject(self) -> Mobject:
@@ -509,33 +546,36 @@ class ChatMove(Animation):
         chat._shown = {i: y for i, y in goal.items() if i in chat._introduced}
         last = max(goal)
         for i in on_screen:
-            y = chat._slots[i][0] - chat._slots[last][0] + goal[last]
+            y = chat._slots[i].top - chat._slots[last].top + goal[last]
             self._slide(i, way=chat._goal(i, y) - float(chat._bubbles[i].plate.get_y()), leaves=i not in goal)
         waits = any(abs(slide.way) > 1e-3 for slide in self.slides)
         for i in sorted(chat._shown.keys() - on_screen):
             chat._put(i, chat._shown[i])
             self._enter(i, scene, self.enter_start if waits else 0.0, typing=i in new and chat.params.messages[i].typing)
-        self.mobject = Group(*[slide.mobject for slide in self.slides], *self.dots, *[a.mobject for a in self.carried])
+        self._change_name(scene, chat._name_above(goal))
+        self.mobject = Group(*[moved.mobject for moved in (*self.slides, *self.veils, *self.carried)])
 
     def _slide(self, index: int, way: float, leaves: bool) -> None:
         """Message ``index``, which is on screen, moves ``way`` up."""
-        group = self.chat._bubbles[index].group
-        self.slides.append(_Slide(group, way, 0.0, self.slide_end))
+        group, again = self.chat._bubbles[index].group, self.chat._bubbles[index].again
+        self.slides.append(_Slide(VGroup(group, again), way, 0.0, self.slide_end))
         if leaves:
             reach = max(abs(way) / self.fade_way, 1.0)
-            self.leaving.append(index)
+            self.gone.append(group)
             self.veils.append(_Veil(group, lambda alpha: max(1.0 - reach * _ramp(alpha, 0.0, self.slide_end), 0.0)))
 
     def _enter(self, index: int, scene: Any, start: float, typing: bool) -> None:
         """Message ``index``, already at its place, comes on screen."""
         bubble = self.chat._bubbles[index]
+        mobject = VGroup(bubble.group, bubble.again)
         carried = self.chat._claim_carried(self.chat._messages[index])
         if carried is not None:   # a copy from the scene before moves in
+            scene.add_mobjects_from_animations([carried])
             carried._setup_scene(scene)
             self.carried.append(carried)
             return
         if typing:
-            self.dots.append(bubble.dots)
+            self.gone.append(bubble.dots)
             self.veils += [
                 _Veil(bubble.name, lambda alpha: _ramp(alpha, *self.dots_in)),
                 _Veil(bubble.dots, lambda alpha: _ramp(alpha, *self.dots_in) - _ramp(alpha, *self.dots_out)),
@@ -543,10 +583,25 @@ class ChatMove(Animation):
             ]
             scene.add(bubble.dots)
         else:
-            bubble.group.shift(DOWN * self.rise)
+            mobject.shift(DOWN * self.rise)
             self.veils.append(_Veil(bubble.group, lambda alpha: _ramp(alpha, start, 1.0)))
-        self.slides.append(_Slide(bubble.group, 0.0 if typing else self.rise, start, 1.0))
+        self.slides.append(_Slide(mobject, 0.0 if typing else self.rise, start, 1.0))
         scene.add(bubble.group)
+
+    def _change_name(self, scene: Any, index: int | None) -> None:
+        """The name above the topmost message goes, and comes above message ``index`` (if any)."""
+        chat = self.chat
+        before, chat._named = chat._named, index
+        if before == index:
+            return
+        if before is not None:
+            again = chat._bubbles[before].again
+            self.gone.append(again)
+            self.veils.append(_Veil(again, lambda alpha: 1.0 - _ramp(alpha, *self.name_out)))
+        if index is not None:
+            again = chat._bubbles[index].again
+            self.veils.append(_Veil(again, lambda alpha: _ramp(alpha, *self.name_in)))
+            scene.add(again)
 
     def begin(self) -> None:
         """Begin the moves of carried copies too."""
@@ -572,12 +627,12 @@ class ChatMove(Animation):
             animation.finish()
 
     def clean_up_from_scene(self, scene: Any) -> None:
-        """Take off the dots and the messages that left; these wait beyond the frame, where a
-        highlight's box round one of them is not seen."""
+        """Take off the dots, the old name and the messages that left; the messages wait beyond the
+        frame, where a highlight's box round one of them is not seen."""
         super().clean_up_from_scene(scene)
         for animation in self.carried:
             animation.clean_up_from_scene(scene)
-        scene.remove(*self.dots, *[self.chat._bubbles[i].group for i in self.leaving])
+        scene.remove(*self.gone)
         for veil in self.veils:
             veil.show(1.0)
         away = (self.chat._introduced - self.chat._shown.keys())

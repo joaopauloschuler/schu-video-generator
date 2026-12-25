@@ -15,7 +15,7 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from test_quiz import TALL, WIDE
 from vidgen.project import Project
-from vidgen.scenes.chat import parse_message, view
+from vidgen.scenes.chat import Slot, parse_message, view
 from vidgen.theme import Theme
 
 FPS = 5
@@ -61,6 +61,7 @@ def test_sides_and_target_names() -> None:
         ({"messages": ["bnk: x"]}, "messages[0]: unknown person 'bnk'; did you mean 'bank'?"),
         ({"messages": ["hello"]}, "'hello' is not a message; write 'person: text'"),
         ({"messages": ["bank: "]}, "is not a message; write 'person: text'"),
+        ({"messages": [{"from": "bank", "text": " "}]}, "the message is empty"),
         ({"messages": [{"bank": "Was this you?"}]}, 'put the message in quotes: "bank: Was this you?"'),   # an unquoted YAML item
         ({"messages": [{"from": "bank", "txt": "x"}]}, "txt"),
         ({"messages": []}, "at least 1"),
@@ -81,7 +82,7 @@ def test_params_errors(changes: dict[str, Any], message: str) -> None:
 
 # ----- which messages show --------------------------------------------------------------------------------
 
-SLOTS = [(0.0, 1.0), (1.5, 2.5), (2.5, 4.0), (4.5, 5.0), (5.5, 8.0)]
+SLOTS = [Slot(0.0, 1.0), Slot(1.5, 2.5), Slot(2.5, 4.0), Slot(4.5, 5.0), Slot(5.5, 8.0)]
 
 
 def test_view_stays_until_a_message_does_not_fit() -> None:
@@ -89,6 +90,13 @@ def test_view_stays_until_a_message_does_not_fit() -> None:
     assert view(SLOTS, 5.0, 3) == {0: 0.0, 1: 1.5, 2: 2.5, 3: 4.5}   # exactly full
     assert view(SLOTS, 5.0, 4) == {3: 1.5, 4: 2.5}                     # at the bottom; a cut-off one is left out
     assert view(SLOTS, 2.0, 4) == {4: -0.5}                            # the last one always shows
+
+
+def test_a_view_leaves_room_for_the_name_above_its_topmost_message() -> None:
+    slots = [Slot(0.0, 1.5), Slot(1.6, 2.6, 0.5), Slot(2.7, 3.7, 0.5)]   # one person writes them all
+    assert view(slots, 2.6, 1) == {0: 0.0, 1: 1.6}
+    assert view(slots, 2.6, 2) == pytest.approx({1: 0.5, 2: 1.6})
+    assert view(slots, 2.5, 2) == pytest.approx({2: 1.5})               # message 2 fits, its name does not
 
 
 def test_views_move_up_only() -> None:
@@ -153,6 +161,43 @@ def test_an_early_message_leaves_a_gap_and_highlight_goes_back(make_project, med
     assert first.plate.get_stroke_color().to_hex().lower() == marked and first.plate.get_fill_opacity() == pytest.approx(1.0)
     assert second.plate.get_fill_opacity() == pytest.approx(scene.dimmed_opacity)
     assert not any(b.dots in scene.mobjects for b in scene._bubbles)
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_the_name_stands_again_above_the_topmost_message_of_a_run(make_project, media: Path) -> None:
+    """Once the first message of a run has left; it goes when the conversation moves back to that one."""
+    messages = [f"bank: Message number {i}" for i in range(1, 9)]
+    for highlight, dimmed in (([], 1.0), (["message8"], 0.55), (["message1"], None)):
+        scene = render(load(make_project, *[None] * (8 + len(highlight)), title="T", messages=messages, highlight=highlight), "s", media)
+        named = [i for i, b in enumerate(scene._bubbles, start=1) if scene.on_screen_parts(b.again)]
+        assert named == ([shown(scene)[0]] if dimmed else [])
+        if dimmed:
+            bubble = scene._bubbles[named[0] - 1]
+            assert named[0] > 1 and bubble.plate.get_top()[1] < bubble.again.get_bottom()[1]
+            assert safe_area_of(WIDE).contains(bubble.again, tolerance=0.05)
+            assert bubble.again[-1].family_members_with_points()[0].get_fill_opacity() == pytest.approx(dimmed)
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_a_carried_message_is_replaced(make_project, media: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The copy from the scene before leaves the screen, also when the two messages differ."""
+    before = {"id": "x", "type": "chat", "params": {"people": PEOPLE, "messages": MESSAGES[:2]}, "beats": beats(None, None)}
+    after = {"id": "s", "type": "chat", "transition": "cut", "carry": ["message2 -> message1"], "params": {"people": PEOPLE, "messages": MESSAGES[:1]}, "beats": beats(None)}
+    project = Project.load(make_project(minimal_config(scenes=[before, after], narration={"pad": 0.2, "words_per_second": 4.0})))
+    state = render(project, "x", media, fade=True).carry_state
+    assert state["message2"]
+    original = cls_of("chat").setup
+
+    def setup(self: Any) -> None:
+        self.carried_in = state
+        original(self)
+
+    monkeypatch.setattr(cls_of("chat"), "setup", setup)
+    scene = render(project, "s", media)
+    assert shown(scene) == [1] and not scene._carried
+    assert [m for m in scene.mobjects if m.family_members_with_points()] == [scene._bubbles[0].group]
 
 
 @pytest.mark.render
