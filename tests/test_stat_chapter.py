@@ -11,6 +11,7 @@ import yaml
 from manim import Text
 
 from conftest import minimal_config
+from test_actions import beats, laid_out, project_with
 from test_builtin_scenes import cls_of, expected_duration, render_scene
 from test_schema import errors
 from vidgen import extensions, registry, schema
@@ -18,7 +19,7 @@ from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.layout import honest_decimals, needed_decimals
 from vidgen.number_marks import NumberMarks
-from vidgen.scenes.stat import MINUS, format_number
+from vidgen.scenes.key_number import MINUS, format_number
 from vidgen.theme import Theme
 
 FPS = 5
@@ -202,6 +203,12 @@ def test_stat_unit_stands_on_the_baseline_of_the_power_of_ten() -> None:
 
 
 # ----- params ------------------------------------------------------------------------------------
+
+
+def test_stat_is_laid_out_with_its_final_value(make_project) -> None:
+    """``carry:`` moves its copy into the target as laid out, without the count."""
+    scene = laid_out(project_with(make_project, [{"id": "s", "type": "stat", "params": {"value": 4.2}, "beats": beats(None)}]), "s")
+    assert scene.find_targets("value")[0].mobject[0].original_text == "4.2"
 
 
 def test_stat_params_and_comparison_shorthand() -> None:

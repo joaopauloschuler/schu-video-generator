@@ -407,6 +407,16 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "thousands": "T:", "decimal_mark": ",", "comparison": {"points_unit": "T:points", "value": 10, "label": "T:cmp", "word": "T:word"},
         }
     ],
+    "stats": [
+        {
+            "heading": "T:heading", "highlight": "T:b",
+            "items": [
+                {"value": 12, "label": "T:a", "prefix": "T:p", "suffix": "T:s", "unit": "T:u",
+                 "comparison": {"points_unit": "T:points", "value": 10, "label": "T:cmp", "word": "T:word"}},
+                {"value": 3, "label": "T:b"},
+            ],
+        }
+    ],
     "table": [{"rows": [["T:a", 1], ["T:b", 2.5]], "header": ["T:h1", "T:h2"], "title": "T:title", "caption": "T:caption", "highlight": "col:T:h2"}],
     "text_card": [{"text": "T:text"}],
     "timeline": [
@@ -440,6 +450,7 @@ REFS: dict[str, dict[str, str]] = {
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
+    "stats": {"params.highlight": "params.items[1].label"},
     "table": {"params.highlight": "params.header[1]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},
     "map": {"params.arcs[0].from": "params.pins[0].label"},

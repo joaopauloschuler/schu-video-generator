@@ -133,6 +133,7 @@ from vidgen.scenes import (  # noqa: F401
     standard_model,
     standard_model_actions,
     stat,
+    stats,
     storm_action,
     story_actions,
     switch_action,

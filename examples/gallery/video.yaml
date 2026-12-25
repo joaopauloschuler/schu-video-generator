@@ -351,6 +351,21 @@ scenes:
             at: 0.15
             gain: -3
 
+  - id: results
+    type: stats           # two to six numbers together, one per beat; each counts up
+    params:
+      heading: "One video, three numbers"
+      items:
+        - {value: 30, label: "Frames per second", icon: clapperboard}
+        - {value: 96, suffix: "%", label: "Less waiting"}
+        - {value: 2.6, unit: "min", label: "Render time", comparison: {value: 4, label: "before", better: lower}}
+      highlight: "Less waiting"   # a last step: the other numbers dim
+    beats:
+      - text: "Every second of this video has thirty frames."
+      - text: "Its previews take ninety six percent less waiting."
+      - text: "And a minute of it renders in under three minutes."
+      - text: "The short wait is what you notice."
+
   - id: formats
     type: table           # header + rows, fitted to the frame, one row per beat
     params:

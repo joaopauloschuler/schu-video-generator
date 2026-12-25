@@ -93,6 +93,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "branching_pie": {"title": "BR", "particle": "Z"},
     "gwas": {"title": "GWAS", "plot": "both", "background": 400, "peaks": [{"chromosome": 16, "position": "53.8 Mb", "p": 1e-40, "gene": "FTO"}]},
     "stage": {"characters": [{"name": "pip", "at": "left"}, {"name": "kit", "at": "right", "depth": 0.5}]},
+    "stats": {"heading": "H", "items": [{"value": 1, "label": "One", "comparison": 2}, {"value": 2, "label": "Two"}]},
     "stat": {"value": 42, "suffix": "%", "label": "L", "context": "C", "comparison": 30, "icon": "rocket"},
     "comparison": {"heading": "H", "columns": [{"heading": "A", "points": ["x", "y"]}, {"heading": "B", "points": ["z"]}]},
     "table": {"title": "T", "header": ["Name", "N"], "rows": [["a", 1], ["b", 2]], "caption": "C"},
@@ -207,6 +208,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("chapter") == ["icon", "number", "title", "subtitle"]
     assert names("chapter", number=None, icon=None, subtitle="") == ["title"]
     assert names("chapter", number="") == ["icon", "title", "subtitle"]
+    assert names("stats") == ["heading", "item1", "item:One", "value1", "item2", "item:Two", "value2"]
     assert names("stat") == ["icon", "value", "label", "comparison", "context"]
     assert names("stat", label="", context="", comparison=None, icon=None) == ["value"]
     assert names("comparison") == ["heading", "col1", "col:A", "col1.item1", "col1.item2", "col2", "col:B", "col2.item1"]
@@ -342,7 +344,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
     ("kind", "target"),
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
      ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
-     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
+     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
      ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz)
