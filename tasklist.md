@@ -383,6 +383,10 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
+- [ ] Scene type `quadrant`: a 2 x 2 matrix (SWOT, urgent / important, effort / impact) with axis names, items per cell, one cell or item per beat, and a closing `highlight` (`scatter` needs invented coordinates, `table` has no axes or coloured cells)
+- [ ] Audio description for blind viewers: `describe:` on a beat, voiced by `vidgen tts --descriptions`; `vidgen describe` plays it in the pauses of the finished MP4, freezes the picture when the pause is too short, and writes a `_described.mp4` and a descriptions `.vtt`
+- [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
+- [ ] Keep the take that `--force` replaces, for narration (`drop_takes`) and generated pictures (`store_picture` overwrites the PNG, also one the author retouched), and a free command that restores it
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
 - [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
@@ -484,6 +488,7 @@ Bugs / correctness
 - [ ] `vidgen validate` hides scene problems until every structural error is fixed
 - [ ] `video_clip.pointer_sounds` is missing from its section of docs/CONFIG.md (the slow `test_every_builtin_scene_and_param_is_documented` fails)
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
+- [ ] `histogram` with `mean` and `median` close together: the median's dashed line runs through the mean's label
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
 - [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
@@ -621,7 +626,7 @@ Quality (what an agent's video looks like)
 - [ ] `vidgen translate-template` leaves out `publish.tags`, `publish.hashtags` and link labels without saying so
 - [ ] `**bold**` and `*italic*` in on-screen text are drawn with their asterisks, and `vidgen validate` says nothing
 - [ ] `heatmap`: column labels are aligned by their bottoms, not their baselines ("Noon" sits lower than "Morning")
-- [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` with many bars
+- [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` (also the highlighted one of only five bars)
 - [ ] `end_card`: a long web address shrinks to an unreadable size instead of breaking at a slash
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
@@ -672,7 +677,7 @@ Nice-to-have / performance
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
 - [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
 - [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
-- [ ] `quiz` in 9:16 with karaoke captions and four options: the option text shrinks to about 60% of the theme's body size, with no lint finding
+- [ ] `quiz` in 9:16 and 1:1 with captions and four options: the option text is about half the size it could be, and `vidgen lint` says nothing. `Quiz._plan` shrinks the fonts but keeps `pad`, `card_gap` and `gap` fixed, so the empty space in the cards takes the height: step the spacing down before the font
 - [ ] A zero-byte narration MP3 with a valid hash is "ok" in `validate` and "up to date" in `tts`; only `render` fails
 - [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
 - [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
