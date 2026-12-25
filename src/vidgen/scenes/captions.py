@@ -12,15 +12,14 @@ shares: the look, the place and what shows when.
 """
 
 import logging
-import unicodedata
 from bisect import bisect_right
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from statistics import median
 from typing import Any, ClassVar, Literal
 
 from vidgen.api import *
+from vidgen.layout import baseline_reach, drawing_scale, drawn_text, glyph_chars, text_baseline
 
 log = logging.getLogger("vidgen.overlays")
 
@@ -30,16 +29,13 @@ PORTRAIT_LIFT = 0.12
 #: Padding (units) between the text and the edge of its plate.
 PAD_X = 0.26
 PAD_Y = 0.14
+#: The least of it between tall or deep letters (accents, Hindi) and the edge.
+INK_PAD = PAD_Y / 2
 #: Gap between lines, as a share of a line's height.
 LINE_GAP = 0.3
 #: Karaoke: the spoken word grows by at most this share of a space on each side (0.45 left
 #: words nearly touching in 9:16, Step 48; 0.25 keeps half the gap).
 POP_ROOM = 0.25
-#: Pixels per character and unit of font size that a ``Text`` takes at most in Manim's drawing of it
-#: (1.25 em, wider than a bold W).
-MAX_CHAR_PX = 1.25 * (4 / 3) / 4.8
-#: Characters standing on the baseline (no descender), used to line up baselines.
-BASELINE_CHARS = set("abcdefhiklmnorstuvwxzABCDEFGHIKLMNOPRSTUVWXYZ0123456789")
 
 #: Defaults per style: text size, bold, lines, words per caption, width (share of the safe width).
 STYLE_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -103,17 +99,10 @@ class _Cue:
     parts: list[_Part]
 
 
-def _drawn(line: str) -> str:
-    """``line`` as the picture shows it: :func:`prose_text`, a letter and its accent as one character."""
-    return unicodedata.normalize("NFC", prose_text(line))
-
-
 def _line_text(line: str, size: float, color: str, weight: str, **kwargs: Any) -> Text:
-    """``line`` (:func:`_drawn`) as a ``Text`` with all its glyphs: one per character where the font
+    """``line`` (:func:`drawn_text`) as a ``Text`` with all its glyphs: one per character where the font
     can draw it so, else (``->`` as an arrow, Hindi) as its letters join."""
-    # Manim's drawing is as wide as the picture and leaves out glyphs past its edge: a long line is drawn smaller, then enlarged
-    room = max(config.pixel_width - 2 * START_X, 1)
-    fit = min(1.0, room / (max(len(line), 1) * size * MAX_CHAR_PX))
+    fit = drawing_scale(line, size)   # a long line is drawn smaller, then enlarged
     mob = T(line, size * fit, color, weight, **kwargs)
     if len(mob.submobjects) < len("".join(line.split())) and not getattr(mob, "glyphs_in_visual_order", False):
         try:
@@ -123,35 +112,14 @@ def _line_text(line: str, size: float, color: str, weight: str, **kwargs: Any) -
     return mob.scale(1 / fit) if fit < 1 else mob
 
 
-def _is_split_vowel(char: str) -> bool:
-    """Whether ``char`` is a vowel sign that fonts draw as two glyphs, often around the letter (Thai, Lao, Khmer, Bengali, Tamil...)."""
-    return char in "\u0e33\u0eb3\u17be\u17bf\u17c0\u17c4\u17c5" or (
-        unicodedata.category(char).startswith("M") and len(unicodedata.normalize("NFD", char)) > 1
-    )
-
-
-def _glyph_chars(mob: Mobject, line: str) -> str | None:
-    """The characters of ``line``, as :func:`_drawn`, that ``mob``'s submobjects draw, one each.
-    Manim keeps a submobject per visible character, and without ligatures also one per space in newer
-    versions; any other number (joined letters) gives ``None``. So does a line with right-to-left
-    letters, whose glyphs are not in the order of its characters, or with a split vowel, which can make
-    up for a joined letter elsewhere in the count."""
-    line = _drawn(line)
-    if getattr(mob, "glyphs_in_visual_order", False) or any(map(_is_split_vowel, line)):
-        return None
-    visible = "".join(line.split())
-    choices = (line, visible) if getattr(mob, "disable_ligatures", True) else (visible,)
-    return next((chars for chars in choices if len(chars) == len(mob.submobjects)), None)
-
-
 def _glyph_map(mob: Mobject, line: str, pieces: Sequence[str]) -> list[list[int]] | None:
     """For each of the ``pieces`` that make up ``line`` (its words, or characters without spaces
     between them), the indices of its glyphs among ``mob``'s submobjects, none for an emoji left out
-    (``None``: they cannot be told apart, :func:`_glyph_chars`)."""
-    chars = _glyph_chars(mob, line)
+    (``None``: they cannot be told apart, :func:`glyph_chars`)."""
+    chars = glyph_chars(mob, line)
     if chars is None:
         return None
-    drawn = ["".join(_drawn(f"x {piece}").split())[1:] for piece in pieces]   # beside a letter: an emoji leaves nothing
+    drawn = ["".join(drawn_text(f"x {piece}").split())[1:] for piece in pieces]   # beside a letter: an emoji leaves nothing
     visible = [k for k, char in enumerate(chars) if not char.isspace()]
     if "".join(drawn) != "".join(chars[k] for k in visible):
         return None
@@ -324,28 +292,35 @@ class TimedText(Overlay):
         """A function giving the width of a word (:func:`timing_unit_width`), each measured once."""
         return lru_cache(maxsize=None)(lambda word: timing_unit_width(word, size=size, weight=weight))
 
-    def _lines(self, lines: Sequence[str], size: float, weight: str, colors: Sequence[str], max_width: float, pitch: float) -> list[Mobject]:
-        """The lines as ``Text``s (each in its colour) centred on x = 0, their baselines
-        ``pitch`` apart (shrunk together when a word is wider than ``max_width``)."""
+    def _lines(self, lines: Sequence[str], size: float, weight: str, colors: Sequence[str], max_width: float, pitch: float) -> tuple[list[Mobject], float]:
+        """The lines as ``Text``s (each in its colour) centred on x = 0, the first baseline at
+        y = 0 and the others ``pitch`` apart, and the scale they are drawn at (below 1 when a word
+        is wider than ``max_width``)."""
         with using_terms(self._terms):
             mobs = []
             for line, color in zip(lines, colors):
-                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(_drawn(line), self._genes)} if self._genes else {}
-                mobs.append(_line_text(_drawn(line), size, color, weight, **({"t2s": italic} if italic else {})))
+                italic = {f"[{a}:{b}]": ITALIC for a, b in gene_spans(drawn_text(line), self._genes)} if self._genes else {}
+                mobs.append(_line_text(drawn_text(line), size, color, weight, **({"t2s": italic} if italic else {})))
         if self.options.background is None:
             for mob in mobs:
                 mob.set_stroke(current_theme().background, width=max(size / 8, 2), background=True)
-        for k, (mob, line) in enumerate(zip(mobs, lines)):
-            mob.move_to(ORIGIN)
-            chars = _glyph_chars(mob, line)
-            base = [g.get_bottom()[1] for g, ch in zip(mob.submobjects, chars or "") if ch in BASELINE_CHARS and len(g.points)]
-            if chars is None:   # most letters stand on the baseline
-                base = [median([g.get_bottom()[1] for g in mob.submobjects if len(g.points)] or [0.0])]
-            mob.shift(UP * (-k * pitch - (min(base) if base else mob.get_bottom()[1])))
-        block = VGroup(*mobs)
-        if block.width > max_width:   # one word wider than the caption: shrink it all
-            block.scale(max_width / block.width)
-        return mobs
+        for k, mob in enumerate(mobs):
+            mob.move_to(ORIGIN).shift(DOWN * (text_baseline(mob) + k * pitch))
+        scale = min(1.0, max_width / max(VGroup(*mobs).width, 1e-6))
+        if scale < 1:   # one word wider than the caption: shrink it all
+            for mob in mobs:
+                mob.scale(scale, about_point=ORIGIN)
+        return mobs, scale
+
+    def _set_lines(self, lines: Sequence[Mobject], slot: Region, ascent: float, descent: float) -> tuple[float, float]:
+        """Move the :meth:`_lines` into ``slot`` so that captions of as many lines share their
+        baselines whatever letters they have, and return the bottom and top of their plate: a line
+        counts ``ascent`` above and ``descent`` below its baseline. The plate grows where ink comes
+        near its edge; the text stays."""
+        height = ascent + descent + text_baseline(lines[0]) - text_baseline(lines[-1])
+        top = {"bottom": slot.y0 + PAD_Y + height, "top": slot.y1 - PAD_Y, "center": slot.center[1] + height / 2}[self.options.position]
+        block = VGroup(*lines).shift([slot.center[0], top - ascent - text_baseline(lines[0]), 0])
+        return min(top - height - PAD_Y, block.get_bottom()[1] - INK_PAD), max(top + PAD_Y, block.get_top()[1] + INK_PAD)
 
     def build(self) -> Mobject:
         o = self.options
@@ -363,6 +338,7 @@ class TimedText(Overlay):
         self._genes = self._gene_symbols()
         lines_max = self._setting("max_lines")
         probe = T("Hxgy", size, color, weight)   # a line's full height, descenders included
+        ascent, descent = baseline_reach([probe])
         pitch = probe.height * (1 + LINE_GAP)
         band_h = probe.height + pitch * (lines_max - 1) + 2 * PAD_Y
         band = Rectangle(width=max_width + 2 * pad_x, height=band_h).set_fill(opacity=0).set_stroke(width=0)
@@ -385,17 +361,16 @@ class TimedText(Overlay):
                 firsts.append(len(texts))
                 texts += cue.lines
                 colors += [self._speaker_color.get(speakers[id(cue)], color) if colored else color] * len(cue.lines)
-            lines = self._lines(texts, size, weight, colors, max_width, pitch)
+            lines, scale = self._lines(texts, size, weight, colors, max_width, pitch)
             parts: list[_Part] = []
             for (_, cue), first in zip(stack.parts, firsts):
                 parts.append(self._part(cue, lines, first, self._speaker_color.get(speakers[id(cue)], color)))
-            block = VGroup(*lines)
-            mob: Mobject = block
+            bottom, top = self._set_lines(lines, slot, ascent * scale, descent * scale)
+            mob = VGroup(*lines)
             if o.background is not None:
-                plate = RoundedRectangle(corner_radius=min(0.12, PAD_Y), width=block.width + 2 * pad_x, height=block.height + 2 * PAD_Y)
-                plate.set_fill(resolve_color(o.background), opacity=opacity).set_stroke(width=0).move_to(block)
+                plate = RoundedRectangle(corner_radius=min(0.12, PAD_Y), width=mob.width + 2 * pad_x, height=top - bottom)
+                plate.set_fill(resolve_color(o.background), opacity=opacity).set_stroke(width=0).move_to([slot.center[0], (bottom + top) / 2, 0])
                 mob = VGroup(plate, *lines)
-            place(mob, slot, fit="none", align=o.position)
             self._cues.append(_Cue(stack.start, stack.end, parts))
             group.add(mob)
             placed.append(({k for k, _ in stack.parts}, mob))

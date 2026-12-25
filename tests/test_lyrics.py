@@ -252,6 +252,17 @@ def test_lyrics_sit_above_bottom_captions(make_project: Any) -> None:
 KARAOKE = {**LYRICS, "style": "karaoke"}
 
 
+@pytest.mark.parametrize("position", ["bottom", "top"])
+def test_lyrics_keep_one_baseline_and_plate_height_from_line_to_line(make_project: Any, position: str) -> None:
+    lrc = "[00:00.00]two hundred\n[00:01.00]play one chord\n[00:02.00]a gypsy, quay\n"
+    overlay = built(song_project(make_project, [silent("a", 4.0)], [{**KARAOKE, "position": position}], lrc), "a")["lyrics"][0]
+    _, *cues = overlay.built.submobjects  # type: ignore[attr-defined]
+    bottoms = [cue[1][k].get_bottom()[1] for cue, k in zip(cues, (3, 9, 0), strict=True)]   # h, h, a
+    assert bottoms == pytest.approx([bottoms[0]] * 3, abs=0.01)
+    plates = [(cue[0].get_bottom()[1], cue[0].get_top()[1]) for cue in cues]
+    assert plates[1] == pytest.approx(plates[0]) and plates[2] == pytest.approx(plates[0])
+
+
 def lit_at(overlay: Overlay, t: float) -> str:
     """The letters in the highlight colour at video time ``t``."""
     state = overlay.state(t)

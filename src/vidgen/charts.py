@@ -28,7 +28,7 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
+from vidgen.layout import auto_format, baseline_reach, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years, text_baseline
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
 from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, localized_number
 from vidgen.plotcore.figure import label_greedy, label_stride
@@ -381,7 +381,8 @@ def chart_axes(
     y_title = fit_text(y.title, area.width * 0.7, size=s, color=color, align="left", theme=theme) if y.title else None
     x_title = fit_text(x.title, area.width * 0.9, size=s, color=color, theme=theme) if x.title else None
     tick_w = max(max((t.width for t in y_texts), default=0.0), tick_width)
-    x_h = max((t.height for t in x_texts), default=0.0)
+    x_rise, x_drop = baseline_reach(x_texts)
+    x_h = x_rise + x_drop
     y_h = max((t.height for t in y_texts), default=0.0)
     cap = styled(Text, theme, "0", s, color, NORMAL).height
     gap = 0.45 * cap + 0.05
@@ -410,7 +411,7 @@ def chart_axes(
         axes.y_labels.append(t)
     for i in keep_x:
         t = x_texts[i]
-        t.move_to([xs[i], plot.y0 - gap - x_h / 2, 0])
+        t.shift([xs[i] - t.get_x(), plot.y0 - gap - x_rise - text_baseline(t), 0])
         axes.x_labels.append(t)
     if y_title is not None:
         y_title.move_to([area.x0 + y_title.width / 2, area.y1 - top - y_title.height / 2, 0])
@@ -488,17 +489,27 @@ def chart_legend(
             mark = Rectangle(width=h * 2.2, height=h * 0.9).set_fill(resolve_color(c, theme), opacity=0.3).set_stroke(width=0)
         else:
             mark = chart_marker(swatch, h * 0.5, c, theme=theme)
-        items.append(VGroup(mark, styled(Text, theme, name, s, color, NORMAL)).arrange(RIGHT, buff=h * 0.5))
+        text = styled(Text, theme, name, s, color, NORMAL)
+        item = VGroup(mark, text).arrange(RIGHT, buff=h * 0.5)
+        text.shift(UP * (mark.get_y() - h / 2 - text_baseline(text)))   # its capitals centred on the swatch
+        items.append(item)
+
+    def in_a_row(row: VGroup) -> VGroup:
+        row.arrange(RIGHT, buff=gap)
+        for item in row:   # the swatches, and so the names' baselines, on one height
+            item.shift(UP * (row[0][0].get_y() - item[0].get_y()))
+        return row
+
     gap = h * 1.6
     rows, row, width = VGroup(), VGroup(), 0.0
     for item in items:
         if len(row) and (stack or width + gap + item.width > max_width):
-            rows.add(row.arrange(RIGHT, buff=gap))
+            rows.add(in_a_row(row))
             row, width = VGroup(), 0.0
         width += item.width + (gap if len(row) else 0.0)
         row.add(item)
     if len(row):
-        rows.add(row.arrange(RIGHT, buff=gap))
+        rows.add(in_a_row(row))
     rows.arrange(DOWN, buff=h * 0.7, aligned_edge=LEFT)
     if rows.width > max_width:
         rows.scale(max_width / rows.width)

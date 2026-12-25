@@ -8,9 +8,9 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import Repaint, dim_to
-from .comparison import _baseline
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -347,12 +347,12 @@ class Quiz(NarratedScene):
         if plan.tiles:
             top = (badge * 1.3 + plan.text_h) / 2   # badge and text centred in the card, the first lines on one height
             disc.shift(UP * (top - badge / 2))
-            text.shift(np.array([-text.get_x(), top - badge * 1.3 - cap - _baseline(text[0]), 0.0]))
+            text.shift(np.array([-text.get_x(), top - badge * 1.3 - cap - text_baseline(text[0]), 0.0]))
             check.move_to(np.array([plan.card_w / 2 - self.pad * 0.6 - mark / 2, disc.get_y(), 0.0]))
         else:
             left = -plan.card_w / 2 + self.pad
             disc.shift(RIGHT * (left + badge / 2))
-            middle = (_baseline(text[0]) + cap + _baseline(text[-1])) / 2
+            middle = (text_baseline(text[0]) + cap + text_baseline(text[-1])) / 2
             text.shift(np.array([left + badge * 1.3 - text.get_left()[0], -middle, 0.0]))
             check.move_to(RIGHT * (-left - badge / 2))
         letter.move_to(disc)

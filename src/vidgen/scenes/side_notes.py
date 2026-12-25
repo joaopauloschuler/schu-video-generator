@@ -6,8 +6,8 @@ from collections.abc import Hashable, Sequence
 from typing import Any, Literal
 
 from vidgen.api import *
+from vidgen.layout import fit_text_sized, text_baseline
 
-from .bullets import _baseline
 from .overlays import scene_at, scene_at_problem, start_in_scene
 from .side_column import full_frame_problems, side_column
 
@@ -130,8 +130,6 @@ class SideNotes(Overlay):
     def _notes(self, width: float, room: float) -> VGroup:
         """A row ``(marker, text)`` per note, one under the other, all at one text size: the largest
         from the theme's ``body`` down to the readable size at which they fit into ``width`` x ``room``."""
-        from vidgen.layout import fit_text_sized
-
         notes = self.options.notes
         gaps = max(len(notes) - 1, 1)
         least_gap = min(NOTE_GAP[0], 0.3 * room / gaps)   # smaller in a very low band
@@ -140,7 +138,7 @@ class SideNotes(Overlay):
         def heights(texts: list[Any], size: float) -> list[float]:
             """The texts' heights with the same room above and below whatever letters they have."""
             line = T("Hg", size).height
-            return [_baseline(text[0]) - _baseline(text[-1]) + line for text in texts]
+            return [text_baseline(text[0]) - text_baseline(text[-1]) + line for text in texts]
 
         floor = readable_size()
         size = max(float(current_theme().size("body")), floor)
@@ -165,7 +163,7 @@ class SideNotes(Overlay):
         gap = min(max((room - sum(tall)) / gaps, least_gap), NOTE_GAP[1])
         rows, top = VGroup(), 0.0
         for marker, text, height in zip(markers, texts, tall):
-            text.align_to(ORIGIN + RIGHT * lead, LEFT).shift(UP * (top - cap - _baseline(text[0])))
+            text.align_to(ORIGIN + RIGHT * lead, LEFT).shift(UP * (top - cap - text_baseline(text[0])))
             marker.move_to([(lead - MARKER_GAP * size) / 2, top - cap / 2, 0])
             rows.add(VGroup(marker, text))
             top -= height + gap

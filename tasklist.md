@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 643** (the last completed step is 642). Each step raises this number in its commit.
+**Next step number: 644** (the last completed step is 643). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -611,7 +611,9 @@ Quality (what an agent's video looks like)
 - [ ] `vidgen schema` allows only a list for a `space` scene's `camera`, which vidgen also takes as one mapping (as in `examples/gallery/video.yaml`); the slow test `test_overlays.py::test_schema_checks_overlay_types_and_options` fails for it
 - [ ] A clip with transparency (VP9 WebM) is drawn opaque (`ClipReader`, `clips.py`)
 - [ ] A cut may lose the `ambience` that a left-out scene started (`ambience_entries`, `sound_design.py`); a music cue that names a scene added by `credits` or `cold_open` keeps every cue of the cut from being fitted (`_cut_cues`, `cuts.py`)
-- [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Russian and Greek lines with descenders may sit slightly higher (`BASELINE_CHARS` in `captions.py` is Latin only); Thai without spaces counts as one long word and shrinks
+- [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Thai without spaces counts as one long word and shrinks
+- [ ] Captions: a beat of only an emoji shows an empty box (the font's missing-glyph sign)
+- [ ] `line_chart`, `scatter`: the first x label stands about 5 px (1080x1920) under the lowest y tick label and beside it, so "0" and "Jan" nearly touch (`chart_axes`, `charts.py`)
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
@@ -625,7 +627,6 @@ Quality (what an agent's video looks like)
 - [ ] The guide's entry page says a bar appears at beat *i*, but `bar_chart` shows all its bars at once unless `reveal` is set
 - [ ] `vidgen translate-template` leaves out `publish.tags`, `publish.hashtags` and link labels without saying so
 - [ ] `**bold**` and `*italic*` in on-screen text are drawn with their asterisks, and `vidgen validate` says nothing
-- [ ] `heatmap`: column labels are aligned by their bottoms, not their baselines ("Noon" sits lower than "Morning")
 - [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` (also the highlighted one of only five bars)
 - [ ] `end_card`: a long web address shrinks to an unreadable size instead of breaking at a slash
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
@@ -636,7 +637,6 @@ Quality (what an agent's video looks like)
 - [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 - [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
-- [ ] `_baseline` puts a label too high when most of its letters descend ("a gypsy quay"); fix it in the one copy that moves to `layout.py`
 
 Nice-to-have / performance
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
@@ -666,7 +666,6 @@ Nice-to-have / performance
 - [ ] An MP3 in `audio/` that is edited after `vidgen tts` (its silence trimmed, for example) loses its word times without a word: `read_alignment` (`speech.py`) drops `<beat>.align.json` when `audio_sha1` differs, captions and `at: "@word"` fall back to estimates, and `vidgen validate`, `tts --dry-run` and `render` still say the beat is "ok" and give no warning. Warn that the timings belong to another MP3, or offer to time the edited file again
 - [ ] Lint `animation_overrun` ignores a beat's `pause:`: animations that end inside a 2 s pause are reported against `narration.pad`
 - [ ] Lint `contrast`: `_backdrop` (`introspect.py`) takes a small bold letter drawn at partial opacity for its own background (a dimmed B on a disc: 1.34:1)
-- [ ] `_baseline` (the baseline of a line of text) is written six times in `src/vidgen/scenes/`; move it to `layout.py`
 - [ ] An ordinary sentence in `text:` that YAML reads as syntax stops with the parser's own words (`text: The answer: use less water.` → `mapping values are not allowed here`; also a leading `*word*`, `[gasp]`, `@`, or a half-quoted text), and `in "<unicode string>"` instead of the file name: `read_config_file` (`project.py`) could print the line correctly quoted. `beats: ["One line."]` could mean `{text: ...}`
 - [ ] `comparison` columns given `items:` get `did you mean 'title'?` although `title` is set (the key is `points`): `unknown_key_message` (`describe.py`) should skip keys already given
 - [ ] `vidgen plan` shortens the label "**Just right**: ..." to `Right`, and "Water pulls flavour out of ground coffee" to "Water pulls flavour out of ground"
@@ -707,8 +706,6 @@ Nice-to-have / performance
 - [ ] `vidgen narration import`: a click in a pause that speech to text does not hear can end up at the start of the next beat, which is still `ok` (`narration_cut.py`)
 - [ ] `vidgen narration import`: a beat of only symbols (`...`) is always `not found`, so the exit code is 1
 - [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
-- [ ] Chart legends: a name with a letter below the line (`Groups`) stands a little higher than the names beside it (`chart_legend`, `charts.py`)
-- [ ] Captions jump up and down between cues: `Captions.build` (`scenes/captions.py`) places each cue by the bottom of its ink, so with `position: bottom` a cue with p, y, g, q, j or a comma in its last line stands higher than one without (about 30 px at size 56 in 1080x1920; seen with `style: karaoke, background: null`, "two hundred" against "play one chord"). Place the baseline of the last line at one height instead; `x-horse-made-of-silence/extensions/captions_brief.py` in video-projects does it from outside
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the `screenshot` row of the guide's chooser lists `click`, `type` and `at` as params of the scene; they are keys of a step
 - [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
 - [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers

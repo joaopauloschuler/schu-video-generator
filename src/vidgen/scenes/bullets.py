@@ -6,6 +6,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import dim_to
 
@@ -193,13 +194,13 @@ class Bullets(NarratedScene):
         rows, y = VGroup(), 0.0
         for marker, item, ic in zip(markers, items, icons):
             body = fit_text(item.text, width - lead, size=size, color=p.color, align="left")
-            body.shift(UP * (y - _baseline(body[0])))
+            body.shift(UP * (y - text_baseline(body[0])))
             body.align_to(np.array([0.0, 0.0, 0.0]), LEFT)
             parts: list[Mobject] = []
             if marker is not None:
                 if p.numbered:  # right-aligned against the icon column or the text
                     marker.move_to(np.array([-pad - (column + pad if column else 0.0), 0.0, 0.0]), aligned_edge=RIGHT)
-                    marker.shift(UP * (y - _baseline(marker)))
+                    marker.shift(UP * (y - text_baseline(marker)))
                 elif column:  # a bullet among icons: centred in their column
                     marker.move_to(np.array([-pad - column / 2, y + x_height / 2, 0.0]))
                 else:
@@ -210,10 +211,5 @@ class Bullets(NarratedScene):
                 ic.move_to(np.array([-pad - column / 2, y + cap / 2, 0.0]))
                 parts.append(ic)
             rows.add(VGroup(*parts, body))
-            y = _baseline(body[-1]) - pitch - gap
+            y = text_baseline(body[-1]) - pitch - gap
         return rows
-
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))

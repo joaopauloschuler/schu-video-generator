@@ -9,8 +9,8 @@ import numpy as np
 from pydantic import BeforeValidator
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
-from .bullets import _baseline
 from .dates import date_as_text
 
 #: Widest label above the plot, as shares of the room between its ends: see :func:`label_rows`.
@@ -83,7 +83,7 @@ def label_rows(labels: Sequence[SpanLabel], left: float, right: float, size: flo
     widest = [measure_text(label.text, 0.01, size=size).width * 1.03 for label in labels]
     for share in LABEL_SHARES:
         texts = [fit_text(label.text, max((right - left) * share, word), size=size, min_size=size, color=label.color) for label, word in zip(labels, widest)]
-        bases = [_baseline(text[-1]) for text in texts]   # of its last line
+        bases = [text_baseline(text[-1]) for text in texts]   # of its last line
         above = [text.get_top()[1] - base for text, base in zip(texts, bases)]
         below = [base - text.get_bottom()[1] for text, base in zip(texts, bases)]
         for mask in range(2 ** len(labels) - 1):   # which labels stand in the upper row (never all)
@@ -100,7 +100,7 @@ def label_rows(labels: Sequence[SpanLabel], left: float, right: float, size: flo
         return None
     _, height, texts, places = best
     for text, (x, baseline) in zip(texts, places):
-        text.shift([x - text.get_x(), baseline - _baseline(text[-1]), 0])
+        text.shift([x - text.get_x(), baseline - text_baseline(text[-1]), 0])
     return texts, height
 
 

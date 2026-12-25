@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -247,7 +248,7 @@ class Comparison(NarratedScene):
         rows: list[VGroup] = []
         for point, marker in zip(column.points, markers):
             text = fit_text(point.text, width - lead, size=size, color=p.color, align="left")
-            text.shift(np.array([lead - text.get_left()[0], -_baseline(text[0]), 0.0]))
+            text.shift(np.array([lead - text.get_left()[0], -text_baseline(text[0]), 0.0]))
             parts: list[Mobject] = []
             if marker is not None:
                 marker.move_to(np.array([lane / 2, cap / 2, 0.0]))
@@ -365,12 +366,6 @@ class Comparison(NarratedScene):
         return anims
 
 
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))
-
-
 def _cap_middle(line: Mobject) -> float:
     """Middle of a line's capital letters: halfway between its baseline and its top."""
-    return (_baseline(line) + float(line.get_top()[1])) / 2
+    return (text_baseline(line) + float(line.get_top()[1])) / 2

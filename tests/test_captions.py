@@ -331,6 +331,31 @@ def test_reserve_defaults_and_silent_scenes(make_project) -> None:
     assert top.reserves and top.built.get_top()[1] == pytest.approx(4 - 0.5, abs=0.01)  # type: ignore[attr-defined]
 
 
+@pytest.mark.parametrize("position", ["bottom", "top", "center"])
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_captions_keep_one_baseline_and_plate_height_from_cue_to_cue(make_project, style: str, position: str) -> None:
+    texts = ["two hundred", "play one chord", "a gypsy, quay", "рыба", "сосна"]
+    standing = ["h", "h", "a", "а", "а"]   # a letter of each on the baseline
+    options = {"type": "captions", "style": style, "position": position, "size": 56, "max_words": 3}
+    project = load(make_project, [narrated("a", *texts)], [options])
+    (cap,) = built(project, "a", size=(1080, 1920))
+    _, *cues = cap.built.submobjects  # type: ignore[attr-defined]
+    pixel = frame_size(1080, 1920)[0] / 1080
+    bottoms = [cue[1][text.replace(" ", "").index(letter)].get_bottom()[1] for cue, text, letter in zip(cues, texts, standing, strict=True)]
+    assert max(bottoms) - min(bottoms) < 2 * pixel
+    assert [cue[0].height for cue in cues] == pytest.approx([cues[0][0].height] * len(cues))
+    assert [cue[0].get_y() for cue in cues] == pytest.approx([cues[0][0].get_y()] * len(cues))
+
+
+def test_a_caption_plate_grows_round_a_tall_letter_and_the_text_stays(make_project) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Hello."), narrated("b", "Élan.")], [{"type": "captions"}]), "a")
+    (tall,) = built(load(make_project, [narrated("a", "Hello."), narrated("b", "Élan.")], [{"type": "captions"}]), "b")
+    (plate, line), (tall_plate, tall_line) = cap.built[1], tall.built[1]  # type: ignore[attr-defined]
+    assert tall_line[1].get_bottom()[1] == pytest.approx(line[2].get_bottom()[1])   # both an l
+    assert tall_plate.get_bottom()[1] == pytest.approx(plate.get_bottom()[1])
+    assert tall_plate.get_top()[1] > plate.get_top()[1] and tall_plate.get_top()[1] > tall_line.get_top()[1] + 0.05
+
+
 def test_plate_opacity_rises_until_the_text_reads(make_project) -> None:
     scenes = [narrated("a", "Hello there.")]
     (cap,) = built(load(make_project, scenes, [{"type": "captions", "background_opacity": 0.1}]), "a")
@@ -385,7 +410,7 @@ def test_a_caption_line_with_an_emoji_left_out_keeps_its_gene_symbols_italic_and
     project = load(make_project, [narrated("a", "The *TP53* gene.")], [{"type": "captions"}])
     (cap,) = built(project, "a")
     cap._genes = frozenset({"TP53"})   # type: ignore[attr-defined]
-    with_emoji, plain = cap._lines(["Go 🚀 TP53", "Go TP53"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    (with_emoji, plain), _ = cap._lines(["Go 🚀 TP53", "Go TP53"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
     assert with_emoji.width == pytest.approx(plain.width)
     assert _glyph_map(with_emoji, "Go 🚀 TP53", ["Go", "🚀", "TP53"]) == [[0, 1], [], [2, 3, 4, 5]]
     assert _glyph_map(plain, "Go TP53", ["Go", "TP53"]) == [[0, 1], [2, 3, 4, 5]]
@@ -409,7 +434,7 @@ def test_a_hebrew_caption_line(make_project) -> None:
     line = "מודל GPT-4 לומד, מהר."
     project = load(make_project, [narrated("a", line)], [{"type": "captions", "style": "karaoke", "max_words": 4}], language="he")
     (cap,) = built(project, "a")
-    hebrew, latin = cap._lines([line, "Hxn"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    (hebrew, latin), _ = cap._lines([line, "Hxn"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
     assert len(hebrew) == len(line.replace(" ", "")) and _glyph_map(hebrew, line, line.split()) is None
     assert latin[0].get_bottom()[1] == pytest.approx(-1.0, abs=0.01)
     assert sum(abs(glyph.get_bottom()[1]) < 0.02 for glyph in hebrew) > len(hebrew) / 2
@@ -422,7 +447,7 @@ def line_glyphs(cap: Any, line: str, max_width: float = 50.0) -> tuple[Any, list
     """``line`` as the overlay draws it, and the glyphs of each of its words."""
     from vidgen.scenes.captions import _glyph_map
 
-    (mob,) = cap._lines([line], 24, "NORMAL", ["#FFFFFF"], max_width, 1.0)
+    (mob,), _ = cap._lines([line], 24, "NORMAL", ["#FFFFFF"], max_width, 1.0)
     return mob, _glyph_map(mob, line, line.split())
 
 

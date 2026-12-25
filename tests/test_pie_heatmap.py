@@ -69,6 +69,23 @@ def test_sequential_scale_runs_from_a_tint_to_the_colour_with_even_lightness() -
     assert all(steps > 0) and steps.max() / steps.min() < 1.6              # monotone, about even
 
 
+def test_heatmap_column_labels_stand_on_one_baseline(make_project, media: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen import extensions, registry
+    from vidgen.scene import NarratedScene
+
+    monkeypatch.setattr(NarratedScene, "reveal", lambda self, steps, **_: None)
+    monkeypatch.setattr(NarratedScene, "finish", lambda self: None)
+    monkeypatch.setattr(registry.get("heatmap").cls, "_steps", lambda self, title, cap, bar, rows, columns, *_: setattr(self, "columns", columns))
+    params = {"columns": ["Noon", "Morning"], "values": [[1, 2]]}
+    project = Project.load(make_project({"title": "Heat", "scenes": [{"id": "a", "type": "heatmap", "params": params, "duration": 1}]}))
+    with tempconfig({"media_dir": str(media), "verbosity": "ERROR"}):
+        scene = registry.get("heatmap").cls(project.config.scenes[0], project, extensions.activate(project))
+        scene.construct()
+    (noon,), (morning,) = scene.columns
+    assert noon[0].get_bottom()[1] == pytest.approx(morning[0].get_bottom()[1], abs=5e-3)   # N, M
+    assert morning.get_bottom()[1] == pytest.approx(scene._grid.y1 + 0.15)
+
+
 def test_diverging_scale_is_symmetric_around_its_center() -> None:
     theme = Theme()
     scale = color_scale([-3, 5], kind="diverging", theme=theme)

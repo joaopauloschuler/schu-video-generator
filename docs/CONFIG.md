@@ -19101,7 +19101,9 @@ by letters), with pauses after sentence ends and commas. The SRT uses the same w
 **Placement.** In the safe area at the `bottom` (in 9:16 raised by 12 % of the safe height:
 phone apps put their controls over the bottom; in a [Short](#cuts-and-shorts-cut-shorts) just
 above the part the app covers and left of its buttons, no lift), `top` or `center`, centred, at least the
-readable text size, the text no wider than `max_width`. At the top or bottom it **reserves** its
+readable text size, the text no wider than `max_width`. Captions with as many lines keep one
+baseline height and one plate height, whatever letters they have (a plate grows only round a tall
+or deep letter such as `É`). At the top or bottom it **reserves** its
 band (`max_lines` lines high) by default, so the scenes lay out above / below it; centred it
 does not (lint's `overlay_overlap` reports scene text under it; or set `reserve: false` and
 check with lint). Scenes without narration reserve nothing. A `lower_third` on the same scene

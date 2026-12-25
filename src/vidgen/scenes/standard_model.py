@@ -11,6 +11,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import Repaint, dim_to
 
@@ -568,15 +569,9 @@ def _plain(markup: str) -> str:
     return re.sub(r"<[^>]+>", "", markup)
 
 
-def _baseline(text: Mobject) -> float:
-    """The baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in text.submobjects if g.has_points()] or [text]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))
-
-
 def _set(text: Mobject, baseline: float, *, left: float | None = None, right: float | None = None, centre: float | None = None) -> Mobject:
     """Put a line of text on ``baseline``, its left or right edge or its centre at ``x``."""
-    text.shift(UP * (baseline - _baseline(text)))
+    text.shift(UP * (baseline - text_baseline(text)))
     if left is not None:
         text.shift(RIGHT * (left - text.get_left()[0]))
     elif right is not None:
