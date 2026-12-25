@@ -130,6 +130,25 @@ def test_a_film_without_beats_gets_no_words_and_the_limit_itself_is_inside(make_
     assert warnings_of(root, "low") == ["length: the video is planned 13.0 s long, 32.0 s under its 45 s (target 50 s ± 5)"]
 
 
+def test_a_frame_over_the_limit_is_on_it(make_project: Any) -> None:
+    root = make_project(silent(13, length={"max": 12.96}, variants={"over": {"length": {"max": 12.9}}, "under": {"length": {"target": 14, "tolerance": 0.96}}}))
+    assert warnings_of(root) == [] == warnings_of(root, "under")
+    assert " 0.1 s over its 12.9 s (max); " in warnings_of(root, "over")[0]
+
+
+@pytest.mark.parametrize("text, advice", [
+    ("图形处理器很快。" * 10, "cut about 16 characters"),   # 70 characters in 14.8 s
+    ("GPU 图形处理器很快。" * 10, "cut about 13 characters"),
+    ("The word 茶 is tea. " * 6, "cut about 9 words"),   # 3.3 s at 2.6 words per second
+])
+def test_chinese_is_cut_by_characters(make_project: Any, text: str, advice: str) -> None:
+    data = {"title": "Film", "narration": {"pad": 0}, "scenes": [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": text}]}]}
+    seconds = planned_length(Project.load(make_project(data))).seconds
+    assert seconds is not None
+    root = make_project({**data, "length": {"max": round(seconds - 3.3, 2)}})
+    assert advice in warnings_of(root)[0]
+
+
 @pytest.mark.parametrize("most, reported", [(8, "length"), (10, "shorts"), (12, "shorts")])
 def test_a_short_reports_the_smaller_maximum_once(make_project: Any, most: float, reported: str) -> None:
     project = Project.load(make_project(silent(13, format={"width": 1080, "height": 1920}, shorts={"max_seconds": 10}, length={"max": most})))
@@ -154,7 +173,7 @@ def test_recordings_time_their_beats_and_the_words(make_project: Any) -> None:
     project = Project.load(root)
     planned = planned_length(project)
     assert planned.seconds == pytest.approx(estimate.seconds + 6, abs=0.04)
-    assert planned.words_per_second == pytest.approx(52 / 26) and estimate.words_per_second == pytest.approx(2.6)
+    assert planned.units_per_second == pytest.approx(52 / 26) and estimate.units_per_second == pytest.approx(2.6)
     assert duration_summary(project).endswith(" (planned; 1 of 2 beats timed by their recordings, 1 outdated)")
 
 
@@ -192,11 +211,31 @@ def test_an_extension_scenes_fade_out_counts(make_project: Any) -> None:
     assert length_warnings(Project.load(root)) == []   # validate reports the extension itself
 
 
+def test_a_failing_outro_seconds_does_not_stop_validate(make_project: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project({"title": "Film", "length": 9, "scenes": [{"id": "a", "type": "fader", "beats": [{"text": "Hello."}]}]})
+    write_files(root, {"extensions/fader.py": """
+        from vidgen.api import NarratedScene, SceneParams, scene
+
+        @scene("fader")
+        class Fader(NarratedScene):
+            class Params(SceneParams):
+                fade: float
+
+            @classmethod
+            def outro_seconds(cls, params):
+                return params["fade"]
+        """})
+    assert main(["validate", str(root), "--json"]) == 1
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["planned_duration"] is None and [p["location"] for p in doc["problems"]] == ["scenes[0].params.fade"]
+    assert any("scene 'a': the fade-out of scene type 'fader' cannot be computed: KeyError: 'fade'" in w["message"] for w in doc["warnings"])
+
+
 # ----- validate --------------------------------------------------------------------------------------
 
 
 def test_an_unreadable_mp3_does_not_stop_validate(make_project: Any, capsys: pytest.CaptureFixture[str]) -> None:
-    root = make_project(narrated(length=60, shorts=True))
+    root = make_project(narrated(length=60, shorts=True, transition="fade_color"))
     record(root, "demo_b1", 1)
     (root / "audio" / "intro_b1.mp3").write_bytes(b"no audio")
     project = Project.load(root)

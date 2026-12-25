@@ -482,6 +482,7 @@ Bugs / correctness
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
 - [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
 - [ ] `vidgen validate` hides scene problems until every structural error is fixed
+- [ ] `video_clip.pointer_sounds` is missing from its section of docs/CONFIG.md (the slow `test_every_builtin_scene_and_param_is_documented` fails)
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`

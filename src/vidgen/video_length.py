@@ -14,23 +14,27 @@ from dataclasses import dataclass
 from vidgen.config import LengthLimits
 from vidgen.errors import VidgenError
 from vidgen.project import Project
-from vidgen.text_units import estimated_words
+from vidgen.text_units import CJK_LETTER, estimated_words
 from vidgen.videoplan import VideoPlan, beat_seconds, scene_types
 
 #: How many of the longest scenes the warning names.
 LONGEST_SCENES = 3
+#: A length this close to a limit (seconds) is on it: a frame, which one decimal does not show.
+ON_THE_LIMIT = 0.05
 
 
 @dataclass(frozen=True)
 class PlannedLength:
     """The planned length: ``seconds`` of the whole, ``scenes`` as ``(id, seconds)`` in order,
-    and the ``words_per_second`` of its narration (``None`` without beats). ``seconds`` is
-    ``None`` when it cannot be planned: ``problem`` says why, or is empty when the project's
-    extensions do not load (``vidgen validate`` reports that itself)."""
+    and the ``units_per_second`` of its narration (``None`` without beats), in words, or in
+    characters (``unit``) for one written mostly in Chinese or Japanese. ``seconds`` is ``None``
+    when it cannot be planned: ``problem`` says why, or is empty when the project's extensions do
+    not load (``vidgen validate`` reports that itself)."""
 
     seconds: float | None
     scenes: tuple[tuple[str, float], ...] = ()
-    words_per_second: float | None = None
+    units_per_second: float | None = None
+    unit: str = "word"
     problem: str = ""
 
 
@@ -40,7 +44,7 @@ def planned_length(project: Project) -> PlannedLength:
         with scene_types(project):
             try:
                 return _planned(project)
-            except VidgenError as exc:   # an audio file that cannot be read
+            except VidgenError as exc:   # an audio file that cannot be read, a failing outro_seconds
                 return PlannedLength(None, problem=str(exc))
     except VidgenError:
         return PlannedLength(None)
@@ -58,18 +62,23 @@ def _planned(project: Project) -> PlannedLength:
     beats = [beat for _, beat in project.beats()]
     spoken = sum(beat_seconds(project, beat.id, beat.text) for beat in beats)
     words = sum(estimated_words(beat.text) for beat in beats)
-    rate = words / spoken if words and spoken else config.narration.words_per_second
-    return PlannedLength(seconds, tuple((spec.id, length) for spec, length in zip(config.scenes, durations)), rate if beats else None)
+    characters = sum(len(CJK_LETTER.findall(beat.text)) for beat in beats)
+    unit, count = ("character", characters) if characters > words else ("word", words)
+    rate = count / spoken if count and spoken else config.narration.words_per_second
+    scenes = tuple((spec.id, length) for spec, length in zip(config.scenes, durations))
+    return PlannedLength(seconds, scenes, rate if beats else None, unit)
 
 
 def seconds_over(seconds: float, limits: LengthLimits) -> float:
-    """By how much ``seconds`` is over the maximum, or (below 0) under the minimum; 0 inside.
-    To 0.01 s, so a length on the limit is inside."""
+    """By how much ``seconds`` is over the maximum, or (below 0) under the minimum, to 0.01 s;
+    0 inside and :data:`ON_THE_LIMIT`."""
     if seconds > limits.max:
-        return round(seconds - limits.max, 2)
-    if limits.min is not None and seconds < limits.min:
-        return round(seconds - limits.min, 2) or 0.0   # not -0.0
-    return 0.0
+        over = round(seconds - limits.max, 2)
+    elif limits.min is not None and seconds < limits.min:
+        over = round(seconds - limits.min, 2)
+    else:
+        return 0.0
+    return over if abs(over) > ON_THE_LIMIT else 0.0
 
 
 def length_warnings(project: Project) -> list[str]:
@@ -88,14 +97,13 @@ def length_warnings(project: Project) -> list[str]:
         return []
     limit = limits.max if over > 0 or limits.min is None else limits.min
     goal = "max" if limits.target is None else f"target {limits.target:g} s ± {limits.max - limits.target:g}"
-    amount = f"{abs(over):.1f}" if abs(over) >= 0.05 else f"{abs(over):.2f}"
     parts = [
         f"length: the {'audio' if project.config.audio_only else 'video'} is planned {planned.seconds:.1f} s long, "
-        f"{amount} s {'over' if over > 0 else 'under'} its {limit:g} s ({goal})"
+        f"{abs(over):.1f} s {'over' if over > 0 else 'under'} its {limit:g} s ({goal})"
     ]
-    if planned.words_per_second is not None:
-        words = math.ceil(abs(over) * planned.words_per_second - 1e-6)
-        parts.append(f"{'cut' if over > 0 else 'add'} about {words} word{'' if words == 1 else 's'}")
+    if planned.units_per_second is not None:
+        count = math.ceil(abs(over) * planned.units_per_second - 1e-6)
+        parts.append(f"{'cut' if over > 0 else 'add'} about {count} {planned.unit}{'' if count == 1 else 's'}")
     if over > 0:
         longest = sorted(planned.scenes, key=lambda scene: -scene[1])[:LONGEST_SCENES]
         parts.append("longest scenes: " + ", ".join(f"{scene_id} {seconds:.1f} s" for scene_id, seconds in longest))

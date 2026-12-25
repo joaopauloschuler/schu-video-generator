@@ -36,6 +36,7 @@ from typing import Any
 
 from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
+from vidgen.errors import VidgenError
 from vidgen.overlap import beat_lines, beat_windows
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
@@ -156,14 +157,18 @@ def beat_seconds(project: Project, beat_id: str, text: str) -> float:
 
 def scene_outro(spec: SceneConfig) -> float:
     """Seconds of fade-out of the scene ``spec`` (0 for an unknown scene type; a scene type may
-    change it by its params: ``outro_seconds``)."""
+    change it by its params: ``outro_seconds``). Raises :class:`VidgenError` when an extension's
+    fails (on params the config check rejects, say)."""
     from vidgen import registry
 
     entry = registry.find(spec.type)
     if entry is None:
         return 0.0
     by_params = getattr(entry.cls, "outro_seconds", None)
-    return float(by_params(spec.params)) if by_params is not None else float(getattr(entry.cls, "outro", 0.0))
+    try:
+        return float(by_params(spec.params) if by_params is not None else getattr(entry.cls, "outro", 0.0))
+    except Exception as exc:  # noqa: BLE001 - an extension's code
+        raise VidgenError(f"scene '{spec.id}': the fade-out of scene type '{spec.type}' cannot be computed: {type(exc).__name__}: {exc}") from exc
 
 
 class VideoPlan:

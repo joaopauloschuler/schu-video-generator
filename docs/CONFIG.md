@@ -935,8 +935,8 @@ and warns; nothing is cut or sped up, and a wrong length is never an error.
 
 ```yaml
 length: 90                            # seconds: 81 to 99 (10 % either way)
-length: {target: 90, tolerance: 5}    # 85 to 95
-length: {max: 60}                     # no minimum
+# length: {target: 90, tolerance: 5}  # or: 85 to 95
+# length: {max: 60}                   # or: no minimum
 ```
 
 ```text
@@ -949,7 +949,8 @@ length: the video is planned 104.0 s long, 5.0 s over its 99 s (target 90 s ± 9
   transitions; with `audio_only: true` the length of the sound (`pacing`). *Outdated* recordings
   are of an older text or voice. When an MP3 cannot be read, `vidgen validate` names it and prints
   the estimate from the word count.
-- The words to cut or add are counted at the speed this video's narration is spoken.
+- The words (Chinese and Japanese: characters) to cut or add are counted at the speed this video's
+  narration is spoken.
 - A variant's `length` replaces the whole value; `length: null` removes it. A variant with a `cut:`
   of its own does not take over the full video's `length`: give it one (`length: {max: 45}`).
 - In a [Short](#cuts-and-shorts-cut-shorts), `max_seconds` holds too: only the smaller of the two
@@ -20747,7 +20748,7 @@ and the other variants are still checked (the human output does the same since S
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
 | `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is named in `warnings`) |
-| `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside); `null` without `length:` |
+| `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside, or at most 0.05 s outside); `null` without `length:` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
 | `problems` | list | `{location, message, variant, file}` (as in `error.problems`); empty when the project is valid |
 | `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
