@@ -64,6 +64,15 @@
     </header>
 
     <ol id="route" aria-label="Flight plan" hidden></ol>
+    <section id="odysseyHud" aria-label="Odyssey status" hidden>
+      <div id="odysseyProgress" aria-hidden="true"></div>
+      <div class="resources">
+        <span>Fuel <b id="odysseyFuel"></b></span>
+        <span>Hull <b id="odysseyCondition"></b></span>
+        <span id="odysseyKit"></span>
+        <strong id="odysseySave"></strong>
+      </div>
+    </section>
 
     <svg class="reticle" width="54" height="54" aria-hidden="true">
       <circle id="offsetRing" cx="50%" cy="50%"/>
@@ -137,6 +146,11 @@
     <p id="detail"></p>
     <p id="award" hidden></p>
     <p id="expeditionNote" hidden></p>
+    <section id="odysseyReport" aria-label="Odyssey log" hidden>
+      <strong id="odysseyReportTitle"></strong>
+      <span id="odysseyStats"></span>
+      <span id="odysseyCheckpoint"></span>
+    </section>
     <table id="debrief" hidden>
       <caption></caption>
       <thead>
@@ -153,6 +167,7 @@
       </tbody>
     </table>
     <button id="expeditionAction" hidden></button>
+    <button id="restoreOdyssey" hidden>Restore checkpoint</button>
     <button id="retry" hidden></button>
     <button id="next" hidden></button>
     <button id="review" class="secondary" hidden>
@@ -174,6 +189,10 @@
       <div class="board-modes" role="group" aria-label="Flight mode">
         <button id="missionsTab" aria-controls="singleMissions">Single missions</button>
         <button id="expeditionTab" aria-controls="expedition">Expedition · 5 legs</button>
+        <button id="odysseyTab" aria-controls="odyssey">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/><path d="M17 3v7m-3.5-3.5h7"/></svg>
+          Earth–Moon Odyssey
+        </button>
       </div>
     </div>
     <div id="singleMissions">
@@ -194,13 +213,54 @@
       </section>
       <section class="itinerary" aria-label="Expedition route">
         <small id="routeProgress"></small>
-        <ol id="expeditionTrack"></ol>
+        <ol id="expeditionTrack" class="flight-track"></ol>
         <button id="restartExpedition" class="secondary">Start over</button>
         <div id="confirmRestart" hidden>
           <p>Replace this expedition and its medal log? Personal bests stay on file.</p>
           <button id="keepExpedition" class="secondary">Keep expedition</button>
           <button id="replaceExpedition">Replace and launch</button>
         </div>
+      </section>
+    </div>
+    <div id="odyssey" hidden>
+      <section aria-labelledby="odysseyHeading">
+        <div class="odyssey-banner">
+          <svg viewBox="0 0 360 112" aria-hidden="true">
+            <defs>
+              <radialGradient id="ocean" cx=".7" cy=".1">
+                <stop stop-color="#94f9ff"/><stop offset=".5" stop-color="#256ab1"/><stop offset="1" stop-color="#102840"/>
+              </radialGradient>
+              <radialGradient id="regolith" cx=".2" cy=".25">
+                <stop stop-color="#ffffff"/><stop offset="1" stop-color="#587699"/>
+              </radialGradient>
+            </defs>
+            <g stroke="#87cbea" fill="none" stroke-opacity=".3">
+              <circle cx="53" cy="117" r="95"/><circle cx="53" cy="117" r="134"/>
+              <circle cx="296" cy="43" r="36"/><circle cx="296" cy="43" r="55"/>
+            </g>
+            <circle cx="53" cy="117" r="75" fill="url(#ocean)" stroke="#abffff" stroke-width="2"/>
+            <circle cx="296" cy="43" r="22" fill="url(#regolith)"/>
+            <path d="M88 64C151 12 278 0 314 22S298 103 152 94L105 86" stroke="#74ffe0" fill="none" stroke-dasharray="4 4"/>
+            <path d="M191 31l19-12-12 17-2-6Z" fill="#ffc575" transform="rotate(20 196 30)"/>
+            <g fill="#fff"><circle cx="88" cy="64" r="3"/><circle cx="105" cy="86" r="3"/><circle cx="23" cy="20" r="1.5"/><circle cx="179" cy="67" r="1"/><circle cx="250" cy="34" r="1.5"/><circle cx="329" cy="93" r="1"/></g>
+          </svg>
+        </div>
+        <small id="odysseyStatus"></small>
+        <h2 id="odysseyHeading">Earth–Moon Odyssey</h2>
+        <p id="odysseyBrief"></p>
+        <button id="launchOdyssey">Launch from Runway 36</button>
+        <button id="resumeOdyssey" hidden></button>
+        <p id="odysseyStorage"></p>
+        <button id="restartOdyssey" class="secondary" hidden>Start over</button>
+        <div id="confirmOdyssey" hidden>
+          <p>Replace your Odyssey progress with a fresh launch from Earth?</p>
+          <button id="keepOdyssey" class="secondary">Keep progress</button>
+          <button id="replaceOdyssey">Replace and launch</button>
+        </div>
+      </section>
+      <section class="itinerary" aria-label="Odyssey route">
+        <small>Flight plan · 8 legs</small>
+        <ol id="odysseyTrack" class="flight-track"></ol>
       </section>
     </div>
   </dialog>

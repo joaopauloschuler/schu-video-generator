@@ -1,17 +1,11 @@
 import { MEDALS, ROUTE, SPARES } from './expedition.mjs';
 import { MISSIONS } from './missions.mjs';
+import { element, restartConfirmation } from './board.mjs';
 
 const byId = id => document.getElementById(id);
 const mission = id => MISSIONS.find(item => item.id === id);
 const spares = count => count === 1 ? '1 spare' : count + ' spares';
 const cleared = run => ROUTE.slice(0, run?.step ?? 0).filter(stop => stop.leg).length;
-
-function element(tag, text, style) {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  if (style) node.className = style;
-  return node;
-}
 
 function routeLog(run) {
   const progress = cleared(run);
@@ -83,21 +77,14 @@ function tally(log) {
 
 /** Present the saved route alongside the independent single-mission board. */
 export function expeditionBoard(journey, fly, resume, onSkip) {
-  const restart = byId('restartExpedition');
-  const confirm = byId('confirmRestart');
+  const start = () => fly(journey.start());
+  const restart = restartConfirmation('Expedition', 'confirmRestart', start);
   const tab = byId('expeditionTab');
-  const singles = byId('missionsTab');
-  let live;
 
-  function display(show) {
+  return function display(show, live) {
     const { run } = journey;
     const active = run?.status === 'active';
     tab.textContent = !run ? 'Expedition · 5 legs' : active ? 'Expedition · ' + cleared(run) + '/5' : 'Expedition log';
-    tab.setAttribute('aria-pressed', show);
-    singles.setAttribute('aria-pressed', !show);
-    byId('expedition').hidden = !show;
-    byId('singleMissions').hidden = show;
-    byId('board').scrollTop = 0;
     if (!show) return;
 
     const count = run?.spares ?? SPARES;
@@ -110,7 +97,6 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
     routeLog(run);
     const choices = byId('expeditionChoices');
     choices.replaceChildren();
-    const start = () => fly(journey.start());
     if (!run) {
       const button = element('button', 'Start expedition · Runway to Kestrel');
       button.id = 'startExpedition';
@@ -143,28 +129,7 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
       !journey.saved ? 'Storage unavailable. Progress lasts until you leave this page.' :
       active ? 'Saved on this device. Reloading restarts the current leg.' : 'Flight log saved on this device.';
     note.classList.toggle('warning', Boolean(run && !journey.saved));
-    confirm.hidden = true;
-    restart.hidden = !run;
-    restart.textContent = active ? 'Restart expedition' : 'New expedition';
-    byId('replaceExpedition').onclick = start;
-  }
-
-  restart.onclick = () => {
-    restart.hidden = true;
-    confirm.hidden = false;
-    byId('keepExpedition').focus();
-    confirm.scrollIntoView({ block: 'nearest' });
-  };
-  byId('keepExpedition').onclick = () => {
-    restart.hidden = false;
-    confirm.hidden = true;
-    restart.focus();
-  };
-  tab.onclick = () => display(true);
-  singles.onclick = () => display(false);
-  return (show, inFlight) => {
-    live = inFlight;
-    display(show);
+    restart(!run ? '' : active ? 'Restart expedition' : 'New expedition');
   };
 }
 

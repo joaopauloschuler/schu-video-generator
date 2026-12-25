@@ -1,4 +1,5 @@
 import { activeGate, activeLeg, completed } from './flight.mjs';
+import { odysseyLeg } from './odyssey-guidance.mjs';
 
 const RETRY_SECONDS = 3;
 const SAMPLE_SECONDS = 0.1;
@@ -74,7 +75,8 @@ export function flightRecorder(flight, commands) {
     if (!label && last && flight.gateIndex > last.flight.gateIndex) {
       label = 'Gate ' + flight.gateIndex + (activeGate(flight) ? ' clear' : ' · Dock');
     } else if (!label && current !== leg) {
-      label = current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
+      label = flight.odyssey ? odysseyLeg(current).name :
+        current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
     }
     const keys = commands();
     if (!tap && !label && flight.elapsed < nextSample) {

@@ -11,6 +11,7 @@ const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', wa
 
 export function rewindCue(flight, cue, orbit) {
   const { stage, elapsed, armed } = flight;
+  if (stage === 'moonClimb') return { message: 'Rewound · Press Space to resume the guided climb' };
   if (orbit) {
     const needsAction = !armed && (orbit.windowOpen || stage === 'match');
     const resume = !elapsed || needsAction ? '' : stage === 'match' ? 'Space to resume · ' : 'Q to resume · ';
@@ -51,7 +52,7 @@ function report(flight, event, data, limits) {
   for (const [name, limit] of Object.entries(limits)) {
     checks[name] = { ...reading(data[name], limit), limit: limit.toFixed(2) };
   }
-  const time = `Flight time ${missionTime(flight).toFixed(2)} s`;
+  const time = (flight.odyssey ? 'Pilot time ' : 'Flight time ') + missionTime(flight).toFixed(2) + ' s';
   return { caption: `${time} · ${event}`, checks };
 }
 

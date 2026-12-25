@@ -4,6 +4,18 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Earth–Moon Odyssey
+
+Open **Missions (M) → Earth–Moon Odyssey** for one continuous round trip. The mission clock includes time warp. Fuel shows remaining Δv in m/s, including boosters at launch. Hard landings, rough docking and fast rover driving can damage the hull.
+
+- Launch and dock as below. Hold **E** at Kestrel to refuel and load the seismic kit, then press **Space**.
+- On both transfers, tap **W/S** to adjust the burn and **A/D** to change its timing. Press **Space** when aligned. During the coast, **Q/E** change time warp and **Space** switches views. Press **Space** again on arrival.
+- Choose **A** for Echo Plain or **D** for Dawn Rim. Press **Space** to descend. Land as in Lunar Cargo Landing using the separate descent allowance.
+- Press **Space** to deploy the rover. Turn with **A/D** and drive with **W/S**. Hold **Space** at the survey site to install the station, then at the lander to board.
+- Hold **E** to launch, press **Space** above 45 m to turn and press **Space** at 100 km to enter orbit. Plan the Earth transfer, bank immediately on reentry and brake to a stop on Runway 36.
+
+**P** shows help. **R** restores the latest checkpoint. Return through **Missions** to resume a saved Odyssey or confirm a fresh start. Checkpoints last for this page only if storage is unavailable. Rewinds and recorder takeovers are practice and leave the official journey unchanged.
+
 ## Expedition
 
 Open **Missions → Expedition** and launch from Runway 36. Choose rescue or lunar cargo, Jupiter or Saturn, then a black hole or asteroid mission before flying home. Each choice locks when you launch.
@@ -61,11 +73,11 @@ Lark is disabled half an orbit ahead. The map shows your trajectory in mint, Lar
 
 ## Flight deck
 
-The clock starts on your first control input. **R** restarts the selected mission. In single missions, **Next** launches the next mission after a successful flight.
+The clock starts on your first control input. In single missions, **R** restarts the selected mission and **Next** launches the next mission after a successful flight.
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
-After a failure, **Retry** (**Practice** in an expedition) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
+After a failure, **Retry** (**Practice** in Expedition and Odyssey) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
 
 ## Flight recorder
 

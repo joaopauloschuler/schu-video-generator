@@ -15,6 +15,10 @@ import { returning } from './return.mjs';
 import { departing } from './departure.mjs';
 import { createDepartureView } from './airfield.mjs';
 import { createLunarView } from './lunar-site.mjs';
+import { lunarGlobe, lunarVisit } from './odyssey-lunar.mjs';
+import { createLunarOrbitView } from './odyssey-lunar-view.mjs';
+import { transferring } from './odyssey-transfer.mjs';
+import { createTransferView } from './odyssey-transfer-view.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -213,7 +217,7 @@ export function createView(canvas, orbitCanvas) {
   mapStars.position.set(5500, -14840, -8600);
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
-  let lark, lunarSite, stormView, signalView, mountainView;
+  let lark, lunarSite, stormView, signalView, mountainView, transferView, lunarOrbitView;
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
@@ -227,6 +231,14 @@ export function createView(canvas, orbitCanvas) {
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
+    }
+    if (transferring(flight)) {
+      transferView ??= createTransferView(renderer, orbitCanvas, earth);
+      return transferView(flight, view, width, height);
+    }
+    if (lunarGlobe(flight)) {
+      lunarOrbitView ??= createLunarOrbitView(renderer, earth);
+      return lunarOrbitView(flight, view, width, height);
     }
     if (mountain(flight)) {
       renderer.shadowMap.enabled = false;
@@ -259,7 +271,7 @@ export function createView(canvas, orbitCanvas) {
       return;
     }
     const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
-    const moon = Boolean(touchdown);
+    const moon = Boolean(touchdown) || lunarVisit(flight);
     if (moon && !lunarSite) {
       lunarSite = createLunarView();
       scene.add(lunarSite.environment);
@@ -324,6 +336,14 @@ export function createView(canvas, orbitCanvas) {
       return;
     }
     scene.fog = null;
+    if (flight.stage === 'service') {
+      // Pull back from the port so the crew can see Kestrel during refueling.
+      camera.position.set(13, 6, 48);
+      camera.lookAt(0, 0, -6);
+      showGates({});
+      renderer.render(scene, camera);
+      return;
+    }
     camera.rotation.set(0, 0, 0);
     camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
     showGates(flight);
