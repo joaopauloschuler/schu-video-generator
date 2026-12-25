@@ -1,3 +1,4 @@
+import { ellipsePosition, polar } from './transfer-orbit.mjs';
 import { ORBIT_ALTITUDE, clamp } from './departure.mjs';
 import { BURN } from './return.mjs';
 
@@ -53,25 +54,6 @@ export function transferFields(homebound, reserve = 0) {
   };
 }
 
-function polar(radius, angle) {
-  return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
-}
-
-function position({ a, b, e, n }, time, angle, homebound) {
-  const mean = n * time;
-  // At e near one, starting Newton's method at the mean can diverge.
-  let u = mean ? Math.PI : 0;
-  for (let i = 0; i < 12; i++) {
-    const delta = (u - e * Math.sin(u) - mean) / (1 - e * Math.cos(u));
-    u -= delta;
-    if (Math.abs(delta) < 1e-12) break;
-  }
-  const x = a * (Math.cos(u) - e);
-  const y = b * Math.sin(u) * (homebound ? -1 : 1);
-  const c = Math.cos(angle), s = Math.sin(angle);
-  return { x: c * x - s * y, y: s * x + c * y };
-}
-
 /** Plan and playback use this same path. Distances are km, times seconds, burns m/s. */
 export function transferPlan(flight) {
   const { homebound, nodeStep, burnIndex, transferTime, warpIndex } = flight;
@@ -105,10 +87,10 @@ export function transferPlan(flight) {
   const remaining = flight.propellant - (transferNode(flight) ? cost : capture);
   const affordable = remaining >= flight.transferReserve;
   function path(time) {
-    if (homebound) return position(arc, duration - time, periapsis, true);
+    if (homebound) return ellipsePosition(arc, duration - time, periapsis, true);
     const fraction = aligned ? time / duration : 0;
     const correction = angle * fraction ** 2 * (3 - 2 * fraction);
-    return position(arc, time, periapsis - correction, false);
+    return ellipsePosition(arc, time, periapsis - correction, false);
   }
   const ship = path(transferTime);
   const currentMoon = moon(transferTime);
