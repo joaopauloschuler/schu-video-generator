@@ -104,6 +104,15 @@ def test_a_theme_is_told_when_it_is_played(make_project: MakeProject) -> None:
     assert changed(unused="bright", more="lab") == [] and changed(love="lullaby") == changed(love={"source": "calm", "volume": 2}) == ["music"]
 
 
+def test_a_motif_is_told_by_its_level_and_its_theme(make_project: MakeProject) -> None:
+    def data(gain: int = 0, source: str = "calm") -> dict[str, Any]:
+        return film_data(beat(motif={"theme": "love", "gain": gain}), score={"themes": {"love": source}})
+
+    root = make_project(data())
+    timings = recorded(Project.load(root))
+    assert [changed_join_inputs(edit(root, edited), timings) for edited in (data(), data(gain=-3), data(source="lab"))] == [[], ["music"], ["music"]]
+
+
 def test_files_count_by_their_bytes(make_project: MakeProject) -> None:
     root = make_project(film_data(music=[{"source": "assets/music/theme.mp3", "to": "a"}, {"source": "tune", "from": "b"}]))
     files = {name: root / "assets" / name for name in ("music/theme.mp3", "music/tune.yaml", "sfx/pop.wav", "sfx/other.wav")}

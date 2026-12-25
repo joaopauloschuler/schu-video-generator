@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -45,17 +45,6 @@ def _music_content(source: str, root: Path) -> str | None:
     return _content(root / source if path is None else path)
 
 
-def _theme_plays(config: VideoConfig) -> Iterator[scoring.ThemePlay]:
-    """Every theme that a scene or a motif plays, with its variation and level."""
-    for scene in config.scenes:
-        play = scoring.scene_theme(config, scene.music)
-        if isinstance(play, scoring.ThemePlay):
-            yield play
-        for beat in scene.beats:
-            if beat.motif is not None:
-                yield scoring.resolve(config, beat.motif.theme, beat.motif.variation, beat.motif.gain)
-
-
 def _set_values(item: SceneConfig | BeatConfig, keys: Collection[str], unset: tuple[Any, ...]) -> dict[str, Any]:
     """The ``keys`` of a scene or beat whose values are none of the ``unset`` ones."""
     values = item.model_dump(mode="json", include=set(keys))
@@ -75,7 +64,7 @@ def _scene_values(config: VideoConfig, key: str, unset: tuple[Any, ...], beat_ke
 
 def _music(project: Project) -> dict[str, Any]:
     config = project.config
-    cues, plays = config.music_cues, list(_theme_plays(config))
+    cues, plays = config.music_cues, [play for _, play in scoring._plays(config)]   # a motif's gain is in "scenes"
     sources = {source for source in [*(cue.source for cue in cues), *(play.source for play in plays)] if source is not None and not is_bed(source)}
     data: dict[str, Any] = {
         "cues": [cue.model_dump(mode="json") for cue in cues],
@@ -83,7 +72,7 @@ def _music(project: Project) -> dict[str, Any]:
         "width": config.audio.music_width,
         "files": {source: _music_content(source, project.root) for source in sources},
     }
-    if scoring.uses_score(config):
+    if plays:
         data["plays"] = [dataclasses.asdict(play) for play in plays]
         data["score"] = config.score.model_dump(mode="json", exclude={"themes", "check", "dense_lu"})   # the last two only measure
     if config.soundfont is not None and any(cue.compose is not None for cue in cues):

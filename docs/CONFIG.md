@@ -430,9 +430,9 @@ publish:               # optional, as is every key
 - **A warning**: a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
   changed since the video was joined (an update of vidgen counts as a change of every scene); a
   beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
-  not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no description or tags; the chapter list was left out, or its times are planned
-  ones because there is no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but
-  not made.
+  not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no
+  description or tags; the chapter list was left out, or its times are planned ones because there is
+  no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
 - A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
   [translation file](#languages-and-translations) translates `publish.title` and
