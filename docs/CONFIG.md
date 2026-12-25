@@ -2893,7 +2893,7 @@ renames.
 - The recordings of a line that several beats say keep their order. When there are more or fewer of them
   than such beats, they stay where they are, and so does a recording that would replace one of them.
 - A recording also stays when another config or variant that uses the folder still has its line at that beat.
-- Beats with an `id:` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
+- Beats with an `id:` that does not end like `_b2` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
 - After an interruption, the next run goes on; nothing is lost.
 - Importing a folder leaves out a file whose recording is in use for another line already, such as one
   named before the beats were renumbered. `--beat ID` imports it.

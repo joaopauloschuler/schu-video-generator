@@ -1102,6 +1102,46 @@ def test_what_does_not_follow_a_line(make_project, api: FakeAPI, capsys) -> None
     assert states(root) == ["own", "own"] and tts.audio_status(Project.load(root))[0].text_changed
 
 
+@pytest.mark.parametrize("record", ['{"foo": 1}', '{"moves": ["talk_b2"], "left": 3}', "{"])
+def test_a_damaged_record_of_begun_moves_does_not_stop_the_next(abc: Path, api: FakeAPI, record: str) -> None:   # noqa: F811
+    (abc / "audio" / ".replaced").mkdir()
+    (abc / "audio" / ".replaced" / "moves.json").write_text(record, encoding="utf-8")
+    rewrite(abc, "A.", "New.", "B.", "C.")
+    assert main(["validate", str(abc)]) == 0 and run(abc) == 0
+    assert audio_of(abc) == {"talk_b1": b"a", "talk_b2": b"MP3:New.", "talk_b3": b"b", "talk_b4": b"c"}
+
+
+def test_recordings_follow_their_lines_to_the_configs_own_folder(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
+    video, tea = two_films(make_project, lines_config("Hello.", scene="intro"), lines_config("A.", "B.", "C."))
+    root = video.parent
+    run(video)
+    for beat_id, audio in {"talk_b1": b"a", "talk_b2": b"b", "talk_b3": b"c"}.items():
+        (root / "audio" / f"{beat_id}.mp3").write_bytes(audio)
+    render_marks(tea)
+    scenes = lines_config("Hi.", scene="intro")["scenes"] + lines_config("B.", "C.")["scenes"]   # intro_b1 is video.yaml's
+    make_project(lines_config() | {"scenes": scenes}, name="tea.yaml")
+    capsys.readouterr()
+    assert run(tea, "--dry-run") == 0 and "dry run: 3 beat(s) to generate, 3 characters" in capsys.readouterr().out
+    assert run(tea) == 0 and api.texts() == ["Hello.", "Hi."]
+    assert audio_of(root, "audio/tea.yaml") == {"intro_b1": b"MP3:Hi.", "talk_b1": b"b", "talk_b2": b"c"}
+    assert audio_of(root) == {"intro_b1": b"MP3:Hello.", "talk_b1": b"a", "talk_b2": b"b", "talk_b3": b"c"}
+
+
+def test_a_render_does_not_mark_what_a_finished_run_has_just_voiced(make_project, api: FakeAPI, monkeypatch) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    put_recording(root, b"mine")
+    lock_audio = tts_run._audio_lock
+
+    def lock_after_the_other_run(*args: Any, **kwargs: Any) -> Any:
+        monkeypatch.setattr(tts_run, "_audio_lock", lock_audio)
+        run(root, "--beat", "talk_b1")
+        return lock_audio(*args, **kwargs)
+
+    monkeypatch.setattr(tts_run, "_audio_lock", lock_after_the_other_run)
+    render_marks(root)
+    assert audio_of(root) == {"talk_b1": b"MP3:A."} and states(root) == ["ok"]
+
+
 def test_a_render_marks_only_a_recording_whose_line_is_certain(make_project, api: FakeAPI) -> None:   # noqa: F811
     video, _ = two_films(make_project, lines_config("A.", "Same.", "C."), lines_config("B.", "Same.", "C."))
     root = video.parent

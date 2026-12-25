@@ -29,6 +29,7 @@ from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers, ignored_
 from vidgen.tts.cache import (
     REPLACED_DIR,
     TAKES_DIR,
+    BeatAudioStatus,
     apply_own_moves,
     atomic_write,
     audio_owner,
@@ -832,16 +833,19 @@ def mark_new_recordings(project: Project) -> None:
     certain (saved over vidgen's, or another config has another text there) gets no marker, nor does
     one in a folder that cannot be written."""
     audio_dir = project.audio_dir
-    with suppress(VidgenError, OSError):
-        new = [
+
+    def new_recordings() -> list[BeatAudioStatus]:
+        return [
             status for status in audio_status(project)
             if status.state == "own" and not status.replaced and read_own_marker(audio_dir, status.beat_id, status.mp3.read_bytes()) is None
         ]
-        if not new:
+
+    with suppress(VidgenError, OSError):
+        if not new_recordings():
             return
-        users = lines_in_folder(project)
+        users = lines_in_folder(project, audio_dir)
         with _audio_lock(project, dry_run=False):
-            for status in new:
+            for status in new_recordings():   # again: a `vidgen tts` that has just ended may have replaced them
                 if len({lines[status.beat_id] for lines in users if status.beat_id in lines}) == 1:
                     write_own_marker(audio_dir, status.beat_id, status.mp3.read_bytes(), status.text)
 

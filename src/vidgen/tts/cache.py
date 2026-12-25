@@ -461,7 +461,7 @@ def own_sources(project: Project) -> dict[str, Path]:
     moves = own_moves(project)
     places = [(base.audio_dir, base_lines, own_moves(base))] if base.audio_dir != audio_dir else []
     if project.separate_audio and not audio_dir.is_dir():
-        places.insert(0, (project.shared_audio_dir, lines, OwnMoves()))
+        places.insert(0, (project.shared_audio_dir, lines, own_moves(project, folder=project.shared_audio_dir)))
 
     def original(folder: Path, moves: OwnMoves, beat_id: str) -> Path | None:
         if beat_id in moves.sources:
@@ -856,14 +856,15 @@ class OwnMoves:
     left: frozenset[str] = frozenset()
 
 
-def own_moves(project: Project, provider: TTSProvider | None = None) -> OwnMoves:
+def own_moves(project: Project, provider: TTSProvider | None = None, folder: Path | None = None) -> OwnMoves:
     """The moves of the author's recordings after a beat without ``id:`` was inserted or deleted:
     each goes to the beat with the text its marker names. Writes nothing. A deleted line's recording
     comes back from :data:`REPLACED_DIR` with its line. The recordings of a repeated line keep their order,
     and stay when there are more or fewer of them than beats. No recording goes to a beat that has a
     current MP3, one of the author's without a marker or a file to import, nor to one whose recording
-    stays and has a line in this or another config. ``provider``: as in :func:`audio_status`."""
-    audio_dir = project.audio_dir
+    stays and has a line in this or another config. ``provider``: as in :func:`audio_status`; ``folder``:
+    the audio folder to look in (default: ``project.audio_dir``)."""
+    audio_dir = folder or project.audio_dir
     if (begun := _begun_moves(audio_dir)) is not None:
         return OwnMoves({beat_id: copy for beat_id, copy in begun.sources.items() if copy.is_file()}, begun.left)
     lines = {beat.id: _written_text(beat.text) for _, beat in project.beats()}
@@ -898,7 +899,7 @@ def own_moves(project: Project, provider: TTSProvider | None = None) -> OwnMoves
             moves[wanted[0]] = next(iter(deleted[text].values()))
     if not moves:
         return OwnMoves()
-    used = {beat_id for user in lines_in_folder(project) for beat_id, text in user.items() if beat_id in markers and markers[beat_id].text == text}
+    used = {beat_id for user in lines_in_folder(project, audio_dir) for beat_id, text in user.items() if beat_id in markers and markers[beat_id].text == text}
 
     def is_taken_away(beat_id: str) -> bool:
         """Whether a config that has the line of this beat's recording loses it."""
@@ -941,19 +942,19 @@ def recorded_for_other_lines(audio_dir: Path, recordings: Mapping[str, tuple[byt
     return [beat_id for beat_id, (audio, text) in recordings.items() if _written_text(text) not in said.get(audio_digest(audio), {_written_text(text)})]
 
 
-def lines_in_folder(project: Project) -> list[dict[str, str]]:
-    """Beat id -> its text, as a marker keeps it, in each config and variant that uses ``project``'s audio folder."""
-    folder = project.audio_dir
+def lines_in_folder(project: Project, folder: Path) -> list[dict[str, str]]:
+    """Beat id -> its text, as a marker keeps it, in each config and variant of the project folder that uses the audio ``folder``."""
     users = [*_projects_using(folder, project), *(user for _, sharing in _siblings_using(folder, project) for user in sharing)]
     return [{beat.id: _written_text(beat.text) for _, beat in user.beats()} for user in users]
 
 
 def _begun_moves(audio_dir: Path) -> OwnMoves | None:
-    """The moves in :data:`MOVES_FILE`, with the copies they are made from; ``None`` without any."""
+    """The moves in :data:`MOVES_FILE`, with the copies they are made from; ``None`` when it is missing or damaged."""
     record = _read_record(audio_dir / REPLACED_DIR / MOVES_FILE)
-    if not record:
+    moves, left = record.get("moves"), record.get("left")
+    if not isinstance(moves, dict) or not isinstance(left, list):
         return None
-    return OwnMoves({beat_id: mp3_path(audio_dir / REPLACED_DIR, name) for beat_id, name in record["moves"].items()}, frozenset(record["left"]))
+    return OwnMoves({beat_id: mp3_path(audio_dir / REPLACED_DIR, name) for beat_id, name in moves.items()}, frozenset(map(str, left)))
 
 
 def apply_own_moves(audio_dir: Path, moves: OwnMoves, out: Callable[[str], None]) -> None:
@@ -1049,16 +1050,21 @@ def move_to_own_folder(project: Project, provider: TTSProvider | None = None) ->
 
 
 def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None, shared: Path, own: Path) -> None:
-    """The copies of :func:`move_to_own_folder` for ``users``, from ``shared`` to ``own``."""
+    """The copies of :func:`move_to_own_folder` for ``users``, from ``shared`` to ``own``; the author's
+    recordings go to the beats that say their lines (:func:`own_moves`)."""
     for user in users:
-        providers = _providers(user, provider)
+        providers, moves = _providers(user, provider), own_moves(user, provider, shared)
         texts = user.spoken_texts()
         for _, beat in user.beats():
             beat_id, text = beat.id, texts[beat.id]
             mp3, stored_hash = mp3_path(shared, beat_id), read_hash(hash_path(shared, beat_id))
-            if not mp3.is_file() or mp3_path(own, beat_id).is_file():
+            if mp3_path(own, beat_id).is_file():
                 continue
-            if is_own_recording(shared, beat_id):
+            if beat_id in moves.sources:
+                copy_own_recording(moves.sources[beat_id], own, beat_id, beat.text, is_copy=False)
+            elif beat_id in moves.left or not mp3.is_file():
+                continue
+            elif is_own_recording(shared, beat_id):
                 marker = read_own_marker(shared, beat_id, mp3.read_bytes())
                 says = own_recording_text(providers[beat_id], shared, beat_id, beat.text, text)
                 copy_own_recording(mp3, own, beat_id, says, is_copy=marker is not None and marker.is_copy)
