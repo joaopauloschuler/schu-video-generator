@@ -98,6 +98,43 @@ function firstContact(range, initial, { speed, distance, acceleration }, duratio
   return { dt: Math.min(duration, dt), speed: impact };
 }
 
+/** Return true only if coasting through the active gate precludes reaching the next. */
+export function nextGateOutOfReach(flight, coastSeconds) {
+  const { x, y, vx, vy, closing, gates, gateIndex } = flight;
+  const next = gates?.[gateIndex + 1];
+  if (!next || closing <= 0) return false;
+
+  const gap = gates[gateIndex].range - next.range;
+  const stopTime = closing / AXIAL_ACCEL;
+  function crossing(forward) {
+    const axial = motion(closing, forward, AXIAL_ACCEL, false, stopTime);
+    return firstContact(gap, closing, axial, stopTime);
+  }
+  const latest = crossing(-1);
+  if (!latest) return false; // Stopping short leaves time to reposition.
+
+  // Independent thrusters can reach a square around the drifting craft.
+  // Each edge extends farthest at an endpoint (linear drift plus quadratic reach).
+  function missesThroughout(start, end) {
+    const startReach = LATERAL_ACCEL * start ** 2 / 2;
+    const endReach = LATERAL_ACCEL * end ** 2 / 2;
+    function axisGap(offset, velocity) {
+      const a = offset + velocity * (coastSeconds + start);
+      const b = offset + velocity * (coastSeconds + end);
+      const lower = Math.min(a - startReach, b - endReach);
+      const upper = Math.max(a + startReach, b + endReach);
+      return Math.max(0, lower, -upper);
+    }
+    const offset = Math.hypot(axisGap(x - next.x, vx), axisGap(y - next.y, vy));
+    if (overLimit(offset, next.radius)) return true;
+    // The two axes might only line up at different times. Allow any uncertain tick.
+    if (end - start <= STEP) return false;
+    const middle = (start + end) / 2;
+    return missesThroughout(start, middle) && missesThroughout(middle, end);
+  }
+  return missesThroughout(crossing(1).dt, latest.dt);
+}
+
 function outsidePractice(offset, range, limits) {
   return overLimit(offset, limits.offset) || overLimit(range, limits.range);
 }
