@@ -613,8 +613,10 @@ Quality (what an agent's video looks like)
 - [ ] A cut may lose the `ambience` that a left-out scene started (`ambience_entries`, `sound_design.py`); a music cue that names a scene added by `credits` or `cold_open` keeps every cue of the cut from being fitted (`_cut_cues`, `cuts.py`)
 - [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Thai without spaces counts as one long word and shrinks
 - [ ] Captions: a beat of only an emoji shows an empty box (the font's missing-glyph sign)
+- [ ] `line_chart`: an end label with a letter below the line (`Groups`) stands about 5 px (1080p) above its value; use `text_baseline` (`scenes/baselines.py`)
 - [ ] `line_chart`, `scatter`: the first x label stands about 5 px (1080x1920) under the lowest y tick label and beside it, so "0" and "Jan" nearly touch (`chart_axes`, `charts.py`)
 - [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
+- [ ] A generated shot's voice check (`videogen/freshness.py`) suggests `vidgen tts` for a beat whose WAV waits for `vidgen narration import`; that run pays nothing and names the import
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
 - [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)

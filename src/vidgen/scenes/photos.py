@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NamedTuple
 
 from vidgen.api import *
-from vidgen.layout import text_baseline
 
 from .actions import dim_to
+from .baselines import text_baseline
 from .icon_grid import labelled_index
 from .image import check_pixel_picture
 from .pixel_pictures import rounded_picture, shift_to_whole_pixels

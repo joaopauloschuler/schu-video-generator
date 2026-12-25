@@ -3,8 +3,8 @@
 from typing import Any
 
 from vidgen.api import *
-from vidgen.layout import baseline_reach, text_baseline
 
+from .baselines import baseline_reach, text_baseline
 from .image import check_image, load_picture
 
 

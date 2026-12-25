@@ -10,8 +10,8 @@ from typing import Annotated, Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import text_baseline
 
+from .baselines import text_baseline
 from .cell import _spread, _untangle
 
 log = logging.getLogger("vidgen.scenes")

@@ -7,8 +7,8 @@ from typing import Any
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import drawn_text, text_baseline
 
+from .baselines import drawn_text, text_baseline
 from .captions import _line_text
 
 #: Outline of the cursor: its tip at the origin, 1 unit tall.

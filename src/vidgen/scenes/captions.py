@@ -19,7 +19,8 @@ from functools import lru_cache
 from typing import Any, ClassVar, Literal
 
 from vidgen.api import *
-from vidgen.layout import baseline_reach, drawing_scale, drawn_text, glyph_chars, text_baseline
+
+from .baselines import baseline_reach, drawing_scale, drawn_text, glyph_chars, text_baseline
 
 log = logging.getLogger("vidgen.overlays")
 

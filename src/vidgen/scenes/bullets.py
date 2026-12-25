@@ -6,9 +6,9 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.layout import text_baseline
 
 from .actions import dim_to
+from .baselines import text_baseline
 
 
 class BulletItem(SceneParams):
