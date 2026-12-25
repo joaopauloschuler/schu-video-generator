@@ -51,12 +51,13 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Iterator
+from contextlib import nullcontext
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__, carry
-from vidgen.config import ContrastRule, SceneConfig
+from vidgen.config import ContrastRule, SceneConfig, VideoConfig
 from vidgen.fonts import project_font_files
 from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.includes import project_relative
@@ -289,20 +290,29 @@ def _overlay_inputs(project: Project) -> Any:
             **({"voice_order": order} if order != sorted(order) else {}), **({"genes": genes} if genes else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
 
 
+#: The last config :func:`_caption_genes` was asked for and its answer.
+_CAPTION_GENES: dict[str, tuple[VideoConfig, list[str]]] = {}
+
+
 def _caption_genes(project: Project) -> list[str]:
-    """With captions: the gene symbols the video's scenes declare. The project's types are loaded
-    when one is not registered, so they are the same in and outside a session."""
-    from vidgen import extensions
+    """With captions: the gene symbols the video's scenes declare. Outside a session of the project
+    its types are loaded, as an extension may add or override them, once per project config: the
+    symbols are the same in and outside a session."""
+    from vidgen import extensions, runtime
     from vidgen.overlays import overlay_entries
-    from vidgen.videoplan import scene_types
 
-    overlays_known = all(entry.kind is not None for entry in overlay_entries(project)[0])
-    with scene_types(project) if overlays_known else extensions.project_session(project):
-        if not any(_is_overlay(entry, ("captions",), "vidgen.scenes.captions", "Captions") for entry in overlay_entries(project)[0]):
-            return []
-        from vidgen.scenes.captions import video_gene_symbols
+    config, genes = _CAPTION_GENES.get("last", (None, []))
+    if config is project.config:
+        return genes
+    in_session = runtime.has_context() and runtime.current_project().extension_dirs == project.extension_dirs
+    with nullcontext() if in_session else extensions.project_session(project):
+        genes = []
+        if any(_is_overlay(entry, ("captions",), "vidgen.scenes.captions", "Captions") for entry in overlay_entries(project)[0]):
+            from vidgen.scenes.captions import video_gene_symbols
 
-        return sorted(video_gene_symbols(project))
+            genes = sorted(video_gene_symbols(project))
+    _CAPTION_GENES["last"] = (project.config, genes)
+    return genes
 
 
 def _lyrics_inputs(project: Project) -> dict[str, Any]:

@@ -266,9 +266,30 @@ def test_a_renamed_gene_makes_the_scenes_of_a_captioned_video_stale(make_project
 
     for captions in ("captions", "loud"):
         assert stale_after(make_project, config("FOS", captions), config("JUN", captions)) == {"talk", "path"}
-        project = Project.load(make_project(minimal_config(**config("FOS", captions))))
-        outside = fingerprint_inputs(project, "talk")
+        root = make_project(minimal_config(**config("FOS", captions)))
+        outside = fingerprint_inputs(Project.load(root), "talk")
+        project = Project.load(root)
         with extensions.project_session(project):
             assert fingerprint_inputs(project, "talk") == outside
         assert outside["overlays"]["genes"] == ["FOS"]
     assert stale_after(make_project, config("FOS", "watermark"), config("JUN", "watermark")) == {"path"}
+
+
+def test_genes_of_an_extensions_scene_type_are_the_same_outside_a_session(make_project: Any, tmp_path: Path) -> None:
+    """Also when the extension overrides a built-in type that is registered already; its code runs
+    once, not once per scene."""
+    write_files(tmp_path, {"proj/extensions/more.py": "from pathlib import Path\nfrom vidgen.api import scene\nfrom vidgen.scenes.pathway import PathwayScene\n\n"
+                           f"with Path({str(tmp_path / 'loads')!r}).open('a', encoding='utf-8') as log:\n    log.write('x')\n\n\n"
+                           "@scene('pathway', override=True)\nclass More(PathwayScene):\n    @classmethod\n"
+                           "    def gene_symbols(cls, params):\n        return ['TP53']\n"})
+    pathway = {"nodes": [{"id": "g", "kind": "gene", "label": "FOS"}], "edges": []}
+    root = make_project(minimal_config(scenes=[{"id": sid, "type": "pathway", "duration": 2, "params": pathway} for sid in ("a", "b", "c")],
+                                       extensions=["extensions"], overlays=[{"type": "captions"}]))
+    extensions.load_builtins()
+    project = Project.load(root)
+    outside = [fingerprint_inputs(project, sid) for sid in ("a", "b", "c")]
+    assert (tmp_path / "loads").read_text(encoding="utf-8") == "x"
+    assert outside[0]["overlays"]["genes"] == ["TP53"]
+    drawn = Project.load(root)
+    with extensions.project_session(drawn):
+        assert [fingerprint_inputs(drawn, sid) for sid in ("a", "b", "c")] == outside
