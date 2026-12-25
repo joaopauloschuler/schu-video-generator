@@ -18,15 +18,19 @@ import logging
 import math
 import shutil
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+
+import numpy as np
 
 from vidgen import audio_encode, mix, musicfit, tts
 from vidgen.audio_only import _staging, write_voice_track
 from vidgen.clips import atempo_chain
 from vidgen.config import AudioOutputConfig
 from vidgen.errors import VidgenError
+from vidgen.filelock import LOCKS_DIR, folder_lock
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.overlap import VoiceShape, shape_voice
 from vidgen.project import Project
@@ -168,12 +172,18 @@ def _voice_clip(mp3: Path, line: FittedLine, variant: Project, limit: int, folde
 
 
 def _clip_sounds(base: Project, timings: Mapping[str, Any], folder: Path) -> list[tuple[float, Path]]:
-    """The own sound of each ``video_clip`` scene of the video, with the time it starts at."""
+    """The own sound of each ``video_clip`` scene of the video, with the time it starts at; it fades
+    out where the next scene's transition overlaps it."""
     clips = []
-    for spec, scene in zip(base.config.scenes, timings["scenes"]):
+    overlaps = [scene.get("transition", {}).get("overlap", 0.0) for scene in timings["scenes"][1:]] + [0.0]
+    for spec, scene, overlap in zip(base.config.scenes, timings["scenes"], overlaps):
         slots = [BeatSlot(beat, b["start"], b["end"], b["end"] - b["start"]) for beat, b in zip(spec.beats, scene["beats"])]
         wav = clip_sound(base, SceneSlot(spec, scene["start"], scene["duration"], slots), folder)
         if wav is not None:
+            if overlap:
+                samples, faded = stereo(decode_audio(wav)), round(overlap * RATE)
+                samples[-faded:] *= mix._ramp(np.arange(faded) / faded)[:, None]
+                write_wav(wav, samples)
             clips.append((scene["start"], wav))
     return clips
 
@@ -187,6 +197,14 @@ def _effects(base: Project, timings: dict[str, Any], total: int, path: Path) -> 
     library = SoundLibrary(base.root)
     write_track(path, events, total, library, base.config.sfx.gain, ducking, musicfit.composed_stings(base, timings, events, library))
     return path
+
+
+def _work_folder(base: Project, variant: Project, preview: bool) -> tuple[Path, AbstractContextManager[None]]:
+    """The folder of the tracks a run makes, and the lock that refuses another run using it."""
+    render_dir = base.render_dir(preview)
+    folder = render_dir / "dub" / str(variant.variant)
+    lock = base.build_dir / LOCKS_DIR / f"{render_dir.name}_dub_{variant.variant}.lock"
+    return folder, folder_lock(lock, f"the dub track in {folder.relative_to(base.root).as_posix()}/")
 
 
 def write_dub_track(
@@ -210,7 +228,8 @@ def write_dub_track(
     output = video.with_name(f"{video.stem}.{checked.language}.{audio_format}")
     for project in (base, variant):
         refuse_overwriting_sources(project, [output])
-    with extensions.project_session(base):
+    folder, lock = _work_folder(base, variant, preview)
+    with extensions.project_session(base), lock:
         recordings = _narration(variant)
         bounds = {beat_id: speech_bounds(mp3) for beat_id, mp3 in recordings.items()}
         lines = fit_lines(base, timings, {beat_id: end for beat_id, (_, end) in bounds.items()}, max_speed)
@@ -225,7 +244,6 @@ def write_dub_track(
         }
         total = round(timings["duration"] * RATE)
         scene_ends = {beat["id"]: scene["start"] + scene["duration"] for scene in timings["scenes"] for beat in scene["beats"]}
-        folder = base.render_dir(preview) / "dub" / str(variant.variant)
         try:
             clips = [
                 (line.start, _voice_clip(recordings[line.beat_id], line, variant, round((scene_ends[line.beat_id] - line.start) * RATE), folder / "voice"))

@@ -13,14 +13,17 @@ import pytest
 import yaml
 from conftest import write_clip
 from test_json_output import documented, run_json
+from test_run_locks import held_by_another_run
 
 from vidgen import dub_track, mix
 from vidgen.cli import main
 from vidgen.config import VideoConfig
 from vidgen.dub_track import DubTrackResult, FittedLine, fit_lines, write_dub_track
 from vidgen.errors import VidgenError
+from vidgen.filelock import LOCKS_DIR
 from vidgen.overlap import VoiceShape
 from vidgen.project import Project
+from vidgen.render.fingerprint import NOT_RENDER_INPUTS
 from vidgen.sfx import RATE, decode_audio, write_wav
 from vidgen.speech import audio_duration
 
@@ -186,6 +189,28 @@ def test_an_interrupted_line_stops_at_the_next(rendered: Make) -> None:
     assert heard(decode_audio(result.file))[0] == pytest.approx((1.0, 2.55), abs=0.02)   # with its short fade
 
 
+def test_a_line_goes_on_quieter_under_one_that_overlaps_it(rendered: Make) -> None:
+    data = config()
+    data["scenes"][0]["beats"][1]["overlap"] = 0.5
+    times = [{"id": "b1", "start": 1.0, "end": 3.0, "text": "This is line b1."}, {"id": "b2", "start": 2.5, "end": 4.0, "text": "This is line b2."}]
+    scenes = [{"id": "one", "start": 0.5, "duration": 4.0, "beats": times},
+              {"id": "two", "start": 4.5, "duration": 3.5, "beats": [{"id": "b3", "start": 5.0, "end": 6.5, "text": "This is line b3."}]}]
+    root = rendered(data, {"b1": 1.9, "b3": 1.0}, scenes=scenes)
+    record(root / "audio" / "pt" / "b2.mp3", 0.01, silence=0.5)
+    sound = decode_audio(dub(root).file)
+    assert heard(sound)[0] == pytest.approx((1.0, 2.9), abs=0.02)
+    before, under = (np.abs(sound[round(t * RATE):round((t + 0.1) * RATE)]).max() for t in (2.3, 2.7))
+    assert 20 * np.log10(under / before) == pytest.approx(-3, abs=0.1)
+
+
+def test_another_run_for_the_same_variant_is_refused(rendered: Make) -> None:
+    root = rendered()
+    with held_by_another_run(root / "build" / LOCKS_DIR / "final_dub_pt.lock"):
+        with pytest.raises(VidgenError, match=r"another run of vidgen \(process 4321\) is writing the dub track in build/final/dub/pt/"):
+            dub(root)
+    assert dub(root).file.is_file()
+
+
 def test_a_line_too_long_leaves_an_earlier_file_alone(rendered: Make) -> None:
     root = rendered(seconds={"b1": 3.0, "b2": 1.0, "b3": 1.0})
     earlier = root / "output" / "out.pt-BR.wav"
@@ -255,6 +280,24 @@ def test_effects_and_the_sound_of_a_clip_play_as_in_the_video(rendered: Make) ->
     assert spans[-1] == pytest.approx((4.5, 6.5), abs=0.06)   # the clip, from its scene's start
 
 
+def test_the_sound_of_a_clip_fades_out_under_the_next_scene(rendered: Make) -> None:
+    data = config()
+    clip = {"path": "assets/clip.mp4", "volume": 1.0, "fade": False}
+    data["scenes"][0] = {"id": "one", "type": "video_clip", "params": clip, "beats": data["scenes"][0]["beats"]}
+    root = rendered(data, {"b1": 0.5, "b2": 0.5, "b3": 0.5})
+    write_clip(root / "assets" / "clip.mp4", seconds=5.0)
+    base = Project.load(root)
+    timings = {"scenes": [
+        {"start": 0.5, "duration": 4.0, "beats": [{"start": TIMES[b][0], "end": TIMES[b][1]} for b in ("b1", "b2")]},
+        {"start": 3.5, "duration": 4.0, "beats": [{"start": 5.0, "end": 6.5}], "transition": {"type": "crossfade", "duration": 1.0, "overlap": 1.0}},
+    ]}
+    [(start, wav)] = dub_track._clip_sounds(base, timings, root / "build")
+    sound = decode_audio(wav)
+    level = [np.abs(sound[round(t * RATE):round((t + 0.05) * RATE)]).max() for t in (2.9, 3.475, 3.94)]
+    assert start == 0.5 and len(sound) == 4 * RATE
+    assert level[1] == pytest.approx(level[0] / 2, rel=0.1) and level[2] < 0.05 * level[0]
+
+
 def test_music_dips_under_the_variants_lines_and_is_normalised(rendered: Make, monkeypatch: pytest.MonkeyPatch) -> None:
     music = {"source": "calm", "fade_in": 0, "fade_out": 0, "duck": {"depth": 12, "attack": 0.1, "release": 0.1, "hold": 0}}
     root = rendered(config(music=music, audio={}), {"b1": 0.5, "b2": 1.0, "b3": 2.5})
@@ -314,3 +357,7 @@ def test_a_file_the_config_names_is_not_replaced(rendered: Make) -> None:
     with pytest.raises(VidgenError, match="out.pt-BR.wav is a file this project uses"):
         dub(root)
     assert song.read_bytes() == before
+
+
+def test_a_change_of_these_modules_leaves_renders_current() -> None:
+    assert {"dub_track.py", "translated_subtitles.py"} <= NOT_RENDER_INPUTS

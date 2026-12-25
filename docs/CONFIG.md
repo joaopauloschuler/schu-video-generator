@@ -19444,7 +19444,7 @@ render:
   compact, 420 MB lossless) instead of the whole film's; `--max-scenes N` still renders in steps.
 - **Two runs at once.** While one command renders into a render folder (`build/preview`,
   `build/final_vertical`...), a second `render`, and a `storyboard`, `lint` or other command that
-  has scenes to render there, is refused. The error names the folder and the process number of the
+  has scenes to render there, is refused, and so is a second `dub-track` of one variant. The error names the folder and the process number of the
   first command. The operating system releases the lock when that command ends, also when it is
   killed; the files in `build/.locks/` stay and need no cleaning. A folder that cannot be locked
   (some network drives) gives a warning, and the command goes on.
