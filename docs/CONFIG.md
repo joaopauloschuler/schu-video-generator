@@ -8497,16 +8497,20 @@ an edit to such a scene's script was not noticed). `vidgen storyboard` renders a
 script of its own to measure it: with `music_data: true` (or the mapping above) the page's `ctx`
 has `music`.
 
-*What is measured.* The music the video plays, mixed as the join mixes it (every `music:` cue and
-scene theme with its `start`, `section`, `loop`, `volume`, `fade_in` / `fade_out`, the scenes'
-`music:` levels and ducking; not the narration, effects or ambience), as a 16-bit file holds it,
-once per video frame over the whole video: a 4096-sample Hann window centred on the frame's time.
+*What is measured.* The music heard during the scene, mixed as the join mixes it (every `music:` cue
+and scene theme with its `start`, `section`, `loop`, `fade_in` / `fade_out`, the scenes' `music:`
+levels and ducking; not the narration, effects or ambience), as a 16-bit file holds it, once per
+video frame: a 4096-sample Hann window centred on the frame's time.
 `band(i)`: the mean power of band `i` in dB, 0 at its 20th percentile and 1 at its 99.5th; `level()`:
 the power from 25 Hz to 14 kHz, 0 at 36 dB under its 99.5th percentile; `low()`: 25–150 Hz, 0 at
 30 dB under; `onset()`: the mean rise of the log spectrum since the frame before, 1 at its 99.7th
-percentile. The percentiles are taken over the frames where music plays and is not silent. Then
-each value falls by at most a share per frame (bands 0.82, level 0.9, low 0.8, onset 0.7) and
-rises at once. These are the choices of the films "Parallel Space" and "Escapement", whose own
+percentile. The percentiles are those of the source the scene plays (the whole song or one pass of
+the loop, from the cue's `start`, silence left out) at its own level; where two pieces
+overlap at the scene's start (a transition, a theme's cross-fade), the scene's own counts, for `t0`,
+`source` and `score` too. So 1 is the loudest the song gets, not the loudest the scene or the video gets: a quiet passage, a fade, a scene's lower `music:`
+level and ducking all read lower, also when the music is ducked from start to end. The cue's
+`volume` does not change the values. Then each value falls by at most a share per frame (bands 0.82,
+level 0.9, low 0.8, onset 0.7) and rises at once. These are the choices of the films "Parallel Space" and "Escapement", whose own
 scripts it replaces (their 16 bands, 40 Hz–12 kHz). A value is sent as one byte (0–255).
 
 *Score events.* When the cue playing at the scene's start is a score file (a project piece or a
@@ -8521,7 +8525,7 @@ it), `kind` (`hit` or `note`), `dynamic` / `dynamicEnd` (dB of the dynamic mark 
 (`gain` × the mark), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
 `null` without one) and `slur` (a slurred note: not attacked again, a note of its own here). A
 `play: chords` track gives one note per chord held. A looping piece's events repeat for every pass
-the video plays.
+from the cue's start to the end of the pass that plays 5 s after the scene's end.
 
 *Song time.* `ctx.music.t0` is the song time at the scene's start: the cue's `start` (and
 `section`), plus how far into the cue the scene starts; through a looping piece it counts on
@@ -8538,20 +8542,23 @@ scene's start, `t0` is the scene's video time and `source` is `null`.
 | `pulse(track, decay = 0.1, T?)` | the largest `strength × exp(-age / decay)` of the track's last 8 events (1 at a hit, falling) |
 | `section(T?)` | the score section playing at `T` |
 | `source`, `score`, `tracks` | the cue (`{kind, label, loop}`), the score's facts, the tracks (`null` / `{}` without a score) |
-| `fps`, `frames`, `first`, `from`, `to`, `start` | video frame rate and frames, the scene's first video frame, the frames sent, its start in seconds |
+| `fps`, `first`, `from`, `to`, `start` | video frame rate, the scene's first video frame, the video frames sent, its start in seconds |
 
 An unknown track or band number is a JavaScript error naming the ones there are.
 
 *Size and cache.* The page is sent the measurements of its own frames and 5 s on each side (outside
-them it reads the nearest) and the score's events whole, as base64 bytes: for a 28 s scene of
+them it reads the nearest; on each side the music plays on at the level it has at the scene's edge,
+also past the end of the cue or the video) and the score's events, as base64 bytes: for a 28 s scene of
 "Parallel Space" (16 bands) 112 KB with its 29 tracks, 54 KB with the 17 its script used (its own
-JSON file was 124 KB). The measurements are made once per video, frame rate and band count, from
+JSON file was 124 KB). The measurements are made once per scene, frame rate and band count, from
 the music cache (`build/music/piece-*.npy`, rendered there first if missing, as the join does),
 and kept in `build/music/music-data-<key>.json`; its key (the music settings, the music files,
 the planned timeline, the narration files when the music ducks) is in the scene's render
-fingerprint and the page's clip key, so an edit to the score, a cue or a scene's length renders
-the scenes with `music_data` again; scenes without it are not affected. A video without music
-cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
+fingerprint, so an edit to the score, a cue or a scene's length renders the scenes with
+`music_data` again; scenes without it are not affected. The page's browser frames, the slow part,
+are drawn again only when what the page is sent changed: another `volume`, a longer last scene or
+its fade-out leaves the earlier scenes' frames as they are (not under a `compose:` piece fitted to
+the video, which changes with the video's length). A video without music cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
 score files (`.wav`, `.mp3`...) give the measurements only.
 
 **Orbit data: `orbit_data`** (Step 367). A three.js page that shows planets,
