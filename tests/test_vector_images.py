@@ -5,6 +5,7 @@ resolution. The test picture `tests/data/vector_hills.svg` is hand-written for t
 
 from __future__ import annotations
 
+import io
 import json
 import urllib.error
 import urllib.request
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import svgelements as se
 from manim import DrawBorderThenFill, ImageMobject
 from PIL import Image
 from pydantic import ValidationError
@@ -28,6 +30,7 @@ from vidgen.imagegen.run import run_imagegen
 from vidgen.project import Project
 from vidgen.svgclean import MAX_SHAPES, sanitize_svg, theme_color
 from vidgen.theme import Theme
+from vidgen.vector_mobject import svg_shapes
 
 HILLS = Path(__file__).parent / "data" / "vector_hills.svg"
 SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">'
@@ -129,6 +132,85 @@ def test_huge_svgs_are_capped_and_simplified() -> None:
     wiggle = "M0 0 " + " ".join(f"L {i % 100} {(i * 7) % 100}" for i in range(400)) + " Z"
     thinned = sanitize_svg(svg(f'<path d="{wiggle}" fill="#ff0000"/>'), where="w.svg", max_segments=100)
     assert thinned.segments <= 100 and "401 curve segments, more than the 100 schu-video-generator draws: paths keep 1 point in 5" in thinned.warnings[0]
+
+
+DOT = '<rect width="9" height="9" fill="#ff0000"/>'
+
+
+def drawn(body: str) -> list[tuple[float, float]]:
+    """``(fill opacity, stroke opacity)`` of the shapes svgelements (Manim's parser) finds in the
+    sanitised SVG, after the picture's box; no warning is expected."""
+    clean = sanitize_svg(svg(body), where="x.svg")
+    assert clean.warnings == ()
+    shapes = [e for e in se.SVG.parse(io.BytesIO(clean.data)).elements() if isinstance(e, se.Shape)][1:]
+    return [tuple(1.0 if paint.value is None else round(paint.opacity, 2) for paint in (e.fill, e.stroke)) for e in shapes]
+
+
+@pytest.mark.parametrize(
+    ("body", "opacities"),
+    [
+        ('<rect width="9" height="9" stroke="#000" opacity="0.5"/>', [(0.5, 0.5)]),
+        ('<rect width="9" height="9" stroke="#000" style="opacity:.5;fill-opacity:0.4"/>', [(0.2, 0.5)]),
+        (f'<g opacity="0.5"><g style="opacity:0.4">{DOT}</g>{DOT}</g>{DOT}', [(0.2, 1), (0.5, 1), (1, 1)]),
+        (f'<g fill-opacity="0.5"><g opacity="0.4">{DOT}</g>{DOT}</g>', [(0.2, 1), (0.5, 1)]),
+        ('<g opacity="50%"><rect width="9" height="9" fill-opacity="80%"/></g>', [(0.4, 1)]),
+        ('<rect width="9" height="9" fill-opacity="50%"/>', [(0.5, 1)]),
+        ('<rect width="9" height="9" fill="rgba(255,0,0,0.4)" opacity="0.5"/>', [(0.2, 1)]),
+        ('<rect width="9" height="9" fill="transparent" opacity="0.5"/>', [(0, 1)]),
+        # style rules: later ones win over earlier ones, a style attribute over both, attributes are weakest
+        (
+            '<style>/* a{b} */ rect, .none { opacity: 0.8 } .half{opacity:.5} rect.half{fill-opacity:.4} #one{opacity:0.2}'
+            "@keyframes k { from { opacity: 0 } to { opacity: 1 } }</style>"
+            '<rect width="9" height="9" opacity="0.1"/><rect width="9" height="9" class="x half"/>'
+            '<rect width="9" height="9" id="one"/><rect width="9" height="9" class="half" style="opacity:1"/>',
+            [(0.8, 1), (0.2, 1), (0.2, 1), (0.4, 1)],
+        ),
+        # each <use> has its own opacity, and not that of the groups around what it repeats
+        (
+            '<style>#a{fill-opacity:0.8}</style><g opacity="0.5"><rect id="a" width="9" height="9"/></g>'
+            '<use href="#a" opacity="0.5"/><use xlink:href="#a" x="5"/><use href="#a" visibility="hidden"/>',
+            [(0.4, 1), (0.4, 1), (0.8, 1)],
+        ),
+        (f'<g id="a">{DOT}<use href="#a" opacity="0.5"/></g>', [(1, 1)]),   # a <use> of itself draws nothing
+        (f'<g visibility="hidden">{DOT}<g><rect width="9" height="9" opacity="0.5" visibility="visible"/></g></g>', [(0.5, 1)]),
+        (f'<style>.off{{visibility:hidden}}</style><g class="off" style="display:inline">{DOT}</g>{DOT}', [(1, 1)]),
+    ],
+)
+def test_opacity_and_visibility(body: str, opacities: list[tuple[float, float]]) -> None:
+    assert drawn(body) == opacities
+
+
+def test_root_opacity_and_visibility() -> None:
+    clean = sanitize_svg(SVG_HEAD.replace(">", ' opacity="0.5">').encode() + f"{DOT}</svg>".encode(), where="x.svg")
+    assert "fill-opacity:0.5" in clean.data.decode()
+    hidden = sanitize_svg(SVG_HEAD.replace(">", ' visibility="hidden">').encode() + f"{DOT}</svg>".encode(), where="x.svg")
+    with pytest.raises(VidgenError, match="draws nothing"):
+        svg_shapes(hidden.data, "x.svg")
+
+
+def test_inlined_use_is_drawn_where_the_use_was() -> None:
+    def boxes(opacity: str) -> list[tuple[float, ...]]:
+        body = (
+            '<defs><symbol id="s"><rect width="4" height="2"/></symbol><g id="t" transform="scale(2)"><use href="#s" x="1"/></g></defs>'
+            f'<use href="#t" x="10" y="5" width="3" transform="rotate(90)" {opacity}/>'
+        )
+        document = se.SVG.parse(io.BytesIO(sanitize_svg(svg(body), where="x.svg").data))
+        return [tuple(round(v, 3) for v in e.bbox()) for e in document.elements() if isinstance(e, se.Shape)][1:]
+
+    assert boxes('opacity="0.5"') == boxes("") != []
+
+
+def test_opacity_that_is_not_applied_warns() -> None:
+    clean = sanitize_svg(svg(f"<style>g > rect {{ opacity: 0.5 }} g rect {{ fill: red }}</style><g>{DOT}</g>"), where="x.svg")
+    assert clean.warnings == ("x.svg: the style rule 'g > rect' sets opacity or visibility and is not applied; write it on the shape",)
+    many = '<g id="a">' + DOT * 100 + "</g>" + '<use href="#a" opacity="0.5"/>' * 15
+    clean = sanitize_svg(svg(many), where="x.svg")
+    assert clean.shapes == 100 and "its <use> elements repeat more than 1500 elements" in clean.warnings[0]
+
+
+def test_svg_without_opacity_keeps_its_attributes() -> None:
+    body = f'<style>.a{{fill:red}}</style><g id="g" style="fill-opacity: 0.5" opacity="1">{DOT}</g><use href="#g" x="3" class="a"/>'
+    assert body.replace("<", "").replace("/>", "") in sanitize_svg(svg(body), where="x.svg").data.decode().replace(" />", "").replace("<", "")
 
 
 def test_theme_colors_keep_lightness() -> None:

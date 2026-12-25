@@ -2456,7 +2456,7 @@ the `image` scene) and splits it into parts by **element ids**:
 | `leg_left`, `leg_right`, `leg_left_lower`, `leg_right_lower` (optional) | the legs one each instead of `legs` (not both): a thigh and, optionally, a shin that bends at the knee; draw `leg_right` behind |
 | `tail` (optional) | a tail (or anything that hangs from the body and swings): it swings on a spring as the figure sets off and stops, swishes while idle and trails in the wind, turning about its pivot ([animal characters](#animal-characters-species)); draw it first, behind the body |
 | `antenna`, `cape` (optional) | an antenna on the head, a cape on the body (as a [robot's](#robots-and-costumes) and a cape's): each swings on the follow-through spring and an `antenna` wobbles while idle (with `antenna_dim`, its light blinks); they do not trail in the wind (nothing marks pieces in a drawing) |
-| `<part>_<shape>` (`eyes_closed`, `mouth_A`, `mouth_E`, `mouth_O`, `mouth_M`, `arm_left_up`) | another shape of the part, shown when swapped in; hide it in the file with `display="none"` |
+| `<part>_<shape>` (`eyes_closed`, `mouth_A`, `mouth_E`, `mouth_O`, `mouth_M`, `arm_left_up`) | another shape of the part, shown when swapped in; hide it in the file with `display="none"` or `visibility="hidden"` |
 | `data-pivot="x y"` (on a part's element) | the point the part turns about, in the SVG's `viewBox` coordinates: the neck for `head`, the shoulder for an arm, the hips for `legs` / `leg_left`, the elbow for `arm_left_lower`, the knee for `leg_left_lower`, where it leaves the body for `tail` |
 
 - A part's element takes everything inside it, except elements with another part's id (so
@@ -3280,6 +3280,11 @@ scenes:
   segments (paths are thinned): each with a warning, so a huge SVG cannot stall a render. The
   scene's `simplify` drops small details on purpose. `vidgen validate` lists what loading a
   stored SVG will remove; renders log it.
+- **Opacity and visibility**: `opacity`, `fill-opacity`, `stroke-opacity` and `visibility` are
+  drawn, as attributes, in `style` or from a `<style>` rule for `*`, a tag, `#id`, `.class` or
+  `tag.class`; another selector that sets them gives a warning. The opacity of a group is given
+  to each of its shapes, so shapes that overlap in a half-transparent group show through each
+  other.
 - **When it is worth it**: flat illustrations, icons, diagram-like and line art (few flat
   colours: they scale, draw in and recolour well). Not for photos, textures or soft lighting:
   those come back as thousands of shapes (dropped or thinned) and look worse than a PNG.

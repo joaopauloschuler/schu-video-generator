@@ -113,6 +113,42 @@ def test_pictures_without_exif_keep_mode_and_pixels(tmp_path: Path) -> None:
     assert pixels[0, 0, 3] == 0 and tuple(pixels[1, 1]) == (200, 30, 30, 255)
 
 
+GREYS, GREYS_8_BIT = [0, 257, 30000, 65535], [0, 1, 117, 255]
+
+
+def save_grey(path: Path, **options: object) -> Path:
+    """:data:`GREYS` in a row, 16 bits each."""
+    Image.fromarray(np.array([GREYS], dtype=np.uint16)).save(path, **options)
+    return path
+
+
+@pytest.mark.parametrize("name", ["grey.png", "grey.tif"])
+def test_16_bit_greys_are_scaled(tmp_path: Path, name: str) -> None:
+    path = save_grey(tmp_path / name)
+    picture = open_upright(path)
+    assert picture.mode == "L" and np.asarray(picture).tolist() == [GREYS_8_BIT]
+    assert load_image(path).pixel_array[0].tolist() == [[grey] * 3 + [255] for grey in GREYS_8_BIT]
+
+
+def test_turned_16_bit_greys(tmp_path: Path) -> None:
+    turned = open_upright(save_grey(tmp_path / "grey.png", exif=orientation_exif(6)))
+    assert np.asarray(turned).tolist() == [[grey] for grey in GREYS_8_BIT]
+
+
+def test_transparent_16_bit_grey(tmp_path: Path) -> None:
+    path = tmp_path / "clear.png"
+    Image.fromarray(np.array([[30000, 30001]], dtype=np.uint16)).save(path, transparency=30000)   # both 117 in 8 bits
+    assert open_upright(path).mode == "LA"
+    assert load_image(path).pixel_array[0].tolist() == [[117, 117, 117, 0], [117, 117, 117, 255]]
+
+
+def test_32_bit_greys_are_kept(tmp_path: Path) -> None:
+    path = tmp_path / "deep.tif"
+    Image.fromarray(np.array([[0, 200, 70000]], dtype=np.int32)).save(path)
+    picture = open_upright(path)
+    assert picture.mode == "I" and np.asarray(picture).tolist() == [[0, 200, 70000]]
+
+
 def test_screenshot_pixel_areas_are_of_the_upright_picture(make_project) -> None:
     root = make_project(minimal_config())
     save_photo(root / "assets" / "photo.jpg", 6)

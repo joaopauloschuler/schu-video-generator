@@ -1,4 +1,5 @@
-"""Open a picture file the way image viewers show it: turned as its EXIF orientation says.
+"""Open a picture file the way image viewers show it: turned as its EXIF orientation says, its
+16-bit greys scaled to 8 bits.
 
 Phones store a photo as the sensor saw it and note in the file how to turn it; Pillow opens it
 unturned. Every scene (and the thumbnail) that draws or measures a user's picture opens it here,
@@ -10,6 +11,7 @@ from __future__ import annotations
 import struct
 from pathlib import Path
 
+import numpy as np
 from PIL import ExifTags, Image
 
 #: EXIF orientation -> the turn that shows the picture upright (1: as stored).
@@ -35,15 +37,31 @@ def _turn(image: Image.Image) -> Image.Transpose | None:
         return None
 
 
+def _eight_bit_grey(image: Image.Image) -> Image.Image:
+    """A 16-bit greyscale ``image`` as ``L`` (``LA`` when it names a transparent grey), any other
+    unchanged: Pillow's ``convert`` clips 16-bit greys to white instead of scaling them."""
+    # Older Pillow versions open a 16-bit PNG as "I"; other files in that mode hold 32 bits.
+    if not (image.mode.startswith("I;16") or (image.mode == "I" and image.format == "PNG")):
+        return image
+    values = np.asarray(image).astype(np.uint32)
+    grey = Image.fromarray(((values + 128) // 257).astype(np.uint8))
+    transparent = image.info.get("transparency")
+    if transparent is not None:
+        grey.putalpha(Image.fromarray(np.where(values == transparent, 0, 255).astype(np.uint8)))
+    return grey
+
+
 def open_upright(path: str | Path) -> Image.Image:
-    """The picture at ``path``, loaded and turned upright, in its own mode; the file is closed.
+    """The picture at ``path``, loaded and turned upright; the file is closed. It keeps its mode,
+    except 16-bit greyscale, which becomes 8-bit (``L`` or ``LA``).
 
     Not ``ImageOps.exif_transpose``: that also rewrites the EXIF data, and fails when any other
     tag in it is malformed."""
     with Image.open(path) as image:
         image.load()
         turn = _turn(image)
-        return image.copy() if turn is None else image.transpose(turn)
+        picture = _eight_bit_grey(image)
+        return picture.copy() if turn is None else picture.transpose(turn)
 
 
 def is_upright(path: str | Path) -> bool:

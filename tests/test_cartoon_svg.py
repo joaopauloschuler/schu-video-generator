@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +75,23 @@ def test_nesting_loose_shapes_and_pieces() -> None:
     mouth = by_key[("mouth", "O")].data.decode()
     assert "display" not in mouth and 'r="4"' in mouth               # the hidden shape is shown in its own document
     assert all(s.data.decode().count("<rect") >= 1 for s in split.shapes)   # every document keeps the viewBox box
+
+
+def test_shapes_hidden_by_visibility() -> None:
+    """A swap shape hidden by ``visibility`` is drawn in its own document, with its opacity."""
+    character = split_character_svg(
+        svg(
+            '<style>.off{visibility:hidden}</style><rect id="body" y="50" width="100" height="150"/>'
+            '<g id="head"><circle cx="50" cy="25" r="25"/><path id="mouth" d="M40 30 L60 30 L50 40 Z"/>'
+            '<path id="mouth_A" d="M40 30 L60 30 L50 45 Z" visibility="hidden" opacity="0.5"/>'
+            '<g id="eyes_closed" class="off"><path d="M40 20 L60 20"/></g></g>'
+        ),
+        where="x.svg",
+    )
+    assert character.part_shapes() == {"body": ["rest"], "head": ["rest"], "mouth": ["smile", "A"], "eyes": ["closed"]}
+    elements = {s.element_id: next(e for e in ET.fromstring(s.data).iter() if e.get("id") == s.element_id) for s in character.shapes}
+    assert elements["mouth_A"].get("style") == "fill-opacity:0.5;stroke-opacity:0.5"
+    assert elements["eyes_closed"].get("style") is None and len(elements["eyes_closed"]) == 1
 
 
 def test_no_ids_is_a_body_only_character() -> None:

@@ -150,7 +150,8 @@ scenes:
   `draw: true` traces then fills them and `recolor: theme` paints them in the theme's colours.
   Worth it for flat illustrations, icons and diagram-like art (few flat colours; ask for
   "flat illustration, simple shapes, few colours"); not for photos or soft lighting (thousands
-  of shapes, capped and thinned: worse than a PNG). Text in an SVG is removed — keep words in
+  of shapes, capped and thinned: worse than a PNG). `opacity` is drawn, a group's on each of its
+  shapes (overlapping ones show through each other). Text in an SVG is removed — keep words in
   schu-video-generator's captions. No SVG model has a ZDR endpoint (2026-10-08).
 - **Generated video shots** (a beat's `generated_shot: {kind: talking | action | establishing,
   model, prompt, setting, ...}`; `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md`; `docs/COOKBOOK-DIRECTING-YOUR-AI.md` has the workflow as instructions a person gives an AI): a video model on OpenRouter

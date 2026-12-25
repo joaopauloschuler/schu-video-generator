@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 638** (the last completed step is 637). Each step raises this number in its commit.
+**Next step number: 639** (the last completed step is 638). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -410,7 +410,6 @@ Bugs / correctness
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name. The same for a translated label in `bar:<name>@<label>` of a `bar_chart` with `series`
 - [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), and a label already dimmed gets brighter. While a label counts up from 0, `format_value` shows a power of ten for a frame (`3.46 × 10⁻² min`); `become` in `_relabel` keeps the extra glyphs as transparent copies, and `set_opacity(0.4)` shows them on top of the others
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
-- [ ] The `opacity` attribute of an SVG shape or group is ignored without a warning (Manim reads only `fill-opacity` and `stroke-opacity`), so half-transparent parts are drawn solid: `svgclean.py` could turn it into those two
 - [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
 - [ ] `vidgen split-sheet --out FILE` (a file, not a folder) ends in a `FileExistsError` traceback instead of a clear message
 - [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`
@@ -626,7 +625,6 @@ Quality (what an agent's video looks like)
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
 - [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
-- [ ] 16-bit greyscale PNGs are drawn almost white: `convert("RGBA")` clips them (`load_image`, `scenes/image.py`; `open_upright`, `pictures.py`)
 - [ ] A broken or empty picture in an `image` scene passes `vidgen validate` (`check_image` never opens the file); `check_pixel_picture` does it for `side_picture` and `backdrop`
 - [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
 - [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
