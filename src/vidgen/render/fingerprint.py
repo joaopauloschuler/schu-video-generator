@@ -38,7 +38,7 @@ The theme's font families that are not installed: installing one renders the sce
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
 the video is joined; nor ``chapters``, ``metadata``, ``publish`` and ``thumbnail`` (outputs made after it);
-nor ``title``, ``output``, ``output_dir`` and ``render.keep_intermediates``; nor ``preview`` (a
+nor ``title``, ``output``, ``output_dir``, ``vars`` (filled in where they are used) and ``render.keep_intermediates``; nor ``preview`` (a
 render's size and frame rate are compared with the wanted format beside the fingerprint).
 An extension that seems to read one of these settings or the music files keeps it
 (:func:`_unread_settings`, :func:`_reads_music_files`).
@@ -88,7 +88,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
-        "mcp_server.py", "mcp_tools.py", "animatic.py", "dub_track.py", "translated_subtitles.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "config_lines.py", "video_length.py", "videogen", "yaml_comments.py",
+        "mcp_server.py", "mcp_tools.py", "animatic.py", "dub_track.py", "translated_subtitles.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "config_lines.py", "variables.py", "video_length.py", "videogen", "yaml_comments.py",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",
     }
@@ -133,9 +133,9 @@ def vidgen_source_digest() -> str:
     return _contents_digest(paths, _PACKAGE_DIR)
 
 
-#: Config settings no built-in scene reads: they name the outputs, or size only preview renders
-#: (compared beside the fingerprint). An extension may read them (:func:`_unread_settings`).
-OUTPUT_SETTINGS = ("title", "output", "output_dir", "preview")
+#: Config settings no built-in scene reads: they name the outputs, size only preview renders
+#: (compared beside the fingerprint), or are already filled in the config (``vars``). An extension may read them (:func:`_unread_settings`).
+OUTPUT_SETTINGS = ("title", "output", "output_dir", "preview", "vars")
 
 
 def _extension_source(project: Project) -> str:

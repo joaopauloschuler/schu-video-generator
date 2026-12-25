@@ -31,6 +31,10 @@ _TAG_FIX = "remove the tag"
 _ENTITY_FIX = "write the character itself"
 _PLACEHOLDER_FIX = "write the missing words"
 
+_VARIABLE_FIX = "`vars:` has no such variable: check the name, or write the words"
+
+#: A ``${name}`` left by a config with ``vars:``.
+_VARIABLE = re.compile(r"\$\{[^{}]*\}?")
 #: Not after a letter, digit or closing bracket (``x**2``, ``Hawai`i``); Chinese and Japanese put no space there.
 _OPENS = r"(?<![0-9A-Za-z\u00c0-\u024f_)\]*`])"
 _HTML_TAGS = "a|b|big|br|center|code|del|div|em|font|h[1-6]|hr|i|img|ins|li|mark|ol|p|pre|small|span|strike|strong|sub|sup|table|td|tr|u|ul"
@@ -170,7 +174,10 @@ def narration_text_warnings(project: Project, beat_ids: Collection[str] | None =
         if beat.id not in beat_ids:
             continue
         # not project.spoken(): the audio tags vidgen adds are for the voice
-        found = literal_fragments(project.pronounced(beat).spoken, project.beat_voice(beat.id), project.config.language)
+        spoken = project.pronounced(beat).spoken
+        found = literal_fragments(spoken, project.beat_voice(beat.id), project.config.language)
+        if project.config.vars:
+            found = [*(LiteralFragment(text, _VARIABLE_FIX) for text in dict.fromkeys(_VARIABLE.findall(spoken))), *found]
         if not found:
             continue
         named = found[:MAX_FRAGMENTS]

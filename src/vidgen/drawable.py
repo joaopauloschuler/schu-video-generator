@@ -188,7 +188,7 @@ def emoji_warnings(project: Project) -> list[str]:
         page = _BROWSER_TEXT.match(item.key)
         if (_NOT_DRAWN.fullmatch(item.key) and not on_thumbnail) or (page is not None and page[1] in in_browser):
             continue
-        text = translated.get(item.key, ("", item.source))[1]
+        text = translated.get(item.key, ("", item.shown))[1]
         emoji = list(dict.fromkeys(match[0] for match in _EMOJI.finditer(text) if _prose_symbol(match) is None))
         if emoji:
             drawn = f"shown as {EMOJI_PLACEHOLDER}" if prose_text(text) == EMOJI_PLACEHOLDER else "left out"

@@ -16,7 +16,8 @@ from typing import Any
 
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import project_relative, read_project_config
-from vidgen.project import ConfigString, Project, config_strings
+from vidgen.project import ConfigString, Project, config_strings, deep_merge
+from vidgen.variables import Variables
 
 #: Config keys whose strings are no files this render reads: a variant may show the base film.
 _NOT_SOURCES = ("title", "output", "output_dir", "variants")
@@ -136,7 +137,19 @@ def refuse_replacing_used_file(project: Project, output: Path) -> None:
     that any string of the config names, whichever variant, set or scene it is in."""
     if not output.is_file():
         return
-    for text in config_strings(read_project_config(project.config_file).data):   # as written: before a cut: leaves scenes out
-        path = project.named_file(text.value)
-        if path is not None and path.samefile(output):
-            raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give --output another name")
+    for data in _every_filling(read_project_config(project.config_file).data):   # as written: before a cut: leaves scenes out
+        for text in config_strings(data):
+            path = project.named_file(text.value)
+            if path is not None and path.samefile(output):
+                raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give --output another name")
+
+
+def _every_filling(data: Any) -> Iterator[Any]:
+    """The raw config ``data`` with its ``vars:`` filled in, then with those of each variant."""
+    variables = Variables.of(data)
+    yield variables.filled_config(data)
+    variants = data.get("variants") if variables.values else None
+    for override in variants.values() if isinstance(variants, Mapping) else ():
+        if isinstance(override, Mapping):
+            merged = deep_merge(data, override)
+            yield Variables.of(merged).filled_config(merged)

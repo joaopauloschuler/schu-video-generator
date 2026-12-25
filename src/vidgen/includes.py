@@ -1,7 +1,7 @@
 """Shared casts and sets: ``include:`` files and named ``sets:``. No manim.
 
 A project's config may start from other files: ``include: [cast.yaml, ../shared/sets.yaml]``
-(paths relative to the file that names them) holding ``characters``, ``voices``, ``sets``,
+(paths relative to the file that names them) holding ``vars``, ``characters``, ``voices``, ``sets``,
 ``variants`` (e.g. the Shorts ``vidgen shorts suggest`` writes) and their own ``include``. :func:`read_project_config` reads them and merges them with
 :func:`merge_config`: a file's includes first, then the file; the project's own keys last, so they
 win. Mappings merge key by key, ``characters`` entries by name (an entry of a later file changes
@@ -34,7 +34,7 @@ from vidgen.errors import Problem, VidgenError
 from vidgen.yamlload import unshared_copy
 
 #: Top-level keys an included file may hold.
-INCLUDABLE_KEYS: tuple[str, ...] = ("include", "characters", "voices", "sets", "variants")
+INCLUDABLE_KEYS: tuple[str, ...] = ("include", "vars", "characters", "voices", "sets", "variants")
 #: Set params that are one choice: a stage that gives any of them drops all of the set's.
 BACKGROUND_KEYS = frozenset({"image", "generate", "background"})
 #: A stage's indoor set: another choice of backdrop, see :func:`apply_set`.

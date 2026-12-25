@@ -18,7 +18,7 @@ from vidgen.languages import primary_language
 from vidgen.textnorm import number_marks as spoken_marks
 
 if TYPE_CHECKING:
-    from vidgen.config import VideoConfig
+    from vidgen.config import NumberMarksConfig, VideoConfig
 
 
 class NumberMarks(NamedTuple):
@@ -72,11 +72,15 @@ def written_marks(language: str | None) -> NumberMarks:
 
 
 def video_marks(config: VideoConfig) -> NumberMarks:
-    """The marks of a video: its ``number_marks:``, or with ``auto`` those of its language. A plain
+    """The marks of a video (:func:`marks_for`)."""
+    return marks_for(config.number_marks, config.language)
+
+
+def marks_for(chosen: str | NumberMarksConfig, language: str | None) -> NumberMarks:
+    """The marks of a ``number_marks:`` setting, with ``auto`` those of the ``language``. A plain
     space between groups becomes U+202F, so that no line breaks inside a number."""
-    chosen = config.number_marks
     if chosen == "auto":
-        return written_marks(config.language)
+        return written_marks(language)
     return ENGLISH_MARKS if chosen == "english" else NumberMarks(chosen.decimal, chosen.thousands.replace(" ", "\u202f"))
 
 

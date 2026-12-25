@@ -33,7 +33,8 @@ from vidgen.includes import (
 from vidgen.kokoro_voices import voice_parts
 from vidgen.pronunciation import Pronunciation, PronunciationValue, Spoken, build_pronunciation, builtin_entries, builtin_list_name, project_entries
 from vidgen.sections import expand_sections, section_error, section_problems
-from vidgen.translation import TranslationReport, apply_translations, read_translation_file
+from vidgen.translation import TranslationReport, apply_translations, names_key, read_translation_file
+from vidgen.variables import Variables, fill, plain_texts
 from vidgen.word_anchors import pin_translated_anchors, retime_project_anchors
 from vidgen.voices import audio_fields, beat_voice_names, ignored_voice_keys, output_format_problems, resolve_voice, speaker_tags
 from vidgen.voicesounds import is_tagged_voice, voiced_spoken
@@ -211,13 +212,13 @@ def _confine(data: Any, root: Path, source: str) -> None:
 
 def _section_sources(data: Any, variant: str | None) -> list[int | str] | None:
     """:func:`vidgen.delivery.scene_sources` of a project written with ``sections:`` (its
-    ``variant`` merged in); ``None`` when the sections cannot be read (that error is reported)."""
+    ``variant`` merged in); ``None`` when the sections or variables cannot be read (that error is reported)."""
     try:
         expanded = expand_sections(data)
-    except VidgenError:
+        override = (expanded.get("variants") or {}).get(variant) if variant is not None and isinstance(expanded.get("variants"), Mapping) else None
+        return scene_sources(fill(deep_merge(expanded, override) if isinstance(override, Mapping) else expanded))
+    except VidgenError:   # raised again before any scene is moved
         return None
-    override = (expanded.get("variants") or {}).get(variant) if variant is not None and isinstance(expanded.get("variants"), Mapping) else None
-    return scene_sources(deep_merge(expanded, override) if isinstance(override, Mapping) else expanded)
 
 
 def _dump(config: VideoConfig) -> dict[str, Any]:
@@ -230,9 +231,32 @@ def _dump(config: VideoConfig) -> dict[str, Any]:
 def _parsed(data: Any, where: str, origins: Mapping[str, Origin]) -> VideoConfig:
     """:func:`parse_config` with its problems placed where their values are written."""
     try:
-        return parse_config(data, where)
+        return parse_config(plain_texts(data), where)
     except VidgenError as exc:
         raise attributed_error(exc, origins) from None
+
+
+def _filled(data: Any, where: str, origins: Mapping[str, Origin], lines: ConfigLines) -> Any:
+    """The raw config ``data`` with its ``vars:`` filled in, then the ``pause`` items of its beats
+    merged (before anything numbers the beats); ``lines`` follows."""
+    try:
+        filled = fill(data, where)
+    except VidgenError as exc:
+        raise attributed_error(exc, origins) from None
+    lines.data, lines.variables = merge_scene_pauses(filled), Variables.of(filled)
+    return lines.data
+
+
+def _filled_translation(translated: dict[str, Any], report: TranslationReport, where: str) -> dict[str, Any]:
+    """``translated`` with the variables of its translated texts filled in."""
+    variables = Variables.of(translated)
+    problems = [
+        Problem(f"translations ({report.file})", f"{key}: {message}")
+        for key, (_, text) in report.applied.items() for message in variables.messages(text, in_key=names_key(key))
+    ]
+    if problems:
+        raise _invalid_config(where, problems)
+    return variables.filled_config(translated)
 
 
 def _check_voice(config: VideoConfig, base: VideoConfig, where: str, origins: Mapping[str, Origin]) -> None:
@@ -258,6 +282,7 @@ def _translated(
     doc = read_translation_file(root / rel, rel)
     translated, report = apply_translations(data, doc, rel)
     translated_where = f"{where} with the translations of {rel}"
+    translated = _filled_translation(translated, report, translated_where)
     _confine(translated, root, translated_where)   # an entry can replace any text, a path too
     pin_translated_anchors(translated, data, config)
     return _parsed(translated, translated_where, origins), source, report
@@ -295,6 +320,7 @@ def _video_target(root: Path, data: Any) -> Path | None:
     ``--output-dir``); ``None`` when ``data`` is not a video's config (:func:`is_project_config`, not ``audio_only``)."""
     if not is_project_config(data) or data.get("audio_only") is True:
         return None
+    data = Variables.of(data).filled_config(data)
     output_dir, output = data.get("output_dir"), data.get("output")
     if not all(value is None or isinstance(value, str) for value in (output_dir, output)):   # an invalid config
         return None
@@ -373,7 +399,8 @@ class Project:
     ) -> Project:
         """Load the project at ``path`` (directory or config file), optionally applying a variant.
 
-        The ``include:`` files are merged first and each stage's ``set:`` applied; the variant's overrides are deep-merged onto the raw config before validation.
+        The ``include:`` files are merged first, the variant's overrides deep-merged onto the raw config, then
+        its ``vars:`` filled in and each stage's ``set:`` applied, all before validation.
         ``output_dir`` (the CLI's ``--output-dir``; relative to the current directory) overrides
         where the deliverables go (:attr:`output_dir`). ``draft``: load it as a draft (:attr:`draft`).
         """
@@ -408,11 +435,11 @@ class Project:
         """:meth:`_load` of the config ``included`` read from ``config_file``."""
         root = config_file.parent
         source = config_file.name
-        data = expand_sections(included.data, source)   # an audio-only project's sections
-        data = merge_scene_pauses(data)   # before anything numbers the beats
-        _confine(data, root, source)
-        lines = ConfigLines(config_file, included.files, None, data)
+        written = expand_sections(included.data, source)   # an audio-only project's sections
+        lines = ConfigLines(config_file, included.files, None, written)
         with located_errors(lines):
+            data = _filled(written, source, included.origins, lines)
+            _confine(data, root, source)
             lines.data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
             base, base_source, base_report = _translated(lines.data, root, source, base_origins)
             if variant is None:
@@ -421,13 +448,15 @@ class Project:
         if variant not in base.variants:
             known = ", ".join(sorted(base.variants)) or "(none defined)"
             raise UnknownVariantError(f"{source}: unknown variant '{variant}'; available variants: {known}")
-        override = base.variants[variant]
+        override = written["variants"][variant]   # merged before filling: its vars also change the base's texts
         where = f"{source} (variant '{variant}')"
         try:
-            varied = merge_scene_pauses(_with_variant(data, override))
+            varied, varied_origins = _with_variant(written, override), after_variant(included.origins, written, override)
             lines = ConfigLines(config_file, included.files, variant, varied)
             with located_errors(lines):
-                cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override), own=override))
+                varied = _filled(varied, where, varied_origins, lines)
+                _confine(varied, root, where)
+                cut = apply_delivery(*apply_cut(varied, varied_origins, own=data["variants"][variant]))
                 lines.data, origins = expand_character_size(*expand_sets(*cut))
                 config, merged, report = _translated(lines.data, root, where, origins)
                 _check_voice(config, base, where, origins)
@@ -486,7 +515,7 @@ class Project:
 
     def located(self, problems: Iterable[Problem]) -> list[Problem]:
         """``problems`` (:meth:`attributed`) with the line and the scene each is written in, where those are certain."""
-        lines = ConfigLines(self.config_file, self.included_files, self.variant, self.source_data)
+        lines = ConfigLines(self.config_file, self.included_files, self.variant, self.source_data, Variables.of(self.source_data))
         return [lines.locate(problem) for problem in problems]
 
     # ----- names and paths -------------------------------------------------------------------

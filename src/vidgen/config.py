@@ -4443,9 +4443,11 @@ class VideoConfig(_Strict):
     render: RenderConfig = Field(default_factory=RenderConfig)
     """How a render keeps its intermediate files {intermediate: lossless | compact, keep_intermediates}."""
     include: Annotated[str, Field(min_length=1)] | list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
-    """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
+    """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose vars, characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
     sets: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named stage sets (name: stage params such as background, layers, props, marks, light, wind, ground_color, width) that a stage scene uses with set: NAME and may override."""
+    vars: dict[Identifier, bool | int | float | str] = Field(default_factory=dict)
+    """Values written once (name: text, number or true/false): ${name}, or ${name:,.2f} for a formatted number, in any text of the config stands for the value; a variant changes them."""
     variants: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named overrides deep-merged onto this config (mappings merge, lists and scalars replace)."""
     theme: ThemeConfig = Field(default_factory=ThemeConfig)

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from vidgen.delivery import COLD_OPEN_ID
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import project_relative
 from vidgen.sections import section_location
+from vidgen.variables import Variables, filled_nodes
 from vidgen.yamlload import MERGE_TAG, UniqueKeyLoader, compose_yaml
 
 _SCENE = re.compile(r"scenes\[(\d+)\]")
@@ -164,12 +165,14 @@ def _name(item: Any, key: str) -> Any:
 @dataclass
 class ConfigLines:
     """Finds where the problems of one load of ``config_file`` are written. ``included``: its
-    ``include:`` files in the order merged; ``data``: the merged raw config the locations count in."""
+    ``include:`` files in the order merged; ``data``: the merged raw config the locations count in;
+    ``variables``: those filled in ``data``, so that the files compare with it."""
 
     config_file: Path
     included: tuple[Path, ...]
     variant: str | None
     data: Any
+    variables: Variables = field(default_factory=Variables)
 
     def locate(self, problem: Problem) -> Problem:
         """``problem`` with its ``line`` and ``scene``, as far as they are certain. Never raises."""
@@ -201,7 +204,7 @@ class ConfigLines:
             raise ValueError("no lines in a JSON config")
         text = path.read_text(encoding="utf-8-sig")
         file = None if path == self.config_file else project_relative(path, self.config_file.parent)
-        return _Place(file, text, compose_yaml(text))
+        return _Place(file, text, filled_nodes(compose_yaml(text), self.variables))
 
     def _roots(self) -> list[_Place]:
         """The mappings the config is merged from, the winning one first: the variant's, then the project's file.

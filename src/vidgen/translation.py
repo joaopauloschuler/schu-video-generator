@@ -23,6 +23,8 @@ on-screen text; a :data:`TextRef` field names such a text (a bar chart's ``highl
 follows its translation. Beat texts, a scene's ``chapter``, the video ``title``, ``metadata``
 texts, ``chapters.intro``, the ``title`` and ``description`` of ``publish`` and the thumbnail's
 ``title`` / ``subtitle`` are translatable too.
+The source of a text with variables (:mod:`vidgen.variables`) is the text as written, ``In ${city}``, so
+a new value makes no translation stale; a translation may use them too.
 Applying a file needs no scene types (the keys are plain paths); listing the texts
 (:func:`extract_texts`, ``vidgen translate-template``) needs the registered models.
 
@@ -55,6 +57,7 @@ from vidgen.config import ACTION_KEYS, ID_PATTERN, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
 from vidgen.text_units import has_letter
 from vidgen.validation import validation_problems
+from vidgen.variables import REFERENCE, Filled, Variables, as_written
 from vidgen.yamlload import unshared_copy
 
 if TYPE_CHECKING:
@@ -158,6 +161,11 @@ def parse_key(key: str) -> list[Seg]:
     return segs
 
 
+def names_key(key: str) -> bool:
+    """Whether the text ``key`` names is a mapping key."""
+    return parse_key(key)[-1].kind == "key"
+
+
 def source_hash(text: str) -> str:
     """The hash stored with a translation: the first 10 hex digits of the source text's sha1."""
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
@@ -198,9 +206,22 @@ def _item_ids(owner: Any, name: Any, items: list[Any]) -> list[str | None]:
     return out
 
 
+def _split_shorthand(value: str, sep: str) -> tuple[str, str]:
+    """The text before and after the first ``sep`` of a shorthand string (``"a -> b: label"``), each
+    :class:`Filled` when ``value`` is; a ``sep`` inside a ``${...}`` as written is no separator."""
+    left, right = value.split(sep, 1)
+    left, right = left.rstrip(), right.strip()
+    if isinstance(value, Filled):
+        place = REFERENCE.sub(lambda ref: " " * len(ref[0]), value.written).find(sep)
+        if place >= 0:   # else a variable's value gave the separator
+            return Filled(left, value.written[:place].rstrip()), Filled(right, value.written[place + len(sep):].strip())
+    return left, right
+
+
 class _Cursor:
     """Where a key leads in a raw config: a ``get`` / ``set`` of the text it names (a mapping
-    key is renamed with :class:`_KeyRenames` instead of ``set``)."""
+    key is renamed with :class:`_KeyRenames` instead of ``set``). A text made from variables is
+    :class:`Filled`."""
 
     def __init__(self, data: Any, segs: Sequence[Seg]) -> None:
         self.ok = False
@@ -271,13 +292,13 @@ class _Cursor:
             return self.default
         value = self.container[self.slot]
         if self.kind == "after":
-            return value.split(self.sep, 1)[1].strip() or None
+            return _split_shorthand(value, self.sep)[1] or None
         return value if isinstance(value, str) else None
 
     def set(self, text: str) -> None:
         """Replace the text the key names with ``text``."""
         if self.kind == "after":
-            left = self.container[self.slot].split(self.sep, 1)[0].rstrip()
+            left = as_written(_split_shorthand(self.container[self.slot], self.sep)[0])
             self.container[self.slot] = f"{left}{self.sep} {text}"
             return
         self.container[self.slot] = text
@@ -499,7 +520,7 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
     out = unshared_copy(data)
     report = TranslationReport(rel, doc.language, references=dict(doc.references))
     renames = _KeyRenames()
-    ordered = sorted(doc.entries.items(), key=lambda kv: parse_key(kv[0])[-1].kind == "key")
+    ordered = sorted(doc.entries.items(), key=lambda kv: names_key(kv[0]))
     for key, entry in ordered:
         cursor = _Cursor(out, parse_key(key))
         if not cursor.ok:
@@ -511,8 +532,9 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
         if not entry.translated:
             report.untranslated.append(key)
             continue
-        changed = (entry.hash is not None and entry.hash != source_hash(current)) or (
-            entry.hash is None and entry.source is not None and entry.source != current
+        written = as_written(current)
+        changed = (entry.hash is not None and entry.hash != source_hash(written)) or (
+            entry.hash is None and entry.source is not None and entry.source != written
         )
         if entry.stale or changed:
             report.stale.append(key)
@@ -524,14 +546,15 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
             renames.add(key, cursor, text)
         else:
             cursor.set(text)
-        report.applied[key] = (current, text)
+        report.applied[key] = (str(current), text)
     report.clashing = renames.drop_clashing()
     for key in report.clashing:
         del report.applied[key]
+    variables = Variables.of(data)
     for place, key in doc.references.items():
         if key not in report.applied:
             continue
-        source, text = report.applied[key]
+        source, text = report.applied[key][0], str(variables.value(report.applied[key][1]))
         cursor = _Cursor(out, parse_key(place))
         value = cursor.get() if cursor.ok else None
         renamed = _renamed(value, source, text) if value is not None else None
@@ -551,10 +574,17 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
 
 @dataclass(frozen=True)
 class TextItem:
-    """A translatable text: its ``key`` and ``source`` (the text in the config now)."""
+    """A translatable text: its ``key``, ``source`` (the text as written in the config now) and, when
+    that has variables, the text ``filled`` with their values."""
 
     key: str
     source: str
+    filled: str | None = None
+
+    @property
+    def shown(self) -> str:
+        """The text the video shows or says."""
+        return self.source if self.filled is None else self.filled
 
 
 #: ``model_for(name) -> Params / Options model or None`` for scene types, actions, overlay types.
@@ -567,8 +597,11 @@ class _Sink:
     refs: list[tuple[str, str]] = field(default_factory=list)
 
     def text(self, path: Sequence[Seg], value: str) -> None:
-        if value.strip():
-            self.texts.append(TextItem(format_key(path), value))
+        if not isinstance(value, Filled):
+            if value.strip():
+                self.texts.append(TextItem(format_key(path), value))
+        elif REFERENCE.fullmatch(value.written.strip()) is None:   # one variable alone is translated by its value
+            self.texts.append(TextItem(format_key(path), value.written, str(value)))
 
     def ref(self, path: Sequence[Seg], value: str) -> None:
         self.refs.append((format_key(path), value))
@@ -689,14 +722,14 @@ def walk_value(ann: Any, value: Any, path: list[Seg], sink: _Sink) -> None:
 def _walk_model(model: type[BaseModel], value: Any, path: list[Seg], sink: _Sink) -> None:
     """A model's raw value: a mapping of its fields, or a shorthand (``text_shorthand``)."""
     if isinstance(value, (str, list)):
-        how = _shorthand(model, type(value))
+        how = _shorthand(model, str if isinstance(value, str) else list)
         if how is None:
             return
         if how == "text" and isinstance(value, str):
             sink.text(path, value)
         elif how[0] == "after" and isinstance(value, str):
             if how[1] in value and value.split(how[1], 1)[1].strip():
-                sink.text([*path, Seg("after", how[1])], value.split(how[1], 1)[1].strip())
+                sink.text([*path, Seg("after", how[1])], _split_shorthand(value, how[1])[1])
         elif how[0] == "field":
             _walk_model(model, {how[1]: value}, [*path, Seg("as", how[1])], sink)
         elif how[0] == "fields" and isinstance(value, list):
@@ -801,7 +834,7 @@ def _scene_texts(
     model = scene_model(str(scene.get("type")))
     if model is not None and isinstance(scene.get("params"), dict):
         _walk_model(model, scene["params"], [*base, Seg("field", "params")], sink)
-    params_texts = {item.source: item.key for item in sink.texts[first_text:]}
+    params_texts = {item.shown: item.key for item in sink.texts[first_text:]}
     refs = sink.refs[first_ref:]
     del sink.refs[first_ref:]
     beats = scene.get("beats") if isinstance(scene.get("beats"), list) else []
@@ -1056,7 +1089,7 @@ def _other_config_of(base: Project, new_variant: str) -> str | None:
     if not path.is_file():
         return None
     entry = read_translation_file(path, rel).entries.get("title")
-    title = entry.source if entry is not None and entry.source != base.source_config.title else None
+    title = entry.source if entry is not None and entry.source != as_written(base.source_data.get("title")) else None
     for sibling, data in base.sibling_configs():
         if not isinstance(data, Mapping):
             continue
@@ -1185,7 +1218,7 @@ def write_template(project: Project, language: str | None = None, output: Path |
     variant = new_variant or project.variant
     what = f"variant '{variant}'" if variant else "the base config"
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, dump_translation_file(doc, project.source_config.title, what))
+    write_text_atomic(path, dump_translation_file(doc, as_written(project.source_data["title"]), what))
     named = project.source_config.translations if new_variant is None else None
     linked = named is not None and (project.root / named).resolve() == path.resolve()
     return TemplateResult(path, rel, doc.language, len(items), stats, len(doc.references), linked, new_variant)
@@ -1201,11 +1234,22 @@ def has_own_translations(project: Project) -> bool:
     return project.source_config.translations not in (None, project.base_config.translations)
 
 
+def _filled_beats(project: Project) -> dict[str, str]:
+    """Beat id -> the source text as written, for the beats whose text has variables."""
+    found = {}
+    for scene in project.source_data.get("scenes") or []:
+        beats = scene.get("beats") or []
+        found.update({ident: beat["text"].written for ident, beat in zip(_item_ids(scene, "beats", beats), beats) if isinstance(beat.get("text"), Filled)})
+    return found
+
+
 def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[str]]:
     """The ids of the variant's beats that show the source text: ``(untranslated, stale)``. A beat
     the base does not have and a text without letters have nothing to translate."""
     report = variant.translation if has_own_translations(variant) else None   # the base's own file translates nothing for the variant
     base_texts = {beat.id: beat.text for _, beat in base.beats()}
+    in_base = Variables.of(base.source_data)
+    filled = _filled_beats(variant)
     untranslated, stale = [], []
     for scene, beat in variant.beats():
         if beat.id not in base_texts or not has_letter(beat.text):
@@ -1213,8 +1257,11 @@ def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[
         key = f"scenes.{scene.id}.beats.{beat.id}.text"
         if report is not None and key in report.stale:
             stale.append(beat.id)
-        elif beat.text == base_texts[beat.id] and (report is None or key not in report.applied):
-            untranslated.append(beat.id)
+        elif report is None or key not in report.applied:
+            # the same text with the variant's values is not translated either
+            written = filled.get(beat.id)
+            if base_texts[beat.id] in (beat.text, written and in_base.value(written)) or (written and report is not None and key in report.untranslated):
+                untranslated.append(beat.id)
     return untranslated, stale
 
 
@@ -1237,11 +1284,24 @@ def untranslated_warnings(project: Project) -> list[str]:
     ]
 
 
+def _left_out_variables(project: Project, items: Sequence[TextItem], report: TranslationReport) -> dict[str, list[str]]:
+    """Key -> the variables (``${city}``) of its source text that its translation does not use."""
+    found = {}
+    for item in items:
+        if item.filled is not None and item.key in report.applied:
+            used = {ref[1] for ref in REFERENCE.finditer(report.applied[item.key][1])}
+            names = dict.fromkeys(ref[1] for ref in REFERENCE.finditer(item.source))
+            missing = [f"${{{name}}}" for name in names if name in project.config.vars and name not in used]
+            if missing:
+                found[item.key] = missing
+    return found
+
+
 def translation_warnings(project: Project) -> list[str]:
     """``vidgen validate`` warnings about the project's translation file: texts
     not translated (shown in the source language), stale translations (not used), entries that
     name nothing, names whose translations clash, places that name a translated text but are not
-    updated, a file language other than the config's. Empty without ``translations:``."""
+    updated, translations without a variable of their source, a file language other than the config's. Empty without ``translations:``."""
     from vidgen import extensions
     from vidgen.languages import primary_language
 
@@ -1280,6 +1340,10 @@ def translation_warnings(project: Project) -> list[str]:
             f"{where}: {len(report.clashing)} names keep the source text because two names of one mapping would become the same: "
             f"{_few(report.clashing)}; give each its own translation"
         )
+    left_out = _left_out_variables(project, items, report)
+    if left_out:
+        names = ", ".join(dict.fromkeys(name for missing_names in left_out.values() for name in missing_names))
+        out.append(f"{where}: {len(left_out)} translations leave out a variable of their source text: {_few(list(left_out))} (keep {names} in the text)")
     outdated = [p for p, k in references.items() if k in report.applied and report.references.get(p) != k]
     if outdated or report.broken:
         places = list(dict.fromkeys([*outdated, *report.broken]))

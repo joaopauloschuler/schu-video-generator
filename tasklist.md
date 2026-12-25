@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 656** (the last completed step is 655). Each step raises this number in its commit.
+**Next step number: 657** (the last completed step is 656). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -758,3 +758,6 @@ Nice-to-have / performance
 - [ ] An audio-only render (`vidgen render --audio-only`) records no `join_inputs`: `vidgen audio check` says nothing when the music, the loudness or a sound file changed since (`render/join_inputs.py`)
 - [ ] `vidgen render` joins and mixes the video again when no scene, no file and no part of `join_inputs` changed: skip the join then
 - [ ] `audio.sfx_room` is not in a scene's fingerprint: after a change, `vidgen render` keeps the old sound of the effects without a word (`render/fingerprint.py`); check `audio.room` too, for effects in a scene where only the narrator speaks
+- [ ] `vars:`: spoken `credits` lines, `cut.hook` and `cut.end_card` lose their `${name}` before translation, so a new value makes their translations stale (`variables.py`, `cuts.py`, `delivery.py`)
+- [ ] `vars:`: the JSON Schema of `vidgen schema` flags `"${price}"` in a number field in editors
+- [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values

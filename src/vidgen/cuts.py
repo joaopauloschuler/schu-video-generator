@@ -161,7 +161,7 @@ def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]
     if list(kept) == list(range(len(beats))):
         return None
     given = (beat.get("reveals") for beat in beats)
-    reveals = tuple(count if type(count) is int else None for count in given)   # the config check reports others
+    reveals = tuple(count if isinstance(count, int) and not isinstance(count, bool) else None for count in given)   # the config check reports others
     return CutPlaces(tuple(kept), len(beats), reveals if any(count is not None for count in reveals) else ())
 
 

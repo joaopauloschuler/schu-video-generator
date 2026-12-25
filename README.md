@@ -1051,6 +1051,8 @@ remaining rendering tests. No test needs network or keys.
   Until then renders show a placeholder card with the prompt, so the video can be laid out first;
   a project `imagegen.style` keeps the pictures alike, and `vidgen validate` warns when a prompt
   asks for text in the picture ([reference](docs/CONFIG.md#generated-images-imagegen-vidgen-imagegen)).
+- **Variables**: `vars: {city: Bern, price: 49}` and `${city}` in any text; a variant with other values
+  is the same video for another city ([reference](docs/CONFIG.md#variables-vars)).
 - **Other languages**: a variant with `language: pt-BR` and `translations: translations/pt.yaml`
   is the same video in Portuguese. `vidgen translate-template --variant pt` lists every beat text
   and on-screen text (titles, bullets, labels, table cells, chapter titles, the thumbnail...)

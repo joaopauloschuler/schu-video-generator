@@ -52,6 +52,7 @@ import yaml
 
 from vidgen.errors import VidgenError
 from vidgen.project import Project, read_config_file
+from vidgen.variables import as_written
 
 #: Default window lengths (seconds, with the end card).
 MIN_SECONDS = 30.0
@@ -755,9 +756,9 @@ def shorts_yaml(suggestions: Suggestions, config_name: str) -> str:
                             + ("; holds the ending" if w.spoils else ""), 2))
         for note in w.notes:
             out.extend(_comment("TODO:", note, 2))
-        out.extend(_entry(f"  {s.name}:", s.variant, 2))
+        out.extend(_entry(f"  {s.name}:", as_written(s.variant), 2))
     text = "\n".join(out) + "\n"
-    expected = {s.name: s.variant for s in [*suggestions.shorts, *([suggestions.teaser] if suggestions.teaser else [])]}
+    expected = {s.name: as_written(s.variant) for s in [*suggestions.shorts, *([suggestions.teaser] if suggestions.teaser else [])]}
     if (yaml.safe_load(text) or {}).get("variants") != expected:   # a bug in the writer, never the user's fault
         raise AssertionError("schu-video-generator wrote shorts YAML that does not load back to the variants it meant")
     return text

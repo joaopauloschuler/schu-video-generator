@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from typing import Any, Literal
 
 import yaml
@@ -180,15 +180,15 @@ def compose_yaml(text: str) -> yaml.Node | None:
         loader.dispose()
 
 
-def unshared_copy(value: Any) -> Any:
+def unshared_copy(value: Any, leaf: Callable[[Any], Any] = lambda item: item) -> Any:
     """A copy of ``value`` (loaded YAML) in which a mapping or list that an alias (``*name``) repeats
     is a separate copy at every place; ``copy.deepcopy`` keeps it shared. An alias inside its own
-    anchor stays recursive. Other values are returned as they are."""
+    anchor stays recursive. Other values (not keys) are what ``leaf`` returns for them."""
     copies: dict[int, Any] = {}  # of the containers around the current one, by the original's id
 
     def copied(node: Any) -> Any:
         if not isinstance(node, (dict, list)):
-            return node
+            return leaf(node)
         if id(node) in copies:
             return copies[id(node)]
         out: Any = {} if isinstance(node, dict) else []

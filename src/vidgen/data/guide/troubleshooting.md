@@ -21,6 +21,8 @@
 | `YAML reads "#1 in the world" as a comment, so it is lost` | the whole text in quotes (`text: "We are #1 in the world"`); a comment needs a space: `# note` |
 | `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
 | `2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit` | chart data are numbers: write a time in one unit (`125.5`, with `unit: " min"`); quotes do not help |
+| `invalid YAML: while parsing a flow mapping` at `{value: ${price}}` | quote a variable inside `{...}`: `{value: "${price}"}` |
+| `${prise}: no variable 'prise'; did you mean ${price}?` | correct the name, or declare it in the top-level `vars:` |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |
 | `🚀 cannot be drawn (left out)` / `(shown as □)` | an `icon:` where the scene has one, or no emoji (✅ ❌ ⚠️ ⭐ are drawn as symbols) |
 | `the voice may read '**fast**' literally` | plain words in the beat's `text`: no Markdown, tags or TODO; `[pause]` is the beat's `pause:`, `[warmly]` its `emotion:`; a URL as it is spoken, or a `pronunciation:` entry |

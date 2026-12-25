@@ -13,7 +13,7 @@ that overrides one merged in with `<<` is fine. YAML reads an unquoted ` #` as t
 `vidgen tts` (also `--dry-run`) warn when the character after the `#` is not a space; put the whole
 text in quotes, and write a comment as `# comment`. Paths are relative to the
 project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-and-beats),
-[format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variants](#variants), [theme](#theme), [voice](#voice-voice),
+[format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variables](#variables-vars), [variants](#variants), [theme](#theme), [voice](#voice-voice),
 [narration](#narration-narration), [narration audio](#narration-audio-elevenlabs),
 [multiple voices](#multiple-voices-voices), [characters](#characters-characters), [pronunciation](#pronunciation-pronunciation),
 [readback (speech to text)](#readback-vidgen-readback),
@@ -38,8 +38,9 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `preview` | `{width: 854, height: 480, fps: 15}` for 16:9 | `vidgen render --preview`; keys you leave out follow `format`'s shape and frame rate, see [format and preview](#format-and-preview) |
 | `draft` | 240 px on the shorter side, 8 fps | `vidgen render --draft`: `{width, height, fps}`, each optional; see [drafts](#drafts-vidgen-render---draft) |
 | `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render) |
+| `vars` | `{}` | values written once (`{city: Bern, price: 49}`) and used as `${city}` in any text, see [variables](#variables-vars) |
 | `variants` | `{}` | named overrides, see [variants](#variants) |
-| `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
+| `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `vars`, `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `sets` | `{}` | named `stage` sets (`name: {background, layers, props, marks, light, wind...}`) a stage scene uses with `set: NAME`; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `theme` | see [theme](#theme) | preset, colors, sizes, font, background, code style |
 | `backdrop` | none | a picture behind the content of every scene that does not fill the frame itself: a picture file, or `{path, shade, blur, focus}`; see [a picture behind any scene](#a-picture-behind-any-scene-backdrop) |
@@ -803,6 +804,39 @@ render at a time: `cartoon-rain-check` `storm` (23 s of rain, wind and a light c
 preview (640x360, 15 fps) → 8.1 s as a draft; `cartoon-muffin-mystery` `morning` (31 s indoors)
 25.4 s → 12.7 s.
 
+## Variables (`vars`)
+
+`vars` holds values that the video uses in more than one place. `${name}` stands for the value in
+every text of the config and of its `include:` files; a variant changes values and keeps the texts:
+
+```yaml
+title: Yoga in ${city}
+vars: {city: Bern, price: 49}
+scenes:
+  - id: offer
+    type: stat
+    params: {value: "${price}", label: francs}        # the number 49
+    beats: [{text: "In ${city} you pay ${price} francs."}]
+variants:
+  basel: {vars: {city: Basel, price: 45}}             # "In Basel you pay 45 francs."
+```
+
+- A name has letters, digits and `_`; a value is a text, a number or `true` / `false`, and uses no
+  other variable. A variant only changes variables that the top-level `vars` declares.
+- A text that is only `${price}` becomes the value with its type, so a number can go into a number
+  field; inside a longer text it is written out. `${price:d}` (`${ratio:g}` for a fraction) is the
+  number as text.
+- `${users:,.0f}` formats a number (Python's formats) with the video's
+  [number marks](#number-marks-number_marks). YAML reads `4.90` as 4.9: write `${price:.2f}`.
+- Put a text with a variable in quotes inside `{...}` and `[...]`: `{value: "${price}"}`.
+- Only declared names are replaced: `${HOME}` in a code scene stays, and `$${price}` is `$49`. A name
+  close to a declared one (`${prise}`) is an error; any other `${...}` left in a beat's text is a
+  warning of `vidgen validate` and `vidgen tts`. To show `${price}` itself, give the variable another name.
+- Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
+  filled; the texts of a [translation file](#languages-and-translations) are.
+- `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
+  only the scenes and recordings that use it out of date.
+
 ## Variants
 
 A variant is a named set of overrides deep-merged onto the config: mappings merge key by key,
@@ -1047,7 +1081,7 @@ sets:
     props: [{prop: table, name: bench, at: bench}, lamp]
 ```
 
-- **`include:`** a file name or a list. An included file holds only `characters`, `voices`,
+- **`include:`** a file name or a list. An included file holds only `vars` (a file path in them is relative to the project), `characters`, `voices`,
   `sets`, `variants` (e.g. the `shorts.yaml` of [`vidgen shorts suggest`](#suggested-shorts-vidgen-shorts-suggest);
   paths in its variants are read from the project folder) and its own `include` (relative to it; a file reached twice is merged once). The files
   merge in order, a file's includes before the file, the project's own config last:
@@ -3969,7 +4003,8 @@ variant can have its own. A `stat`'s `thousands` and `decimal_mark` win for that
 - Always English: `calculation`, `equation`, the science scenes that write sentences of their own
   (`orbit`, `gwas`, `population`, `mass_spectrum`...) and `web` pages.
 
-**Translation files.** `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
+**Translation files.** A source text with [variables](#variables-vars) is listed as written (`In ${city}`):
+keep them in the translation; a new value then makes nothing stale. `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
 [--json]` lists every translatable text of the variant in a YAML file (the variant's
 `translations:` file, else `translations/<variant>.yaml`) with the source text, a hash of it
 and an empty translation:
