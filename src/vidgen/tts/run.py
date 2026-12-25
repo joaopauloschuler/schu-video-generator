@@ -37,28 +37,29 @@ from vidgen.tts.cache import (
     drop_takes,
     drop_written,
     find_recordings,
+    foreign_warnings,
     hash_path,
     is_foreign,
     is_own_recording,
     is_up_to_date,
     keep_take,
     keep_unknown_recording,
+    mark_own_recording,
     move_to_own_folder,
     mp3_path,
     orphaned_audio,
     own_folders,
     own_marker_path,
+    own_recording_text,
     own_sources,
     own_text_warnings,
     prune_takes,
     read_hash,
-    read_own_marker,
     read_written,
     received_path,
     record_written,
     recording_folders,
     stage_recording,
-    write_own_marker,
     write_received,
     write_take,
 )
@@ -556,13 +557,12 @@ def _say_own_recordings(plan: TTSPlan, out: Callable[[str], None]) -> None:
         out(f"own recording kept: {', '.join(plan.own)} (vidgen tts --beat ID voices one)")
 
 
-def _mark_own_recordings(project: Project, plan: TTSPlan) -> None:
+def _mark_own_recordings(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
     """Record the beat text of each own recording this run keeps that has no marker yet, so that a
-    later edit of the text is noticed."""
+    later edit of the text is noticed, and remove what vidgen's MP3 left beside it."""
     for beat_id in plan.own:
-        audio = mp3_path(plan.audio_dir, beat_id).read_bytes()
-        if read_own_marker(plan.audio_dir, beat_id, audio) is None:
-            write_own_marker(plan.audio_dir, beat_id, audio, project.beat(beat_id).text)
+        text = own_recording_text(providers[beat_id], plan.audio_dir, beat_id, project.beat(beat_id).text, plan.spoken[beat_id])
+        mark_own_recording(plan.audio_dir, beat_id, text)
 
 
 def _nothing_to_say(project: Project, plan: TTSPlan) -> list[str]:
@@ -801,7 +801,8 @@ def _plan_and_voice(
     plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
     for message in yaml_comment_warnings(project) + narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
         log.warning(message)   # before anything is paid for
-    for message in own_text_warnings(project, (s for s in audio_status(project, provider) if s.beat_id in plan.own)):
+    own = [status for status in audio_status(project, provider) if status.beat_id in plan.own]
+    for message in foreign_warnings(project, own) + own_text_warnings(project, own):
         log.warning(message)
     where = _relative(plan.audio_dir, project.root)
 
@@ -817,7 +818,7 @@ def _plan_and_voice(
 
     _say_own_recordings(plan, out)
     _check_before_paying(project, plan, providers)
-    _mark_own_recordings(project, plan)
+    _mark_own_recordings(project, plan, providers)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
         price_tts(plan, lookup=lookup)  # a model OpenRouter does not have: refused before paying
         if plan.problems:
@@ -869,6 +870,15 @@ def _record_as_vidgens(audio_dir: Path, beat_id: str, key: str) -> None:
     mp3 = mp3_path(audio_dir, beat_id)
     if mp3.is_file() and not is_own_recording(audio_dir, beat_id) and not is_foreign(audio_dir, beat_id):
         record_written(audio_dir, key, mp3.read_bytes())
+
+
+def _record_hook_changes(audio_dir: Path, beat_ids: Iterable[str]) -> None:
+    """Record as vidgen's what ``post_tts`` hooks made of the MP3s of ``beat_ids``, which were
+    vidgen's before: processed speech is no recording of the author's."""
+    with suppress(VidgenError, OSError):   # a locked file: the MP3 then counts as the author's and stays
+        for beat_id in beat_ids:
+            if is_foreign(audio_dir, beat_id):
+                record_written(audio_dir, read_hash(hash_path(audio_dir, beat_id)) or "", mp3_path(audio_dir, beat_id).read_bytes())
 
 
 def _keep_unwritten_speech(
@@ -923,7 +933,9 @@ def _voice_beats(
                 plan.keeps[beat.id] = kept
                 out(f"kept {_kept_text(project, beat.id, kept)}")
             if beat.id in plan.own_copies and is_own_recording(plan.reuse[beat.id].parent, plan.reuse[beat.id].stem):
-                copy_own_recording(plan.reuse[beat.id], plan.audio_dir, beat.id, beat.text)
+                recording = plan.reuse[beat.id]
+                said = own_recording_text(beat_provider, recording.parent, recording.stem, beat.text, text)
+                copy_own_recording(recording, plan.audio_dir, beat.id, said)
                 generated.append(beat.id)
                 out(f"[{n}/{total}] copied your recording to {beat.id}.mp3 from {_relative(plan.reuse[beat.id], project.root)}")
                 continue
@@ -997,7 +1009,10 @@ def _voice_beats(
     try:
         if lip_sync:
             _store_missing_visemes(project, plan, out)
-        hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)
+        try:
+            hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)
+        finally:
+            _record_hook_changes(plan.audio_dir, [*plan.up_to_date, *generated])
     except VidgenError as exc:
         note = f"\n(all {total} beat(s) were voiced before the error)" if generated else ""
         raise VidgenError(f"{exc}{note}", details={"generated": generated, "remaining": []}) from exc

@@ -351,6 +351,17 @@ def read_alignment(audio_dir: Path, beat_id: str, text: str) -> dict[str, Any] |
     return doc if doc is not None and doc.get("text") == text else None
 
 
+def stored_alignment_text(audio_dir: Path, beat_id: str) -> str | None:
+    """The spoken text a beat's alignment file is for, also when the MP3 is no longer the one it
+    belongs to; ``None`` without a usable file."""
+    try:
+        doc = json.loads(alignment_path(audio_dir, beat_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    text = doc.get("text") if isinstance(doc, dict) else None
+    return text if isinstance(text, str) else None
+
+
 def aligned_word_times(text: str, alignment: Mapping[str, Any], offset: float = 0.0, units: bool = False) -> list[WordTime] | None:
     """The words of ``text`` (``units``: its :func:`~vidgen.text_units.timing_units`)
     timed by an alignment (``characters`` / ``starts`` / ``ends``, as :func:`read_alignment`

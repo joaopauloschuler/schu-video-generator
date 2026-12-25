@@ -208,7 +208,7 @@ def warn_audio(project: Project) -> None:
     ):
         if beat_ids:
             log.warning("%s - run `%s`", text, tts_command(project.config_file, force=False, variant=project.variant))
-    for message in tts.own_text_warnings(project, statuses):
+    for message in tts.foreign_warnings(project, statuses) + tts.own_text_warnings(project, statuses):
         log.warning(message)
 
 

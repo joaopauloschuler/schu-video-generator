@@ -10,15 +10,15 @@ import json
 import logging
 import shutil
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import git_ignored_folder, remove_file, write_bytes_atomic, write_text_atomic
-from vidgen.project import Project, is_project_config
-from vidgen.speech import audio_digest
+from vidgen.project import Project, is_project_config, project_relative
+from vidgen.speech import alignment_path, audio_digest, stored_alignment_text
 
 if TYPE_CHECKING:
     from vidgen.tts import TTSProvider
@@ -54,8 +54,9 @@ class BeatAudioStatus:
 
     ``state`` is ``"ok"`` (MP3 exists and its hash matches the current spoken text — the beat's
     text with the project's pronunciation applied — and voice), ``"own"`` (the author's recording,
-    :func:`is_own_recording`; ``text_changed``: it says an older text), ``"stale"`` (any other MP3)
-    or ``"missing"`` (no MP3).
+    :func:`is_own_recording`; ``text_changed``: it says an older text; ``replaced``: the author
+    saved it over vidgen's, and no run of ``vidgen tts`` has recorded that yet), ``"stale"`` (any
+    other MP3) or ``"missing"`` (no MP3, or an empty file).
     """
 
     scene_id: str
@@ -65,6 +66,7 @@ class BeatAudioStatus:
     mp3: Path
     hash_file: Path
     text_changed: bool = False
+    replaced: bool = False
 
 
 def mp3_path(audio_dir: Path, beat_id: str) -> Path:
@@ -85,16 +87,29 @@ def read_hash(path: Path) -> str | None:
         return None
 
 
-def is_up_to_date(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str) -> bool:
+def _has_audio(mp3: Path) -> bool:
+    """Whether ``mp3`` is a file that is not empty."""
+    return mp3.is_file() and mp3.stat().st_size > 0
+
+
+def is_up_to_date(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str, written: Mapping[str, list[str]] | None = None) -> bool:
     """True if ``audio_dir`` holds an MP3 for ``beat_id`` whose hash matches ``text`` (the
-    spoken text, see :meth:`vidgen.project.Project.spoken_texts`)."""
+    spoken text, see :meth:`vidgen.project.Project.spoken_texts`) and that nobody replaced
+    (:func:`is_foreign`, also for ``written``)."""
     stored = read_hash(hash_path(audio_dir, beat_id))
-    return mp3_path(audio_dir, beat_id).is_file() and stored is not None and provider.matches(text, stored)
+    if stored is None or not _has_audio(mp3_path(audio_dir, beat_id)) or not provider.matches(text, stored):
+        return False
+    return not is_foreign(audio_dir, beat_id, written)
 
 
 def own_folders(audio_dir: Path) -> tuple[Path, Path, Path]:
     """``audio_dir``, its :data:`STAGING_DIR` and its :data:`TAKES_DIR`."""
     return audio_dir, audio_dir / STAGING_DIR, audio_dir / TAKES_DIR
+
+
+def _recording_folder(folder: Path) -> Path:
+    """The audio folder that ``folder``, one of its :func:`own_folders`, belongs to."""
+    return folder.parent if folder.name in (STAGING_DIR, TAKES_DIR) else folder
 
 
 def _subfolders(folder: Path) -> list[Path]:
@@ -132,8 +147,10 @@ def find_recordings(
     current. Looks in ``folders`` (:func:`recording_folders`); prefers a recording no other beat
     uses, then one of :func:`own_folders`, then the beat's own id, then the order of ``folders``.
     In ``audio_dir``, files no beat uses go last: they may hold the take that ``--force`` replaced.
-    A recording of another folder that ``--force`` replaced in any folder is never returned."""
-    current = {beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text)}
+    A recording of another folder that ``--force`` replaced in any folder is never returned, nor is
+    an MP3 that is not vidgen's (:func:`is_foreign`)."""
+    written = {audio_dir: read_written(audio_dir)}
+    current = {beat_id for beat_id, text in texts.items() if is_up_to_date(providers[beat_id], audio_dir, beat_id, text, written[audio_dir])}
     if len(current) == len(texts):
         return {}
     order = {beat_id: i for i, beat_id in enumerate(texts)}
@@ -146,7 +163,7 @@ def find_recordings(
     for folder in folders:
         for mp3 in sorted(folder.glob("*.mp3"), key=position):
             stored_hash = read_hash(hash_path(folder, mp3.stem))
-            if stored_hash:
+            if stored_hash and _has_audio(mp3):
                 stored.append((mp3, stored_hash))
     stored.sort(key=lambda item: item[0].parent == audio_dir and item[0].stem not in order)
     used = {mp3_path(audio_dir, beat_id) for beat_id in current}
@@ -157,6 +174,11 @@ def find_recordings(
     rejected: dict[str, set[str]] = {}
 
     def is_rejected(mp3: Path, stored_hash: str) -> bool:
+        folder = _recording_folder(mp3.parent)
+        if folder not in written:
+            written[folder] = read_written(folder)
+        if is_foreign(mp3.parent, mp3.stem, written[folder]):
+            return True
         if mp3.parent in own:
             return False
         if stored_hash not in rejected:
@@ -180,9 +202,17 @@ def find_recordings(
 def _sidecars(folder: Path, name: str) -> tuple[Path, Path]:
     """The alignment and viseme files of ``<folder>/<name>.mp3``."""
     from vidgen.cartoon.visemes import visemes_path
-    from vidgen.speech import alignment_path
 
     return alignment_path(folder, name), visemes_path(folder, name)
+
+
+def _is_sidecar_of(sidecar: Path, digest: str) -> bool:
+    """Whether the alignment or viseme file ``sidecar`` belongs to the MP3 with the sha1 ``digest``."""
+    try:
+        record = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(record, dict) and record.get("audio_sha1") == digest
 
 
 def _copy_recording(mp3: Path, folder: Path, name: str, audio: bytes, stored_hash: str) -> Path:
@@ -234,9 +264,14 @@ def _write_written(audio_dir: Path, record: Mapping[str, list[str]]) -> None:
 
 
 def _add_written(audio_dir: Path, stored_hash: str, digests: Iterable[str]) -> None:
+    """List ``digests`` for ``stored_hash``. A hash not listed before also gets what the beats with
+    that hash hold: until now it was trusted, and a list without it would make it :func:`is_foreign`."""
     record = read_written(audio_dir)
     known = record.get(stored_hash, [])
-    new = [digest for digest in digests if digest not in known]
+    new = [digest for digest in dict.fromkeys(digests) if digest not in known]
+    if new and stored_hash not in record:
+        beats = [mp3 for mp3 in sorted(audio_dir.glob("*.mp3")) if read_hash(hash_path(audio_dir, mp3.stem)) == stored_hash and _has_audio(mp3)]
+        new = list(dict.fromkeys([*(audio_digest(mp3.read_bytes()) for mp3 in beats), *new]))
     if new:
         _write_written(audio_dir, record | {stored_hash: known + new})
 
@@ -251,9 +286,8 @@ def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
     """Record for ``stored_hash`` in ``audio_dir`` what the folder of the recording ``source``
     records for its hash. Call it before copying ``source``: a copy of the user's own MP3 stays
     recognisable, and one of unknown origin adds nothing."""
-    folder = source.parent.parent if source.parent.name in (STAGING_DIR, TAKES_DIR) else source.parent
     source_hash = read_hash(hash_path(source.parent, source.stem)) or ""
-    _add_written(audio_dir, stored_hash, read_written(folder).get(source_hash, []))
+    _add_written(audio_dir, stored_hash, read_written(_recording_folder(source.parent)).get(source_hash, []))
 
 
 def drop_written(audio_dir: Path) -> None:
@@ -268,12 +302,21 @@ def drop_written(audio_dir: Path) -> None:
         _write_written(audio_dir, kept)
 
 
-def is_foreign(audio_dir: Path, beat_id: str) -> bool:
-    """True if the beat's MP3 has a valid hash that :data:`WRITTEN_FILE` lists, but is not an MP3
-    vidgen wrote for it: someone replaced the file and left the hash."""
-    mp3 = mp3_path(audio_dir, beat_id)
-    digests = read_written(audio_dir).get(_valid_hash(audio_dir, beat_id) or "")
-    return digests is not None and mp3.is_file() and audio_digest(mp3.read_bytes()) not in digests
+def is_foreign(audio_dir: Path, beat_id: str, written: Mapping[str, list[str]] | None = None) -> bool:
+    """True if the beat's MP3 has a valid hash but is not an MP3 vidgen wrote for it: someone
+    replaced the file and left the hash. Its marker says so (:func:`read_own_marker`), or
+    :data:`WRITTEN_FILE` lists the hash without this MP3 and the alignment file is of another one
+    (a merge can lose a line of the list). A hash that is not listed is trusted. ``written``: the
+    record, when the caller has read it (:func:`read_written`)."""
+    mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
+    if stored_hash is None or not mp3.is_file():
+        return False
+    audio = mp3.read_bytes()
+    if read_own_marker(audio_dir, beat_id, audio) is not None:
+        return True
+    digests = (read_written(_recording_folder(audio_dir)) if written is None else written).get(stored_hash)
+    digest = audio_digest(audio)
+    return digests is not None and digest not in digests and not _is_sidecar_of(alignment_path(audio_dir, beat_id), digest)
 
 
 def _is_take(audio_dir: Path, audio: bytes) -> bool:
@@ -319,23 +362,50 @@ def write_own_marker(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, 
     write_text_atomic(own_marker_path(audio_dir, beat_id), json.dumps(record, indent=1, ensure_ascii=False) + "\n")
 
 
-def is_own_recording(audio_dir: Path, beat_id: str) -> bool:
-    """Whether the beat's MP3 is the author's: its marker says so, or it has no valid hash and
-    nothing shows that vidgen wrote it (:data:`WRITTEN_FILE`, or the same audio in
-    :data:`TAKES_DIR` but not in :data:`REPLACED_DIR`, where the author's goes too; a failed
-    ``--force`` leaves such an MP3 without its hash)."""
+def is_own_recording(audio_dir: Path, beat_id: str, written: Mapping[str, list[str]] | None = None) -> bool:
+    """Whether the beat's MP3 is the author's: its marker says so, or :data:`WRITTEN_FILE`
+    (``written`` as in :func:`is_foreign`) lists it for no hash and it either replaced vidgen's
+    (:func:`is_foreign`) or has no valid hash and is not in :data:`TAKES_DIR` (a failed ``--force``
+    leaves such an MP3 of vidgen's without its hash) without being in :data:`REPLACED_DIR` too,
+    where the author's goes."""
     mp3 = mp3_path(audio_dir, beat_id)
-    if not mp3.is_file():
+    if not _has_audio(mp3):
         return False
     audio = mp3.read_bytes()
     if read_own_marker(audio_dir, beat_id, audio) is not None:
         return True
-    if _valid_hash(audio_dir, beat_id):
-        return False
     digest = audio_digest(audio)
-    if not audio or any(digest in digests for digests in read_written(audio_dir).values()):
+    written = read_written(audio_dir) if written is None else written
+    if any(digest in digests for digests in written.values()):
         return False
+    if _valid_hash(audio_dir, beat_id):
+        return is_foreign(audio_dir, beat_id, written)
     return not _is_take(audio_dir, audio) or any((audio_dir / REPLACED_DIR).glob(f"*-{digest[:12]}.mp3"))
+
+
+def own_recording_text(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str, spoken: str) -> str:
+    """The beat text the author's recording is taken to say while it has no marker. ``text``, said
+    as ``spoken``, unless the MP3 replaced vidgen's of another text: then that one, as the alignment
+    file has it, or ``""`` when nothing tells it."""
+    stored_hash = _valid_hash(audio_dir, beat_id)
+    replaced_text = stored_alignment_text(audio_dir, beat_id)
+    if stored_hash is None or replaced_text == spoken or provider.matches(spoken, stored_hash):
+        return _written_text(text)
+    return _written_text(replaced_text or "")
+
+
+def mark_own_recording(audio_dir: Path, beat_id: str, text: str) -> None:
+    """Record the author's MP3, already in place, as the recording of the beat text ``text`` when
+    it has no marker yet, then remove what vidgen's MP3 left beside it: its hash, timings and
+    visemes. The marker goes first: an interruption then never makes the MP3 look like vidgen's."""
+    audio = mp3_path(audio_dir, beat_id).read_bytes()
+    if read_own_marker(audio_dir, beat_id, audio) is None:
+        write_own_marker(audio_dir, beat_id, audio, text)
+    if _valid_hash(audio_dir, beat_id):
+        for path in _sidecars(audio_dir, beat_id):
+            if not _is_sidecar_of(path, audio_digest(audio)):
+                remove_file(path)
+        remove_file(hash_path(audio_dir, beat_id))
 
 
 def write_own_recording(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False) -> None:
@@ -354,7 +424,7 @@ def copy_own_recording(source: Path, audio_dir: Path, beat_id: str, text: str, *
     marker = read_own_marker(source.parent, source.stem, audio)
     write_own_recording(audio_dir, beat_id, audio, marker.text if marker is not None else text, is_copy=is_copy)
     for stored, target in zip(_sidecars(source.parent, source.stem), _sidecars(audio_dir, beat_id)):
-        if stored.is_file():
+        if _is_sidecar_of(stored, audio_digest(audio)):
             atomic_write(target, stored.read_bytes())
 
 
@@ -412,16 +482,16 @@ def own_sources(project: Project) -> dict[str, Path]:
 
 def keep_take(audio_dir: Path, beat_id: str) -> None:
     """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a valid
-    hash goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
+    hash or not written by vidgen goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
     mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
-    if stored_hash and mp3.is_file():
+    if stored_hash and _has_audio(mp3) and not is_foreign(audio_dir, beat_id):
         _copy_recording(mp3, git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
 
 
 def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
     """Copy the beat's MP3 without a valid hash or not written by vidgen (:func:`is_foreign`),
     about to be replaced, to :data:`REPLACED_DIR`; returns the copy (``dry_run``: writes nothing),
-    or ``None`` when there is no such MP3. One that lost its hash and is not the author's
+    or ``None`` when there is no such MP3 or it is empty. One that lost its hash and is not the author's
     (:func:`is_own_recording`) is not copied when :data:`TAKES_DIR` holds the same audio, or a
     newer take of what vidgen wrote it for (a failed ``--force`` removes the hash)."""
     mp3 = mp3_path(audio_dir, beat_id)
@@ -432,7 +502,7 @@ def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = Fal
         if not is_authors and _valid_hash(audio_dir, beat_id):
             return None
         audio = mp3.read_bytes()
-        if not is_authors and _is_take(audio_dir, audio):
+        if not audio or (not is_authors and _is_take(audio_dir, audio)):
             return None
         digest = audio_digest(audio)
         replaced_by = [mp3_path(audio_dir / TAKES_DIR, key) for key, digests in read_written(audio_dir).items() if digest in digests[:-1]]
@@ -523,16 +593,15 @@ def audio_status(project: Project, provider: TTSProvider | None = None) -> list[
     providers = _providers(project, provider)
     audio_dir = project.audio_dir
     spoken = project.spoken_texts()  # the hash covers what the TTS says (pronunciation applied)
+    written = read_written(audio_dir)
     sources: dict[str, Path] | None = None
     result = []
     for scene, beat in project.beats():
         mp3 = mp3_path(audio_dir, beat.id)
-        text_changed = False
-        if not mp3.is_file():
+        text_changed = replaced = False
+        if not _has_audio(mp3):
             state: AudioState = "missing"
-        elif is_up_to_date(providers[beat.id], audio_dir, beat.id, spoken[beat.id]):
-            state = "ok"
-        elif is_own_recording(audio_dir, beat.id):
+        elif is_own_recording(audio_dir, beat.id, written):
             state = "own"
             audio = mp3.read_bytes()
             marker = read_own_marker(audio_dir, beat.id, audio)
@@ -541,10 +610,14 @@ def audio_status(project: Project, provider: TTSProvider | None = None) -> list[
                 source = sources.get(beat.id)
                 if source is None or source.read_bytes() != audio:
                     state = "stale"
-            text_changed = state == "own" and marker is not None and marker.text != _written_text(beat.text)
+            replaced = marker is None and is_foreign(audio_dir, beat.id, written)
+            says = marker.text if marker is not None else own_recording_text(providers[beat.id], audio_dir, beat.id, beat.text, spoken[beat.id])
+            text_changed = state == "own" and says != _written_text(beat.text)
+        elif is_up_to_date(providers[beat.id], audio_dir, beat.id, spoken[beat.id], written):
+            state = "ok"
         else:
             state = "stale"
-        result.append(BeatAudioStatus(scene.id, beat.id, beat.text, state, mp3, hash_path(audio_dir, beat.id), text_changed))
+        result.append(BeatAudioStatus(scene.id, beat.id, beat.text, state, mp3, hash_path(audio_dir, beat.id), text_changed, replaced))
     return result
 
 
@@ -557,14 +630,32 @@ def format_audio_summary(statuses: Iterable[BeatAudioStatus]) -> str:
 
 def own_text_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
     """One warning naming the beats whose own recording says an older text; none without any."""
-    from vidgen.next_command import tts_command
-
     beat_ids = [status.beat_id for status in statuses if status.text_changed]
     if not beat_ids:
         return []
+    return [f"{', '.join(beat_ids)}: your recording says an older text; record it again, or run `{_voice_command(project, beat_ids)}` to voice it"]
+
+
+def foreign_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
+    """One warning naming the beats whose MP3 someone saved over vidgen's, until ``vidgen tts`` has
+    recorded it as the author's; none without any."""
+    beat_ids = [status.beat_id for status in statuses if status.replaced]
+    if not beat_ids:
+        return []
+    folder, command = project_relative(project.audio_dir, project.root), _voice_command(project, beat_ids)
+    if len(beat_ids) == 1:
+        is_own = f"{folder}/{beat_ids[0]}.mp3 is not the file vidgen wrote, so it counts as your recording and its word times are estimates"
+        return [f"{beat_ids[0]}: {is_own} (`{command}` voices it again)"]
+    are_own = f"their MP3s in {folder}/ are not the files vidgen wrote, so they count as your recordings and their word times are estimates"
+    return [f"{', '.join(beat_ids)}: {are_own} (`{command}` voices them again)"]
+
+
+def _voice_command(project: Project, beat_ids: Sequence[str]) -> str:
+    """The command that voices ``beat_ids``, the author's recordings, after all."""
+    from vidgen.next_command import tts_command
+
     in_base = project.audio_dir == project.base_project.audio_dir and set(beat_ids) <= {beat.id for _, beat in project.base_project.beats()}
-    command = tts_command(project.config_file, force=False, variant=None if in_base else project.variant, beat_ids=beat_ids)
-    return [f"{', '.join(beat_ids)}: your recording says an older text; record it again, or run `{command}` to voice it"]
+    return tts_command(project.config_file, force=False, variant=None if in_base else project.variant, beat_ids=beat_ids)
 
 
 def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> list[Project]:
@@ -639,12 +730,13 @@ def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None
             mp3, stored_hash = mp3_path(shared, beat_id), read_hash(hash_path(shared, beat_id))
             if not mp3.is_file() or mp3_path(own, beat_id).is_file():
                 continue
-            if stored_hash is not None and providers[beat_id].matches(text, stored_hash):
+            if is_own_recording(shared, beat_id):
+                marker = read_own_marker(shared, beat_id, mp3.read_bytes())
+                says = own_recording_text(providers[beat_id], shared, beat_id, beat.text, text)
+                copy_own_recording(mp3, own, beat_id, says, is_copy=marker is not None and marker.is_copy)
+            elif stored_hash is not None and is_up_to_date(providers[beat_id], shared, beat_id, text):
                 carry_written(mp3, own, stored_hash)
                 _copy_recording(mp3, own, beat_id, mp3.read_bytes(), stored_hash)
-            elif is_own_recording(shared, beat_id):
-                marker = read_own_marker(shared, beat_id, mp3.read_bytes())
-                copy_own_recording(mp3, own, beat_id, beat.text, is_copy=marker is not None and marker.is_copy)
 
 
 def orphaned_audio(project: Project) -> list[Path]:

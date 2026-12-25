@@ -102,10 +102,11 @@ read from. They read the whole script in one recording, repeating a line that we
 is; the same command without `--dry-run` cuts it into `audio/`. Ask the person to listen to the
 `doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again
 out of order. Or they record one file per beat, named by beat id (`intro_b1.wav`):
-`vidgen narration import takes/` puts them in `audio/` (`--dry-run` checks every file).
+`vidgen narration import takes/` puts them in `audio/` (`--dry-run` checks every file). An MP3 saved
+over `audio/<beat>.mp3` counts as theirs too.
 `vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
 `--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
-ask for a new take. Captions and `@word` times are estimates for a file imported by beat id.
+ask for a new take. Captions and `@word` times are estimates for a file imported by beat id or saved by hand.
 
 **Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
 `vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it

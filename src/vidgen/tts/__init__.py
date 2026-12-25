@@ -85,7 +85,8 @@ def tts_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about the voices (no network): OpenRouter models and voices
     not in the bundled list, Kokoro voices not in its list or of another language, the Kokoro
     extra not installed, ``timestamps`` with a provider or language that returns no timings, own
-    recordings of an older text, beats without current audio that say nothing."""
+    recordings of an older text or saved over vidgen's MP3, beats without current audio that say
+    nothing."""
     from vidgen.delivery import cold_open_sources
     from vidgen.tts import kokoro
     from vidgen.tts.openrouter import model_warnings
@@ -108,7 +109,8 @@ def tts_warnings(project: Project) -> list[str]:
         f"beat {beat.id}: its text {beat.text!r} gives the voice nothing to say, so `vidgen tts` does not request its audio: {NOTHING_TO_SAY_FIX}"
         for _, beat in project.beats() if beat.id in unvoiced and project.says_nothing(beat)
     ]
-    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project) + own_text_warnings(project, statuses)
+    out += kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project)
+    return out + foreign_warnings(project, statuses) + own_text_warnings(project, statuses)
 
 
 def speaks_emotion_by_name(voice: VoiceConfig) -> bool:
@@ -174,6 +176,7 @@ from vidgen.tts.cache import (  # noqa: E402
     BeatAudioStatus,
     audio_owner,
     audio_status,
+    foreign_warnings,
     format_audio_summary,
     orphaned_audio,
     own_text_warnings,
@@ -185,6 +188,7 @@ __all__ = [
     "audio_owner",
     "audio_status",
     "beat_providers",
+    "foreign_warnings",
     "format_audio_summary",
     "get_provider",
     "orphaned_audio",

@@ -31,7 +31,6 @@ from vidgen.tts.cache import (
     BeatAudioStatus,
     audio_status,
     beat_lines,
-    is_foreign,
     keep_take,
     keep_unknown_recording,
     own_text_warnings,
@@ -330,7 +329,7 @@ def import_narration(
         statuses = {status.beat_id: status for status in audio_status(project)}
         in_place = [b for b, r in imported.items() if _is_in_place(statuses[b], r)]
         older = [] if beat_ids or path.is_file() else [b for b in in_place if statuses[b].text_changed]
-        unchanged = [b for b in in_place if b in older or (statuses[b].state == "ok" and not is_foreign(folder, b))]
+        unchanged = [b for b in in_place if b in older or statuses[b].state == "ok"]
         for message in own_text_warnings(project, [statuses[b] for b in older]):
             log.warning(message)
         for beat_id in unchanged:
@@ -353,7 +352,7 @@ def import_narration(
 
 
 def _write(folder: Path, status: BeatAudioStatus, recording: ImportedRecording, text: str) -> None:
-    if status.state == "own" and _is_in_place(status, recording):   # now known to say the current text
+    if status.state == "own" and not status.replaced and _is_in_place(status, recording):   # now known to say the current text
         write_own_marker(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)
     else:
         write_own_recording(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)

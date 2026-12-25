@@ -253,14 +253,17 @@ def write_voiced_join(project: Project, sources: str, **timings: Any) -> None:
 
 
 def write_recordings(project: Project, states: str) -> None:
-    """An MP3 for each beat, by letter: ``k`` up to date, ``x`` outdated, ``o`` the owner's own, ``-`` none."""
+    """An MP3 for each beat, by letter: ``k`` up to date, ``x`` outdated, ``o`` the owner's own,
+    ``s`` the owner's saved over vidgen's, ``-`` none."""
     project.audio_dir.mkdir()
     for (_, beat), state in zip(project.beats(), states, strict=True):
         if state != "-":
             (project.audio_dir / f"{beat.id}.mp3").write_bytes(b"mp3")
-        if state in "kx":
-            key = beat_providers(project)[beat.id].cache_key(beat.text) if state == "k" else "0" * 40
+        if state in "kxs":
+            key = "0" * 40 if state == "x" else beat_providers(project)[beat.id].cache_key(beat.text)
             (project.audio_dir / f"{beat.id}.hash").write_text(key, encoding="utf-8")
+        if state == "s":
+            (project.audio_dir / ".written.json").write_text(json.dumps({key: ["the sha1 of vidgen's MP3"]}), encoding="utf-8")
 
 
 OR_MEANT = ", or set publish.no_voice: true if that is meant"
@@ -270,6 +273,7 @@ BOTH = "run `vidgen tts`, then `vidgen render`"
 @pytest.mark.parametrize(("sources", "recordings", "timings", "no_voice", "expected"), [
     ("aa", "kk", {}, False, ("ok", "2 beats")),
     ("aa", "ko", {}, False, ("ok", "2 beats")),   # the owner's own recording is never old
+    ("aa", "ks", {}, False, ("warning", "a_b2: audio/a_b2.mp3 is not the file vidgen wrote, so it counts as your recording")),
     ("ee", "--", {}, False, ("error", f"no voice in out.mp4 for a_b1, a_b2; {BOTH}{OR_MEANT}")),
     ("ae", "k-", {}, False, ("error", f"no voice in out.mp4 for a_b2; {BOTH}{OR_MEANT}")),
     ("ae", "o-", {}, False, ("error", f"no voice in out.mp4 for a_b2; run `vidgen tts`, then `vidgen render`{OR_MEANT}")),

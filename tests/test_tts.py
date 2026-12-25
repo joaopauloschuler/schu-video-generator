@@ -734,9 +734,8 @@ def test_failed_request_midway_keeps_moving_recordings(make_project, api: FakeAP
 def test_failed_request_midway_keeps_both_takes_of_a_repeated_line(make_project, api: FakeAPI) -> None:
     for first, second in ((b"take a", b"take b"), (b"take b", b"take a")):   # either order of the copies' names
         root = make_project(lines_config("Yes.", "Two.", "Yes."), folder=second.decode()[-1])
+        api.responses = [first, b"MP3:Two.", second]
         run(root)
-        (root / "audio" / "talk_b1.mp3").write_bytes(first)
-        (root / "audio" / "talk_b3.mp3").write_bytes(second)
         make_project(lines_config("New.", "Yes.", "Two.", "Newer.", "Yes."), folder=root.name)
         api.responses = [b"MP3:New.", http_error(401, "quota")]
         assert run(root) == 1 and run(root) == 0
@@ -1300,34 +1299,39 @@ def test_a_swapped_in_recording_survives_force(make_project, api: FakeAPI, capsy
     root = make_project(lines_config("A."))
     run(root)
     kept = swap_in(root)
-    assert recorded(root) == [b"mine"] and run(root, "--force") == 0
+    assert run(root, "--force") == 0
     assert recorded(root) == says("A.") and kept.read_bytes() == b"mine"
     assert "kept the old talk_b1.mp3 (not the audio vidgen wrote:" in capsys.readouterr().out
     kept.unlink()
     assert run(root, "--force") == 0 and not kept.exists()   # vidgen's own audio is not kept
 
 
-def test_a_swapped_in_recording_stays_known_after_an_edit_and_back(make_project, api: FakeAPI) -> None:
+def test_a_swapped_in_recording_is_never_a_take(make_project, api: FakeAPI) -> None:
     root = make_project(lines_config("A."))
     run(root)
     kept = swap_in(root)
+    assert say(root, "B.", "--beat", "talk_b1") == says("B.")
+    assert kept.read_bytes() == b"mine" and say(root, "A.") == says("A.") and api.texts() == ["A.", "B.", "A."]
+
+
+def test_a_recording_that_an_older_version_kept_as_a_take_is_not_reused(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
     say(root, "B.")
-    assert kept.read_bytes() == b"mine" and say(root, "A.") == [b"mine"]
-    kept.unlink()
-    assert say(root, "A.", "--force") == says("A.")
-    assert [p.read_bytes() for p in kept.parent.glob("*.mp3")] == [b"mine"]   # though .takes/ had it too
+    (take,) = (root / "audio" / ".takes").glob("*.mp3")
+    take.write_bytes(b"mine")
+    assert say(root, "A.") == says("A.") and api.texts() == ["A.", "B.", "A."] and take.read_bytes() == b"mine"
 
 
-def test_a_swapped_in_recording_stays_known_when_its_beat_moves(make_project, api: FakeAPI) -> None:
+def test_a_swapped_in_recording_stays_with_its_beat_id(make_project, api: FakeAPI) -> None:
     root = make_project(lines_config("A.", "B."))
     run(root)
     swap_in(root)
     make_project(lines_config("B.", "A."))
     run(root)
-    assert recorded(root) == [b"MP3:B.", b"mine"]
-    shutil.rmtree(root / "audio" / ".replaced")
-    run(root, "--force")
-    assert [p.read_bytes() for p in (root / "audio" / ".replaced").glob("*.mp3")] == [b"mine"]
+    first, second = tts.audio_status(Project.load(root))
+    assert (first.state, first.text_changed, first.mp3.read_bytes()) == ("own", True, b"mine")
+    assert (second.state, second.mp3.read_bytes()) == ("ok", b"MP3:A.") and api.texts() == ["A.", "B.", "A."]
 
 
 def test_a_swapped_in_recording_stays_known_in_a_variant_folder(make_project, api: FakeAPI) -> None:
@@ -1336,7 +1340,8 @@ def test_a_swapped_in_recording_stays_known_in_a_variant_folder(make_project, ap
     run(root)
     swap_in(root)
     run(root, "--variant", "other")
-    assert recorded(root, variant="other")[0] == b"mine"
+    assert [status.state for status in tts.audio_status(Project.load(root, variant="other"))] == ["own", "ok"]
+    assert (root / "audio" / "other" / "talk_b1.mp3").read_bytes() == b"mine" and api.texts() == ["A.", "Base.", "Only here."]
     run(root, "--variant", "other", "--force")
     assert [p.read_bytes() for p in (root / "audio" / "other" / ".replaced").glob("*.mp3")] == [b"mine"]
 
@@ -1368,7 +1373,7 @@ def test_a_locked_record_stops_the_run_before_any_request(make_project, api: Fak
         patch.setattr(Path, "read_text", locked)
         assert run(root, "--force") == 1
     assert "cannot read" in capsys.readouterr().err and len(api.requests) == requests
-    assert recorded(root) == [b"mine"]
+    assert (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
     assert run(root, "--force") == 0 and kept.read_bytes() == b"mine"
 
 
@@ -1657,16 +1662,23 @@ def test_a_moved_line_keeps_the_take_of_its_own_folder(make_project, api: FakeAP
     assert recorded(root, variant="a_other")[1] == b"other" and recorded(root, variant="pt")[1] == b"mine"
 
 
-def test_a_swapped_in_recording_stays_known_when_another_variant_copies_it(make_project, api: FakeAPI) -> None:
+def test_a_swapped_in_recording_is_not_copied_to_another_variant(make_project, api: FakeAPI) -> None:
     root = make_project(translated("pt", "pt_short", lines=("Um.",)))
     run(root, "--variant", "pt")
-    run(root, "--variant", "pt", "--force")
     swap_in(root, folder="audio/pt")
     run(root, "--variant", "pt_short")
-    assert recorded(root, variant="pt_short") == [b"mine"]
+    assert recorded(root, variant="pt_short") == says("Um.") and api.texts() == ["Um.", "Um."]
+    assert (root / "audio" / "pt" / "talk_b1.mp3").read_bytes() == b"mine"
+
+
+def test_a_copy_for_another_variant_carries_the_record(make_project, api: FakeAPI) -> None:
+    root = make_project(translated("pt", "pt_short", lines=("Um.",)))
+    api.responses = [b"first", b"second"]
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--force")
+    run(root, "--variant", "pt_short")
+    assert recorded(root, variant="pt_short") == [b"second"]
     assert written_in(root / "audio" / "pt_short") == written_in(root / "audio" / "pt")
-    run(root, "--variant", "pt_short", "--force")
-    assert [p.read_bytes() for p in (root / "audio" / "pt_short" / ".replaced").glob("*.mp3")] == [b"mine"]
 
 
 def test_other_files_and_folders_in_audio_are_no_recordings(make_project, api: FakeAPI) -> None:

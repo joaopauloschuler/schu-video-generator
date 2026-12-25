@@ -2708,15 +2708,15 @@ recording stays.
 folder is refused, so no beat is paid for twice. The error names the folder and the process number
 of the first run. `--dry-run` always runs.
 
-**Replacing an MP3 that may be yours.** This is an `audio/<beat>.mp3` without a valid `.hash`
-([your own recording](#your-own-recordings-vidgen-narration-import)), or one you put in place of the
-MP3 `vidgen tts` wrote and left its `.hash`. `vidgen tts` recognises the second by
-`audio/.written.json`, the SHA-1 of each MP3 it wrote; commit that file with `audio/`. A recording
-whose hash the file does not list counts as written by `vidgen tts`. Before `vidgen tts` replaces
-such an MP3, it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and
+**Replacing an MP3 that may be yours.** This is an `audio/<beat>.mp3` without a valid `.hash`, or
+one you saved over the MP3 `vidgen tts` wrote. Both count as
+[your own recording](#your-own-recordings-vidgen-narration-import), which only `--beat` or `--force`
+replaces. `vidgen tts` recognises the second by `audio/.written.json`, the SHA-1 of each MP3 it
+wrote; commit that file with `audio/`. A recording whose hash the file does not list counts as
+written by `vidgen tts`. Before `vidgen tts` replaces such an MP3, it copies it to `audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and
 prints that path; if the copy fails, the beat stops before any request. `--dry-run` prints `would
 keep ...`. The folder ignores itself in git; `vidgen tts` never deletes or reuses anything in it. To
-use such a recording again, copy it back as `audio/<beat>.mp3` and delete the `.hash` beside it.
+use such a recording again, copy it back as `audio/<beat>.mp3`.
 
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
@@ -2726,8 +2726,9 @@ audio goes to `audio/<variant>/`. (For several configs with the same beat ids, s
 text and voice elsewhere in the project instead of paying again. It looks in the variant's own
 folder, then in `audio/`, then in the other folders in `audio/` by name (also another config's), so `pt_short` copies from
 `pt`, a renamed variant from its old folder, and the base config from a variant. It does not copy a
-recording from another folder after `--force` replaced it, with two exceptions: another beat there
-with the same line still uses it, or it is your own MP3 and another variant still has a copy.
+recording from another folder after `--force` replaced it, unless another beat there with the same
+line still uses it. [Your own recordings](#your-own-recordings-vidgen-narration-import) are copied
+only from the base config.
 When two variants add a beat with the same id that the base
 config does not have, and its text, voice or emotion differs between them, each of the two gets
 its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
@@ -2803,14 +2804,19 @@ not count as a take. One take is used whole: no parts of two takes are joined, a
 removed. In Thai, Lao, Khmer and Burmese, written without spaces, beats are not found: import one
 file per beat.
 
-You can also put an MP3 at `audio/<beat>.mp3` yourself, without a `.hash` file beside it. An MP3
-that `vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`.
+You can also save an MP3 as `audio/<beat>.mp3` yourself, also over the one `vidgen tts` wrote. Until
+the next `vidgen tts` records it as yours (and deletes the `.hash` and word times of the old MP3),
+`vidgen validate`, `render` and `publish` warn that it is not the file vidgen wrote. An MP3 that
+`vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`. An
+empty file counts as missing.
 
 `vidgen tts` never pays for a beat you recorded, and never replaces it: it prints `own recording
 kept: intro_b1`. To voice the beat after all, name it (`--beat intro_b1`) or use `--force`.
 
 **Changed text.** `audio/<beat>.own.json` records the beat text the recording was made for; `vidgen
-narration import` writes it, and the next `vidgen tts` for an MP3 you put there yourself. When the
+narration import` writes it, and the next `vidgen tts` for an MP3 you put there yourself (if you
+changed the text after vidgen voiced it and before that run, the recording counts as one of the older
+text). When the
 beat's text differs, `vidgen validate`, `tts`, `render` and `publish` warn: record the line again,
 or voice it with `vidgen tts --beat ID`. If the recording fits the new text, import it again
 with `--beat ID` or as one file; importing the whole folder leaves it marked as older.
@@ -2822,7 +2828,7 @@ the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base c
 beat changes, the variant keeps its copy.
 
 **Word times.** A beat cut from a long recording has the times at which its words were heard. A file
-imported by name has none: captions and `at: "@word"` use estimates within its speech. `vidgen
+imported by name or saved over vidgen's MP3 has none: captions and `at: "@word"` use estimates within its speech. `vidgen
 readback` checks what a recording says.
 
 ## Pronunciation (`pronunciation:`)

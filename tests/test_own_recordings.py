@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from conftest import write_files
 from test_tts import (  # noqa: F401 (api, lock: fixtures)
     LINES,
     FakeAPI,
@@ -23,6 +25,7 @@ from test_tts import (  # noqa: F401 (api, lock: fixtures)
     recorded,
     run,
     says,
+    swap_in,
     translated,
     two_films,
 )
@@ -199,7 +202,7 @@ def test_a_recording_put_back_from_replaced_is_the_authors(make_project, api: Fa
     run(root)
     kept = put_recording(root, b"mine", stored_hash=tts.audio_status(Project.load(root))[0].hash_file.read_text(encoding="utf-8"))
     set_text(root, "B.")
-    run(root)
+    run(root, "--beat", "talk_b1")
     put_recording(root, kept.read_bytes())
     assert states(root) == ["own"]
 
@@ -236,6 +239,187 @@ def test_another_config_takes_the_recording_with_its_marker(make_project, api: F
     run(tea)
     assert audio_of(root, "audio/tea.yaml") == {"talk_b1": b"MP3:Tea.", "talk_b2": b"mine"}
     assert marker(root, "talk_b2", "audio/tea.yaml")["text"] == "Mine." and files_of(root / "audio") == before
+
+
+# ----- an MP3 saved over vidgen's ----------------------------------------------------------------
+
+NOT_VIDGENS = (
+    "talk_b1: audio/talk_b1.mp3 is not the file vidgen wrote, so it counts as your recording and its word times are "
+    "estimates (`vidgen tts --beat talk_b1` voices it again)"
+)
+OLDER_TEXT = "talk_b1: your recording says an older text"
+
+
+def align(root: Path, text: str, audio: bytes, folder: str = "audio") -> Path:
+    """Write the first beat's timings, of ``text``, for the MP3 ``audio``."""
+    count = len(text)
+    times = {"characters": list(text), "character_start_times_seconds": [0.0] * count, "character_end_times_seconds": [0.1] * count}
+    path = write_alignment(root / folder, "talk_b1", text, audio, times)
+    assert path is not None
+    return path
+
+
+def set_record(root: Path, record: dict[str, list[str]]) -> None:
+    (root / "audio" / ".written.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def beat_hash(root: Path) -> str:
+    return (root / "audio" / "talk_b1.hash").read_text(encoding="utf-8")
+
+
+def test_an_mp3_saved_over_vidgens_is_the_authors(make_project, api: FakeAPI, monkeypatch, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    timings = align(root, "A.", b"MP3:A.")
+    swap_in(root)
+    monkeypatch.chdir(root)
+    before = files_of(root / "audio")
+    for command in (["validate"], ["tts", "--dry-run"]):
+        assert main(command) == 0 and NOT_VIDGENS in (err := capsys.readouterr().err) and OLDER_TEXT not in err
+    assert files_of(root / "audio") == before and states(root) == ["own"]
+    assert main(["tts"]) == 0 and NOT_VIDGENS in capsys.readouterr().err
+    assert marker(root)["text"] == "A." and not timings.exists() and not (root / "audio" / "talk_b1.hash").exists()
+    assert main(["tts"]) == 0 and "not the file vidgen wrote" not in capsys.readouterr().err
+    assert api.texts() == ["A."] and audio_of(root) == {"talk_b1": b"mine"} and states(root) == ["own"]
+
+
+@pytest.mark.parametrize("has_timings", [True, False])
+def test_an_mp3_saved_over_vidgens_is_not_paid_over_after_an_edit(make_project, api: FakeAPI, monkeypatch, capsys, has_timings) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    if has_timings:
+        align(root, "A.", b"MP3:A.")
+    swap_in(root)
+    set_text(root, "B.")
+    monkeypatch.chdir(root)
+    assert main(["tts"]) == 0 and NOT_VIDGENS in (err := capsys.readouterr().err) and OLDER_TEXT in err
+    assert marker(root)["text"] == ("A." if has_timings else "")
+    assert main(["validate"]) == 0 and OLDER_TEXT in capsys.readouterr().err
+    assert api.texts() == ["A."] and audio_of(root) == {"talk_b1": b"mine"}
+
+
+def test_timings_of_the_new_text_tell_what_a_replaced_mp3_says(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    align(root, "A.", b"MP3:A.")
+    swap_in(root)
+    edit(root, lambda d: d.update(voice={"voice_id": "someone"}))   # the hash no longer matches, the text does
+    (status,) = tts.audio_status(Project.load(root))
+    assert (status.state, status.text_changed, status.replaced) == ("own", False, True)
+
+
+@pytest.mark.parametrize("options", [("--beat", "talk_b1"), ("--force",)])
+def test_an_mp3_saved_over_vidgens_is_voiced_on_request(make_project, api: FakeAPI, options) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    kept = swap_in(root)
+    assert run(root, *options) == 0 and recorded(root) == says("A.") and kept.read_bytes() == b"mine"
+    assert not any((root / "audio" / ".takes").glob("*.mp3"))
+
+
+@pytest.mark.parametrize("has_hash", [True, False])
+def test_an_empty_mp3_is_missing_and_voiced(make_project, api: FakeAPI, has_hash: bool) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    swap_in(root, b"")
+    if not has_hash:
+        (root / "audio" / "talk_b1.hash").unlink()
+    assert states(root) == ["missing"]
+    assert run(root) == 0 and recorded(root) == says("A.") and not (root / "audio" / ".replaced").exists()
+
+
+@pytest.mark.parametrize("evidence", ["no record", "hash not listed", "timings of the MP3"])
+def test_an_mp3_that_the_record_does_not_refute_is_vidgens(make_project, api: FakeAPI, evidence: str) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    swap_in(root, b"from another computer")
+    if evidence == "no record":
+        (root / "audio" / ".written.json").unlink()
+    elif evidence == "hash not listed":
+        set_record(root, {"another": ["digest"]})
+    else:   # a merge kept one side of the record
+        align(root, "A.", b"from another computer")
+    assert states(root) == ["ok"] and run(root) == 0 and len(api.requests) == 1
+
+
+def test_vidgens_mp3_of_another_line_is_stale(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    swap_in(root, b"MP3:B.")
+    set_record(root, {beat_hash(root): [hashlib.sha1(b"MP3:A.").hexdigest()], "b": [hashlib.sha1(b"MP3:B.").hexdigest()]})
+    assert states(root) == ["stale"] and run(root) == 0 and recorded(root) == says("A.")
+
+
+def test_a_first_record_keeps_the_same_line_of_another_beat_vidgens(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("Yes.", "Yes."))
+    api.responses = [b"first", b"second", b"third"]
+    run(root)
+    (root / "audio" / ".written.json").unlink()   # voiced before vidgen recorded what it writes
+    assert run(root, "--beat", "talk_b1", "--force") == 0 and recorded(root) == [b"third", b"second"]
+
+
+def test_an_mp3_saved_over_vidgens_is_not_copied_to_the_same_line(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    swap_in(root)
+    make_project(lines_config("A.", "A."))
+    assert run(root) == 0 and audio_of(root) == {"talk_b1": b"mine", "talk_b2": b"MP3:A."} and api.texts() == ["A.", "A."]
+
+
+def test_a_variant_and_a_cold_open_copy_an_mp3_saved_over_vidgens(make_project, api: FakeAPI) -> None:   # noqa: F811
+    config = translated("pt", base=("A.", "B."), lines=("A.", "Dois."))
+    root = make_project(config)
+    run(root)
+    align(root, "A.", b"MP3:A.")
+    swap_in(root)
+    make_project(config | {"cold_open": ["talk_b1"]})
+    run(root, "--variant", "pt")   # the base folder is not marked yet
+    assert audio_of(root, "audio/pt") == {"talk_b1": b"mine", "cold_open_talk_b1": b"mine", "talk_b2": b"MP3:Dois."}
+    assert marker(root, folder="audio/pt")["text"] == "A." and not (root / "audio" / "pt" / "talk_b1.align.json").exists()
+    run(root)
+    assert audio_of(root)["cold_open_talk_b1"] == b"mine" and api.texts() == ["A.", "B.", "Dois."]
+    assert states(root, variant="pt") == states(root) == ["own", "own", "ok"]
+
+
+def test_another_config_takes_an_mp3_saved_over_vidgens(make_project, api: FakeAPI) -> None:   # noqa: F811
+    coffee, tea = two_films(make_project, lines_config("Same.", "Coffee."), lines_config("Same.", "Tea."))
+    root = coffee.parent
+    run(coffee)
+    swap_in(root)
+    run(tea)
+    assert audio_of(root, "audio/tea.yaml") == {"talk_b1": b"mine", "talk_b2": b"MP3:Tea."} and api.texts() == ["Same.", "Coffee.", "Tea."]
+    assert marker(root, folder="audio/tea.yaml")["text"] == "Same." and not (root / "audio" / "tea.yaml" / "talk_b1.hash").exists()
+
+
+def test_what_a_hook_makes_of_new_speech_stays_vidgens(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    write_files(root, {"extensions/louder.py": """
+        from vidgen.api import *
+
+        @hook("post_tts")
+        def louder(ctx):
+            for beat_id in ctx.data["generated"]:
+                mp3 = ctx.data["audio_dir"] / f"{beat_id}.mp3"
+                mp3.write_bytes(mp3.read_bytes() + b" louder")
+        """})
+    assert run(root) == 0 and recorded(root) == [b"MP3:A. louder"]
+    set_text(root, "B.")
+    assert run(root) == 0 and recorded(root) == [b"MP3:B. louder"]
+
+
+def test_render_warns_about_an_mp3_saved_over_vidgens(make_project, api: FakeAPI, monkeypatch, caplog) -> None:   # noqa: F811
+    from vidgen.render.pipeline import warn_audio
+
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    swap_in(root)
+    monkeypatch.chdir(root)
+    warn_audio(Project.load(root))
+    assert caplog.messages == [NOT_VIDGENS]
+    (root / "audio" / "talk_b2.mp3").write_bytes(b"mine too")
+    project = Project.load(root)
+    (warning,) = tts.foreign_warnings(project, tts.audio_status(project))
+    assert warning.startswith("talk_b1, talk_b2: their MP3s in audio/ are not the files vidgen wrote")
 
 
 # ----- vidgen narration import --------------------------------------------------------------------
@@ -377,3 +561,15 @@ def test_an_import_whose_old_recording_cannot_be_kept_writes_nothing(make_projec
     before = files_of(root / "audio")
     assert import_from(root, tmp_path) == 1 and "cannot keep a copy of" in capsys.readouterr().err
     assert files_of(root / "audio") == before
+
+
+def test_import_of_the_mp3_already_saved_over_vidgens(make_project, api: FakeAPI, tmp_path: Path, mp3s) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    swap_in(root, mp3s[0])
+    set_text(root, "B.")
+    take = tmp_path / "talk_b1.mp3"
+    take.write_bytes(mp3s[0])
+    assert import_from(root, take) == 0 and marker(root)["text"] == "B."   # the author says it is the line
+    (status,) = tts.audio_status(Project.load(root))
+    assert (status.state, status.text_changed, status.replaced) == ("own", False, False) and not status.hash_file.exists()

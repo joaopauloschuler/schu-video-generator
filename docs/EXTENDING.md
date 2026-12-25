@@ -1078,7 +1078,7 @@ Event data:
 | event         | `ctx.data` keys |
 |---------------|-----------------|
 | `pre_tts`     | `beats` (list of beat ids about to be generated; remove ids to skip them), `audio_dir`, `force`, `dry_run` |
-| `post_tts`    | `generated` (beat ids written, in order), `audio_dir` |
+| `post_tts`    | `generated` (beat ids written, in order), `audio_dir`; an MP3 the hook changes in place still counts as vidgen's, not as the author's recording |
 | `pre_render`  | `scenes` (scene ids about to be rendered, config order; remove ids to reuse their existing render), `preview`, `variant`, `no_audio`, `render_dir` |
 | `post_scene`  | `scene_id`, `video` (the scene's MP4, before audio padding), `timings` (the scene's timings dict), `frames` (folder of the scene's stills with `--frames`, else `None`), `preview`, `variant` |
 | `post_render` | `output` (final MP4), `srt`, `timings` (combined timings dict), `timings_file`, `frames_index` (`frames/index.json` with `--frames`, else `None`), `chapters` (the YouTube chapter list `<output>_chapters.txt`, `None` without chapters or with `chapters: {youtube: false}`), `thumbnail` (`<output>_thumbnail.png` when a `thumbnail:` config wrote one, else `None`; the hook runs after it), `preview`, `variant` |

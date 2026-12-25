@@ -19,7 +19,7 @@ from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
-from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, own_text_warnings
+from vidgen.tts.cache import BeatAudioStatus, audio_status, foreign_warnings, mp3_path, own_text_warnings
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
@@ -198,7 +198,8 @@ def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
         checks.append(PublishCheck("voice", "warning", message))
     if outdated:
         checks.append(PublishCheck("voice", "warning", f"the recording of {_few(outdated)} is of an older text or voice; {run}"))
-    checks += [PublishCheck("voice", "warning", message) for message in own_text_warnings(project, statuses)]
+    own_warnings = foreign_warnings(project, statuses) + own_text_warnings(project, statuses)
+    checks += [PublishCheck("voice", "warning", message) for message in own_warnings]
     if checks:
         return checks
     voiced = len(beats) - len(silent) - len(unknown)
