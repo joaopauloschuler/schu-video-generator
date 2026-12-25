@@ -395,7 +395,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen article`: the video as a readable web page or Markdown (chapters as headings, one still per picture, the narration as paragraphs, references), with an optional `alt:` text per scene
 - [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
 - [ ] `picture_in_picture`: the clip's own sound, one clip across several scenes, trim and speed, rendering only the scene whose clip changed; `lower_third` and `lyrics` making way for it
-- [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
+- [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos. First part: `include:` also accepts the settings that name no files (`theme`, `format`, `preview`, `voice`, `narration`, `auto_direct`, `pronunciation`, `terms`, `language`; `INCLUDABLE_KEYS` in `includes.py`), so `episode_1` and `episode_2` of `examples/cartoon_series` share a `show.yaml`
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
 
 ---
@@ -711,3 +711,12 @@ Nice-to-have / performance
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the `screenshot` row of the guide's chooser lists `click`, `type` and `at` as params of the scene; they are keys of a step
 - [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
 - [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers
+- [ ] `diagram`: the labels of edges that leave one node print over each other in 9:16, and stack into a block that hides the arrows in 16:9 with longer (translated) labels, where lint finds nothing: `layered_layout` (`graph.py`) puts each label in the middle of the gap and never compares labels. Slide them along their edges, else widen the node spacing
+- [ ] `callout` on a `line_chart` covers the curves although free space exists, and lint is silent: `label_avoid` (`scenes/callout_action.py`) does not know the curves. Let a scene offer thin obstacles, and prefer a place that crosses none
+- [ ] `translate-template` leaves out `terms:`, so a translated variant loses its concept colours without a warning
+- [ ] `vidgen validate --variant pt` answers only "unrecognized arguments" (`lint`, `storyboard` and `tts` take it): say that `validate` checks every variant
+- [ ] Karaoke captions with the theme `warm_editorial` print "highlight highlight is hard to read on the plate surface; using accent" for every scene, although the author set neither
+- [ ] A `line_chart` with captions, an event, a period, an x label and a caption keeps about a fifth of the frame's height for the plot, and lint says nothing
+- [ ] `diagram` in 9:16: a long node name shrinks inside a mostly empty node instead of wrapping
+- [ ] A reference line's label wraps between a number and its unit ("Best to drink 58 / °C")
+- [ ] Feature: `vidgen export clip --max-mb N`: an MP4 that fits an upload limit (two-pass encoding, a smaller width when the bitrate gets too low), as `export gif` has; round an odd `--width` to even there
