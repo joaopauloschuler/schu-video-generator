@@ -742,3 +742,16 @@ Nice-to-have / performance
 - [ ] `vidgen generate sheets --pay` and `frames --pay` do not check for takes that wait for `move-takes`, as `run --pay` does; one unreadable take record in a shot's folder makes `run --pay` refuse every shot, not only that one
 - [ ] With `sections:` and a variant whose `cut:` reorders scenes, a config problem's `location` names the wrong section (its line is right). A value inside a `cut:` entry gets the scene's line instead of the cut's, and a variant's problem gets no line when an included file is JSON (`config_lines.py`)
 - [ ] `vidgen validat` lists all commands without "did you mean validate?"
+- [ ] `vidgen subtitles --variant de` and `vidgen dub-track --variant de` files stay at the old times after the film is rendered again, and `render`, `validate` and `publish` say nothing: record the film each file was made from, write unedited subtitle files again after a join, and name an out-of-date dub track with its command
+- [ ] `map`: pins and arc ends outside a named or boxed `view` are drawn over the panel's edge or out of the frame, and `values` of countries outside it stretch the legend: `vidgen validate` should name them and suggest `view: auto`; cut an arc at the panel's edge
+- [ ] `map` with `view: world`: an arc whose short way crosses the date line (`Japan -> USA`) flies over Europe: draw it in two pieces, or add a Pacific view
+- [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut
+- [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
+- [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
+- [ ] `vidgen export gif` and `export clip` with `--output FILE` never call `refuse_replacing_used_file`, so they can replace a recording or picture the config uses
+- [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
+- [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
+- [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for
+- [ ] Feature: `vidgen narration record`: a local page that shows one beat at a time, records it from the microphone, plays it back and keeps it as the author's own recording; only the beats without an up-to-date recording come up
+- [ ] Feature: lint rule `reading_time`: warn when the words that appear together leave before they can be read (a long `quote` in a short scene passes lint); leave out words the beat speaks
+- [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
