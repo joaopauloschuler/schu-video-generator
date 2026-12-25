@@ -157,6 +157,8 @@ def validate_document(
         "scenes": None,
         "beats": None,
         "estimated_duration": None,
+        "planned_duration": None,
+        "length": None,
         "variants": [],
         "audio": [],
         "pronunciation_defaults": None,
@@ -172,12 +174,14 @@ def validate_document(
             scenes=len(project.config.scenes),
             beats=sum(1 for _ in project.beats()),
             estimated_duration=round(project.estimated_duration(), 2),
+            **length_json(project),
             pronunciation_defaults={beat_id: list(terms) for beat_id, terms in project.builtin_changes().items()},
             variants=[
                 {
                     "name": name,
                     "loaded": variant is not None,
                     "estimated_duration": None if variant is None else round(variant.estimated_duration(), 2),
+                    **({"planned_duration": None, "length": None} if variant is None else length_json(variant)),
                     "problems": sum(1 for p in problems if p.variant == name),
                     "language": None if variant is None else variant.config.language,
                     "translations": None if variant is None else translation_json(variant),
@@ -196,6 +200,21 @@ def validate_document(
     if error is not None:
         doc["error"] = error_json("error", str(error), problems, error.details)
     return doc
+
+
+def length_json(project: Project) -> dict[str, Any]:
+    """``planned_duration`` (seconds; ``null`` when an MP3 cannot be read) and ``length``, the
+    planned length beside the limits of ``length:`` (``null`` without one): ``{target, min, max,
+    planned, over}``, ``over`` above 0 over the maximum and below 0 under the minimum."""
+    from vidgen.video_length import planned_length, seconds_over
+
+    planned, limits = planned_length(project).seconds, project.config.length_limits
+    seconds = None if planned is None else round(planned, 2)
+    if limits is None:
+        return {"planned_duration": seconds, "length": None}
+    bounds = {key: None if value is None else round(value, 2) for key, value in limits._asdict().items()}
+    over = None if planned is None else seconds_over(planned, limits)
+    return {"planned_duration": seconds, "length": {**bounds, "planned": seconds, "over": over}}
 
 
 def images_json(project: Project, images: Iterable[SceneImage]) -> dict[str, Any]:

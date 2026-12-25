@@ -319,9 +319,11 @@ def cut_warnings(project: Any) -> list[str]:
 
 def shorts_warnings(project: Any) -> list[str]:
     """What ``vidgen validate`` warns about a Short (``shorts:``): a format that is not portrait,
-    and a planned length (with the narration audio there is) over ``max_seconds``."""
+    and a planned length (with the narration audio there is) over ``max_seconds``, unless a
+    ``length:`` with a smaller maximum is what it is over
+    (:func:`vidgen.video_length.length_warnings` says that)."""
     from vidgen.scales import frame_orientation
-    from vidgen.videoplan import VideoPlan
+    from vidgen.video_length import planned_length
 
     zones = project.config.shorts_zones
     if zones is None:
@@ -330,8 +332,11 @@ def shorts_warnings(project: Any) -> list[str]:
     fmt = project.config.format
     if frame_orientation(fmt.width, fmt.height) != "portrait":
         out.append(f"shorts: the format is {fmt.width}x{fmt.height}; a Short is vertical (format: {{width: 1080, height: 1920}})")
-    seconds = VideoPlan(project, fmt.fps).duration
-    if seconds > zones.max_seconds + 1e-6:
+    limits = project.config.length_limits
+    if limits is not None and limits.max < zones.max_seconds:
+        return out
+    seconds = planned_length(project).seconds
+    if seconds is not None and seconds > zones.max_seconds + 1e-6:
         out.append(f"shorts: the video is planned {seconds:.1f} s long, over its {zones.max_seconds:g} s (max_seconds); leave out beats or scenes")
     return out
 
@@ -342,6 +347,7 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
     overlay added and the end card appended; ``origins`` moved with the scenes. The full video's
     ``music`` cues, scene themes, ``carry`` and frame ``thumbnail`` are fitted to the scenes kept,
     except what the variant gives itself (``own``: its overrides, already merged into ``data``).
+    The full video's ``length`` is not that of a variant's own cut.
     A scene with only some of its beats holds a :class:`~vidgen.config.CutPlaces` under ``_cut_places``.
     Unchanged when there is no cut, or when ``cut:`` is malformed (the config check reports it).
     Raises :class:`VidgenError` (problems at ``cut...``) for a scene or beat the video does not have."""
@@ -420,6 +426,8 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
             out["music"] = {key: value for key, value in data["music"].items() if key not in ("from", "to")}
     if "thumbnail" in data:
         out["thumbnail"] = _cut_thumbnail(data["thumbnail"], own, data["scenes"], ids, chosen, sources)
+    if own is not None and own.get("cut") is not None and "length" not in own:
+        out.pop("length", None)
     if cut.end_card is not None:
         out["scenes"] = [*chosen, _end_card(data, cut.end_card)]
     if cut.hook is not None:

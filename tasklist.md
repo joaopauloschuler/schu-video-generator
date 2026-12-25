@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 640** (the last completed step is 639). Each step raises this number in its commit.
+**Next step number: 641** (the last completed step is 640). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -482,7 +482,6 @@ Bugs / correctness
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
 - [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
 - [ ] `vidgen validate` hides scene problems until every structural error is fixed
-- [ ] `vidgen validate` estimates the duration from word count even when all the audio exists
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`

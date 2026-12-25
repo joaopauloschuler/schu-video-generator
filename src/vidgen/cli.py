@@ -503,8 +503,9 @@ def validate_warnings(project: Project) -> list[str]:
     a host speaking only in its own voice without one, lines that overlap a
     line of their own voice, dubbed voices that lose their kind or merge and
     composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
-    the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
-    its Chromium, ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
+    the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, a planned length outside
+    ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
+    ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
     emoji left out of on-screen texts, narration the voice would read literally, text YAML drops as a comment, a
     ``preview`` of another shape than the ``format``, and redacted files shown elsewhere."""
     from vidgen.carry import carry_warnings
@@ -525,6 +526,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.transitions import transition_warnings
     from vidgen.translation import has_own_translations, language_warnings, translation_warnings, untranslated_warnings
     from vidgen.tts import tts_warnings
+    from vidgen.video_length import length_warnings
     from vidgen.voices import voice_warnings
     from vidgen.yaml_comments import yaml_comment_warnings
 
@@ -556,6 +558,7 @@ def validate_warnings(project: Project) -> list[str]:
         + piece_warnings(project.config, project.root)
         + cut_warnings(project)
         + shorts_warnings(project)
+        + length_warnings(project)
         + install_warnings(project)
         + emoji_warnings(project)
         + redact_warnings(project)
@@ -637,7 +640,7 @@ def cmd_validate(args: argparse.Namespace) -> CommandResult:
     print(f"title:     {config.title}")
     print(f"scenes:    {len(config.scenes)}")
     print(f"beats:     {n_beats}")
-    print(f"duration:  ~{_format_seconds(project.estimated_duration())} (estimated from word count)")
+    print(f"duration:  {duration_summary(project)}")
     if project.included_files:
         print(f"included:  {', '.join(project.included_labels)}")
     if config.variants:
@@ -673,6 +676,26 @@ def _validate_json(path: str) -> dict[str, Any]:
 
     images = [jsonout.images_json(p, found) for p, found in variant_images(project, variants)]
     return jsonout.validate_document(project, problems, variants, error, images=images, music=music_summary(project.config, project.root))
+
+
+def duration_summary(project: Project) -> str:
+    """``~3:44 (planned; 27 of 27 beats timed by their recordings)``: the planned length and what
+    it comes from; the word-count estimate when it cannot be planned."""
+    from vidgen import tts
+    from vidgen.video_length import planned_length
+
+    seconds = planned_length(project).seconds
+    if seconds is None:
+        return f"~{_format_seconds(project.estimated_duration())} (estimated from word count)"
+    states = Counter(status.state for status in tts.audio_status(project))
+    recorded = states.total() - states["missing"]
+    if recorded:
+        basis = f"planned; {recorded} of {states.total()} beats timed by their recordings"
+        if states["stale"]:
+            basis += f", {states['stale']} outdated"
+    else:
+        basis = "planned from word count" if states else "planned"
+    return f"~{_format_seconds(seconds)} ({basis})"
 
 
 def pronunciation_summary_lines(project: Project) -> list[str]:

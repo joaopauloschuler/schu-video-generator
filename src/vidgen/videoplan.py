@@ -27,6 +27,8 @@ is asked for.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -352,6 +354,20 @@ class VideoPlan:
         return float(value)
 
 
+@contextmanager
+def scene_types(project: Project) -> Iterator[None]:
+    """With every scene type of ``project`` registered (a scene's length needs its type's
+    fade-out): when one is not (outside a render or an extension), the project's types are loaded
+    for the block."""
+    from vidgen import extensions, registry
+
+    if all(registry.find(spec.type) is not None for spec in project.config.scenes):
+        yield
+    else:
+        with extensions.project_session(project):
+            yield
+
+
 def video_chapters(project: Project, fps: int | None = None, intro: bool = False) -> tuple[Chapter, ...]:
     """The chapters of ``project``'s video: ``chapter`` scenes and scenes with a
     ``chapter:`` field, each with its title, number, scene, planned ``start`` / ``end`` in seconds
@@ -360,17 +376,10 @@ def video_chapters(project: Project, fps: int | None = None, intro: bool = False
     ``intro``: the list as the render publishes it (MP4 chapters, YouTube list),
     starting at 0:00: when the first chapter starts later, a chapter titled ``chapters.intro``
     is added before it (``Chapter.intro``), or with ``intro: false`` the first chapter is moved
-    to 0:00. Without, the list is the one overlays use (nothing before the first chapter).
-
-    Scene lengths need the scene types (their fade-out); when one is not registered (called
-    outside a render or an extension), the project's types are loaded for the call."""
-    from vidgen import extensions, registry
+    to 0:00. Without, the list is the one overlays use (nothing before the first chapter)."""
     from vidgen.chapter_export import published_chapters
 
     fps = fps or project.config.format.fps
-    if all(registry.find(spec.type) is not None for spec in project.config.scenes):
+    with scene_types(project):
         chapters = VideoPlan(project, fps).chapters
-    else:
-        with extensions.project_session(project):
-            chapters = VideoPlan(project, fps).chapters
     return published_chapters(project.config, chapters) if intro else chapters

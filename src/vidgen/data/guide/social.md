@@ -44,7 +44,8 @@ scenes:
 the full video (their ids and audio stay, so nothing is voiced again) and changes what 9:16
 needs; `shorts: true` keeps captions, lower thirds and the hook out of the app's buttons (bottom
 20 %, right 15 %) and turns on two lint rules (`shorts_safe_area`: text or a face where the app
-covers the frame, a caption over a face; `shorts_length`: over 60 s).
+covers the frame, a caption over a face; `shorts_length`: over 60 s). For a shorter goal, give the
+variant its own `length: {max: 45}` (`vidgen guide pacing`).
 
 ```yaml
 characters: [{name: kit}, {name: pip}]

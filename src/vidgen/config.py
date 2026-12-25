@@ -13,7 +13,7 @@ import difflib
 import re
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, Literal, NamedTuple, Union
 
 from pydantic import (
     AfterValidator,
@@ -4346,6 +4346,50 @@ class ShortsConfig(_Strict):
     """Share of the frame's width at the left to keep clear."""
 
 
+class LengthLimits(NamedTuple):
+    """The shortest and longest the video should be, in seconds (``None``: no such limit), and the
+    ``target`` they come from."""
+
+    target: float | None
+    min: float | None
+    max: float
+
+
+#: A length in seconds; not ``true`` or ``"90"``.
+_LengthSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)]
+
+
+class LengthConfig(_Strict):
+    """``length:`` as a mapping: a ``target`` with its ``tolerance``, or only a ``max``."""
+
+    target: _LengthSeconds | None = None
+    """How long the video should be, in seconds."""
+    tolerance: _LengthSeconds | None = None
+    """How far from the target it may be, in seconds; default: 10 % of the target."""
+    max: _LengthSeconds | None = None
+    """The longest the video should be, in seconds (instead of a target)."""
+
+    @model_validator(mode="after")
+    def _one_goal(self) -> LengthConfig:
+        if (self.target is None) == (self.max is None):
+            raise ValueError("give either target or max (seconds)")
+        if self.tolerance is not None:
+            if self.target is None:
+                raise ValueError("tolerance needs a target (with max, leave it out)")
+            if self.tolerance >= self.target:
+                raise ValueError(f"tolerance ({self.tolerance:g} s) must be smaller than target ({self.target:g} s)")
+        return self
+
+    @property
+    def limits(self) -> LengthLimits:
+        """The limits this sets."""
+        if self.target is None:
+            assert self.max is not None
+            return LengthLimits(None, None, self.max)
+        tolerance = self.target / 10 if self.tolerance is None else self.tolerance
+        return LengthLimits(self.target, self.target - tolerance, self.target + tolerance)
+
+
 class RenderConfig(_Strict):
     """How `vidgen render` keeps what it makes on the way to the video."""
 
@@ -4507,6 +4551,8 @@ class VideoConfig(_Strict):
     """A shorter video made of chosen scenes and beats (usually in a variant): {scenes, beats, hook, end_card}; the scenes keep their beat ids (and audio)."""
     shorts: bool | ShortsConfig | None = None
     """The video is a vertical Short: true or {max_seconds, bottom, right, top, left}; overlays keep out of the app's buttons, lint checks the length and what the app covers."""
+    length: _LengthSeconds | LengthConfig | None = None
+    """How long the video should be, in seconds: a target (within 10 %), {target, tolerance} or {max}; `vidgen validate` warns when the planned length is outside; a variant's replaces it whole, and a variant with its own cut has none unless it gives one."""
     scenes: list[SceneConfig] = Field(min_length=1)
     """The scenes in order (at least one); scene ids and beat ids must be unique."""
 
@@ -4516,6 +4562,13 @@ class VideoConfig(_Strict):
         if self.shorts is True:
             return ShortsConfig()
         return self.shorts or None
+
+    @property
+    def length_limits(self) -> LengthLimits | None:
+        """The limits ``length`` sets, ``None`` without one."""
+        if self.length is None:
+            return None
+        return (self.length if isinstance(self.length, LengthConfig) else LengthConfig(target=self.length)).limits
 
     @field_validator("variants")
     @classmethod

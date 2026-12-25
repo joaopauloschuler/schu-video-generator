@@ -59,6 +59,14 @@ def deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str
     return merged
 
 
+def _with_variant(data: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
+    """``data`` with a variant's ``override`` deep-merged in; its ``length`` replaces the base's
+    whole value (a ``{max}`` merged into a ``{target}`` would be neither)."""
+    if "length" in override:
+        data = {key: value for key, value in data.items() if key != "length"}
+    return deep_merge(data, override)
+
+
 def find_config_file(path: str | Path) -> Path:
     """Find the config file for ``path`` (a project directory or a config file)."""
     path = Path(path)
@@ -412,7 +420,7 @@ class Project:
         override = base.variants[variant]
         where = f"{source} (variant '{variant}')"
         try:
-            varied = merge_scene_pauses(deep_merge(data, override))
+            varied = merge_scene_pauses(_with_variant(data, override))
             cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override), own=override))
             data, origins = expand_character_size(*expand_sets(*cut))
             config, merged, report = _translated(data, root, where, origins)

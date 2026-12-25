@@ -86,7 +86,7 @@ def test_config_errors_carry_locations(make_project) -> None:
 def test_validate_json_ok(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config(title="Ação ✓", variants={"vertical": {"format": {"width": 1080, "height": 1920}}}))
     (root / "audio").mkdir()
-    (root / "audio" / "intro_b1.mp3").write_bytes(b"x")  # no hash -> stale
+    (root / "audio" / "intro_b1.mp3").write_bytes(b"x")  # no hash -> the author's own
     (root / "audio" / "gone.mp3").write_bytes(b"x")  # no beat -> orphaned
     code, doc, _ = run_json(["validate", str(root), "--json"], capsys)
     assert code == 0 and doc["command"] == "validate" and "error" not in doc
@@ -94,15 +94,17 @@ def test_validate_json_ok(make_project, capsys: pytest.CaptureFixture[str]) -> N
     assert doc["project"] == str(root.resolve()) and doc["config_file"] == str((root / "video.yaml").resolve())
     assert (doc["scenes"], doc["beats"], doc["problems"]) == (2, 3, [])
     assert doc["estimated_duration"] == pytest.approx(Project.load(root).estimated_duration(), abs=0.01)
-    assert doc["variants"] == [
-        {"name": "vertical", "loaded": True, "estimated_duration": doc["estimated_duration"], "problems": 0, "language": None, "translations": None}
-    ]
+    assert (doc["planned_duration"], doc["length"]) == (None, None)   # intro_b1.mp3 is no audio
+    assert doc["variants"] == [{
+        "name": "vertical", "loaded": True, "estimated_duration": doc["estimated_duration"], "planned_duration": None, "length": None,
+        "problems": 0, "language": None, "translations": None,
+    }]
     assert (doc["language"], doc["translations"]) == (None, None)
     (audio,) = doc["audio"]  # the variant shares audio/
-    assert (audio["variant"], audio["ok"], audio["stale"], audio["missing"]) == (None, 0, 1, 2)
+    assert (audio["variant"], audio["ok"], audio["own"], audio["stale"], audio["missing"]) == (None, 0, 1, 0, 2)
     assert audio["dir"] == str((root / "audio").resolve())
     assert audio["orphaned"] == [str((root / "audio" / "gone.mp3").resolve())]
-    assert audio["beats"][0] == {"scene": "intro", "beat": "intro_b1", "state": "stale"}
+    assert audio["beats"][0] == {"scene": "intro", "beat": "intro_b1", "state": "own", "text_changed": False}
     documented(*doc, *doc["variants"][0], *audio, *audio["beats"][0])
 
 

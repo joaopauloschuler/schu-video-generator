@@ -312,20 +312,45 @@ class _SpeechTimer:
             out.append(gap)
         return out
 
+    def silent_duration(self, i: int) -> float:
+        """The length of silent scene ``i``, with the tail after the last scene."""
+        specs = self.project.config.scenes
+        seconds = (specs[i].duration or 0.0) if self.pacing.silent is None else self.pacing.silent
+        return seconds + self.pacing.tail if i + 1 == len(specs) else seconds
+
+    def windows(self, i: int) -> list[BeatWindow]:
+        """The window of each line of narrated scene ``i``."""
+        beats = self.project.config.scenes[i].beats
+        lines = beat_lines(self.project, beats, lambda b: beat_seconds(self.project, b.id, b.text))
+        return beat_windows([replace(line, pause=gap) for line, gap in zip(lines, self.gaps(i))], self.line_gap)
+
+    def lead(self) -> float:
+        """The silence before the first line, long enough for a sting before that line (a silent
+        first scene is the lead-in itself)."""
+        beats = self.project.config.scenes[0].beats
+        if not beats:
+            return 0.0
+        return max(self.pacing.lead_in, self.pacing.sting_before) if _starts_with_sting(beats[0]) else self.pacing.lead_in
+
+    def durations(self) -> list[float]:
+        """The length of each scene, as :meth:`timeline` has them."""
+        lengths = [
+            self.silent_duration(i) if spec.silent else sum(window.window for window in self.windows(i))
+            for i, spec in enumerate(self.project.config.scenes)
+        ]
+        lengths[0] += self.lead()
+        return lengths
+
     def scene(self, i: int, start: float, lead: float = 0.0) -> AudioScene:
         """Scene ``i`` starting at ``start`` (seconds), its first line ``lead`` seconds later."""
         project, spec = self.project, self.project.config.scenes[i]
         scene = AudioScene(spec, start, 0.0, events=_scene_events(project, spec, start))
         if spec.silent:
-            scene.duration = (spec.duration or 0.0) if self.pacing.silent is None else self.pacing.silent
-            if i + 1 == len(project.config.scenes):
-                scene.duration += self.pacing.tail
+            scene.duration = self.silent_duration(i)
             return scene
         seconds = [beat_seconds(project, b.id, b.text) for b in spec.beats]
-        lines = beat_lines(project, spec.beats, lambda b: beat_seconds(project, b.id, b.text))
-        windows = beat_windows([replace(line, pause=gap) for line, gap in zip(lines, self.gaps(i))], self.line_gap)
         clock = start + lead
-        for beat, window, d in zip(spec.beats, windows, seconds):
+        for beat, window, d in zip(spec.beats, self.windows(i), seconds):
             scene.beats.append(PlacedBeat(beat.id, clock, clock + window.heard, beat.text, window.shape, _staging(project, spec, beat), window.body))
             sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before)
             scene.events += _beat_events(project, spec, beat, clock, window, d, sting_at, None)
@@ -334,16 +359,11 @@ class _SpeechTimer:
         return scene
 
     def timeline(self) -> tuple[list[AudioScene], float]:
-        """Every scene, the first starting at 0 with the lead-in before its first line (long
-        enough for a sting before that line; a silent first scene is the lead-in itself)."""
-        specs = self.project.config.scenes
-        lead = 0.0
-        if specs[0].beats:
-            lead = max(self.pacing.lead_in, self.pacing.sting_before) if _starts_with_sting(specs[0].beats[0]) else self.pacing.lead_in
+        """Every scene, the first starting at 0 with the lead-in before its first line."""
         clock = 0.0
         scenes = []
-        for i in range(len(specs)):
-            scenes.append(self.scene(i, clock, lead if i == 0 else 0.0))
+        for i in range(len(self.project.config.scenes)):
+            scenes.append(self.scene(i, clock, self.lead() if i == 0 else 0.0))
             clock += scenes[-1].duration
         return scenes, clock
 
@@ -371,6 +391,18 @@ def plan_audio(project: Project, preview: bool = False) -> AudioPlan:
         scenes, duration = _SpeechTimer(project, pacing).timeline()
     _design_sound(project, scenes, duration)
     return AudioPlan(pacing.timing, scenes, duration, _left_out(project))
+
+
+def planned_durations(project: Project) -> tuple[list[float], float]:
+    """The length of each scene and of the whole audio-only render (seconds), as
+    :func:`plan_audio` times them; no sound effect is read or checked, so also for a project
+    with problems."""
+    pacing = effective_pacing(project)
+    if pacing.timing == "video":
+        plan = VideoPlan(project, project.config.format.fps)
+        return [slot.duration for slot in plan.scenes], plan.duration
+    lengths = _SpeechTimer(project, pacing).durations()
+    return lengths, sum(lengths)
 
 
 def scene_slots(project: Project, scenes: Sequence[AudioScene]) -> list[SceneSlot]:

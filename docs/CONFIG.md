@@ -83,6 +83,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `reframe` | none | on `stage` scenes wider than the frame: `speaker` moves the camera to whoever speaks (a 9:16 frame then crops the stage laid out as wide as the 16:9 one), `none` leaves the camera to the beats' own camera actions; none: `speaker` when a stage's characters do not fit in one view; a stage's `reframe` wins; see [vertical cartoons](#vertical-cartoons-reframe) |
 | `cut` | none | a shorter video made of chosen scenes and beats of this one (usually in a variant: one per Short or teaser): `{scenes, beats, hook, end_card}`; the beats keep their ids and audio; see [cuts and Shorts](#cuts-and-shorts-cut-shorts) |
 | `shorts` | none | the video is a vertical Short: `true` or `{max_seconds: 60, bottom: 0.2, right: 0.15, top: 0, left: 0}`: captions, lower thirds and the hook keep out of the parts the phone app covers, lint checks them (`shorts_safe_area`) and the length (`shorts_length`); see [cuts and Shorts](#cuts-and-shorts-cut-shorts) |
+| `length` | none | how long the video should be, in seconds: a target (within 10 %), `{target, tolerance}` or `{max}`; `vidgen validate` warns when the planned length is outside; see [length of the video](#length-of-the-video-length) |
 | `character_size` | none (`medium`) | how big the characters are on `stage` scenes: `small` (a wide landscape, for cinema), `medium` (TV / YouTube) or `large` (big characters, for phones and Shorts); on a platform level the tiles and props scale with them; captions, on-screen text and speech bubbles keep their size; a stage's `character_size` or `size` wins; a variant may change it; see [character size](#character-size-character_size) |
 | `scenes` | required | the scenes in order, at least one |
 
@@ -926,6 +927,33 @@ renders. The hook is not checked by `lint` while it shows: look at a still at ab
 of two lines covers less of a face near the top than one of three or four). Busy scenes (rain,
 many lights) make larger files: re-encode one over a size budget (`ffmpeg -c:v libx264 -crf 23
 -c:a copy`).
+
+### Length of the video (`length`)
+
+`length:` says how long the video should be. `vidgen validate` compares it with the planned length
+and warns; nothing is cut or sped up, and a wrong length is never an error.
+
+```yaml
+length: 90                            # seconds: 81 to 99 (10 % either way)
+length: {target: 90, tolerance: 5}    # 85 to 95
+length: {max: 60}                     # no minimum
+```
+
+```text
+duration:  ~1:44 (planned; 12 of 14 beats timed by their recordings, 2 outdated)
+length: the video is planned 104.0 s long, 5.0 s over its 99 s (target 90 s ± 9); cut about 13 words; longest scenes: intro 31.0 s, demo 24.5 s, end 12.0 s
+```
+
+- The **planned length** is that of the final render: each beat's narration MP3 (the word count at
+  `narration.words_per_second` while it has none), the pauses, silent scenes, fade-outs and
+  transitions; with `audio_only: true` the length of the sound (`pacing`). *Outdated* recordings
+  are of an older text or voice. When an MP3 cannot be read, `vidgen validate` names it and prints
+  the estimate from the word count.
+- The words to cut or add are counted at the speed this video's narration is spoken.
+- A variant's `length` replaces the whole value; `length: null` removes it. A variant with a `cut:`
+  of its own does not take over the full video's `length`: give it one (`length: {max: 45}`).
+- In a [Short](#cuts-and-shorts-cut-shorts), `max_seconds` holds too: only the smaller of the two
+  maximums is reported.
 
 ### Suggested Shorts (`vidgen shorts suggest`)
 
@@ -20718,7 +20746,9 @@ and the other variants are still checked (the human output does the same since S
 | `translations` | object \| null | the base config's translation file: `{file, language, applied, stale, unknown, clashing, untranslated}` (`applied` a count, the others key lists; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
-| `variants` | list | every variant checked: `{name, loaded, estimated_duration, problems, language, translations}` (`problems`: how many are this variant's own; `language` / `translations` as at the top level, `null` when it does not load) |
+| `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is named in `warnings`) |
+| `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside); `null` without `length:` |
+| `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
 | `problems` | list | `{location, message, variant, file}` (as in `error.problems`); empty when the project is valid |
 | `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |

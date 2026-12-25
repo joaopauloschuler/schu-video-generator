@@ -80,7 +80,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
-        "mcp_server.py", "mcp_tools.py", "animatic.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "videogen", "yaml_comments.py",
+        "mcp_server.py", "mcp_tools.py", "animatic.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "video_length.py", "videogen", "yaml_comments.py",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",
     }
@@ -548,6 +548,8 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         "credits", "cold_open", "audio_output",
         # generated video: the provider, budget and key settings, the style sheet, the subjects' sheet panels; the clips are files
         "videogen", "style_sheet", "subjects",
+        # how long the video should be: only checked
+        "length",
         # where web pages are served from: the page's files are in "web" (_web_inputs)
         "web_root",
     }
