@@ -1159,7 +1159,7 @@ def test_beats_with_nothing_to_say_stop_the_run_before_any_request(make_project,
     root = make_project(lines_config("One.", "...", "♪"))
     assert run(root) == 1
     err = capsys.readouterr().err
-    assert "nothing to say in talk_b2, talk_b3" in err and "`pause: S`" in err and "vidgen narration import" in err
+    assert "nothing to say in talk_b2, talk_b3" in err and "`pause: S`" in err and "`vidgen narration import BEAT_ID.wav`" in err
     assert api.requests == [] and not list(root.glob("audio/*.mp3"))
     assert run(root, "--beat", "talk_b1") == 0 and api.texts() == ["One."]
 
@@ -1180,6 +1180,21 @@ def test_an_own_recording_of_a_beat_with_nothing_to_say_is_fine(make_project, ap
     assert run(root) == 0 and api.texts() == ["Two."]
     capsys.readouterr()
     assert main(["validate", str(root)]) == 0 and "nothing to say" not in capsys.readouterr().err
+
+
+def test_force_keeps_the_audio_of_beats_with_nothing_to_say(make_project, api: FakeAPI, capsys, monkeypatch) -> None:
+    root = make_project(lines_config("...", "Two.", "—"))
+    with monkeypatch.context() as patch:   # voiced by a version that did not refuse it
+        patch.setattr(Project, "says_nothing", lambda self, beat: False)
+        assert run(root, "--beat", "talk_b2", "--beat", "talk_b3") == 0
+    put_recording(root, b"silence")
+    api.requests.clear()
+    assert run(root, "--force") == 0 and api.texts() == ["Two."]
+    assert (root / "audio" / "talk_b1.mp3").read_bytes() == b"silence"
+    capsys.readouterr()
+    for beat in ("talk_b1", "talk_b3"):
+        assert run(root, "--force", "--beat", beat) == 1 and f"nothing to say in {beat}" in capsys.readouterr().err
+    assert api.texts() == ["Two."]
 
 
 def test_the_emotion_tag_is_not_something_to_say(make_project) -> None:

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 #: What to do with a beat that gives its voice nothing to say.
 NOTHING_TO_SAY_FIX = (
     "for a silence, take the beat out and set `pause: S` (seconds) on the beat before it, or use a scene without beats and with a `duration`; "
-    "to keep the beat, give it a silent recording (`vidgen narration import`)"
+    "to keep the beat, give it a silent recording named after it (`vidgen narration import BEAT_ID.wav`)"
 )
 
 

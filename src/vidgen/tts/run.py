@@ -194,7 +194,8 @@ def plan_tts(
 ) -> TTSPlan:
     """Decide which beats need audio. ``beat_ids`` and ``voices`` (voice names, ``default`` for
     the base voice) restrict the selection (unknown id or name: error). ``provider`` replaces
-    every beat's own voice provider (tests)."""
+    every beat's own voice provider (tests). ``force`` alone keeps the current audio (stored or the
+    author's) of a beat with nothing to say: no request can replace it."""
     known = [beat for _, beat in project.beats()]
     by_id = {beat.id: beat for beat in known}
     unknown = [b for b in beat_ids if b not in by_id]
@@ -212,10 +213,11 @@ def plan_tts(
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
             continue
         beat_provider = providers[beat.id]
-        if not force and is_up_to_date(beat_provider, plan.audio_dir, beat.id, plan.say(beat)):
+        voice_again = force and (beat.id in beat_ids or not project.says_nothing(beat))
+        if not voice_again and is_up_to_date(beat_provider, plan.audio_dir, beat.id, plan.say(beat)):
             plan.up_to_date.append(beat.id)
             continue
-        if beat.id in own and not force and beat.id not in beat_ids:
+        if beat.id in own and not voice_again and beat.id not in beat_ids:
             plan.own.append(beat.id)
             continue
         plan.todo.append(beat)

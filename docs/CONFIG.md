@@ -2664,10 +2664,10 @@ accepted while `output_format` and `settings` keep their defaults.
 an emoji) is never requested: `vidgen tts` names every such beat it would voice and stops before the
 first request (`--dry-run` lists them as a `problem:`), and `vidgen validate` warns. For a silence,
 take the beat out and set `pause: S` on the beat before it, or use a scene without beats and with a
-`duration`; to keep the beat, give it a silent recording
-([`vidgen narration import`](#your-own-recordings-vidgen-narration-import)). A `pronunciation:`
-entry that gives the text words, a voice sound the voice says and an audio tag you wrote
-(`[whispers]`) count as something to say.
+`duration`; to keep the beat, give it a silent recording named after it
+([`vidgen narration import talk_b2.wav`](#your-own-recordings-vidgen-narration-import)), which
+`--force` without `--beat` keeps. A `pronunciation:` entry that gives the text words, a voice sound
+the voice says and an audio tag you wrote (`[whispers]`) count as something to say.
 
 **Moved lines.** A beat without current audio whose text and voice are already recorded under
 another beat id (beats inserted, deleted or reordered, a scene renamed) gets a copy of that
