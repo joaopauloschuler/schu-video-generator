@@ -20197,11 +20197,12 @@ banding and nearly empty frames. It renders nothing.
 **Flashing.** More than three flashes in a second over a large part of the picture can trigger seizures in people
 with photosensitive epilepsy (WCAG 2.3.1). A flash is a rise and a fall of the relative luminance
 (linear light, not luma) of `flashing_step` or more, the darker level under `flashing_dark`; ramps
-over several frames count.
+over several frames count. A rise or fall without its pair is half a flash: 3.5 in a second is too many.
+Areas are counted in 10 x 10 px blocks of the small picture, so one a little under the limit can be reported.
 
 - **Together.** Only light that changes the same way within a frame or two over `flashing_area` of
-  the frame counts, in the whole frame or in one half of it (so left and right flashing in turn
-  count). Moving stripes and pans have as many places getting lighter as darker, and cancel. Wide
+  the frame counts, in the whole frame or in one half of it (so left and right, or opposite
+  quarters, flashing in turn count). Moving stripes and pans have as many places getting lighter as darker, and cancel. Wide
   ones passing more than three times a second (a light and a dark stripe together about a third of the
   frame or more) can count: much of one half then goes light and dark.
 - **On purpose.** The score's hits do not make it info, so a music video that strobes on the beat

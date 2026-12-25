@@ -75,6 +75,8 @@ _SRGB = np.arange(256) / 255
 _LINEAR = np.where(_SRGB <= 0.04045, _SRGB / 12.92, ((_SRGB + 0.055) / 1.055) ** 2.4).astype(np.float32)
 #: More than three flashes in a second (a rise and a fall each) take at least 8 frames.
 _FLASHING_MIN_FPS = 8
+#: Share of a swing of light that still belongs to the level it leaves.
+_ONSET = 0.3
 
 
 @dataclass
@@ -213,7 +215,7 @@ class Thresholds:
                 number = kind(value)
             except ValueError:
                 raise VidgenError(f"--threshold {pair}: {value!r} is not a {'whole ' if kind is int else ''}number") from None
-            if number < 0 or (kind is int and number == 0 and name in ("width", "strip_width", "flicker_window")):
+            if not number >= 0 or (kind is int and number == 0 and name in ("width", "strip_width", "flicker_window")):
                 raise VidgenError(f"--threshold {pair}: must be positive")
             changes[name] = number
         return dataclasses.replace(self, **changes)
@@ -888,54 +890,73 @@ def check_strobe(feats: Features, skip: np.ndarray, th: Thresholds, fps: float) 
 
 def _swings(light: np.ndarray, th: Thresholds) -> tuple[np.ndarray, np.ndarray]:
     """``(ups, downs)`` of ``light`` (frames x blocks): each block's swings of light by
-    ``flashing_step`` or more, up and down in turn, marked at the last frame of the level they
-    left. A swing over several frames counts, and strong and weak blocks of one flash agree on its
-    frame."""
+    ``flashing_step`` or more, up and down in turn, marked at their onset (:func:`_mark_onsets`)."""
     ups, downs = np.zeros(light.shape, bool), np.zeros(light.shape, bool)
-    near = 0.1 * th.flashing_step  # still at the extreme
     low, high = light[0].copy(), light[0].copy()
-    low_at, high_at = np.zeros(len(low), int), np.zeros(len(low), int)
     last = np.zeros(len(low), int)  # the last swing's direction: 1 up, -1 down, 0 none yet
-    for t, now in enumerate(light):
+    for t, now in enumerate(light[1:], start=1):
         np.minimum(low, now, out=low)
         np.maximum(high, now, out=high)
-        low_at[now <= low + near] = t
-        high_at[now >= high - near] = t
-        up = (last <= 0) & (now - low >= th.flashing_step) & (low < th.flashing_dark)
-        down = (last >= 0) & (high - now >= th.flashing_step) & (now < th.flashing_dark)
-        ups[low_at[up], np.flatnonzero(up)] = True
-        downs[high_at[down], np.flatnonzero(down)] = True
+        up = (last <= 0) & (now - low >= th.flashing_step) & (now > low) & (low < th.flashing_dark)
+        down = (last >= 0) & (high - now >= th.flashing_step) & (now < high) & (now < th.flashing_dark)
+        _mark_onsets(ups, light, t, up, low)
+        _mark_onsets(downs, light, t, down, high)
         last[up], last[down] = 1, -1
-        high[up], high_at[up] = now[up], t
-        low[down], low_at[down] = now[down], t
+        high[up], low[down] = now[up], now[down]
     return ups, downs
 
 
-def _together(ups: np.ndarray, downs: np.ndarray, shape: tuple[int, int], fps: float, th: Thresholds) -> tuple[np.ndarray, np.ndarray]:
+def _mark_onsets(marks: np.ndarray, light: np.ndarray, t: int, swung: np.ndarray, level: np.ndarray) -> None:
+    """Mark the swings of the ``swung`` blocks, seen at frame ``t``, at the last frame before it with
+    less than ``_ONSET`` of the change from ``level``. A swing over several frames counts from its
+    start, and the blocks of one flash agree on its frame whatever their strength and the picture
+    moving under it."""
+    blocks = np.flatnonzero(swung)
+    s = t
+    while len(blocks):
+        s -= 1
+        left = np.abs(light[s, blocks] - level[blocks]) <= _ONSET * np.abs(light[t, blocks] - level[blocks])
+        marks[s, blocks[left]] = True
+        blocks = blocks[~left]
+
+
+def _together(light: np.ndarray, ups: np.ndarray, downs: np.ndarray, shape: tuple[int, int], fps: float,
+              th: Thresholds) -> tuple[np.ndarray, np.ndarray]:
     """The swings that ``flashing_area`` of the frame makes the same way within a frame or two, in
-    the whole frame or in one half of it. Ups and downs at the same moment cancel: moving stripes
-    and pans have as many of both."""
+    the whole frame or in one half of it (two opposite quarters are a half too). Ups and downs at
+    the same moment cancel: moving stripes and pans have as many of both."""
     rows, cols = np.indices(shape).reshape(2, -1) * 2 + 1
-    halves = [cols < shape[1], cols > shape[1], rows < shape[0], rows > shape[0]]
-    n = len(ups)
+    left, right, top, bottom = cols < shape[1], cols > shape[1], rows < shape[0], rows > shape[0]
+    halves = [left, right, top, bottom, left & top | right & bottom, left & bottom | right & top]
     ups_kept, downs_kept = np.zeros_like(ups), np.zeros_like(downs)
+    longest = min(len(ups) - 1, 1 + max(1, round(fps / 30)))
     for blocks in [np.ones(len(rows), bool), *halves]:
         net = ups[:, blocks].sum(axis=1) - downs[:, blocks].sum(axis=1)
         total = np.concatenate([[0], np.cumsum(net)])
-        up_frames, down_frames = np.zeros(n, bool), np.zeros(n, bool)
-        for run in range(1, min(n, 1 + max(1, round(fps / 30))) + 1):
+        for run in range(1, longest + 1):
             share = (total[run:] - total[:-run]) / len(rows)
-            for k in range(run):
-                up_frames[k : k + len(share)] |= share >= th.flashing_area
-                down_frames[k : k + len(share)] |= share <= -th.flashing_area
-        ups_kept |= ups & up_frames[:, None] & blocks
-        downs_kept |= downs & down_frames[:, None] & blocks
+            for marks, kept, sign in ((ups, ups_kept, 1), (downs, downs_kept, -1)):
+                for t in np.flatnonzero(sign * share >= th.flashing_area):
+                    swung = marks[t : t + run].any(axis=0) & blocks
+                    if swung.any() and _light_follows(light[t : t + run + 2], swung, blocks, sign):
+                        kept[t : t + run] |= marks[t : t + run] & blocks
     return ups_kept, downs_kept
+
+
+def _light_follows(light: np.ndarray, swung: np.ndarray, blocks: np.ndarray, sign: int) -> bool:
+    """Whether the light of all ``blocks`` moves with the ``swung`` ones (up for ``sign`` 1, down for
+    -1) from the first frame of ``light`` to the one where these change most, by half of their change
+    or more. In moving stripes as wide as a few blocks one kind of edge can be marked alone, but the
+    whole light hardly changes."""
+    change = sign * (light[1:] - light[0])
+    own = change[:, swung].sum(axis=1)
+    most = int(own.argmax())
+    return bool(change[most, blocks].sum() >= 0.5 * own[most] > 0)
 
 
 def _window_counts(marks: np.ndarray, window: int) -> np.ndarray:
     """The marks of each block in every window of ``window`` frames (first frame x blocks)."""
-    total = np.concatenate([np.zeros((1, marks.shape[1]), int), np.cumsum(marks, axis=0)])
+    total = np.concatenate([np.zeros((1, marks.shape[1]), np.int32), np.cumsum(marks, axis=0, dtype=np.int32)])
     return total[window:] - total[:-window]
 
 
@@ -943,30 +964,33 @@ def check_flashing(feats: Features, th: Thresholds, fps: float) -> list[Finding]
     """More than ``flashes_per_second`` flashes in a second over ``flashing_area`` of the frame."""
     n, shape = feats.count, feats.light.shape[1:]
     light = feats.light.reshape(n, -1).astype(np.float32)
-    needed = max(1, math.ceil(th.flashing_area * light.shape[1]))
-    if fps < _FLASHING_MIN_FPS or needed > light.shape[1]:
+    if fps < _FLASHING_MIN_FPS or th.flashing_area > 1 or not light.shape[1]:
         return []
-    ups, downs = _together(*_swings(light, th), shape, fps, th)
-    window = min(round(fps), n)
-    flashes = np.minimum(_window_counts(ups, window), _window_counts(downs, window))
-    # in each window, the flashes that at least ``flashing_area`` of the blocks reach
-    reached = np.partition(flashes, -needed, axis=1)[:, -needed]
-    hot = np.flatnonzero(reached > th.flashes_per_second)
+    needed = max(1, math.ceil(th.flashing_area * light.shape[1]))
+    ups, downs = _together(light, *_swings(light, th), shape, fps, th)
+    window = min(math.floor(fps + 0.01), n)  # no more than a second at 59.94 fps either
+    rises, falls = _window_counts(ups, window), _window_counts(downs, window)
+    # each block's swings that pair up, a flash being two; one more of either is half a flash
+    paired = 2 * np.minimum(rises, falls) + (rises != falls)
+    limit = 2 * th.flashes_per_second
+    # in each window, the swings that at least ``flashing_area`` of the blocks reach
+    reached = np.partition(paired, -needed, axis=1)[:, -needed]
+    hot = np.flatnonzero(reached > limit)
     swings = ups | downs
     mask = np.zeros(n, bool)
     first_swing = np.zeros(len(hot), int)
     for i, k in enumerate(hot):
-        at = k + np.flatnonzero(swings[k : k + window][:, flashes[k] > th.flashes_per_second].any(axis=1))
+        at = k + np.flatnonzero(swings[k : k + window][:, paired[k] > limit].any(axis=1))
         first_swing[i] = at[0]
         mask[at[0] : at[-1] + 1] = True
     out = []
     for a, b in _stretches(mask, fps, th, 0):
         inside = hot[(first_swing >= a) & (first_swing <= b)]
-        flashing = flashes[inside] > th.flashes_per_second
-        most, area = int(reached[inside].max()), float(flashing.mean(axis=1).max())
+        flashing = paired[inside] > limit
+        most, area = float(reached[inside].max()) / 2, float(flashing.mean(axis=1).max())
         # a swing is marked at the last frame of the level it leaves: the picture changes one frame later
-        out.append(Finding("flashing", "error", a + 1, b + 1, f"{most} flashes in a second over {area:.0%} of the frame: can trigger seizures; "
-                           "slow them down, soften them or make the area smaller", float(most), box=_box(flashing.any(axis=0).reshape(shape))))
+        out.append(Finding("flashing", "error", a + 1, b + 1, f"{most:g} flashes in a second over {area:.0%} of the frame: can trigger seizures; "
+                           "slow them down, soften them or make the area smaller", most, box=_box(flashing.any(axis=0).reshape(shape))))
     return out
 
 

@@ -228,6 +228,28 @@ def test_parts_flashing_a_frame_apart_flash_together_and_in_turn_they_do_not() -
         assert len(flashing(frames)) == count, lag
 
 
+@pytest.mark.parametrize("fps", [24, 25, 30, 59.94])
+def test_three_and_a_half_flashes_a_second_are_too_many_and_three_are_not(fps: float) -> None:
+    (found,) = flashing(flash_over(1, 3.5, fps), fps)
+    assert found.value >= 3.5 and "flashes in a second" in found.message
+    assert flashing(flash_over(1, 3, fps, seconds=20), fps) == []
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_one_frame_flashes_over_a_moving_picture_are_found(fps: int) -> None:
+    x = np.arange(W) + 25 * np.arange(H)[:, None]
+    moving = [np.repeat((0.35 + 0.3 * np.sin(x / 9 + t * 6 / fps))[..., None], 3, axis=2) for t in range(2 * fps)]
+    frames = [np.full_like(f, 0.95) if int(t * 4 / fps) != int((t - 1) * 4 / fps) else f for t, f in enumerate(moving)]
+    assert [f.value >= 4 for f in flashing(frames, fps)] == [True]
+    assert flashing(moving, fps) == []
+
+
+def test_opposite_quarters_flashing_in_turn_are_flashing() -> None:
+    quarters = np.kron(np.eye(2), np.ones((H // 2, W // 2)))
+    frames = [np.repeat((0.1 + 0.6 * (quarters if lit_for(t, 5) else 1 - quarters))[..., None], 3, axis=2) for t in range(60)]
+    assert [f.value for f in flashing(frames)] == [5]
+
+
 def test_bright_levels_are_not_flashing() -> None:
     assert flashing([np.full((H, W, 3), 1.0 if lit_for(t, 5) else 0.92) for t in range(60)]) == []  # linear 1.0 and 0.83
     assert len(flashing([np.full((H, W, 3), 1.0 if lit_for(t, 5) else 0.85) for t in range(60)])) == 1  # 1.0 and 0.69
@@ -239,6 +261,14 @@ def test_moving_stripes_are_not_flashing(rate: int, period: int) -> None:
     x = np.arange(W)
     frames = [np.where((x / period - t * rate / FPS) % 1 < 0.5, 0.8, 0.1)[None, :, None] * np.ones((H, W, 3)) for t in range(60)]
     assert flashing(frames) == []
+
+
+@pytest.mark.parametrize("period", [15, 30])
+def test_moving_stripes_that_fall_in_step_with_the_blocks_are_not_flashing(period: int) -> None:
+    x = np.arange(160)  # every second or third block sees the same edge at the same moment
+    for rate in (4, 6):
+        frames = [np.where((x / period - t * rate / FPS) % 1 < 0.5, 0.9, 0.1)[None, :, None] * np.ones((90, 160, 3)) for t in range(45)]
+        assert flashing(frames) == [], rate
 
 
 @pytest.mark.parametrize("speed", [5, 20])
@@ -255,6 +285,13 @@ def test_flashing_follows_its_thresholds_and_needs_enough_frames() -> None:
     assert flashing(frames[:15]) == [] and flashing(frames[:1]) == []
     assert flashing([np.full((H, W, 3), 0.7 * (t % 2)) for t in range(14)], fps=7) == []
     assert mc.check_flashing(mc.measure([u8([f[:8] for f in frames])]), TH, FPS) == []  # lower than one block
+
+
+def test_a_threshold_that_is_not_a_number_is_refused() -> None:
+    for setting in ("flashing_area=nan", "flashes_per_second=3.5", "flashing_step=-1"):
+        with pytest.raises(VidgenError, match="--threshold"):
+            TH.with_overrides([setting])
+    assert flashing(flash_over(1, 5), th=TH.with_overrides(["flashing_area=inf"])) == []
 
 
 def test_two_bursts_of_flashes_are_two_findings_with_their_own_place() -> None:
