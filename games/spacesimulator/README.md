@@ -49,6 +49,14 @@ The clock starts on your first control input. **R** restarts the selected missio
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
+After a failure, **Retry** rewinds about three seconds, stopping at your last retry or takeover. **Fly again** starts over.
+
+## Flight recorder
+
+Open **Flight recorder** after any finish. Drag the timeline or use **←/→** to step through the flight. **Jump to…** goes straight to a stage, gate crossing or the result. Press **P** to play or pause and tap **1×** to change speed. **Debrief** or **Esc** returns to the original result.
+
+If three seconds is too late, rewind farther and choose **Take over**. Your next flight input resumes from that point in practice. The new flight replaces everything after that point. Starting over clears the recording.
+
 ## Approach and docking
 
 In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright mint gates in order. Blue gates show the route ahead. The diamond, distance, offset and dashed ring follow the active gate. Keep the offset within its radius at the crossing. Once you clear the last gate, the sights and speed limits switch to the docking port.
@@ -63,7 +71,6 @@ In **Runway to Kestrel**, **Halo run** and **Orbital slalom**, cross the bright 
 - While you hold **Space**, the HUD predicts the outcome and ETA if braking still takes you to the port. Amber highlights an unsafe contact. If you’ll leave the practice area first, **Exit** counts down to that boundary instead. The timer clears if you’ll stop safely short.
 - Stay within 15 m of the approach axis and 60 m of the port (180 m for Runway to Kestrel and Orbital Rescue). A warning appears if coasting outward for another half second would leave too little room to brake.
 - At contact, keep offset at or below 0.35 m, drift at or below 0.15 m/s and closing speed at or below 0.50 m/s.
-- After a failure, **Retry** rewinds about three seconds of flight, or as far as the last retry. Press a thruster or **Brake** to resume. **Fly again** starts over.
 - Press **P** for pause and help. The on-screen controls also support touch.
 - Hold **Enter** on a focused thruster button to fire it. **Space** activates the center control regardless of focus. An assistive click without a press duration fires for one physics tick (1/120 s).
 

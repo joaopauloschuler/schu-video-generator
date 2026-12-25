@@ -1,5 +1,5 @@
-import { flySignal, signal } from './signal.mjs';
-import { flyStorm, storm } from './storm.mjs';
+import { flySignal, signal, signalLeg } from './signal.mjs';
+import { flyStorm, storm, stormLeg } from './storm.mjs';
 import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './rescue.mjs';
 import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
@@ -35,6 +35,13 @@ export function completed(flight) {
 
 export function activeGate(flight) {
   return flight.gates?.[flight.gateIndex];
+}
+
+/** The flight plan can change legs without switching physics or controls. */
+export function activeLeg(flight) {
+  if (signal(flight)) return signalLeg(flight);
+  if (storm(flight)) return stormLeg(flight);
+  return flight.stage === 'orbit' && !activeGate(flight) ? 'docking' : flight.stage ?? 'docking';
 }
 
 /** Express position in metres relative to the next aperture or the docking port. */
@@ -173,7 +180,7 @@ function practiceExit(sample, start, end, limits) {
   return practiceExit(sample, start, middle, limits) ?? practiceExit(sample, middle, end, limits);
 }
 
-function advance(flight, controls, duration) {
+function advance(flight, controls, duration, onGate) {
   const { right = 0, up = 0, forward = 0, brake = false } = controls;
   const start = { dt: 0, offset: Math.hypot(flight.x, flight.y), range: flight.range };
   const limits = practiceLimits(flight);
@@ -218,7 +225,8 @@ function advance(flight, controls, duration) {
         return;
       }
       flight.gateIndex++;
-      if (final.dt < duration) advance(flight, controls, duration - final.dt);
+      onGate?.();
+      if (final.dt < duration) advance(flight, controls, duration - final.dt, onGate);
       return;
     }
     const { offset, drift } = telemetry(flight);
@@ -230,7 +238,7 @@ function advance(flight, controls, duration) {
 }
 
 /** Advance up to one tick (seconds), stopping at a miss, contact or practice exit. */
-export function step(flight, controls = {}, duration = STEP) {
+export function step(flight, controls = {}, duration = STEP, onGate) {
   if (flight.result) return;
   if (departing(flight)) flyDeparture(flight, controls, duration);
   else if (returning(flight)) flyReturn(flight, controls, duration);
@@ -239,7 +247,7 @@ export function step(flight, controls = {}, duration = STEP) {
   else if (lunar(flight)) flyLunar(flight, controls, duration);
   else if (onMap(flight)) flyRescue(flight, controls, duration);
   else if (rescuing(flight)) flyRescueApproach(flight, controls, duration, advance);
-  else advance(flight, controls, duration);
+  else advance(flight, controls, duration, onGate);
 }
 
 /** Forecast the first terminal event under continuous braking. */
