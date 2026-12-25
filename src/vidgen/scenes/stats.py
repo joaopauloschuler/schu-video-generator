@@ -231,7 +231,7 @@ class Stats(NarratedScene):
             first.append(self.target("heading", heading, entrance=lambda: [FadeIn(heading, shift=DOWN * 0.15)]))
         numbers = [_ItemNumber(self, item) for item in p.items]
         cells, size = self._layout(body, numbers)
-        finals, starts = [cell.value.copy() for cell in cells], [number.first_value() for number in numbers]
+        finals = [cell.value.copy() for cell in cells]
         items: list[Target] = []
         values: list[Target] = []
 
@@ -243,13 +243,11 @@ class Stats(NarratedScene):
             return [LaggedStart(*anims, lag_ratio=0.25)] if anims else []
 
         def count(i: int) -> list[Animation]:
-            return numbers[i].value_entrance(cells[i].value, finals[i], starts[i], size)
+            return numbers[i].value_entrance(cells[i].value, finals[i], numbers[i].first_value(), size)
 
         for i, (item, cell) in enumerate(zip(p.items, cells)):
             items.append(self.target([f"item{i + 1}", f"item:{item.label}"], VGroup(*cell.parts()), entrance=lambda i=i: bring_in(i)))
             values.append(self.target(f"value{i + 1}", cell.value, entrance=lambda i=i: count(i)))
-            if starts[i] != item.value:   # registered at full look; until its entrance it shows the start value
-                numbers[i].show_value(cell.value, numbers[i].value_line(starts[i], size), finals[i].get_top(), finals[i].get_x())
 
         def show(i: int) -> list[Animation]:
             anims = [a for t in ([*first, items[i]] if i == 0 else [items[i]]) for a in self.entrance(t)]
@@ -316,8 +314,10 @@ class Stats(NarratedScene):
         row = None
         if item.comparison is not None:
             row = number.comparison_row(plan.cell_w, plan.comparison, plan.stacked)
-            if len(row) == 2 and not plan.stacked:
-                row[1].shift(UP * (text_baseline(row[0][-1]) - text_baseline(row[1][0])))
+            if len(row) == 2:
+                row[0][0].set_fill(opacity=0)   # else highlighting the item paints the chip and its text one colour
+                if not plan.stacked:
+                    row[1].shift(UP * (text_baseline(row[0][-1]) - text_baseline(row[1][0])))
         return _Cell(number.value_line(item.value, plan.number), label, row)
 
     def _align(self, cells: list[_Cell], numbers: list[_ItemNumber], size: float) -> None:

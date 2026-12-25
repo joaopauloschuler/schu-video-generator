@@ -12749,8 +12749,8 @@ evenly; extra beats hold.
 comparison), `value<N>` (the number alone).
 
 Every number has the same size, the largest that fits all of them, at most `size`. The grid follows
-the frame: two or three numbers stand in one row in 16:9, four to six in two rows; in 9:16 up to
-five stand one above the other. A last row with fewer items is centred. In a row, numbers, labels
+the frame: usually two or three numbers stand in one row in 16:9, four to six in two rows; in 9:16
+up to five stand one above the other. A last row with fewer items is centred. In a row, numbers, labels
 and comparisons stand on common baselines. Labels and comparisons have one size each (1.3x in a
 vertical frame), reduced so that the numbers stand out, and below the readable size only when the
 texts do not fit at it (the render logs a warning). Where one comparison is too wide for its column,

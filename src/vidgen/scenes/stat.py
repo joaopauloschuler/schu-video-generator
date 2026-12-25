@@ -144,7 +144,7 @@ class Stat(KeyNumber, NarratedScene):
         natural = card.width
         place(card, area, max_scale=1.0)
         size *= card.width / natural if natural > 0 else 1.0
-        final = value.copy()  # the layout shows the final value; the count starts elsewhere
+        final = value.copy()
 
         targets: dict[str, Target] = {}
         for name, mob in parts:
@@ -152,8 +152,6 @@ class Stat(KeyNumber, NarratedScene):
                 name, lambda m=mob: [FadeIn(m, shift=UP * 0.15)]
             )
             targets[name] = self.target(name, mob, entrance=entrance)
-        if start != p.value:  # registered at full look; until its entrance it shows the start value
-            self.show_value(value, self.value_line(start, size), final.get_top(), final.get_x())
 
         def lagged(names: list[str], lag: float) -> list[Animation]:  # entrance(): never twice
             anims = [AnimationGroup(*self.entrance(targets[n])) for n in names if n in targets and not self.is_shown(targets[n])]

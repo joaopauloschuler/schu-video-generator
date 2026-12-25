@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from conftest import minimal_config
-from test_actions import beats, plays, render
+from test_actions import beats, laid_out, plays, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from test_photos import apart
@@ -166,6 +166,21 @@ def test_where_the_counts_start(make_project: Any) -> None:
 
     assert first() == [0, 0, 0, 5]   # kind: before counts from the other value
     assert first(count=False) == [4.2, 18400, 96, 2.1]
+
+
+def test_values_are_laid_out_final_so_a_carried_number_moves_into_the_right_one(make_project: Any, tmp_path: Path) -> None:
+    """``carry:`` moves its copy into the target as laid out, without the count."""
+    with frame(WIDE, tmp_path):
+        scene = laid_out(load(make_project, items=ITEMS[:2]), "s")
+        assert [scene.find_targets(f"value{i}")[0].mobject[0].original_text for i in (1, 2)] == ["$4.2M", "18,400"]
+
+
+def test_a_highlighted_item_keeps_its_change_readable(make_project: Any, tmp_path: Path) -> None:
+    """A highlight gives every part of the item one colour, so the chip behind the change is only an outline."""
+    with frame(WIDE, tmp_path):
+        cells, *_ = cells_of(scene_of(load(make_project, items=ITEMS[:2])))
+    pill = cells[0].comparison[0][0]
+    assert pill.get_fill_opacity() == 0 and pill.get_stroke_opacity() > 0
 
 
 # ----- rendering -------------------------------------------------------------------------------------------
