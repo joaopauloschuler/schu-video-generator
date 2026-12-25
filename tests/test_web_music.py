@@ -80,6 +80,16 @@ def _series(data: dict[str, Any], name: str) -> np.ndarray:
     return np.frombuffer(base64.b64decode(data["series"][name]), np.uint8) / 255
 
 
+def _analysed(audio: np.ndarray, fps: int, frames: int, bands: int = wm.DEFAULT_BANDS) -> dict[str, np.ndarray]:
+    """The series of mono ``audio`` from its start, on its own scale."""
+    def read(a: int, b: int) -> np.ndarray:
+        at = np.arange(a, b)
+        return np.where((at >= 0) & (at < len(audio)), audio[np.clip(at, 0, len(audio) - 1)], 0.0)
+
+    measured = wm.measure(read, RATE, fps, 0, frames, bands)
+    return wm.scaled(measured, wm.music_scale(measured))
+
+
 def _times(column: dict[str, Any]) -> np.ndarray:
     return np.frombuffer(base64.b64decode(column["t"]), "<u4") / RATE
 
@@ -89,8 +99,8 @@ def _times(column: dict[str, Any]) -> np.ndarray:
 
 def test_the_analysis_follows_the_bursts_and_is_deterministic() -> None:
     audio = _click(4.0, [1.0, 2.5]).mean(axis=1)
-    series = wm.analyse(audio, RATE, 30, 120, bands=8)
-    again = wm.analyse(audio, RATE, 30, 120, bands=8)
+    series = _analysed(audio, 30, 120, bands=8)
+    again = _analysed(audio, 30, 120, bands=8)
     assert all(np.array_equal(series[k], again[k]) for k in series)
     assert series["bands"].shape == (120, 8)
     edges = wm.band_edges(8)
@@ -99,7 +109,7 @@ def test_the_analysis_follows_the_bursts_and_is_deterministic() -> None:
     assert series["low"][hit] > 0.8 and series["low"][hit - 5] == 0.0
     assert series["level"][hit] > 0.9
     two = (_click(4.0, [1.0]) + _click(4.0, [2.5], hz=3000.0)).mean(axis=1)
-    bands = wm.analyse(two, RATE, 30, 120, bands=8)["bands"]
+    bands = _analysed(two, 30, 120, bands=8)["bands"]
     high_band = int(np.searchsorted(edges, 3000.0)) - 1
     assert bands[hit + 1, burst_band] > 0.9 and bands[hit + 1, high_band] < 0.3
     assert bands[75 + 1, high_band] > 0.9 and bands[75 + 1, burst_band] < 0.5
@@ -110,18 +120,17 @@ def test_the_analysis_follows_the_bursts_and_is_deterministic() -> None:
     assert np.all(low[hit + 1:hit + 20] >= 0.8 * low[hit:hit + 19] - 1e-12)
 
 
-def test_silence_gives_zeros_and_frames_outside_the_music_do_not_set_the_scale() -> None:
-    silent = wm.analyse(np.zeros(RATE), RATE, 10, 10)
+def test_silence_gives_zeros_and_silent_frames_do_not_set_the_scale() -> None:
+    silent = _analysed(np.zeros(RATE), 10, 10)
     assert all(not np.any(v) for v in silent.values())
-    audio = (_click(4.0, [1.0]) + 0.2 * _click(4.0, [2.5])).mean(axis=1)
-    everywhere = wm.analyse(audio, RATE, 30, 120)
-    playing = np.arange(120) >= 60   # the softer burst alone sets the scale
-    some = wm.analyse(audio, RATE, 30, 120, playing=playing)
-    assert not np.array_equal(everywhere["bands"], some["bands"])
+    tone = 0.1 * np.sin(2 * np.pi * 200 * np.arange(2 * RATE) / RATE)
+    alone = _analysed(tone, 10, 18)
+    padded = _analysed(np.concatenate([tone, np.zeros(8 * RATE)]), 10, 100)
+    assert padded["level"][10] == pytest.approx(alone["level"][10], abs=0.01) and padded["level"][10] > 0.95
 
 
 def test_a_band_narrower_than_a_bin_reads_the_nearest_bin() -> None:
-    series = wm.analyse(_click(2.0, [0.5]).mean(axis=1), RATE, 10, 20, bands=64)
+    series = _analysed(_click(2.0, [0.5]).mean(axis=1), 10, 20, bands=64)
     assert series["bands"].shape == (20, 64) and np.all(np.isfinite(series["bands"]))
 
 
@@ -187,17 +196,19 @@ def test_a_music_file_gives_analysis_no_events_and_the_scenes_song_time(make_pro
             wm.scene_music(project, "s3", FPS, wm.MusicDataSettings(tracks=["kick"]))
 
 
-def test_volume_and_a_fade_change_what_is_heard(make_project: Any) -> None:
-    clicks = [0.5 + k for k in range(6)]
-    data = {}
-    for name, cue in (("plain", {"fade_in": 0, "fade_out": 0}), ("faded", {"fade_in": 0, "fade_out": 3})):
-        project = _project(make_project, {"source": "assets/song.wav", "loop": False, **cue}, )
-        write_wav(project.root / "assets" / "song.wav", _click(6.0, clicks))
+def test_a_fade_and_a_scene_level_are_heard_but_the_volume_is_not(make_project: Any) -> None:
+    levels = {}
+    quiet = [{"id": sid, "type": "web", "duration": 2, "music": {"volume": -12}, "params": {"script": "x.js", "music_data": True}} for sid in ("s1", "s2", "s3")]
+    for name, cue, scenes in (("plain", {"fade_out": 0}, None), ("faded", {"fade_out": 3}, None), ("volume", {"fade_out": 0, "volume": -9}, None),
+                              ("quiet", {"fade_out": 0}, quiet)):
+        project = _project(make_project, {"source": "assets/song.wav", "loop": False, "fade_in": 0, **cue}, scenes)
+        write_wav(project.root / "assets" / "song.wav", _click(6.0, [0.5 + k for k in range(6)]))
         with extensions.project_session(project):
-            data[name] = _series(wm.video_music_data(project, FPS), "level")
+            levels[name] = _series(wm.scene_music_data(project, "s3", FPS), "level")
         (project.root / "video.yaml").unlink()
-    assert data["plain"][55] > data["faded"][55] + 0.1   # the last burst, inside the fade
-    assert abs(data["plain"][15] - data["faded"][15]) < 0.02
+    assert levels["plain"][55] > levels["faded"][55] + 0.1   # the last burst, inside the fade
+    assert np.array_equal(levels["plain"], levels["volume"])
+    assert levels["plain"][55] == pytest.approx(levels["quiet"][55] + 12 / wm.LEVEL_RANGE_DB, abs=0.02)
 
 
 def test_a_looping_score_repeats_its_events_in_song_time(make_project: Any) -> None:
@@ -209,7 +220,7 @@ def test_a_looping_score_repeats_its_events_in_song_time(make_project: Any) -> N
     score = data["score"]
     assert list(score["tracks"]) == ["kick", "cello"] and score["seconds"] == 4.0 and score["file"] == "tune.yaml"
     kicks = _times(score["tracks"]["kick"])
-    assert np.allclose(np.diff(kicks), 0.5) and kicks[0] <= 1.0 and kicks[-1] >= 7.0   # the video's 6 s from song 1 s
+    assert np.allclose(np.diff(kicks), 0.5) and kicks[0] <= 1.0 and kicks[-1] == 15.5   # 5 s past the scene's end is song 12 s: to the end of that pass
     cello = score["tracks"]["cello"]
     assert cello["strokes"] == ["pizzicato", "spiccato", "sustain"] and "l" in cello and "v" in cello
     with pytest.raises(VidgenError, match="did you mean 'kick'"):
@@ -229,13 +240,14 @@ def test_t0_can_be_given_and_a_scene_outside_the_music_counts_video_time(make_pr
 def test_the_data_is_cached_and_its_key_follows_the_score(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     project = _project(make_project, {"source": "tune", "fade_in": 0, "fade_out": 0}, score=SCORE)
     made: list[int] = []
-    real = wm._make_music_data
-    monkeypatch.setattr(wm, "_make_music_data", lambda *a: made.append(1) or real(*a))
+    real = wm._measure_scene
+    monkeypatch.setattr(wm, "_measure_scene", lambda *a: made.append(1) or real(*a))
     with extensions.project_session(project):
         key = wm.music_data_key(project, FPS)
-        first = wm.video_music_data(project, FPS)
-        assert wm.video_music_data(project, FPS) == first and made == [1]
-        assert (project.build_dir / "music" / f"music-data-{key}.json").is_file()
+        first = wm.scene_music_data(project, "s3", FPS)
+        assert wm.scene_music_data(project, "s3", FPS) == first and made == [1]
+        assert len(list((project.build_dir / "music").glob("music-data-*.json"))) == 1
+        assert wm.scene_music_data(project, "s2", FPS) != first and made == [1, 1]
         assert wm.music_data_key(project, FPS, 8) != key and wm.music_data_key(project, 30) != key
         path = project.root / "assets" / "music" / "tune.yaml"
         path.write_text(path.read_text(encoding="utf-8").replace("x . x . x . x .", "x x x . x . x ."), encoding="utf-8")
@@ -248,8 +260,8 @@ def test_the_music_is_taken_from_the_music_cache_not_synthesised(make_project: A
     project = _project(make_project, {"source": "tune", "fade_in": 0, "fade_out": 0}, score=SCORE)
     monkeypatch.setattr(vidgen.studio, "render_music_score", lambda *a, **k: pytest.fail("the music was synthesised"))
     with extensions.project_session(project):
-        data = wm.video_music_data(project, FPS)
-    assert data["frames"] == 6 * FPS + wm.SPARE_FRAMES and data["cues"][0]["score"] == "assets/music/tune.yaml"
+        data = wm.scene_music_data(project, "s3", FPS)
+    assert (data["from"], data["to"]) == (0, 11 * FPS) and data["cue"]["score"] == "assets/music/tune.yaml"
 
 
 def test_a_video_without_music_is_refused(make_project: Any) -> None:
@@ -259,7 +271,7 @@ def test_a_video_without_music_is_refused(make_project: Any) -> None:
     with extensions.project_session(project):
         assert any("scenes[2].params.music_data: the video plays no music" in line for line in check_project(project))
         with pytest.raises(VidgenError, match="the video plays no music"):
-            wm.video_music_data(project, FPS)
+            wm.scene_music_data(project, "s3", FPS)
 
 
 # ----- keys ----------------------------------------------------------------------------------------
@@ -283,15 +295,96 @@ def test_only_scenes_with_music_data_get_a_music_key(make_project: Any) -> None:
         assert with_music["music"] == {"data": wm.payload_digest(data), "helper": wm.helper_digest()}
 
 
-def test_preparing_skips_scenes_without_music_data(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_preparing_makes_only_the_scenes_with_music_data(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     project = _project(make_project, {"source": "tune", "fade_in": 0, "fade_out": 0}, score=SCORE)
-    asked: list[int] = []
-    monkeypatch.setattr(wm, "video_music_data", lambda p, fps, bands: asked.append(bands))
+    asked: list[tuple[str, int]] = []
+    monkeypatch.setattr(wm, "scene_music_data", lambda p, scene_id, fps, bands, placed: asked.append((scene_id, bands)))
     with extensions.project_session(project):
         wm.prepare_music_data(project, False, ["s1", "s2"])
         assert asked == []
         wm.prepare_music_data(project, True, ["s1", "s3"])
-        assert asked == [wm.DEFAULT_BANDS]
+        assert asked == [("s3", wm.DEFAULT_BANDS)]
+
+
+# ----- edits elsewhere in the video --------------------------------------------------------------------
+
+
+def _scene(scene_id: str, seconds: float, **extra: Any) -> dict[str, Any]:
+    return {"id": scene_id, "type": "web", "duration": seconds, "params": {"script": "x.js", "music_data": True}, **extra}
+
+
+def _digests(make_project: Any, cue: dict[str, Any] | None = None, lengths: tuple[float, float, float] = (2, 2, 4),
+             score: dict[str, Any] = SCORE, middle: dict[str, Any] | None = None) -> dict[str, str]:
+    """The payload digest of each scene of a video playing the looping test score."""
+    scenes = [_scene("s1", lengths[0]), _scene("s2", lengths[1], **(middle or {})), _scene("s3", lengths[2])]
+    project = _project(make_project, {"source": "tune", "volume": -5, "fade_in": 0, "fade_out": 3, **(cue or {})}, scenes, score)
+    try:
+        with extensions.project_session(project):
+            return {sid: wm.payload_digest(wm.scene_music(project, sid, FPS, wm.MusicDataSettings())) for sid in ("s1", "s2", "s3")}
+    finally:
+        (project.root / "video.yaml").unlink()
+
+
+def _changed(before: dict[str, str], after: dict[str, str]) -> set[str]:
+    return {sid for sid in before if before[sid] != after[sid]}
+
+
+def test_an_edit_changes_only_the_payloads_of_the_scenes_that_hear_it(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wm, "PAGE_MARGIN_SECONDS", 1.0)   # less to measure
+    before = _digests(make_project)
+    assert _changed(before, _digests(make_project, {"volume": -7})) == set()
+    assert _changed(before, _digests(make_project, {"fade_out": 1})) == {"s3"}
+    assert _changed(before, _digests(make_project, {"fade_out": 5})) == {"s2", "s3"}   # the fade starts in s2
+    assert _changed(before, _digests(make_project, lengths=(2, 2, 5))) == {"s3"}
+    assert _changed(before, _digests(make_project, middle={"music": {"volume": 6}})) == {"s2"}
+
+
+def test_an_edit_every_scene_hears_changes_every_payload(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wm, "PAGE_MARGIN_SECONDS", 1.0)
+    before = _digests(make_project)
+    everywhere = {"s1", "s2", "s3"}
+    assert _changed(before, _digests(make_project, lengths=(3, 2, 4))) == everywhere
+    assert _changed(before, _digests(make_project, middle={"music": {"volume": -6}})) == everywhere   # its ramps are in s1 and s3
+    assert _changed(before, _digests(make_project, {"start": 0.5})) == everywhere
+    assert _changed(before, _digests(make_project, {"loop": False})) == everywhere
+    louder = {**SCORE, "tracks": {**SCORE["tracks"], "kick": {"instrument": "kick", "steps": "x . x . X . x ."}}}
+    assert _changed(before, _digests(make_project, score=louder)) == everywhere
+
+
+def test_narration_changes_the_payloads_it_ducks(make_project: Any) -> None:
+    said = {"duration": None, "beats": [{"id": "b", "text": "Two words"}]}
+    level = _digests(make_project, {"duck": False}, middle=said)
+    assert _changed(level, _digests(make_project, {"duck": {"attack": 0, "release": 0}}, middle=said)) == {"s2"}
+    assert {"s1", "s2"} <= _changed(level, _digests(make_project, {"duck": {"attack": 0.4}}, middle=said))   # it goes down before the speech
+
+
+def test_a_given_t0_past_the_scene_still_has_the_loops_events(make_project: Any) -> None:
+    project = _project(make_project, {"source": "tune", "fade_in": 0, "fade_out": 0}, score=SCORE)
+    with extensions.project_session(project):
+        data = wm.scene_music(project, "s3", FPS, wm.MusicDataSettings(tracks=["kick"], t0=41.0))
+    assert _times(data["score"]["tracks"]["kick"])[-1] == 51.5   # song 41 s + the 2 s scene + 5 s is in the pass ending at 52 s
+
+
+def test_the_song_plays_on_after_the_scene_at_its_last_gain(make_project: Any) -> None:
+    """The margin after the scene reads neither the cue's end nor the video's."""
+    scenes = [_scene("s1", 2), _scene("s2", 2)]
+    project = _project(make_project, {"source": "tune", "fade_in": 0, "fade_out": 0, "to": "s1"}, scenes, SCORE)
+    with extensions.project_session(project):
+        ended = _series(wm.scene_music(project, "s1", FPS, wm.MusicDataSettings()), "level")
+        silent = _series(wm.scene_music(project, "s2", FPS, wm.MusicDataSettings()), "level")
+    assert len(ended) == 7 * FPS and ended[45] > 0.9 and not silent.any()
+
+
+def test_the_key_follows_what_ducks_and_places_the_music(make_project: Any) -> None:
+    clip = {"id": "c", "type": "video_clip", "params": {"path": "assets/clip.mp4"}}
+    keys = set()
+    for params, data in (({}, b"a"), ({"mute": True}, b"a"), ({}, b"longer")):
+        project = _project(make_project, {"source": "tune"}, [_scene("s1", 2), {**clip, "params": {**clip["params"], **params}, "duration": 2}], SCORE)
+        (project.root / "assets" / "clip.mp4").write_bytes(data)
+        with extensions.project_session(project):
+            keys.add(json.dumps(wm._planning_inputs(project)))
+        (project.root / "video.yaml").unlink()
+    assert len(keys) == 3
 
 
 # ----- the page --------------------------------------------------------------------------------------
