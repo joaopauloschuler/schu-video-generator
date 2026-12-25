@@ -373,7 +373,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         {
             "stages": ["T:s1", {"label": "T:s2", "text": "T:t2"}], "heading": "T:heading", "loop": True, "loop_label": "T:loop",
             "input": "T:in", "output": "T:out", "token_label": "T:token",
-        }
+        },
+        {"stages": ["T:s1", "T:s2"], "layout": "circle", "center": "T:center"},
     ],
     "chat": [{"title": "T:title", "people": ["Alpha", {"id": "b", "label": "T:b label"}, {"id": "Gamma"}], "messages": ["Alpha: T:message", {"from": "b", "text": "T:message2"}]}],
     "excerpt": [{"title": "T:title", "text": "T:one T:two", "marks": ["T:one", {"text": "T:two"}], "source": "T:source"}],

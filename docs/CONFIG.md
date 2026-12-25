@@ -13254,7 +13254,9 @@ with a **token** (a dot, or an icon) that travels from stage to stage. Stages st
 16:9 and square frames, in two rows when that keeps the text clearly larger (the second row runs
 back, "snaking"; typical for 6–8 stages), and in a column in 9:16 (`layout` overrides). Each
 stage is a card with its label, an optional icon and an optional detail line; connectors with
-arrowheads join them.
+arrowheads join them. For a cycle (water, cells, seasons, plan–do–check–act) write
+`layout: circle`: the cards stand on a ring, stage 1 at the top and the rest clockwise, joined by
+arcs of the ring, with an optional text (`center`) in the middle.
 Steps with `reveal: per_beat` (default): (1) heading, `input` and stage 1 (the token arrives at
 it), (2) the connector to stage 2 grows while the token travels along it and stage 2 appears, ...;
 the `output` comes with the last stage. The stage where the token is is the **active** one: its
@@ -13265,22 +13267,33 @@ only move the token, one stage per step. With more stages than beats they are sp
 While travelling, the token passes behind the stage it leaves and waits in front of the next
 one, on its connector's arrowhead.
 [Action targets](#beat-actions): `heading`, `input`, `stage<N>` (1-based), `stage:<label>`,
-`connector<N>` (from stage N to N+1), `loop`, `output` and `token` (those the pipeline has).
+`connector<N>` (from stage N to N+1), `loop`, `output`, `token` and, in a circle, `center` (those
+the pipeline has).
+
+**A circle** always has its closing arrow: `loop` is set for you, so *n* stages take *n* + 1 steps,
+and the last step brings the token back to stage 1. `center` comes with step 1, at the size of
+the stage labels. `input`, `output`, `loop_label`, `token_label` and `loop: false` are errors with
+`layout: circle`; `auto` never picks a circle. `row`, `snake` and `column` have no `center`.
 
 **Fitting.** Stage texts share one size: up to 1.2x the requested sizes (1.5x in a column)
 when the pipeline has room without more wrapping, else reduced together down to the readable minimum (lint's `min_font`); `input`/`output`
 labels stand above their arrows (above and below a column). A pipeline that still does not fit
 is scaled down and a warning says so: shorten the texts or split it into two scenes. Short
 labels with an optional detail line read best; 3–5 stages with details fit a 16:9 row.
+A circle is drawn as round as its cards allow (one axis up to 2.2x the other). At the readable
+size, stages with an icon and one long word (`Condensation`) fit up to 6 under a heading in 16:9,
+8 without one, and 2, 3, 4 or 6 in 9:16; with short words (`Plan`) up to 7 under a heading in both
+frames.
 
 | param | type | default | |
 |---|---|---|---|
 | `stages` | list (2–8) | required | a label, or `{label, icon, text}` per stage (labels must differ) |
 | `heading` | str | `""` | above the pipeline, with step 1 |
-| `layout` | `auto` \| `row` \| `snake` \| `column` | `auto` | `auto`: a column in portrait frames, else a row (two snaking rows when that keeps the text 10 % larger) |
+| `layout` | `auto` \| `row` \| `snake` \| `column` \| `circle` | `auto` | `auto`: a column in portrait frames, else a row (two snaking rows when that keeps the text 10 % larger); `circle`: a cycle on a ring (above) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | `all`: the whole pipeline in step 1, then the token moves one stage per step |
-| `loop` | bool | `false` | an arrow from the last stage back to the first; the token follows it in a last step |
-| `loop_label` | str | `""` | text on the loop arrow (`repeat`, `next batch`); needs `loop` |
+| `loop` | bool | `false` | an arrow from the last stage back to the first; the token follows it in a last step; always on in a circle |
+| `loop_label` | str | `""` | text on the loop arrow (`repeat`, `next batch`); needs `loop`, not in a circle |
+| `center` | str | `""` | text in the middle of the ring, in `label_color`; needs `layout: circle` |
 | `input`, `output` | str | `""` | what goes in / comes out, with an arrow into the first / from the last stage |
 | `token` | bool | `true` | the travelling token |
 | `token_icon` | icon | none | draw the token as this icon in a small disc instead of a dot |
@@ -13309,6 +13322,26 @@ labels with an optional detail line read best; 3–5 stages with details fit a 1
     - text: "And a courier ships it to your door."
       actions:
         - {highlight: token, style: flash}
+```
+
+```yaml
+- id: water
+  type: process
+  params:
+    heading: "The water cycle"
+    layout: circle
+    center: "Powered by the sun"
+    stages:
+      - {label: "Evaporation", icon: sun}
+      - {label: "Condensation", icon: cloud}
+      - {label: "Rain", icon: cloud-rain}
+      - {label: "Runoff", icon: waves-horizontal}
+  beats:
+    - text: "The sun turns sea water into vapour."
+    - text: "High up, the vapour cools into clouds."
+    - text: "The drops fall as rain."
+    - text: "Rivers carry the water back to the sea."
+    - text: "And it all starts again."
 ```
 
 ### `sequence`
@@ -18761,7 +18794,7 @@ a title card, a `transform` of a bar).
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
-| `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
+| `process` | `heading`, `input`, `center`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; `center` is the text in the middle of a `layout: circle`; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
 | `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
 | `chat` | `title`, `message<N>` | reveal, dim, highlight, zoom | a message is its bubble and text, with the name above it; an action on a message that has moved out of the frame moves the conversation back to it |
 | `quiz` | `question`, `option<N>`, `explanation` | reveal, dim, highlight, zoom | an option is its card with badge and text; `option2` is card B; the answer in the last beat replaces the colours an action gave the right card |

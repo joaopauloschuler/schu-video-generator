@@ -20,7 +20,7 @@ project's own scene types, in its theme).
 | exact values to compare across attributes | `table` | `title`, `header`, `rows` (unquoted yes / no: check / x mark), `number_format`, `highlight` ("col:Pro" or "row:Export": a band in a last step) |
 | what happened when | `timeline` | `heading`, `events` (date, title, text, icon; until: a period's end, drawn as a bar), `spacing` (proportional: gaps match the years; needed for until), `highlight`, `now` |
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
-| something moving through stages | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label` |
+| something moving through stages; a cycle on a ring (`layout: circle`) | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label`; in a circle `center` (a text in the middle) |
 | who sends what to whom, in order: requests and replies between people, services or devices | `sequence` | `heading`, `participants` (2-5: id, label, icon), `messages` ("a -> b: text", "a --> b: text" a reply, "a -> a: text"; always in quotes), `reveal`, `highlight` |
 | what people write to each other: a chat, a scam message, a support case, a dialogue in short lines | `chat` | `title`, `people` (1-6: id, label, icon, side; the first at the left, the others at the right), `messages` ("bank: text", always in quotes; or from, text, typing: true for three dots first), `highlight` ("message3": a last step) |
 | a neural network | `network` | `heading`, `layers`, `connect`, `highlight` |
@@ -231,6 +231,19 @@ Minimal snippets (copy, then adapt):
     - text: "At checkout, the order is paid."
     - text: "The warehouse packs it."
     - text: "And a courier brings it to your door."
+- id: water
+  type: process
+  params:
+    heading: "The water cycle"
+    layout: circle                                  # one beat per stage and one for the way back to stage 1
+    center: "Powered by the sun"
+    stages: [{label: "Evaporation", icon: sun}, {label: "Condensation", icon: cloud}, {label: "Rain", icon: cloud-rain}, {label: "Runoff", icon: waves-horizontal}]
+  beats:
+    - text: "The sun turns sea water into vapour."
+    - text: "High up, the vapour cools into clouds."
+    - text: "The drops fall as rain."
+    - text: "Rivers carry the water back to the sea."
+    - text: "And it all starts again."
 - id: login
   type: sequence
   params:

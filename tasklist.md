@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 657** (the last completed step is 656). Each step raises this number in its commit.
+**Next step number: 658** (the last completed step is 657). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -762,3 +762,4 @@ Nice-to-have / performance
 - [ ] `vars:`: the JSON Schema of `vidgen schema` flags `"${price}"` in a number field in editors
 - [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values
 - [ ] `vars:`, small gaps: a picture's file name written in full inside `vars:` counts as used by every scene (`render/asset_use.py`), so editing that picture draws all scenes again; `vidgen shorts suggest` writes the hook with the value filled in; the check for two configs with the same `output:` does not read `vars` from the other config's `include:` files
+- [ ] `process` with `layout: circle`: no `token_label`; `auto` never picks a circle for `loop: true`; `vidgen plan` never proposes one; no gallery sample (the gallery's size budget is nearly spent)
