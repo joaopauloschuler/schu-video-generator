@@ -34,6 +34,8 @@ _FORMAT = re.compile(r"[<>=^]?[-+ ]?#?\d{0,2}[,_]?(?:\.\d{1,2})?[bdeEfFgGoxX%]?"
 #: Top-level keys whose strings are left as they are.
 _UNFILLED_KEYS = frozenset({"vars", "variants", "include"})
 _STR_TAG = "tag:yaml.org,2002:str"
+#: A larger whole number is no finite float, so few formats and no number field take it.
+_MAX_BITS = 1023
 
 
 class Filled(str):
@@ -98,7 +100,7 @@ class Variables:
         declared = data.get("vars") if isinstance(data, Mapping) else None
         if not isinstance(declared, Mapping):
             return cls()
-        found = cls({name: value for name, value in declared.items() if isinstance(name, str) and isinstance(value, (bool, int, float, str))})
+        found = cls({name: value for name, value in declared.items() if isinstance(name, str) and _is_value(value)})
         if not found.values:
             return cls()
         return replace(found, marks=_raw_marks(found.filled(data.get("number_marks", "auto")), found.filled(data.get("language"))))
@@ -196,6 +198,13 @@ class Variables:
             yield from self.problems(item, here, around)
 
 
+def _is_value(value: Any) -> bool:
+    """Whether a variable can have the value: a text, true/false or a finite number."""
+    if isinstance(value, int):
+        return value.bit_length() <= _MAX_BITS
+    return isinstance(value, str) or (isinstance(value, float) and math.isfinite(value))
+
+
 def _close(name: str, known: Mapping[str, Any]) -> str | None:
     """The name in ``known`` that ``name`` is probably a slip of."""
     by_fold = {other.casefold(): other for other in known}
@@ -237,8 +246,9 @@ def _declaration_problems(data: Mapping[str, Any]) -> list[Problem]:
             messages = [changed]
         elif isinstance(value, str):
             messages = [f"a variable's value cannot use a variable ({ref[0]})" for ref in REFERENCE.finditer(value) if ref[1] in declared]
-        elif not isinstance(value, (int, float)) or not math.isfinite(value):
-            messages = [f"give a text, a number or true/false; got {_shown_kind(value)}"]
+        elif not _is_value(value):
+            too_large = isinstance(value, int)
+            messages = ["the number is too large; put it in quotes" if too_large else f"give a text, a number or true/false; got {_shown_kind(value)}"]
         found += [Problem(f"vars.{name}", message) for message in messages]
     variants = data.get("variants")
     for variant, override in variants.items() if isinstance(variants, Mapping) and not found else ():

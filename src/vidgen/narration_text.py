@@ -12,6 +12,8 @@ from vidgen.delivery import cold_open_sources
 from vidgen.emotions import EMOTION_WORDS
 from vidgen.languages import language_matches
 from vidgen.outline import ENTITY, entity_text
+from vidgen.translation import filled_beats
+from vidgen.variables import REFERENCE
 from vidgen.voicesounds import VOICE_SOUNDS, is_tagged_voice
 
 if TYPE_CHECKING:
@@ -164,12 +166,28 @@ def _shown(fragment: str) -> str:
     return f"'{line if len(line) <= MAX_FRAGMENT_CHARS else line[: MAX_FRAGMENT_CHARS - 1] + '…'}'"
 
 
+def _true_false_values(project: Project) -> dict[str, list[LiteralFragment]]:
+    """Beat id -> the ``true`` / ``false`` that variables put in its text, usually a word YAML did
+    not read as text (``country: NO``)."""
+    flags = {name: str(value).lower() for name, value in project.config.vars.items() if isinstance(value, bool)}
+    if not flags:
+        return {}
+    written, translated = filled_beats(project), project.translation.applied if project.translation is not None else {}
+    found = {}
+    for scene, beat in project.beats():
+        _, text = translated.get(f"scenes.{scene.id}.beats.{beat.id}.text", ("", written.get(beat.id, "")))
+        names = dict.fromkeys(ref[1] for ref in REFERENCE.finditer(text) if ref[1] in flags)
+        found[beat.id] = [LiteralFragment(flags[name], f"YAML reads the value of `vars.{name}` as true/false: put the word in quotes") for name in names]
+    return found
+
+
 def narration_text_warnings(project: Project, beat_ids: Collection[str] | None = None) -> list[str]:
     """One warning for each beat (of ``beat_ids``; ``None``: every beat but a cold open's copies)
     whose voice may read parts of its text literally."""
     if beat_ids is None:
         beat_ids = {beat.id for _, beat in project.beats()} - cold_open_sources(project).keys()
     warnings = []
+    true_false = _true_false_values(project)
     for _, beat in project.beats():
         if beat.id not in beat_ids:
             continue
@@ -177,7 +195,7 @@ def narration_text_warnings(project: Project, beat_ids: Collection[str] | None =
         spoken = project.pronounced(beat).spoken
         found = literal_fragments(spoken, project.beat_voice(beat.id), project.config.language)
         if project.config.vars:
-            found = [*(LiteralFragment(text, _VARIABLE_FIX) for text in dict.fromkeys(_VARIABLE.findall(spoken))), *found]
+            found = [*(LiteralFragment(text, _VARIABLE_FIX) for text in dict.fromkeys(_VARIABLE.findall(spoken))), *true_false.get(beat.id, []), *found]
         if not found:
             continue
         named = found[:MAX_FRAGMENTS]

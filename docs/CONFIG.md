@@ -827,11 +827,14 @@ variants:
   field; inside a longer text it is written out. `${price:d}` (`${ratio:g}` for a fraction) is the
   number as text.
 - `${users:,.0f}` formats a number (Python's formats) with the video's
-  [number marks](#number-marks-number_marks). YAML reads `4.90` as 4.9: write `${price:.2f}`.
+  [number marks](#number-marks-number_marks).
+- YAML changes some unquoted values: `4.90` is 4.9 (write `${price:.2f}`), `01` is 1, `NO` and `Yes`
+  are false and true. Put a value that is a text in quotes: `{season: "01", country: "NO"}`.
 - Put a text with a variable in quotes inside `{...}` and `[...]`: `{value: "${price}"}`.
-- Only declared names are replaced: `${HOME}` in a code scene stays, and `$${price}` is `$49`. A name
-  close to a declared one (`${prise}`) is an error; any other `${...}` left in a beat's text is a
-  warning of `vidgen validate` and `vidgen tts`. To show `${price}` itself, give the variable another name.
+- Only declared names are replaced, in code and commands too: `${HOME}` stays unless `vars` has a
+  `HOME`, and `$${price}` is `$49`. A name close to a declared one (`${prise}`) is an error; any other
+  `${...}` left in a beat's text is a warning of `vidgen validate` and `vidgen tts`. To show `${price}`
+  itself, give the variable another name.
 - Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
   filled; the texts of a [translation file](#languages-and-translations) are.
 - `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
@@ -4003,8 +4006,7 @@ variant can have its own. A `stat`'s `thousands` and `decimal_mark` win for that
 - Always English: `calculation`, `equation`, the science scenes that write sentences of their own
   (`orbit`, `gwas`, `population`, `mass_spectrum`...) and `web` pages.
 
-**Translation files.** A source text with [variables](#variables-vars) is listed as written (`In ${city}`):
-keep them in the translation; a new value then makes nothing stale. `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
+**Translation files.** `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
 [--json]` lists every translatable text of the variant in a YAML file (the variant's
 `translations:` file, else `translations/<variant>.yaml`) with the source text, a hash of it
 and an empty translation:
@@ -4055,6 +4057,10 @@ same, those keep their source name, so no series is lost, and `vidgen validate` 
 translated beat text changes the beat's spoken text, so the variant gets its own audio folder
 `audio/<variant>/` and `vidgen tts --variant pt` voices only the translated beats there (the
 others are copied from `audio/`). A missing file is not an error: every text shows its source.
+
+A source text with [variables](#variables-vars) is listed as written (`In ${city}`): keep them in the
+translation, and a new value makes nothing stale. A text that is only `${slogan}` is not listed: give
+the variant its own value (`vars: {slogan: ...}`).
 
 **Keys** are config paths with ids instead of positions where there are ids: `title`,
 `metadata.title|album|comment|description`, `publish.title|description`, `chapters.intro`, `thumbnail.title|subtitle`,

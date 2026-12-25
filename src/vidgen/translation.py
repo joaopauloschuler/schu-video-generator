@@ -1234,7 +1234,7 @@ def has_own_translations(project: Project) -> bool:
     return project.source_config.translations not in (None, project.base_config.translations)
 
 
-def _filled_beats(project: Project) -> dict[str, str]:
+def filled_beats(project: Project) -> dict[str, str]:
     """Beat id -> the source text as written, for the beats whose text has variables."""
     found = {}
     for scene in project.source_data.get("scenes") or []:
@@ -1249,7 +1249,7 @@ def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[
     report = variant.translation if has_own_translations(variant) else None   # the base's own file translates nothing for the variant
     base_texts = {beat.id: beat.text for _, beat in base.beats()}
     in_base = Variables.of(base.source_data)
-    filled = _filled_beats(variant)
+    filled = filled_beats(variant)
     untranslated, stale = [], []
     for scene, beat in variant.beats():
         if beat.id not in base_texts or not has_letter(beat.text):

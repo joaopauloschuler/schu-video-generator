@@ -187,6 +187,7 @@ def test_an_include_supplies_variables_and_the_project_overrides_one(tmp_path: P
     ("city: Bern,", "city: [Bern],", "vars.city", "give a text, a number or true/false; got a list", 2),
     ("city: Bern,", "city: ,", "vars.city", "give a text, a number or true/false; got nothing", 2),
     ("city: Bern,", "city: .nan,", "vars.city", "give a text, a number or true/false; got nan", None),
+    ("city: Bern,", "city: 1" + "0" * 400 + ",", "vars.city", "the number is too large; put it in quotes", 2),
     ("city: Bern,", "city: 10:30,", "vars.city", "10:30 is read as the number 630; put it in quotes", 2),
     ("city: Bern,", "ci-ty: Bern,", "vars.ci-ty", "a variable name has only letters, digits and _", 2),
     ("city: Bern,", "3: Bern,", "vars.3", "a variable name has only letters, digits and _; put it in quotes", 2),
@@ -241,6 +242,25 @@ def test_a_name_too_far_from_every_variable_is_reported_before_the_voice_reads_i
     assert "'${town}'" in warning and "`vars:` has no such variable" in warning
     assert narration_text_warnings(_project(tmp_path)) == []
     assert narration_text_warnings(_project(tmp_path, "title: t\nscenes: [{id: a, type: title, beats: [{text: '${town}'}]}]\n")) == []
+
+
+def test_a_word_yaml_reads_as_true_or_false_is_reported_before_the_voice_reads_it(tmp_path: Path) -> None:
+    text = GERMAN.replace("city: Basel", "city: NO").replace("translations: de.yaml", "translations: de.yaml, vars: {price: Yes}")
+    assert narration_text_warnings(_project(tmp_path, text)) == []
+    warning, = narration_text_warnings(_project(tmp_path, text, "basel"))
+    assert warning == "beat offer_b1: the voice may read 'false' literally; YAML reads the value of `vars.city` as true/false: put the word in quotes"
+    _write(tmp_path / "de.yaml", "entries: {" + LINE + ": 'Es kostet ${price}.'}\n")
+    warning, = narration_text_warnings(_project(tmp_path, text, "de"))
+    assert "'true'" in warning and "`vars.price`" in warning
+
+
+def test_a_huge_number_in_another_variant_or_config_does_not_stop_the_load(tmp_path: Path) -> None:
+    huge = "0x" + "f" * 5000   # str() refuses it
+    _write(tmp_path / "other.yaml", "title: t\nvars: {n: " + huge + "}\noutput: 'o${n}'\nscenes: []\n")
+    text = YOGA.replace("price: 45", "price: " + huge)
+    assert _project(tmp_path, text).configs_sharing_output() == []
+    problem, = _problems(tmp_path, text, "basel")
+    assert (problem.location, problem.line, problem.message) == ("vars.price", 13, "the number is too large; put it in quotes")
 
 
 # ----- files -------------------------------------------------------------------------------------
