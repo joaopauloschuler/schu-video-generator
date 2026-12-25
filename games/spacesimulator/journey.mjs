@@ -47,12 +47,13 @@ export function safeEntry(flight) {
 }
 
 /** One official save slot. Pilot practice and recorder playback cannot write it. */
-export function journey(key, initial, safe, storage = () => globalThis.localStorage) {
-  let active, checkpoint = null, saved = false, status = 'new';
+export function journey(key, initial, safe, storage = () => globalThis.localStorage, { openEnded, prepare, onResume } = {}) {
+  let active, persisted, checkpoint = null, saved = false, status = 'new';
   try {
-    const data = JSON.parse(storage().getItem(key));
+    persisted = storage().getItem(key);
+    const data = JSON.parse(persisted);
     if (data?.version === VERSION) {
-      if (data.status === 'complete') status = 'complete';
+      if (!openEnded && data.status === 'complete') status = 'complete';
       if (data.status === 'active') {
         const flight = { ...data.flight, gates: RUNWAY.gates };
         if (safe(flight)) {
@@ -64,12 +65,24 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
     }
   } catch { /* Missing or corrupt saves leave the runway available. */ }
 
-  function save(flight) {
+  function save(flight, restart = false) {
+    // A second tab may have continued the survey. Check before updating
+    // either its atlas or its checkpoint. An explicit restart still wins.
+    if (prepare && !restart && persisted) {
+      try {
+        const current = storage().getItem(key);
+        if (current && current !== persisted) {
+          saved = false;
+          return;
+        }
+      } catch { /* Continue with the in-memory checkpoint. */ }
+    }
     if (flight.result) {
-      if (flight.stage !== 'rollout' || !completed(flight) || flight.speed !== 0) return;
+      if (openEnded || flight.stage !== 'rollout' || !completed(flight) || flight.speed !== 0) return;
       checkpoint = null;
       status = 'complete';
     } else {
+      prepare?.(flight);
       if (!safe(flight)) return;
       checkpoint = Object.freeze({ ...flight });
       status = 'active';
@@ -78,7 +91,10 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
       const data = { version: VERSION, status };
       // The immutable gates always come from the mission, never from storage.
       if (checkpoint) data.flight = { ...checkpoint, gates: undefined };
-      storage().setItem(key, JSON.stringify(data));
+      const text = JSON.stringify(data);
+      if (saved && !restart && text === persisted) return;
+      storage().setItem(key, text);
+      persisted = text;
       saved = true;
     } catch { saved = false; }
   }
@@ -86,15 +102,17 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
   function resume() {
     if (!checkpoint) return null;
     const flight = { ...checkpoint };
+    prepare?.(flight);
     active = flight;
     const input = flightInput(flight, () => {
       if (flight === active) save(flight);
     });
+    onResume?.(input);
     return { flight, input };
   }
 
   return {
-    start() { save(initial()); return resume(); },
+    start() { save(initial(), true); return resume(); },
     resume,
     get checkpoint() { return checkpoint; },
     get status() { return status; },

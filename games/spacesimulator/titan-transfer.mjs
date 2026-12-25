@@ -192,6 +192,7 @@ export function safeTitanTransfer(f, { maxDockWear = 100, maxLocalWear = 0 } = {
   const entrySeconds = titanEntryDuration(f, done('titanShield'), done('titanCanopy'));
   if (!Number.isFinite(entrySeconds)) return false;
   time += entrySeconds;
+  if (f.titanEpoch !== undefined && Math.abs(f.titanEpoch - time) > 1e-6) return false;
   if (done('titanLaunch')) {
     if (returnEpoch + 1e-6 < time) return false;
     time = returnEpoch;

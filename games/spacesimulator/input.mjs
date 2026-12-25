@@ -8,6 +8,8 @@ import { marsFlightTap } from './mars-flight.mjs';
 import { marsDroneTap } from './mars-drone.mjs';
 import { marsLabels } from './mars-legs.mjs';
 import { europaLabels, europaTap } from './europa-legs.mjs';
+import { titanLabels, titanTap } from './titan-legs.mjs';
+import { titanSite } from './titan-world.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -59,12 +61,28 @@ export function flightInput(flight, onTransition) {
   const recorder = flightRecorder(flight, () => ALL_COMMANDS.filter(held));
   let waitingForRetry = false;
   let retried = false;
+  let nextSurvey = flight.elapsed + 8;
+  const surveying = () => flight.destination === 'titan' && flight.titanRadar && !flight.homebound && !flight.result;
+
+  // A chart selection works while paused. Keep it on the recorder clock.
+  function target(id) {
+    if (!surveying() || (id !== '' && !titanSite(id))) return false;
+    if (flight.titanTarget === id) return true;
+    flight.titanTarget = id;
+    if (!retried) onTransition?.(flight);
+    recorder.record(true);
+    return true;
+  }
 
   function enabled(code) {
     if (['moonClimb', 'marsChute', 'marsClimb', 'europaClimb'].includes(flight.stage)) {
       return waitingForRetry && code === 'Space';
     }
     if (flight.stage === 'service' && code === 'Space') return flight.kit;
+    if (flight.destination === 'titan') {
+      const labels = titanLabels(flight);
+      if (labels) return Object.hasOwn(labels, code);
+    }
     if (flight.destination === 'mars' || flight.destination === 'europa') {
       const labels = flight.destination === 'mars' ? marsLabels(flight) : europaLabels(flight);
       if (labels) return Object.hasOwn(labels, code);
@@ -103,6 +121,7 @@ export function flightInput(flight, onTransition) {
 
   function tick(dt, tap = false) {
     const previousStage = flight.stage;
+    const { titanFinds, subFirst, subSecond } = flight;
     const forward = held('KeyE'), reverse = held('KeyQ');
     step(flight, {
       right: held('KeyD') - held('KeyA'),
@@ -112,8 +131,15 @@ export function flightInput(flight, onTransition) {
       fireQ: reverse, fireE: forward,
       brake: held('Space'),
     }, dt, recorder.record);
+    const discovery = flight.titanFinds !== titanFinds;
+    if (discovery && ((flight.titanFinds ^ titanFinds) & titanSite(flight.titanTarget)?.bit)) flight.titanTarget = '';
+    const survey = surveying() && (discovery || flight.subFirst !== subFirst || flight.subSecond !== subSecond ||
+      flight.elapsed >= nextSurvey);
+    if (!retried && (flight.stage !== previousStage || flight.result || survey)) {
+      nextSurvey = flight.elapsed + 8;
+      onTransition?.(flight);
+    }
     recorder.record(tap);
-    if (!retried && (flight.stage !== previousStage || flight.result)) onTransition?.(flight);
   }
 
   function advance(now, flush = false) {
@@ -157,9 +183,9 @@ export function flightInput(flight, onTransition) {
     waitingForRetry = false;
     // Apply each discrete command at its actual timestamp, even if several
     // taps occur in one frame. A held key cannot repeat across the handoff.
-    if (europaTap(flight, code) || marsTransferring(flight) || marsFlightTap(flight, code) || marsDroneTap(flight, code) ||
-        transferring(flight) || ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) ||
-        (stage === 'service' && code === 'Space')) {
+    if (titanTap(flight, code) || europaTap(flight, code) || marsTransferring(flight) ||
+        marsFlightTap(flight, code) || marsDroneTap(flight, code) || transferring(flight) ||
+        ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) || (stage === 'service' && code === 'Space')) {
       if (source !== null) tapped.add(source);
       pulses.set(code, STEP);
       tick(0, true);
@@ -192,6 +218,7 @@ export function flightInput(flight, onTransition) {
   function pause(now) {
     advance(now, true);
     clear();
+    if (surveying() && !retried && !paused) onTransition?.(flight);
     paused = true;
   }
 
@@ -201,7 +228,7 @@ export function flightInput(flight, onTransition) {
   }
 
   return {
-    enabled, held, advance, press, release, pause, resume, takeOver, review: recorder.review,
+    enabled, held, advance, press, release, pause, resume, target, takeOver, review: recorder.review,
     retry: () => takeOver(recorder.retryPoint()?.index),
     retrySeconds: () => recorder.retryPoint()?.seconds ?? 0,
     get retried() { return retried; },

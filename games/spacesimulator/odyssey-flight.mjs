@@ -8,6 +8,9 @@ import { flyMarsDrone, marsDroneFields, marsDroning, sampleAboard } from './mars
 import { EUROPA_TRANSFER_CAPACITY, europaTransferFields, europaTransferring, flyEuropaTransfer } from './europa-transfer.mjs';
 import { europaDescentFields, europaOnIce, europaWinchFields, flyEuropaIce } from './europa-ice.mjs';
 import { europaDiving, europaSubFields, flyEuropaSub, subVialDelivered } from './europa-sub.mjs';
+import { TITAN_TRANSFER_CAPACITY, flyTitanTransfer, titanTransferFields, titanTransferring } from './titan-transfer.mjs';
+import { flyTitanFlight, titanFlightFields, titanFlying, titanSailFields } from './titan-flight.mjs';
+import { flyTitanSub, safeTitanSub, titanDiving, titanSubFields } from './titan-sub.mjs';
 
 // The launch budget includes expendable boosters. At Kestrel only the
 // remaining vehicle's tanks can be refilled. Both budgets are delta-v in m/s.
@@ -19,11 +22,16 @@ export const EUROPA_DOCK = { stage: 'europaDock', ...APPROACH };
 export const landerDocking = ({ stage }) => stage === MARS_DOCK.stage || stage === EUROPA_DOCK.stage;
 
 export function journeyCapacity({ destination }) {
+  if (destination === 'titan') return TITAN_TRANSFER_CAPACITY;
   if (destination === 'europa') return EUROPA_TRANSFER_CAPACITY;
   return destination === 'mars' ? MARS_TRANSFER_CAPACITY : CAPACITY;
 }
 
 export function returnedSample(flight) {
+  if (flight.destination === 'titan') {
+    return flight.titanFree === false && flight.titanRecovered === true && flight.homebound === true &&
+      flight.titanEvidence === true && flight.subDocked === true && safeTitanSub({ ...flight, result: null });
+  }
   if (flight.destination === 'mars') return sampleAboard(flight);
   if (flight.destination !== 'europa') return true;
   return subVialDelivered(flight) && flight.vialAttached === true && flight.vialRecovered === true &&
@@ -53,7 +61,8 @@ function service(flight, { forward, brake }, dt) {
     flight.kit = flight.propellant === capacity;
   }
   if (flight.kit && brake) {
-    if (flight.destination === 'europa') Object.assign(flight, europaTransferFields(false));
+    if (flight.destination === 'titan') Object.assign(flight, titanTransferFields(false));
+    else if (flight.destination === 'europa') Object.assign(flight, europaTransferFields(false));
     else if (flight.destination === 'mars') Object.assign(flight, marsTransferFields(false));
     else Object.assign(flight, transferFields(false, MIN_LUNAR));
   }
@@ -76,6 +85,17 @@ export function flyOdyssey(flight, controls, dt, approach, onGate) {
     if (flight.result === 'Docked') dock(flight);
   } else if (flight.stage === 'service') {
     service(flight, controls, dt);
+  } else if (titanTransferring(flight)) {
+    const event = flyTitanTransfer(flight, controls, dt);
+    if (event === 'deploy') Object.assign(flight, titanFlightFields(flight), { kit: false });
+    if (event === 'entry') earthEntry(flight);
+  } else if (titanFlying(flight)) {
+    const event = flyTitanFlight(flight, controls, dt);
+    if (event === 'dive') Object.assign(flight, titanSubFields(flight));
+    if (event === 'pickup') Object.assign(flight, titanTransferFields(true));
+  } else if (titanDiving(flight)) {
+    const event = flyTitanSub(flight, controls, dt);
+    if (event === 'delivered' || event === 'surfaced') Object.assign(flight, titanSailFields(flight, event === 'delivered'));
   } else if (europaTransferring(flight)) {
     const event = flyEuropaTransfer(flight, controls, dt);
     if (event === 'captured') Object.assign(flight, europaDescentFields());
@@ -114,7 +134,7 @@ export function flyOdyssey(flight, controls, dt, approach, onGate) {
   if (flight.condition <= 0) {
     flight.condition = 0;
     flight.result = 'Vehicle damaged';
-  } else if (flight.propellant <= 0 && !flight.homebound) {
+  } else if (flight.propellant <= 0 && !flight.homebound && !flight.titanFree) {
     flight.propellant = 0;
     flight.result = 'Propellant depleted';
   }

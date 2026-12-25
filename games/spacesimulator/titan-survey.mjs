@@ -45,6 +45,11 @@ export function titanDiscovered(f, id) {
   return !!(f.titanFinds & titanSite(id)?.bit);
 }
 
+// The lifetime catalog can guide the next sortie, but never supplies a dive log.
+export function titanCatalogued(f, id) {
+  return !!((f.titanCatalog | f.titanFinds) & titanSite(id)?.bit);
+}
+
 /** Call when a survey instrument resolves a site, including from the sub. */
 export function discoverTitan(f, id) {
   const site = titanSite(id);

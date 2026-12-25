@@ -2,6 +2,7 @@ import { activeGate, activeLeg, completed } from './flight.mjs';
 import { odysseyLeg } from './odyssey-guidance.mjs';
 import { marsLeg } from './mars-legs.mjs';
 import { europaLeg } from './europa-legs.mjs';
+import { titanLeg } from './titan-legs.mjs';
 
 const RETRY_SECONDS = 3;
 const SAMPLE_SECONDS = 0.1;
@@ -16,8 +17,10 @@ function compact(frames, boundary) {
   let next = -Infinity;
   return frames.filter((frame, index) => {
     if (index >= recent) return true;
-    const landmark = frame.label && !seen.has(frame.label);
-    if (landmark) seen.add(frame.label);
+    // Numbered dives and flights repeat indefinitely in exploration mode.
+    const key = frame.flight.destination === 'titan' && frame.flight.titanTime ? frame.flight.stage : frame.label;
+    const landmark = frame.label && !seen.has(key);
+    if (landmark) seen.add(key);
     if (!landmark && frame !== boundary && frame.flight.elapsed < next) return false;
     next = frame.flight.elapsed + spacing;
     return true;
@@ -78,7 +81,7 @@ export function flightRecorder(flight, commands) {
       label = 'Gate ' + flight.gateIndex + (activeGate(flight) ? ' clear' : ' · Dock');
     } else if (!label && current !== leg) {
       const journeyLeg = flight.destination === 'europa' ? europaLeg : flight.destination === 'mars' ? marsLeg : odysseyLeg;
-      label = flight.odyssey ? journeyLeg(current).name :
+      label = flight.destination === 'titan' ? titanLeg(current, flight).name : flight.odyssey ? journeyLeg(current).name :
         current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
     }
     const keys = commands();

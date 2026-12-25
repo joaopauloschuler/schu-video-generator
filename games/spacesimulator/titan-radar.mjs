@@ -1,7 +1,7 @@
 import { chartContext } from './orbit-map.mjs';
 import { GOLD, MINT, ICE, label, ring, shipMarker, stroke } from './transfer-chart.mjs';
 import { titanNavigation } from './titan-flight.mjs';
-import { TITAN_GRID, titanDiscovered, titanMapped } from './titan-survey.mjs';
+import { TITAN_GRID, titanCatalogued, titanMapped } from './titan-survey.mjs';
 import { carrierAt, TITAN_SITES, titanHeight, titanWeather } from './titan-world.mjs';
 
 const { size, step } = TITAN_GRID;
@@ -108,7 +108,7 @@ export function createTitanRadar(canvas) {
     ctx.fillRect(-r,-r,2*r,2*r);
     for (const site of TITAN_SITES) {
       if (site.id === target.id) continue;
-      const color = titanDiscovered(f, site.id) ? MINT : ICE;
+      const color = titanCatalogued(f, site.id) ? MINT : ICE;
       ring(ctx,plot(site),Math.max(3,Math.min(7,site.radius*scale)), color, 1.5);
       ctx.fillStyle = color + '53';
       ctx.fill();

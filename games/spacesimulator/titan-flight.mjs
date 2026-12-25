@@ -2,7 +2,7 @@ import { clamp } from './departure.mjs';
 import { matches } from './snapshot.mjs';
 import { TITAN_CHUTE } from './titan-entry.mjs';
 import { TITAN_SEED, TITAN_SITES, carrierAt, titanDepth, titanHeight, titanSite, titanWeather } from './titan-world.mjs';
-import { discoverTitan, mapTitan, titanDiscovered, titanSurveyFields, validTitanSurvey } from './titan-survey.mjs';
+import { discoverTitan, mapTitan, titanCatalogued, titanMapped, titanSurveyFields, validTitanSurvey } from './titan-survey.mjs';
 
 export const TITAN_FLIGHT_STAGES = ['titanFlight', 'titanSail'];
 export const titanFlying = ({ stage }) => TITAN_FLIGHT_STAGES.includes(stage);
@@ -24,7 +24,7 @@ export function titanFlightFields({ titanOffset = 0, missionTime = 0, elapsed = 
     stage: 'titanFlight', x: titanOffset, y: RELEASE_Y, heading: 0, altitude: TITAN_CHUTE.release,
     ...stopped, speed: CRUISE, vy: CRUISE, titanFree, titanOffset, elapsed, missionTime,
     titanEpoch: missionTime, titanTime: 0,
-    titanSeed: TITAN_SEED, titanLandings: 0, titanDives: 0, titanAnchored: false,
+    titanSeed: TITAN_SEED, titanCatalog: 0, titanLandings: 0, titanDives: 0, titanAnchored: false,
     anchorX: 0, anchorY: 0, titanEvidence: false, titanRecovered: false, ...titanSurveyFields(),
   };
   mapTitan(f);
@@ -65,7 +65,7 @@ export function titanNavigation(f) {
   }
   if (!target && f.titanFree) {
     for (const s of TITAN_SITES) {
-      if (!titanDiscovered(f, s.id) && (!target || distance(f, s) < distance(f, target))) target = s;
+      if (!titanCatalogued(f, s.id) && (!target || distance(f, s) < distance(f, target))) target = s;
     }
   }
   target ??= titanSite('rings');
@@ -182,6 +182,19 @@ export function flyTitanFlight(f, controls, dt) {
   }
 }
 
+// Save a flying aircraft only with room to level out after a restore.
+// Wind can add up to 9 m/s to the indicated airspeed.
+function safeCruise(f) {
+  if (!(f.speed >= (f.titanLandings ? 0 : 19) && f.speed <= FAST && Math.abs(f.climb) <= 41 && Math.abs(f.bank) <= 44 &&
+      f.altitude <= CEILING && Math.abs(f.pitch - Math.atan2(f.climb, Math.max(15, f.speed)) / DEG) < 1e-8 &&
+      Math.hypot(f.vx - sinHeading(f) * f.speed, f.vy - cosHeading(f) * f.speed) <= 9)) return false;
+  for (const seconds of [0, 3, 6, 9]) {
+    const ground = titanHeight(f.x + f.vx * seconds, f.y + f.vy * seconds, f.titanSeed);
+    if (f.altitude + Math.min(f.climb, 0) * seconds < Math.max(0, ground) + 150) return false;
+  }
+  return true;
+}
+
 /** Check wing release, splashdown, anchored dives, takeoff and recovery.
  * Earth entry replaces the shared aircraft fields but keeps the local history. */
 export function safeTitanFlight(f) {
@@ -196,9 +209,12 @@ export function safeTitanFlight(f) {
   // farther from wing release than this in the available local time.
   const reachable = (x, y) => Math.hypot(x - (f.titanOffset ?? 0), y - RELEASE_Y) <= 130 * titanTime;
   const end = homebound && stage !== 'titanLaunch' ? f.returnEpoch : f.missionTime;
-  if (end !== titanEpoch + titanTime) return false;
-  if (!titanLandings) return matches(f, titanFlightFields(f));
-  if (titanTime < TITAN_CHUTE.release / 41) return false;
+  if (!titanMapped(f, f.titanOffset, RELEASE_Y) || end !== titanEpoch + titanTime) return false;
+  if (!titanTime) return matches(f, { ...titanFlightFields(f), titanRadar: f.titanRadar,
+    titanTarget: f.titanTarget, titanCatalog: f.titanCatalog });
+  if (!titanLandings && (stage !== 'titanFlight' || titanDives ||
+      Math.abs(f.altitude - TITAN_CHUTE.release) > 41 * titanTime)) return false;
+  if (titanLandings && titanTime < TITAN_CHUTE.release / 41) return false;
   if (!homebound && !reachable(f.x, f.y)) return false;
   if (!titanDives) {
     if (titanEvidence || titanAnchored || f.anchorX !== 0 || f.anchorY !== 0) return false;
@@ -206,8 +222,11 @@ export function safeTitanFlight(f) {
       !(titanDepth(f.anchorX, f.anchorY, f.titanSeed) >= TITAN_DIVE.depth)) return false;
   if (homebound) return titanEvidence && !f.titanFree &&
     (stage === 'entry' || matches(f, { ...stopped, ...carrierAt(titanTime) }));
-  if (stage === 'titanFlight') return f.altitude === 2 && f.climb === 5 && f.pitch === 12 && f.bank === 0 &&
-    f.speed === Math.hypot(f.vx, f.vy) && f.speed <= 36 && titanDepth(f.x, f.y, f.titanSeed) >= DRAFT;
+  if (stage === 'titanFlight') {
+    const takeoff = titanLandings > 0 && f.altitude === 2 && f.climb === 5 && f.pitch === 12 && f.bank === 0 &&
+      f.speed === Math.hypot(f.vx, f.vy) && f.speed <= 36 && titanDepth(f.x, f.y, f.titanSeed) >= DRAFT;
+    return takeoff || safeCruise(f);
+  }
   if (!(f.altitude === 0 && titanDepth(f.x, f.y, f.titanSeed) >= DRAFT)) return false;
   if (titanAnchored) return matches(f, { ...stopped, x: f.anchorX, y: f.anchorY });
   return f.bank === 0 && f.pitch === 0 && f.climb === 0 && f.speed === Math.hypot(f.vx, f.vy) && f.speed <= 36;
