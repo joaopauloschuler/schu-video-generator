@@ -44,11 +44,23 @@ test('the featured departure and direct missions each start a fresh replay', () 
   MISSIONS.forEach((mission, index) => {
     const start = missionFlight(mission);
     const attempt = missionFlight(mission);
-    pilot(attempt, [[500, 'KeyE']]);
+    pilot(attempt, [[500, mission === lastSignal ? 'KeyW' : 'KeyE']]);
     assert.notDeepEqual(attempt, start);
     assert.deepEqual(missionFlight(mission), start);
     assert.equal(nextMission(mission), MISSIONS[index + 1]);
   });
+});
+
+test('disabled controls cannot start a flight by pointer, keyboard or assistive click', () => {
+  for (const [mission, code] of [[jupiter, 'Space'], [lastSignal, 'KeyE'], [rescue, 'KeyW'], [home, 'KeyD']]) {
+    const flight = missionFlight(mission);
+    const input = flightInput(flight);
+    for (const source of [1, code, null]) assert.equal(input.press(source, code, 0), false);
+    assert.equal(input.held(code), false);
+    assert.equal(input.running, false);
+    assert.equal(input.advance(100), false);
+    assert.deepEqual(flight, missionFlight(mission));
+  }
 });
 
 test('rotation needs speed and pitch, and full power alone runs off the far end', () => {
@@ -274,7 +286,9 @@ test('undocking releases reverse thrust and the burn requires a timely cutoff', 
   const flight = missionFlight(home);
   const input = flightInput(flight);
   input.press(1, 'KeyQ', 0);
-  for (let t = 100; t <= 4100; t += 250) input.advance(t);
+  for (let t = 100; t < 4100; t += 250) input.advance(t);
+  assert.equal(flight.stage, 'undock');
+  assert.equal(input.press(null, 'Space', 4100), false);
   assert.equal(flight.stage, 'burn');
   assert.equal(input.held('KeyQ'), false);
   assert.match(returnInstruments(flight).message, /Hold E/);
@@ -559,6 +573,24 @@ test('stormrider rewards deeper samples and enforces the pressure limit on the w
   assert.equal(dive.result, null);
   assert.ok(dive.depth < 1 && dive.sample === 0);
   assert.equal(input.held('KeyS'), false);
+  assert.equal(input.press(1, 'Space', 12000), false);
+  assert.equal(input.press(null, 'Space', 12000), false);
+  assert.ok(input.waitingForRetry);
+  assert.equal(input.advance(12100), false);
+});
+
+test('breakout releases pitch, preserves trim and banking, and requires a fresh hook press', () => {
+  const flight = { ...missionFlight(jupiter), sample: 1, x: 145, depth: 0.0001, sink: -0.13 };
+  const input = flightInput(flight);
+  assert.equal(input.press(1, 'Space', 0), false);
+  input.press(2, 'KeyW', 0);
+  input.press(3, 'KeyA', 0);
+  input.press('KeyQ', 'KeyQ', 0);
+  input.advance(10);
+  assert.ok(flight.breakout && flight.trimming);
+  assert.ok(input.held('KeyQ') && input.held('KeyA'));
+  assert.ok(!input.held('KeyW') && !input.held('Space'));
+  assert.ok(input.press(1, 'Space', 10));
 });
 
 test('stormrider requires the scoop, the lift column and an aligned catch', () => {
@@ -605,9 +637,15 @@ test('stormrider warns before pressure failure and allows trim with the sealed s
   assert.match(stormInstruments(flight).message, /Release S/);
   pilot(flight, [[2000, 'KeyE', 'KeyQ']]);
   assert.match(stormInstruments(flight).message, /Stay level/);
-  pilot(flight, [[2200, 'KeyE']]);
+  pilot(flight, [[1998, 'KeyE']]);
+  const input = flightInput(flight);
+  input.press(1, 'KeyE', 0);
+  input.press(null, 'KeyE', 0);
+  input.press('KeyQ', 'KeyQ', 4);
   assert.equal(flight.sample, 1);
-  pilot(flight, [[100, 'KeyE', 'KeyQ']]);
+  assert.equal(input.held('KeyE'), false);
+  assert.equal(input.press(2, 'KeyE', 6), false);
+  input.advance(14);
   assert.ok(flight.trimming);
 });
 

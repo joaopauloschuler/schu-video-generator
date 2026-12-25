@@ -4,6 +4,24 @@ import { STEP, completed, step } from './flight.mjs';
 
 const RETRY_SECONDS = 3;
 const SAMPLES_PER_SECOND = 10;
+const STEERING = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'];
+const AXIAL = ['KeyQ', 'KeyE', 'Space'];
+const ALL_COMMANDS = [...STEERING, 'KeyQ', 'KeyE'];
+const STAGE_COMMANDS = {
+  drop: ['KeyQ', 'KeyE'],
+  phase: ['KeyQ', 'KeyE'],
+  raise: ['KeyQ'],
+  match: ['Space'],
+  undock: AXIAL,
+  burn: ['KeyE'],
+  entry: STEERING,
+  glide: [...STEERING, 'KeyQ'],
+  rollout: ['KeyA', 'KeyD', 'Space'],
+  relay: STEERING,
+  pair: STEERING,
+  trace: STEERING,
+  skim: AXIAL,
+};
 
 /** Track physical holds and untimed button activations on the flight clock (milliseconds). */
 export function flightInput(flight) {
@@ -18,6 +36,16 @@ export function flightInput(flight) {
   let nextSample = flight.elapsed + 1 / SAMPLES_PER_SECOND;
   let waitingForRetry = false;
   let retried = false;
+
+  function enabled(code) {
+    if (flight.stage === 'storm') {
+      if (code === 'Space') return flight.breakout;
+      if (code === 'KeyE') return flight.sample < 1;
+      if (code === 'KeyW' || code === 'KeyS') return !flight.breakout;
+    }
+    if (flight.stage === 'drop' && flight.elapsed && code === 'KeyE') return false;
+    return (STAGE_COMMANDS[flight.stage] ?? ALL_COMMANDS).includes(code);
+  }
 
   function clear() {
     holds.clear();
@@ -59,8 +87,7 @@ export function flightInput(flight) {
     while (remainder >= STEP || (flush && remainder > 0)) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
       const previousStage = flight.stage;
-      // Holding a disabled scoop after the tank seals must not cancel trim.
-      const forward = held('KeyE') && !(previousStage === 'storm' && flight.sample === 1);
+      const forward = held('KeyE');
       step(flight, {
         right: held('KeyD') - held('KeyA'),
         up: held('KeyW') - held('KeyS'),
@@ -74,14 +101,14 @@ export function flightInput(flight) {
         break;
       }
       // Keep pitch and power through liftoff. Release holds at a change of controls.
-      if (flight.stage !== previousStage && !departing(flight)) {
-        holds.clear();
-        pulses.clear();
+      const reset = flight.stage !== previousStage && !departing(flight);
+      for (const [source, code] of holds) {
+        if (reset || !enabled(code)) holds.delete(source);
       }
       record();
       remainder -= dt;
       for (const [code, duration] of pulses) {
-        if (duration <= dt) pulses.delete(code);
+        if (reset || duration <= dt || !enabled(code)) pulses.delete(code);
         else pulses.set(code, duration - dt);
       }
     }
@@ -90,9 +117,9 @@ export function flightInput(flight) {
 
   // A click without a physical key or pointer (null) contributes one timed pulse.
   function press(source, code, now) {
-    if (paused || holds.has(source)) return false;
+    if (paused || holds.has(source) || !enabled(code)) return false;
     advance(now, true);
-    if (flight.result) return false;
+    if (flight.result || !enabled(code)) return false;
     previous = now;
     waitingForRetry = false;
     if (source === null) pulses.set(code, (pulses.get(code) ?? 0) + STEP);
@@ -119,7 +146,7 @@ export function flightInput(flight) {
   }
 
   return {
-    held, advance, press, release, pause, resume, retry, retrySeconds,
+    enabled, held, advance, press, release, pause, resume, retry, retrySeconds,
     get retried() { return retried; },
     get waitingForRetry() { return waitingForRetry; },
     get running() { return !paused && previous !== undefined && !flight.result; },

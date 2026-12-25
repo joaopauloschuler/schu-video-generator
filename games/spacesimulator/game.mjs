@@ -69,36 +69,18 @@ function showStage() {
   const steering = runway || stage === 'rollout';
   const horizontal = steering ? 'Steer' : launch || home || riding ? 'Bank' : 'Move';
   const vertical = launch || home || riding ? 'Pitch' : 'Move';
-  const enabled = {
-    drop: ['KeyQ', 'KeyE'],
-    phase: ['KeyQ', 'KeyE'],
-    raise: ['KeyQ'],
-    match: ['Space'],
-    undock: ['KeyQ', 'KeyE', 'Space'],
-    burn: ['KeyE'],
-    entry: ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'],
-    glide: ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'KeyQ'],
-    rollout: ['KeyA', 'KeyD', 'Space'],
-  }[stage];
-  for (const [code, button] of buttons) button.disabled = Boolean(enabled && !enabled.includes(code));
   for (const [key, name] of [
     ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
     ['A', horizontal + ' left'], ['D', horizontal + ' right'],
   ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
   if (signal(flight)) {
     const diving = stage === 'skim';
-    for (const [code, button] of buttons) {
-      if (code !== 'Space') button.disabled = ['KeyE', 'KeyQ'].includes(code) !== diving;
-    }
     buttons.get('KeyE').querySelector('span').textContent = 'Dive';
     buttons.get('KeyQ').querySelector('span').textContent = 'Exit';
     byId('brake').querySelector('span').textContent = diving ? 'Scan' : stage === 'trace' ? 'Tune' : 'Drop';
     return;
   }
   if (riding) {
-    buttons.get('KeyE').disabled = flight.sample === 1;
-    buttons.get('Space').disabled = !flight.breakout;
-    buttons.get('KeyW').disabled = buttons.get('KeyS').disabled = flight.breakout;
     buttons.get('KeyE').querySelector('span').textContent = 'Scoop';
     buttons.get('KeyQ').querySelector('span').textContent = 'Trim';
     byId('brake').querySelector('span').textContent = 'Hook';
@@ -112,7 +94,6 @@ function showStage() {
   }
   if (chart) {
     buttons.get('KeyE').querySelector('span').textContent = stage === 'drop' ? 'Economy' : 'Raise';
-    buttons.get('KeyQ').querySelector('span').textContent = stage === 'drop' ? 'Fast' : 'Coast';
     byId('brake').querySelector('span').textContent = 'Match';
     return;
   }
@@ -178,9 +159,10 @@ function readouts({ metrics, ...cue }) {
 
 function instruments(orbit, touchdown) {
   if (rescuing(flight) && !orbit) byId('missionName').textContent = approachBudget(flight);
-  if (orbit && flight.stage === 'drop' && flight.elapsed && !buttons.get('KeyE').disabled) {
-    buttons.get('KeyE').disabled = true;
-    buttons.get('KeyQ').querySelector('span').textContent = 'Coast';
+  if (orbit) {
+    const label = buttons.get('KeyQ').querySelector('span');
+    const name = flight.stage === 'drop' && !flight.elapsed ? 'Fast' : 'Coast';
+    if (label.textContent !== name) label.textContent = name;
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   byId('clock').textContent = signal(flight) ? 'Margin ' + Math.max(0, reserve(flight)).toFixed(1) + ' s' :
@@ -224,7 +206,11 @@ function render() {
 }
 
 function updateButtons() {
-  for (const [code, button] of buttons) button.classList.toggle('pressed', input.held(code));
+  for (const [code, button] of buttons) {
+    const disabled = !input.enabled(code);
+    if (button.disabled !== disabled) button.disabled = disabled;
+    button.classList.toggle('pressed', input.held(code));
+  }
 }
 
 function showDebrief() {
@@ -426,9 +412,9 @@ function bindControls() {
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
     if (board.open || dialog.open) return;
     const command = activate ? event.target?.dataset?.code : code;
-    if (!buttons.has(command) || buttons.get(command).disabled) return;
+    if (!buttons.has(command)) return;
     event.preventDefault();
-    if (!repeat) {
+    if (!repeat && !buttons.get(command).disabled) {
       input.press(code, command, performance.now());
       refresh();
     }
@@ -437,7 +423,7 @@ function bindControls() {
   for (const [code, button] of buttons) {
     button.oncontextmenu = event => event.preventDefault();
     button.onpointerdown = event => {
-      if (event.button !== 0 || dialog.open) return;
+      if (event.button !== 0 || dialog.open || button.disabled) return;
       event.preventDefault();
       if (input.press(event.pointerId, code, performance.now())) button.setPointerCapture(event.pointerId);
       refresh();
@@ -446,7 +432,7 @@ function bindControls() {
       event => release(event.pointerId);
     button.onclick = event => {
       // Pointer clicks already have a measured hold. Assistive clicks have no duration.
-      if (event.detail !== 0 || dialog.open) return;
+      if (event.detail !== 0 || dialog.open || button.disabled) return;
       input.press(null, code, performance.now());
       refresh();
     };
