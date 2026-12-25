@@ -147,12 +147,13 @@ def ignored_voice_keys(config: VideoConfig, base: VideoConfig) -> tuple[list[Pro
         if key in known or key not in given:
             continue
         message = f"{key} is {_owners(key, used)} setting, but this video uses {used}"
+        switch = "set provider: " + " or ".join(provider for provider, keys in PROVIDER_VOICE_KEYS.items() if key in keys)
         if key in _CHOICE_KEYS:
             other = _CHOICE_KEYS[key]
-            fix = other if other in PROVIDER_VOICE_KEYS[used] and other not in given else "leave it out"
-            errors.append(Problem(f"voice.{key}", f"{message}: set provider:, or {fix}"))
+            fix = f"replace it with {other}" if other in PROVIDER_VOICE_KEYS[used] and other not in given else "leave it out"
+            errors.append(Problem(f"voice.{key}", f"{message}: {fix}, or {switch}"))
         else:
-            warnings.append(Problem(f"voice.{key}", f"{message}, which ignores it: set provider:, or leave it out"))
+            warnings.append(Problem(f"voice.{key}", f"{message}, which ignores it: leave it out, or {switch}"))
     return errors, warnings
 
 

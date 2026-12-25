@@ -1556,7 +1556,8 @@ one of its [variants](#variants) uses:
 
 - `voice_id`, `model_id`, `voice`, `model` stop every command with a config error, because another
   voice would speak: `voice: {voice: Rachel}` without `provider:` gives `voice.voice: voice is an
-  OpenRouter or Kokoro setting, but this video uses elevenlabs: set provider:, or voice_id`;
+  OpenRouter or Kokoro setting, but this video uses elevenlabs: replace it with voice_id, or set
+  provider: openrouter or kokoro`;
 - any other key (`speed`, `instructions`, `lang`, `settings`...) is ignored, and `vidgen validate`
   and `vidgen tts` warn.
 

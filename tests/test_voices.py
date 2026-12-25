@@ -19,6 +19,7 @@ from vidgen.config import parse_config
 from vidgen.cues import caption_cues
 from vidgen.errors import VidgenError
 from vidgen.imagegen.run import used_keys
+from vidgen.plan_yaml import VOICE as PLAN_VOICE
 from vidgen.project import Project
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.runtime import current_theme
@@ -134,8 +135,8 @@ def test_a_voice_of_an_unused_provider_stops_before_a_request(make_project, api:
     for command in ("validate", "tts"):
         assert main([command, str(root)]) == 1
         err = capsys.readouterr().err
-        assert "voice.voice: voice is an OpenRouter or Kokoro setting, but this video uses elevenlabs: set provider:, or voice_id\n" in err
-        assert "voice.model: model is an OpenRouter setting, but this video uses elevenlabs: set provider:, or model_id\n" in err
+        assert "voice.voice: voice is an OpenRouter or Kokoro setting, but this video uses elevenlabs: replace it with voice_id, or set provider: openrouter or kokoro\n" in err
+        assert "voice.model: model is an OpenRouter setting, but this video uses elevenlabs: replace it with model_id, or set provider: openrouter\n" in err
         assert "voice.speed" not in err and "voice.instructions" not in err   # warnings, once it loads
     assert not api.requests
 
@@ -143,12 +144,12 @@ def test_a_voice_of_an_unused_provider_stops_before_a_request(make_project, api:
 @pytest.mark.parametrize(
     ("voice", "expected"),
     [
-        ({"provider": "kokoro", "voice_id": "af_bella"}, {"voice.voice_id": "set provider:, or voice"}),
-        ({"provider": "kokoro", "voice": "af_bella", "voice_id": "x"}, {"voice.voice_id": "set provider:, or leave it out"}),
+        ({"provider": "kokoro", "voice_id": "af_bella"}, {"voice.voice_id": "replace it with voice, or set provider: elevenlabs"}),
+        ({"provider": "kokoro", "voice": "af_bella", "voice_id": "x"}, {"voice.voice_id": "leave it out, or set provider: elevenlabs"}),
         ({"provider": "kokoro", "model": "a/b", "model_id": "m"}, {
-            "voice.model": "set provider:, or leave it out", "voice.model_id": "set provider:, or leave it out",
+            "voice.model": "leave it out, or set provider: openrouter", "voice.model_id": "leave it out, or set provider: elevenlabs",
         }),
-        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, {"voice.voice_id": "set provider:, or voice"}),
+        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, {"voice.voice_id": "replace it with voice, or set provider: elevenlabs"}),
     ],
 )
 def test_choice_keys_of_an_unused_provider_name_the_likely_fix(make_project, voice: dict[str, Any], expected: dict[str, str]) -> None:
@@ -157,9 +158,21 @@ def test_choice_keys_of_an_unused_provider_name_the_likely_fix(make_project, voi
     assert {p.location: p.message.partition(f"uses {voice['provider']}: ")[2] for p in info.value.problems} == expected
 
 
+def test_a_plan_draft_switched_to_kokoro_loads_after_the_named_fixes(make_project) -> None:
+    """`vidgen plan` writes ElevenLabs' voice_id and model_id; the messages say all there is to change."""
+    voice: dict[str, Any] = {**PLAN_VOICE, "provider": "kokoro"}
+    with pytest.raises(VidgenError) as info:
+        Project.load(make_project(minimal_config(voice=voice)))
+    fixes = {p.location: p.message.partition("uses kokoro: ")[2].partition(", or ")[0] for p in info.value.problems}
+    assert fixes == {"voice.voice_id": "replace it with voice", "voice.model_id": "leave it out"}
+    del voice["voice_id"], voice["model_id"]
+    voice["voice"] = "af_heart"
+    assert Project.load(make_project(minimal_config(voice=voice), folder="fixed")).voice().voice == "af_heart"
+
+
 def test_other_keys_of_an_unused_provider_only_warn(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config(voice={"speed": 1.15, "instructions": "warm", "lang": None}))
-    speed = "voice.speed: speed is an OpenRouter or Kokoro setting, but this video uses elevenlabs, which ignores it: set provider:, or leave it out"
+    speed = "voice.speed: speed is an OpenRouter or Kokoro setting, but this video uses elevenlabs, which ignores it: leave it out, or set provider: openrouter or kokoro"
     warnings = [w for w in tts.tts_warnings(Project.load(root)) if w.startswith("voice.")]
     assert warnings[0].startswith("voice.instructions: instructions is an OpenRouter setting") and warnings[1:] == [speed]
     assert run(root) == 0
