@@ -169,7 +169,8 @@ export function flightInput(flight, onTransition) {
     const code = holds.get(source);
     const moved = advance(now, true);
     // A discrete tap still counts if the clock gives both events the same timestamp.
-    if (!moved && (mounting(flight) || (flight.stage === 'deflect' && code === 'Space'))) {
+    const spaceTap = code === 'Space' && (flight.stage === 'deflect' || flight.stage === 'moonLift');
+    if (!moved && (mounting(flight) || spaceTap)) {
       pulses.set(code, STEP);
     }
     holds.delete(source);

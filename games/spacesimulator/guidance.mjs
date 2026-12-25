@@ -143,7 +143,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
       return { message: `Braking · Will miss gate ${forecast.gateIndex + 1}`,
         warning: true, contactTime: 'ETA ' + formatTime(forecast.seconds) };
     }
-    const safe = forecast.result === (flight.goal ?? 'Docked');
+    const safe = forecast.result === (flight.odyssey ? 'Docked' : flight.goal ?? 'Docked');
     if (gate) return safe ? { message: 'Braking · On course through the gate' } :
       { message: 'Braking · Unsafe approach beyond gates', warning: true };
     return {

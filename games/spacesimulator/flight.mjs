@@ -267,12 +267,12 @@ export function brakeForecast(flight) {
   if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight)
       || storm(flight) || signal(flight) || mountain(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
-  // Forecast contact itself, before Odyssey begins servicing the docked ship.
-  if (projected.odyssey) projected.odyssey = false;
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.
   while (projected.vx || projected.vy || projected.closing) {
-    step(projected, { brake: true });
+    // Keep Odyssey's fuel costs, but stop at contact before servicing the ship.
+    if (projected.odyssey) advance(projected, { brake: true }, STEP);
+    else step(projected, { brake: true });
     if (projected.result) {
       const forecast = { seconds: projected.elapsed, result: projected.result, ...telemetry(projected) };
       if (projected.result === 'Missed gate') {
@@ -290,7 +290,8 @@ export function brakeProjection(flight) {
   if (flight.closing <= 0) return null;
   const forecast = brakeForecast(flight);
   const result = forecast?.result;
-  return result === 'Out of range' || result === 'Missed gate' || exhausted(result) ? null : forecast;
+  return result === 'Out of range' || result === 'Missed gate' ||
+    result === 'Propellant depleted' || exhausted(result) ? null : forecast;
 }
 
 /** Predict where full counterthrust would stop the craft. */

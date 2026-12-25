@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brakeForecast, completed, step } from './flight.mjs';
+import { brakeForecast, brakeProjection, completed, step, telemetry } from './flight.mjs';
+import { flightCue } from './guidance.mjs';
 import { MISSIONS, pilotLog } from './missions.mjs';
 import { CAPACITY, LAUNCH_BUDGET, odyssey } from './odyssey.mjs';
 import { MIN_LUNAR } from './odyssey-lunar.mjs';
@@ -114,7 +115,8 @@ test('one recorder follows takeoff, Kestrel, the survey and home to a full stop'
   hold(2000, ' ');
   stage('moonLift');
   hold(3600, 'E');
-  hold(200, ' ');
+  tap(' ');
+  hold(200);
   assert.equal(flight.stage, 'moonClimb');
   assert.ok(!input.enabled('Space'));
   hold(10200);
@@ -156,6 +158,14 @@ test('one recorder follows takeoff, Kestrel, the survey and home to a full stop'
     const retry = restored.resume();
     assert.deepEqual(retry.flight, restored.checkpoint);
     assert.ok(!retry.input.running);
+  }
+  for (const [name, field] of [['service', 'vx'], ['moonCoast', 'propellant'],
+    ['moonCapture', 'missionTime'], ['moonSite', 'propellant'], ['roverBack', 'propellant'],
+    ['earthCoast', 'elapsed'], ['entry', 'missionTime']]) {
+    const data = JSON.parse(saves.get(name));
+    data.flight[field] += 1;
+    const corrupt = odyssey(() => ({ getItem: () => JSON.stringify(data) }));
+    assert.equal(corrupt.resume(), null, name + ' ' + field);
   }
   const reentry = reload('entry');
   const failed = reentry.resume();
@@ -235,6 +245,13 @@ test('unsafe stages, incomplete snapshots, bad versions and stale attempts canno
   assert.equal(flight.result, 'Propellant depleted');
   assert.equal(flight.propellant, 0);
   assert.equal(trip.resume().flight.stage, 'orbit');
-  const forecast = brakeForecast({ ...trip.checkpoint, gateIndex: 2, x: 0, y: 0, range: 0.01, closing: 0.4 });
-  assert.equal(forecast.result, 'Docked');
+  const approach = { ...trip.checkpoint, gateIndex: 2, x: 0, y: 0, range: 0.01, closing: 0.4 };
+  assert.equal(brakeForecast(approach).result, 'Docked');
+  assert.equal(flightCue(approach, telemetry(approach), true).warning, false);
+  approach.propellant = 0.001;
+  assert.equal(brakeForecast(approach).result, 'Propellant depleted');
+  assert.equal(brakeProjection(approach), null);
+  assert.equal(flightCue(approach, telemetry(approach), true).warning, true);
+  step(approach, { brake: true });
+  assert.equal(approach.result, 'Propellant depleted');
 });

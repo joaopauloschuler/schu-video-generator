@@ -1,4 +1,5 @@
 import { flightInput } from './input.mjs';
+import { LIMITS, overLimit } from './flight.mjs';
 import { MISSIONS, missionFlight } from './missions.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { FUEL, PAD, cargoMetrics, lunarFlight } from './lunar.mjs';
@@ -39,8 +40,20 @@ function safeTransfer(flight, homebound) {
   if (!plan.aligned || transferTime !== (coast ? 0 : plan.duration) ||
       injectionTime < plan.delay || injectionPilotTime < flight.orbitTime ||
       injectionPilotTime > flight.elapsed || injectionTime + transferTime > flight.missionTime) return false;
-  if (stage === 'moonCoast' || stage === 'moonCapture') return plan.affordable;
-  return true;
+  // The checkpoint is taken at the handoff itself, before the next controls
+  // can change the warp, run down the clock or spend more propellant.
+  if (coast && (injectionPilotTime !== flight.elapsed || warpIndex !== start.warpIndex ||
+      flight.showTrajectory)) return false;
+  if (homebound || coast || stage === 'moonCapture' || stage === 'moonSite') {
+    if (flight.missionTime !== injectionTime + transferTime) return false;
+  }
+  if (homebound) return true;
+  const atMoon = CAPACITY - plan.cost;
+  if (coast || stage === 'moonCapture') return plan.affordable && flight.propellant === atMoon + plan.capture;
+  if (stage === 'moonSite') return flight.propellant === atMoon;
+  if (stage === 'moonOrbit') return true;
+  const site = LUNAR_SITES[flight.lunarSite];
+  return site && Math.abs(flight.propellant - (atMoon - site.burn - (FUEL - flight.fuel))) < 1e-7;
 }
 
 function safeLanding(flight) {
@@ -90,7 +103,9 @@ function safe(flight) {
       matches(flight, { x: shape.x, y: shape.y, closing: 0, vx: 0, vy: 0 });
   }
   if (gateIndex !== RUNWAY.gates.length || flight.range !== 0 || flight.closing !== 0) return false;
-  if (stage === 'service') return true;
+  if (!reached('lunar') && (flight.vx !== 0 || flight.vy !== 0 ||
+      overLimit(Math.hypot(flight.x, flight.y), LIMITS.offset))) return false;
+  if (stage === 'service') return propellant > 0;
   if (flight.homebound !== homebound || !safeTransfer(flight, homebound)) return false;
   if (stage === 'moonNode') return propellant === CAPACITY;
   if (!reached('moonSite')) return true;
