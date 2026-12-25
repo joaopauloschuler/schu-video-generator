@@ -32,7 +32,9 @@
    finding you mean to have, with a YAML comment saying why. `ok: false` means a finding at or
    above `fail_on` (default `error`); aim for zero findings.
 6. **Fix and repeat** 3–5 until the storyboard reads well and lint is clean. Re-runs are cheap:
-   only changed scenes are rendered again. Check every variant you ship
+   only changed scenes are rendered again, and `vidgen storyboard --changes` lists only before/after
+   sheets of the stills your edit changed since the last storyboard: open those instead of every
+   sheet, and check that nothing else changed. Check every variant you ship
    (`vidgen lint --variant vertical`).
 7. **`vidgen script --output script.md`**: the whole narration on one page, with the words and seconds of
    every beat. Give it to the user to approve before you pay for the voice; make their changes in

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 648** (the last completed step is 647). Each step raises this number in its commit.
+**Next step number: 649** (the last completed step is 648). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -695,7 +695,6 @@ Nice-to-have / performance
 - [ ] `vidgen guide workflow`: its list of MCP tools leaves out `motion_check`, `music_plan`, `parts`, `space_page`, `story_draft` and `shorts_suggest`
 - [ ] `vidgen publish` does not mention the translated `<film>.<lang>.srt` files beside the film, so they are easily not uploaded
 - [ ] Feature: `vidgen doctor [PROJECT] [--json]`: one list of what this machine has and lacks (FFmpeg, LaTeX, Chromium, the voice's key or model), with the install hint, and what the project needs of it. Reuse the hints `validate` has
-- [ ] Feature: `vidgen storyboard --changes`: before and after of only the beats whose pictures differ from the last storyboard, so an agent does not read every sheet again after an edit
 - [ ] Feature: scene type `waterfall`: how one number becomes another (gross to net pay, revenue to profit); floating bars, and a written total that does not match the sum is a config error
 - [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
 - [ ] `vidgen remote --exclude DIR NAME ...`: a file the run makes or changes in `DIR` without naming it in its JSON document is not brought back, and the next command without that `--exclude` deletes it on the VM (rsync `--delete`). Let `colab_vm.results` cover the user's own excluded folders, or keep them excluded until fetched

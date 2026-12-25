@@ -53,7 +53,9 @@ if TYPE_CHECKING:
     from vidgen.narration_import import NarrationImport
     from vidgen.narration_script import NarrationScript
     from vidgen.readback import ReadbackResult
+    from vidgen.sheets import SheetStill
     from vidgen.storyboard import StoryboardResult
+    from vidgen.storyboard_changes import StoryboardChanges
     from vidgen.web.still import StillResult
     from vidgen.cartoon.still import CharacterSheet
 
@@ -1496,10 +1498,27 @@ def still_document(result: StillResult, elapsed: float) -> dict[str, Any]:
     )
 
 
+def _changes_json(changes: StoryboardChanges) -> dict[str, Any]:
+    def place(still: SheetStill) -> dict[str, Any]:
+        return {"scene": still.scene_id, "beat": still.beat_id, "k": still.k, "mid": still.mid}
+
+    return {
+        "baseline": changes.baseline,
+        "compared": changes.compared,
+        "changed": [
+            {**place(c.still), "n": c.still.n, "share": c.share, "before": _path(c.before), "after": _path(c.still.path)}
+            for c in changes.changed
+        ],
+        "new": [{**place(still), "path": _path(still.path)} for still in changes.new],
+        "removed": [place(still) for still in changes.removed],
+    }
+
+
 def storyboard_document(
     project: Project, result: StoryboardResult, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
-    """The ``vidgen storyboard --json`` document: every sheet page with the stills it shows."""
+    """The ``vidgen storyboard --json`` document: every sheet page with the stills it shows, and with
+    ``--changes`` what differs from the last storyboard."""
     worker_warnings = [warning(message, scene) for scene, message in result.warnings]
     sheets = [
         {
@@ -1542,6 +1561,7 @@ def storyboard_document(
         reused=result.reused,
         elapsed=round(elapsed, 3),
         sheets=sheets,
+        changes=None if result.changes is None else _changes_json(result.changes),
     )
 
 

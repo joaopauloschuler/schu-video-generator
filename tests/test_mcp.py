@@ -303,6 +303,30 @@ def test_list_scenes_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert [args[1:-1] for args in ran] == [["--brief"], ["--search=one number"], ["--type=stat"], []]
 
 
+def test_storyboard_changes_option(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True, "sheets": []}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("storyboard", {"changes": True})
+        with pytest.raises(Exception, match="no next page"):
+            await server.call_tool("storyboard", {"changes": True, "image_offset": 3})
+
+    anyio.run(body)
+    assert len(ran) == 1 and "--changes" in ran[0]
+
+
 def test_script_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("mcp")
     import anyio

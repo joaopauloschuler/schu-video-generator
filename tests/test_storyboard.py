@@ -404,7 +404,7 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
     assert code == 0 and doc["command"] == "storyboard"
     assert (doc["preview"], doc["per_beat"], doc["variant"]) == (True, 1, None)
     assert doc["format"] == {"width": 96, "height": 54, "fps": 5}
-    assert doc["rendered"] == ["m", "q", "t"] and doc["reused"] == []
+    assert doc["rendered"] == ["m", "q", "t"] and doc["reused"] == [] and doc["changes"] is None
     assert doc["folder"] == str((build / "storyboard").resolve())
     kinds = [(s["kind"], s["scene"], s["page"], s["pages"]) for s in doc["sheets"]]
     assert kinds == [("video", None, 1, 1), ("scene", "m", 1, 1), ("scene", "q", 1, 1), ("scene", "t", 1, 1)]
@@ -430,8 +430,17 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
 
     # a changed scene is rendered again, the others are reused
     edit_config(root, lambda d: d["scenes"][2]["params"].update(text="Hello"))
-    code, doc, _ = run_json(["storyboard", str(root), "--json"], capsys)
+    code, doc, _ = run_json(["storyboard", str(root), "--json", "--changes"], capsys)
     assert doc["rendered"] == ["t"] and doc["reused"] == ["m", "q"]
+    # --changes: only its still, against the one of the last storyboard
+    assert doc["changes"]["compared"] == 4 and [(c["scene"], c["beat"]) for c in doc["changes"]["changed"]] == [("t", "t_b1")]
+    assert [s["kind"] for s in doc["sheets"]] == ["changes"] and Path(doc["sheets"][0]["path"]).name == "changes-1.png"
+    assert [f["path"] for f in doc["sheets"][0]["frames"]] == [doc["changes"]["changed"][0][key] for key in ("before", "after")]
+    assert all(Path(f["path"]).is_file() for f in doc["sheets"][0]["frames"]) and (build / "storyboard" / "video-1.png").is_file()
+    documented("changes", "baseline", "compared", "changed", "share", "before", "after", "removed")
+    assert main(["storyboard", str(root), "--changes"]) == 0
+    assert "changes: none (4 stills compared)" in capsys.readouterr().out
+    assert not list((build / "storyboard").glob("changes*"))
 
     # --scene: only that scene's sheet; the (possibly stale) video sheets are removed
     code, doc, _ = run_json(["storyboard", str(root), "--json", "--scene", "q", "--force"], capsys)

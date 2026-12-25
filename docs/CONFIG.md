@@ -20169,6 +20169,8 @@ Files, in `build/<preview|final>[_<variant>]/storyboard/`:
 storyboard/
   video-1.png, video-2.png ...   # the whole video (times in the video, m:ss.s)
   scenes/<scene>-1.png ...        # one scene, larger stills (times from the scene start)
+  changes-1.png ...               # with --changes: before/after pairs of the stills that changed
+  changes/<scene>/<still>.png     # with --changes: the "before" still of each pair
 ```
 
 Options:
@@ -20180,9 +20182,22 @@ Options:
 | `--variant NAME` | storyboard a variant (e.g. the vertical one) |
 | `--preview` / `--final` | preview format (the default) or the final format |
 | `--width PX` | page width (default 1280) |
+| `--changes` | list only the sheets of what changed since the last storyboard (below) |
 | `--jobs N\|auto` | scenes rendered in parallel ([`auto`](#parallel-renders---jobs): from the available memory and CPU cores) |
 | `--force` | render the selected scenes again even if their stills are current |
 | `--json` | print the sheets and the stills on each (below) |
+
+**What changed (`--changes`).** After an edit, `vidgen storyboard --changes` compares every still with
+the same still of the last storyboard and writes `changes-<p>.png`: each changed still beside the one
+it replaces, labelled `before` and `after · 12%` (the share of pixels that differ; one pixel of another
+colour is enough), the scenes with the largest change first. It lists only those pages (the usual
+sheets are written too) and prints a line such as
+`changes: 3 of 41 stills changed in 2 scenes; new: x_b2; removed: y_b1`. New and removed stills are
+named, not drawn. When there is nothing to compare with yet, it lists the usual sheets.
+Every storyboard run, with or without `--changes`, keeps its stills for the next comparison in
+`build/<preview|final>[_<variant>]/storyboard_previous/<per-beat>/`, one copy per `--per-beat` count;
+`--scene ID` compares and updates only that scene. Stills of another width or height are not
+compared. Mid-action stills are matched by their order in the beat.
 
 **What gets rendered.** The sheets are built from the stills of `vidgen render --frames` (see
 above). A scene is rendered again (with stills, in worker processes like `vidgen render`) only
@@ -20708,7 +20723,8 @@ false` for the final format); `gallery` writes into `build/mcp/gallery` without 
 wants `scene: TYPE` (a few KB) and gives the whole schema (hundreds of KB) only with `full: true`
 (or `all_types: true`).
 
-**Pictures.** `storyboard` returns its contact sheets (whole-video sheets first), `thumbnail` the
+**Pictures.** `storyboard` returns its contact sheets (whole-video sheets first; with `changes: true` the
+before/after sheets, without `image_offset`, since the next call compares with this one), `thumbnail` the
 thumbnail and its small copy, `gallery` the stills, `list_icons` with `sheet: true` an icon
 sheet, `list_themes` with `swatches: true` the swatches, `music_check` its spectrogram, as MCP image content: at most 1568 px on
 the long side, PNG (JPEG when a PNG would exceed 800 KB). `images` (default 3, at most 8) and
@@ -21155,9 +21171,11 @@ files against each other); `ok` is false when any file or that check fails.
 | `rendered` | list | ids of the scenes rendered by this command (config order) |
 | `reused` | list | ids of the selected scenes whose current stills were reused |
 | `elapsed` | float | wall time of the command |
-| `sheets` | list | every page written: `{kind, scene, page, pages, path, width, height, frames}`; `kind` is `video` (the whole video, `scene` is `null`) or `scene`; `page` of `pages` (1-based); `width`/`height` in px; `frames` lists the stills on the page in order: `{scene, beat, k, n, mid, auto, time, scene_time, path}` (`beat` `null` for a silent scene, `k` of `n` stills of the beat, `mid` the actions a mid-action still shows half-way (its `k` is 0) or `null`, `auto` the actions [automatic directing](#automatic-directing-auto_direct) added to the still's beat as written in `video.yaml` (`[]` for none), `time` in the video or `null` when not every scene has a render at this format, `scene_time` from the scene start, `path` the still's PNG) |
+| `sheets` | list | every page written: `{kind, scene, page, pages, path, width, height, frames}`; `kind` is `video` (the whole video, `scene` is `null`), `scene` or `changes` (`scene` is `null`; `frames` has each pair's before still, then its after still); `page` of `pages` (1-based); `width`/`height` in px; `frames` lists the stills on the page in order: `{scene, beat, k, n, mid, auto, time, scene_time, path}` (`beat` `null` for a silent scene, `k` of `n` stills of the beat, `mid` the actions a mid-action still shows half-way (its `k` is 0) or `null`, `auto` the actions [automatic directing](#automatic-directing-auto_direct) added to the still's beat as written in `video.yaml` (`[]` for none), `time` in the video or `null` when not every scene has a render at this format, `scene_time` from the scene start, `path` the still's PNG) |
+| `changes` | object \| null | `null` without `--changes`, else `{baseline, compared, changed, new, removed}`: `baseline` is `false` when there was no kept storyboard to compare with; `compared` counts the stills in both; `changed` lists `{scene, beat, k, n, mid, share, before, after}` (`share` of the pixels, above 0 to 1; `before` and `after` are PNG paths), `new` `{scene, beat, k, mid, path}` and `removed` `{scene, beat, k, mid}` |
 
-Video sheets come first, then the scene sheets in config order. `warnings` and `error.details`
+Video sheets come first, then the scene sheets in config order; with `--changes`, `sheets` lists only
+the `changes` pages (none when nothing changed), or the usual ones when `baseline` is `false`. `warnings` and `error.details`
 on a failed scene are as for `vidgen render --json`.
 
 ### `vidgen still --json`

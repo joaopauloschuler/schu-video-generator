@@ -539,10 +539,17 @@ def build_server(root: Path) -> Any:
         width: Annotated[int | None, Field(ge=640, le=2000, description="sheet width in pixels")] = None,
         jobs: Jobs = 1,
         force: Annotated[bool, Field(description="render again even if current")] = False,
+        changes: Annotated[bool, Field(description="after an edit: only before/after sheets of the stills that differ from the last storyboard "
+                                                   "(this call becomes the last one: raise images instead of paging)")] = False,
         images: Images = DEFAULT_IMAGES,
         image_offset: Offset = 0,
     ) -> Any:
-        options = {"scene": scene, "per-beat": per_beat, "variant": variant, "final": final, "width": width, "jobs": jobs, "force": force}
+        if changes and image_offset:
+            raise ToolError("changes=true compares with the call before, so it has no next page: open the paths of the first call's sheets")
+        options = {
+            "scene": scene, "per-beat": per_beat, "variant": variant, "final": final, "width": width, "jobs": jobs, "force": force,
+            "changes": changes,
+        }
         doc = await call(ctx, args_of(["storyboard"], [str(where(project))], options), heavy=True)
         sheets = sorted(doc.get("sheets", []), key=lambda s: s.get("kind") != "video")
         return paged(doc, [Path(s["path"]) for s in sheets], image_offset, images)

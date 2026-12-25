@@ -7,7 +7,7 @@
   deletes or changes them on the VM (``build/`` stays there as a cache).
 - **Down** (:func:`down_args`): after a run, only ``build/`` without its big caches
   (:data:`BUILD_CACHES`, rebuilt by a render: scene clips, web captures, frames, Manim's media,
-  padded and mixed sound, music); the run's other files come in a tar (:mod:`vidgen.remote`). The
+  padded and mixed sound, music; and the last storyboard's kept stills); the run's other files come in a tar (:mod:`vidgen.remote`). The
   web captures' records (:data:`WEB_RECORDS`, small JSON) do come back: the scene fingerprint reads
   the files their pages loaded, so without them a shot's inputs made there look stale here.
   ``--update`` keeps a newer file here; nothing is deleted here.
@@ -31,7 +31,7 @@ from vidgen.colab_ssh import LOGIN, SSH_FAILED, SshLink
 #: Folders skipped at any depth, both ways (``.takes``: old narration takes; ``.vidgen-remote`` holds each side's own run files).
 ALWAYS_SKIPPED: tuple[str, ...] = ("__pycache__", ".git", ".takes", ".vidgen-remote")
 #: Folders of each ``build/<render folder>/`` that do not come back (big, rebuilt by a render).
-BUILD_CACHES: tuple[str, ...] = ("scenes", "web", "frames", "media", "padded", "three_d", "audio")
+BUILD_CACHES: tuple[str, ...] = ("scenes", "web", "frames", "media", "padded", "three_d", "audio", "storyboard_previous")
 #: Folders right in ``build/`` that do not come back (the music cache: rendered sound).
 BUILD_TOP_CACHES: tuple[str, ...] = ("music",)
 #: The web captures' records in ``build/<render folder>/web/`` that come back without the clips
