@@ -625,7 +625,7 @@ def test_a_type_without_targets_rejects_actions(make_project) -> None:
                     pass
     '''})
     (problem,) = project_problems(Project.load(root))
-    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, code,")
+    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, chat, code,")
 
 
 def test_config_md_action_examples_validate(make_project) -> None:
