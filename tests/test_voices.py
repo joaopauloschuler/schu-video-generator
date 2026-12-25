@@ -214,7 +214,7 @@ def test_a_bad_key_in_a_variant_fails_only_that_variant(make_project, capsys: py
     assert [(p.variant, p.location) for p in info.value.problems] == [("bad", "voice.voice")]
     assert main(["validate", str(root)]) == 1
     err = capsys.readouterr().err
-    assert "[variant bad] voice.voice: voice is an OpenRouter or Kokoro setting" in err and "variant good" not in err
+    assert "[variant bad] video.yaml:20  voice.voice: voice is an OpenRouter or Kokoro setting" in err and "variant good" not in err
 
 
 @pytest.mark.slow

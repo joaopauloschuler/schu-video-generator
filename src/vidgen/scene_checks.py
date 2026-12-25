@@ -94,7 +94,7 @@ def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Th
 def check_drawn_scenes(project: Project, scene_ids: Collection[str], theme: Theme | None) -> None:
     """Raise one :class:`VidgenError` listing every problem of :func:`drawn_scene_problems`."""
     with each_warning_once():
-        problems = drawn_scene_problems(project, scene_ids, theme)
+        problems = project.located(drawn_scene_problems(project, scene_ids, theme))
     if problems:
         raise VidgenError("\n".join(["invalid scenes", *(f"  {problem}" for problem in problems)]), problems=problems)
 

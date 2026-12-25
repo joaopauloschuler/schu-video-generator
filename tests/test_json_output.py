@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -56,10 +57,13 @@ def test_problem_text_and_json() -> None:
     assert str(p) == "scenes[1].type: unknown scene type 'x'"
     assert str(p.in_variant("vertical")) == "[variant vertical] scenes[1].type: unknown scene type 'x'"
     assert str(Problem("", "boom")) == "boom"
-    assert Problem("", "boom", "v").to_json() == {"location": None, "message": "boom", "variant": "v", "file": None}
+    assert Problem("", "boom", "v").to_json() == {"location": None, "message": "boom", "variant": "v", "file": None, "line": None, "scene": None}
     included = Problem("characters[0].voice", "unknown voice", file="cast.yaml")      # Step 101
     assert str(included.in_variant("v")) == "[variant v] characters[0].voice (in cast.yaml): unknown voice"
     assert included.to_json()["file"] == "cast.yaml"
+    placed = replace(p, line=10, scene="a", line_file="video.yaml")
+    assert str(placed.in_variant("v")) == "[variant v] video.yaml:10 (scene a)  scenes[1].type: unknown scene type 'x'"
+    assert (placed.to_json()["line"], placed.to_json()["scene"]) == (10, "a") and placed == p
     exc = VidgenError("msg", problems=[p], details={"a": 1})
     assert str(exc) == "msg" and exc.problems == [p] and exc.details == {"a": 1}
     assert VidgenError("plain").problems == [] and VidgenError("plain").details == {}
@@ -127,12 +131,12 @@ def test_validate_json_problems_with_locations(make_project, capsys: pytest.Capt
     assert doc["problems"][0]["message"].startswith("unknown scene type 'text_crd'; did you mean 'text_card'")
     assert doc["variants"][0]["problems"] == 1 and doc["title"] == "Test video"
     assert doc["error"]["kind"] == "error" and doc["error"]["problems"] == doc["problems"]
-    assert doc["error"]["message"].startswith("video.yaml: invalid project\n  scenes[0].type: unknown")
+    assert doc["error"]["message"].startswith("video.yaml: invalid project\n  video.yaml:4 (scene intro)  scenes[0].type: unknown")
     # The human output of the same project is unchanged.
     assert main(["validate", str(root)]) == 1
     human = capsys.readouterr().err
     assert human == f"error: {doc['error']['message']}\n"
-    assert "  [variant v] scenes[0].params.text: Field required" in human
+    assert "(scene x)  scenes[0].params.text: Field required" in human and "\n  [variant v] video.yaml:" in human
 
 
 def test_validate_json_structural_error(make_project, capsys: pytest.CaptureFixture[str]) -> None:
@@ -157,7 +161,7 @@ def test_validate_json_broken_variant_is_a_problem(make_project, capsys: pytest.
 def test_validate_json_project_not_found(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, doc, _ = run_json(["validate", str(tmp_path / "missing"), "--json"], capsys)
     assert code == 1 and doc["project"] is None
-    assert doc["problems"] == [{"location": None, "message": f"project not found: {tmp_path / 'missing'}", "variant": None, "file": None}]
+    assert doc["problems"] == [{"location": None, "message": f"project not found: {tmp_path / 'missing'}", "variant": None, "file": None, "line": None, "scene": None}]
 
 
 CHECKS_EXT = """

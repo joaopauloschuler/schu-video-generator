@@ -4,6 +4,7 @@ are about to draw. No scene is rendered: a fake ``_render_scenes`` records the s
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -68,8 +69,9 @@ def test_problems_of_the_last_scenes_start_no_worker(tmp_path: Path, drawn: list
     with pytest.raises(VidgenError) as err:
         run(project)
     first, *found = str(err.value).splitlines()
-    assert first == "invalid scenes" and [line.strip() for line in found] == check_project(project)
-    assert found[0].startswith(f"  {MISSING}") and found[1].startswith("  scenes[2].params.items[0].icon: unknown icon 'no-such-icon'")
+    assert first == "invalid scenes" and found == [f"  {problem}" for problem in err.value.problems]
+    assert [str(replace(problem, line=None, scene=None)) for problem in err.value.problems] == check_project(project)
+    assert MISSING in found[0] and "(scene picture)" in found[0] and found[1].startswith("  video.yaml:26 (scene icons)  scenes[2].params.items[0].icon: unknown icon 'no-such-icon'")
     assert [problem.location for problem in err.value.problems] == ["scenes[1].params.path", "scenes[2].params.items[0].icon"]
     assert drawn == [] and all(index.is_file() for index in stills)
 
@@ -80,7 +82,8 @@ def test_wrong_params_of_every_scene_are_listed_together(tmp_path: Path, drawn: 
     with pytest.raises(VidgenError) as err:
         run(project)
     first, *found = str(err.value).splitlines()
-    assert first == "invalid scenes" and [line.strip() for line in found] == check_project(project) and drawn == []
+    assert first == "invalid scenes" and found == [f"  {problem}" for problem in err.value.problems]
+    assert [str(replace(problem, line=None, scene=None)) for problem in err.value.problems] == check_project(project) and drawn == []
     assert {problem.location.partition("]")[0] for problem in err.value.problems} == {"scenes[0", "scenes[1", "scenes[2"}
 
 

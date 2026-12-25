@@ -295,8 +295,8 @@ def test_validate_cli_reports_variant_problems(ext_project, capsys: pytest.Captu
     assert main(["validate", str(project.root)]) == 1
     err = capsys.readouterr().err
     assert err.startswith("error: video.yaml: invalid project\n")
-    assert "  [variant short] scenes[0].type: unknown scene type 'text_cart'; did you mean 'text_card'" in err
-    assert "[variant short] scenes[1].type: unknown scene type 'unknown_thing'" in err
+    assert "  [variant short] video.yaml:13 (scene x)  scenes[0].type: unknown scene type 'text_cart'; did you mean 'text_card'" in err
+    assert "(scene y)  scenes[1].type: unknown scene type 'unknown_thing'" in err
 
 
 def test_validate_cli_duplicate_problems_reported_once(ext_project, capsys: pytest.CaptureFixture[str]) -> None:

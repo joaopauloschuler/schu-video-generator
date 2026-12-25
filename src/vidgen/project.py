@@ -13,6 +13,7 @@ from typing import Any
 import yaml
 
 from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, _invalid_config, draft_format, merge_scene_pauses, parse_config
+from vidgen.config_lines import ConfigLines, located_errors
 from vidgen.cuts import apply_cut
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
@@ -410,11 +411,13 @@ class Project:
         data = expand_sections(included.data, source)   # an audio-only project's sections
         data = merge_scene_pauses(data)   # before anything numbers the beats
         _confine(data, root, source)
-        base_data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
-        base, base_source, base_report = _translated(base_data, root, source, base_origins)
-        if variant is None:
-            _check_voice(base, base, source, base_origins)
-            return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins)
+        lines = ConfigLines(config_file, included.files, None, data)
+        with located_errors(lines):
+            lines.data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
+            base, base_source, base_report = _translated(lines.data, root, source, base_origins)
+            if variant is None:
+                _check_voice(base, base, source, base_origins)
+                return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins)
         if variant not in base.variants:
             known = ", ".join(sorted(base.variants)) or "(none defined)"
             raise UnknownVariantError(f"{source}: unknown variant '{variant}'; available variants: {known}")
@@ -422,13 +425,15 @@ class Project:
         where = f"{source} (variant '{variant}')"
         try:
             varied = merge_scene_pauses(_with_variant(data, override))
-            cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override), own=override))
-            data, origins = expand_character_size(*expand_sets(*cut))
-            config, merged, report = _translated(data, root, where, origins)
-            _check_voice(config, base, where, origins)
+            lines = ConfigLines(config_file, included.files, variant, varied)
+            with located_errors(lines):
+                cut = apply_delivery(*apply_cut(varied, after_variant(included.origins, data, override), own=override))
+                lines.data, origins = expand_character_size(*expand_sets(*cut))
+                config, merged, report = _translated(lines.data, root, where, origins)
+                _check_voice(config, base, where, origins)
+                return cls(root, config_file, config, variant, base, merged, report, included, origins)
         except VidgenError as exc:
             raise VidgenError(str(exc), problems=[p.in_variant(variant) for p in exc.problems]) from None
-        return cls(root, config_file, config, variant, base, merged, report, included, origins)
 
     def without_overlays(self) -> Project:
         """This project without any overlay (no video ``overlays``, every scene ``overlays:
@@ -478,6 +483,11 @@ class Project:
         a project written with ``sections:``, the section's entry."""
         placed = attributed(problems, self.origins)
         return section_problems(placed, self.section_sources) if self.from_sections else placed
+
+    def located(self, problems: Iterable[Problem]) -> list[Problem]:
+        """``problems`` (:meth:`attributed`) with the line and the scene each is written in, where those are certain."""
+        lines = ConfigLines(self.config_file, self.included_files, self.variant, self.source_data)
+        return [lines.locate(problem) for problem in problems]
 
     # ----- names and paths -------------------------------------------------------------------
 

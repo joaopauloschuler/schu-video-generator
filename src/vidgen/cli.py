@@ -446,12 +446,13 @@ def validate_all(
 ) -> tuple[list[Problem], dict[str, Project | None]]:
     """Check ``project`` and every variant; returns the problems and the loaded variants.
 
-    Problems and logged warnings of a variant that equal the base config's are not repeated.
+    Problems and logged warnings of a variant that equal the base config's are not repeated. Each
+    problem has the line and the scene it is written in (:meth:`Project.located`).
     A variant whose config does not load raises its :class:`VidgenError`, or with
     ``keep_going`` adds its problems and maps the variant to ``None``.
     """
     base = project_problems(project)
-    problems = list(base)
+    problems = project.located(base)
     variants: dict[str, Project | None] = {}
     for name in project.config.variants:
         try:
@@ -463,7 +464,7 @@ def validate_all(
             problems.extend(exc.problems or [Problem("", str(exc), name)])
             continue
         variants[name] = variant
-        problems.extend(p.in_variant(name) for p in project_problems(variant) if p not in base)
+        problems.extend(p.in_variant(name) for p in variant.located(p for p in project_problems(variant) if p not in base))
     return problems, variants
 
 

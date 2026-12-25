@@ -118,7 +118,7 @@ def attributed(problems: Iterable[Problem], origins: Mapping[str, Origin]) -> li
     for problem in problems:
         if origins and problem.location and problem.file is None:
             origin = origin_of(problem.location, origins)
-            problem = replace(problem, location=origin.location, file=origin.file)
+            problem = replace(problem, location=origin.location, file=origin.file, merged_location=problem.location)
         if problem not in out:
             out.append(problem)
     return out

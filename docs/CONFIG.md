@@ -1064,10 +1064,11 @@ sets:
     always added. An empty list (`props: []`) clears the set's;
   - anything else (`light: night`, `width`) replaces the set's value.
 - **`vidgen validate`** prints `included:` with the files, and each problem says where its value
-  is written: `characters[0].voice (in ../shared/cast.yaml): unknown voice ...`; a problem in a
-  set's value points at the set (`sets.workshop.props[1].prop (in ../shared/sets.yaml)`), once
+  is written: `../shared/cast.yaml:3  characters[0].voice: unknown voice ...`; a problem in a
+  set's value points at the set (`../shared/sets.yaml:12  sets.workshop.props[1].prop: ...`), once
   however many scenes use it; a scene's own entry is named by its place in the scene's params.
-  `--json` problems carry `file` (`null`: the project's config file). No line numbers.
+  `--json` problems carry `file` (`null`: the project's config file) and
+  [`line`](#json-output---json).
 - Renders, `vidgen tts` and `vidgen imagegen` see the merged config: editing a character, voice
   or set in an included file re-renders the scenes that use it, makes the audio of a changed
   voice stale and gives a changed `generate:` prompt a new picture; a set no scene uses changes
@@ -20884,11 +20885,22 @@ can fix: config, missing file, unknown scene, failed scene...; exit code 1, or
 130 when Ctrl+C stopped the command) or `internal` (an
 unexpected exception; exit code 1, `details.traceback` holds the traceback). `message` is the
 text the human output prints after `error: `. `problems` lists config problems as
-`{location, message, variant, file}` (`location` is a config path such as `scenes[2].params.title`,
+`{location, message, variant, file, line, scene}` (`location` is a config path such as `scenes[2].params.title`,
 or `null` when the problem is not about one value, e.g. an extension that fails to import;
 `variant` is the variant whose merged config has the problem, `null` for the base config;
 `file` is the [`include:` file](#shared-casts-and-sets-include-and-sets) the value is written in,
-relative to the project, `null` for the project's own config file).
+relative to the project, `null` for the project's own config file; `line`, counted from 1, is where it
+is written in that file; `scene` is the id of the scene a `scenes[...]` or `sections[...]` location is in).
+The text output says the same before the location:
+
+```text
+video.yaml:10 (scene intro)  scenes[0].beats[0].action: unknown key 'action'; ...
+[variant short] video.yaml:41 (scene end)  scenes[2].params.title: ...
+```
+
+`line` is the key's line (a missing key: its mapping's). Where vidgen is not certain, as for a value a
+`cut:` or a built-in set gives, it is the line of the beat or the scene, or `null`; it is `null` in a JSON
+config too.
 `details` is an object, empty unless stated below.
 
 **Every language.** `vidgen tts`, `render` and `lint` with `--all-languages`
@@ -20919,7 +20931,7 @@ and the other variants are still checked (the human output does the same since S
 | `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is named in `warnings`) |
 | `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside, or at most 0.05 s outside); `null` without `length:` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
-| `problems` | list | `{location, message, variant, file}` (as in `error.problems`); empty when the project is valid |
+| `problems` | list | `{location, message, variant, file, line, scene}` (as in `error.problems`); empty when the project is valid |
 | `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |
 | `pronunciation_defaults` | object \| null | beat id → the [built-in pronunciation](#built-in-pronunciation-lists) entries that change its spoken text (only such beats; `{}` when none) |
@@ -21554,7 +21566,7 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | `assets` | list | pictures copied into the project by this run (`assets/<name>`), without those already there |
 | `notes` | list | TODOs about the whole video (e.g. no closing section) |
 | `scenes` | list | `{id, type, beats, words, estimated_duration, reason, todos}` per scene, in order; `reason` is the scene's `# plan:` comment, `todos` its `# TODO:` comments |
-| `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file}` (normally empty) |
+| `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file, line, scene}` (normally empty) |
 
 ### `vidgen init --json`
 
@@ -21727,7 +21739,7 @@ anyway).
 | `todo_count` | int | the `# TODO:` comments in the config |
 | `notes` | list | TODOs about the whole video (e.g. voices to set by hand) |
 | `scenes` | list | `{id, beats, characters, actions, todos}` per scene: the characters on its stage, the actions written from stage directions and manners, its `# TODO:` comments |
-| `problems` | list | `vidgen validate` problems of the project, `{location, message, variant, file}` (normally empty) |
+| `problems` | list | `vidgen validate` problems of the project, `{location, message, variant, file, line, scene}` (normally empty) |
 
 ### `vidgen story --json`
 

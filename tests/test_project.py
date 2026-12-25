@@ -87,7 +87,7 @@ def test_variant_deep_merged(make_project) -> None:
 
 def test_invalid_variant_reports_variant(make_project) -> None:
     root = make_project(minimal_config(variants={"v": {"format": {"fps": 0}}}))
-    with pytest.raises(VidgenError, match=r"video.yaml \(variant 'v'\): invalid config\n  format.fps"):
+    with pytest.raises(VidgenError, match=r"video.yaml \(variant 'v'\): invalid config\n  video.yaml:\d+  format.fps"):
         Project.load(root, variant="v")
 
 

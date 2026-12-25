@@ -150,7 +150,7 @@ def write(root: Path, data: dict[str, Any]) -> None:
 
 
 def problems_of(exc: pytest.ExceptionInfo[VidgenError]) -> list[str]:
-    return [str(p) for p in exc.value.problems]
+    return [f"{p.location}: {p.message}" for p in exc.value.problems]
 
 
 # ----- config ------------------------------------------------------------------------------------

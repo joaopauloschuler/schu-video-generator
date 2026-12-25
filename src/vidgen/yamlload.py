@@ -7,13 +7,14 @@ YAML 1.1 reads an unquoted ``10:30`` as 630 and ``02134`` as 1116: such numbers 
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Hashable
 from typing import Any, Literal
 
 import yaml
 
-_MERGE_TAG = "tag:yaml.org,2002:merge"
+MERGE_TAG = "tag:yaml.org,2002:merge"
 _VALUE_TAG = "tag:yaml.org,2002:value"
 _INT_TAG = "tag:yaml.org,2002:int"
 _FLOAT_TAG = "tag:yaml.org,2002:float"
@@ -126,8 +127,8 @@ class UniqueKeyLoader(yaml.SafeLoader):
         for key_node, _ in node.value:
             if not isinstance(key_node, yaml.ScalarNode):
                 continue
-            if key_node.tag == _MERGE_TAG:
-                key = _MERGE_TAG  # not "<<", which a quoted key may be
+            if key_node.tag == MERGE_TAG:
+                key = MERGE_TAG  # not "<<", which a quoted key may be
             elif key_node.tag == _VALUE_TAG:  # SafeLoader reads a plain `=` key as text but cannot construct its node
                 key = key_node.value
             else:
@@ -153,7 +154,7 @@ def _duplicate(first: yaml.ScalarNode, second: yaml.ScalarNode) -> DuplicateKeyE
         what = f"key {first.value!r} is written twice"
     else:
         what = f"keys {first.value!r} and {second.value!r} are the same key, written twice"
-    fix = "merge both with one <<: [*a, *b]" if second.tag == _MERGE_TAG else "keep one"
+    fix = "merge both with one <<: [*a, *b]" if second.tag == MERGE_TAG else "keep one"
     return DuplicateKeyError(None, None, f"{what} in the same mapping ({where}); {fix}", second.start_mark)
 
 
@@ -165,6 +166,16 @@ def load_yaml(text: str) -> Any:
         return loader.get_single_data()
     except RecursionError:
         raise yaml.constructor.ConstructorError(None, None, "nested too deeply", loader.get_mark()) from None
+    finally:
+        loader.dispose()
+
+
+@functools.lru_cache(maxsize=8)
+def compose_yaml(text: str) -> yaml.Node | None:
+    """The node tree of ``text``, whose marks say where each value is written; do not change it (it is shared)."""
+    loader = UniqueKeyLoader(text)
+    try:
+        return loader.get_single_node()
     finally:
         loader.dispose()
 

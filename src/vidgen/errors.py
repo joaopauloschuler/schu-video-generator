@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from vidgen import DIST_NAME
@@ -25,18 +25,28 @@ class Problem:
     is not about one config value, e.g. an extension that fails to import); ``variant`` names
     the variant whose (merged) config has the problem, ``None`` for the base config; ``file`` is
     the ``include:`` file the value is written in (relative to the project),
-    ``None`` for the project's own config file. ``str(problem)`` is the line ``vidgen validate``
-    prints.
+    ``None`` for the project's own config file. ``line`` (from 1) is where it is written in
+    ``line_file`` (the file's name as shown), ``scene`` the id of its scene
+    (:class:`vidgen.config_lines.ConfigLines` finds them). ``merged_location`` is the location in the merged
+    config when ``location`` names another place. ``str(problem)`` is the line ``vidgen validate`` prints.
     """
 
     location: str
     message: str
     variant: str | None = None
     file: str | None = None
+    # Not compared: the same problem of the base config and of a variant is one problem.
+    line: int | None = field(default=None, compare=False)
+    scene: str | None = field(default=None, compare=False)
+    line_file: str | None = field(default=None, compare=False)
+    merged_location: str | None = field(default=None, compare=False)
 
     def __str__(self) -> str:
-        where = f"{self.location} (in {self.file})" if self.file else self.location
+        where = f"{self.location} (in {self.file})" if self.file and self.line is None else self.location
         text = f"{where}: {self.message}" if where else self.message
+        place = [f"{self.line_file}:{self.line}"] if self.line is not None else []
+        place += [f"(scene {self.scene})"] if self.scene is not None else []
+        text = f"{' '.join(place)}  {text}" if place else text
         return text if self.variant is None else f"[variant {self.variant}] {text}"
 
     def in_variant(self, variant: str | None) -> Problem:
@@ -44,8 +54,9 @@ class Problem:
         return replace(self, variant=variant)
 
     def to_json(self) -> dict[str, Any]:
-        """``{"location", "message", "variant", "file"}`` (all but ``message`` may be ``null``)."""
-        return {"location": self.location or None, "message": self.message, "variant": self.variant, "file": self.file}
+        """``{"location", "message", "variant", "file", "line", "scene"}`` (all but ``message`` may be ``null``)."""
+        return {"location": self.location or None, "message": self.message, "variant": self.variant, "file": self.file,
+                "line": self.line, "scene": self.scene}
 
 
 class VidgenError(Exception):

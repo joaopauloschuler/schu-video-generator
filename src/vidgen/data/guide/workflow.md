@@ -14,8 +14,8 @@
 2. **Write `video.yaml`**: narration as beats, content as params. Keep beat `id`s stable once
    audio exists (an edited beat keeps its id; only that beat is re-voiced).
 3. **`vidgen validate --json`**: fix every entry of `problems` (`location` is a config path such
-   as `scenes[2].params.items`, `message` says what is wrong and usually the fix: did-you-mean
-   names, known values). Read `warnings` too (unused pronunciations, missing pictures,
+   as `scenes[2].params.items`, `line` the line of the config it is written on, `message` says
+   what is wrong and usually the fix: did-you-mean names, known values). Read `warnings` too (unused pronunciations, missing pictures,
    chapters YouTube would ignore). Repeat until `ok` is true.
 4. **`vidgen storyboard`**: renders the preview (timed from word counts until audio exists) and
    writes contact sheets to `build/preview/storyboard/` (`video-1.png`, ...; one per scene in

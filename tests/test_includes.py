@@ -199,9 +199,10 @@ def test_config_errors_say_which_file(tmp_path: Path) -> None:
     _write(tmp_path / "shared" / "cast.yaml", cast)
     with pytest.raises(VidgenError) as caught:
         Project.load(tmp_path / "ep")
-    assert "characters[0].voice (in ../shared/cast.yaml): unknown voice 'nibb_voice'; did you mean 'nib_voice'?" in str(caught.value)
+    assert "../shared/cast.yaml:8  characters[0].voice: unknown voice 'nibb_voice'; did you mean 'nib_voice'?" in str(caught.value)
     assert caught.value.problems[0].to_json() == {
         "location": "characters[0].voice", "message": caught.value.problems[0].message, "variant": None, "file": "../shared/cast.yaml",
+        "line": 8, "scene": None,
     }
 
 
