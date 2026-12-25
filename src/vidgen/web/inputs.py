@@ -261,10 +261,13 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
     times are the captions' (the stored alignment, else estimated, :func:`vidgen.speech.beat_word_times`);
     those of an interrupted line go on past the beat's ``end``, the cut.
     ``css_scale``: output pixels per CSS pixel of the page (:func:`page_viewport`; the theme's
-    sizes are given in CSS pixels that draw text as tall as vidgen's)."""
+    sizes are given in CSS pixels that draw text as tall as vidgen's).
+    ``ctx.theme`` also has ``missing_fonts``, the theme's families that are not installed, when
+    there are any: a clip drawn without them is drawn again once they are."""
     from manim import config
 
     from vidgen.fonts import project_fonts
+    from vidgen.render.fingerprint import missing_theme_fonts
     from vidgen.speech import beat_word_times
     from vidgen.web.entry import served_prefix
 
@@ -278,6 +281,9 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
     prefix = served_prefix(project)   # the project folder's place on the page (web_root:)
     fonts = [replace(font, rel=prefix + font.rel) for font in project_fonts(project.root)]
     theme = page_theme(scene.theme, float(config.pixel_height) / (72 * float(config.frame_height) * css_scale), fonts)
+    missing = missing_theme_fonts(project)
+    if missing:
+        theme["missing_fonts"] = missing
     return theme, page_beats(spans, scene.beats, words)
 
 

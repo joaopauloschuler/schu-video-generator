@@ -34,6 +34,7 @@ worker records the files as the page loaded them, :func:`drawn_inputs`), and the
 stored alignments (``ctx.beats`` has word times).
 With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
+The theme's font families that are not installed: installing one renders the scenes again.
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
 the video is joined; nor ``chapters``, ``metadata``, ``publish`` and ``thumbnail`` (outputs made after it);
@@ -60,7 +61,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig, VideoConfig
-from vidgen.fonts import project_font_files
+from vidgen.fonts import missing_families, project_font_files
 from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.includes import project_relative
 from vidgen.music import PROJECT_MUSIC_DIR
@@ -272,7 +273,7 @@ def _overlay_inputs(project: Project) -> Any:
     texts, pauses and MP3s, fade-outs, chapters), the beats' stored alignments (captions),
     their voices, the named voices and ``subtitles.speakers`` (the captions' default), the source
     texts of translated beats (:func:`vidgen.word_anchors.locate_word_anchor`), the gene symbols
-    captions write in italics (:func:`_known_overlays`), the order of the named voices when it is
+    captions write in italics (:func:`_session_inputs`), the order of the named voices when it is
     not alphabetical (a speaker's default colour is its position's; the digest sorts the names), and with lyrics what times them (:func:`_lyrics_inputs`),
     with picture_in_picture or side_picture the scenes' own clips and pictures (:func:`_clip_inputs`);
     ``None`` without overlays. A scene records its part of it (:func:`_scene_overlay_inputs`)."""
@@ -305,32 +306,34 @@ def _overlay_inputs(project: Project) -> Any:
     ]
     sources = {beat_id: beat.text for beat_id, beat in translated_beats(project).items()}
     order = list(cfg.voices)
-    genes = _known_overlays(project).genes
+    genes = _session_inputs(project).genes
     return {"scenes": scenes, "voices": cfg.model_dump(mode="json", include={"voices": True, "subtitles": {"speakers"}}), **({"sources": sources} if sources else {}),
             **({"voice_order": order} if order != sorted(order) else {}), **({"genes": genes} if genes else {}), **_lyrics_inputs(project), **_clip_inputs(project)}
 
 
-class _KnownOverlays(NamedTuple):
-    """What the fingerprint takes from the types of a project's overlays and scenes: with captions,
-    the ``genes`` the scenes declare, and the locations of the overlay entries ``following``
-    the video (:func:`vidgen.overlays.follows_video`)."""
+class _SessionInputs(NamedTuple):
+    """What the fingerprint takes from the types of a project's overlays and scenes and from its
+    theme, which its extensions may define: with captions, the ``genes`` the scenes declare, the
+    locations of the overlay entries ``following`` the video (:func:`vidgen.overlays.follows_video`)
+    and the theme's font ``families``."""
 
     genes: list[str]
     following: frozenset[str]
+    families: list[str]
 
 
-#: The last config :func:`_known_overlays` was asked for and its answer.
-_KNOWN_OVERLAYS: dict[str, tuple[VideoConfig, _KnownOverlays]] = {}
+#: The last config :func:`_session_inputs` was asked for and its answer.
+_SESSION_INPUTS: dict[str, tuple[VideoConfig, _SessionInputs]] = {}
 
 
-def _known_overlays(project: Project) -> _KnownOverlays:
-    """The project's :class:`_KnownOverlays`. Outside a session of the project its types are loaded,
-    as an extension may add or override them, once per project config: the answer is the same in
+def _session_inputs(project: Project) -> _SessionInputs:
+    """The project's :class:`_SessionInputs`. Outside a session of the project its extensions are loaded,
+    as they may add or override types and theme presets, once per project config: the answer is the same in
     and outside a session."""
     from vidgen import extensions, runtime
     from vidgen.overlays import follows_video, overlay_entries
 
-    last = _KNOWN_OVERLAYS.get("last")
+    last = _SESSION_INPUTS.get("last")
     if last is not None and last[0] is project.config:
         return last[1]
     in_session = runtime.has_context() and runtime.current_project().extension_dirs == project.extension_dirs
@@ -341,9 +344,16 @@ def _known_overlays(project: Project) -> _KnownOverlays:
             from vidgen.scenes.captions import video_gene_symbols
 
             genes = sorted(video_gene_symbols(project))
-        known = _KnownOverlays(genes, frozenset(entry.location for entry in entries if follows_video(entry)))
-    _KNOWN_OVERLAYS["last"] = (project.config, known)
+        known = _SessionInputs(genes, frozenset(entry.location for entry in entries if follows_video(entry)),
+                               runtime.current_theme().derive(project.config.theme).families())
+    _SESSION_INPUTS["last"] = (project.config, known)
     return known
+
+
+def missing_theme_fonts(project: Project) -> list[str]:
+    """The font families the project's theme names that it cannot draw with
+    (:func:`vidgen.fonts.missing_families`)."""
+    return missing_families(_session_inputs(project).families, project.root)
 
 
 def _drawn_scenes(project: Project, spec: SceneConfig) -> list[SceneConfig]:
@@ -362,7 +372,7 @@ def overlays_follow_video(project: Project, scene_id: str) -> bool:
     (:func:`vidgen.overlays.follows_video`)."""
     from vidgen.overlays import overlay_entries
 
-    following = _known_overlays(project).following
+    following = _session_inputs(project).following
     drawn = _drawn_scenes(project, project.scene(scene_id))
     return any(entry.location in following and entry.selects(scene) for entry in overlay_entries(project)[0] for scene in drawn)
 
@@ -768,6 +778,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     fonts = {path.relative_to(project.root).as_posix(): _stat(path) for path in project_font_files(project.root)}
     if fonts:
         data["fonts"] = fonts  # the project's own fonts: any scene's text may be drawn in one
+    missing_fonts = missing_theme_fonts(project)
+    if missing_fonts:   # text drawn in a fallback font until they are installed
+        data["missing_fonts"] = missing_fonts
     if project.config.characters:
         # a character's mouth follows the beat's viseme track, stored or built from its alignment
         data["visemes"] = {

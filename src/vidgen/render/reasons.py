@@ -49,6 +49,7 @@ _SECTIONS = {
     "overlays": "what its overlays show changed",
     "cut_places": "the beats its cut leaves out changed",
     "reveals": "how many reveal steps its beats show changed",
+    "missing_fonts": "a theme font was installed or removed",
 }
 _NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config", "from_scenes"}
 #: Sections a scene has only with a param or setting that is told by name when it comes or goes.

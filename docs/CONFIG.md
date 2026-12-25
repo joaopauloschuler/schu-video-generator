@@ -1230,6 +1230,13 @@ command: `fonts/x.ttf: not a font file vidgen can read (…)`. How to get a font
 `vidgen guide web`, "Using another font". Checked on Linux; not tried on Windows or macOS (the
 files are registered the same way as the bundled ones).
 
+**A theme font that is not installed.** `vidgen validate`, `render`, `storyboard` and `lint` warn
+once per family that is neither bundled, installed nor in `fonts/`: `theme font "Comic Neue" is not
+installed (did you mean "…"?), so its text is drawn in a fallback font; …`. `sans`, `serif`,
+`monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
+names is. Once the font is in `fonts/` or installed, the next command renders the scenes again with
+it. A scene's own font param is not checked.
+
 The theme has three family tokens: `font` (sans; default Inter), `font_serif` (default Source
 Serif 4) and `font_mono` (default JetBrains Mono NL). Built-in scenes ask for a font by
 **role**, and `fonts` maps a role to a token — `sans`, `serif`, `mono` — or directly to a family

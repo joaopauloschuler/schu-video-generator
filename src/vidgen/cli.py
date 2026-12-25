@@ -481,6 +481,18 @@ def theme_warnings(project: Project) -> list[str]:
     return [f"theme contrast: {check}" for check in checks if not check.ok]
 
 
+def missing_font_warnings(project: Project) -> list[str]:
+    """One message per font family of the theme that is not installed; empty when the theme cannot
+    be resolved, as in :func:`theme_warnings`."""
+    from vidgen.fonts import missing_font_message
+    from vidgen.render.fingerprint import missing_theme_fonts
+
+    try:
+        return [missing_font_message(family, project.root) for family in missing_theme_fonts(project)]
+    except VidgenError:
+        return []
+
+
 def pronunciation_warnings(project: Project) -> list[str]:
     """``pronunciation:`` entries that match no beat, never apply or collide;
     built-in entries are not reported."""
@@ -491,6 +503,7 @@ def pronunciation_warnings(project: Project) -> list[str]:
 
 def validate_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about (not problems): :func:`theme_warnings`,
+    :func:`missing_font_warnings`,
     :func:`pronunciation_warnings`, named voices no beat uses and transitions that hold the
     scene before them longer, carries through a transition that moves them,
     a YouTube chapter list YouTube would ignore, texts a translation file leaves in
@@ -534,6 +547,7 @@ def validate_warnings(project: Project) -> list[str]:
         yaml_comment_warnings(project)
         + preview_warnings(project.config)
         + theme_warnings(project)
+        + missing_font_warnings(project)
         + font_warnings(project.root)
         + pronunciation_warnings(project)
         + narration_text_warnings(project)
@@ -3641,6 +3655,22 @@ class _LevelFormatter(logging.Formatter):
         return f"{record.levelname.lower()}: {record.getMessage()}"
 
 
+class _OncePerCommand(logging.Filter):
+    """Drops a repeated message logged with ``extra={"once": True}``; a handler of a command has its own."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown: set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not getattr(record, "once", False):
+            return True
+        message = record.getMessage()
+        repeated = message in self.shown
+        self.shown.add(message)
+        return not repeated
+
+
 class _CollectHandler(logging.Handler):
     """Collects log records as ``--json`` ``warnings`` entries."""
 
@@ -3662,6 +3692,7 @@ def _cli_logging(collect: list[dict[str, Any]] | None = None) -> Iterator[None]:
     handlers: list[logging.Handler] = [handler] if collect is None else [handler, _CollectHandler(collect)]
     saved = (logger.level, logger.propagate)
     for h in handlers:
+        h.addFilter(_OncePerCommand())
         logger.addHandler(h)
     logger.setLevel(logging.WARNING)
     logger.propagate = False

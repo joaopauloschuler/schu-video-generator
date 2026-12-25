@@ -31,7 +31,8 @@ look at the storyboard.
 **Another font.** Put the font's `.ttf`, `.otf` or `.woff` file (and its licence) in the project's
 `fonts/` folder and name its family: `theme: {font: "Space Grotesk"}` (or one role: `fonts:
 {heading: "Space Grotesk"}`). Every scene, the captions and `web` pages then use it; the steps
-are under "Using another font" in `vidgen guide web`.
+are under "Using another font" in `vidgen guide web`. When `vidgen validate` warns `theme font "…"
+is not installed`, the family name is misspelt or its file is not there yet.
 
 **Colour roles.** Use the theme's tokens, not hex values, in params: `text` / `dim` for text,
 `primary` for the main element, `highlight` for "look here" (one thing per frame), `accent`

@@ -1,6 +1,7 @@
 """Step 338: the font files in a project's ``fonts/`` folder are used by the whole video:
 read with fontTools, registered for Pango, declared to ``web`` pages, in the
 render fingerprint; and the warning for a refused Google Fonts request names the family.
+Step 650: a theme font that is not installed is a warning, and installing it makes the scenes stale.
 """
 
 from __future__ import annotations
@@ -144,19 +145,152 @@ def test_the_fingerprint_and_the_text_cache_follow_the_font_files(make_project: 
     scene_id = project.config.scenes[0].id
     plain = fingerprint_inputs(project, scene_id)
     texts = root / "build" / "texts"
-    assert "fonts" not in plain and _text_cache_dir(texts, scene_id, root) == texts / scene_id
+    assert "fonts" not in plain and "missing_fonts" not in plain
+    without = _text_cache_dir(texts, scene_id, root, [])
     font = make_font(root / "fonts" / "x.ttf")
     (root / "fonts" / "OFL.txt").write_text("licence", encoding="utf-8")
     with_font = fingerprint_inputs(project, scene_id)
     assert list(with_font["fonts"]) == ["fonts/x.ttf"] and fingerprint_digest(with_font) != fingerprint_digest(plain)
-    first = _text_cache_dir(texts, scene_id, root)
-    assert first.parent == texts and first.name.startswith(f"{scene_id}.") and first != texts / scene_id
+    first = _text_cache_dir(texts, scene_id, root, [])
+    assert first.parent == texts and first.name.startswith(f"{scene_id}.") and first != without
     first.mkdir(parents=True)
     make_font(font, weight=700)
     changed = fingerprint_inputs(project, scene_id)
     assert fingerprint_digest(changed) != fingerprint_digest(with_font)
-    second = _text_cache_dir(texts, scene_id, root)
+    second = _text_cache_dir(texts, scene_id, root, [])
     assert second != first and not first.exists()   # the texts laid out with the old file are gone
+
+
+# ----- a theme font that is not installed --------------------------------------------------------
+
+
+@pytest.fixture
+def installed(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Sets the families the system has, whatever fonts this machine has."""
+    def install(*families: str) -> None:
+        monkeypatch.setattr(fonts, "installed_families", lambda: families)
+
+    install("Lato", "Comic Neue")
+    return install
+
+
+def test_missing_families(tmp_path: Path, installed: Any) -> None:
+    make_font(tmp_path / "fonts" / "x.ttf")
+    known = ["lato", "Inter", "Source Serif 4", "JetBrains Mono NL", FAMILY.upper(), "Sans", "sans-serif", "serif", "Monospace", "system-ui",
+             "Nowhere, Lato", "Nowhere, sans-serif"]
+    assert fonts.missing_families(known, tmp_path) == []
+    assert fonts.missing_families(["Nowhere", "Lato", "nowhere ", "Nowhere, Neither"], tmp_path) == ["nowhere", "Nowhere, Neither"]
+    (tmp_path / "fonts" / "bad.ttf").write_text("not a font", encoding="utf-8")
+    assert fonts.missing_families(["Nowhere"], tmp_path) == []   # the file is reported, its family unknown
+
+
+def test_a_missing_font_message_suggests_a_near_name(tmp_path: Path, installed: Any) -> None:
+    assert fonts.missing_font_message("comic new", tmp_path) == (
+        'theme font "comic new" is not installed (did you mean "Comic Neue"?), so its text is drawn in a fallback font; '
+        "put its .ttf, .otf or .woff file in the project's fonts/ folder, or install it")
+    assert "did you mean" not in fonts.missing_font_message("Space Grotesk", tmp_path)
+
+
+def test_bundled_presets_name_only_bundled_families(tmp_path: Path, installed: Any) -> None:
+    from vidgen.config import ThemeConfig
+    from vidgen.presets import BUILTIN_PRESETS
+    from vidgen.theme import Theme
+
+    installed()
+    for name in BUILTIN_PRESETS:
+        assert fonts.missing_families(Theme(ThemeConfig(preset=name)).families(), tmp_path) == [], name
+
+
+def test_installed_families_leave_out_a_projects_own_fonts(tmp_path: Path) -> None:
+    make_font(tmp_path / "fonts" / "x.ttf", "Vidgen Test Other Project")
+    fonts.installed_families.cache_clear()
+    fonts.register_project_fonts(tmp_path, tmp_path / "build")
+    assert "Vidgen Test Other Project" not in fonts.installed_families()
+
+
+def test_validate_warns_once_per_missing_family(make_project: Any, installed: Any) -> None:
+    from conftest import minimal_config
+    from vidgen.cli import validate_warnings
+
+    def warnings(theme: dict[str, Any], folder: str) -> list[str]:
+        root = make_project(minimal_config(theme=theme), folder=folder)
+        return [w for w in validate_warnings(Project.load(root)) if w.startswith("theme font")]
+
+    [first, second] = warnings({"font": "Nowhere", "font_mono": "Neither", "fonts": {"heading": "Nowhere", "quote": "nowhere", "kicker": "sans"}}, "a")
+    assert first.casefold().startswith('theme font "nowhere" is not installed, so') and second.startswith('theme font "Neither"')
+    assert warnings({"font": "Lato"}, "b") == []
+
+
+def test_a_missing_font_is_in_the_fingerprint_until_it_is_there(make_project: Any, installed: Any) -> None:
+    """Also when only a project preset names it, in and outside a session of the project."""
+    from conftest import minimal_config
+    from vidgen import extensions
+    from vidgen.render.fingerprint import fingerprint_digest, fingerprint_inputs, input_digests
+    from vidgen.render.reasons import input_changes
+    from vidgen.render.worker import _text_cache_dir
+
+    root = make_project(minimal_config(theme={"preset": "house"}))
+    (root / "extensions").mkdir(exist_ok=True)
+    (root / "extensions" / "house.py").write_text(
+        "from vidgen.api import register_theme_preset\n"
+        f"register_theme_preset('house', base='dark_tech', fonts={{'heading': {FAMILY!r}}})\n", encoding="utf-8")
+    scene_id = Project.load(root).config.scenes[0].id
+
+    def inputs(in_session: bool = False) -> dict[str, Any]:
+        project = Project.load(root)
+        if not in_session:
+            return fingerprint_inputs(project, scene_id)
+        with extensions.project_session(project):
+            return fingerprint_inputs(project, scene_id)
+
+    missing = inputs()
+    assert missing["missing_fonts"] == [FAMILY] and inputs(in_session=True) == missing
+    installed(FAMILY)
+    found = inputs()
+    assert "missing_fonts" not in found and fingerprint_digest(found) != fingerprint_digest(missing)
+    assert input_changes(input_digests(missing), input_digests(found)) == ["a theme font was installed or removed"]
+    installed()
+    make_font(root / "fonts" / "x.ttf")
+    assert "missing_fonts" not in inputs()
+
+    texts = root / "texts"
+    drawn_without, drawn_with = _text_cache_dir(texts, "a", root, [FAMILY]), _text_cache_dir(texts, "a", root, [])
+    assert len({texts / "a", drawn_without, drawn_with}) == 3
+
+
+def test_lint_warns_once_also_when_every_still_is_current(make_project: Any, installed: Any, monkeypatch: pytest.MonkeyPatch,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    from conftest import minimal_config
+    from vidgen import cli
+    from vidgen.lint import run
+    from vidgen.render.pipeline import warn_fonts
+
+    root = make_project(minimal_config(theme={"font": "Nowhere"}))
+    monkeypatch.setattr(run, "_stills_current", lambda *args: True)
+    monkeypatch.setattr(run, "_scene_findings", lambda *args: ([], 0, 0))
+    monkeypatch.setattr("vidgen.storyboard.scene_starts", lambda project, preview: dict.fromkeys((s.id for s in project.config.scenes), 0.0))
+    for _ in range(2):   # each command says it again
+        assert cli.main(["lint", str(root)]) == 0
+        assert capsys.readouterr().err.count('theme font "Nowhere" is not installed') == 1
+    with cli._cli_logging():   # a command that renders twice, e.g. for its thumbnail
+        warn_fonts(Project.load(root))
+        warn_fonts(Project.load(root))
+    assert capsys.readouterr().err.count('theme font "Nowhere"') == 1
+
+
+def test_a_web_page_is_told_of_a_missing_font(make_project: Any, installed: Any) -> None:
+    """``missing_fonts`` is in the page's inputs, so its clip is drawn again once the font is installed."""
+    from types import SimpleNamespace
+
+    from conftest import minimal_config
+    from vidgen.theme import Theme
+    from vidgen.web.inputs import scene_page_inputs
+
+    project = Project.load(make_project(minimal_config(theme={"font": "Nowhere"})))
+    scene = SimpleNamespace(project=project, beats=[], theme=Theme(project.config.theme))
+    assert scene_page_inputs(scene, [])[0]["missing_fonts"] == ["Nowhere"]
+    installed("Nowhere")
+    assert "missing_fonts" not in scene_page_inputs(scene, [])[0]
 
 
 # ----- web pages ---------------------------------------------------------------------------------

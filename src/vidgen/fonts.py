@@ -23,8 +23,10 @@ an ``@font-face`` per file (:mod:`vidgen.web.inputs`) and :func:`font_file` find
 
 from __future__ import annotations
 
+import difflib
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -85,6 +87,9 @@ BUILTIN_ROLES: tuple[str, ...] = ("body", "heading", "quote", "quote_mark", "cod
 PROJECT_FONTS_FOLDER = "fonts"
 PROJECT_FONT_SUFFIXES: tuple[str, ...] = (".ttf", ".otf", ".woff")
 UNREAD_FONT_SUFFIXES: tuple[str, ...] = (".woff2",)
+
+#: Names every system has a font for (casefolded): never a missing family.
+GENERIC_FAMILIES: frozenset[str] = frozenset({"sans", "sans-serif", "serif", "monospace", "system-ui"})
 
 _registered: list[Path] | None = None
 _project_registered: dict[Path, Path] = {}
@@ -239,6 +244,8 @@ def register_project_fonts(root: Path, build_dir: Path) -> list[ProjectFont]:
         return fonts
     import manimpango
 
+    installed_families()   # listed before the process also knows this project's files
+
     for font in new:
         try:
             usable = _sfnt_copy(font, build_dir / PROJECT_FONTS_FOLDER) if font.path.suffix.lower() == ".woff" else font.path
@@ -252,6 +259,42 @@ def register_project_fonts(root: Path, build_dir: Path) -> list[ProjectFont]:
             log.warning("could not register the project's font %s (text in %s falls back to another font)", font.rel, font.family)
     _forget_font_lists()
     return fonts
+
+
+@lru_cache(maxsize=1)
+def installed_families() -> tuple[str, ...]:
+    """The font families Pango finds on this system (and the bundled ones, once registered), as
+    listed the first time in the process: a font installed later counts in the next command."""
+    import manimpango
+
+    return tuple(manimpango.list_fonts())
+
+
+def _usable_families(root: Path) -> list[str]:
+    """The installed and bundled families and those of the project's own font files."""
+    return [*installed_families(), *(entry.family for entry in BUNDLED_FAMILIES), *(font.family for font in project_fonts(root))]
+
+
+def missing_families(families: Iterable[str], root: Path) -> list[str]:
+    """Those of ``families`` that are neither installed, bundled nor in a file of the project's
+    ``fonts/`` folder, each once. Letter case does not count, as for Pango; a list (``Lato,
+    sans-serif``) is missing when all its names are. Empty while a file in ``fonts/`` cannot be
+    read: its family is unknown, and loading the project reports the file."""
+    try:
+        usable = {name.casefold() for name in _usable_families(root)} | GENERIC_FAMILIES
+    except VidgenError:
+        return []
+    by_name = {family.strip().casefold(): family.strip() for family in families}
+    return [family for name, family in by_name.items() if not any(part.strip() in usable for part in name.split(","))]
+
+
+def missing_font_message(family: str, root: Path) -> str:
+    """The warning for a theme ``family`` of :func:`missing_families`, with the nearest usable name."""
+    usable = {name.casefold(): name for name in _usable_families(root)}
+    close = difflib.get_close_matches(family.casefold(), list(usable), n=1, cutoff=0.8)
+    hint = f' (did you mean "{usable[close[0]]}"?)' if close else ""
+    return (f'theme font "{family}" is not installed{hint}, so its text is drawn in a fallback font; '
+            f"put its .ttf, .otf or .woff file in the project's {PROJECT_FONTS_FOLDER}/ folder, or install it")
 
 
 def font_file(family: str, *, bold: bool = False, italic: bool = False) -> Path | None:

@@ -228,6 +228,16 @@ def warn_images(project: Project) -> None:
         log.warning("generated image not made yet for %s; a placeholder is shown - run `vidgen imagegen` first", shown)
 
 
+def warn_fonts(project: Project) -> None:
+    """Log a warning per font family of the theme that is not installed (once per command, however
+    many renders it makes)."""
+    from vidgen.fonts import missing_font_message
+    from vidgen.render.fingerprint import missing_theme_fonts
+
+    for family in missing_theme_fonts(project):
+        log.warning(missing_font_message(family, project.root), extra={"once": True})
+
+
 def _recorded_render(project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
     """What the last render of the scene recorded about itself (``render`` in its timings);
     empty when there is none or its file is damaged."""
@@ -666,6 +676,7 @@ def render_scenes(
         raise VidgenError("frames per beat must not be negative")
     with extensions.project_session(project) as theme:
         _check_scenes(project)
+        warn_fonts(project)
         if not scene_ids:
             return SceneRuns()
         with _render_lock(project, preview):
@@ -1134,6 +1145,7 @@ def plan_render(
         selected = _checked_selection(project, preview, scenes)
         warn_audio(project)
         warn_images(project)
+        warn_fonts(project)
         planned = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
         drawn = _drawn_scenes(project, preview, planned, max_scenes)
         names = [entry.name for entry in hooks.registered("pre_render")]
@@ -1550,6 +1562,7 @@ def _render_and_join(
         warn_audio(project)
         mark_new_recordings(project)
         warn_images(project)
+        warn_fonts(project)
         to_render = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
         known = [s.id for s in project.config.scenes]
         note = also_rendered_note(project, preview, selected, to_render)
