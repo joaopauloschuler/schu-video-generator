@@ -43,11 +43,14 @@ def _eight_bit_grey(image: Image.Image) -> Image.Image:
     # Older Pillow versions open a 16-bit PNG as "I"; other files in that mode hold 32 bits.
     if not (image.mode.startswith("I;16") or (image.mode == "I" and image.format == "PNG")):
         return image
-    values = np.asarray(image).astype(np.uint32)
-    grey = Image.fromarray(((values + 128) // 257).astype(np.uint8))
+    values = np.array(image, dtype=np.uint32)
     transparent = image.info.get("transparency")
-    if transparent is not None:
-        grey.putalpha(Image.fromarray(np.where(values == transparent, 0, 255).astype(np.uint8)))
+    alpha = None if transparent is None else Image.fromarray(np.where(values == transparent, np.uint8(0), np.uint8(255)))
+    values += 128   # in place: a photo's worth of 32-bit values is large
+    values //= 257
+    grey = Image.fromarray(values.astype(np.uint8))
+    if alpha is not None:
+        grey.putalpha(alpha)
     return grey
 
 

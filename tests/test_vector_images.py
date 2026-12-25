@@ -172,6 +172,7 @@ def drawn(body: str) -> list[tuple[float, float]]:
             [(0.4, 1), (0.4, 1), (0.8, 1)],
         ),
         (f'<g id="a">{DOT}<use href="#a" opacity="0.5"/></g>', [(1, 1)]),   # a <use> of itself draws nothing
+        (f'<g style="visibility: hidden !important">{DOT}</g>{DOT}', [(1, 1)]),
         (f'<g visibility="hidden">{DOT}<g><rect width="9" height="9" opacity="0.5" visibility="visible"/></g></g>', [(0.5, 1)]),
         (f'<style>.off{{visibility:hidden}}</style><g class="off" style="display:inline">{DOT}</g>{DOT}', [(1, 1)]),
     ],
@@ -188,16 +189,21 @@ def test_root_opacity_and_visibility() -> None:
         svg_shapes(hidden.data, "x.svg")
 
 
-def test_inlined_use_is_drawn_where_the_use_was() -> None:
-    def boxes(opacity: str) -> list[tuple[float, ...]]:
+@pytest.mark.parametrize("use", ['x="10" y="5" width="3" transform="rotate(90)"', 'x="5" class="moved"'])
+def test_a_use_is_drawn_as_before_when_something_is_translucent(use: str) -> None:
+    def shapes(more: str) -> list[tuple[object, ...]]:
         body = (
-            '<defs><symbol id="s"><rect width="4" height="2"/></symbol><g id="t" transform="scale(2)"><use href="#s" x="1"/></g></defs>'
-            f'<use href="#t" x="10" y="5" width="3" transform="rotate(90)" {opacity}/>'
+            "<style>g { fill: #00ff00 } .moved { transform: translate(20, 3) } .own { fill: currentColor; color: #ff0000 } #s { stroke: #0000ff }</style>"
+            '<defs><symbol id="s"><rect width="4" height="2"/></symbol><rect id="t" class="own" width="3" height="3"/>'
+            '<g id="u" transform="scale(2)"><use href="#s" x="1"/></g></defs>'
+            f'<use href="#s" {use}/><use href="#t" {use}/><use href="#u" {use}/>{more}'
         )
         document = se.SVG.parse(io.BytesIO(sanitize_svg(svg(body), where="x.svg").data))
-        return [tuple(round(v, 3) for v in e.bbox()) for e in document.elements() if isinstance(e, se.Shape)][1:]
+        found = [e for e in document.elements() if isinstance(e, se.Shape)][1:]
+        return [(e.fill.hexrgb, e.stroke.hexrgb, *(round(v, 3) for v in e.bbox())) for e in found]
 
-    assert boxes('opacity="0.5"') == boxes("") != []
+    before = shapes("")
+    assert len(before) == 3 and shapes('<rect width="1" height="1" opacity="0.5"/>')[:3] == before
 
 
 def test_opacity_that_is_not_applied_warns() -> None:
@@ -205,7 +211,10 @@ def test_opacity_that_is_not_applied_warns() -> None:
     assert clean.warnings == ("x.svg: the style rule 'g > rect' sets opacity or visibility and is not applied; write it on the shape",)
     many = '<g id="a">' + DOT * 100 + "</g>" + '<use href="#a" opacity="0.5"/>' * 15
     clean = sanitize_svg(svg(many), where="x.svg")
-    assert clean.shapes == 100 and "its <use> elements repeat more than 1500 elements" in clean.warnings[0]
+    assert clean.shapes == 100 and "its <use> elements repeat it has more than 1500 elements" in clean.warnings[0]
+    # the file's own shapes count too: copies must not push them over the cap, where the smallest are dropped
+    clean = sanitize_svg(svg(DOT * 1490 + '<g id="a">' + DOT * 5 + '</g><use href="#a" opacity="0.5"/>'), where="x.svg")
+    assert clean.shapes == 1495 and len(clean.warnings) == 1
 
 
 def test_svg_without_opacity_keeps_its_attributes() -> None:

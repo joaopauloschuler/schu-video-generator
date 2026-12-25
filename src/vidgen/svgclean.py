@@ -223,7 +223,7 @@ def _href(element: ET.Element) -> str | None:
 # ----- opacity and visibility --------------------------------------------------------------------
 
 #: A CSS rule: its selector, and its body (of an at-rule: the rules inside).
-_CSS_RULE = re.compile(r"([^{}]+)\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}")
+_CSS_RULE = re.compile(r"(?<![^{}])([^{}]+)\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}")
 #: The selectors svgelements applies: ``*``, ``tag``, ``#id``, ``.class``, ``tag.class``.
 _SIMPLE_SELECTOR = re.compile(r"\*|#?[\w-]+|[\w-]*\.[\w-]+")
 _SETS_OPACITY = re.compile(r"(?:^|[\s;{])(?:(?:fill-|stroke-)?opacity|visibility)\s*:")
@@ -275,6 +275,10 @@ def _fraction(value: str | None) -> float:
     return min(max(float(match.group()) / (100 if "%" in value else 1), 0.0), 1.0)  # type: ignore[operator]
 
 
+def _visibility(properties: dict[str, str]) -> str:
+    return properties.get("visibility", "").partition("!")[0].strip()   # without "!important"
+
+
 def _paint_alpha(value: str) -> float:
     """The alpha of a paint (``rgba()``, ``#rrggbbaa``, ``transparent``); 1 when it has none."""
     import svgelements as se
@@ -287,15 +291,15 @@ def _paint_alpha(value: str) -> float:
 
 
 def _inline_uses(root: ET.Element, rules: _Rules) -> bool:
-    """Replace each ``<use>`` by a group holding a copy of what it points to, so each copy can
-    have its own opacity. ``False`` (stopped halfway) when that copies over :data:`MAX_SHAPES`
-    elements."""
+    """Put into each ``<use>`` a copy of what it points to instead of the link, so each copy can
+    have its own opacity. ``False`` (stopped halfway) when the copied elements and the file's
+    shapes together are over :data:`MAX_SHAPES` (the smallest shapes would be dropped)."""
     by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
-    copied = 0
+    count = sum(1 for e in root.iter() if local(e.tag) in _SHAPES)
 
     def inline(parent: ET.Element, around: frozenset[str | None]) -> bool:
         """``around``: the ids of the elements ``parent`` is in or copied from."""
-        nonlocal copied
+        nonlocal count
         for child in list(parent):
             inside = around | {child.get("id")}
             target_id = (_href(child) or "")[1:]
@@ -305,20 +309,15 @@ def _inline_uses(root: ET.Element, rules: _Rules) -> bool:
                     continue
                 inside |= {target_id}
                 target = copy.deepcopy(by_id[target_id])
-                copied += sum(1 for _ in target.iter())
-                if copied > MAX_SHAPES:
+                count += sum(1 for _ in target.iter())
+                if count > MAX_SHAPES:
                     return False
-                for element in target.iter():   # the copy has no ids: keep what the rules gave it
-                    _set_style(element, _full_style(element, rules))
+                for element in target.iter():
+                    if f"#{element.get('id')}" in rules:   # the copy has no id: keep what its rule gave it
+                        _set_style(element, _full_style(element, rules))
                     element.attrib.pop("id", None)
-                _set_style(child, _full_style(child, rules))
-                x, y = _floats(child, "x", "y")
-                child.set("transform", f"{child.get('transform', '')} translate({x}, {y})".strip())
-                for key in ("x", "y", "width", "height", "href", f"{{{XLINK_NS}}}href"):
+                for key in ("href", f"{{{XLINK_NS}}}href"):
                     child.attrib.pop(key, None)
-                child.tag = f"{{{SVG_NS}}}g"
-                if local(target.tag) == "symbol":
-                    target.tag = child.tag
                 child[:] = [target]
             if not inline(child, inside):
                 return False
@@ -336,7 +335,7 @@ def _apply_opacity(root: ET.Element, where: str) -> tuple[ET.Element, list[str]]
         warnings.append(f"{where}: the style rule '{others[0]}' sets opacity or visibility and is not applied; write it on the shape")
 
     def is_hidden(properties: dict[str, str]) -> bool:
-        return properties.get("visibility") in ("hidden", "collapse")
+        return _visibility(properties) in ("hidden", "collapse")
 
     def is_translucent(properties: dict[str, str]) -> bool:
         return _fraction(properties.get("opacity")) < 1 or any("%" in properties.get(f"{paint}-opacity", "") for paint in _PAINT_KEYS)
@@ -348,7 +347,7 @@ def _apply_opacity(root: ET.Element, where: str) -> tuple[ET.Element, list[str]]
         if _inline_uses(inlined, rules):
             root = inlined
         else:
-            warnings.append(f"{where}: its <use> elements repeat more than {MAX_SHAPES} elements: opacity and visibility set on or around a <use> are not applied")
+            warnings.append(f"{where}: with what its <use> elements repeat it has more than {MAX_SHAPES} elements: opacity and visibility set on or around a <use> are not applied")
 
     def apply(element: ET.Element, inherited: dict[str, str], opacity: float, hide_shapes: bool) -> None:
         own = _properties(element, rules)
@@ -360,10 +359,10 @@ def _apply_opacity(root: ET.Element, where: str) -> tuple[ET.Element, list[str]]
         if is_hidden(own):
             # Hidden on this element (a character's swap shape is shown again there), unless
             # something inside is visible. Manim needs the root shown: it holds the picture's box.
-            hide_shapes = element is root or any(_properties(e, rules).get("visibility") == "visible" for e in element.iter())
+            hide_shapes = element is root or any(_visibility(_properties(e, rules)) == "visible" for e in element.iter())
             if not hide_shapes:
                 style["display"] = "none"
-        elif own.get("visibility") == "visible":
+        elif _visibility(own) == "visible":
             hide_shapes = False
         if local(element.tag) in _SHAPES:
             if hide_shapes:
