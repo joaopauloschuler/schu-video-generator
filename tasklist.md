@@ -761,3 +761,4 @@ Nice-to-have / performance
 - [ ] `vars:`: spoken `credits` lines, `cut.hook` and `cut.end_card` lose their `${name}` before translation, so a new value makes their translations stale (`variables.py`, `cuts.py`, `delivery.py`)
 - [ ] `vars:`: the JSON Schema of `vidgen schema` flags `"${price}"` in a number field in editors
 - [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values
+- [ ] `vars:`, small gaps: a picture's file name written in full inside `vars:` counts as used by every scene (`render/asset_use.py`), so editing that picture draws all scenes again; `vidgen shorts suggest` writes the hook with the value filled in; the check for two configs with the same `output:` does not read `vars` from the other config's `include:` files
