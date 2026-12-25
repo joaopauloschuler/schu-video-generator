@@ -43,6 +43,7 @@ test('pilot splashes down, sails, dives, then flies to a moving pickup at differ
     assert.ok(titanCanDive(f));
     assert.notEqual(f.titanRadar, replay.titanRadar);
     assert.ok(titanMapped(f, replay.x, replay.y));
+    f.titanTarget = 'rings';
     sailToRings(hold);
     assert.ok(f.titanAnchored);
     assert.ok(Math.hypot(f.anchorX, f.anchorY) < 225);
@@ -106,6 +107,23 @@ test('splashdown carries heading and momentum into sailing, and waits for a slow
   assert.ok(safeTitanFlight(f));
   hold(6100, 'W');
   assert.ok(f.altitude > 1050 && !f.result);
+});
+
+test('standalone free flight keeps both clocks and guides a return to the sky scan', () => {
+  const f = titanFlightFields({ titanFree: true });
+  assert.ok(safeTitanFlight(f));
+  assert.ok(!safeTitanFlight({ ...f, elapsed: NaN }));
+  assert.ok(!safeTitanFlight({ ...f, titanEpoch: Infinity, missionTime: Infinity }));
+  flyTitanFlight(f, { up: 1 }, 10);
+  assert.ok(Math.abs(f.elapsed - 10) < 1e-8);
+  assert.ok(Math.abs(f.missionTime - 60) < 1e-8 && f.titanTime === f.missionTime);
+  f.titanTarget = 'sky';
+  const target = titanNavigation(f);
+  assert.ok(target.distance > target.radius);
+  f.heading = target.bearing;
+  const { message, metrics } = titanFlightInstruments(f);
+  assert.match(message, /Saturn Rise/);
+  assert.doesNotMatch(metrics[1][3], /Q/);
 });
 
 test('touch taps scan Saturn above the deck, photograph a cone and sample a river on the same chart', () => {
@@ -181,7 +199,9 @@ test('free exploration can dive again, relaunch, land elsewhere and keep its dis
   hold(1500);
   assert.equal(hold(0, ' '), 'dive');
   discoverTitan(f, 'rings');
+  f.titanTarget = 'spires';
   Object.assign(f, titanSailFields(f, true));
+  assert.equal(titanNavigation(f).id, 'spires');
   assert.equal(f.titanDives, 2);
   assert.ok(safeTitanFlight(f));
   hold(0, 'E');

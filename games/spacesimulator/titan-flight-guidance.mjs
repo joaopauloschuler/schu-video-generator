@@ -61,7 +61,8 @@ function survey(f, target, observation) {
   if (f.titanLandings && f.altitude < 12 && f.climb >= 0) return 'Hold W to climb clear of the sea';
   if (observation && !titanDiscovered(f, observation.id)) return 'Tap Space to scan ' + observation.name;
   if (observation?.id === target.id) return target.name + ' logged · Choose another site';
-  if (target.action === 'sky' && target.distance <= target.radius) return 'Hold W above the clouds · Space to scan';
+  if (target.action === 'sky') return course(target) || (target.distance <= target.radius ?
+    'Hold W above the clouds · Space to scan' : 'Fly above the clouds toward ' + target.name);
   if (target.action === 'photo' || target.action === 'low pass') {
     return course(target) || (target.action === 'photo' ? 'Scan within 1,800 m of terrain' : 'Scan within 550 m of terrain');
   }
@@ -81,11 +82,12 @@ export function titanFlightInstruments(f) {
   const warning = hazard || (f.altitude < 380 && f.climb < -19);
   const message = hazard ? 'Hold W now · Terrain ahead' :
     pickup ? intercept(f, target) : survey(f, target, observation);
+  const waterSite = target.action === 'sample' || target.action === 'sonar';
   const landing = !pickup && low && ground < 0;
   return { message, warning, metrics: [
     range(target),
-    ['Height', Math.floor(f.altitude), 'm', pickup ? 'Aim ' + target.altitude : ground > 0 ?
-      Math.floor(f.altitude - ground) + ' m clear' : low ? 'Hold Q to land' : 'Q at 1,000 m', hazard],
+    ['Height', Math.floor(f.altitude), 'm', pickup ? 'Aim ' + target.altitude : ground > 0 || !waterSite ?
+      Math.floor(f.altitude - Math.max(0, ground)) + ' m clear' : low ? 'Hold Q to land' : 'Q at 1,000 m', hazard],
     ['Speed', Math.round(f.speed), 'm/s', landing ? 'Land ≤ ' + TITAN_LANDING.speed : pickup ?
       'Catch ≤ ' + TITAN_PICKUP.speed : 'E to boost', landing && f.speed > TITAN_LANDING.speed],
     landing ? ['Sink', Math.max(0, -f.climb).toFixed(1), 'm/s', 'Land ≤ ' + TITAN_LANDING.sink, warning] : wind(air),

@@ -18,11 +18,12 @@ export const TITAN_LANDING = { approach: 1100, speed: 32, sink: 3.2, bank: 15 };
 export const TITAN_DIVE = { depth: 35, speed: 1.5 };
 export const TITAN_PICKUP = { radius: 500, height: 230, speed: 85 };
 
-/** Merge on the 'deploy' event. Both modes start on the same chart. */
-export function titanFlightFields({ titanOffset = 0, missionTime = 0, titanFree = false } = {}) {
+/** Merge on the 'deploy' event or start free exploration with its own clock. */
+export function titanFlightFields({ titanOffset = 0, missionTime = 0, elapsed = 0, titanFree = false } = {}) {
   const f = {
     stage: 'titanFlight', x: titanOffset, y: RELEASE_Y, heading: 0, altitude: TITAN_CHUTE.release,
-    ...stopped, speed: CRUISE, vy: CRUISE, titanFree, titanEpoch: missionTime, titanTime: 0,
+    ...stopped, speed: CRUISE, vy: CRUISE, titanFree, titanOffset, elapsed, missionTime,
+    titanEpoch: missionTime, titanTime: 0,
     titanSeed: TITAN_SEED, titanLandings: 0, titanDives: 0, titanAnchored: false,
     anchorX: 0, anchorY: 0, titanEvidence: false, titanRecovered: false, ...titanSurveyFields(),
   };
@@ -45,6 +46,7 @@ export function titanCanDive(f) {
 /** Merge when the sub returns to its anchor, with or without new evidence. */
 export function titanSailFields(f, delivered) {
   return { stage: 'titanSail', x: f.anchorX, y: f.anchorY, altitude: 0, ...stopped,
+    titanTarget: delivered && !f.titanFree ? '' : f.titanTarget,
     titanAnchored: false, titanEvidence: f.titanEvidence || delivered === true };
 }
 
@@ -185,7 +187,8 @@ export function flyTitanFlight(f, controls, dt) {
 export function safeTitanFlight(f) {
   const { stage, titanTime, titanEpoch, titanDives, titanLandings, titanAnchored, titanEvidence, homebound } = f;
   if (f.result || f.titanSeed !== TITAN_SEED || typeof f.titanFree !== 'boolean' || !validTitanSurvey(f) ||
-      !(titanTime >= 0 && titanEpoch >= 0 && f.heading >= 0 && f.heading < 360) ||
+      ![titanTime, titanEpoch, f.elapsed].every(t => Number.isFinite(t) && t >= 0) ||
+      !(Math.abs(f.titanOffset) <= TITAN_CHUTE.drift && f.heading >= 0 && f.heading < 360) ||
       !Number.isSafeInteger(titanLandings) || !Number.isSafeInteger(titanDives) ||
       titanLandings < 0 || titanDives < 0 || typeof titanEvidence !== 'boolean' ||
       f.titanRecovered !== !!homebound || titanAnchored !== (!titanFlying(f) && !homebound)) return false;
