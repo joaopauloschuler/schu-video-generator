@@ -26,7 +26,11 @@ function regolith(random) {
     // Expand both axes together to avoid thin triangles along the sightline.
     const u = position.getX(i), v = position.getY(i);
     const edge = Math.max(Math.abs(u), Math.abs(v));
-    const scale = 0.75 + 10 * (Math.max(0, edge - 65) / 47) ** 3;
+    // Keep the 0.75 m landing grid, then 1.25 m cells out to 87.5 m.
+    // Wider cells can put the rover's wheels a metre above a missing crater rim.
+    const outer = Math.max(0, edge - 65);
+    const horizon = Math.max(0, edge - 96) / 16;
+    const scale = 0.75 + (0.5 * outer + 1096.5 * horizon ** 3) / Math.max(1, edge);
     const x = u * scale, y = v * scale;
     const r = Math.hypot(x, y);
     // Outside the landing site, fade fine detail into broad, connected ridges.

@@ -89,7 +89,9 @@ for (const [site, { name, burn }] of LUNAR_SITES.entries()) {
       const turn = roverTarget(flight).turn;
       hold(flight, Math.abs(turn) / 1.3, { right: Math.sign(turn) });
       for (let i = 0; i < 1800 && !roverTarget(flight).stopping; i++) {
+        const { roverSpeed, wheelTravel } = flight;
         flyLunarVisit(flight, { up: 1 }, STEP);
+        near(flight.wheelTravel - wheelTravel, (roverSpeed + flight.roverSpeed) * STEP / 2);
       }
       const snapshot = { ...flight };
       hold(flight, 2, space);

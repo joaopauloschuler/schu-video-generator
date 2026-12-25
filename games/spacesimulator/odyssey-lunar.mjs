@@ -108,8 +108,9 @@ function drive(flight, { right = 0, up = 0, brake }, dt) {
   const slope = Math.hypot(1, grade);
   const rate = brake ? BRAKE : up ? 2.7 - Math.sign(up) * grade * GRAVITY / slope : 1.6;
   flight.roverSpeed += clamp(limit - roverSpeed, -rate * dt, rate * dt);
-  const travel = (roverSpeed + flight.roverSpeed) * dt / (2 * slope);
-  const x = roverX + dx * travel, y = roverY + dy * travel;
+  const travel = (roverSpeed + flight.roverSpeed) * dt / 2;
+  const horizontal = travel / slope;
+  const x = roverX + dx * horizontal, y = roverY + dy * horizontal;
   // Keep the rover clear of the legs and inside the modeled terrain.
   if (Math.hypot(x - flight.x, y - flight.y) < 5 || Math.hypot(x, y) > 85) {
     flight.roverSpeed = 0;
