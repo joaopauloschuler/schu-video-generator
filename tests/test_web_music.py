@@ -387,6 +387,46 @@ def test_the_key_follows_what_ducks_and_places_the_music(make_project: Any) -> N
     assert len(keys) == 3
 
 
+def _tone(seconds: float, hz: float) -> np.ndarray:
+    x = 0.3 * np.sin(2 * np.pi * hz * np.arange(int(seconds * RATE)) / RATE) * np.linspace(0.05, 1, int(seconds * RATE))
+    return np.stack([x, x], axis=1).astype(np.float32)
+
+
+@pytest.mark.parametrize("themes", [False, True])
+def test_a_scene_reads_its_own_music_while_the_one_before_still_sounds(make_project: Any, themes: bool) -> None:
+    """Two cues overlap in a crossfade transition, two themes in their own cross-fade: the quiet one before sets no scale."""
+    names = ("a", "b")
+    songs = [{"source": f"assets/{n}.wav", "volume": v} for n, v in zip(names, (-20, 0))]
+    if themes:
+        extra: dict[str, Any] = {"score": {"themes": dict(zip(names, songs)), "crossfade": 1}}
+    else:
+        extra = {"transition": "crossfade", "music": [{**songs[0], "to": "s1", "fade_out": 0}, {**songs[1], "from": "s2", "fade_in": 0}]}
+    scenes = [_scene(sid, 2, **({"music": {"theme": n}} if themes else {})) for sid, n in zip(("s1", "s2"), names)]
+    root = make_project({"title": "M", "format": {"width": 160, "height": 90, "fps": FPS}, "transition": "cut", "scenes": scenes, **extra})
+    for name, hz in zip(names, (200, 900)):
+        write_wav(root / "assets" / f"{name}.wav", _tone(8.0, hz))
+    project = Project.load(root)
+    with extensions.project_session(project):
+        data = wm.scene_music_data(project, "s2", FPS)
+        begun = data["start"] - data["cue"]["start"]
+    assert "b.wav" in data["cue"]["label"] and begun == pytest.approx(0.5 if themes else 0.0)
+    assert _series(data, "level")[data["first"] - data["from"] + 10] < 0.9   # the song's start is its quiet part
+
+
+def test_the_key_follows_a_themes_file_and_the_narration_under_a_swell(make_project: Any) -> None:
+    scenes = [_scene("s1", 2, music={"theme": "a"}), {**_scene("s2", 2), "duration": None, "beats": [{"id": "b", "text": "Two words"}]}]
+    root = make_project({"title": "M", "transition": "cut", "scenes": scenes,
+                         "score": {"themes": {"a": "assets/a.wav"}, "duck": {"depth": 0, "swell": 6}}})
+    path = root / "assets" / "a.wav"
+    write_wav(path, _click(1.0, [0.5]))
+    project = Project.load(root)
+    with extensions.project_session(project):
+        key = wm.music_data_key(project, FPS)
+        assert list(wm.music_inputs(project, FPS)["speech"]) == ["b"]
+        write_wav(path, _click(2.0, [0.5]))
+        assert wm.music_data_key(project, FPS) != key
+
+
 # ----- the page --------------------------------------------------------------------------------------
 
 

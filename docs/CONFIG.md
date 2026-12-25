@@ -8505,8 +8505,9 @@ video frame: a 4096-sample Hann window centred on the frame's time.
 the power from 25 Hz to 14 kHz, 0 at 36 dB under its 99.5th percentile; `low()`: 25–150 Hz, 0 at
 30 dB under; `onset()`: the mean rise of the log spectrum since the frame before, 1 at its 99.7th
 percentile. The percentiles are those of the source the scene plays (the whole song or one pass of
-the loop, from the cue's `start`, silence left out) at its own level. So 1 is the loudest the song
-gets, not the loudest the scene or the video gets: a quiet passage, a fade, a scene's lower `music:`
+the loop, from the cue's `start`, silence left out) at its own level; where two pieces
+overlap at the scene's start (a transition, a theme's cross-fade), the scene's own counts, for `t0`,
+`source` and `score` too. So 1 is the loudest the song gets, not the loudest the scene or the video gets: a quiet passage, a fade, a scene's lower `music:`
 level and ducking all read lower, also when the music is ducked from start to end. The cue's
 `volume` does not change the values. Then each value falls by at most a share per frame (bands 0.82,
 level 0.9, low 0.8, onset 0.7) and rises at once. These are the choices of the films "Parallel Space" and "Escapement", whose own

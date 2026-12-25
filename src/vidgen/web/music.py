@@ -43,7 +43,7 @@ from vidgen.fileio import write_text_atomic
 log = logging.getLogger("vidgen.web")
 
 #: Version of the analysis and of the data's layout (bumped when either changes).
-MUSIC_DATA_VERSION = 2
+MUSIC_DATA_VERSION = 3
 #: The analysis window (samples at 48 kHz; Hann) and the bands' range, as the films used them.
 WINDOW = 4096
 BAND_LOW_HZ, BAND_HIGH_HZ = 40.0, 12000.0
@@ -248,12 +248,11 @@ def has_music(config: Any) -> bool:
 
 
 def _ducks(config: Any) -> bool:
+    """Whether the narration changes the music's level (a ``swell`` follows it without a ``depth`` too)."""
     from vidgen import scoring
 
-    depths = [cue.duck.depth for cue in config.music_cues]
-    if scoring.uses_score(config):
-        depths.append(getattr(config.score.duck, "depth", 0.0))
-    return any(d > 0 for d in depths)
+    ducks = [cue.duck for cue in config.music_cues] + ([config.score.duck] if scoring.uses_score(config) else [])
+    return any(duck.depth > 0 or duck.swell > 0 for duck in ducks)
 
 
 def _planning_inputs(project: Any) -> dict[str, Any]:
@@ -305,9 +304,10 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
         for path in sorted(folder.rglob("*")):
             if path.is_file():
                 files[path.relative_to(root).as_posix()] = _file_digest(path)
-    for cue in cfg.music_cues:
-        if cue.source is not None and (root / cue.source).is_file():
-            files.setdefault(Path(cue.source).as_posix(), _file_digest(root / cue.source))
+    themes = cfg.score.themes.values() if cfg.score is not None else ()
+    for source in [*(cue.source for cue in cfg.music_cues), *(theme.source for theme in themes)]:
+        if source is not None and (root / source).is_file():
+            files.setdefault(Path(source).as_posix(), _file_digest(root / source))
     timings = planned_timings(project, fps)
     data: dict[str, Any] = {
         "version": MUSIC_DATA_VERSION, "vidgen": __version__, "fps": fps,
@@ -447,7 +447,7 @@ class PlacedMusic:
         level (one pass of a loop): no volume, fade or ducking, and nothing of the video's length."""
         from vidgen.music import RATE
 
-        key = (id(placement), bands)
+        key = (id(placement.source), bands)   # a theme's placements share their source
         if key not in self._scales:
             length = len(placement.source.data)
 
@@ -506,6 +506,17 @@ def scene_music_data(project: Any, scene_id: str, fps: int, bands: int = DEFAULT
     return data
 
 
+def _scene_cue(placements: Sequence[Any], scene_id: str, start: int, order: Sequence[str]) -> Any:
+    """The placement a scene (of the scenes ``order``) plays at its first sample ``start``: its own
+    music cue or theme, before one of an earlier scene that still sounds there (a transition, a
+    theme's cross-fade); ``None`` when nothing plays."""
+    at_start = [p for p in placements if p.start <= start]
+    begun = [p for p in at_start if not p.motif and order.index(p.scenes[0]) <= order.index(scene_id)]
+    if not begun:
+        return at_start[0] if at_start else None
+    return max(begun, key=lambda p: (scene_id in p.scenes, p.theme is None, order.index(p.scenes[0])))
+
+
 def _measure_scene(placed: PlacedMusic, scene_id: str, bands: int) -> dict[str, Any]:
     from vidgen.music import RATE
 
@@ -517,8 +528,7 @@ def _measure_scene(placed: PlacedMusic, scene_id: str, bands: int) -> dict[str, 
     margin = round(PAGE_MARGIN_SECONDS * fps)
     a, b = max(0, first - margin), first + round(scene["duration"] * fps) + margin
     placements = [p for p in placed.placements if p.start < end and p.end > start]
-    at_start = [p for p in placements if p.start <= start]
-    cue = next((p for p in at_start if p.theme is None), at_start[0] if at_start else None)
+    cue = _scene_cue(placements, scene_id, start, [s["id"] for s in placed.timings["scenes"]])
     reference = cue if cue is not None else min(placements, key=lambda p: p.start, default=None)
     scale, unit = None, 1.0
     if reference is not None:
