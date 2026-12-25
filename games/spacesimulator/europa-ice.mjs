@@ -1,4 +1,5 @@
 import { clamp } from './departure.mjs';
+import { matches } from './snapshot.mjs';
 import { cargoMetrics } from './lunar.mjs';
 import { ellipsePosition } from './transfer-orbit.mjs';
 import { SHELL_DEPTH, boreFields, meltIce, tunnelX, validIcePath, winchVial } from './europa-bore.mjs';
@@ -174,8 +175,6 @@ export function flyEuropaIce(flight, controls, dt) {
       return 'rendezvous';
   }
 }
-
-const matches = (flight, fields) => Object.entries(fields).every(([key, value]) => flight[key] === value);
 
 /** Validate a fresh stage boundary. Sub stages keep the probe at breakthrough,
  * and docking may spend the remaining lander fuel and replace the position. */

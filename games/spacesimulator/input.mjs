@@ -7,6 +7,7 @@ import { marsTransferring } from './mars-transfer.mjs';
 import { marsFlightTap } from './mars-flight.mjs';
 import { marsDroneTap } from './mars-drone.mjs';
 import { marsLabels } from './mars-legs.mjs';
+import { europaLabels, europaTap } from './europa-legs.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -60,10 +61,12 @@ export function flightInput(flight, onTransition) {
   let retried = false;
 
   function enabled(code) {
-    if (['moonClimb', 'marsChute', 'marsClimb'].includes(flight.stage)) return waitingForRetry && code === 'Space';
+    if (['moonClimb', 'marsChute', 'marsClimb', 'europaClimb'].includes(flight.stage)) {
+      return waitingForRetry && code === 'Space';
+    }
     if (flight.stage === 'service' && code === 'Space') return flight.kit;
-    if (flight.destination === 'mars') {
-      const labels = marsLabels(flight);
+    if (flight.destination === 'mars' || flight.destination === 'europa') {
+      const labels = flight.destination === 'mars' ? marsLabels(flight) : europaLabels(flight);
       if (labels) return Object.hasOwn(labels, code);
     }
     if (committed(flight)) return waitingForRetry && code === 'Space';
@@ -154,7 +157,7 @@ export function flightInput(flight, onTransition) {
     waitingForRetry = false;
     // Apply each discrete command at its actual timestamp, even if several
     // taps occur in one frame. A held key cannot repeat across the handoff.
-    if (marsTransferring(flight) || marsFlightTap(flight, code) || marsDroneTap(flight, code) ||
+    if (europaTap(flight, code) || marsTransferring(flight) || marsFlightTap(flight, code) || marsDroneTap(flight, code) ||
         transferring(flight) || ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) ||
         (stage === 'service' && code === 'Space')) {
       if (source !== null) tapped.add(source);

@@ -1,4 +1,5 @@
 import { clamp } from './departure.mjs';
+import { matches } from './snapshot.mjs';
 import { SHELL_DEPTH } from './europa-bore.mjs';
 import {
   BERTH, BORE, CAVE_DEPTH, CAVE_END, CAVE_LANES, CAVE_START, PING_SECONDS, TETHER_LENGTH, VENT,
@@ -196,8 +197,6 @@ export function flyEuropaSub(f, controls, dt) {
     dt -= seconds;
   }
 }
-
-const matches = (f, fields) => Object.entries(fields).every(([key, value]) => f[key] === value);
 
 export function subVialDelivered(f) {
   return f.subDelivered === true && f.subMapped === true && matches(f, collected) && matches(f, parked(BORE));

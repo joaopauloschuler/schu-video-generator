@@ -5,25 +5,44 @@ import { MIN_LUNAR, flyLunarVisit, lunarOrbitFields, lunarVisit } from './odysse
 import { MARS_TRANSFER_CAPACITY, flyMarsTransfer, marsTransferFields, marsTransferPlan, marsTransferring } from './mars-transfer.mjs';
 import { flyMarsFlight, marsEntryFields, marsFlying, marsLaunchFields } from './mars-flight.mjs';
 import { flyMarsDrone, marsDroneFields, marsDroning, sampleAboard } from './mars-drone.mjs';
+import { EUROPA_TRANSFER_CAPACITY, europaTransferFields, europaTransferring, flyEuropaTransfer } from './europa-transfer.mjs';
+import { europaDescentFields, europaOnIce, europaWinchFields, flyEuropaIce } from './europa-ice.mjs';
+import { europaDiving, europaSubFields, flyEuropaSub, subVialDelivered } from './europa-sub.mjs';
 
 // The launch budget includes expendable boosters. At Kestrel only the
 // remaining vehicle's tanks can be refilled. Both budgets are delta-v in m/s.
 export const LAUNCH_BUDGET = 11000;
 export const CAPACITY = 8600;
-export const MARS_DOCK = { stage: 'marsDock', x: 3, y: -1.5, range: 20, closing: 0, vx: 0, vy: 0 };
+const APPROACH = { x: 3, y: -1.5, range: 20, closing: 0, vx: 0, vy: 0 };
+export const MARS_DOCK = { stage: 'marsDock', ...APPROACH };
+export const EUROPA_DOCK = { stage: 'europaDock', ...APPROACH };
+export const landerDocking = ({ stage }) => stage === MARS_DOCK.stage || stage === EUROPA_DOCK.stage;
+
+export function journeyCapacity({ destination }) {
+  if (destination === 'europa') return EUROPA_TRANSFER_CAPACITY;
+  return destination === 'mars' ? MARS_TRANSFER_CAPACITY : CAPACITY;
+}
+
+export function returnedSample(flight) {
+  if (flight.destination === 'mars') return sampleAboard(flight);
+  if (flight.destination !== 'europa') return true;
+  return subVialDelivered(flight) && flight.vialAttached === true && flight.vialRecovered === true &&
+    flight.breakthrough === true && flight.iceDepth === 0 && flight.europaOrbitReached === true && flight.homebound === true;
+}
 
 function dock(flight) {
   const wear = 12 * Math.max(0, flight.closing - 0.2) + 20 * Math.hypot(flight.vx, flight.vy);
   flight.condition -= Math.round(wear);
   Object.assign(flight, { result: null, closing: 0, vx: 0, vy: 0 });
-  if (flight.stage === 'marsDock') {
+  if (flight.stage === 'europaDock') {
+    Object.assign(flight, europaTransferFields(true));
+  } else if (flight.stage === 'marsDock') {
     Object.assign(flight, marsTransferFields(true), { homeFuel: flight.propellant });
   } else flight.stage = 'service';
 }
 
 function service(flight, { forward, brake }, dt) {
-  const mars = flight.destination === 'mars';
-  const capacity = mars ? MARS_TRANSFER_CAPACITY : CAPACITY;
+  const capacity = journeyCapacity(flight);
   flight.elapsed += dt;
   flight.missionTime += dt;
   if (forward > 0) {
@@ -31,7 +50,9 @@ function service(flight, { forward, brake }, dt) {
     flight.kit = flight.propellant === capacity;
   }
   if (flight.kit && brake) {
-    Object.assign(flight, mars ? marsTransferFields(false) : transferFields(false, MIN_LUNAR));
+    if (flight.destination === 'europa') Object.assign(flight, europaTransferFields(false));
+    else if (flight.destination === 'mars') Object.assign(flight, marsTransferFields(false));
+    else Object.assign(flight, transferFields(false, MIN_LUNAR));
   }
 }
 
@@ -47,11 +68,22 @@ export function earthEntry(flight) {
 export function flyOdyssey(flight, controls, dt, approach, onGate) {
   if (departing(flight)) {
     flyDeparture(flight, controls, dt);
-  } else if (flight.stage === 'orbit' || flight.stage === 'marsDock') {
+  } else if (flight.stage === 'orbit' || landerDocking(flight)) {
     approach(flight, controls, dt, onGate);
     if (flight.result === 'Docked') dock(flight);
   } else if (flight.stage === 'service') {
     service(flight, controls, dt);
+  } else if (europaTransferring(flight)) {
+    const event = flyEuropaTransfer(flight, controls, dt);
+    if (event === 'captured') Object.assign(flight, europaDescentFields());
+    if (event === 'entry') earthEntry(flight);
+  } else if (europaOnIce(flight)) {
+    const event = flyEuropaIce(flight, controls, dt);
+    if (flight.stage === 'iceMelt') flight.kit = false;
+    if (event === 'dive') Object.assign(flight, europaSubFields(flight));
+    if (event === 'rendezvous') Object.assign(flight, EUROPA_DOCK);
+  } else if (europaDiving(flight)) {
+    if (flyEuropaSub(flight, controls, dt) === 'delivered') Object.assign(flight, europaWinchFields());
   } else if (marsTransferring(flight)) {
     const event = flyMarsTransfer(flight, controls, dt);
     if (event === 'mars') Object.assign(flight, marsEntryFields(marsTransferPlan(flight).periapsis));
@@ -74,9 +106,7 @@ export function flyOdyssey(flight, controls, dt, approach, onGate) {
     if (before === 'glide' && flight.stage === 'rollout') {
       flight.condition -= Math.round(3 * Math.max(0, flight.sink - 2) + flight.touchdownBank / 2);
     }
-    if (flight.destination === 'mars' && flight.result === 'Landed' && !sampleAboard(flight)) {
-      flight.result = 'Sample missing';
-    }
+    if (flight.result === 'Landed' && !returnedSample(flight)) flight.result = 'Sample missing';
   }
   if (flight.condition <= 0) {
     flight.condition = 0;

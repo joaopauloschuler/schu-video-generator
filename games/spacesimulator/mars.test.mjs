@@ -10,7 +10,7 @@ import { MARS_RCS } from './mars-flight.mjs';
 import { sampleAboard } from './mars-drone.mjs';
 import { debrief, rewindCue } from './guidance.mjs';
 import { journeyFuel, odysseyDetail, odysseyInstruments, sampleStatus } from './odyssey-guidance.mjs';
-import { fly, launch, dock, reentry, touchdown } from './journey-controls.test-helper.mjs';
+import { fly, launch, dock, dockLander, reentry, touchdown } from './journey-controls.test-helper.mjs';
 
 function flyRoundTrip() {
   const saves = new Map();
@@ -114,13 +114,7 @@ function flyRoundTrip() {
   const { landerFuel, condition } = flight;
   assert.ok(landerFuel >= MARS_RCS);
   assert.equal(flight.range, 20);
-  hold(1000, 'A');
-  hold(1000, 'W');
-  hold(1000, ' ');
-  hold(2000, 'E');
-  hold(3000);
-  hold(1800, 'Q');
-  hold(500);
+  dockLander(hold);
   assert.equal(flight.propellant, reserve);
   assert.ok(flight.landerFuel < landerFuel && flight.condition < condition);
   transfer('home');

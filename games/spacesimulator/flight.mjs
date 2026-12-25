@@ -5,8 +5,7 @@ import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './resc
 import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
 import { flyLunar, lunar } from './lunar.mjs';
-import { flyOdyssey } from './odyssey-flight.mjs';
-import { sampleAboard } from './mars-drone.mjs';
+import { flyOdyssey, landerDocking, returnedSample } from './odyssey-flight.mjs';
 
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
@@ -33,8 +32,8 @@ export function newFlight() {
 }
 
 export function completed(flight) {
-  if (flight.destination === 'mars') {
-    return flight.result === 'Landed' && flight.stage === 'rollout' && flight.speed === 0 && sampleAboard(flight);
+  if (flight.destination === 'mars' || flight.destination === 'europa') {
+    return flight.result === 'Landed' && flight.stage === 'rollout' && flight.speed === 0 && returnedSample(flight);
   }
   return flight.result === (flight.goal ?? 'Docked');
 }
@@ -214,7 +213,7 @@ function advance(flight, controls, duration, onGate) {
   const final = exit ?? end;
   if (flight.odyssey) {
     flight.missionTime += final.dt;
-    const tank = flight.stage === 'marsDock' ? 'landerFuel' : 'propellant';
+    const tank = landerDocking(flight) ? 'landerFuel' : 'propellant';
     const cost = Math.abs(final.horizontal.speed - flight.vx) +
       Math.abs(final.vertical.speed - flight.vy) + Math.abs(final.axial.speed - flight.closing);
     flight[tank] = Math.max(0, flight[tank] - cost);
@@ -269,7 +268,7 @@ export function step(flight, controls = {}, duration = STEP, onGate) {
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
-  if (flight.odyssey && flight.stage !== 'orbit' && flight.stage !== 'marsDock') return null;
+  if (flight.odyssey && flight.stage !== 'orbit' && !landerDocking(flight)) return null;
   if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight)
       || storm(flight) || signal(flight) || mountain(flight)) return null;
   const projected = { ...flight, elapsed: 0 };

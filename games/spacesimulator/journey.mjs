@@ -4,6 +4,8 @@ import { MISSIONS, missionFlight } from './missions.mjs';
 import { ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
 import { inEntryCorridor } from './return.mjs';
 import { LAUNCH_BUDGET, earthEntry } from './odyssey-flight.mjs';
+import { matches, matchesShape } from './snapshot.mjs';
+export { matches };
 
 const RUNWAY = MISSIONS.find(mission => mission.id === 'runway');
 const VERSION = 1;
@@ -13,8 +15,6 @@ export function journeyFlight() {
     propellant: LAUNCH_BUDGET, condition: 100, kit: false };
 }
 
-export const matches = (flight, fields) => Object.entries(fields).every(([key, value]) => flight[key] === value);
-
 export function docked(flight) {
   return matches(flight, { range: 0, closing: 0, vx: 0, vy: 0 }) &&
     !overLimit(Math.hypot(flight.x, flight.y), LIMITS.offset);
@@ -23,10 +23,7 @@ export function docked(flight) {
 /** Check the flat fields and shared launch and docking constraints. */
 export function validSnapshot(flight, shape, capacity) {
   const { stage, elapsed, missionTime, propellant, condition, gateIndex } = flight;
-  if (Object.keys(flight).length !== Object.keys(shape).length ||
-      !Object.entries(shape).every(([key, sample]) => typeof sample === 'number'
-        ? Number.isFinite(flight[key]) && Math.abs(flight[key]) < 1e12
-        : typeof flight[key] === typeof sample)) return false;
+  if (!matchesShape(flight, shape)) return false;
   if (stage === 'runway') return matches(flight, shape);
   if (flight.odyssey !== true || flight.goal !== 'Landed' || flight.result !== null ||
       condition <= 0 || condition > 100 || propellant < 0 || propellant > capacity ||

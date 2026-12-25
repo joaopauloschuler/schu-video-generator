@@ -12,7 +12,9 @@ const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', wa
 
 export function rewindCue(flight, cue, orbit) {
   const { stage, elapsed, armed } = flight;
-  if (stage === 'moonClimb' || stage === 'marsClimb') return { message: 'Rewound · Press Space to resume the guided climb' };
+  if (['moonClimb', 'marsClimb', 'europaClimb'].includes(stage)) {
+    return { message: 'Rewound · Press Space to resume the guided climb' };
+  }
   if (stage === 'marsChute') return { message: 'Rewound · Press Space to resume descent' };
   if (orbit) {
     const needsAction = !armed && (orbit.windowOpen || stage === 'match');

@@ -31,6 +31,16 @@ export function dock(hold) {
   hold(1200);
 }
 
+export function dockLander(hold) {
+  hold(1000, 'A');
+  hold(1000, 'W');
+  hold(1000, ' ');
+  hold(2000, 'E');
+  hold(3000);
+  hold(1800, 'Q');
+  hold(500);
+}
+
 export function reentry(hold) {
   hold(800);
   hold(8000, 'D');
