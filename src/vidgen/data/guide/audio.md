@@ -18,8 +18,8 @@ character and the estimated cost (or why it is unknown) and `note:` / `problem:`
 before a real run. Then listen to one beat (`vidgen tts --beat ID`, `vidgen readback`) before
 voicing the whole video. One provider per video: named `voices:` change `voice` / `instructions`
 / `speed`, not `provider`; try another provider in a variant (it gets its own `audio/<variant>/`).
-A voice or model of a provider the video does not use is a config error: ElevenLabs takes `voice_id`
-and `model_id`, Kokoro `voice`, OpenRouter `voice` and `model`.
+ElevenLabs takes `voice_id` and `model_id`, Kokoro `voice`, OpenRouter `voice` and `model`: another
+provider's key instead of the right one is a config error, beside it a warning.
 If the account requires Zero Data Retention, pick a model with a ZDR endpoint (most TTS models
 have one; schu-video-generator's error lists them when a model is refused). A real run ends with what
 OpenRouter charged, or `cost not reported by openrouter yet (...)` when its cost records lag:

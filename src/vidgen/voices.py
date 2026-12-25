@@ -133,8 +133,9 @@ _CHOICE_KEYS = {"voice_id": "voice", "voice": "voice_id", "model_id": "model", "
 
 def ignored_voice_keys(config: VideoConfig, base: VideoConfig) -> tuple[list[Problem], list[Problem]]:
     """Errors and warnings about the keys ``config``'s ``voice:`` gives that belong to providers
-    the project does not use. A key that picks a voice or a model is an error (another voice would
-    speak), any other a warning. Used are the providers of ``config``, of the ``base`` config
+    the project does not use. A key that picks a voice or a model is an error when the provider in
+    use has its own key for that and it is not given (a default would speak instead), any other key
+    a warning. Used are the providers of ``config``, of the ``base`` config
     under it and of every variant of ``base``: a variant is merged over the base's keys."""
     used = config.voice.provider
     voices = [entry.get("voice") for entry in base.variants.values() if isinstance(entry, Mapping)]
@@ -148,10 +149,9 @@ def ignored_voice_keys(config: VideoConfig, base: VideoConfig) -> tuple[list[Pro
             continue
         message = f"{key} is {_owners(key, used)} setting, but this video uses {used}"
         switch = "set provider: " + " or ".join(provider for provider, keys in PROVIDER_VOICE_KEYS.items() if key in keys)
-        if key in _CHOICE_KEYS:
-            other = _CHOICE_KEYS[key]
-            fix = f"replace it with {other}" if other in PROVIDER_VOICE_KEYS[used] and other not in given else "leave it out"
-            errors.append(Problem(f"voice.{key}", f"{message}: {fix}, or {switch}"))
+        own = _CHOICE_KEYS.get(key)
+        if own in PROVIDER_VOICE_KEYS[used] and own not in given:
+            errors.append(Problem(f"voice.{key}", f"{message}: replace it with {own}, or {switch}"))
         else:
             warnings.append(Problem(f"voice.{key}", f"{message}, which ignores it: leave it out, or {switch}"))
     return errors, warnings

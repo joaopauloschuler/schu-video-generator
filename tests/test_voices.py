@@ -142,30 +142,40 @@ def test_a_voice_of_an_unused_provider_stops_before_a_request(make_project, api:
 
 
 @pytest.mark.parametrize(
-    ("voice", "expected"),
+    ("voice", "key", "fix"),
     [
-        ({"provider": "kokoro", "voice_id": "af_bella"}, {"voice.voice_id": "replace it with voice, or set provider: elevenlabs"}),
-        ({"provider": "kokoro", "voice": "af_bella", "voice_id": "x"}, {"voice.voice_id": "leave it out, or set provider: elevenlabs"}),
-        ({"provider": "kokoro", "model": "a/b", "model_id": "m"}, {
-            "voice.model": "leave it out, or set provider: openrouter", "voice.model_id": "leave it out, or set provider: elevenlabs",
-        }),
-        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, {"voice.voice_id": "replace it with voice, or set provider: elevenlabs"}),
+        ({"provider": "kokoro", "voice_id": "af_bella"}, "voice_id", "replace it with voice, or set provider: elevenlabs"),
+        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, "voice_id", "replace it with voice, or set provider: elevenlabs"),
+        ({"voice_id": "v", "model": "a/b"}, "model", "replace it with model_id, or set provider: openrouter"),
     ],
 )
-def test_choice_keys_of_an_unused_provider_name_the_likely_fix(make_project, voice: dict[str, Any], expected: dict[str, str]) -> None:
+def test_a_choice_key_without_the_providers_own_is_an_error(make_project, voice: dict[str, Any], key: str, fix: str) -> None:
     with pytest.raises(VidgenError) as info:
         Project.load(make_project(minimal_config(voice=voice)))
-    assert {p.location: p.message.partition(f"uses {voice['provider']}: ")[2] for p in info.value.problems} == expected
+    assert [(p.location, p.message.partition(": ")[2]) for p in info.value.problems] == [(f"voice.{key}", fix)]
 
 
-def test_a_plan_draft_switched_to_kokoro_loads_after_the_named_fixes(make_project) -> None:
-    """`vidgen plan` writes ElevenLabs' voice_id and model_id; the messages say all there is to change."""
+@pytest.mark.parametrize(
+    ("voice", "keys"),
+    [
+        ({"provider": "kokoro", "voice": "af_heart", "voice_id": "x", "model_id": "m"}, ["voice_id", "model_id"]),
+        ({"provider": "kokoro", "model_id": "m", "model": "a/b"}, ["model_id", "model"]),   # Kokoro has no model key
+        ({"provider": "openrouter", "model": "a/b", "voice": "x", "voice_id": "v", "model_id": "m"}, ["voice_id", "model_id"]),
+        ({"voice_id": "v", "voice": "Rachel", "model_id": "m", "model": "a/b"}, ["model", "voice"]),
+    ],
+)
+def test_a_leftover_choice_key_only_warns(make_project, voice: dict[str, Any], keys: list[str]) -> None:
+    warnings = [w for w in tts.tts_warnings(Project.load(make_project(minimal_config(voice=voice)))) if "which ignores it: leave it out" in w]
+    assert [w.partition(":")[0] for w in warnings] == [f"voice.{key}" for key in keys]
+
+
+def test_a_plan_draft_switched_to_kokoro_loads_after_the_named_fix(make_project) -> None:
+    """`vidgen plan` writes ElevenLabs' voice_id and model_id: only the voice must be replaced."""
     voice: dict[str, Any] = {**PLAN_VOICE, "provider": "kokoro"}
     with pytest.raises(VidgenError) as info:
         Project.load(make_project(minimal_config(voice=voice)))
-    fixes = {p.location: p.message.partition("uses kokoro: ")[2].partition(", or ")[0] for p in info.value.problems}
-    assert fixes == {"voice.voice_id": "replace it with voice", "voice.model_id": "leave it out"}
-    del voice["voice_id"], voice["model_id"]
+    assert [p.location for p in info.value.problems] == ["voice.voice_id"] and "replace it with voice," in str(info.value)
+    del voice["voice_id"]
     voice["voice"] = "af_heart"
     assert Project.load(make_project(minimal_config(voice=voice), folder="fixed")).voice().voice == "af_heart"
 

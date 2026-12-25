@@ -1554,12 +1554,13 @@ These keys are ElevenLabs'. With `provider: openrouter` the voice is `model`, `v
 (see [narration providers](#narration-providers)). A key of a provider that neither the video nor
 one of its [variants](#variants) uses:
 
-- `voice_id`, `model_id`, `voice`, `model` stop every command with a config error, because another
-  voice would speak: `voice: {voice: Rachel}` without `provider:` gives `voice.voice: voice is an
-  OpenRouter or Kokoro setting, but this video uses elevenlabs: replace it with voice_id, or set
-  provider: openrouter or kokoro`;
-- any other key (`speed`, `instructions`, `lang`, `settings`...) is ignored, and `vidgen validate`
-  and `vidgen tts` warn.
+- is a config error when it picks the voice (`voice_id`, `voice`) or the model (`model_id`, `model`)
+  and the provider in use has its own key for that, not given: its default would speak instead.
+  `voice: {voice: Rachel}` without `provider:` gives `voice.voice: voice is an OpenRouter or Kokoro
+  setting, but this video uses elevenlabs: replace it with voice_id, or set provider: openrouter or
+  kokoro`;
+- is otherwise ignored, and `vidgen validate` and `vidgen tts` warn (`speed` with ElevenLabs, a
+  `voice_id` beside Kokoro's `voice`).
 
 ## Narration providers
 
