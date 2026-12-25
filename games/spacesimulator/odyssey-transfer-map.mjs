@@ -77,11 +77,19 @@ export function drawTransferMap(canvas, flight, view, plan) {
   const { homebound, transferTime } = flight;
   const { path, moon, duration, gate, aligned } = plan;
   const earth = { x: -(side ? 0.95 : 0.5) * unit, y: 0.27 * unit - (side ? 0 : 26), radius: unit * 0.076 };
+  const orbit = earth.radius * 1.42;
+  const periapsis = path(homebound ? duration : 0);
+  const parking = Math.hypot(periapsis.x, periapsis.y) / MOON_DISTANCE;
   // Reflect the outbound view so the Moon's arc always sweeps above the route.
   const sign = homebound ? -1 : 1;
-  const project = p => ({
-    x: earth.x + unit * p.x / MOON_DISTANCE, y: earth.y + sign * unit * p.y / MOON_DISTANCE,
-  });
+  function project(p) {
+    // Enlarge low orbit with the globe, tapering back to scale by the first grid arc.
+    // The preview, ship and entry marker must meet at the same spot on that orbit.
+    const radius = Math.hypot(p.x, p.y) / MOON_DISTANCE;
+    const zoom = Math.max(0, (0.25 - radius) / (0.25 - parking)) ** 2;
+    const scale = (unit + (orbit - parking * unit) * zoom / radius) / MOON_DISTANCE;
+    return { x: earth.x + scale * p.x, y: earth.y + sign * scale * p.y };
+  }
   const lunar = { ...project(moon(transferTime)), radius: unit * 0.046 };
   ctx.save();
   ctx.textAlign = 'center';
@@ -97,7 +105,10 @@ export function drawTransferMap(canvas, flight, view, plan) {
   function trace(at, from, to, ink, weight, dash) {
     ctx.beginPath();
     for (let i = 0; i <= 120; i++) {
-      const p = project(at(from + (to - from) * i / 120));
+      // Sample more densely at the fast turn around Earth.
+      const t = i / 120;
+      const fraction = at === moon ? t : homebound ? t * (2 - t) : t * t;
+      const p = project(at(from + (to - from) * fraction));
       ctx.lineTo(p.x, p.y);
     }
     stroke(ctx, ink, weight, dash);
@@ -118,13 +129,9 @@ export function drawTransferMap(canvas, flight, view, plan) {
   }
   const arrival = project(path(duration));
   if (homebound) {
-    const r = earth.radius * 1.42;
-    const target = { x: earth.x + r * Math.cos(gate), y: earth.y - r * Math.sin(gate) };
-    ring(ctx, earth, r, ICE + '88', 1, [2, 4]);
+    const target = { x: earth.x + orbit * Math.cos(gate), y: earth.y - orbit * Math.sin(gate) };
+    ring(ctx, earth, orbit, ICE + '88', 1, [2, 4]);
     ring(ctx, target, 6 * size, GOLD, 2);
-    const bearing = Math.atan2(arrival.y - earth.y, arrival.x - earth.x);
-    arrival.x = earth.x + r * Math.cos(bearing);
-    arrival.y = earth.y + r * Math.sin(bearing);
   } else {
     const target = project(moon(duration));
     ring(ctx, target, 13 * size, GOLD, 1.4, [3, 4]);

@@ -121,11 +121,11 @@ test('the chart registers both globes inside portrait and landscape flight views
     else globalThis.devicePixelRatio = original;
   });
   globalThis.devicePixelRatio = 2;
-  const ctx = {};
-  for (const name of ['setTransform', 'clearRect', 'save', 'restore', 'beginPath', 'arc', 'setLineDash',
-    'stroke', 'lineTo', 'fill', 'translate', 'rotate', 'scale', 'moveTo', 'closePath', 'strokeText',
-    'fillText', 'fillRect', 'strokeRect']) ctx[name] = () => {};
   for (const [width, height] of [[320, 340], [700, 125]]) {
+    const ctx = {};
+    for (const name of ['setTransform', 'clearRect', 'save', 'restore', 'beginPath', 'arc', 'setLineDash',
+      'stroke', 'lineTo', 'fill', 'translate', 'rotate', 'scale', 'moveTo', 'closePath', 'strokeText',
+      'fillText', 'fillRect', 'strokeRect']) ctx[name] = () => {};
     const canvas = { clientWidth: width, clientHeight: height + 200, getContext: () => ctx };
     const view = { left: width / 2, right: width / 2, up: 75, down: height - 75, centerY: 125 };
     for (const homebound of [false, true]) {
@@ -141,6 +141,23 @@ test('the chart registers both globes inside portrait and landscape flight views
         }
       }
     }
+    // At the center of the entry window the drawn path and approaching ship
+    // should both meet the gold target outside the magnified Earth.
+    const flight = { ...start(true), burnIndex: 0, nodeStep: 6 };
+    flyTransfer(flight, space, STEP);
+    const { duration, warp } = transferPlan(flight);
+    flyTransfer(flight, space, (duration - 1e-6) / warp);
+    let arc, target, end, ship;
+    ctx.arc = (x, y) => { arc = { x, y }; };
+    ctx.stroke = () => { if (ctx.strokeStyle === '#ffc66a') target = arc; };
+    ctx.lineTo = (x, y) => { if (!ship) end = { x, y }; };
+    ctx.translate = (x, y) => { ship ??= { x, y }; };
+    const { earth } = drawTransferMap(canvas, flight, view, transferPlan(flight));
+    assert.ok(Math.hypot(end.x - earth.x, end.y - earth.y) > earth.radius);
+    near(target.x, end.x);
+    near(target.y, end.y);
+    near(ship.x, end.x);
+    near(ship.y, end.y);
   }
 });
 
