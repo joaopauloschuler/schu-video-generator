@@ -19,7 +19,7 @@ from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
-from vidgen.tts.cache import BeatAudioStatus, audio_status, import_recordings_command, import_sources, mp3_path, recording_warnings
+from vidgen.tts.cache import BeatAudioStatus, audio_status, import_commands, import_sources, mp3_path, recording_warnings, unimported_recordings
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
@@ -149,11 +149,11 @@ def _final_film(project: Project) -> _Film:
 
 def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
     """The commands that make the film with every voice, as text: the import of the author's
-    recordings that wait for it, ``vidgen tts`` when another beat's recording is missing or outdated,
-    then the render."""
-    waiting = import_sources(project)
-    commands = [import_recordings_command(project, waiting.values())] if waiting else []
-    if any(status.state not in ("ok", "own") and status.beat_id not in waiting for status in statuses):
+    recordings that wait for it, ``vidgen tts`` when another beat's recording is missing or outdated
+    (or is copied from the base config once imported there), then the render."""
+    waiting, here = import_sources(project, statuses), unimported_recordings(project).values()
+    commands = import_commands(project, waiting.values())
+    if any(status.state not in ("ok", "own") and waiting.get(status.beat_id) not in here for status in statuses):
         commands.append(tts_command(project.config_file, force=False, variant=project.variant))
     return ", then ".join(f"`{command}`" for command in [*commands, _final_render_command(project)])
 

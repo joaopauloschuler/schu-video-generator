@@ -22,7 +22,7 @@ from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transcripts import NARRATOR
-from vidgen.tts.cache import AudioState, audio_status
+from vidgen.tts.cache import AudioState, audio_status, import_sources
 from vidgen.videoplan import beat_seconds
 from vidgen.voices import DEFAULT_VOICE, beat_voice_names, speaker_label
 
@@ -39,7 +39,8 @@ _STATES: dict[AudioState, str] = {
 class ScriptBeat:
     """A beat on the page: ``voice`` its voice's name (``default``: the base voice), ``spoken``
     what the voice gets when that is not ``text``, ``seconds`` its recording's length or, when
-    ``state`` is ``missing``, the estimate from its words, ``copy_of`` the beat a cold open repeats."""
+    ``state`` is ``missing``, the estimate from its words, ``unimported`` whether a recording of the
+    author's waits for ``vidgen narration import``, ``copy_of`` the beat a cold open repeats."""
 
     id: str
     voice: str
@@ -50,6 +51,7 @@ class ScriptBeat:
     seconds: float
     state: AudioState
     text_changed: bool
+    unimported: bool
     copy_of: str | None
 
 
@@ -93,6 +95,7 @@ def narration_script(project: Project) -> NarrationScript:
     config = project.config
     voices, copies = beat_voice_names(config), cold_open_sources(project)
     statuses = {status.beat_id: status for status in audio_status(project)}
+    waiting = import_sources(project, statuses.values())
     marks = {mark.scene: mark for mark in chapter_marks(config.scenes)}
     chapter: str | None = None
     scenes = []
@@ -110,7 +113,7 @@ def narration_script(project: Project) -> NarrationScript:
                 text=beat.text, spoken=spoken.spoken if spoken.changed else None,
                 words=max(1, round(estimated_words(beat.text))),   # a short Japanese word counts as less than half of one
                 seconds=beat_seconds(project, beat.id, beat.text),
-                state=status.state, text_changed=status.text_changed, copy_of=copies.get(beat.id),
+                state=status.state, text_changed=status.text_changed, unimported=beat.id in waiting, copy_of=copies.get(beat.id),
             ))
         if beats or heading is not None:
             scenes.append(ScriptScene(scene.id, scene.type, chapter, heading, tuple(beats)))
@@ -133,12 +136,17 @@ def _minutes(seconds: float) -> str:
     return f"{minutes} min {rest} s" if minutes else f"{rest} s"
 
 
+def _state_text(beat: ScriptBeat) -> str:
+    return "recorded by you but not imported yet" if beat.state == "missing" and beat.unimported else _STATES[beat.state]
+
+
 def _summary(script: NarrationScript) -> list[str]:
     """The lines under the title: how much there is to say and how much of it is recorded."""
     beats = script.beats
     if not beats:
         return ["This video has no narration: none of its scenes has beats."]
-    states = ", ".join(f"{count} {_STATES[state]}" for state, count in script.counts.items() if count)
+    counts = Counter(_state_text(beat) for beat in sorted(beats, key=lambda beat: list(_STATES).index(beat.state)))
+    states = ", ".join(f"{count} {state}" for state, count in counts.items())
     estimated = "; estimated from the words where not recorded" if script.counts["missing"] else ""
     return [
         *([f"Language: {script.language}"] if script.language else []),
@@ -151,7 +159,7 @@ def _summary(script: NarrationScript) -> list[str]:
 
 def _details(beat: ScriptBeat, speaker: str, as_id: Callable[[str], str]) -> str:
     """The one line of facts above a beat's text."""
-    source = f"{'estimated, ' if beat.state == 'missing' else ''}{_STATES[beat.state]}{', says an older text' if beat.text_changed else ''}"
+    source = f"{'estimated, ' if beat.state == 'missing' else ''}{_state_text(beat)}{', says an older text' if beat.text_changed else ''}"
     parts = [speaker, as_id(beat.id), f"{beat.words} word{'' if beat.words == 1 else 's'}", f"{beat.seconds:.1f} s {source}"]
     if beat.copy_of is not None:
         parts.append(f"copy of {as_id(beat.copy_of)}")

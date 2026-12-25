@@ -390,7 +390,7 @@ def tts_document(
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
     in a dry run), up to date and left alone as the author's own recordings, and the orphaned MP3s."""
-    from vidgen.tts.cache import import_recordings_command, orphaned_audio
+    from vidgen.tts.cache import import_commands, orphaned_audio
 
     def engine(voice: Any) -> dict[str, Any]:
         if voice.provider == "kokoro":
@@ -464,7 +464,7 @@ def tts_document(
         up_to_date=list(plan.up_to_date),
         own=list(plan.own),
         unimported=[
-            {"beat": beat_id, "file": _path(file), "command": import_recordings_command(project, [file])} for beat_id, file in plan.unimported.items()
+            {"beat": beat_id, "file": _path(file), "command": import_commands(project, [file])[0]} for beat_id, file in plan.unimported.items()
         ],
         orphaned=[_path(p) for p in orphaned_audio(project)],
         elapsed=round(elapsed, 3),

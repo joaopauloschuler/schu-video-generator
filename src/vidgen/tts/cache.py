@@ -665,11 +665,13 @@ def _variant_of(project: Project, beat_ids: Iterable[str]) -> str | None:
     return None if in_base else project.variant
 
 
-def unimported_recordings(project: Project) -> dict[str, Path]:
+def unimported_recordings(project: Project, folder: Path | None = None) -> dict[str, Path]:
     """Beat id -> the author's recording that waits for ``vidgen narration import``, in video order:
-    the newest file in ``project.audio_dir`` named by the beat id that is not an MP3 and not empty,
-    when the beat has no MP3 or an older one (by the file times)."""
-    folder = project.audio_dir
+    the newest file in ``folder`` (default: ``project.audio_dir``) named by the beat id that is not
+    an MP3 and not empty, when the beat has no MP3 or an older one (by the file times). In a dry run, those of the shared
+    folder when the config's own folder is not made yet (:func:`move_to_own_folder` copies them)."""
+    if folder is None:
+        folder = project.shared_audio_dir if project.separate_audio and not project.audio_dir.is_dir() else project.audio_dir
     if not folder.is_dir():
         return {}
     files: dict[str, list[Path]] = {}
@@ -689,43 +691,60 @@ def _modified(path: Path) -> int:
     return path.stat().st_mtime_ns
 
 
-def import_sources(project: Project) -> dict[str, Path]:
-    """Beat id -> the file whose import gives the beat its audio: :func:`unimported_recordings`, and
-    for a cold-open copy of such a beat that beat's file."""
+def import_sources(project: Project, statuses: Iterable[BeatAudioStatus]) -> dict[str, Path]:
+    """Beat id -> the file whose import gives the beat its audio: :func:`unimported_recordings`; for a
+    beat without current audio (``statuses``) in a variant's own folder, the base config's file of the same
+    line, which ``vidgen tts`` copies once imported; for a cold-open copy of such a beat that beat's file."""
     from vidgen.delivery import cold_open_sources
 
-    files = unimported_recordings(project)
+    files, base, lines = unimported_recordings(project), project.base_project, beat_lines(project)
+    if base.audio_dir != project.audio_dir:
+        base_files, base_lines = unimported_recordings(base), beat_lines(base)
+        outdated = [status.beat_id for status in statuses if status.state in ("missing", "stale") and status.beat_id not in files]
+        files |= {beat_id: base_files[beat_id] for beat_id in outdated if beat_id in base_files and base_lines[beat_id] == lines[beat_id]}
     copies = {copy_id: source_id for copy_id, source_id in cold_open_sources(project).items() if source_id in files and copy_id not in files}
-    lines = beat_lines(project) if copies else {}
     return files | {copy_id: files[source_id] for copy_id, source_id in copies.items() if lines[copy_id] == lines[source_id]}
 
 
-def import_recordings_command(project: Project, files: Iterable[Path]) -> str:
-    """The command that imports ``files`` of :func:`unimported_recordings`: the file's, or for
-    several the audio folder's, which imports all that wait there."""
+def _by_importer(project: Project, files: Iterable[Path]) -> list[tuple[Project, list[Path]]]:
+    """``files`` of :func:`import_sources`, once each, with the config that imports them: the base
+    config those in its folder, ``project`` its own."""
+    base, paths = project.base_project, list(dict.fromkeys(files))
+    in_base = [path for path in paths if path.parent == base.audio_dir != project.audio_dir]
+    return [(owner, group) for owner, group in ((base, in_base), (project, [path for path in paths if path not in in_base])) if group]
+
+
+def import_commands(project: Project, files: Iterable[Path]) -> list[str]:
+    """The command that imports ``files`` of :func:`import_sources`, one for each audio folder: the
+    file's, or for several the folder's, which imports all that wait there."""
     from vidgen.next_command import import_command
 
-    paths = list(dict.fromkeys(files))
-    return import_command(project.config_file, paths[0] if len(paths) == 1 else project.audio_dir, variant=_variant_of(project, [path.stem for path in paths]))
+    return [
+        import_command(owner.config_file, paths[0] if len(paths) == 1 else paths[0].parent, variant=_variant_of(owner, [path.stem for path in paths]))
+        for owner, paths in _by_importer(project, files)
+    ]
 
 
 def unimported_warnings(project: Project, files: Iterable[Path]) -> list[str]:
-    """One warning naming ``files`` (:func:`unimported_recordings`) and the free command that
-    imports them; none without any."""
-    paths = list(dict.fromkeys(files))
-    if not paths:
-        return []
-    names = ", ".join(project_relative(path, project.root) for path in paths)
-    state = f"{names} is not imported, so the video does not use it" if len(paths) == 1 else f"{names} are not imported, so the video does not use them"
-    return [f"{state}; run `{import_recordings_command(project, paths)}` (free)"]
+    """One warning for each audio folder that names those of ``files`` (:func:`import_sources`) in it
+    and the free command that imports them; none without any."""
+    warnings = []
+    for _, paths in _by_importer(project, files):
+        names, (command,) = ", ".join(project_relative(path, project.root) for path in paths), import_commands(project, paths)
+        state = "is not imported, so the video does not use it" if len(paths) == 1 else "are not imported, so the video does not use them"
+        warnings.append(f"{names} {state}; run `{command}` (free)")
+    return warnings
 
 
-def recording_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
+def recording_warnings(project: Project, statuses: Sequence[BeatAudioStatus]) -> list[str]:
     """What there is to say about the author's recordings: not imported, saved over vidgen's MP3, of
-    an older text. A beat whose newer recording waits for its import is named only for that."""
-    waiting = unimported_recordings(project)
+    an older text. A beat whose newer recording waits for its import is named only for that. A variant
+    that waits for a file of its base config repeats the base config's warning word for word."""
+    waiting, files = unimported_recordings(project), list(import_sources(project, statuses).values())
+    if any(owner is not project for owner, _ in _by_importer(project, files)):
+        files = [*unimported_recordings(project.base_project).values(), *files]
     others = [status for status in statuses if status.beat_id not in waiting]
-    return unimported_warnings(project, waiting.values()) + foreign_warnings(project, others) + own_text_warnings(project, others)
+    return unimported_warnings(project, files) + foreign_warnings(project, others) + own_text_warnings(project, others)
 
 
 def _projects_using(audio_dir: Path, project: Project, warn: bool = False) -> list[Project]:
@@ -777,7 +796,8 @@ def audio_owner(project: Project, provider: TTSProvider | None = None) -> tuple[
 def move_to_own_folder(project: Project, provider: TTSProvider | None = None) -> None:
     """Give the config its own audio folder (:attr:`Project.separate_audio`), with copies of the
     recordings its base config and its variants use in the shared one: the current ones and the
-    author's own. The shared folder stays as it is; when the copy stops, the new one is removed."""
+    author's own, also those not imported yet. The shared folder stays as it is; when the copy stops,
+    the new one is removed."""
     shared = project.audio_dir
     sharing = _projects_using(shared, project)
     own = shared / project.config_file.name
@@ -807,6 +827,10 @@ def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None
             elif stored_hash is not None and is_up_to_date(providers[beat_id], shared, beat_id, text):
                 carry_written(mp3, own, stored_hash)
                 _copy_recording(mp3, own, beat_id, mp3.read_bytes(), stored_hash)
+        for beat_id, file in unimported_recordings(user, shared).items():   # with the file times, by which it waits
+            shutil.copy2(file, own / file.name)
+            if mp3_path(own, beat_id).is_file():
+                shutil.copystat(mp3_path(shared, beat_id), mp3_path(own, beat_id))
 
 
 def orphaned_audio(project: Project) -> list[Path]:

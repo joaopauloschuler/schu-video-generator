@@ -61,6 +61,7 @@ from vidgen.tts.cache import (
     record_written,
     recording_folders,
     stage_recording,
+    unimported_recordings,
     unimported_warnings,
     write_received,
     write_take,
@@ -214,16 +215,17 @@ def plan_tts(
     plan.beat_voices = {beat.id: project.beat_voice(beat.id) for beat in known}
     providers = beat_providers(project) if provider is None else dict.fromkeys(by_id, provider)
     plan.recordings = _find_recordings(project, plan, providers)
-    own = {status.beat_id for status in audio_status(project, provider) if status.state == "own"}
-    waiting = import_sources(project)
+    statuses = audio_status(project, provider)
+    own = {status.beat_id for status in statuses if status.state == "own"}
+    waiting, waiting_here = import_sources(project, statuses), unimported_recordings(project)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):
             continue
         beat_provider = providers[beat.id]
         voice_again = force and (beat.id in beat_ids or not project.says_nothing(beat))
         is_kept = not voice_again and beat.id not in beat_ids
-        if is_kept and beat.id in waiting and waiting[beat.id].stem == beat.id:
-            plan.unimported[beat.id] = waiting[beat.id]
+        if is_kept and beat.id in waiting_here:
+            plan.unimported[beat.id] = waiting_here[beat.id]
             continue
         if not voice_again and is_up_to_date(beat_provider, plan.audio_dir, beat.id, plan.say(beat)):
             plan.up_to_date.append(beat.id)
@@ -231,7 +233,7 @@ def plan_tts(
         if is_kept and beat.id in own:
             plan.own.append(beat.id)
             continue
-        if is_kept and beat.id in waiting:   # a cold-open copy: the import of its source beat gives it the recording
+        if is_kept and beat.id in waiting:   # a line it shares with its source beat or the base config, whose file waits
             plan.unimported[beat.id] = waiting[beat.id]
             continue
         plan.todo.append(beat)

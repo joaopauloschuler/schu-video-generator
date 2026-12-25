@@ -194,7 +194,8 @@ def warn_audio(project: Project) -> None:
     recordings. These are as good as vidgen's while their text is the beat's."""
     from vidgen import tts
 
-    statuses, waiting = tts.audio_status(project), tts.import_sources(project)
+    statuses = tts.audio_status(project)
+    waiting = tts.import_sources(project, statuses)
     owner, other_lines = tts.audio_owner(project) or ("", [])
     outdated = [s.beat_id for s in statuses if s.state == "stale" and s.beat_id not in other_lines and s.beat_id not in waiting]
     missing = [s.beat_id for s in statuses if s.state == "missing" and s.beat_id not in waiting]

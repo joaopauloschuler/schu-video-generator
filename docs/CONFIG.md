@@ -123,8 +123,9 @@ own uses that video, with a message when its name or folder is not the expected 
 They also share `audio/`, as long as no beat id says different things in two of them. When
 `vidgen tts tea.yaml` finds `video.yaml`'s current recording of one of its beats there, it leaves it
 alone and gives `tea.yaml` its own folder, `audio/tea.yaml/` (a [variant](#variants)'s:
-`audio/pt/tea.yaml/`): it says so, copies the recordings `tea.yaml` already has for free and voices
-the rest there. From then on every command uses that folder for `tea.yaml`; commit it like `audio/`.
+`audio/pt/tea.yaml/`): it says so, copies the recordings `tea.yaml` already has for free (also yours that
+are not imported yet) and voices the rest there. From then on every command uses that folder for
+`tea.yaml`; commit it like `audio/`.
 Whichever config is voiced second moves. If an earlier run replaced a config's lines, run
 `vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
 does not load is named in a warning, and its recordings may then be replaced (a copy stays in
@@ -2806,7 +2807,7 @@ The voice gets: With a learning rate of zero point five, w moves.
 - **Words** of a Chinese or Japanese text are counted from its characters, as for [`narration:`](#narration-narration).
 - **State**: `recorded`; `recorded by you`, with `says an older text` when the beat changed since;
   `recorded with an older text or voice` (the next `vidgen tts` replaces it; the seconds are the old recording's);
-  `not recorded yet`.
+  `not recorded yet`; `recorded by you but not imported yet` (import it: [your own recordings](#your-own-recordings-vidgen-narration-import)).
 - **The voice gets** appears when pronunciation, an emotion or voice sounds change what is sent to the voice.
 - `copy of` names the beat a cold open repeats.
 
@@ -2860,9 +2861,10 @@ empty file counts as missing.
 folder) has a WAV, M4A, FLAC or OGG named by a beat id, and the beat has no MP3 or an older one,
 `vidgen validate`, `tts`, `render` and `publish` name the file and the free command that imports it
 (`vidgen narration import audio/intro_b1.wav`, or `vidgen narration import audio` for all of them). Until
-then `vidgen tts` leaves the beat and its cold-open copy alone, unless `--beat` names the beat or
-`--force` is given. "Older" goes by the file times, which a fresh git clone can reorder: importing the
-file again settles it.
+then `vidgen tts` leaves the beat, its cold-open copy and the same line of a variant with its own folder
+alone, unless `--beat` names the beat or `--force` is given (after the import, `vidgen tts --variant NAME`
+copies the recording to the variant for free). "Older" goes by the file times, which a fresh git clone
+can reorder: importing the file again settles it.
 
 `vidgen tts` never pays for a beat you recorded, and never replaces it: it prints `own recording
 kept: intro_b1`. To voice the beat after all, name it (`--beat intro_b1`) or use `--force`.
@@ -21425,7 +21427,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |
-| `unimported` | list | beats skipped because your recording in the audio folder is not imported yet: `{beat, file, command}`; `command` is the `vidgen narration import` command that imports `file` (for a cold-open copy, its source beat's) |
+| `unimported` | list | beats skipped because your recording in the audio folder is not imported yet: `{beat, file, command}`; `command` is the `vidgen narration import` command that imports `file` (for a cold-open copy its source beat's, for a line a variant shares with the base config the file in `audio/`) |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
 | `elapsed` | float | seconds |
 

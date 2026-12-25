@@ -105,7 +105,7 @@ def tts_warnings(project: Project) -> list[str]:
                 out.append(warning)
     statuses = audio_status(project)
     copies = cold_open_sources(project)
-    unvoiced = {s.beat_id for s in statuses if s.state in ("missing", "stale")} - copies.keys() - import_sources(project).keys()
+    unvoiced = {s.beat_id for s in statuses if s.state in ("missing", "stale")} - copies.keys() - import_sources(project, statuses).keys()
     out += [
         f"beat {beat.id}: its text {beat.text!r} gives the voice nothing to say, so `vidgen tts` does not request its audio: {NOTHING_TO_SAY_FIX}"
         for _, beat in project.beats() if beat.id in unvoiced and project.says_nothing(beat)
@@ -185,6 +185,7 @@ from vidgen.tts.cache import (  # noqa: E402
     audio_status,
     foreign_warnings,
     format_audio_summary,
+    import_commands,
     import_sources,
     orphaned_audio,
     own_text_warnings,
@@ -201,6 +202,7 @@ __all__ = [
     "format_audio_summary",
     "get_provider",
     "ignored_key_warnings",
+    "import_commands",
     "import_sources",
     "orphaned_audio",
     "own_text_warnings",

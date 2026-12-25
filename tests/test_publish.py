@@ -327,6 +327,20 @@ def test_a_recording_that_is_not_imported(make_project: MakeProject, monkeypatch
     assert "audio/a_b1.wav is not imported, so the video does not use it" in message(result, "voice")
 
 
+def test_a_variant_whose_recording_the_base_config_has_to_import(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
+    scene = {"id": "a", "type": "text_card", "params": {"text": "A"}}
+    data = config({}, scenes=[scene | {"beats": [{"text": "One"}, {"text": "Two"}]}])
+    root = make_project(data | {"variants": {"pt": {"scenes": [scene | {"beats": [{"text": "One"}, {"text": "Dois"}]}]}}})
+    monkeypatch.chdir(root)
+    project = Project.load(root, variant="pt")
+    write_recordings(Project.load(root), "--")
+    write_recordings(project, "-k")
+    (root / "audio" / "a_b1.wav").write_bytes(b"wav")
+    write_voiced_join(project, "ea")
+    steps = "run `vidgen narration import audio/a_b1.wav`, then `vidgen tts --variant pt`, then `vidgen render --variant pt`"
+    assert steps in message(write_publish(project), "voice")
+
+
 # ----- the command -------------------------------------------------------------------------------
 
 
