@@ -22,6 +22,7 @@ project's own scene types, in its theme).
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
 | something moving through stages | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label` |
 | who sends what to whom, in order: requests and replies between people, services or devices | `sequence` | `heading`, `participants` (2-5: id, label, icon), `messages` ("a -> b: text", "a --> b: text" a reply, "a -> a: text"; always in quotes), `reveal`, `highlight` |
+| what people write to each other: a chat, a scam message, a support case, a dialogue in short lines | `chat` | `title`, `people` (1-6: id, label, icon, side; the first at the left, the others at the right), `messages` ("bank: text", always in quotes; or from, text, typing: true for three dots first), `highlight` ("message3": a last step) |
 | a neural network | `network` | `heading`, `layers`, `connect`, `highlight` |
 | architecture in 3D: servers, databases, layered stacks, data flow (isometric blocks) | `iso_diagram` | `heading`, `blocks` (in order; one with layers, bottom up, is a stack), `edges`, `groups`, `arrange` |
 | a cell in true scale: organelles, membranes, ribosomes; zooming from tissue to one molecule (cell biology) | `cell` | `title`, `cell`, `contents` (typical: the textbook cell), `objects` (kind, at in µm, in, on, count, coat, style; molecules: state, faces, membrane), `view`, `labels`; animal, plant or bacterium; the actions zoom_to, motor_walk, endocytosis, exocytosis; with a `gene`: transcribe, export, translate, to_golgi, secrete (its products' route, the camera following) |
@@ -249,6 +250,27 @@ Minimal snippets (copy, then adapt):
     - text: "The database returns the stored hash."
     - text: "The server compares the two hashes."
     - text: "They match, so the app gets a session token."
+- id: scam
+  type: chat
+  params:
+    title: "How a bank scam starts"
+    people:                                         # 1-6; the first at the left, the others at the right
+      - {id: bank, label: "Unknown number", icon: phone}
+      - {id: you, label: "You", icon: user}
+    messages:                                       # one per beat; in quotes: YAML reads a bare "a: b" as a mapping
+      - "bank: Your account is locked. Reply now."
+      - "you: Oh no! What do I do?"
+      - {from: bank, text: "Send me the code we texted you.", typing: true}   # three dots first
+      - "you: Here it is: 481 502"
+      - "bank: Thank you. All safe now."
+    highlight: message3                             # a last step: the rest dims
+  beats:
+    - text: "The message sounds urgent."
+    - text: "You answer before you think."
+    - text: "Then they ask for the code."
+    - text: "You send it."
+    - text: "And they are in your account."
+    - text: "No bank asks for that code."
 - id: mlp
   type: network
   params:

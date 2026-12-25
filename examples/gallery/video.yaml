@@ -228,6 +228,24 @@ scenes:
       - text: "The scenes are drawn to match."
       - text: "And you get the finished video."
 
+  - id: support_chat
+    type: chat            # a conversation: one message per beat; older ones move up when there is no more room
+    params:
+      title: "Ask before you render"
+      people:             # the first at the left, the others at the right (or side: left / right)
+        - {id: ana, label: "Ana", icon: user}
+        - {id: agent, label: "Agent", icon: bot}
+      messages:           # in quotes: YAML reads a bare "a: b" as a mapping
+        - "ana: Can you make a short video about our app?"
+        - {from: agent, text: "Sure! Who is it for?", typing: true}   # three dots first
+        - "ana: New users, on their phones"
+        - "agent: Then I will render it in 9:16"
+    beats:
+      - text: "Ana needs a video for her app."
+      - text: "The agent asks who will watch it."
+      - text: "People on their phones."
+      - text: "So the video gets a tall frame."
+
   - id: check
     type: quiz            # question and options first; `pause` gives time to think; the answer in the last beat
     params:

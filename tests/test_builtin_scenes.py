@@ -20,7 +20,7 @@ from vidgen.render.worker import frame_size
 from vidgen.scenes.code import parse_line_spec
 from vidgen.theme import Theme
 
-BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
+BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 GALLERY = EXAMPLE.parent / "gallery"
 FPS = 5
@@ -81,6 +81,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "diagram": {"heading": "Flow", "nodes": ["a", {"id": "b", "label": "Bee", "shape": "diamond", "icon": "cpu"}, {"id": "c", "shape": "cylinder"}], "edges": ["a -> b: go", "b --> c", "c -> a"], "highlight": ["a", "b"]},
     "process": {"heading": "Flow", "input": "in", "output": "out", "token_label": "job", "loop": True, "stages": ["a", {"label": "b", "icon": "cpu", "text": "detail"}, "c"]},
     "sequence": {"heading": "Login", "participants": [{"id": "app", "label": "App", "icon": "smartphone"}, "auth"], "messages": ["app -> auth: login", "auth -> auth: check", "auth --> app: token"], "highlight": "message3"},
+    "chat": {"title": "Scam", "people": [{"id": "bank", "label": "Your bank", "icon": "landmark"}, "you"], "messages": ["bank: Was this you?", {"from": "you", "text": "No!", "typing": True}], "highlight": "message1"},
     "excerpt": {"title": "Article 1", "text": "All people are born free and equal.", "marks": ["born free", {"text": "equal", "style": "underline"}], "source": "UDHR"},
     "quiz": {"question": "Which planet is hottest?", "options": ["Mercury", "Venus", "Mars"], "answer": "Venus", "explanation": "Its air traps heat"},
     "network": {"heading": "Net", "layers": [3, {"size": 100, "label": "Hidden"}, {"size": 2, "label": "Out", "connect": "sparse:0.5"}], "highlight": ["1.1", "2.1"]},

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 635** (the last completed step is 634). Each step raises this number in its commit.
+**Next step number: 636** (the last completed step is 635). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -381,7 +381,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
-- [ ] Scene type `chat`: a message conversation, one message per step, left or right by person, older messages moving up
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
 - [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
@@ -708,5 +707,6 @@ Nice-to-have / performance
 - [ ] Chart legends: a name with a letter below the line (`Groups`) stands a little higher than the names beside it (`chart_legend`, `charts.py`)
 - [ ] Captions jump up and down between cues: `Captions.build` (`scenes/captions.py`) places each cue by the bottom of its ink, so with `position: bottom` a cue with p, y, g, q, j or a comma in its last line stands higher than one without (about 30 px at size 56 in 1080x1920; seen with `style: karaoke, background: null`, "two hundred" against "play one chord"). Place the baseline of the last line at one height instead; `x-horse-made-of-silence/extensions/captions_brief.py` in video-projects does it from outside
 - [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: `scenes/bar_difference.py` imports `needed_decimals` from `vidgen.layout` instead of `vidgen.api`
+- [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the `screenshot` row of the guide's chooser lists `click`, `type` and `at` as params of the scene; they are keys of a step
 - [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
 - [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers

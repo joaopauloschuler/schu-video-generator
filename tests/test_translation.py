@@ -374,6 +374,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "input": "T:in", "output": "T:out", "token_label": "T:token",
         }
     ],
+    "chat": [{"title": "T:title", "people": ["Alpha", {"id": "b", "label": "T:b label"}, {"id": "Gamma"}], "messages": ["Alpha: T:message", {"from": "b", "text": "T:message2"}]}],
     "excerpt": [{"title": "T:title", "text": "T:one T:two", "marks": ["T:one", {"text": "T:two"}], "source": "T:source"}],
     "quiz": [{"question": "T:question", "options": ["T:a", "T:b"], "answer": "T:b", "explanation": "T:explanation"}],
     "quote": [{"text": "T:text", "author": "T:author", "source": "T:source"}],
@@ -428,7 +429,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
 }
 SAMPLES["flowchart"] = SAMPLES["diagram"]
 EXTRA: dict[str, set[str]] = {"diagram": {"Alpha", "Gamma", "T:edge"}, "flowchart": {"Alpha", "Gamma", "T:edge"}, "stat": {","},
-                              "iso_diagram": {"Alpha", "Gamma", "T:edge"}, "sequence": {"Alpha", "Gamma", "T:message"}}
+                              "iso_diagram": {"Alpha", "Gamma", "T:edge"}, "sequence": {"Alpha", "Gamma", "T:message"}, "chat": {"Alpha", "Gamma", "T:message"}}
 #: References each sample's TextRef params make (place -> text key, relative to the scene).
 REFS: dict[str, dict[str, str]] = {
     "bar_chart": {"params.highlight": "params.labels[1]", "params.difference.from": "params.labels[0]", "params.difference.to": "params.labels[1]"},

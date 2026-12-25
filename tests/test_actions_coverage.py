@@ -100,6 +100,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "diagram": {"heading": "H", "nodes": ["a", {"id": "b", "icon": "rocket"}], "edges": ["a -> b: go"]},
     "process": {"heading": "H", "stages": ["a", {"label": "b", "icon": "rocket"}], "input": "in"},
     "sequence": {"heading": "H", "participants": ["a", {"id": "b", "icon": "rocket"}], "messages": ["a -> b: go", "b --> a: done"]},
+    "chat": {"title": "T", "people": ["a", {"id": "b", "icon": "rocket"}], "messages": ["a: go", {"from": "b", "text": "done", "typing": True}]},
     "excerpt": {"title": "T", "text": "one two three", "marks": ["two"], "source": "S"},
     "quiz": {"question": "Q", "options": ["a", "b"], "answer": 2, "explanation": "E"},
     "network": {"heading": "H", "layers": [2, {"size": 2, "label": "Out"}], "passes": 0},
@@ -218,6 +219,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("process") == ["heading", "input", "stage1", "stage:a", "stage2", "stage:b", "connector1", "token"]
     assert names("process", heading="", input="", token=False, loop=True, output="o") == ["stage1", "stage:a", "stage2", "stage:b", "connector1", "loop", "output"]
     assert names("sequence") == ["heading", "participant:a", "participant:b", "message1", "message2"]
+    assert names("chat") == ["title", "message1", "message2"]
     assert names("excerpt") == ["title", "text", "mark1", "source"]
     assert names("excerpt", title="", source="") == ["text", "mark1"]
     assert names("quiz") == ["question", "option1", "option2", "explanation"]
@@ -341,7 +343,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
      ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
-     ("diagram", "edge:a->b"), ("sequence", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
+     ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
      ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz)
 )

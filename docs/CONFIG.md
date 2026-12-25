@@ -6085,7 +6085,7 @@ its params. Conventions shared by all built-ins:
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
   `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos` and `title` in the charts, `table`,
-  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`. Every
+  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
   `title` selects a `heading` and the reverse. Not in `title`, `chapter` and `end_card`, whose
@@ -6096,7 +6096,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -13120,6 +13120,66 @@ one-line texts, 16:9 holds about 9 messages under a heading (11 without one) and
     - text: "The app itself sees only two messages."
 ```
 
+### `chat`
+
+A conversation in messages: bubbles at the left or the right by **person**, one per step. Use it for
+what people write to each other: a scam, a support case, a dialogue in short lines. For services that
+exchange requests use [`sequence`](#sequence).
+Steps: (1) title and message 1, (2) message 2, ...: step *i* is message *i*. The messages stand below
+one another from the top; when the next one no longer fits, the older ones move up and leave, so that
+only whole messages show. A `highlight` adds a last step: the listed messages get an outline and the
+rest dims.
+[Action targets](#beat-actions): `title` and `message<N>` (1-based). An action on a message that has
+left, or a `highlight` of it, moves the conversation back to it. `{reveal: message4}` shows message 4
+early at its own place and leaves the gap for message 3.
+
+**People** are written as their id (`- Ana`: the id is also the name) or as `{id, label, icon, side}`:
+`id` (letters, digits, spaces, `_`, `.`, `-`), `label` (the name, default the id), `icon` beside it and
+`side: left | right` (default: the first person left, the others right). Name and icon stand above the
+first of several messages in a row by one person.
+
+**Messages** are `"bank: text"`: the text is everything after the first `:`. **Write them in quotes**:
+YAML reads a bare `- bank: text` as a mapping, and `vidgen validate` says so. The long form is
+`{from, text, typing}`; `typing: true` shows three dots in the message's place first, within the same
+step (up to 2.2 s, so give that beat a longer line).
+
+**Fitting.** A bubble is at most 72 % as wide as the conversation (85 % in 9:16). Where the whole
+conversation then fits, the text is up to 1.3x larger or down to 0.86x of `size`; else it keeps its
+size and the messages move up. Long messages shrink the text until each fits together with the one
+before it, down to the readable minimum (lint's `min_font`); a message that does not fit even alone is
+drawn smaller and a warning says so. With a title and one-line texts, 16:9 shows about 4 messages at
+once and 9:16 about 7. Lint's `max_words` (40) counts all messages on screen: write them short.
+
+| param | type | default | |
+|---|---|---|---|
+| `people` | list (1–6) | required | ids, or `{id, label, icon, side}` (above) |
+| `messages` | list (1–30) | required | in order: `"bank: text"`, or `{from, text, typing}` |
+| `title` | str | `""` | above the conversation, with step 1 |
+| `highlight` | list[str] | `[]` | messages marked in a last step: `message<N>` |
+| `size` | size | `body` | message text (1.1x in a vertical frame) |
+
+```yaml
+- id: scam
+  type: chat
+  params:
+    title: "How a bank scam starts"
+    people:
+      - {id: bank, label: "Unknown number", icon: phone}
+      - {id: you, label: "You", icon: user}
+    messages:
+      - "bank: Your account is locked. Reply now."
+      - "you: Oh no! What do I do?"
+      - {from: bank, text: "Send me the code we texted you.", typing: true}
+      - "you: Here it is: 481 502"
+    highlight: message3
+  beats:
+    - text: "The message sounds urgent."
+    - text: "You answer before you think."
+    - text: "Then they ask for the code."
+    - text: "You send it."
+    - text: "No bank asks for that code."
+```
+
 ### `quiz`
 
 A question with 2–4 options, time to think, then the right answer. It needs **at least two beats**:
@@ -18443,6 +18503,7 @@ a title card, a `transform` of a bar).
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
 | `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
 | `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
+| `chat` | `title`, `message<N>` | reveal, dim, highlight, zoom | a message is its bubble and text, with the name above it; an action on a message that has moved out of the frame moves the conversation back to it |
 | `quiz` | `question`, `option<N>`, `explanation` | reveal, dim, highlight, zoom | an option is its card with badge and text; `option2` is card B; the answer in the last beat replaces the colours an action gave the right card |
 | `network` | `heading`, `layer<N>`, `layer:<label>`, `edges<N>`, `neuron<L>.<i>` | reveal, dim, highlight, zoom | a layer is its units, ellipsis, label and count; `edges1` joins layers 1 and 2; `neuron2.3` is unit 3 of layer 2 as drawn |
 | `iso_diagram` | `heading`, `diagram`, `block<N>`, `block:<id>`, `stack:<id>`, `group:<id>`, `edge:<from>-><to>` | reveal, build, raise, lower, explode, collapse, flow, focus, relabel, dim, highlight, zoom | a block is its shape and label (a stack's layer also its leader line or swatch; a `box` frames the shape); `block<N>` counts every block and layer in the order written, a stack's layers bottom up in its place; a stack is its layers and caption, a group its plate, caption and members, `diagram` everything; an edge its arrow or pipe and label; `dim` and `highlight` recolour blocks with their shading kept; see [the actions](#iso-diagram-actions) |
@@ -20340,8 +20401,8 @@ Files: the captioned stills, the audio tracks and ffmpeg's lists in
 | `--force` | render the samples again even if their stills are current |
 | `--json` | print the gallery's files (below) |
 
-The repository's gallery is committed (stills and GIFs, about 16.1 MB with the showcases, and
-0.6 MB in the web gallery; tests keep them under 16.5 MB and 20 MB, every entry under 360 KB and
+The repository's gallery is committed (stills and GIFs, about 17.6 MB with the showcases, and
+1.5 MB in the web gallery; tests keep them under 18 MB and 20 MB, every entry under 360 KB and
 every GIF under 150 KB): run `vidgen gallery -j 2` from the repository root after changing a built-in scene's look
 or a guide snippet, look at the stills, and commit `docs/gallery`.
 

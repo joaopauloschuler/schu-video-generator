@@ -40,6 +40,7 @@ from vidgen.scenes import (  # noqa: F401
     cell_actions,
     cell_cycle,
     chapter,
+    chat,
     code,
     code_morph,
     code_walkthrough,
