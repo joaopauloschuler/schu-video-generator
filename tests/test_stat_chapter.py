@@ -18,7 +18,7 @@ from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.layout import honest_decimals, needed_decimals
 from vidgen.number_marks import NumberMarks
-from vidgen.scenes.stat import MINUS, format_number
+from vidgen.scenes.key_number import MINUS, format_number
 from vidgen.theme import Theme
 
 FPS = 5

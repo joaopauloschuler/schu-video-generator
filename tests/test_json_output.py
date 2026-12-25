@@ -331,7 +331,7 @@ def test_list_scenes_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
 
 def test_list_scenes_type_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.chdir(tmp_path)
-    code, doc, _ = run_json(["list-scenes", "--type", "stats", "--json"], capsys)
+    code, doc, _ = run_json(["list-scenes", "--type", "statt", "--json"], capsys)
     assert code == 1 and "did you mean 'stat'" in doc["error"]["message"]
     for other in (["--brief"], ["--search", "x"]):
         code, doc, _ = run_json(["list-scenes", "--type", "stat", *other, "--json"], capsys)

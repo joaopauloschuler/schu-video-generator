@@ -228,6 +228,9 @@ def test_backdrop() -> None:
     pixels[10:30, 130:134, :3] = (0x73, 0x76, 0x7B)
     pixels[10:30, 131:133, :3] = (0xE8, 0xEA, 0xED)
     assert _backdrop(pixels, [130, 10, 134, 30], ["#E8EAED"]) == "#0E1116"
+    # a dimmed bold letter: most of its box is its colour over the backdrop
+    pixels[40:60, 130:145, :3] = [round(0.5 * a + 0.5 * b) for a, b in zip((0x58, 0xC4, 0xDD), (0x0E, 0x11, 0x16))]
+    assert _backdrop(pixels, [130, 40, 150, 60], ["#58C4DD"], 0.5) == "#0E1116"
 
 
 def test_document_header(small_config: None) -> None:

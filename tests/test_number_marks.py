@@ -173,7 +173,7 @@ def test_table_and_line_chart_texts_drawn() -> None:
     ],
 )
 def test_stat_marks(given: dict[str, str], english: str, german: str) -> None:
-    from vidgen.scenes.stat import format_number
+    from vidgen.scenes.key_number import format_number
 
     params = registry.get("stat").cls.Params.model_validate({"value": 1234.5, **given})
     assert format_number(1234.5, 1, params.marks()) == english

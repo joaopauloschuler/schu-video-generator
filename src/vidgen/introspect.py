@@ -71,6 +71,8 @@ _BERNSTEIN = np.stack([(1 - _SAMPLES) ** 3, 3 * (1 - _SAMPLES) ** 2 * _SAMPLES, 
 _BACKDROP_SAMPLES = 40_000
 #: RGB distance under which a pixel counts as the text's own colour (not its backdrop).
 _TEXT_COLOR_DISTANCE = 60.0
+#: RGB distance under which a pixel counts as the colour of a dimmed text over a backdrop.
+_DIMMED_COLOR_DISTANCE = 12.0
 
 #: The alignment glyphs Manim's ``Code`` appends (invisible) to its first and last line.
 _CODE_SUFFIX = re.compile(r" pA\d+$", re.MULTILINE)
@@ -483,7 +485,7 @@ class LayoutRecorder:
                 "rotation": rotation,
                 "color": ranked[0] if ranked else None,
                 "colors": ranked,
-                "backdrop": _backdrop(walk.pixels, item["bbox"], ranked),
+                "backdrop": _backdrop(walk.pixels, item["bbox"], ranked, item["opacity"]),
             }
         )
         walk.objects.append(item)
@@ -714,8 +716,9 @@ def _glyph_heights(parts: list[_Part], one_line: bool) -> tuple[float, list[floa
     return round(angle, 1), [h for h in heights if h > 0]
 
 
-def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str]) -> str | None:
-    """Most common colour in the text's box in the frame, ignoring the text's own colours.
+def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str], opacity: float = 1.0) -> str | None:
+    """Most common colour in the text's box in the frame, ignoring the text's own colours, also
+    as they look at ``opacity`` over another colour of the box.
 
     ``None`` when the box is entirely outside the frame.
     """
@@ -741,6 +744,14 @@ def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str]) -> 
     values, counts = np.unique(bins, return_counts=True)
     colors, counts = np.unique(exact[bins == values[np.argmax(counts)]], return_counts=True)
     best = int(colors[np.argmax(counts)])  # the most common exact colour of the winning group
+    if opacity < 0.95 and len(ink):  # a dimmed bold letter fills most of its box: is it that, over another colour?
+        shades, counts = np.unique(exact, return_counts=True)
+        shades = shades[(counts >= 0.05 * len(exact)) & (shades != best)]
+        behind = (shades[:, None] >> np.array([16, 8, 0]) & 255).astype(np.float64)
+        shown = np.array([best >> 16, best >> 8 & 255, best & 255])
+        off = np.linalg.norm(opacity * ink[:, None, :] + (1 - opacity) * behind - shown, axis=2)
+        if off.size and off.min() < _DIMMED_COLOR_DISTANCE:
+            best = int(shades[np.argmin(off.min(axis=0))])
     return f"#{best:06X}"
 
 

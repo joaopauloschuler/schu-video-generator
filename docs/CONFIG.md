@@ -3930,7 +3930,7 @@ thumbnail are in its language when their texts are translated.
 
 #### Number marks (`number_marks`)
 
-The charts, `table`, `stat`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+The charts, `table`, `stat`, `stats`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
 legend of `map` and extensions that use `format_value` write their numbers with the marks of the
 video's `language`:
 
@@ -6204,7 +6204,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `stats` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -6749,7 +6749,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
-  in the data (also of `stat` and `icon_array`) is an error, because YAML reads another number (105, 8).
+  in the data (also of `stat`, `stats` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### `scatter`
 
@@ -12739,6 +12739,58 @@ the words `vs 12% last year`.
     - text: "Median latency fell from eighteen to twelve and a half milliseconds."
 ```
 
+### `stats`
+
+Two to six key numbers shown together. Steps: one per item (the heading comes with the first): the
+number counts up, its label and comparison come with it; with `highlight`, a last step dims the
+other items and gives the number `highlight_color`. With fewer beats than items they are spread
+evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `item<N>` (1-based), `item:<label>` (number, label and
+comparison), `value<N>` (the number alone).
+
+Every number has the same size, the largest that fits all of them, at most `size`. The grid follows
+the frame: two or three numbers stand in one row in 16:9, four to six in two rows; in 9:16 up to
+five stand one above the other. A last row with fewer items is centred. In a row, numbers, labels
+and comparisons stand on common baselines. Labels and comparisons have one size each (1.3x in a
+vertical frame), reduced so that the numbers stand out, and below the readable size only when the
+texts do not fit at it (the render logs a warning). Where one comparison is too wide for its column,
+all of them put the words under the chip.
+
+| param | type | default | |
+|---|---|---|---|
+| `items` | list (2–6) | required | see below |
+| `heading` | str | `""` | |
+| `highlight` | int \| str | none | item (0-based index or label) that stands out in a last step |
+| `count` | bool | `true` | count up from 0, or from the comparison value with `kind: before`; `false`: the numbers fade in |
+| `color`, `highlight_color`, `label_color`, `icon_color`, `comparison_color`, `heading_color` | color | `primary`, `highlight`, `text`, `primary`, `dim`, `text` | `color`: of the numbers |
+| `good_color`, `bad_color`, `neutral_color` | color | `tertiary`, `accent`, `dim` | the change chips, as in [`stat`](#stat) |
+| `size` | size | 3x `title` | of the numbers |
+| `label_size`, `comparison_size`, `heading_size` | size | `body`, `caption`, `heading` | |
+
+An item is `{value, label, prefix, suffix, unit, decimals, icon, color, comparison}`: `value` and
+`label` are required and no two labels are the same; `icon` stands beside the label; `color` is this
+number's; the others are written as in [`stat`](#stat), `comparison` too (a number or a mapping).
+Separators are the video's [number marks](#number-marks-number_marks).
+
+```yaml
+- id: year
+  type: stats
+  params:
+    heading: "2025 in four numbers"
+    items:
+      - {value: 4.2, prefix: "$", suffix: "M", label: Revenue, comparison: {value: 3.1, label: "2024", delta: percent}}
+      - {value: 18400, label: Customers, icon: users}
+      - {value: 96, suffix: "%", label: Retention}
+      - {value: 2.1, unit: h, label: "Reply time", comparison: {value: 5, better: lower}}
+    highlight: Revenue
+  beats:
+    - text: "We earned four point two million dollars."
+    - text: "Eighteen thousand customers trust us."
+    - text: "Almost all of them stay."
+    - text: "And they get an answer in two hours."
+    - text: "Revenue is up by a third."
+```
+
 ### `chapter`
 
 A section divider: an optional number, the chapter's `title`, an optional subtitle and icon.
@@ -18617,6 +18669,7 @@ a title card, a `transform` of a bar).
 | `chapter` | `icon`, `number`, `title`, `subtitle` | reveal, dim, highlight | those present |
 | `card` | `text`, `subtitle`, `burst`, `frame` | reveal, dim, highlight, zoom | `subtitle` when given; `burst` or `frame` by `style` |
 | `stat` | `icon`, `value`, `label`, `comparison`, `context` | reveal, dim, highlight, zoom | `reveal: value` early runs the count; `comparison` is the change chip with its text |
+| `stats` | `heading`, `item<N>`, `item:<label>`, `value<N>` | reveal, dim, highlight, zoom | an item is its number, label and comparison; `{reveal: value2, at: "@word"}` counts that number on the word, its label comes at its own step |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
