@@ -180,7 +180,7 @@ export function flyEuropaTransfer(flight, { right = 0, up = 0, forward = 0, brak
 }
 
 /** Validate only fresh stage boundaries, including the ice sortie and Earth entry handoffs. */
-export function safeEuropaTransfer(flight) {
+export function safeEuropaTransfer(flight, { maxDockWear = 100 } = {}) {
   const { stage, propellant, missionTime, homebound, outwardEpoch, returnEpoch } = flight;
   const initial = europaTransferFields(false);
   const moving = europaTransferCoast(flight) || passes[stage]?.body === 'ganymede';
@@ -227,6 +227,8 @@ export function safeEuropaTransfer(flight) {
     const available = fuel - (beforeCapture ? capture : 0);
     if (!paths.some(path => hull > path.wear && available >= homeReserve + path.cost)) return false;
   }
-  return fuel === propellant && flight.condition > 0 && flight.condition <= condition &&
+  // Outside the belts only the Kestrel and orbiter dockings can cost hull strength.
+  const wear = condition - flight.condition;
+  return fuel === propellant && flight.condition > 0 && wear >= 0 && wear <= maxDockWear * (homebound ? 2 : 1) &&
     flight.entryBurn === (entry ? encounter(flight, 'terraAim').entryBurn : 0);
 }

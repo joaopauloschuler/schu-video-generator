@@ -182,6 +182,22 @@ test('corrupt or unsafe launches, maneuvers, retrievals and runway entries canno
   assert.equal(europaJourney(() => ({ getItem: () => '{' })).resume(), null);
 });
 
+test('a fast transfer rejects impossible hull damage that would leave no way home', () => {
+  const fast = reload('venusAim');
+  const hold = fly(fast.resume());
+  for (const key of 'WAAAA ') hold(0, key);
+  hold(6100);
+  for (const key of 'DDD ') hold(0, key);
+  hold(20100);
+  for (const key of 'AAAA ') hold(0, key);
+  assert.equal(fast.checkpoint.stage, 'approachBelt');
+  const status = condition => europaJourney(() => ({ getItem: () => JSON.stringify({
+    version: 1, status: 'active', flight: { ...fast.checkpoint, condition },
+  }) })).status;
+  assert.equal(status(1), 'new');
+  assert.equal(status(93), 'active');
+});
+
 test('the orbiter approach uses lander fuel and keeps the initial approach after failure', () => {
   const trip = reload('europaDock');
   const { flight } = trip.resume();

@@ -30,9 +30,12 @@ export function returnedSample(flight) {
     flight.breakthrough === true && flight.iceDepth === 0 && flight.europaOrbitReached === true && flight.homebound === true;
 }
 
+export function dockingWear(closing, drift) {
+  return Math.round(12 * Math.max(0, closing - 0.2) + 20 * drift);
+}
+
 function dock(flight) {
-  const wear = 12 * Math.max(0, flight.closing - 0.2) + 20 * Math.hypot(flight.vx, flight.vy);
-  flight.condition -= Math.round(wear);
+  flight.condition -= dockingWear(flight.closing, Math.hypot(flight.vx, flight.vy));
   Object.assign(flight, { result: null, closing: 0, vx: 0, vy: 0 });
   if (flight.stage === 'europaDock') {
     Object.assign(flight, europaTransferFields(true));

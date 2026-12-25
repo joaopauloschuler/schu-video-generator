@@ -1,11 +1,13 @@
 import { docked, journey, journeyFlight, matches, safeEntry, validSnapshot } from './journey.mjs';
-import { EUROPA_DOCK, LAUNCH_BUDGET } from './odyssey-flight.mjs';
+import { LIMITS } from './flight.mjs';
+import { EUROPA_DOCK, LAUNCH_BUDGET, dockingWear } from './odyssey-flight.mjs';
 import { returnFlight } from './return.mjs';
 import { EUROPA_TRANSFER_CAPACITY, europaTransferFields, europaTransferring, safeEuropaTransfer } from './europa-transfer.mjs';
 import { europaDescentFields, europaOnIce, safeEuropaIce } from './europa-ice.mjs';
 import { europaDiving, europaSubFields, safeEuropaSub } from './europa-sub.mjs';
 
 const KEY = 'schu-space-simulator/europa';
+const maxDockWear = dockingWear(LIMITS.closing, LIMITS.drift);
 const initial = () => ({ ...journeyFlight(), destination: 'europa' });
 
 /** Rebuild the expected fields at each handoff. The return keeps the full
@@ -13,8 +15,10 @@ const initial = () => ({ ...journeyFlight(), destination: 'europa' });
 function safe(flight) {
   const { stage } = flight;
   const shape = initial();
+  if (!Number.isInteger(flight.condition)) return false;
   if (['runway', 'orbit', 'service'].includes(stage)) {
-    return !flight.kit && validSnapshot(flight, shape, LAUNCH_BUDGET);
+    const wear = stage === 'service' ? maxDockWear : 0;
+    return !flight.kit && flight.condition >= shape.condition - wear && validSnapshot(flight, shape, LAUNCH_BUDGET);
   }
   const entry = stage === 'entry';
   const approach = stage === EUROPA_DOCK.stage;
@@ -28,7 +32,7 @@ function safe(flight) {
   if (launchedSub) Object.assign(shape, europaSubFields(shape));
   if (entry) Object.assign(shape, returnFlight());
   if (!validSnapshot(flight, shape, EUROPA_TRANSFER_CAPACITY) || flight.kit !== !deployed ||
-      !safeEuropaTransfer(flight)) return false;
+      !safeEuropaTransfer(flight, { maxDockWear })) return false;
   if (visited && !safeEuropaIce(flight)) return false;
   if (launchedSub && !safeEuropaSub(flight)) return false;
   if (approach) return matches(flight, EUROPA_DOCK);
