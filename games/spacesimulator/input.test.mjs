@@ -162,6 +162,24 @@ test('a short failed attempt rewinds to its start without reviving a pulse or po
   }
 });
 
+test('flight recorder captures taps and untimed activations between samples, then coasting', () => {
+  for (const source of [null, 1]) {
+    const flight = { ...newFlight(), x: 0, y: 0, range: 0.06, closing: 0.4 };
+    const input = flightInput(flight);
+    input.press(source, 'KeyE', 0);
+    if (source !== null) input.release(source, 2);
+    input.advance(200);
+    const review = input.review();
+    review.seek(1);
+    near(review.frame.flight.elapsed, source === null ? STEP : 0.002);
+    assert.deepEqual(review.frame.commands, ['KeyE']);
+    review.seek(2);
+    assert.ok(review.frame.flight.elapsed < 0.1);
+    assert.deepEqual(review.frame.commands, []);
+    near(review.frame.flight.closing, flight.closing);
+  }
+});
+
 test('flight recorder preserves sub-tick contact but discards live controls on takeover', () => {
   const start = { ...newFlight(), x: 0, y: 0, range: 0.000004 };
   const flight = { ...start };

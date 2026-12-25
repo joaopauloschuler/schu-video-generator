@@ -76,10 +76,15 @@ export function flightRecorder(flight, commands) {
     } else if (!label && current !== leg) {
       label = current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
     }
-    if (!label && flight.elapsed < nextSample) return;
+    const keys = commands();
+    if (!label && flight.elapsed < nextSample) {
+      // Short taps and one-tick activations can fit between regular samples.
+      if (flight.elapsed === last.flight.elapsed) return;
+      if (keys.length === last.commands.length && keys.every((key, i) => key === last.commands[i])) return;
+    }
     if (flight.elapsed >= nextSample) nextSample += SAMPLE_SECONDS;
     leg = current;
-    frames.push({ flight: { ...flight }, commands: commands(), label });
+    frames.push({ flight: { ...flight }, commands: keys, label });
     if (frames.length > MAX_FRAMES) frames = compact(frames, boundary);
   }
 
