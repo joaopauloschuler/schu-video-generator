@@ -736,5 +736,4 @@ Nice-to-have / performance
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
 - [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
 - [ ] `highlight: comparison` on a `stat` paints the change chip and its text one colour, so the change cannot be read (`KeyNumber.comparison_row`; `stats` draws the chip as an outline only, but that would change `stat`'s pictures)
-- [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: `bar_difference.py` imports `needed_decimals` from `vidgen.layout`; export it in `vidgen.api` or use another helper
 - [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit
