@@ -5,6 +5,7 @@ import { exhausted, flyRescue, flyRescueApproach, onMap, rescuing } from './resc
 import { flyReturn, returning } from './return.mjs';
 import { departing, flyDeparture } from './departure.mjs';
 import { flyLunar, lunar } from './lunar.mjs';
+import { flyOdyssey } from './odyssey-flight.mjs';
 
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
@@ -207,6 +208,12 @@ function advance(flight, controls, duration, onGate) {
   const end = sample(contact?.dt ?? duration);
   const exit = practiceExit(sample, start, end, limits);
   const final = exit ?? end;
+  if (flight.odyssey) {
+    flight.missionTime += final.dt;
+    flight.propellant -= Math.abs(final.horizontal.speed - flight.vx) +
+      Math.abs(final.vertical.speed - flight.vy) + Math.abs(final.axial.speed - flight.closing);
+    if (flight.propellant <= 0) flight.result = 'Propellant depleted';
+  }
   flight.x = final.x;
   flight.y = final.y;
   flight.vx = contact || exit ? final.horizontal.speed : freeFlightSpeed(final.horizontal);
@@ -215,6 +222,7 @@ function advance(flight, controls, duration, onGate) {
   flight.closing = exit ? final.axial.speed : freeFlightSpeed(final.axial);
   flight.elapsed += final.dt;
 
+  if (flight.result) return;
   if (exit) {
     flight.result = 'Out of range';
   } else if (contact) {
@@ -241,7 +249,8 @@ function advance(flight, controls, duration, onGate) {
 /** Advance up to one tick (seconds), stopping at a miss, contact or practice exit. */
 export function step(flight, controls = {}, duration = STEP, onGate) {
   if (flight.result) return;
-  if (departing(flight)) flyDeparture(flight, controls, duration);
+  if (flight.odyssey) flyOdyssey(flight, controls, duration, advance, onGate);
+  else if (departing(flight)) flyDeparture(flight, controls, duration);
   else if (returning(flight)) flyReturn(flight, controls, duration);
   else if (mountain(flight)) flyMountain(flight, controls, duration);
   else if (signal(flight)) flySignal(flight, controls, duration);
@@ -254,9 +263,12 @@ export function step(flight, controls = {}, duration = STEP, onGate) {
 
 /** Forecast the first terminal event under continuous braking. */
 export function brakeForecast(flight) {
+  if (flight.odyssey && flight.stage !== 'orbit') return null;
   if (flight.result || departing(flight) || returning(flight) || onMap(flight) || lunar(flight)
       || storm(flight) || signal(flight) || mountain(flight)) return null;
   const projected = { ...flight, elapsed: 0 };
+  // Forecast contact itself, before Odyssey begins servicing the docked ship.
+  if (projected.odyssey) projected.odyssey = false;
   // A curved braking path can leave the practice circle and re-enter before contact.
   // Use the same ticks as flight so contact still wins on a simultaneous exit.
   while (projected.vx || projected.vy || projected.closing) {

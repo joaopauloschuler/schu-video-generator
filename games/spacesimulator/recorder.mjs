@@ -67,17 +67,17 @@ export function flightRecorder(flight, commands) {
   let frames = [];
   let boundary, leg, nextSample = flight.elapsed;
 
-  function record() {
+  function record(tap = false) {
     const current = activeLeg(flight);
     const last = frames.at(-1);
     let label = flight.result;
-    if (!label && last && flight.gateIndex !== last.flight.gateIndex) {
+    if (!label && last && flight.gateIndex > last.flight.gateIndex) {
       label = 'Gate ' + flight.gateIndex + (activeGate(flight) ? ' clear' : ' · Dock');
     } else if (!label && current !== leg) {
       label = current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
     }
     const keys = commands();
-    if (!label && flight.elapsed < nextSample) {
+    if (!tap && !label && flight.elapsed < nextSample) {
       // Short taps and one-tick activations can fit between regular samples.
       if (flight.elapsed === last.flight.elapsed) return;
       if (keys.length === last.commands.length && keys.every((key, i) => key === last.commands[i])) return;
@@ -109,6 +109,9 @@ export function flightRecorder(flight, commands) {
     if (!Number.isInteger(index)) return false;
     const frame = frames[index];
     if (!flight.result || !frame || frame.flight.result) return false;
+    for (const key of Object.keys(flight)) {
+      if (!Object.hasOwn(frame.flight, key)) delete flight[key];
+    }
     Object.assign(flight, frame.flight);
     boundary = frame;
     frames.length = index + 1;

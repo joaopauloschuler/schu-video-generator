@@ -39,6 +39,14 @@ export function inEntryCorridor(burn) {
   return burn >= BURN - BURN_MARGIN - BURN_EPSILON && burn <= MAX_BURN;
 }
 
+/** Set the runway approach from the burn equivalent at the entry interface. */
+export function enterAtmosphere(flight) {
+  flight.stage = 'entry';
+  flight.pitch = 24;
+  flight.speed = ORBIT_SPEED - flight.burn;
+  flight.distance = -flight.altitude / ENTRY_SLOPE + (BURN - flight.burn) * 10;
+}
+
 function deorbit(flight, forward, dt) {
   flight.throttle = forward > 0 ? 1 : 0;
   flight.window -= dt;
@@ -46,11 +54,7 @@ function deorbit(flight, forward, dt) {
   flight.speed = ORBIT_SPEED - flight.burn;
   if (flight.burn > MAX_BURN) flight.result = 'Burn too long';
   else if (flight.window < 0) flight.result = 'Missed burn';
-  else if (forward <= 0 && inEntryCorridor(flight.burn)) {
-    flight.stage = 'entry';
-    flight.pitch = 24;
-    flight.distance = -flight.altitude / ENTRY_SLOPE + (BURN - flight.burn) * 10;
-  }
+  else if (forward <= 0 && inEntryCorridor(flight.burn)) enterAtmosphere(flight);
 }
 
 function touchDown(flight) {
@@ -70,6 +74,7 @@ function descend(flight, { right, up, forward, brake }, dt) {
   const entry = flight.stage === 'entry';
   const height = flight.altitude;
   const seconds = dt * (1 + 17 * clamp((height - GLIDE_HEIGHT) / 1200, 0, 1));
+  if (flight.odyssey) flight.missionTime += seconds;
   const bankLimit = entry ? 55 : 25;
   flight.bank = brake || !right ? level(flight.bank, 60 * dt) :
     clamp(flight.bank + right * 50 * dt, -bankLimit, bankLimit);
@@ -119,6 +124,7 @@ export function flyReturn(flight, { right = 0, up = 0, forward = 0, brake = fals
       flight.bank = level(flight.bank, 12 * dt);
       const deceleration = brake ? BRAKING : 0.8;
       const duration = Math.min(dt, flight.speed / deceleration);
+      if (flight.odyssey) flight.missionTime += duration;
       const travel = duration * (flight.speed - deceleration * duration / 2);
       flight.speed = Math.max(0, flight.speed - deceleration * dt);
       flight.distance += travel;

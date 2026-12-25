@@ -144,7 +144,7 @@ export function pilotLog(storage = () => globalThis.localStorage) {
   }
 
   function record(mission, flight, retried) {
-    if (retried || !completed(flight)) return null;
+    if (flight.odyssey || retried || !completed(flight)) return null;
     const time = missionTime(flight);
     const value = mission.points ? mission.points(flight) : time;
     const previous = best(mission);

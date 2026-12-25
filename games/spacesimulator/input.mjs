@@ -2,6 +2,7 @@ import { committed, mounting } from './mountain.mjs';
 import { departing } from './departure.mjs';
 import { lunar } from './lunar.mjs';
 import { inEntryCorridor } from './return.mjs';
+import { transferring } from './odyssey-transfer.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -25,13 +26,27 @@ const STAGE_COMMANDS = {
   'mount Q': STEERING,
   'mount E': ['KeyA', 'KeyD', 'Space'],
   deflect: AXIAL,
+  service: ['KeyE', 'Space'],
+  moonNode: STEERING,
+  earthNode: STEERING,
+  moonCoast: AXIAL,
+  earthCoast: AXIAL,
+  moonCapture: ['Space'],
+  earthApproach: ['Space'],
+  moonSite: ['KeyA', 'KeyD', 'Space'],
+  moonLanded: ['Space'],
+  roverOut: STEERING,
+  roverBack: STEERING,
+  moonLift: ['KeyE', 'Space'],
+  moonOrbit: ['Space'],
 };
 
 /** Track physical holds and untimed button activations on the flight clock (milliseconds). */
-export function flightInput(flight) {
+export function flightInput(flight, onTransition) {
   // Key codes and numeric pointer IDs are independent, even on the same button.
   const holds = new Map();
   const pulses = new Map();
+  const tapped = new Set();
   const held = code => pulses.has(code) || [...holds.values()].includes(code);
   let previous;
   let remainder = 0;
@@ -41,6 +56,8 @@ export function flightInput(flight) {
   let retried = false;
 
   function enabled(code) {
+    if (flight.stage === 'moonClimb') return waitingForRetry && code === 'Space';
+    if (flight.stage === 'service' && code === 'Space') return flight.kit;
     if (committed(flight)) return waitingForRetry && code === 'Space';
     if (flight.stage === 'burn' && code === 'Space') return waitingForRetry && inEntryCorridor(flight.burn);
     if (flight.stage === 'deflect') {
@@ -59,6 +76,7 @@ export function flightInput(flight) {
   function clear() {
     holds.clear();
     pulses.clear();
+    tapped.clear();
     remainder = 0;
   }
 
@@ -72,6 +90,21 @@ export function flightInput(flight) {
     return true;
   }
 
+  function tick(dt, tap = false) {
+    const previousStage = flight.stage;
+    const forward = held('KeyE'), reverse = held('KeyQ');
+    step(flight, {
+      right: held('KeyD') - held('KeyA'),
+      up: held('KeyW') - held('KeyS'),
+      // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
+      forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && reverse),
+      fireQ: reverse, fireE: forward,
+      brake: held('Space'),
+    }, dt, recorder.record);
+    recorder.record(tap);
+    if (!retried && (flight.stage !== previousStage || flight.result)) onTransition?.(flight);
+  }
+
   function advance(now, flush = false) {
     if (paused || previous === undefined || flight.result) return false;
     remainder += Math.min(0.25, Math.max(0, now - previous) / 1000);
@@ -82,16 +115,7 @@ export function flightInput(flight) {
       const dt = Math.min(STEP, remainder, ...pulses.values());
       const previousStage = flight.stage;
       const selecting = mounting(flight);
-      const forward = held('KeyE'), reverse = held('KeyQ');
-      step(flight, {
-        right: held('KeyD') - held('KeyA'),
-        up: held('KeyW') - held('KeyS'),
-        // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
-        forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && reverse),
-        fireQ: reverse, fireE: forward,
-        brake: held('Space'),
-      }, dt, recorder.record);
-      recorder.record();
+      tick(dt);
       moved = true;
       if (flight.result) {
         clear();
@@ -114,17 +138,33 @@ export function flightInput(flight) {
 
   // A click without a physical key or pointer (null) contributes one timed pulse.
   function press(source, code, now) {
-    if (paused || holds.has(source) || !enabled(code)) return false;
+    if (paused || holds.has(source) || tapped.has(source) || !enabled(code)) return false;
+    const stage = flight.stage;
     advance(now, true);
-    if (flight.result || !enabled(code)) return false;
+    if (flight.result || !enabled(code) || (flight.odyssey && stage !== flight.stage)) return false;
     previous = now;
     waitingForRetry = false;
+    // Apply each discrete command at its actual timestamp, even if several
+    // taps occur in one frame. A held key cannot repeat across the handoff.
+    if (transferring(flight) || ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) ||
+        (stage === 'service' && code === 'Space')) {
+      if (source !== null) tapped.add(source);
+      pulses.set(code, STEP);
+      tick(0, true);
+      pulses.delete(code);
+      if (stage !== flight.stage) {
+        holds.clear();
+        pulses.clear();
+      }
+      return true;
+    }
     if (source === null) pulses.set(code, (pulses.get(code) ?? 0) + STEP);
     else holds.set(source, code);
     return true;
   }
 
   function release(source, now) {
+    if (tapped.delete(source)) return true;
     if (!holds.has(source)) return false;
     const code = holds.get(source);
     const moved = advance(now, true);

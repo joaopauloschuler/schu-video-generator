@@ -44,7 +44,12 @@ export function flyDeparture(flight, { right = 0, up = 0, forward = 0, brake = f
   const bank = flight.bank * DEG;
   const drag = 0.00007 * density * flight.speed ** 2;
   const resistance = ground ? (brake ? 16 : 0.8) : gravity * Math.sin(pitch);
-  const acceleration = flight.throttle * 27 - drag - resistance;
+  const thrust = flight.throttle * 27;
+  if (flight.odyssey) {
+    flight.missionTime += seconds;
+    flight.propellant -= thrust * seconds;
+  }
+  const acceleration = thrust - drag - resistance;
   flight.speed = clamp(flight.speed + acceleration * seconds, 0, 7900);
 
   const travel = flight.speed * seconds;
