@@ -175,6 +175,13 @@ def test_params_of_extension_and_web_scenes_name_files_under_any_key(make_projec
     assert sorted(found(project)) == ["overlays[0].feed", "scenes[0].params.videos[0]", "scenes[1].params.data.film"]
 
 
+def test_a_picture_of_a_screenshot_step_is_a_named_file(make_project: MakeProject) -> None:
+    steps = [{"path": "interview_thumbnail.png", "type": "interview.mp4", "at": [0, 0, 0.5, 0.1]}]
+    scene = {"id": "app", "type": "screenshot", "params": {"path": "app.png", "steps": steps}, "duration": 1}
+    project = project_with(make_project, config(scene, thumbnail={"title": "T"}), "interview_thumbnail.png", "interview.mp4", "app.png")
+    assert found(project) == ["scenes[0].params.steps[0].path"]
+
+
 def test_a_picture_of_an_included_set_is_named_where_it_is_written(make_project: MakeProject) -> None:
     scene = {"id": "room", "type": "stage", "params": {"set": "study"}, "duration": 1}
     root = make_project(config(scene, include="shared.yaml", thumbnail={"title": "T"}))

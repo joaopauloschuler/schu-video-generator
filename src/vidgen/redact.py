@@ -200,10 +200,15 @@ def redact_warnings(project: Project) -> list[str]:
     hidden_in: dict[Path, str] = {}   # redacted file -> the first scene that redacts it
     redacted_at: set[str] = set()   # the config locations that show one redacted
     for k, given in enumerate(params):
-        path = project.named_file(given["path"]) if given.get("redact") and isinstance(given.get("path"), str) else None
-        if path is not None:
-            hidden_in.setdefault(path.resolve(), str(scenes[k].get("id")))
-            redacted_at.add(f"scenes[{k}].params.path")
+        if not given.get("redact"):
+            continue
+        steps = given.get("steps") if isinstance(given.get("steps"), list) else []
+        named = {"path": given.get("path"), **{f"steps[{j}].path": step.get("path") for j, step in enumerate(steps) if isinstance(step, dict)}}
+        for where, name in named.items():
+            path = project.named_file(name) if isinstance(name, str) else None
+            if path is not None:
+                hidden_in.setdefault(path.resolve(), str(scenes[k].get("id")))
+                redacted_at.add(f"scenes[{k}].params.{where}")
     found = [
         Problem(where, f"shows the file that scene '{hidden_in[path.resolve()]}' redacts, without redact:")
         for path, where in _shown_files(project) if path.resolve() in hidden_in and where not in redacted_at

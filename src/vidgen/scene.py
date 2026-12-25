@@ -60,6 +60,8 @@ log = logging.getLogger("vidgen.scene")
 
 #: Longest entrance, in seconds, of the heading in a first beat without a reveal step.
 LEAD_IN_CAP = 1.2
+#: Longest run time, in seconds, of a reveal step unless its scene says otherwise.
+STEP_CAP = 1.2
 
 
 class SceneParams(BaseModel):
@@ -976,7 +978,7 @@ class NarratedScene(MovingCameraScene):
         self,
         steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]],
         fraction: float = 0.7,
-        cap: float = 1.2,
+        cap: float | Sequence[float] = STEP_CAP,
         closing: int = 0,
         intro: Animation | Sequence[Animation] | Callable[[], Any] | None = None,
     ) -> None:
@@ -987,7 +989,8 @@ class NarratedScene(MovingCameraScene):
         are played with :meth:`play_steps`. ``closing``: how many of the last steps close the
         scene (a highlight, a verdict) instead of showing a new item; when every item has a
         beat, they push none off it. ``intro``: a step played before the first beat's (the picture
-        the steps mark). Works for silent scenes (one step slot). In a cut each kept beat plays its
+        the steps mark). ``cap``: as for :meth:`play_steps`; with one per step the intro has
+        :data:`STEP_CAP`. Works for silent scenes (one step slot). In a cut each kept beat plays its
         own steps of the full video, the earlier ones already on screen (:meth:`step_plan`). A
         first beat whose ``reveals:`` leaves it no step brings in the scene's heading or title.
         Does not fade out: call :meth:`finish` afterwards.
@@ -998,12 +1001,16 @@ class NarratedScene(MovingCameraScene):
             intro = self._lead_in()
         if intro is not None:
             steps = [intro, *steps]
+            cap = cap if isinstance(cap, (int, float)) else [STEP_CAP, *cap]
             plan = [[k + 1 for k in beat] for beat in plan]
             plan[0].insert(0, 0)
         kept = self.kept_plan(plan)
         for i, d in self.timeline():
             self.settle_steps([steps[k] for k in kept[i].settled])
-            step_cap = min(cap, LEAD_IN_CAP) if is_lead_in and self.beat_place(i) == 0 else cap
+            if not isinstance(cap, (int, float)):
+                step_cap = [cap[k] for k in kept[i].own]
+            else:
+                step_cap = min(cap, LEAD_IN_CAP) if is_lead_in and self.beat_place(i) == 0 else cap
             self.play_steps(d, [steps[k] for k in kept[i].own], fraction=fraction, cap=step_cap)
 
     def _lead_in(self) -> Callable[[], list[Animation]] | None:
@@ -1095,13 +1102,13 @@ class NarratedScene(MovingCameraScene):
         d: float,
         steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]],
         fraction: float = 0.7,
-        cap: float = 1.2,
+        cap: float | Sequence[float] = STEP_CAP,
     ) -> None:
         """Spread ``steps`` evenly over ``d`` seconds (typically a beat's duration).
 
         Each step gets a slot of ``d / len(steps)`` seconds; its animations run for
-        ``min(cap, fraction * slot)`` and the rest of the slot is waited, so the whole call never
-        takes longer than ``d`` (slots end at fixed times from the call's start, so a slot that a
+        ``min(cap, fraction * slot)`` (``cap``: one for all, or one per step) and the rest of the
+        slot is waited, so the whole call never takes longer than ``d`` (slots end at fixed times from the call's start, so a slot that a
         beat action lengthened is made up by the following waits; beat actions played in a wait
         leave the later steps their run time). A step is an animation, a list of animations
         played together,
@@ -1114,7 +1121,8 @@ class NarratedScene(MovingCameraScene):
         frame = 1 / config.frame_rate
         groups = distribute(len(steps), min(len(steps), max(1, int(d / frame + 1e-9))))
         slot = d / len(groups)
-        run_time = max(min(cap, fraction * slot), frame)
+        caps = [cap if isinstance(cap, (int, float)) else max(cap[k] for k in g) for g in groups]
+        run_times = [max(min(c, fraction * slot), frame) for c in caps]
         # a group that may animate (empty lists only wait); the time the later ones need is held
         # back from beat actions played in the waits, so the beat still ends on time
         animates = [any(isinstance(steps[k], Animation) or callable(steps[k]) or len(steps[k]) for k in g) for g in groups]
@@ -1125,13 +1133,13 @@ class NarratedScene(MovingCameraScene):
                 for k in group:
                     anims += self._step_animations(steps[k])
                 if anims:
-                    self._requested = cap if run_time < cap - 1e-9 else None
+                    self._requested = caps[n] if run_times[n] < caps[n] - 1e-9 else None
                     try:
-                        self.play(*anims, run_time=run_time)
+                        self.play(*anims, run_time=run_times[n])
                     finally:
                         self._requested = None
                 if self._actions is not None:  # Manim plays a run time as whole frames, rounded up
-                    self._actions.held = math.ceil(run_time / frame - 1e-6) * frame * sum(animates[n + 1 :])
+                    self._actions.held = sum(math.ceil(t / frame - 1e-6) for t, moves in zip(run_times[n + 1 :], animates[n + 1 :]) if moves) * frame
                 self.wait_seconds(begin + (n + 1) * slot - self.renderer.time)
         finally:
             if self._actions is not None:

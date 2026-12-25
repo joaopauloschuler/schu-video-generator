@@ -395,7 +395,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     "screenshot": [
         {
             "path": "x.png", "title": "T:title", "caption": "T:caption", "url": "example.com",
-            "steps": [[{"box": BOX, "label": "T:c1"}], {"box": BOX, "label": "T:c2"}, {"callouts": [{"box": BOX, "label": "T:c3"}]}],
+            "steps": [[{"box": BOX, "label": "T:c1"}], {"box": BOX, "label": "T:c2"}, {"callouts": [{"box": BOX, "label": "T:c3"}]},
+                      {"click": [0.5, 0.5], "path": "y.png", "type": "T:typed", "at": BOX}],
         }
     ],
     "stage": [{"background": "primary", "characters": ["pip", {"name": "kit", "at": "right", "pose": "waving"}]}],   # no text

@@ -45,6 +45,12 @@ def test_a_picture_one_scene_names_makes_only_that_scene_stale(make_project: Any
     assert stale(project, "assets/pic.png") == {"shows"}   # a file that appears
 
 
+def test_a_picture_of_a_screenshot_step_makes_its_scene_stale(make_project: Any) -> None:
+    app = {"type": "screenshot", "params": {"path": "assets/app.png", "steps": [{"path": "assets/next.png"}]}}
+    project = project_with(make_project, {"assets/app.png": "1", "assets/next.png": "1"}, app)
+    assert stale(project, "assets/next.png") == {"other"}
+
+
 @pytest.mark.parametrize(("rel", "other", "config"), [
     ("assets/pic.png", {"type": "image", "params": {"path": "assets/PIC.png"}}, {}),
     ("assets/pic.png", {"params": {"text": "x"}, "overlays": {"watermark": {"image": "assets/pic.png"}}}, {}),

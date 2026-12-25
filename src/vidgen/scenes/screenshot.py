@@ -1,6 +1,7 @@
 """``screenshot``: a picture of an app or a web page, optionally in a browser / window / phone
 frame, with callouts (boxes, circles, arrows with labels, magnified insets, a spotlight) revealed
-step by step, and an optional camera move onto a step's callouts.
+step by step, and an optional camera move onto a step's callouts. A step can also use the app: a
+mouse cursor clicks a point, the next picture appears, text is typed into a field.
 
 Callout areas are ``[x, y, w, h]`` (or ``[x, y]`` for a point) from the image's top-left corner,
 as fractions 0–1 of the image (``units: fraction``) or in the image's pixels (``units: px``).
@@ -8,7 +9,7 @@ The callouts are drawn by the public helpers of ``vidgen.api`` (``callout_box``,
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -16,7 +17,9 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .image import check_picture, is_vector, load_image
+from .image import check_picture, check_pixel_picture, is_vector, load_image
+from .pie import window as during
+from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -26,6 +29,15 @@ KINDS: tuple[str, ...] = ("box", "circle", "arrow", "magnifier", "spotlight")
 NEED_SIZE = ("magnifier", "spotlight")
 #: Opacity of the marks of earlier steps with ``previous: dim``.
 DIMMED = 0.35
+#: Seconds of the parts of a step that uses the app (typing: ``typing_seconds``), and of the
+#: earlier callouts' fading out, beside the first part.
+PART_SECONDS = {"camera": 0.8, "glide": 0.6, "click": 0.4, "picture": 0.5, "callouts": 1.0}
+LEAVE_SECONDS = 0.4
+#: Longest run time of the other steps, and the share of its slot of the beat a step may take: in
+#: a scene of callouts, and in one with steps that use the app.
+CALLOUTS_CAP, CALLOUTS_FRACTION, APP_FRACTION = 1.5, 0.6, 0.9
+#: How much the pictures of a scene may differ in aspect ratio.
+ASPECT_TOLERANCE = 0.01
 #: Gap between the title and the picture.
 TITLE_GAP = 0.45
 #: Gap between the picture and its caption.
@@ -90,11 +102,13 @@ class CalloutSpec(SceneParams):
         return {"anyOf": [full, *shorts]}
 
 
-class ScreenshotStep(SceneParams):
+class CalloutStep(SceneParams):
     """A step: ``{callouts, focus, previous}``, or just its callouts (a list), or one callout."""
 
     also_accepts = (list, CalloutSpec)
     text_shorthand = {list: ("field", "callouts"), dict: ("model", CalloutSpec)}
+    #: The keys a step type adds; a callout as its own step cannot stand beside them.
+    own_keys: ClassVar[tuple[str, ...]] = ()
 
     callouts: list[CalloutSpec] = []
     """The callouts this step draws (in order; a spotlight is drawn under the others)."""
@@ -108,7 +122,11 @@ class ScreenshotStep(SceneParams):
     def _from_callouts(cls, data: Any) -> Any:
         if isinstance(data, list):
             return {"callouts": data}
-        if isinstance(data, dict) and ("kind" in data or any(k in KINDS for k in data)) and "callouts" not in data:
+        kind = next((k for k in data if k in KINDS or k == "kind"), None) if isinstance(data, dict) else None
+        if kind is not None and any(k in data for k in cls.own_keys):
+            keys = [f"{k}:" for k in cls.own_keys]
+            raise ValueError(f"{kind}: a step with {', '.join(keys[:-1])} or {keys[-1]} takes its callouts under callouts: (callouts: [{{...}}])")
+        if kind is not None and "callouts" not in data:
             return {"callouts": [data]}
         return data
 
@@ -126,6 +144,66 @@ class ScreenshotStep(SceneParams):
         callouts = handler.resolve_ref_schema(full)["properties"]["callouts"]
         return {"anyOf": [full, {"type": "array", "items": callouts["items"]}, callouts["items"]]}
 
+    def places(self) -> list[tuple[str, list[float]]]:
+        """The areas and points of the step besides its callouts, each with its key."""
+        return []
+
+    @property
+    def uses_app(self) -> bool:
+        """Whether the step does something in the app before its callouts are drawn."""
+        return False
+
+    def areas(self) -> list[tuple[str, list[float]]]:
+        """Every area and point of the step, each with where it is written in the step."""
+        return [(f"callouts[{j}].area", c.area) for j, c in enumerate(self.callouts)] + self.places()
+
+
+class ScreenshotStep(CalloutStep):
+    """A step: ``{path, click, type, at, callouts, focus, previous}``, or just its callouts (a
+    list), or one callout."""
+
+    own_keys: ClassVar[tuple[str, ...]] = ("path", "click", "type", "at")
+
+    click: list[float] | None = Field(default=None, min_length=2, max_length=2)
+    """[x, y]: a mouse cursor glides to this point of the picture and clicks (a ripple and a click sound)."""
+    path: str | None = None
+    """Another picture of the app, shown from this step on (after the click, if there is one): the same shape as the first. The callouts and typed text of earlier steps leave."""
+    type: TranslatableStr = ""
+    """Text typed into the field at at: (after the click and the new picture), on one line; it stays until the next path."""
+    at: list[float] | None = Field(default=None, min_length=4, max_length=4)
+    """[x, y, w, h] of the field that type: is typed into: the inside of the field, without its icon."""
+
+    @model_validator(mode="after")
+    def _check_step(self) -> SceneParams:
+        for key, area in self.places():
+            if any(v < 0 for v in area):
+                raise ValueError(f"{key}: coordinates cannot be negative")
+        if self.at is not None and (self.at[2] <= 0 or self.at[3] <= 0):
+            raise ValueError("at: the width and height must be more than 0")
+        if self.at is not None and not self.type.strip():
+            raise ValueError("at: is the field of type:, the text to type into it")
+        if self.type and self.at is None:
+            raise ValueError("type: needs at:, the field [x, y, w, h] the text is typed into")
+        return self
+
+    def places(self) -> list[tuple[str, list[float]]]:
+        """The point clicked and the field typed into."""
+        return [(key, area) for key, area in (("click", self.click), ("at", self.at)) if area is not None]
+
+    @property
+    def uses_app(self) -> bool:
+        """Whether the step clicks, changes the picture or types."""
+        return self.path is not None or bool(self.places())
+
+
+def areas_outside(steps: Sequence[CalloutStep], size: tuple[int, int], word: str) -> list[str]:
+    """What is wrong with areas in pixels of ``steps`` that pass the edge of a picture of ``size``."""
+    return [
+        f"steps[{k}].{where}: {a} is not inside the {word} ({size[0]} x {size[1]} px)"
+        for k, step in enumerate(steps) for where, a in step.areas()
+        if a[0] > size[0] or a[1] > size[1] or (len(a) == 4 and (a[0] + a[2] > size[0] or a[1] + a[3] > size[1]))
+    ]
+
 
 def chrome_sizes(kind: str, width: float, bar: float) -> tuple[float, float, float, float]:
     """Space a frame adds around a picture ``width`` wide: (left/right, top, bottom, corner radius)."""
@@ -137,10 +215,26 @@ def chrome_sizes(kind: str, width: float, bar: float) -> tuple[float, float, flo
 
 
 def screenshot_problems(project: Any, params: Any) -> list[str]:
-    """What is wrong with a screenshot's file (an SVG has no pixels to mark) and its ``redact``."""
+    """What is wrong with a screenshot's file (an SVG has no pixels to mark) and its ``redact``, and
+    with the pictures of its steps (their areas are those of the first picture)."""
     if is_vector(params.path):
         return [f"path: {params.path} is an .svg, and screenshot marks areas of pixels; save it as a PNG (or show it with an image scene)"]
-    return check_picture(project, params)
+    problems = check_picture(project, params)
+    later = [(f"steps[{k}].path", step.path) for k, step in enumerate(params.steps) if step.path is not None]
+    for field, path in [("path", params.path), *later] if later and not problems else []:
+        problems += check_pixel_picture(project, path, field, "screenshot")
+    if problems or not later:
+        return problems
+    from vidgen.pictures import open_upright
+
+    width, height = open_upright(project.root / params.path).size
+    for field, path in later:
+        w, h = open_upright(project.root / path).size
+        if params.units == "px" and (w, h) != (width, height):
+            problems.append(f"{field}: {path} is {w} x {h} px and the first picture {width} x {height} px; with units: px they must have the same size")
+        elif abs((w / h) / (width / height) - 1) > ASPECT_TOLERANCE:
+            problems.append(f"{field}: {path} ({w} x {h} px) has another shape than the first picture ({width} x {height} px); take both at the same window size")
+    return problems
 
 
 @scene("screenshot")
@@ -151,16 +245,28 @@ class Screenshot(NarratedScene):
     with ``focus`` moves the camera in on its callouts' areas (the next step without it moves
     back). More steps than beats are spread evenly; extra beats hold.
 
+    A step can also use the app, before its callouts are drawn: a mouse cursor glides to ``click``
+    and clicks, the picture changes to ``path``, and ``type`` is typed into the field ``at``. Such
+    a step takes the time its parts need, less when its beat is shorter.
+
     Action targets: ``title``, ``image`` (the picture with its frame), ``caption``,
-    ``callout<N>`` (numbered over all steps), ``callout:<label>``, ``step<N>`` (a step's callouts).
+    ``callout<N>`` (numbered over all steps), ``callout:<label>``, ``step<N>`` (a step's callouts
+    and typed text; revealing it plays the step), ``cursor`` (when a step clicks).
     """
 
     outro = 0.5
-    target_patterns = ("title", "image", "caption", "callout<N>", "callout:<label>", "step<N>")
+    target_patterns = ("title", "image", "caption", "callout<N>", "callout:<label>", "step<N>", "cursor")
     #: Target name of the picture (with its frame).
     picture_name: ClassVar[str] = "image"
     #: The caption under the picture (with its plate in ``video_clip``), set by ``construct``.
     _caption: Mobject | None = None
+    #: The pictures of later steps, by the step that brings them, and the fields typed into.
+    _later: Mapping[int, ImageMobject] = {}
+    _fields: Mapping[int, TypedField] = {}
+    #: The mouse cursor, when a step clicks.
+    _cursor: Cursor | None = None
+    #: The step whose picture is on screen (-1: the first picture).
+    _shown_picture = -1
 
     class Params(SceneParams):
         path: str
@@ -174,7 +280,7 @@ class Screenshot(NarratedScene):
         caption_color: ThemeColor = "text"
         """Caption colour."""
         steps: list[ScreenshotStep] = []
-        """Step i at beat i: {callouts, focus, previous}, a list of callouts, or one callout."""
+        """Step i at beat i: a list of callouts, one callout, or {click, path, type, at, callouts, focus, previous}: click a point, change to another picture, type into a field, then draw the callouts."""
         frame: Literal["none", "browser", "window", "phone"] = "none"
         """Draw the picture in a frame: browser (title bar with an address field), window (title bar), phone (rounded body), or none."""
         url: str = ""
@@ -191,6 +297,8 @@ class Screenshot(NarratedScene):
         """What happens to the callouts of a step when the next one starts: fade (go), dim (marks faint, labels gone), keep (stay)."""
         focus_scale: float = Field(default=2.0, gt=1.0, le=4.0)
         """Largest magnification of focus: true."""
+        pointer_sounds: bool = True
+        """Play a click sound with each click and the sound of keys while text is typed."""
         #: What callout areas are fractions of (in messages).
         picture_word: ClassVar[str] = "image"
 
@@ -199,10 +307,9 @@ class Screenshot(NarratedScene):
             if self.units != "fraction":
                 return self
             for k, step in enumerate(self.steps):
-                for j, c in enumerate(step.callouts):
-                    a = c.area
+                for where, a in step.areas():
                     if any(v > 1 for v in a) or (len(a) == 4 and (a[0] + a[2] > 1.0001 or a[1] + a[3] > 1.0001)):
-                        raise ValueError(f"steps[{k}].callouts[{j}].area: {a} is not inside the {self.picture_word} (fractions 0-1; use units: px for pixels)")
+                        raise ValueError(f"steps[{k}].{where}: {a} is not inside the {self.picture_word} (fractions 0-1; use units: px for pixels)")
             return self
 
         def callouts(self) -> list[tuple[int, CalloutSpec]]:
@@ -212,11 +319,13 @@ class Screenshot(NarratedScene):
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``title`` (if any), ``image``, ``caption`` (if any), ``callout<N>`` (+
-        ``callout:<label>``) per callout and ``step<N>`` per step with callouts."""
+        ``callout:<label>``) per callout, ``step<N>`` per step that shows something and ``cursor``
+        (if a step clicks)."""
         names = (["title"] if params.title else []) + [cls.picture_name] + (["caption"] if params.caption else [])
         for n, (_, c) in enumerate(params.callouts(), start=1):
             names += [f"callout{n}"] + ([f"callout:{c.label}"] if c.label.strip() else [])
-        return names + [f"step{k + 1}" for k, step in enumerate(params.steps) if step.callouts]
+        names += [f"step{k + 1}" for k, step in enumerate(params.steps) if step.callouts or step.uses_app]
+        return names + (["cursor"] if any(key == "click" for step in params.steps for key, _ in step.places()) else [])
 
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
@@ -225,13 +334,7 @@ class Screenshot(NarratedScene):
             return problems
         from vidgen.pictures import open_upright
 
-        w, h = open_upright(project.root / params.path).size
-        for k, step in enumerate(params.steps):
-            for j, c in enumerate(step.callouts):
-                a = c.area
-                if a[0] > w or a[1] > h or (len(a) == 4 and (a[0] + a[2] > w or a[1] + a[3] > h)):
-                    problems.append(f"steps[{k}].callouts[{j}].area: {a} is not inside the image ({w} x {h} px)")
-        return problems
+        return areas_outside(params.steps, open_upright(project.root / params.path).size, "image")
 
     # ----- construct ---------------------------------------------------------------------------
 
@@ -257,6 +360,7 @@ class Screenshot(NarratedScene):
             self._keep_off = self._keep_off + [callout_area(caption).inset(-0.1)]
         self._caption = caption
         self._cameras = [self._camera(k) for k in range(len(p.steps))]
+        self._prepare_app()
         self._callouts = self._build()
         self._register(title)
         if caption is not None:
@@ -268,8 +372,47 @@ class Screenshot(NarratedScene):
             return anims + (self.entrance("caption") if caption is not None else [])
 
         steps: list[Callable[[], list[Animation]]] = [(lambda k=k: self._step(k)) for k in range(len(p.steps))]
-        self.reveal(steps, fraction=0.6, cap=1.5, intro=intro)
+        if any(step.uses_app for step in p.steps):
+            self.reveal(steps, fraction=APP_FRACTION, cap=[self._step_seconds(k) for k in range(len(steps))], intro=intro)
+        else:
+            self.reveal(steps, fraction=CALLOUTS_FRACTION, cap=CALLOUTS_CAP, intro=intro)
         self.finish()
+
+    def _prepare_app(self) -> None:
+        """The pictures, the typed fields and the cursor of the steps that use the app."""
+        p = self.params
+        img = self._img
+        self._later = {
+            k: load_image(self.project.asset(step.path), p.redact, p.units).stretch_to_fit_width(img.width).stretch_to_fit_height(img.height).move_to(img)
+            for k, step in enumerate(p.steps) if step.path is not None
+        }
+        if self._later and p.frame != "none":
+            for part in self._picture[2:]:   # the frame's outline and bar stay over the later pictures
+                part.set_z_index(0.2)
+        self._fields = {
+            k: TypedField(" ".join(step.type.split()), callout_area(step.at, img, units=p.units), self._image_at(k), self.theme).set_z_index(0.5)
+            for k, step in enumerate(p.steps) if step.at is not None
+        }
+        self._points = {k: np.array(callout_area(step.click, img, units=p.units).center) for k, step in enumerate(p.steps) if step.click is not None}
+        ring = self.theme.color(p.color)
+        self._rings = {k: Circle(color=ring, fill_color=ring).move_to(point).set_z_index(3) for k, point in self._points.items()}
+        self._cursor = Cursor(self._cursor_start(min(self._points))).set_z_index(4) if self._points else None
+        if self._cursor is not None:
+            self.add_camera_listener(self._keep_cursor_size)
+        self._done: set[int] = set()
+
+    def _cursor_start(self, k: int) -> np.ndarray:
+        """Where the cursor enters for step ``k``: the lower right of the picture, as far as the step's view shows it."""
+        width, (x, y) = self._cameras[k] or (self.frame_width, (0.0, 0.0))
+        height = width * self.frame_height / self.frame_width
+        picture = callout_area(self._img)
+        right, bottom = min(picture.x1, x + width / 2), max(picture.y0, y - height / 2)
+        return np.array([right - 0.1 * min(picture.width, width), bottom + 0.1 * min(picture.height, height), 0.0])
+
+    def _keep_cursor_size(self) -> None:
+        """The cursor on screen is as large in a zoomed view as in the whole frame."""
+        if self.on_screen_parts(self._cursor):
+            self._cursor.place(self._cursor.tip, float(self.camera.frame.width) / self.frame_width)
 
     # ----- layout ------------------------------------------------------------------------------
 
@@ -346,9 +489,9 @@ class Screenshot(NarratedScene):
         p = self.params
         step = p.steps[k]
         focus = step.focus if step.focus is not None else self._auto_focus()
-        if not focus or not step.callouts:
+        areas = [self._area(c) for c in step.callouts] + self._app_areas(k)
+        if not focus or not areas:
             return None
-        areas = [self._area(c) for c in step.callouts]
         x0, x1 = min(a.x0 for a in areas), max(a.x1 for a in areas)
         y0, y1 = min(a.y0 for a in areas), max(a.y1 for a in areas)
         fw, fh = self.frame_width, self.frame_height
@@ -382,6 +525,18 @@ class Screenshot(NarratedScene):
         """A callout's area as written to the callout helpers, with its units."""
         return c.area, self.params.units
 
+    def _app_areas(self, k: int) -> list[Region]:
+        """The point step ``k`` clicks and the field it types into."""
+        return [callout_area(area, self._img, units=self.params.units) for _, area in self.params.steps[k].places()]
+
+    def _picture_step(self, k: int) -> int:
+        """The step whose picture step ``k`` is about (-1: the first picture)."""
+        return max((j for j in self._later if j <= k), default=-1)
+
+    def _image_at(self, k: int) -> ImageMobject:
+        """The picture step ``k`` is about."""
+        return self._later.get(self._picture_step(k), self._img)
+
     def _area(self, c: CalloutSpec) -> Region:
         area, units = self._spec_area(c)
         return callout_area(area, self._img, units=units)
@@ -408,9 +563,11 @@ class Screenshot(NarratedScene):
         kept: list[Region] = []
         for k, step in enumerate(p.steps):
             bounds, scale = self._bounds(k)
-            if k > 0 and (self._previous(k) == "fade" or self._cameras[k] != self._cameras[k - 1]):
+            if k in self._later or (k > 0 and (self._previous(k) == "fade" or self._cameras[k] != self._cameras[k - 1])):
                 kept = []
             areas = [self._area(c).inset(-0.05 * scale) for c in step.callouts]
+            areas += [a.inset(-(0.05 if a.width else RIPPLE_RADIUS) * scale) for a in self._app_areas(k)]
+            areas += [callout_area(field.cover) for j, field in self._fields.items() if j < k and self._picture_step(j) == self._picture_step(k)]
             avoid = self._keep_off + kept + areas
             mine: list[Callout | None] = [None] * len(step.callouts)
             order = sorted(range(len(step.callouts)), key=lambda j: step.callouts[j].kind != "spotlight")
@@ -422,7 +579,7 @@ class Screenshot(NarratedScene):
                     "bounds": bounds, "avoid": avoid, "scale": scale, "theme": self.theme,
                 }
                 if c.kind == "magnifier":
-                    made = callout_magnifier(area, c.label, image=self._img, zoom=c.zoom, **options)
+                    made = callout_magnifier(area, c.label, image=self._image_at(k), zoom=c.zoom, **options)
                 elif c.kind == "arrow":
                     made = callout_arrow(area, c.label, within=self._img, curved=c.curved, prefer_off=self._picture, **options)
                 elif c.kind == "spotlight":
@@ -442,7 +599,9 @@ class Screenshot(NarratedScene):
         p = self.params
         if title is not None:
             self.target("title", title, entrance=lambda: [FadeIn(title, shift=DOWN * 0.1)])
-        self.target(self.picture_name, self._picture, entrance=self._picture_entrance)
+        picture = Group(self._picture, *self._later.values(), *self._fields.values()) if self._later or self._fields else self._picture
+        self.target(self.picture_name, picture, entrance=self._picture_entrance, on_fill=[(f.text, f.cover) for f in self._fields.values()])
+        self._played_by: dict[str, int] = {}   # target name -> the step that uses the app and brings it
         self._numbered: list[tuple[int, Callout]] = []
         for k, step in enumerate(p.steps):
             spec_order = list(step.callouts)
@@ -455,8 +614,18 @@ class Screenshot(NarratedScene):
                 label = m.tag if getattr(m.tag, "is_label", False) else None
                 on_fill = [(label.text, label.plate)] if label is not None else []   # dim / highlight keep it readable
                 self.target(names, m, entrance=lambda k=k, m=m: self._callout_entrance(k, m), on_fill=on_fill)
-            if made:
-                self.target(f"step{k + 1}", Group(*made), entrance=lambda k=k: self._arrive(k))
+                if step.uses_app:
+                    self._played_by[names[0]] = k
+            field = self._fields.get(k)
+            shown = [*([field] if field is not None else []), *made]
+            if step.uses_app:
+                self._played_by[f"step{k + 1}"] = k
+                shown = shown or [self._later[k] if k in self._later else self._rings[k]]
+            if shown:
+                on_fill = [(field.text, field.cover)] if field is not None else []
+                self.target(f"step{k + 1}", Group(*shown), entrance=lambda k=k: self._arrive(k), on_fill=on_fill)
+        if self._cursor is not None:
+            self.target("cursor", self._cursor)
 
     def _picture_entrance(self) -> list[Animation]:
         return [FadeIn(self._picture, scale=0.97)]
@@ -470,26 +639,56 @@ class Screenshot(NarratedScene):
 
     def _callout_entrance(self, k: int, made: Callout) -> list[Animation]:
         """A callout alone; one of a focus step comes with its step (the camera, then all)."""
-        if self._cameras[k] is not None and self._camera_at != self._cameras[k]:
+        if self._is_waiting(k) or (self._cameras[k] is not None and self._camera_at != self._cameras[k]):
             return self._arrive(k)
         return made.draw()
+
+    def _is_waiting(self, k: int) -> bool:
+        """Whether step ``k`` uses the app and has not played yet."""
+        return self.params.steps[k].uses_app and k not in self._done
+
+    def entrance_time(self, target: Target) -> float | None:
+        """The seconds of a step that uses the app, when ``target`` brings it."""
+        k = self._played_by.get(target.name)
+        return _seconds(self._parts_now(k)) if k is not None and self._is_waiting(k) else None
 
     # ----- animation ---------------------------------------------------------------------------
 
     def _step(self, k: int) -> list[Animation]:
-        """Step ``k`` at its beat; nothing when an action revealed all its callouts already."""
+        """Step ``k`` at its beat; nothing when an action revealed it, or all its callouts, already."""
         made = self._callouts[k]
-        if made and all(self.on_screen_parts(m) for m in made):
-            return []
-        return self._arrive(k)
+        is_shown = k in self._done if self.params.steps[k].uses_app else made and all(self.on_screen_parts(m) for m in made)
+        return [] if is_shown else self._arrive(k)
+
+    def _parts(self, k: int, view: Any, picture: int) -> dict[str, float]:
+        """The parts of step ``k`` that play one after another, with their seconds, when the camera
+        is at ``view`` and the picture of step ``picture`` is on screen."""
+        step, clicks = self.params.steps[k], k in self._points
+        plays = {
+            "camera": self._cameras[k] != view, "glide": clicks, "click": clicks, "picture": self._picture_step(k) > picture,
+            "type": k in self._fields, "callouts": bool(step.callouts),
+        }
+        return {name: typing_seconds(step.type) if name == "type" else PART_SECONDS[name] for name, is_played in plays.items() if is_played}
+
+    def _parts_now(self, k: int) -> dict[str, float]:
+        """:meth:`_parts` of step ``k`` played now."""
+        return self._parts(k, self._camera_at, self._shown_picture)
+
+    def _step_seconds(self, k: int) -> float:
+        """The longest run time of step ``k`` at its beat."""
+        if not self.params.steps[k].uses_app:
+            return CALLOUTS_CAP
+        return _seconds(self._parts(k, self._cameras[k - 1] if k else None, self._picture_step(k - 1)))
 
     def _arrive(self, k: int) -> list[Animation]:
         """Step ``k``: earlier callouts fade / dim / stay, the camera moves, the step's
-        callouts are drawn (after the others moved, when they did)."""
+        callouts are drawn (after the others moved, when they did). A step that uses the app
+        does so in between."""
+        parts = self._parts_now(k) if self.params.steps[k].uses_app or self._picture_step(k) > self._shown_picture else {}
         anims: list[Animation] = []
         for j, made in enumerate(self._callouts[:k]):
             # callouts built for another camera (a focus, or the whole frame) always leave
-            mode = self._previous(k) if self._cameras[j] == self._cameras[k] else "fade"
+            mode = self._previous(k) if self._cameras[j] == self._cameras[k] and "picture" not in parts else "fade"
             for m in made:
                 anims += self._leave(m, mode)
         camera = self._cameras[k]
@@ -499,9 +698,40 @@ class Screenshot(NarratedScene):
             anims += self._caption_moves(camera)
             self._camera_at = camera
         start = 0.4 if anims else 0.0
+        if parts:
+            total, shares, begin = _seconds(parts), {}, 0.0
+            for name, seconds in parts.items():
+                shares[name] = (begin / total, (begin + seconds) / total)
+                begin += seconds
+            for anim in anims:
+                anim.rate_func = during(*shares.get("camera", (0.0, LEAVE_SECONDS / total)))
+            anims += self._use_app(k, shares)
+            start = shares.get("callouts", (0.0, 1.0))[0]
         for m in self._callouts[k]:
             if not self.on_screen_parts(m):
                 anims += m.draw(start)
+        return anims
+
+    def _use_app(self, k: int, shares: Mapping[str, Share]) -> list[Animation]:
+        """Step ``k``'s click, new picture and typing, each in its share of the run time."""
+        self._done.add(k)
+        sound = self.params.pointer_sounds
+        anims: list[Animation] = []
+        if "click" in shares:
+            anims.append(GlideCursor(self, self._cursor, self._points[k], shares["glide"], shares["click"]))
+            anims.append(Ripple(self, self._rings[k], self._points[k], shares["click"], sound))
+        if "picture" in shares:
+            old, new = self._image_at(self._shown_picture), self._image_at(k)
+            fades = during(*shares["picture"])
+            anims.append(FadeIn(new, rate_func=fades))
+            if np.any(new.pixel_array[..., 3] < 255):
+                anims.append(FadeOut(old, rate_func=fades))
+            else:   # covered by the new picture: only taken away in the end
+                anims.append(Animation(old, remover=True))
+            anims += [FadeOut(part, rate_func=fades) for j, field in self._fields.items() if j < k for part in self.on_screen_parts(field)]
+            self._shown_picture = self._picture_step(k)
+        if "type" in shares:
+            anims.append(TypeText(self, self._fields[k], shares["type"], sound))
         return anims
 
     def _caption_moves(self, camera: tuple[float, tuple[float, float]] | None) -> list[Animation]:
@@ -531,6 +761,11 @@ class Screenshot(NarratedScene):
             else:
                 anims.append(FadeOut(part))
         return anims
+
+
+def _seconds(parts: Mapping[str, float]) -> float:
+    """How long a step of ``parts`` takes."""
+    return max(sum(parts.values()), LEAVE_SECONDS)
 
 
 def _faint(mob: Mobject) -> Mobject:

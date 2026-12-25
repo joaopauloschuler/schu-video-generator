@@ -28,7 +28,7 @@ from vidgen.clips import FrameTreatment, clip_timing
 from vidgen.redact import ClipRedaction
 from vidgen.videoplan import VideoPlan
 
-from .screenshot import CAPTION_GAP, KINDS, CalloutSpec, Screenshot, ScreenshotStep
+from .screenshot import CAPTION_GAP, CalloutSpec, CalloutStep, Screenshot, areas_outside
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -78,21 +78,15 @@ class TitleOver(SceneParams):
         return min(1.0, (seconds - self.start) / self.fade, (self.end - seconds) / self.fade)
 
 
-class ClipStep(ScreenshotStep):
+class ClipStep(CalloutStep):
     """A step: ``{at, freeze, callouts, focus, previous}``, or just its callouts (a list), or one callout."""
+
+    own_keys: ClassVar[tuple[str, ...]] = ("at", "freeze")
 
     at: float | None = Field(default=None, ge=0.0)
     """Seconds of the file: when this step's beat starts, the clip goes to this moment and plays on from it to the next step's at (the last one to the end of trim or of the file). Later than the at before it. Steps with at need a beat each."""
     freeze: StrictBool = False
     """true: show the frame at at: still and without sound until the next step with at (which may start from the same moment)."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def _callouts_key(cls, data: Any) -> Any:
-        kind = next((k for k in data if k in KINDS or k == "kind"), None) if isinstance(data, dict) else None
-        if kind is not None and ("at" in data or "freeze" in data):
-            raise ValueError(f"{kind}: a step with at: or freeze: takes its callouts under callouts: (callouts: [{{...}}])")
-        return data
 
     @model_validator(mode="after")
     def _freeze_has_a_moment(self) -> SceneParams:
@@ -244,11 +238,7 @@ class VideoClip(Screenshot):
         timing = clip_timing(params, info, 0.0)
         problems += redact_problems(params.redact, params.units, (info.width, info.height), (timing.start, timing.end), "clip")
         if params.units == "px":
-            for k, step in enumerate(params.steps):
-                for j, c in enumerate(step.callouts):
-                    a = c.area
-                    if a[0] > info.width or a[1] > info.height or (len(a) == 4 and (a[0] + a[2] > info.width or a[1] + a[3] > info.height)):
-                        problems.append(f"steps[{k}].callouts[{j}].area: {a} is not inside the clip ({info.width} x {info.height} px)")
+            problems += areas_outside(params.steps, (info.width, info.height), "clip")
         return problems
 
     # ----- construct ---------------------------------------------------------------------------

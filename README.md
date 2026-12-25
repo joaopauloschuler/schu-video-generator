@@ -781,7 +781,8 @@ remaining rendering tests. No test needs network or keys.
     as countable icons, two or three arrays side by side to compare), `heatmap` (colour scales from the theme), `stat` (a counting number with a comparison), `map` (countries step by
     step, choropleths, pins and flight-path arcs; Natural Earth data bundled);
   - pictures and media: `image` (Ken Burns), `photos` (two to six labelled pictures in a grid or a slideshow), `screenshot` (callouts: boxes, arrows, magnified
-    insets, a spotlight; in a browser, window or phone frame; a caption), `video_clip` (B-roll, screen
+    insets, a spotlight; a mouse cursor that clicks, screens that change, text typed into fields; in a browser, window or phone
+    frame; a caption), `video_clip` (B-roll, screen
     recordings: trimmed, sped up, looped, full-bleed or framed, their sound under the narration),
     `3d` (simple 3D drawn by three.js in headless Chromium: shapes, labels, groups and character
     stand-ins under one light that move, turn, appear, glow and walk on words, a camera that orbits,

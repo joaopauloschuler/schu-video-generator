@@ -7511,9 +7511,34 @@ title bar. `side: top | bottom | left | right` forces where the label (a magnifi
 goes. A spotlight lies under the other callouts.
 
 **Per-beat data** lives in `steps`, aligned with the beats: entry *i* is beat *i*. An entry is one
-callout, a list of callouts, or `{callouts, focus, previous}`.
+callout, a list of callouts, or `{click, path, type, at, callouts, focus, previous}`.
 
-**Focus.** `focus: true` moves the camera in on the step's areas (at most `focus_scale`, so that
+**Using the app.** A step can show the app in use, without a screen recording. Its parts play in
+this order, whichever are given:
+
+1. `click: [x, y]`: a mouse cursor glides to the point and clicks, with a ripple and a click sound.
+   It enters from the lower right of the picture at the first click and then stays on screen.
+2. `path`: the next picture of the app fades in (what the click opened). It has the same shape as
+   the first one (with `units: px` the same size) and stays until the next `path`. `redact` hides
+   its areas in every picture. The callouts and the typed text of earlier steps leave.
+3. `type` with `at: [x, y, w, h]`: the text is typed into that field on one line, with the sound of
+   keys. The field is painted over in its main colour first, so a placeholder disappears; give the
+   inside of the field, without its icon. Text that runs from right to left fades in whole.
+4. `callouts`, as in any step.
+
+The step takes the time its parts need (a click about 1 s, typing 14 characters a second), or less
+when its beat is shorter. Text typed into a small field is small: add `focus: true`.
+`pointer_sounds: false` leaves out the sounds. `video_clip` has no such steps.
+
+```yaml
+steps:
+  - {click: [0.86, 0.07]}
+  - {path: assets/form.png, type: "Buy milk", at: [0.3, 0.4, 0.4, 0.06], focus: true}
+  - {click: [0.7, 0.8], path: assets/saved.png, callouts: [{box: [0.3, 0.2, 0.4, 0.1], label: "Saved"}]}
+```
+
+**Focus.** `focus: true` moves the camera in on the step's areas, with the point clicked and the
+field typed into (at most `focus_scale`, so that
 they take about half of the view; a number is the magnification) and builds the step's labels and
 lines for the zoom, so they read at their normal size. Callouts built for another view (the
 whole frame, or another focus) leave when the camera moves; the next step without `focus` moves
@@ -7527,8 +7552,8 @@ frame), and not otherwise; `focus: false` keeps the whole picture.
 portrait screenshots); all in the theme's `surface` and `dim` colours.
 
 [Action targets](#beat-actions): `title`, `image` (the picture with its frame), `caption`, `callout<N>`
-(numbered over all steps, in the order written), `callout:<label>`, `step<N>` (a step's callouts;
-revealing it plays the step). Revealing a callout early draws it (one of a focus step brings its
+(numbered over all steps, in the order written), `callout:<label>`, `step<N>` (a step's callouts and typed text;
+revealing it plays the step, so `{reveal: step2, at: "button"}` starts it on that word), `cursor` (when a step clicks). Revealing a callout early draws it (one of a focus step brings its
 step, with the camera); a step whose callouts are all on screen already is skipped at its beat.
 
 | param | type | default | |
@@ -7538,7 +7563,10 @@ step, with the camera); a step whose callouts are all on screen already is skipp
 | `caption` | str | `""` | a line under the picture (as in `video_clip`; callout labels keep clear of it; it fades out while a `focus` step has the camera in, and back) |
 | `caption_size` | size | `caption` | |
 | `caption_color` | color | `text` | |
-| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` |
+| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{click, path, type, at, callouts, focus, previous}` |
+| `steps[].click` | `[x, y]` | — | the point the mouse cursor clicks |
+| `steps[].path` | str | — | another picture, shown from this step on |
+| `steps[].type`, `.at` | str, `[x, y, w, h]` | — | text typed, and the field it is typed into (each needs the other) |
 | `steps[].callouts` | list | `[]` | `{KIND: area, label, color, side, curved, zoom}` (see above) |
 | `steps[].callouts[].kind`, `.area` | kind, list | required | the canonical form of `{KIND: area}` |
 | `steps[].callouts[].label` | str | `""` | |
@@ -7556,6 +7584,7 @@ step, with the camera); a step whose callouts are all on screen already is skipp
 | `label_size` | size | `caption` | label text size (never below the readable size) |
 | `previous` | `fade` \| `dim` \| `keep` | `fade` | what happens to a step's callouts when the next starts |
 | `focus_scale` | number (1–4) | `2.0` | largest magnification of `focus: true` |
+| `pointer_sounds` | bool | `true` | the sounds of clicks and typing |
 
 ```yaml
 - id: app
@@ -7629,8 +7658,8 @@ thumbnails taken from the video never have them.
 A **video file** — B-roll, a screen recording — played inside the scene while the narration
 runs: framed in a layout region (optionally in a `browser` / `window` / `phone` frame as in
 [`screenshot`](#screenshot), with a title above and a caption below) or full-bleed, with
-**callouts** drawn over it step by step exactly as in `screenshot` (same `steps`, kinds, `previous`,
-`focus`; no `magnifier`, which needs a still picture). Steps: (1) the clip (with its title and
+**callouts** drawn over it step by step exactly as in `screenshot` (same kinds, `previous`,
+`focus`; no `magnifier`, which needs a still picture, and no `click`, `path` or `type`). Steps: (1) the clip (with its title and
 caption) and then step 1's callouts, (*i*) step *i*'s callouts. Files: mp4, mov, m4v, webm, mkv
 (anything FFmpeg decodes); a cut whose timestamps do not start at 0 (`ffmpeg -copyts`) plays from
 its first moment, and `trim` counts from there; `vidgen validate` reports a missing, unsupported or
@@ -18337,7 +18366,7 @@ a title card, a `transform` of a bar).
 | `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
 | `image` | `image`, `caption`, `label<N>`, `label:<text>` | reveal, dim, highlight, zoom | `dim` fades the picture, `highlight` tints it; a label is its text, line and dot |
 | `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
-| `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
+| `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>`, `cursor` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |
 | `3d` | `view`, `title` | dim, highlight, zoom, camera_orbit, camera_fly_to, object_walk, object_highlight | `view` is the whole 3D picture (as a `video_clip`'s `clip`); the objects are not Manim targets: the [camera actions](#3d-camera-actions) and [object actions](#3d-object-actions) name them by id |
 | `web` | `view`, `title` | dim, highlight, zoom | `view` is the whole page. The optional heading has its own target. |

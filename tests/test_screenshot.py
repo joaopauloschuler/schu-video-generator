@@ -35,6 +35,8 @@ STEPS = [
     [{"arrow": [0.8, 0.2], "label": "New"}, {"circle": [0.6, 0.6, 0.2, 0.2]}],
     {"callouts": [{"magnifier": [0.1, 0.6, 0.2, 0.2], "label": "Zoom"}, {"spotlight": [0.1, 0.6, 0.2, 0.2]}], "previous": "keep"},
 ]
+#: A step that types into a field in the white quarter of the picture.
+TYPING = {"type": "Buy milk", "at": [0.55, 0.6, 0.4, 0.12]}
 
 
 def quadrants(size: tuple[int, int] = (80, 50)) -> np.ndarray:
@@ -248,7 +250,16 @@ def test_params_forms_of_steps_and_callouts() -> None:
      ([{"box": [0.1, 0.1, 0, 0.2]}], {}, "more than 0"),
      ([{"callouts": [], "focus": 9}], {}, "focus magnification"),
      ([{"star": [0.1, 0.1]}], {}, "star"),
-     ([], {"frame": "tablet"}, "frame")],
+     ([], {"frame": "tablet"}, "frame"),
+     ([{"click": [0.5, 0.5], "box": [0, 0, 0.1, 0.1]}], {}, "box: a step with path:, click:, type: or at: takes its callouts under callouts:"),
+     ([{"type": "x"}], {}, "type: needs at:"),
+     ([{"at": [0, 0, 0.1, 0.1]}], {}, "at: is the field of type:"),
+     ([{"type": " ", "at": [0, 0, 0.1, 0.1]}], {}, "at: is the field of type:"),
+     ([{"type": "x", "at": [0, 0, 0.1, 0]}], {}, "at: the width and height must be more than 0"),
+     ([{"click": [0.5, -0.1]}], {}, "click: coordinates cannot be negative"),
+     ([{"click": [0.5, 0.1, 0.1, 0.1]}], {}, "click"),
+     ([{"click": [1.5, 0.1]}], {}, r"steps\[0\].click: \[1.5, 0.1\] is not inside the image"),
+     ([[], {"type": "x", "at": [0.9, 0, 0.2, 0.1]}], {}, r"steps\[1\].at: .* is not inside the image")],
 )
 def test_params_errors(steps: list[Any], changes: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
@@ -260,6 +271,25 @@ def test_pixel_areas_are_checked_against_the_image(make_project) -> None:
     problems = check_project(project)
     assert any("is not inside the image (160 x 100 px)" in p for p in problems)
     assert check_project(load(make_project, [shot([{"box": [10, 10, 80, 20]}], units="px")])) == []
+
+
+@pytest.mark.parametrize(
+    ("step", "changes", "message"),
+    [({"path": "assets/none.png"}, {}, "steps[0].path: file not found: assets/none.png"),
+     ({"path": "assets/next.svg"}, {}, "steps[0].path: assets/next.svg is an .svg, and screenshot draws pixels"),
+     ({"path": "assets/tall.png"}, {}, "steps[0].path: assets/tall.png (100 x 160 px) has another shape than the first picture (160 x 100 px)"),
+     ({"path": "assets/large.png"}, {"units": "px"}, "with units: px they must have the same size"),
+     ({"click": [170, 20]}, {"units": "px"}, "steps[0].click: [170.0, 20.0] is not inside the image (160 x 100 px)"),
+     ({"type": "x", "at": [10, 90, 20, 20]}, {"units": "px"}, "steps[0].at: [10.0, 90.0, 20.0, 20.0] is not inside the image"),
+     ({"path": "assets/large.png"}, {}, None),
+     ({"path": "assets/app.png", "click": [150, 20]}, {"units": "px"}, None)],
+)
+def test_the_pictures_and_places_of_steps_are_checked(make_project, step: dict[str, Any], changes: dict[str, Any], message: str | None) -> None:
+    project = load(make_project, [shot([step], **changes)])
+    for name, size in (("tall", (100, 160)), ("large", (320, 200))):
+        Image.fromarray(quadrants(size)).save(project.root / "assets" / f"{name}.png")
+    problems = check_project(project)
+    assert problems == [] if message is None else len(problems) == 1 and message in problems[0]
 
 
 @pytest.mark.parametrize("name", ["assets/app.svg", "assets/APP.SVG"])
@@ -274,11 +304,15 @@ def test_target_names() -> None:
     assert cls.target_names(params(title="T")) == ["title", "image", "callout1", "callout:Search", "callout2", "callout:New",
                                                     "callout3", "callout4", "callout:Zoom", "callout5", "step1", "step2", "step3"]
     assert cls.target_names(params(steps=[[], {"box": [0, 0, 0.1, 0.1]}])) == ["image", "callout1", "step2"]
+    assert cls.target_names(params(steps=[{"click": [0.5, 0.5]}, {"path": "b.png"}])) == ["image", "step1", "step2", "cursor"]
+    assert cls.target_names(params(steps=[TYPING])) == ["image", "step1"]
 
 
 def test_json_schema_accepts_every_form() -> None:
     doc = schema.params_schema(registry.get("screenshot"), [Theme()])
     assert errors(doc, {"path": "a.png", "steps": STEPS + [{"kind": "box", "area": [0, 0, 1, 1]}, []]}) == []
+    assert errors(doc, {"path": "a.png", "steps": [{"click": [0.1, 0.2], "path": "b.png", **TYPING, "callouts": []}]}) == []
+    assert errors(doc, {"path": "a.png", "steps": [{"click": [0.1, 0.2, 0.3]}]}) != []
     assert errors(doc, {"path": "a.png", "steps": [{"box": [0, 0, 1, 1], "colour": "red"}]}) != []
     assert errors(doc, {"path": "a.png", "steps": [{"kind": "star", "area": [0, 0]}]}) != []
 
@@ -372,6 +406,60 @@ def test_silent_scene_and_no_steps(make_project, media: Path) -> None:
     assert all(scene.is_shown(f"callout{n}") for n in (4, 5))
     plain = render(project, "p", media, (90, 160))
     assert plain.is_shown("image") and float(plain.renderer.time) == pytest.approx(beat_total(plain), abs=1.5 / FPS)
+
+
+APP_STEPS = [
+    {"box": [0.1, 0.1, 0.3, 0.2]},
+    {"click": [0.75, 0.25]},
+    {"path": "assets/next.png", **TYPING, "callouts": [{"circle": [0.2, 0.2]}]},
+    {"click": [0.25, 0.75]},
+]
+
+
+def load_app(make_project, steps: list[Any], *actions: Any, **changes: Any) -> Project:
+    """A project whose ``assets/next.png`` is ``app.png`` turned upside down."""
+    scene = shot(steps, **changes)
+    if actions:
+        scene["beats"] = beats(*actions)
+    project = load(make_project, [scene])
+    Image.fromarray(quadrants((160, 100))[::-1]).save(project.root / "assets" / "next.png")
+    return project
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize("size", [(160, 90), (90, 160)], ids=["landscape", "portrait"])
+def test_steps_click_change_the_picture_and_type(make_project, media: Path, size: tuple[int, int]) -> None:
+    scene = render(load_app(make_project, APP_STEPS), "s", media, size)
+    assert float(scene.renderer.time) == pytest.approx(beat_total(scene), abs=1.5 / FPS)
+    assert sorted({n for t in scene.targets for n in t.names}) == sorted(type(scene).target_names(scene.params))
+    click = api.callout_area([0.25, 0.75], scene._img).center
+    assert scene._cursor.tip == pytest.approx(click)
+    assert scene._cursor.height == pytest.approx(0.44 * scene.camera.frame.width / (128 / 9 if size[0] > size[1] else 8), rel=0.05)
+    assert scene.on_screen_parts(scene._later[2]) and not scene.on_screen_parts(scene._img)      # replaced, not covered
+    assert not scene.is_shown("callout1") and not any(scene.on_screen_parts(r) for r in scene._rings.values())
+    field = scene._fields[2]
+    assert scene.on_screen_parts(field) and all(g.get_fill_opacity() == 1 for g in field.glyphs) and field.caret.get_fill_opacity() == 0
+    assert field.cover.get_fill_color().to_hex() == "#00FF00"                                    # of the second picture
+    assert (scene._cameras[1] is not None) == (size[0] < size[1])                                # a click focuses by itself in 9:16
+
+    assert [e.sound for e in scene.sfx_log] == ["click", "typing", "click"]
+    plays = {p.beat: p for p in scene.play_log if "Ripple" in p.animations or "TypeText" in p.animations}
+    first = plays["s_b2"]
+    share = 0.6 if size[0] > size[1] else 1.4 / 1.8                                              # the glide (after the camera in 9:16) before the click
+    assert scene.sfx_log[0].time == pytest.approx(first.start + share * (first.end - first.start), abs=1 / FPS)
+    assert plays["s_b3"].start < scene.sfx_log[1].time < plays["s_b3"].end
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_an_action_plays_a_step_early_once_and_sounds_can_be_off(make_project, media: Path) -> None:
+    project = load_app(make_project, APP_STEPS, None, [{"reveal": "step3", "at": 0.6}], None, None, pointer_sounds=False)
+    scene = render(project, "s", media)
+    assert scene.sfx_log == []
+    typed = [p for p in scene.play_log if "TypeText" in p.animations]
+    assert [p.beat for p in typed] == ["s_b2"]
+    assert scene.on_screen_parts(scene._later[2]) and len([p for p in scene.play_log if "Ripple" in p.animations]) == 2
 
 
 @pytest.mark.render

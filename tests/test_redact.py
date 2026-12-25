@@ -286,6 +286,8 @@ def test_validate_warns_about_the_same_file_shown_elsewhere(make_project: Any, c
     }
     assert any("scene 'a' redacts, without redact" in line for line in found) and any("goes on from the clip of scene 'd'" in line for line in found)
     assert redact_warnings(load(make_project, clip, [still("a", "image"), still("b", "image")])) == []
+    app = still("a", "screenshot", path="assets/first.png", redact=[SECRET], steps=[{"path": "assets/app.png"}])
+    assert [line.split(":")[0] for line in redact_warnings(load(make_project, clip, [app, still("b", "image")]))] == ["scenes[1].params.path"]
 
 
 def test_the_schema_takes_both_forms() -> None:
@@ -303,11 +305,12 @@ def test_the_schema_takes_both_forms() -> None:
     "scene",
     [
         still("s", "screenshot", redact=[SECRET], steps=[{"callouts": [{"magnifier": [0.2, 0.3, 0.4, 0.3]}], "focus": True}]),
+        still("s", "screenshot", redact=[SECRET], steps=[{"path": "assets/app.png", "callouts": [{"magnifier": [0.2, 0.3, 0.4, 0.3]}]}]),
         still("s", "image", units="px", redact=[SECRET_PX], fit="cover", ken_burns={"end_scale": 2.0, "end_focus": [0.4, 0.4]}),
         {**take("s", redact=[SECRET], fit="cover", steps=[{"callouts": [{"box": SECRET}], "focus": 2.0}]), "duration": None, "beats": beats(None)},
         {**take("s", redact=[{"area": SECRET, "from": 1, "to": 1.5}], trim=[0.8, 1.4]), "duration": 3.0},
     ],
-    ids=["screenshot", "image", "video_clip", "held_last_frame"],
+    ids=["screenshot", "screenshot_step", "image", "video_clip", "held_last_frame"],
 )
 def test_no_rendered_frame_shows_the_secret(scene: dict[str, Any], make_project: Any, clip: Path, tmp_path: Path) -> None:
     theme = {"background": "#202020", "colors": {"highlight": "#00FFFF"}}   # nothing else on screen is red

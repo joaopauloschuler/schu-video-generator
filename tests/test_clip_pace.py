@@ -256,6 +256,8 @@ def test_an_area_is_hidden_in_its_frames_however_they_play(
     ("changes", "message"),
     [
         ({"steps": [{"at": 1, "box": [0, 0, 0.1, 0.1]}]}, "box: a step with at: or freeze: takes its callouts under callouts:"),
+        ({"steps": [{"click": [0.5, 0.5]}]}, "click"),
+        ({"steps": [{"at": 1, "type": "x"}]}, "type"),
         ({"steps": [{"freeze": True}]}, "freeze: needs at:"),
         ({"steps": [{"at": 1, "freeze": "yes"}]}, "valid boolean"),
         ({"steps": [{"at": -1}]}, "greater than or equal to 0"),
