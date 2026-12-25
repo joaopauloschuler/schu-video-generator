@@ -12,7 +12,13 @@ export const europaIceTap = ({ stage }, code) => code === 'Space' &&
 
 export const ICE_SITE = { offset: 7, sink: 1.8, drift: 1.2 };
 const GRAVITY = 1.315, STEER = 2.4, DESCENT = 3.2;
-const BOOST = 10, BOOST_LIMIT = 70, INJECTION = 1490, INSERTION = 18;
+const BOOST = 10, BOOST_LIMIT = 70, INJECTION = 1490;
+const RADIUS = 1561, MU = 3203, LOW = RADIUS + 15, HIGH = RADIUS + 100;
+const a = (LOW + HIGH) / 2, n = Math.sqrt(MU / a ** 3);
+const arc = { a, e: 1 - LOW / a, b: Math.sqrt(LOW * HIGH), n };
+const orbitalSpeed = radius => 1000 * Math.sqrt(MU * (2 / radius - 1 / a));
+const circular = 1000 * Math.sqrt(MU / HIGH);
+const INSERTION = Math.ceil(circular - orbitalSpeed(HIGH));
 export const EUROPA_TURN = 90, EUROPA_RCS = 50;
 const RESERVE = BOOST_LIMIT + INJECTION + INSERTION + EUROPA_RCS;
 const DESCENT_FUEL = 58;
@@ -127,11 +133,6 @@ function lift(flight, { forward = 0, brake }, dt) {
   }
 }
 
-const RADIUS = 1561, MU = 3203, LOW = RADIUS + 15, HIGH = RADIUS + 100;
-const a = (LOW + HIGH) / 2, n = Math.sqrt(MU / a ** 3);
-const arc = { a, e: 1 - LOW / a, b: Math.sqrt(LOW * HIGH), n };
-const orbitalSpeed = radius => 1000 * Math.sqrt(MU * (2 / radius - 1 / a));
-const circular = 1000 * Math.sqrt(MU / HIGH);
 const POWER_TIME = 7, COAST_TIME = 5, ARRIVAL = POWER_TIME + COAST_TIME;
 export const europaPower = flight => Math.min(1, flight.climbTime / POWER_TIME);
 

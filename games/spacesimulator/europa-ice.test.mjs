@@ -109,8 +109,9 @@ test('land, deploy, melt a 6 km tunnel, recover the vial and reach the waiting o
   hold(f, 12.1);
   check(f, 'europaOrbit');
   near(f.altitude, 100000);
-  const coastFuel = f.landerFuel;
+  const coastFuel = f.landerFuel, coastSpeed = f.speed;
   assert.equal(tap(f), 'rendezvous');
+  near(coastFuel - f.landerFuel, Math.ceil(f.speed - coastSpeed));
   assert.equal(tap(f), undefined);
   assert.ok(f.europaOrbitReached && f.landerFuel >= EUROPA_RCS && f.landerFuel < coastFuel);
   assert.equal(f.condition, start().condition);
@@ -179,6 +180,19 @@ test('rock strike, thermal overload, cable overload and early cutoff all end the
   hold(f, 0.5, 'E');
   hold(f, 10);
   assert.equal(f.result, 'Europa launch failed');
+});
+
+test('heat and tension limits apply at exactly 100% regardless of tick size', () => {
+  const hot = deploy(), cable = { ...dive(), ...europaWinchFields(), tension: 0.925 };
+  for (const [initial, key, seconds, result] of [[hot, 'D', 10, 'Cryobot overheated'], [cable, 'E', 1, 'Cable snapped']]) {
+    const ticks = { ...initial };
+    hold(ticks, seconds - 1 / 120, key);
+    assert.equal(ticks.result, null);
+    hold(ticks, 1 / 120, key);
+    flyEuropaIce(initial, controls[key], seconds);
+    assert.equal(ticks.result, result);
+    assert.equal(initial.result, result);
+  }
 });
 
 test('reject unfinished or impossible tunnels and inconsistent landing and recovery evidence', () => {

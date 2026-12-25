@@ -10,6 +10,8 @@ const SLOPE = SIDE_STEP / ICE_STEP;
 const MELT_SPEED = 200;
 export const WINCH_SLOW = 220;
 const WINCH_SPEED = 500;
+// A load of exactly 100% must fail on the same tick even after many fractional inputs.
+const cappedLoad = value => value >= 1 - 1e-12 ? 1 : Math.max(0, value);
 export const LENSES = [
   { x: -170, depth: 900, rx: 315, ry: 200 },
   { x: 140, depth: 2300, rx: 280, ry: 190 },
@@ -89,7 +91,7 @@ export function meltIce(flight, { right = 0, forward = 0 }, dt) {
     const seconds = (depth - iceDepth) / MELT_SPEED;
     flight.iceDepth = depth;
     flight.iceX = tunnelX(flight.icePath, depth);
-    flight.probeHeat = Math.min(1, flight.probeHeat + seconds * 0.1);
+    flight.probeHeat = cappedLoad(flight.probeHeat + seconds * 0.1);
     flight.missionTime += seconds * 86400;
     if (intersects(iceX, iceDepth, flight.iceX, depth)) flight.result = 'Rock strike';
     else if (flight.probeHeat >= 1) flight.result = 'Cryobot overheated';
@@ -128,7 +130,7 @@ export function winchVial(flight, { forward = 0 }, dt) {
     flight.iceX = tunnelX(flight.icePath, flight.iceDepth);
     flight.missionTime += seconds * 900;
     const load = forward < 0 ? -0.22 : diagonal ? 0.24 : 0.075;
-    flight.tension = clamp(flight.tension + load * seconds, 0, 1);
+    flight.tension = cappedLoad(flight.tension + load * seconds);
     if (flight.tension === 1) {
       flight.result = 'Cable snapped';
       flight.winchRate = 0;
