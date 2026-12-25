@@ -25,6 +25,7 @@ from vidgen.project import Project
 if TYPE_CHECKING:
     from vidgen.animatic import AnimaticResult
     from vidgen.cartoon.directing import DirectedBeat
+    from vidgen.dub_track import DubTrackResult
     from vidgen.export import ExportResult
     from vidgen.gallery import GalleryResult
     from vidgen.guide import GuideTopic
@@ -1334,6 +1335,30 @@ def subtitles_document(
         source=_path(result.source),
         language=result.language,
         cues=result.cues,
+        untranslated=result.untranslated,
+        stale=result.stale,
+        outdated=result.outdated,
+    )
+
+
+def dub_track_document(
+    project: Project, variant: str, result: DubTrackResult, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, Any]:
+    """The ``vidgen dub-track --json`` document: the file, the video it is for, the beats that play
+    faster than recorded or are cut, and those without a current translation or changed since the render."""
+    return envelope(
+        "dub-track",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=variant,
+        preview=preview,
+        file=_path(result.file),
+        source=_path(result.source),
+        language=result.language,
+        seconds=round(result.seconds, 3),
+        speeds=[{"beat": beat_id, "speed": speed} for beat_id, speed in result.speeds.items()],
+        cut=result.cut,
         untranslated=result.untranslated,
         stale=result.stale,
         outdated=result.outdated,

@@ -725,6 +725,19 @@ def import_commands(project: Project, files: Iterable[Path]) -> list[str]:
     ]
 
 
+def voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> list[str]:
+    """The commands that give the beats of ``statuses`` their audio: the import of the author's
+    recordings that wait for it, then ``vidgen tts`` when another beat's recording is missing or
+    outdated (or is copied from the base config once imported there)."""
+    from vidgen.next_command import tts_command
+
+    waiting, here = import_sources(project, statuses), unimported_recordings(project).values()
+    commands = import_commands(project, waiting.values())
+    if any(status.state not in ("ok", "own") and waiting.get(status.beat_id) not in here for status in statuses):
+        commands.append(tts_command(project.config_file, force=False, variant=project.variant))
+    return commands
+
+
 def unimported_warnings(project: Project, files: Iterable[Path]) -> list[str]:
     """One warning for each audio folder that names those of ``files`` (:func:`import_sources`) in it
     and the free command that imports them; none without any."""

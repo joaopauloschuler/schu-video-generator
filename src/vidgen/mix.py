@@ -348,16 +348,17 @@ class MusicTrack:
 
 
 def speech_spans(project: Project, timings: dict[str, Any]) -> list[tuple[float, float]]:
-    """Where the narrator speaks (video seconds): each beat from its start to the end of its
-    speech (the MP3's silence cut off), or the whole beat without audio."""
+    """Where the narrator speaks (video seconds): each beat's ``speech: [start, end]``, which only
+    another narration than the project's has (:mod:`vidgen.dub_track`), else from its start to the
+    end of its speech (the MP3's silence cut off), or the whole beat without audio."""
     from vidgen.speech import speech_bounds
 
     spans = []
     for scene in timings["scenes"]:
         for beat in scene["beats"]:
-            start, end = beat["start"], beat["end"]
+            start, end = beat.get("speech", (beat["start"], beat["end"]))
             mp3 = project.audio_dir / f"{beat['id']}.mp3"
-            if mp3.is_file():
+            if "speech" not in beat and mp3.is_file():
                 try:
                     s0, s1 = speech_bounds(mp3)
                     start, end = min(start + s0, end), min(start + s1, end)
@@ -736,9 +737,11 @@ def _write_part(part: MixPart, read: Callable[[int, int], np.ndarray], gain_db: 
     }
 
 
-def _has_narration_audio(project: Project) -> bool:
-    """Whether some beat has its MP3, or the video has no narrated beats at all."""
+def _has_narration_audio(project: Project, timings: dict[str, Any]) -> bool:
+    """Whether some beat has its MP3 or its ``speech`` in ``timings``, or the video has no narrated beats at all."""
     beats = [beat.id for _, beat in project.beats()]
+    if any("speech" in beat for scene in timings["scenes"] for beat in scene["beats"]):
+        return True
     return not beats or any((project.audio_dir / f"{b}.mp3").is_file() for b in beats)
 
 
@@ -787,7 +790,7 @@ def mix_audio(
         return x
 
     normalize = targets is not None or audio.normalize is True or (audio.normalize == "auto" and bool(placements))
-    if normalize and not _has_narration_audio(project):
+    if normalize and not _has_narration_audio(project, timings):
         # Normalising a video whose narration is not voiced yet would lift the music and the
         # effects to the target on their own (a preview timed from word counts).
         log.info("no narration audio yet (vidgen tts): the mix is not normalised")

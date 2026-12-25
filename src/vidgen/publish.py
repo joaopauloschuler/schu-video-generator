@@ -13,13 +13,13 @@ from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, yo
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.imagegen import scene_images
-from vidgen.next_command import render_command, thumbnail_command, tts_command
+from vidgen.next_command import render_command, thumbnail_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translation import _few
-from vidgen.tts.cache import BeatAudioStatus, audio_status, import_commands, import_sources, mp3_path, recording_warnings, unimported_recordings
+from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, recording_warnings, voicing_commands
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
@@ -148,14 +148,8 @@ def _final_film(project: Project) -> _Film:
 
 
 def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
-    """The commands that make the film with every voice, as text: the import of the author's
-    recordings that wait for it, ``vidgen tts`` when another beat's recording is missing or outdated
-    (or is copied from the base config once imported there), then the render."""
-    waiting, here = import_sources(project, statuses), unimported_recordings(project).values()
-    commands = import_commands(project, waiting.values())
-    if any(status.state not in ("ok", "own") and waiting.get(status.beat_id) not in here for status in statuses):
-        commands.append(tts_command(project.config_file, force=False, variant=project.variant))
-    return ", then ".join(f"`{command}`" for command in [*commands, _final_render_command(project)])
+    """The commands that make the film with every voice, as text: :func:`voicing_commands`, then the render."""
+    return ", then ".join(f"`{command}`" for command in [*voicing_commands(project, statuses), _final_render_command(project)])
 
 
 def _length_source(project: Project, beat: dict[str, Any]) -> str | None:

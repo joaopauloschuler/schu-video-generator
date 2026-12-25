@@ -1130,6 +1130,19 @@ def build_server(root: Path) -> Any:
     ) -> Any:
         return answer(await call(ctx, args_of(["subtitles"], [str(where(project))], {"variant": variant, "preview": preview})))
 
+    @tool("Write a language variant's narration with the base video's music and effects as one audio file as long as the rendered base "
+          "video, for a site that plays several audio languages with one video (render the base and voice the variant first).", writes)
+    async def dub_track(
+        ctx: Context,
+        variant: Annotated[str, Field(description="the variant whose language and recordings to use (e.g. pt)")],
+        project: Project = ".",
+        max_speed: Annotated[float, Field(description="speed up a line that is too long for its beat at most this much, 1 to 2")] = 1.2,
+        format: Annotated[Literal["m4a", "mp3", "wav"], Field(description="the audio format")] = "m4a",
+        preview: Annotated[bool, Field(description="for the preview render")] = True,
+    ) -> Any:
+        options = {"variant": variant, "max_speed": max_speed, "format": format, "preview": preview}
+        return answer(await call(ctx, args_of(["dub-track"], [str(where(project))], options)))
+
     @tool("Render scene types' samples (from the guide's snippets) and return their stills: what each type looks "
           "like at 16:9 and 9:16. Give types (a full run renders all ~28 types: minutes).", writes)
     async def gallery(
