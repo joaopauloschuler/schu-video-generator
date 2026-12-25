@@ -19,6 +19,11 @@ import { marsTransferCoast, marsTransferMap, marsTransferring } from './mars-tra
 import { europaJourney } from './europa.mjs';
 import { europaTransferCoast, europaTransferMap, europaTransferring } from './europa-transfer.mjs';
 import { europaDiving } from './europa-sub.mjs';
+import { titanAtlas, titanExploration, titanJourney } from './titan.mjs';
+import { titanTransferCoast, titanTransferMap, titanTransferring } from './titan-transfer.mjs';
+import { titanFlying } from './titan-flight.mjs';
+import { titanDiving } from './titan-sub.mjs';
+import { createTitanAtlasView } from './titan-atlas-view.mjs';
 import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
 import { journeyDeck, odysseyPanel, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
@@ -54,15 +59,28 @@ function resumeFromBoard() {
 const showExpedition = expeditionBoard(journey, flyLeg, resumeFromBoard, () => {
   if (dialog.open) expeditionPanel(journey, attempt, flight.result, input.retried);
 });
+const atlas = titanAtlas();
+const showAtlas = createTitanAtlasView(atlas, id => {
+  if (!input.target(id)) return;
+  resumeFromBoard();
+  render();
+});
 const decks = {
   odyssey: journeyDeck('odyssey', odyssey(), flyOdyssey, resumeFromBoard),
   mars: journeyDeck('mars', marsJourney(), flyOdyssey, resumeFromBoard),
   europa: journeyDeck('europa', europaJourney(), flyOdyssey, resumeFromBoard),
+  titan: journeyDeck('titan', titanJourney(undefined, atlas), flyOdyssey, resumeFromBoard),
+  titanFree: journeyDeck('titanFree', titanExploration(undefined, atlas), flyOdyssey, resumeFromBoard),
 };
 const selectBoard = boardModes(mode => {
   const live = !input.retried && !flight.result;
   showExpedition(mode === 'expedition', Boolean(attempt && live));
   decks[mode]?.showBoard(live && deck?.id === mode ? flight : null);
+  if (mode === 'titan') {
+    decks.titanFree.showBoard(live && flight.titanFree ? flight : null);
+    const surveying = !flight.result && (titanFlying(flight) || titanDiving(flight));
+    showAtlas(surveying ? flight : null, input.retried);
+  }
 });
 
 const recorder = recorderControls(main, render, () => {
@@ -85,7 +103,7 @@ function labelCommand(code, label) {
 
 function needsMap(state) {
   return onMap(state) || (mountain(state) && !committed(state)) || transferMap(state) || marsTransferMap(state) ||
-    europaTransferMap(state) || europaDiving(state);
+    europaTransferMap(state) || europaDiving(state) || titanTransferMap(state) || titanFlying(state) || titanDiving(state);
 }
 
 function showStage(flight) {
@@ -112,13 +130,19 @@ function showStage(flight) {
   main.dataset.stage = leg;
   const rock = mountain(flight);
   const labels = deck?.labels(flight);
-  main.classList.toggle('named-pad', deck?.id === 'europa' && Boolean(labels?.KeyA));
+  main.classList.toggle('named-pad', (deck?.id === 'europa' || deck?.board === 'titan') && Boolean(labels?.KeyA));
+  if (deck?.board === 'titan') {
+    byId('openMissions').querySelector('small').textContent = titanFlying(flight) || titanDiving(flight) ? 'Atlas ▾' : 'Missions ▾';
+  }
   const alternate = home || chart || moon || riding || rock || signal(flight) || Boolean(labels);
   main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA));
   const map = byId('orbitMap');
   map.hidden = !needsMap(flight);
   map.setAttribute('aria-label', stage === 'subArm' ? 'Sonar paused for close-up sampling at the vent.' :
+    titanDiving(flight) ? 'Kraken Mare sonar. Amber marks the next sounding and the square marks the boat.' :
+    titanFlying(flight) ? 'North-up terrain radar. Gold marks the waypoint, red shows storms and cyan marks the carrier.' :
+    titanTransferring(flight) ? 'Saturn transfer chart, ring crossing, Titan descent and return guidance.' :
     europaDiving(flight) ? 'Sonar chart of the cave, tether and sub beneath Europa’s ice.' :
     europaTransferring(flight) ? 'Europa transfer route, flyby corridors and radiation belts.' :
     marsTransferring(flight) ? 'Earth–Mars transfer path, launch window and arrival corridor.' :
@@ -128,7 +152,7 @@ function showStage(flight) {
   byId('departure').hidden = !launch;
   byId('readouts').hidden = !alternate;
   byId('docking').hidden = launch || alternate;
-  if (deck) showOdysseyLeg(deck, leg);
+  if (deck) showOdysseyLeg(deck, leg, flight);
   else byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
   for (const [code, button] of buttons) {
@@ -240,8 +264,8 @@ function readouts({ metrics, ...cue }) {
 
 function instruments(flight, orbit, touchdown) {
   if (rescuing(flight) && !orbit) byId('missionName').textContent = approachBudget(flight);
-  if (europaDiving(flight)) {
-    // The sonar key couples to the vent or bore as soon as the sub holds position.
+  if (europaDiving(flight) || titanDiving(flight) || titanFlying(flight)) {
+    // Transfer control to the active instrument or docking latch as soon as it is in range.
     const action = deck.labels(flight).Space;
     if (byId('brake').querySelector('span').textContent !== action) labelCommand('Space', action);
   } else if (orbit) {
@@ -268,9 +292,12 @@ function instruments(flight, orbit, touchdown) {
   if (touchdown) byId('missionName').textContent = cue.prediction;
   if (flight.odyssey && !recorder.frame && !input.running && !flight.result) {
     if (flight.stage === 'roverOut') cue.message = 'Hold W to unfold the rover · A/D to steer';
-    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast' || marsTransferCoast(flight) || europaTransferCoast(flight)) {
+    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast' || marsTransferCoast(flight) ||
+        europaTransferCoast(flight) || titanTransferCoast(flight)) {
       cue.message = 'Tap E to resume the coast · Space for ' + (flight.showTrajectory ? 'ship' : 'map');
     }
+    if (flight.stage === 'titanClimb') cue.message = 'Tap E to resume the guided climb';
+    if (flight.stage === 'titanCanopy') cue.message = 'Press A or D to steer and resume descent';
   }
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }
@@ -316,7 +343,7 @@ function updateButtons() {
 function showDebrief() {
   const table = byId('debrief');
   const contact = ['Missed lakebed', 'Hard Mars landing', 'Lander tipped',
-    'Fractured ice', 'Hard ice landing', 'Skidded on ice'].includes(flight.result);
+    'Fractured ice', 'Hard ice landing', 'Skidded on ice', 'Hard splashdown'].includes(flight.result);
   table.hidden = !flight.result || (flight.odyssey && !contact && !landerDocking(flight) && !['orbit', 'lunar', 'glide', 'rollout'].includes(flight.stage))
     || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
@@ -370,7 +397,7 @@ function pauseFlight() {
   render();
 }
 
-function showBoard(mode = deck?.id ?? (attempt ? 'expedition' : 'singleMissions')) {
+function showBoard(mode = deck?.board ?? (attempt ? 'expedition' : 'singleMissions')) {
   if (!dialog.open) {
     pauseFlight();
     // An input boundary can finish a flight before the next animation frame.
@@ -455,7 +482,8 @@ function showPanel() {
   if (seconds) byId('retry').textContent = `${multiLeg ? 'Practice' : 'Retry'} · Rewind ${formatTime(seconds)}`;
   byId('resume').hidden = Boolean(multiLeg && result);
   byId('resume').textContent = result ? 'Fly again' : 'Resume flight';
-  byId('chooseMission').textContent = attempt && result ? 'Single missions' : 'Missions';
+  byId('chooseMission').textContent = (titanFlying(flight) || titanDiving(flight)) ? 'Atlas and missions' :
+    attempt && result ? 'Single missions' : 'Missions';
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -477,8 +505,8 @@ function beginFlight(selected, official, session) {
   attempt = official;
   mission = selected;
   ({ flight, input } = session);
-  deck = flight.odyssey ? decks[flight.destination ?? 'odyssey'] : null;
-  document.body.dataset.journey = deck?.id ?? '';
+  deck = flight.odyssey ? decks[flight.titanFree ? 'titanFree' : flight.destination ?? 'odyssey'] : null;
+  document.body.dataset.journey = deck?.board ?? '';
   main.classList.toggle('odyssey', Boolean(flight.odyssey));
   byId('odysseyHud').hidden = !flight.odyssey;
   const brand = byId('openMissions');
@@ -506,7 +534,8 @@ function restartFlight() {
   if (attempt && journey.run.chosen !== mission.id) return showBoard();
   if (deck && !deck.trip.checkpoint) return showBoard();
   if (!dialog.open) {
-    input.pause(performance.now());
+    // R restores the previous survey checkpoint. A normal pause saves the current position.
+    input.pause(performance.now(), { saveSurvey: false });
     if (flight.result) return showPanel();
   }
   if (deck) flyOdyssey(deck.trip.resume());

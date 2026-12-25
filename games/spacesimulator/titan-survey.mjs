@@ -50,6 +50,23 @@ export function titanCatalogued(f, id) {
   return !!((f.titanCatalog | f.titanFinds) & titanSite(id)?.bit);
 }
 
+export function titanSiteCount(f) {
+  const catalog = f.titanCatalog | f.titanFinds;
+  return TITAN_SITES.filter(site => catalog & site.bit).length + '/' + TITAN_SITES.length;
+}
+
+export function titanCoverage({ titanRadar }) {
+  let total = 0;
+  for (const digit of titanRadar) {
+    let bits = parseInt(digit, 16);
+    while (bits) {
+      total++;
+      bits &= bits - 1;
+    }
+  }
+  return Math.floor(100 * total / (size * size)) + '%';
+}
+
 /** Call when a survey instrument resolves a site, including from the sub. */
 export function discoverTitan(f, id) {
   const site = titanSite(id);

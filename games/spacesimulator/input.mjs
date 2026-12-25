@@ -215,10 +215,10 @@ export function flightInput(flight, onTransition) {
     return true;
   }
 
-  function pause(now) {
+  function pause(now, { saveSurvey = true } = {}) {
     advance(now, true);
     clear();
-    if (surveying() && !retried && !paused) onTransition?.(flight);
+    if (saveSurvey && surveying() && !retried && !paused) onTransition?.(flight);
     paused = true;
   }
 

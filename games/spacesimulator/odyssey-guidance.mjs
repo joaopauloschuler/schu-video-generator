@@ -15,6 +15,13 @@ import { europaOnIce } from './europa-ice.mjs';
 import { europaIceHelp, europaIceInstruments } from './europa-ice-guidance.mjs';
 import { europaDiving } from './europa-sub.mjs';
 import { europaSubInstruments, europaSubReport } from './europa-sub-guidance.mjs';
+import { titanTransferring } from './titan-transfer.mjs';
+import { titanTransferHelp, titanTransferInstruments } from './titan-transfer-guidance.mjs';
+import { titanFlying } from './titan-flight.mjs';
+import { titanFlightHelp, titanFlightInstruments } from './titan-flight-guidance.mjs';
+import { titanDiving } from './titan-sub.mjs';
+import { titanSubHelp, titanSubInstruments } from './titan-sub-guidance.mjs';
+import { titanSiteCount } from './titan-survey.mjs';
 
 export const ODYSSEY_LEGS = [
   ['Launch into Earth orbit', { runway: 'Runway 36', climb: 'Climb', insertion: 'Orbit insertion' }],
@@ -62,6 +69,14 @@ export function vialStatus(flight) {
   return flight.kit ? 'Kit aboard' : 'No kit';
 }
 
+export function profileStatus(flight) {
+  if (flight.result === 'Sample missing') return 'Profile missing';
+  if (!flight.titanRadar) return flight.kit ? 'Plane + sub' : 'No kit';
+  const status = flight.titanEvidence ? 'Profile aboard' : flight.subSecond ? 'Profile on sub' :
+    titanDiving(flight) ? 'Echo ' + (flight.subFirst ? '1' : '0') + '/2' : 'Sites';
+  return status + ' · ' + titanSiteCount(flight);
+}
+
 /** The orbiter keeps its own fuel during the entire surface sortie. */
 export const usingLander = flight => marsFlying(flight) || marsDroning(flight) || landerDocking(flight) ||
   europaOnIce(flight) || europaDiving(flight);
@@ -84,6 +99,9 @@ export function odysseyLabels(flight) {
 }
 
 export function odysseyInstruments(flight, projection) {
+  if (titanTransferring(flight)) return titanTransferInstruments(flight);
+  if (titanFlying(flight)) return titanFlightInstruments(flight);
+  if (titanDiving(flight)) return titanSubInstruments(flight);
   if (europaTransferring(flight)) return europaTransferInstruments(flight);
   if (europaOnIce(flight)) return europaIceInstruments(flight);
   if (europaDiving(flight)) return europaSubInstruments(flight);
@@ -99,7 +117,8 @@ export function odysseyInstruments(flight, projection) {
   if (flight.stage !== 'service') return null;
   const { kit, propellant } = flight;
   const capacity = journeyCapacity(flight);
-  const [cargo, payload, next] = flight.destination === 'europa' ? ['Cryobot', 'Sub + vial', 'Venus'] :
+  const [cargo, payload, next] = flight.destination === 'titan' ? ['Floatplane', 'Survey sub', 'Saturn'] :
+    flight.destination === 'europa' ? ['Cryobot', 'Sub + vial', 'Venus'] :
     flight.destination === 'mars' ? ['Drone', 'Core drill', 'Mars'] : ['Kit', 'Seismic', 'Moon'];
   return {
     message: kit ? (cargo === 'Kit' ? 'Seismic kit' : cargo) + ' aboard · Space to depart' :
@@ -116,6 +135,16 @@ export function odysseyInstruments(flight, projection) {
 /** Return null for the standard runway, docking and landing instructions. */
 export function odysseyDetail(flight) {
   const { result, stage } = flight;
+  if (flight.destination === 'titan') {
+    if (result === 'Sample missing') return 'The sonar profile never reached Earth. Return the sub to the floatplane with both echoes and rendezvous with the carrier.';
+    if (result === 'Landed') return 'The crew delivered a sonar profile of Kraken Mare to Runway 36. Open the Titan atlas to review your survey.';
+    if (result === 'Vehicle damaged') return 'Center the ship in the Cassini Division and steepen the crossing to protect the hull. Flare gently over the runway.';
+    if (stage === 'service') return 'Hold E to refuel and load the floatplane and survey sub. Save enough fuel to launch from Titan and return to Earth. Press Space to plan the Saturn transfer.';
+    if (titanTransferring(flight)) return titanTransferHelp(flight);
+    if (titanFlying(flight)) return titanFlightHelp(flight) + ' Open the atlas with M to set a waypoint.';
+    if (titanDiving(flight)) return titanSubHelp(flight);
+    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop and deliver the sonar profile.';
+  }
   if (landerDocking(flight)) {
     if (result === 'Propellant depleted') return 'The lander ran out of fuel. Coast between short thrust pulses. Save fuel for braking.';
     const cargo = flight.destination === 'europa' ? 'sealed vial' : 'core';

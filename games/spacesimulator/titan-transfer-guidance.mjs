@@ -17,6 +17,11 @@ export function titanTransferLabels(f) {
 }
 
 export function titanTransferHelp(f) {
+  if (f.result === 'Escape fuel short') return 'Center the crossing with A or D. Tap S for a flatter crossing until the remaining fuel covers the return to Earth.';
+  if (f.result === 'Ring impact') return 'Tap A six times to center the ship in the Cassini Division. Steepen with W while watching your fuel reserve. Hold course until the countdown ends.';
+  if (f.result === 'Missed Titan boost') return 'Tap D four times to center the Titan pass at 1,200 km and press Space before the eight seconds run out.';
+  if (f.result === 'Titan shield lost') return 'Hold A or D continuously through the upper haze. Banking slows the ship before peak heating.';
+  if (f.result === 'Missed Titan chute') return 'Hold a steady bank and tap Space as soon as the speed falls to 400 m/s. Deploy before reaching 95 km.';
   if (titanTransferCoast(f)) return 'Q and E change time warp. Space switches between the ship and the route map. Warp stops for each maneuver. Distances on the map are compressed.';
   switch (f.stage) {
     case 'saturnBurn': return 'A selects the efficient transfer. D saves 600 days for 700 m/s, leaving less fuel for a steep ring crossing. Press Space to depart Kestrel.';
@@ -44,7 +49,7 @@ function ringCue(f, p) {
   return { message, warning: !p.ready || p.wear > 10, metrics: [
     ['Cross in', p.secondsLeft.toFixed(1), 's', lockStarted ? 'automatic' : 'on first tap', p.secondsLeft < 3 && !p.ready],
     ['Radius', p.radius, 'km', 'aim 119900', !p.inside],
-    ['Angle', ringAngle, '°', p.inside ? '−' + p.wear + '% hull' : 'solid ice', !p.safe],
+    ['Angle', ringAngle, '°', !p.inside ? 'solid ice' : p.wear ? '−' + p.wear + '% hull' : 'No damage', !p.safe],
     ['Fuel left', p.remaining, 'm/s', p.reserve + ' needed', !p.affordable],
   ] };
 }

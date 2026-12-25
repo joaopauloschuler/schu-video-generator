@@ -4,6 +4,17 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Titan — The Orange Frontier
+
+Open **Missions (M) → Titan**. Choose **Free exploration** to fly over Kraken Mare immediately, or launch the **Expedition** from Runway 36. Each has its own checkpoint. **P** opens help and **R** restores the latest safe checkpoint. The two flights share a survey atlas. Practice leaves it unchanged.
+
+- **Outbound.** Dock at Kestrel and hold **E** to refuel. Press **Space** to plan the transfer and again to launch. **Q/E** change time warp and **Space** switches views during coasts. Center the Cassini Division crossing with **A/D** and steepen with **W** while keeping enough fuel for Earth. Bank with **A** or **D** at Titan. Deploy the chute with **Space** at 400 m/s or slower, before 95 km.
+- **Fly and sail.** Open the atlas with **M** to select a site and set a waypoint. Turn with **A/D**, climb or descend with **W/S** and scan with **Space**. Over open sea, release **S** at 1,000 m and hold **Q** through splashdown. Sail with **W/S**, release to stop and tap **Q** to sample.
+- **Dive.** Stop over Echo Rings or Sunken Spires. Tap **Space** to dive. Use **WASD** by compass and **Q/E** for depth. Stop in each amber circle at the indicated depth and tap **Space** for sonar. Rise beside the boat and tap **Space** to dock.
+- **Return.** Tap **E** to take off. With a profile aboard, use **Auto guidance** to find the carrier at 1,220 m. Tap **Space** within 500 m at cruise speed, then again to launch. Aim the Titan flyby and Earth approach with **A/D** and confirm with **Space**. Bank on reentry and brake to a stop on Runway 36.
+
+The transfers and ascent use guided trajectories and time warp. The landscape, weather and sonar discoveries are speculative. The view of Saturn above the clouds is stylized.
+
 ## Europa — Beneath the Ice
 
 Open **Missions (M) → Europa**. Launch from Runway 36 and dock at Kestrel. Hold **E** to refuel and load the cryobot, sub and vial. Press **Space** to depart.

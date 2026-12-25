@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Runway to Kestrel · schu-space-simulator</title>
   <link rel="stylesheet" href="flight.css">
+  <link rel="stylesheet" href="titan.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
@@ -69,7 +70,7 @@
       <div id="odysseyProgress" aria-hidden="true"></div>
       <div class="resources">
         <span><span id="fuelSource">Fuel</span> <b id="odysseyFuel"></b></span>
-        <span>Hull <b id="odysseyCondition"></b></span>
+        <span><span id="hullLabel">Hull</span> <b id="odysseyCondition"></b></span>
         <span id="odysseyKit"></span>
         <strong id="odysseySave"></strong>
       </div>
@@ -201,6 +202,13 @@
         <button id="europaTab" aria-controls="europa" aria-label="Europa — Beneath the Ice">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 4 4 6-2 4 5 6M4 15l6-1 6-4 5 1M13 3l3 7"/></svg>
           <span>Europa<span> — Beneath the Ice</span></span>
+        </button>
+        <button id="titanTab" aria-controls="titan" aria-label="Titan — The Orange Frontier">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="7"/>
+            <path d="M17 7c9-2 6 2-4 7S-2 18 5 13"/>
+          </svg>
+          <span>Titan<span> — The Orange Frontier</span></span>
         </button>
       </div>
     </div>
@@ -345,6 +353,50 @@
       <section class="itinerary" aria-label="Europa route">
         <small>Flight plan · 9 legs</small>
         <ol id="europaTrack" class="flight-track"></ol>
+      </section>
+    </div>
+    <div id="titan" hidden>
+      <div class="titan-banner">
+        <small>Saturn VI · Kraken Mare</small>
+        <h2 id="titanHeading">Titan — The Orange Frontier</h2>
+      </div>
+      <section class="titan-route" aria-labelledby="titanExpeditionHeading">
+        <small id="titanStatus"></small>
+        <h3 id="titanExpeditionHeading">Expedition</h3>
+        <p id="titanBrief"></p>
+        <details>
+          <summary>Flight plan · 8 legs</summary>
+          <ol id="titanTrack" class="flight-track"></ol>
+        </details>
+      </section>
+      <section class="titan-route" aria-labelledby="titanFreeHeading">
+        <small id="titanFreeStatus"></small>
+        <h3 id="titanFreeHeading">Free exploration</h3>
+        <p id="titanFreeBrief"></p>
+        <details>
+          <summary>Field guide · 10 sites</summary>
+          <p>Use M to set a waypoint. The gold diamond marks your target. Climb for wider radar coverage, then descend to survey. Red patches mark storms. Press P for vehicle controls.</p>
+        </details>
+      </section>
+      <p class="titan-notes">The two flights save separately and share the atlas. Press P for help or R to restore a checkpoint.</p>
+      <section id="titanAtlas" aria-labelledby="titanAtlasHeading">
+        <div class="atlas-heading">
+          <h3 id="titanAtlasHeading">Survey atlas</h3>
+          <strong id="titanProgress"></strong>
+        </div>
+        <canvas id="titanChart" width="480" height="480" aria-label="North-up radar survey of Kraken Mare"></canvas>
+        <div id="titanSites" role="group" aria-label="Survey sites"></div>
+        <div id="titanFieldNotes" aria-live="polite">
+          <small id="titanMethod"></small>
+          <h4 id="titanSiteName"></h4>
+          <div id="titanCoordinates"></div>
+          <p id="titanFinding"></p>
+        </div>
+        <div id="titanTargets" hidden>
+          <button id="titanWaypoint">Set waypoint</button>
+          <button id="titanAuto" class="secondary">Auto guidance</button>
+        </div>
+        <p id="titanAtlasNote"></p>
       </section>
     </div>
   </dialog>

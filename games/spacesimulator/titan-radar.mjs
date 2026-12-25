@@ -15,7 +15,7 @@ function buffer(pixels) {
 
 // Reveal the stored survey one cell at a time. Seeking back in a recording
 // can also remove whole cells from the chart.
-function chart() {
+export function createTitanSurveyChart() {
   const cell = 12;
   const ctx = buffer(cell * size);
   const tile = ctx.createImageData(cell, cell);
@@ -72,7 +72,7 @@ function storms() {
 
 /** North-up radar. Cyan squares mark traffic, gold diamonds mark the active fix. */
 export function createTitanRadar(canvas) {
-  const survey = chart(), weather = storms();
+  const survey = createTitanSurveyChart(), weather = storms();
   return (f, view, air = titanWeather(f)) => {
     const { ctx } = chartContext(canvas, view);
     const h = view.up + view.down;

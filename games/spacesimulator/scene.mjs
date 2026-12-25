@@ -32,6 +32,12 @@ import { europaOnIce } from './europa-ice.mjs';
 import { createEuropaIceView } from './europa-ice-view.mjs';
 import { europaDiving } from './europa-sub.mjs';
 import { createEuropaSubView } from './europa-sub-view.mjs';
+import { titanTransferring } from './titan-transfer.mjs';
+import { createSaturnGlobe, createTitanGlobe, createTitanOrbiter, createTitanTransferView } from './titan-transfer-view.mjs';
+import { titanFlying } from './titan-flight.mjs';
+import { createTitanFlightView } from './titan-flight-view.mjs';
+import { titanDiving } from './titan-sub.mjs';
+import { createTitanSubView } from './titan-sub-view.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -274,6 +280,8 @@ export function createView(canvas, orbitCanvas) {
   scene.add(mapStars);
   let lark, lunarSite, stormView, signalView, mountainView, transferView, lunarOrbitView;
   let marsTransferView, marsFlightView, jupiter, europaTransferView, europaIceView, europaSubView;
+  let saturn, carrier, titanTransferView, titanFlightView, titanSubView;
+  const titanOrbiter = (width, height) => carrier ??= createTitanOrbiter(width, height);
   const mars = rendezvous(scene, renderer, createMarsGlobe, createMarsOrbiter);
   const europa = rendezvous(scene, renderer, createEuropaGlobe, createEuropaOrbiter);
   const kestrel = station();
@@ -285,10 +293,25 @@ export function createView(canvas, orbitCanvas) {
   return (flight, view, orbit, touchdown) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     // Keep the per-pixel lens calculation affordable on large/high-DPI displays.
-    const ratio = signal(flight) ? Math.min(pixelRatio, Math.sqrt(480000 / (width * height))) : pixelRatio;
+    const budget = signal(flight) ? 480000 : titanFlying(flight) || titanDiving(flight) ? 1280000 : Infinity;
+    const ratio = Math.min(pixelRatio, Math.sqrt(budget / (width * height)));
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
+    }
+    if (titanDiving(flight)) {
+      titanSubView ??= createTitanSubView(renderer, orbitCanvas);
+      return titanSubView(flight, view, width, height);
+    }
+    if (titanFlying(flight)) {
+      saturn ??= createSaturnGlobe(renderer);
+      titanFlightView ??= createTitanFlightView(renderer, orbitCanvas, saturn, titanOrbiter);
+      return titanFlightView(flight, view, width, height);
+    }
+    if (titanTransferring(flight)) {
+      saturn ??= createSaturnGlobe(renderer);
+      titanTransferView ??= createTitanTransferView(renderer, orbitCanvas, earth, saturn, createTitanGlobe(renderer), titanOrbiter);
+      return titanTransferView(flight, view, width, height);
     }
     if (europaDiving(flight)) {
       europaSubView ??= createEuropaSubView(renderer, orbitCanvas);

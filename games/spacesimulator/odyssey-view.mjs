@@ -1,14 +1,17 @@
 import { element, restartConfirmation } from './board.mjs';
 import { completed } from './flight.mjs';
 import {
-  ODYSSEY_LEGS, journeyFuel, kitStatus, missionClock, odysseyLabels, odysseyLeg, sampleStatus, usingLander, vialStatus,
+  ODYSSEY_LEGS, journeyFuel, kitStatus, missionClock, odysseyLabels, odysseyLeg, profileStatus, sampleStatus, usingLander, vialStatus,
 } from './odyssey-guidance.mjs';
 import { MARS_LEGS, marsLabels, marsLeg } from './mars-legs.mjs';
 import { EUROPA_LEGS, europaLabels, europaLeg } from './europa-legs.mjs';
+import { TITAN_LEGS, titanLabels, titanLeg } from './titan-legs.mjs';
+import { TITAN_SITES } from './titan-world.mjs';
 
 const byId = id => document.getElementById(id);
 const hull = flight => Math.round(flight.condition) + '%';
 function stats(deck, flight) {
+  if (flight.titanFree) return `Landings ${flight.titanLandings} · Dives ${flight.titanDives} · ${deck.cargo(flight)}`;
   const fuel = usingLander(flight) ? `Lander ${journeyFuel(flight)} · Orbiter ${Math.floor(flight.propellant)} m/s` :
     'Fuel ' + journeyFuel(flight);
   return `${fuel} · Hull ${hull(flight)} · ${deck.cargo(flight)}`;
@@ -16,7 +19,7 @@ function stats(deck, flight) {
 
 const routes = {
   odyssey: {
-    brand: 'Odyssey', legs: ODYSSEY_LEGS, leg: odysseyLeg, labels: odysseyLabels, cargo: kitStatus,
+    brand: 'Odyssey', legs: ODYSSEY_LEGS, leg: stage => odysseyLeg(stage), labels: odysseyLabels, cargo: kitStatus,
     brief: 'Launch from Earth, refuel at Kestrel and drive a rover to a lunar survey site. Bring the crew home on the fuel you have left.',
     complete: 'Odyssey complete', restart: 'New Odyssey',
     summary: 'The crew returned safely to Earth after installing a seismic station on the Moon.',
@@ -33,47 +36,66 @@ const routes = {
     complete: 'Europa sample returned', restart: 'New Europa mission',
     summary: 'The crew returned to Runway 36 with a sealed vial from Europa’s ocean.',
   },
+  titan: {
+    brand: 'Titan', legs: TITAN_LEGS, leg: titanLeg, labels: titanLabels, cargo: profileStatus,
+    brief: 'Cross Saturn’s rings, descend through orange haze and dive beneath a methane sea. Bring a sonar profile back to Earth.',
+    launch: 'Launch expedition from Runway 36', resume: 'Resume expedition',
+    confirm: 'Replace your expedition with a fresh launch from Earth? The atlas and free exploration stay intact.',
+    complete: 'Titan profile returned', restart: 'New Titan expedition',
+    summary: 'The crew returned to Runway 36 with a sonar profile from Kraken Mare.',
+  },
+  titanFree: {
+    brand: 'Titan', board: 'titan', legs: [], leg: titanLeg, labels: titanLabels, cargo: profileStatus,
+    brief: 'Start in the clouds over Kraken Mare. Fly, sail and dive at your own pace. Climb with W for your first view of Saturn.',
+    launch: 'Explore Kraken Mare', resume: 'Resume free exploration',
+    confirm: 'Replace your free exploration checkpoint? The atlas and expedition stay intact.',
+  },
 };
 
 function checkpointNote({ trip, leg, complete }) {
-  const name = trip.checkpoint ? 'Checkpoint · ' + leg(trip.checkpoint.stage).name : complete;
+  const name = trip.checkpoint ? 'Checkpoint · ' + leg(trip.checkpoint.stage, trip.checkpoint).name : complete;
   return name + (trip.saved ? ' · Saved on this device' : ' · This session only');
 }
 
 /** Bind each route's controls to its own save slot, even while another route is live. */
 export function journeyDeck(id, trip, fly, resume) {
   const route = routes[id];
-  const { brand, legs } = route;
+  const { legs } = route;
+  const suffix = id[0].toUpperCase() + id.slice(1);
   const title = byId(id + 'Heading').textContent;
-  const deck = { ...route, id, title, trip, showBoard };
+  const deck = { board: id, ...route, id, title, trip, showBoard };
   const actions = byId('journeyActions').content.cloneNode(true);
-  for (const node of actions.querySelectorAll('[data-action]')) node.id = node.dataset.action + brand;
+  for (const node of actions.querySelectorAll('[data-action]')) node.id = node.dataset.action + suffix;
   actions.querySelector('span').textContent = title;
+  if (route.confirm) actions.querySelector('[data-action=confirm] p').textContent = route.confirm;
   const note = actions.querySelector('.storage');
   note.id = id + 'Storage';
   byId(id + 'Brief').after(actions);
   const start = () => fly(trip.start());
-  const restart = restartConfirmation(brand, 'confirm' + brand, start);
-  const launch = byId('launch' + brand);
-  const restore = byId('resume' + brand);
+  const restart = restartConfirmation(suffix, 'confirm' + suffix, start);
+  const launch = byId('launch' + suffix);
+  const restore = byId('resume' + suffix);
+  if (route.launch) launch.textContent = route.launch;
   launch.onclick = start;
   function showBoard(live) {
     const { status, checkpoint } = trip;
     const finished = status === 'complete';
     const current = live || checkpoint;
-    const leg = current && route.leg(current.stage);
+    const leg = current && route.leg(current.stage, current);
     const index = leg?.index ?? (finished ? legs.length : -1);
-    byId(id + 'Status').textContent = finished ? `All ${legs.length} legs complete` : leg ? 'Leg ' + leg.title : 'One continuous flight';
+    byId(id + 'Status').textContent = !legs.length ? leg?.title ?? 'Open flight · No time limit' :
+      finished ? `All ${legs.length} legs complete` : leg ? 'Leg ' + leg.title : 'One continuous flight';
     byId(id + 'Brief').textContent = finished ? route.summary :
       current ? missionClock(current.missionTime) + ' · ' + stats(deck, current) : route.brief;
     launch.hidden = status !== 'new';
     restore.hidden = !checkpoint;
-    restore.textContent = live ? 'Resume flight' : 'Resume from checkpoint';
+    restore.textContent = route.resume ?? (live ? 'Resume flight' : 'Resume from checkpoint');
     restore.onclick = live ? resume : () => fly(trip.resume());
-    note.textContent = status === 'new' ?
-      'Checkpoints save automatically when storage is available. Press P for help and R to restore.' : checkpointNote(deck);
+    note.textContent = status !== 'new' ? checkpointNote(deck) : deck.board === 'titan' ? '' :
+      'Checkpoints save automatically when storage is available. Press P for help and R to restore.';
     note.classList.toggle('warning', status !== 'new' && !trip.saved);
     restart(status === 'new' ? '' : finished ? route.restart : 'Start over');
+    if (!legs.length) return;
     byId(id + 'Track').replaceChildren(...legs.map(([title], i) => {
       const row = element('li', '', i < index ? 'done' : '');
       if (i === index) row.setAttribute('aria-current', 'step');
@@ -84,11 +106,20 @@ export function journeyDeck(id, trip, fly, resume) {
   return deck;
 }
 
-export function showOdysseyLeg(deck, stage) {
-  const leg = deck.leg(stage);
+export function showOdysseyLeg(deck, stage, flight) {
+  const leg = deck.leg(stage, flight);
   byId('missionName').textContent = leg.title;
-  byId('fuelSource').textContent = usingLander({ stage }) ? 'Lander' : 'Fuel';
+  byId('fuelSource').textContent = flight.titanFree ? 'Landings' : usingLander({ stage }) ? 'Lander' : 'Fuel';
+  byId('hullLabel').textContent = flight.titanFree ? 'Dives' : 'Hull';
   byId('odysseyHud').setAttribute('aria-label', deck.title + ' status');
+  if (flight.titanFree) {
+    byId('odysseyProgress').replaceChildren(...TITAN_SITES.map(site => {
+      const segment = element('span', '');
+      segment.title = site.name;
+      return segment;
+    }));
+    return;
+  }
   byId('odysseyProgress').replaceChildren(...deck.legs.map(([title], i) => {
     const segment = element('span', '', i < leg.index ? 'done' : i === leg.index ? 'current' : '');
     segment.title = title;
@@ -98,8 +129,14 @@ export function showOdysseyLeg(deck, stage) {
 
 export function updateOdysseyHud(flight, deck, replay, practice) {
   byId('clock').textContent = missionClock(flight.missionTime);
-  byId('odysseyFuel').textContent = journeyFuel(flight);
-  byId('odysseyCondition').textContent = hull(flight);
+  if (flight.titanFree) {
+    const segments = byId('odysseyProgress').children;
+    TITAN_SITES.forEach(({ bit }, i) => segments[i].classList.toggle('done', Boolean((flight.titanFinds | flight.titanCatalog) & bit)));
+  }
+  // Two recorder chapters can share a stage but have different visit numbers.
+  if (flight.titanRadar) byId('missionName').textContent = deck.leg(flight.stage, flight).title;
+  byId('odysseyFuel').textContent = flight.titanFree ? flight.titanLandings : journeyFuel(flight);
+  byId('odysseyCondition').textContent = flight.titanFree ? flight.titanDives : hull(flight);
   byId('odysseyKit').textContent = deck.cargo(flight);
   const save = byId('odysseySave');
   save.textContent = replay ? 'Replay' : practice ? 'No save' : deck.trip.saved ? '✓ Saved' : 'Session';
@@ -114,10 +151,10 @@ export function odysseyPanel(deck, flight, practice) {
   if (!deck) return;
   const success = completed(flight);
   report.setAttribute('aria-label', deck.title + ' log');
-  byId('destination').textContent = deck.title + ' / ' + deck.leg(flight.stage).title;
+  byId('destination').textContent = deck.title + ' / ' + deck.leg(flight.stage, flight).title;
   if (success) byId('heading').textContent = practice ? 'Practice landing' : deck.complete;
   report.classList.toggle('complete', success && !practice);
-  const label = success ? deck.legs.length + ' legs flown' : 'Mission time';
+  const label = success ? deck.legs.length + ' legs flown' : flight.titanFree ? 'Survey time' : 'Mission time';
   byId('odysseyReportTitle').textContent = label + ' · ' + missionClock(flight.missionTime);
   byId('odysseyStats').textContent = stats(deck, flight);
   byId('odysseyCheckpoint').textContent = (practice ? 'Practice · Official progress unchanged. ' : '') +

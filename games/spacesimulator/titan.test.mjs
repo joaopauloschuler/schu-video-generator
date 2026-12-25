@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { completed } from './flight.mjs';
+import { debrief } from './guidance.mjs';
+import { journeyFuel, odysseyDetail, odysseyInstruments, profileStatus } from './odyssey-guidance.mjs';
 import { dock, fly, launch, reentry, touchdown } from './journey-controls.test-helper.mjs';
 import { titanAtlas, titanExploration, titanJourney } from './titan.mjs';
 import { TITAN_LEGS, titanLabels, titanLeg } from './titan-legs.mjs';
@@ -101,6 +103,38 @@ function homebound({ f, input, hold, stage, tap }) {
   return review;
 }
 
+function checkFlightDeck(review) {
+  for (const { index, label } of review.chapters) {
+    review.seek(index);
+    const { flight } = review.frame;
+    const cue = odysseyInstruments(flight);
+    const help = odysseyDetail(flight);
+    const cargo = profileStatus(flight);
+    if (titanLabels(flight)) {
+      assert.equal(cue.metrics.length, 4, label);
+      assert.ok(cue.message && help, label);
+    } else assert.equal(cue, null, label);
+    assert.equal(journeyFuel(flight), Math.floor(flight.propellant) + ' m/s');
+    assert.doesNotMatch(JSON.stringify([cue, help, cargo]), /Moon|Europa|Mars|seismic|rover|NaN|undefined/, label);
+    if (flight.stage === 'service') {
+      assert.equal(cue.metrics[1][3], '16200 m/s');
+      assert.match(help, /floatplane/);
+    }
+    if (flight.homebound) assert.match(cargo, /Profile aboard/);
+  }
+  assert.match(odysseyDetail(review.frame.flight), /sonar profile.*Kraken Mare/);
+  const actions = new Set();
+  for (let i = 0; i <= review.last; i++) {
+    review.seek(i);
+    const { flight } = review.frame;
+    if (flight.stage === 'cassiniPass' && flight.ringAngle === 24) {
+      assert.equal(odysseyInstruments(flight).metrics[2][3], 'No damage');
+    }
+    if (flight.titanRadar && !flight.homebound) actions.add(titanLabels(flight).Space);
+  }
+  assert.deepEqual([...actions], ['Scan', 'Dive', 'Sonar', 'Record', 'Dock', 'Recover']);
+}
+
 test('Runway 36 to Kraken Mare and back with a returned sonar profile and independent free flight', () => {
   const { storage, values, writes } = memory();
   const free = titanExploration(storage);
@@ -137,6 +171,7 @@ test('Runway 36 to Kraken Mare and back with a returned sonar profile and indepe
   assert.ok(f.titanEvidence && f.subDocked && f.subRings === 2);
   assert.equal(f.titanTarget, '');
   const review = homebound(p);
+  checkFlightDeck(review);
   assert.equal(trip.status, 'complete');
   assert.equal(trip.resume(), null);
   assert.equal(titanJourney(storage).status, 'complete');
@@ -245,6 +280,10 @@ test('stale sessions and practice after a hard splashdown leave both saves untou
   assert.equal(writes.length, before);
   live.hold(25000, 'S');
   assert.equal(live.f.result, 'Hard splashdown');
+  const { caption, checks } = debrief(live.f);
+  assert.match(caption, /Kraken Mare/);
+  assert.ok(checks.speed.exceeded && checks.sink.exceeded && !checks.bank.exceeded);
+  assert.match(odysseyDetail(live.f), /hold Q/);
   const count = writes.length;
   assert.ok(live.input.retry());
   live.hold(14000, 'W');
@@ -279,6 +318,17 @@ test('a later session can survey without an older tab replacing its progress', (
   older.input.pause(10000);
   assert.equal(writes.length, count);
   assert.deepEqual(titanExploration(storage).checkpoint, trip.checkpoint);
+});
+
+test('restoring in mid-flight does not replace the survey checkpoint with a pause save', () => {
+  const { storage } = memory();
+  const trip = titanExploration(storage);
+  const flight = pilot(trip);
+  flight.hold(2000, 'W');
+  flight.input.pause(2000, { saveSurvey: false });
+  assert.ok(flight.f.altitude > 4000);
+  assert.equal(trip.resume().flight.altitude, 4000);
+  assert.equal(titanExploration(storage).checkpoint.titanTime, 0);
 });
 
 test('a session that started offline cannot overwrite another tab when storage returns', () => {

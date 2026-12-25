@@ -5,6 +5,7 @@ import { committed } from './mountain.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { SITE as MARS_SITE, marsLanding } from './mars-flight.mjs';
 import { ICE_SITE, iceLanding } from './europa-ice.mjs';
+import { TITAN_LANDING } from './titan-flight.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -13,6 +14,7 @@ const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', wa
 
 export function rewindCue(flight, cue, orbit) {
   const { stage, elapsed, armed } = flight;
+  if (stage === 'titanClimb') return { message: 'Rewound · Tap E to resume the guided climb' };
   if (['moonClimb', 'marsClimb', 'europaClimb'].includes(stage)) {
     return { message: 'Rewound · Press Space to resume the guided climb' };
   }
@@ -39,6 +41,11 @@ export function reading(value, limit) {
 
 /** Freeze the landing checks at wheel contact, even after a long rollout. */
 export function debrief(flight) {
+  if (flight.result === 'Hard splashdown') {
+    const { speed, sink, bank } = TITAN_LANDING;
+    return report(flight, 'Kraken Mare', { speed: flight.speed, sink: -flight.climb, bank: Math.abs(flight.bank) },
+      { speed, sink, bank });
+  }
   if (lunar(flight)) return report(flight, 'Cargo pad', cargoMetrics(flight), PAD);
   if (flight.stage === 'marsDescent') return report(flight, 'Mars lakebed', marsLanding(flight), MARS_SITE);
   if (flight.stage === 'europaDescent') return report(flight, 'Europa ice', iceLanding(flight), ICE_SITE);
