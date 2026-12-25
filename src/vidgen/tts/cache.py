@@ -284,8 +284,7 @@ def record_written(audio_dir: Path, stored_hash: str, audio: bytes) -> None:
 
 def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
     """Record for ``stored_hash`` in ``audio_dir`` what the folder of the recording ``source``
-    records for its hash. Call it before copying ``source``: a copy of the user's own MP3 stays
-    recognisable, and one of unknown origin adds nothing."""
+    records for its hash (nothing when its origin is unknown). Call it before copying ``source``."""
     source_hash = read_hash(hash_path(source.parent, source.stem)) or ""
     _add_written(audio_dir, stored_hash, read_written(_recording_folder(source.parent)).get(source_hash, []))
 

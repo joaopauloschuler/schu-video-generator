@@ -34,6 +34,7 @@ from vidgen.cli import main
 from vidgen.project import Project
 from vidgen.sfx import write_wav
 from vidgen.speech import write_alignment
+from vidgen.tts import run as tts_run
 from vidgen.tts.openrouter import convert_to_mp3
 
 
@@ -405,6 +406,36 @@ def test_what_a_hook_makes_of_new_speech_stays_vidgens(make_project, api: FakeAP
     assert run(root) == 0 and recorded(root) == [b"MP3:A. louder"]
     set_text(root, "B.")
     assert run(root) == 0 and recorded(root) == [b"MP3:B. louder"]
+
+
+@pytest.mark.parametrize("has_hook", [True, False])
+def test_an_mp3_saved_over_vidgens_during_a_run_is_the_authors(make_project, api: FakeAPI, monkeypatch, has_hook: bool) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    run(root)
+    make_project(lines_config("A.", "B."))
+    if has_hook:
+        write_files(root, {"extensions/idle.py": """
+            from vidgen.api import *
+
+            @hook("post_tts")
+            def idle(ctx):
+                pass
+            """})
+    request = tts_run._request_or_convert
+    monkeypatch.setattr(tts_run, "_request_or_convert", lambda *args: (swap_in(root), request(*args))[1])   # while the second beat is voiced
+    assert run(root) == 0 and states(root) == ["own", "ok"] and audio_of(root)["talk_b1"] == b"mine"
+
+
+def test_a_copy_without_a_record_stays_vidgens_beside_a_recorded_take(make_project, api: FakeAPI) -> None:   # noqa: F811
+    root = make_project(translated("pt", base=("Yes.", "Yes."), lines=("Yes.", "Sim.")))
+    api.responses = [b"first", b"second", b"sim", b"again"]
+    run(root)
+    (root / "audio" / ".written.json").unlink()   # voiced before vidgen recorded what it writes
+    run(root, "--variant", "pt")
+    run(root, "--variant", "pt", "--beat", "talk_b1", "--force")
+    make_project(translated("pt", base=("Yes.", "Yes.", "No."), lines=("Yes.", "Yes.", "Nao.")))
+    assert run(root, "--variant", "pt") == 0 and states(root, variant="pt") == ["ok"] * 3
+    assert audio_of(root, "audio/pt") == {"talk_b1": b"again", "talk_b2": b"second", "talk_b3": b"MP3:Nao."}
 
 
 def test_render_warns_about_an_mp3_saved_over_vidgens(make_project, api: FakeAPI, monkeypatch, caplog) -> None:   # noqa: F811

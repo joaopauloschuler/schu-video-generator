@@ -872,13 +872,19 @@ def _record_as_vidgens(audio_dir: Path, beat_id: str, key: str) -> None:
         record_written(audio_dir, key, mp3.read_bytes())
 
 
-def _record_hook_changes(audio_dir: Path, beat_ids: Iterable[str]) -> None:
-    """Record as vidgen's what ``post_tts`` hooks made of the MP3s of ``beat_ids``, which were
-    vidgen's before: processed speech is no recording of the author's."""
-    with suppress(VidgenError, OSError):   # a locked file: the MP3 then counts as the author's and stays
-        for beat_id in beat_ids:
-            if is_foreign(audio_dir, beat_id):
-                record_written(audio_dir, read_hash(hash_path(audio_dir, beat_id)) or "", mp3_path(audio_dir, beat_id).read_bytes())
+def _run_post_tts(project: Project, plan: TTSPlan, generated: Sequence[str]) -> None:
+    """Run the ``post_tts`` hooks and record what they make of vidgen's MP3s as vidgen's: processed
+    speech is no recording of the author's. An MP3 the author saved during the run stays the author's."""
+    audio_dir, vidgens = plan.audio_dir, []
+    if hooks.registered("post_tts"):
+        vidgens = [beat_id for beat_id in (*plan.up_to_date, *generated) if not is_foreign(audio_dir, beat_id)]
+    try:
+        hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=audio_dir)
+    finally:
+        with suppress(VidgenError, OSError):   # a locked file: the MP3 then counts as the author's and stays
+            for beat_id in vidgens:
+                if is_foreign(audio_dir, beat_id):
+                    record_written(audio_dir, read_hash(hash_path(audio_dir, beat_id)) or "", mp3_path(audio_dir, beat_id).read_bytes())
 
 
 def _keep_unwritten_speech(
@@ -976,8 +982,7 @@ def _voice_beats(
             key = beat_provider.cache_key(text)
             if source is not None and not to_apply:
                 carry_written(source, plan.audio_dir, key)
-            else:
-                record_written(plan.audio_dir, key, audio)
+            record_written(plan.audio_dir, key, audio)   # also a copy: its folder may have no record of it
             atomic_write(mp3_path(plan.audio_dir, beat.id), audio)
             # The alignment's text and the hash are the spoken text (what the audio says).
             write_alignment(plan.audio_dir, beat.id, text, audio, alignment)
@@ -1009,10 +1014,7 @@ def _voice_beats(
     try:
         if lip_sync:
             _store_missing_visemes(project, plan, out)
-        try:
-            hooks.dispatch("post_tts", project, generated=list(generated), audio_dir=plan.audio_dir)
-        finally:
-            _record_hook_changes(plan.audio_dir, [*plan.up_to_date, *generated])
+        _run_post_tts(project, plan, generated)
     except VidgenError as exc:
         note = f"\n(all {total} beat(s) were voiced before the error)" if generated else ""
         raise VidgenError(f"{exc}{note}", details={"generated": generated, "remaining": []}) from exc
