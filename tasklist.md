@@ -763,3 +763,4 @@ Nice-to-have / performance
 - [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values
 - [ ] `vars:`, small gaps: a picture's file name written in full inside `vars:` counts as used by every scene (`render/asset_use.py`), so editing that picture draws all scenes again; `vidgen shorts suggest` writes the hook with the value filled in; the check for two configs with the same `output:` does not read `vars` from the other config's `include:` files
 - [ ] `process` with `layout: circle`: no `token_label`; `auto` never picks a circle for `loop: true`; `vidgen plan` never proposes one; no gallery sample (the gallery's size budget is nearly spent)
+- [ ] `process` cards: the detail line sits very close under the label ("Plan" / "choose one"), in every layout
