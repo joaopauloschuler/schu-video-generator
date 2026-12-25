@@ -5,6 +5,7 @@ a few bytes, except where the mock provider makes them. Nothing is sent or paid.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -109,7 +110,8 @@ def test_a_deleted_lines_take_stays_and_a_renamed_id_is_followed(tmp_path: Path)
         keep(project, shot)
     pick_take(tmp_path, "a_b1", "1", ["a_b1"])
     project = write(tmp_path, ROAD, {"id": "last", **SEA})
-    assert len(take_warnings(project)) == 1   # of the takes shown; status also says what waits under an old id
+    texts = take_warnings(project)
+    assert len(texts) == 3 and [t for t in texts if t.startswith("take 1 of shot")] == texts[1:]   # also the clips that wait under an old id
     assert any("take 1 of shot end was made for shot last" in line for line in status_lines(project, CATALOG)[0])
     moved(project)
     assert clips(tmp_path) == {"a_b1/1": "a_b1-1", "a_b1/2": "a_b2-1", "last/1": "end-1"}
@@ -151,7 +153,7 @@ def test_unknown_mock_and_unplaced_takes(tmp_path: Path) -> None:
     keep(project, "a_b2", provider="mock")
     project = write(tmp_path, RAIN, DOOR, ROAD)
     assert [m.target for m in check_takes(project).moves] == ["a_b3"]   # nothing is known of the other one
-    project = write(tmp_path, RAIN, {**SEA, "generated_shot": {**SEA["generated_shot"], "place": False}}, ROAD)
+    project = write(tmp_path, RAIN, *({**b, "generated_shot": {**b["generated_shot"], "place": False}} for b in (SEA, ROAD)))
     assert take_warnings(project) == [] and [m.shot for m in check_takes(project).misplaced] == ["a_b2"]
     assert take_warnings(Project.load(tmp_path, draft=True)) == []
 
@@ -172,6 +174,37 @@ def test_an_edited_prompt_warns_until_its_take_is_picked_again(tmp_path: Path, c
     project = write(tmp_path, RAIN, beat(edited.text, "a man closes a red door"))
     moved(project)   # it follows the words it was kept for
     assert clips(tmp_path) == {"a_b2/1": "a_b1-1"} and load_picks(tmp_path) == {"a_b2": 1}
+
+
+def test_two_variants_can_keep_the_same_take(tmp_path: Path) -> None:
+    scene = {"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": [beat("He opens it.", DOOR["generated_shot"]["prompt"])]}
+    keep(write(tmp_path, DOOR, variants={"alt": {"scenes": [scene]}}), "a_b1")
+    base, variant = Project.load(tmp_path), Project.load(tmp_path, variant="alt")
+    assert take_warnings(base) == [] and len(take_warnings(variant)) == 1
+    assert cli.main(["generate", "pick", str(tmp_path), "--variant", "alt", "--shot", "a_b1", "--take", "1"]) == 0
+    assert take_warnings(base) == [] == take_warnings(variant)
+
+
+def test_odd_files_stop_nothing_else(tmp_path: Path) -> None:
+    project = write(tmp_path, DOOR)
+    keep(project, "a_b1", continues=["odd"])
+    old = keep(project, "a_b1", folder="gone").with_suffix(".json")
+    (tmp_path / "takes" / "picks.json").write_text('{"a_b1": [1]}', encoding="utf-8")
+    old.write_text("{", encoding="utf-8")
+    project = write(tmp_path, RAIN, DOOR)
+    assert ["cannot read" in text for text in take_warnings(project)] == [False, True]
+    lines: list[str] = []
+    run_shots(write(tmp_path, DOOR), catalog=CATALOG, out=lines.append)   # that folder is of no shot
+    assert lines
+    assert moved(project) == ["moved take 1 of shot a_b1 to shot a_b2 (now take 1)"] and moved(project) == []
+    assert old.read_text(encoding="utf-8") == "{"
+
+
+def test_a_backup_of_a_take_stays_where_it_is(tmp_path: Path) -> None:
+    project = write(tmp_path, DOOR)
+    keep(project, "a_b1")
+    shutil.copytree(tmp_path / "takes" / "a_b1", tmp_path / "takes" / "a_b1_old")
+    assert moved(project) == [] == check_takes(project).misplaced
 
 
 def test_all_parts_move_or_none(tmp_path: Path) -> None:
@@ -209,6 +242,12 @@ def test_none_goes_along_only_with_all_takes(tmp_path: Path) -> None:
     assert check_takes(project).picks == {"a_b1": "none"}
 
 
+def test_a_take_that_comes_to_a_shot_without_a_picture_says_so(tmp_path: Path) -> None:
+    keep(write(tmp_path, DOOR, ROAD), "a_b1")
+    pick_take(tmp_path, "a_b2", "none", ["a_b2"])
+    assert moved(write(tmp_path, RAIN, DOOR)) == ["moved take 1 of shot a_b1 to shot a_b2 (now take 1, not shown: none is picked)"]
+
+
 def test_continues_follows_the_take(tmp_path: Path) -> None:
     project = write(tmp_path, DOOR, ROAD)
     keep(project, "a_b1")
@@ -217,17 +256,19 @@ def test_continues_follows_the_take(tmp_path: Path) -> None:
     assert takes_of(tmp_path, "a_b3")[0].info["continues"] == {"shot": "a_b2", "take": 2, "frames": 9}
 
 
-@pytest.mark.parametrize("user", ["config", "variant", "clip scene"])
+@pytest.mark.parametrize("user", ["config", "variant", "clip scene", "inset"])
 def test_a_take_another_config_uses_is_copied_once(tmp_path: Path, user: str) -> None:
     keep(write(tmp_path, DOOR), "a_b1")
-    film = {"id": "a", "type": "video_clip", "params": {"path": "takes/a_b1/1.mp4"}, "beats": [{"text": "x"}]}
+    path = "takes/a_b1/1.mp4"
+    films = {"clip scene": {"scenes": [{"id": "a", "type": "video_clip", "params": {"path": path}, "beats": [{"text": "x"}]}]},
+             "inset": {"overlays": [{"type": "picture_in_picture", "clips": {"a": path}}]}}
     variants = {"short": {"scenes": [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": [DOOR]}]}} if user == "variant" else {}
     project = write(tmp_path, RAIN, DOOR, variants=variants)
     if user == "config":
         write(tmp_path, DOOR, name="video_old.yaml")
-    elif user == "clip scene":
-        (tmp_path / "film.yaml").write_text(yaml.safe_dump(minimal_config(scenes=[film])), encoding="utf-8")
-    label = {"config": "video_old.yaml", "variant": "video.yaml (variant short)", "clip scene": "film.yaml"}[user]
+    elif user in films:
+        (tmp_path / "film.yaml").write_text(yaml.safe_dump(minimal_config(**films[user])), encoding="utf-8")
+    label = {"config": "video_old.yaml", "variant": "video.yaml (variant short)", "clip scene": "film.yaml", "inset": "film.yaml"}[user]
     assert moved(project) == [f"copied take 1 of shot a_b1 to shot a_b2 (now take 1) ({label} still shows it there)"]
     assert clips(tmp_path) == {"a_b1/1": "a_b1-1", "a_b2/1": "a_b1-1"}
     check = check_takes(project)

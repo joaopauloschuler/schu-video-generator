@@ -132,7 +132,7 @@ def takes_of(root: Path, shot_id: str, *, skip_unreadable: bool = False) -> list
             except (OSError, ValueError) as exc:
                 if not skip_unreadable:
                     raise VidgenError(f"cannot read {sidecar}: {exc}") from None
-                log.warning("cannot read %s (%s): this take is not looked at for a clip already paid for", sidecar, exc)
+                log.warning("cannot read %s (%s): this take is left out", sidecar, exc)
                 continue
         out.append(Take(shot_id, int(path.stem), path, info))
     return sorted(out, key=lambda t: t.number)

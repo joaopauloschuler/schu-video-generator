@@ -3833,9 +3833,9 @@ scenes:
 - **Takes follow their shots**: takes are kept by beat id, and the id of a beat without `id:` changes
   when a beat before it is inserted or deleted. Each take's record says what it was made for (`made_for`:
   the shot's `prompt:` and line). `vidgen validate`, `render`, `generate status` and `generate run` name a
-  shown take made for other words, and `vidgen generate move-takes [PROJECT] [--variant NAME] [--json]`
+  shown take made for other words and a take that waits under another beat's id, and `vidgen generate move-takes [PROJECT] [--variant NAME] [--json]`
   (free) moves each take with one matching shot there, with its pick, under a new number. It
-  deletes nothing, copies a take that another config or variant of the folder uses, and finishes an
+  deletes nothing, copies a take that another config or variant of the folder uses or names, and finishes an
   interrupted run. `run --pay` refuses while a take of a selected shot waits to be moved. After an edit of
   a shot's prompt or line, `generate pick` of its take keeps the take without the warning (`kept_for`).
 - **In the film**: `vidgen render` lays the shown take over its beat (from the beat's start to
