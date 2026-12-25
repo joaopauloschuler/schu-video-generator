@@ -515,6 +515,10 @@ Bugs / correctness
 - [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording
 - [ ] `ctx.music.t0` leaves out a scene theme's `start` and `section` (`score.themes`): `_cue_entry` in `web/music.py` reads them from the placed cue, which `plan_score` (`mix.py`) makes without them
 - [ ] Composed music (`compose:`) rendered again from the same score sometimes differs by up to 0.009 of full scale between processes, so a cleared `build/music` can draw `music_data` scenes again (`synth.render_score`)
+- [ ] `screenshot`: `dim: step<N>` on a step with typed text makes that text nearly invisible on its field
+- [ ] A `type` text of a `screenshot` step, or a narration text, made only of invisible characters (zero-width space) is accepted by `vidgen validate`: the first stops the render with a traceback, the second is sent to the voice as a paid request (so are `...` alone and an emoji alone)
+- [ ] `music_data`: a custom `t0` above about 89 000 s on a looping score stops with an `OverflowError`
+- [ ] `pronunciation: {word: ""}` drops the word from the voice, and `vidgen validate` says nothing
 
 Quality (what an agent's video looks like)
 - [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
