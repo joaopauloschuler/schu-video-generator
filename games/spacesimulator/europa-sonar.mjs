@@ -40,9 +40,11 @@ function soundings(seed, cx, cy) {
   return traces;
 }
 
-function bathymetricGrid(ctx, traces, pings, project) {
+function bathymetricGrid(traces, pings, project) {
+  const paths = new Map();
   for (const { color, points } of traces) {
-    ctx.beginPath();
+    if (!paths.has(color)) paths.set(color, new Path2D());
+    const path = paths.get(color);
     let drawing = false;
     for (const point of points) {
       if (!sonarMapped(pings, point.x, point.y, point.depth)) {
@@ -50,12 +52,12 @@ function bathymetricGrid(ctx, traces, pings, project) {
         continue;
       }
       const { x, y } = project(point);
-      if (drawing) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
+      if (drawing) path.lineTo(x, y);
+      else path.moveTo(x, y);
       drawing = true;
     }
-    stroke(ctx, color, color === MINT || color === GOLD ? 1.4 : 0.73);
   }
+  return paths;
 }
 
 function plot(ctx, f, project, wave, size) {
@@ -95,7 +97,7 @@ function plot(ctx, f, project, wave, size) {
 
 /** Oblique east/north/depth plot with the submerged side of the ridge cut away. */
 export function createSonarMap(canvas) {
-  let key, traces;
+  let key, traces, survey, grid;
   return (f, view, pings, wave) => {
     const { ctx } = chartContext(canvas, view);
     if (f.stage === 'subArm') return;
@@ -131,11 +133,24 @@ export function createSonarMap(canvas) {
       if (key !== next) {
         key = next;
         traces = soundings(f.subSeed, x, y);
+        survey = undefined;
       }
-      bathymetricGrid(ctx, traces, pings, project);
+      // Between pings the same paths survive many frames. Include the
+      // pulse radius, projection and recorded origins so seeks also redraw.
+      const state = [f.subPings, f.subPulse, cx, cy, size].join('|');
+      if (survey !== state) {
+        grid = bathymetricGrid(traces, pings, project);
+        survey = state;
+      }
+      for (const [color, path] of grid) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = color === MINT || color === GOLD ? 1.4 : 0.73;
+        ctx.stroke(path);
+      }
     }
     plot(ctx, f, project, wave, size);
     if (width > 115) {
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const font = width > 200 ? 12 : 10;
       const top = -height / 2 + 11;
