@@ -140,6 +140,15 @@ def test_cards_and_arcs_of_a_ring(n: int, size: tuple[int, int], build: Callable
     assert all(abs(c[0] - text.center[0]) > (geo.width + text.width) / 2 or abs(c[1] - text.center[1]) > (geo.height + text.height) / 2 for c in centers)
 
 
+@pytest.mark.parametrize(("n", "size"), [(2, PORTRAIT), (3, LANDSCAPE)])   # arcs along the sides, along the bottom
+def test_a_token_with_an_icon_stays_in_the_frame(n: int, size: tuple[int, int], build: Callable[..., Any]) -> None:
+    scene = build(size, layout="circle", stages=WORDS[:n], token_icon="clock")
+    body, halo = scene.body, scene.halo * scene.radius
+    points = [p for path in scene._drawing.paths for p in path]
+    assert min(p[0] for p in points) - halo > body.x0 - 1e-6 and max(p[0] for p in points) + halo < body.x1 + 1e-6
+    assert min(p[1] for p in points) - halo > body.y0 - 1e-6
+
+
 def test_the_roundest_ring_that_fits_is_drawn(build: Callable[..., Any]) -> None:
     ring = build(PORTRAIT, layout="circle", stages=WORDS[:4]).plan.ring
     assert ring.b == pytest.approx(1.3 * ring.a)   # a tall frame does not stretch it
@@ -152,11 +161,16 @@ def test_an_overfull_ring_is_scaled_down_with_its_cards_apart(build: Callable[..
     stages = [{"label": f"A rather long stage name {i}", "text": "a detail line that keeps going for a while"} for i in range(8)]
     with caplog.at_level(logging.WARNING):
         scene = build(PORTRAIT, layout="circle", stages=stages, center="In the middle")
-    assert "8 stages do not fit this frame at the readable size" in caplog.text and not scene.plan.fits
+    assert "8 stages do not fit this frame at the readable size; shorten the labels, texts and center" in caplog.text and not scene.plan.fits
     boxes = [card[0] for card in scene._drawing.cards]
     assert all(scene.body.contains(box, tolerance=1e-3) for box in boxes)
     for i, a in enumerate(boxes):
         assert all(abs(a.get_x() - b.get_x()) > a.width or abs(a.get_y() - b.get_y()) > a.height for b in boxes[i + 1:])
+
+
+def test_a_word_wider_than_the_frame_is_scaled_no_more_than_needed(build: Callable[..., Any]) -> None:
+    scene = build(PORTRAIT, layout="circle", stages=["Donaudampfschifffahrtsgesellschaftskapitaen", "Eat", "Do"])
+    assert not scene.plan.fits and scene._drawing.cards[0][0].width > 0.4 * scene.body.width
 
 
 @pytest.mark.parametrize(

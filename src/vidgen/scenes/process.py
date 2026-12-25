@@ -274,7 +274,8 @@ class Process(NarratedScene):
         if not geo.fits:
             log.warning(
                 "scene '%s': the process's %d stages do not fit this frame at the readable size; "
-                "shorten the labels and texts (or split the process into two scenes)", self.spec.id, len(p.stages),
+                "shorten the %s (or split the process into two scenes)", self.spec.id, len(p.stages),
+                "labels, texts and center" if p.center else "labels and texts",
             )
             if geo.ring is not None:
                 geo = self._on_larger_ring(body, geo)
@@ -478,6 +479,7 @@ class Process(NarratedScene):
         n = len(p.stages)
         u = self._units(sizes)
         gap = max(0.7, 2 * self.radius + 0.45)
+        margin = max(self.arc_margin, self.halo * self.radius)  # the token runs on the arcs
         pad_x, pad_y = 0.22 * u, 0.2 * u
         narrowest = max(1.3, self._longest_word(sizes) / 0.97 + 2 * pad_x)  # _content wraps at 0.97 of the room
         widest = max(narrowest, min(self.max_card_width[0], body.width / 2))
@@ -491,7 +493,7 @@ class Process(NarratedScene):
             card = Card(width, height, self._corner(height, sizes))
             for aspect in self.circle_aspects:
                 over = max(width / body.width, height / body.height)
-                ring = largest_ring(n, width, height, body, self.arc_margin, aspect)
+                ring = largest_ring(n, width, height, body, margin, aspect)
                 if ring is None:
                     over, ring = 9.0, Ring(body.center, body.width / 4, body.height / 4)
                 centers = ring.places(n)
@@ -510,16 +512,25 @@ class Process(NarratedScene):
         return min(others, key=lambda g: (g.over, not g.clean))
 
     def _on_larger_ring(self, body: Region, geo: _Geometry) -> _Geometry:
-        """The circle ``geo``, which is too large for ``body``, on a ring as large as its cards
-        need (:meth:`_fit_into` then scales the drawing down, so no cards overlap)."""
-        scale = max(geo.over, 1.0)
-        larger = geo
-        for _ in range(12):
+        """The circle ``geo``, which is too large for ``body``, on a ring just large enough
+        for its cards (:meth:`_fit_into` then scales the drawing down, so no cards overlap)."""
+
+        def on(scale: float) -> _Geometry:
             dx, dy = body.width * (scale - 1) / 2, body.height * (scale - 1) / 2
-            larger = self._ring_geometry(Region(body.x0 - dx, body.y0 - dy, body.x1 + dx, body.y1 + dy), geo.sizes, geo.factor)
-            if larger.fits:
-                break
-            scale *= 1.1
+            return self._ring_geometry(Region(body.x0 - dx, body.y0 - dy, body.x1 + dx, body.y1 + dy), geo.sizes, geo.factor)
+
+        small, large = 1.0, 1.5
+        larger = on(large)
+        while not larger.fits and large < 16:
+            small, large = large, 1.5 * large
+            larger = on(large)
+        while large > 1.05 * small:
+            scale = (small + large) / 2
+            tried = on(scale)
+            if tried.fits:
+                large, larger = scale, tried
+            else:
+                small = scale
         return larger._replace(over=max(geo.over, 1.01))
 
     def _center_wrap(self, ring: Ring, centers: list[np.ndarray], card: Card, sizes: dict[str, float]) -> float | None:
