@@ -126,6 +126,36 @@ def voice_provider_problems(config: VideoConfig) -> list[Problem]:
     return problems + _dub_problems(config)
 
 
+#: Keys that pick the voice or the model of a provider (:func:`ignored_voice_keys`) -> the key
+#: that picks it for another provider.
+_CHOICE_KEYS = {"voice_id": "voice", "voice": "voice_id", "model_id": "model", "model": "model_id"}
+
+
+def ignored_voice_keys(config: VideoConfig, base: VideoConfig) -> tuple[list[Problem], list[Problem]]:
+    """Errors and warnings about the keys ``config``'s ``voice:`` gives that belong to providers
+    the project does not use. A key that picks a voice or a model is an error (another voice would
+    speak), any other a warning. Used are the providers of ``config``, of the ``base`` config
+    under it and of every variant of ``base``: a variant is merged over the base's keys."""
+    used = config.voice.provider
+    voices = [entry.get("voice") for entry in base.variants.values() if isinstance(entry, Mapping)]
+    providers = [used, base.voice.provider, *(voice.get("provider") for voice in voices if isinstance(voice, Mapping))]
+    given = {key for key in config.voice.model_fields_set if getattr(config.voice, key) is not None}
+    known = {key for provider, keys in PROVIDER_VOICE_KEYS.items() if provider in providers for key in keys}
+    errors: list[Problem] = []
+    warnings: list[Problem] = []
+    for key in dict.fromkeys(key for keys in PROVIDER_VOICE_KEYS.values() for key in keys):
+        if key in known or key not in given:
+            continue
+        message = f"{key} is {_owners(key, used)} setting, but this video uses {used}"
+        if key in _CHOICE_KEYS:
+            other = _CHOICE_KEYS[key]
+            fix = other if other in PROVIDER_VOICE_KEYS[used] and other not in given else "leave it out"
+            errors.append(Problem(f"voice.{key}", f"{message}: set provider:, or {fix}"))
+        else:
+            warnings.append(Problem(f"voice.{key}", f"{message}, which ignores it: set provider:, or leave it out"))
+    return errors, warnings
+
+
 def output_format_problems(config: VideoConfig) -> list[Problem]:
     """``output_format`` values of an ElevenLabs video whose audio has no header
     (:data:`HEADERLESS_FORMATS`). Checked only for the variant that is loaded, not for the base

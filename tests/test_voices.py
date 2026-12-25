@@ -124,6 +124,76 @@ def test_headerless_format_is_ignored_where_elevenlabs_does_not_speak(make_proje
         Project.load(root, variant="raw")
 
 
+# ----- keys of a provider the project does not use ----------------------------------------------
+
+KOKORO_VARIANT = {"local": {"voice": {"provider": "kokoro"}}}
+
+
+def test_a_voice_of_an_unused_provider_stops_before_a_request(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(voice={"voice": "Rachel", "speed": 1.15, "model": "eleven_v3", "instructions": "warm"}))
+    for command in ("validate", "tts"):
+        assert main([command, str(root)]) == 1
+        err = capsys.readouterr().err
+        assert "voice.voice: voice is an OpenRouter or Kokoro setting, but this video uses elevenlabs: set provider:, or voice_id\n" in err
+        assert "voice.model: model is an OpenRouter setting, but this video uses elevenlabs: set provider:, or model_id\n" in err
+        assert "voice.speed" not in err and "voice.instructions" not in err   # warnings, once it loads
+    assert not api.requests
+
+
+@pytest.mark.parametrize(
+    ("voice", "expected"),
+    [
+        ({"provider": "kokoro", "voice_id": "af_bella"}, {"voice.voice_id": "set provider:, or voice"}),
+        ({"provider": "kokoro", "voice": "af_bella", "voice_id": "x"}, {"voice.voice_id": "set provider:, or leave it out"}),
+        ({"provider": "kokoro", "model": "a/b", "model_id": "m"}, {
+            "voice.model": "set provider:, or leave it out", "voice.model_id": "set provider:, or leave it out",
+        }),
+        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, {"voice.voice_id": "set provider:, or voice"}),
+    ],
+)
+def test_choice_keys_of_an_unused_provider_name_the_likely_fix(make_project, voice: dict[str, Any], expected: dict[str, str]) -> None:
+    with pytest.raises(VidgenError) as info:
+        Project.load(make_project(minimal_config(voice=voice)))
+    assert {p.location: p.message.partition(f"uses {voice['provider']}: ")[2] for p in info.value.problems} == expected
+
+
+def test_other_keys_of_an_unused_provider_only_warn(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(voice={"speed": 1.15, "instructions": "warm", "lang": None}))
+    speed = "voice.speed: speed is an OpenRouter or Kokoro setting, but this video uses elevenlabs, which ignores it: set provider:, or leave it out"
+    warnings = [w for w in tts.tts_warnings(Project.load(root)) if w.startswith("voice.")]
+    assert warnings[0].startswith("voice.instructions: instructions is an OpenRouter setting") and warnings[1:] == [speed]
+    assert run(root) == 0
+    assert f"warning: {speed}\n" in capsys.readouterr().err and len(api.requests) == 3
+
+
+@pytest.mark.parametrize(
+    ("voice", "variants"),
+    [
+        ({"voice_id": "v", "model_id": "m", "settings": {"style": 0.1}}, KOKORO_VARIANT),
+        ({"voice_id": "v", "model_id": "m"}, {"routed": {"voice": {"provider": "openrouter", "model": "a/b"}}}),
+        ({"provider": "kokoro", "voice": "af_heart", "speed": 0.9}, {"paid": {"voice": {"provider": "elevenlabs", "voice_id": "v"}}}),
+        ({"provider": "openrouter", "model": "a/b", "voice": "x"}, {"paid": {"voice": {"provider": "elevenlabs"}}}),
+        ({"voice": "af_heart", "speed": 0.9}, KOKORO_VARIANT),   # the base gives the variant's voice
+    ],
+)
+def test_keys_of_a_variants_provider_are_accepted(make_project, voice: dict[str, Any], variants: dict[str, Any]) -> None:
+    root = make_project(minimal_config(voice=voice, variants={**variants, "odd": {"voice": "not a mapping"}, "wide": {"format": {"width": 320}}}))
+    for variant in (None, *variants, "wide"):
+        assert not [w for w in tts.tts_warnings(Project.load(root, variant)) if "setting, but this video uses" in w]
+
+
+def test_a_bad_key_in_a_variant_fails_only_that_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(variants={"bad": {"voice": {"voice": "Rachel"}}, "good": {"voice": {"voice_id": "v"}}}))
+    Project.load(root)
+    Project.load(root, "good")
+    with pytest.raises(VidgenError, match="variant 'bad'") as info:
+        Project.load(root, "bad")
+    assert [(p.variant, p.location) for p in info.value.problems] == [("bad", "voice.voice")]
+    assert main(["validate", str(root)]) == 1
+    err = capsys.readouterr().err
+    assert "[variant bad] voice.voice: voice is an OpenRouter or Kokoro setting" in err and "variant good" not in err
+
+
 @pytest.mark.slow
 def test_validate_checks_colours_and_warns_about_unused_voices(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     data = dialogue()
@@ -194,18 +264,20 @@ def test_dry_run_shows_voices_and_characters_per_voice(make_project, capsys: pyt
     out = capsys.readouterr().out
     assert "would generate talk_b2.mp3 (21 chars, voice ben)" in out
     assert "would generate intro_b1.mp3 (20 chars, voice default)" in out
-    assert "  voice default (nPczCjzI2devNBz1zQrb): 2 beat(s), 41 characters" in out
-    assert "  voice ana (ana_id): 3 beat(s), 49 characters" in out
-    assert "  voice ben (ben_id): 1 beat(s), 21 characters" in out
+    assert "  voice default (elevenlabs eleven_multilingual_v2, voice nPczCjzI2devNBz1zQrb (vidgen's default voice)): 2 beat(s), 41 characters" in out
+    assert "  voice ana (elevenlabs eleven_multilingual_v2, voice ana_id): 3 beat(s), 49 characters" in out
+    assert "  voice ben (elevenlabs eleven_multilingual_v2, voice ben_id): 1 beat(s), 21 characters" in out
     assert run(root, "--dry-run", "--voice", "ben", "--voice", "default") == 0
     out = capsys.readouterr().out
     assert "dry run: 3 beat(s) to generate, 62 characters" in out and "voice ana" not in out
     assert run(root, "--dry-run", "--voice", "bem") == 1
     assert "unknown voice 'bem'; did you mean 'ben'?" in capsys.readouterr().err
-    # without voices: the output is as before
-    plain = make_project(minimal_config(), folder="plain")
+    # without voices: the beats name none, the total does; a voice the config gives is not called vidgen's default
+    plain = make_project(minimal_config(voice={"voice_id": "nPczCjzI2devNBz1zQrb", "model_id": "eleven_v3"}), folder="plain")
     run(plain, "--dry-run")
-    assert "would generate intro_b1.mp3 (12 chars)\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "would generate intro_b1.mp3 (12 chars)\n" in out
+    assert "  voice default (elevenlabs eleven_v3, voice nPczCjzI2devNBz1zQrb): 3 beat(s), 43 characters\n" in out
 
 
 def test_voice_filter_with_beats(make_project) -> None:

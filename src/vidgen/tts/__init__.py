@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 from vidgen.config import TTS_PROVIDERS, VoiceConfig
 from vidgen.emotions import Prosody
 from vidgen.errors import VidgenError
+from vidgen.voices import ignored_voice_keys
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -86,14 +87,14 @@ def tts_warnings(project: Project) -> list[str]:
     not in the bundled list, Kokoro voices not in its list or of another language, the Kokoro
     extra not installed, ``timestamps`` with a provider or language that returns no timings, own
     recordings of an older text or saved over vidgen's MP3, beats without current audio that say
-    nothing."""
+    nothing, ``voice`` keys of a provider the project does not use."""
     from vidgen.delivery import cold_open_sources
     from vidgen.tts import kokoro
     from vidgen.tts.openrouter import model_warnings
 
     used = set(project.voice_names().values())
     names = [None, *(n for n in project.config.voices if n in used)]
-    out: list[str] = []
+    out = ignored_key_warnings(project)
     seen: set[str] = set()  # a named voice inheriting the base model says the same once
     for name in names:
         voice, where = project.voice(name), "voice" if name is None else f"voices.{name}"
@@ -111,6 +112,12 @@ def tts_warnings(project: Project) -> list[str]:
     ]
     out += kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project)
     return out + foreign_warnings(project, statuses) + own_text_warnings(project, statuses)
+
+
+def ignored_key_warnings(project: Project) -> list[str]:
+    """One warning for each ``voice`` key (speed, instructions, lang...) of a provider the project
+    does not use (:func:`vidgen.voices.ignored_voice_keys`)."""
+    return [str(problem) for problem in project.attributed(ignored_voice_keys(project.config, project.base_config)[1])]
 
 
 def speaks_emotion_by_name(voice: VoiceConfig) -> bool:
@@ -191,6 +198,7 @@ __all__ = [
     "foreign_warnings",
     "format_audio_summary",
     "get_provider",
+    "ignored_key_warnings",
     "orphaned_audio",
     "own_text_warnings",
     "tts_warnings",

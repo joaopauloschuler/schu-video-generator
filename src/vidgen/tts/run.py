@@ -25,7 +25,7 @@ from vidgen.imagegen import PriceQuote
 from vidgen.narration_text import narration_text_warnings
 from vidgen.project import Project
 from vidgen.speech import read_alignment, write_alignment
-from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers
+from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers, ignored_key_warnings
 from vidgen.tts.cache import (
     TAKES_DIR,
     atomic_write,
@@ -461,14 +461,18 @@ def price_tts(plan: TTSPlan, *, lookup: Callable[[list[str]], dict[str, Any]] | 
     return plan
 
 
-def describe_voice(voice: VoiceConfig) -> str:
+def describe_voice(voice: VoiceConfig, *, voice_id_given: bool = True) -> str:
     """``openrouter mistralai/voxtral-mini-tts-2603, voice en_paul_neutral`` / ``kokoro af_heart
-    (lang a, American English), speed 1, cpu`` / an ElevenLabs voice id (as the dry run names it),
-    with ``, effect deep+chorus+hall (pitch -3)`` when the voice has an effect."""
+    (lang a, American English), speed 1, cpu`` / ``elevenlabs eleven_multilingual_v2, voice ID``
+    (as the dry run names it; ``voice_id_given=False``: the config names no base voice, so
+    vidgen's default id is marked as such), with ``, effect deep+chorus+hall (pitch -3)`` when the
+    voice has an effect."""
     from vidgen.voice_effects import voice_effect
 
     effect = voice_effect(voice.effect)
     text = _describe_engine(voice)
+    if not voice_id_given and voice.provider == "elevenlabs" and voice.voice_id == VoiceConfig().voice_id:
+        text += " (vidgen's default voice)"
     if effect is None:
         return text
     named = "+".join(effect.names)
@@ -484,7 +488,7 @@ def _describe_engine(voice: VoiceConfig) -> str:
         speed = 1.0 if voice.speed is None else voice.speed
         return f"kokoro {voice.voice} (lang {voice.lang}, {lang_name(voice.lang)}), speed {speed:g}, {voice.device}"
     if voice.provider != "openrouter":
-        return voice.voice_id
+        return f"elevenlabs {voice.model_id}, voice {voice.voice_id}"
     parts = [f"openrouter {voice.model}", f"voice {voice.voice or '(model default)'}"]
     if voice.instructions:
         parts.append(f"instructions {voice.instructions!r}")
@@ -606,9 +610,9 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         f"dry run: {len(plan.todo)} beat(s) to generate, {plan.characters} characters; "
         f"{len(plan.up_to_date)} up to date"
     )
-    if named or routed or local:
-        for name, (beats, chars) in plan.characters_by_voice().items():
-            out(f"  voice {name} ({describe_voice(project.voice(name))}): {beats} beat(s), {chars} characters")
+    voice_id_given = "voice_id" in project.config.voice.model_fields_set
+    for name, (beats, chars) in plan.characters_by_voice().items():
+        out(f"  voice {name} ({describe_voice(project.voice(name), voice_id_given=voice_id_given)}): {beats} beat(s), {chars} characters")
     if routed or local:
         for model, quote in plan.rates.items():
             out(f"  price of {model}: {quote.basis}")
@@ -799,7 +803,8 @@ def _plan_and_voice(
     _sources_first(plan)
     providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
     plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
-    for message in yaml_comment_warnings(project) + narration_text_warnings(project, {beat.id for beat in plan.synthesised()}):
+    texts = narration_text_warnings(project, {beat.id for beat in plan.synthesised()})
+    for message in yaml_comment_warnings(project) + ignored_key_warnings(project) + texts:
         log.warning(message)   # before anything is paid for
     own = [status for status in audio_status(project, provider) if status.beat_id in plan.own]
     for message in foreign_warnings(project, own) + own_text_warnings(project, own):

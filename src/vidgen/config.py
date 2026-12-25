@@ -391,7 +391,8 @@ class AmbienceChange(_Strict):
 
 #: Text-to-speech providers ``voice.provider`` accepts (one per video).
 TTS_PROVIDERS: tuple[str, ...] = ("elevenlabs", "openrouter", "kokoro")
-#: Keys of ``voice:`` used only by some providers (the others ignore them).
+#: Keys of ``voice:`` used only by some providers (:func:`vidgen.voices.ignored_voice_keys` reports
+#: those of a provider the project does not use).
 ELEVENLABS_VOICE_KEYS: tuple[str, ...] = ("voice_id", "model_id", "output_format", "settings", "context", "language_code")
 OPENROUTER_VOICE_KEYS: tuple[str, ...] = ("model", "voice", "instructions", "speed")
 KOKORO_VOICE_KEYS: tuple[str, ...] = ("voice", "speed", "lang", "device")
@@ -491,9 +492,9 @@ class VoiceConfig(_Strict):
 
     @model_validator(mode="after")
     def _provider_options(self) -> VoiceConfig:
-        # Keys of the other provider are ignored (a variant may switch the provider while the
-        # base config's keys are merged in); only openrouter's required model and a Kokoro
-        # voice blend are checked here.
+        # Keys of another provider are accepted here (a variant may switch the provider while the
+        # base config's keys are merged in; `Project` checks them with the variants known); only
+        # openrouter's required model and a Kokoro voice blend are checked.
         if self.provider == "kokoro" and self.voice is not None:
             from vidgen.kokoro_voices import blend_weights
 

@@ -683,11 +683,12 @@ def test_dry_run_offline_and_unknown_model(make_project, api: FakeOpenRouter, ca
     assert not api.posts()
 
 
-def test_elevenlabs_dry_run_text_unchanged(make_project, api: FakeOpenRouter, capsys) -> None:
+def test_elevenlabs_dry_run_asks_no_price(make_project, api: FakeOpenRouter, capsys) -> None:
     root = make_project()
     assert run(root, "--dry-run") == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "dry run: 3 beat(s) to generate, 43 characters; 0 up to date"
+    assert out.splitlines()[-2] == "dry run: 3 beat(s) to generate, 43 characters; 0 up to date"
+    assert out.splitlines()[-1].startswith("  voice default (elevenlabs eleven_multilingual_v2, voice ")
     assert not api.requests  # no lookup for ElevenLabs
     assert main(["tts", str(root), "--dry-run", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)

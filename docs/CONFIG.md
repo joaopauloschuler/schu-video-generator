@@ -1551,8 +1551,14 @@ beats); without one the hash is as before. A named voice may set its own (`voice
 
 These keys are ElevenLabs'. With `provider: openrouter` the voice is `model`, `voice`,
 `instructions` and `speed` instead, with `provider: kokoro` `voice`, `speed`, `lang` and `device`
-(see [narration providers](#narration-providers)); the keys of the provider not in use are
-ignored.
+(see [narration providers](#narration-providers)). A key of a provider that neither the video nor
+one of its [variants](#variants) uses:
+
+- `voice_id`, `model_id`, `voice`, `model` stop every command with a config error, because another
+  voice would speak: `voice: {voice: Rachel}` without `provider:` gives `voice.voice: voice is an
+  OpenRouter or Kokoro setting, but this video uses elevenlabs: set provider:, or voice_id`;
+- any other key (`speed`, `instructions`, `lang`, `settings`...) is ignored, and `vidgen validate`
+  and `vidgen tts` warn.
 
 ## Narration providers
 
@@ -1599,7 +1605,9 @@ missing it says `cost not reported by openrouter yet (why; see https://openroute
 elevenlabs` in an OpenRouter video, or ElevenLabs keys such as `voices.ana.voice_id` (OpenRouter
 keys in an ElevenLabs video), are config errors naming the key. A [variant](#variants) may switch
 the provider of the whole video (`variants: {cheap: {voice: {provider: openrouter, model: ...,
-voice: ...}}}`); its audio then goes to `audio/<variant>/` like any other voice change.
+voice: ...}}}`); its audio then goes to `audio/<variant>/` like any other voice change. The base
+`voice:` may then hold the keys of both providers: each uses its own and ignores the other's. Keys
+of a provider that neither the base config nor a variant uses are [reported](#voice-voice).
 
 **What differs from ElevenLabs.**
 - No neighbouring-beat context (the API has none): each beat is voiced on its own.
@@ -1908,8 +1916,10 @@ scenes:
   read with the question's rising tone). Lines of one speaker separated by another's reply are not
   joined either: the turn breaks the flow, as in a real conversation.
 - **`vidgen tts --dry-run`** shows the voice of every beat (`would generate s2_b1.mp3 (48 chars,
-  voice ana)`) and the beats and characters per voice; `vidgen tts --voice ana` (repeatable;
-  `default` for the base voice) generates only that speaker's beats.
+  voice ana)`) and, also without `voices:`, each voice with its provider, model, beats and
+  characters (`voice ana (elevenlabs eleven_multilingual_v2, voice 21m00Tcm4TlvDq8ikWAM): 4 beat(s),
+  210 characters`); `(vidgen's default voice)` marks a base voice without a `voice_id`. `vidgen tts
+  --voice ana` (repeatable; `default` for the base voice) generates only that speaker's beats.
 - **Variants** deep-merge `voices:` like any mapping (`variants: {fr: {voices: {ana: {voice_id:
   ...}}}}` changes one speaker); a variant gets its own audio folder as soon as one shared beat's
   effective voice differs, and copies every unchanged beat from `audio/`.
