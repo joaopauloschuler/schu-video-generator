@@ -184,6 +184,27 @@ def test_missing_families(tmp_path: Path, installed: Any) -> None:
     assert fonts.missing_families(["Nowhere"], tmp_path) == []   # the file is reported, its family unknown
 
 
+def test_a_family_named_with_its_weight_is_not_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pango draws ``Lato Black`` but lists only ``Lato``; the same for a file in ``fonts/``."""
+    from types import SimpleNamespace
+
+    make_font(tmp_path / "fonts" / "medium.ttf", weight=500, style="Medium")
+    listing = "Lato\tLato Black\t\nUndrawable\tUndrawable Black\t\n"   # Pango leaves out e.g. Type 1 fonts
+    monkeypatch.setattr("manimpango.list_fonts", lambda: ["Lato", "Sans"])
+    monkeypatch.setattr(fonts.sys, "platform", "linux")
+    monkeypatch.setattr(fonts.shutil, "which", lambda name: name)
+    monkeypatch.setattr(fonts.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=listing))
+    wanted = [f"{FAMILY} Medium", "Lato Black", "Undrawable", "Undrawable Black", "Lato Bold"]
+    fonts.installed_families.cache_clear()
+    try:
+        assert fonts.missing_families(wanted, tmp_path) == ["Undrawable", "Undrawable Black", "Lato Bold"]
+        fonts.installed_families.cache_clear()
+        monkeypatch.setattr(fonts.shutil, "which", lambda name: None)   # no fontconfig tools
+        assert fonts.installed_families() == ("Lato", "Sans")
+    finally:
+        fonts.installed_families.cache_clear()
+
+
 def test_a_missing_font_message_suggests_a_near_name(tmp_path: Path, installed: Any) -> None:
     assert fonts.missing_font_message("comic new", tmp_path) == (
         'theme font "comic new" is not installed (did you mean "Comic Neue"?), so its text is drawn in a fallback font; '

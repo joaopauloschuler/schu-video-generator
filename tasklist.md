@@ -168,6 +168,10 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [~] `.woff2`: not read (fontTools needs `brotli`, which a plain install does not bring; no dependency added); `vidgen validate` warns; a page's own `@font-face` still uses such a file
 - [ ] Not tried: Windows and macOS; `.ttc`; the `imagegen` placeholders, PDF slides and contact sheets keep their bundled fonts
 
+### Step 650 — A theme font that is not installed
+- [ ] A font list (`Comic Neue, sans-serif`) with one name found gets no warning, and installing its first font on the system later does not render the scenes again (a file in `fonts/` does)
+- [ ] A font in `fonts/` named with its weight (`Lato Black` instead of `Lato`) draws in built-in scenes, but not in `web` pages or the designed thumbnail
+
 ### Step 339 — `design_width`: a `web` page built in fixed pixels needs no rewrite
 - [ ] Not verified: `web_clipped` / `text_overlap` on a real `design_width` page; scales outside 0.125–2.77; Windows and macOS. Found, not fixed: `examples/web`'s `cycle.html` at 160x90 gives one of two pictures for some frames from run to run (also before this step)
 

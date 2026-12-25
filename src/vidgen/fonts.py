@@ -26,6 +26,9 @@ from __future__ import annotations
 import difflib
 import logging
 import os
+import shutil
+import subprocess
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -100,13 +103,16 @@ _project_fonts: list[ProjectFont] = []
 class ProjectFont:
     """A font file of the project: its path, its path from the project folder (posix:
     ``fonts/Name-Bold.ttf``), and the family, weight and style read from the file. ``weight`` is
-    ``(lightest, heaviest)``: equal for a static font, the ``wght`` range of a variable one."""
+    ``(lightest, heaviest)``: equal for a static font, the ``wght`` range of a variable one.
+    ``style_family`` is the family with a weight Pango also finds the file under (``Lato Black``;
+    the same as ``family`` for a regular or bold file)."""
 
     path: Path
     rel: str
     family: str
     weight: tuple[int, int]
     italic: bool
+    style_family: str
 
 
 def bundled_font_files() -> list[Path]:
@@ -163,8 +169,8 @@ def project_font_files(root: Path) -> list[Path]:
 
 
 @lru_cache(maxsize=256)
-def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, int], bool]:
-    """Family, weight range and italic of the font file at ``path`` (``size`` and ``mtime_ns``
+def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, int], bool, str]:
+    """Family, weight range, italic and family with weight (name 1) of the font file at ``path`` (``size`` and ``mtime_ns``
     only key the cache). The family is the typographic one (name 16, else name 1), so the
     Medium and the Bold file of one family carry the same name."""
     from fontTools.ttLib import TTFont
@@ -178,7 +184,7 @@ def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, i
         if "fvar" in font:
             weight = next(((int(a.minValue), int(a.maxValue)) for a in font["fvar"].axes if a.axisTag == "wght"), weight)
         italic = bool(os2.fsSelection & 0x201)  # bit 0 italic, bit 9 oblique
-    return str(family), weight, italic
+    return str(family), weight, italic, str(names.getDebugName(1) or family)
 
 
 def font_warnings(root: Path) -> list[str]:
@@ -202,11 +208,11 @@ def project_fonts(root: Path) -> list[ProjectFont]:
         rel = path.relative_to(root).as_posix()
         try:
             stat = path.stat()
-            family, weight, italic = _read_names(path, stat.st_size, stat.st_mtime_ns)
+            family, weight, italic, style_family = _read_names(path, stat.st_size, stat.st_mtime_ns)
         except Exception as exc:  # noqa: BLE001 - fontTools raises many types for a broken file
             raise VidgenError(f"{rel}: not a font file vidgen can read ({type(exc).__name__}: {exc}). "
                               "Replace it with the font's .ttf, .otf or .woff file, or remove it.") from exc
-        fonts.append(ProjectFont(path, rel, family, weight, italic))
+        fonts.append(ProjectFont(path, rel, family, weight, italic, style_family))
     return fonts
 
 
@@ -267,12 +273,28 @@ def installed_families() -> tuple[str, ...]:
     listed the first time in the process: a font installed later counts in the next command."""
     import manimpango
 
-    return tuple(manimpango.list_fonts())
+    listed = manimpango.list_fonts()
+    return (*listed, *_other_names(set(listed)))
+
+
+def _other_names(families: set[str]) -> list[str]:
+    """The other names Pango finds ``families`` under on Linux but does not list: ``Lato Black`` for
+    that weight of ``Lato``, a name in another script. Empty without fontconfig's ``fc-list``."""
+    tool = shutil.which("fc-list") if sys.platform.startswith("linux") else None
+    if tool is None:
+        return []
+    command = [tool, "--format", "%{[]family{%{family}\t}}\n"]   # a line per font file, all its family names
+    try:
+        listing = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    fonts = [set(line.split("\t")) - {""} for line in listing.splitlines()]
+    return sorted({name for names in fonts if names & families for name in names - families})
 
 
 def _usable_families(root: Path) -> list[str]:
     """The installed and bundled families and those of the project's own font files."""
-    return [*installed_families(), *(entry.family for entry in BUNDLED_FAMILIES), *(font.family for font in project_fonts(root))]
+    return [*installed_families(), *(entry.family for entry in BUNDLED_FAMILIES), *(name for font in project_fonts(root) for name in (font.family, font.style_family))]
 
 
 def missing_families(families: Iterable[str], root: Path) -> list[str]:
