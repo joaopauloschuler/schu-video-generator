@@ -306,13 +306,16 @@ test('slalom warns before coasting through a gate too fast to reach the next one
 test('gate guidance checks both axes at the same time throughout the crossing window', () => {
   // Both axes drift at 4 m/s from the first gate. The second can be reached
   // near 1.1 s, but neither the earliest nor the latest crossing lines up.
-  function approach(x, y) {
+  function approach(x, y, radius = 0.1) {
     return { x: -4, y: -4, vx: 4, vy: 4, range: 24, closing: 4, gateIndex: 0,
-      gates: [{ x: 0, y: 0, range: 20, radius: 1 }, { x, y, range: 16, radius: 0.1 }] };
+      gates: [{ x: 0, y: 0, range: 20, radius: 1 }, { x, y, range: 16, radius }] };
   }
   assert.match(hint(approach(4.4, 4.4)), /Coast through/);
   assert.match(hint(approach(3, 6)), /Too fast for gate 2/);
   assert.match(hint(approach(2, 2)), /Too fast for gate 2/);
+  // Near 1 s the closest corner sweeps past the rim, missing by 4 mm.
+  assert.match(hint(approach(2.335, 5.164, 1)), /Too fast for gate 2/);
+  assert.match(hint(approach(2.34, 5.164, 1)), /Coast through/);
 });
 
 test('gate guidance allows a tangent pass, a stop short and a clear last gate', () => {

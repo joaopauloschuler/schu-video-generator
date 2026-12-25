@@ -123,12 +123,23 @@ export function nextGateOutOfReach(flight, coastSeconds) {
       const b = offset + velocity * (coastSeconds + end);
       const lower = Math.min(a - startReach, b - endReach);
       const upper = Math.max(a + startReach, b + endReach);
-      return Math.max(0, lower, -upper);
+      return Math.max(0, lower) + Math.min(0, upper);
     }
-    const offset = Math.hypot(axisGap(x - next.x, vx), axisGap(y - next.y, vy));
+    const dx = axisGap(x - next.x, vx);
+    const dy = axisGap(y - next.y, vy);
+    const offset = Math.hypot(dx, dy);
     if (overLimit(offset, next.radius)) return true;
-    // The two axes might only line up at different times. Allow any uncertain tick.
-    if (end - start <= STEP) return false;
+    // The axes can line up at different times even within one tick. Project both
+    // onto the direction of the nearest corner. The minimum is still at an endpoint.
+    if (end - start <= STEP) {
+      if (!dx || !dy) return false;
+      function projectedGap(time, reach) {
+        const cx = x - next.x + vx * (coastSeconds + time);
+        const cy = y - next.y + vy * (coastSeconds + time);
+        return (cx * dx + cy * dy - reach * (Math.abs(dx) + Math.abs(dy))) / offset;
+      }
+      return overLimit(Math.min(projectedGap(start, startReach), projectedGap(end, endReach)), next.radius);
+    }
     const middle = (start + end) / 2;
     return missesThroughout(start, middle) && missesThroughout(middle, end);
   }
