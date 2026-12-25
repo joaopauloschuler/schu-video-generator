@@ -211,6 +211,17 @@ test('fractional entry and canopy steering replay exactly from the recorded scal
   assert.deepEqual(f, replay);
 });
 
+test('a chute checkpoint must have survived peak heating even on a late deployment', () => {
+  const f = atmosphere();
+  tick(f, 20, { right: 1 });
+  press(f);
+  assert.equal(f.stage, 'titanCanopy');
+  assert.ok(Math.abs(f.shieldHeight - 100000) < 1e-6);
+  assert.ok(safeTitanTransfer(f));
+  // 107 m/s at 100 km requires almost no bank through the heating peak.
+  assert.ok(!safeTitanTransfer({ ...f, shieldSpeed: 107, titanOffset: 0 }));
+});
+
 test('every affordable ring angle leaves enough fuel for all legal flybys and Earth passes', () => {
   for (const fast of [true, false]) for (const angle of [6, 12, 18, 24, 30]) for (const offset of [0, 1, 2, 3]) {
     const f = approach(fast);

@@ -4,7 +4,9 @@ import { matches } from './snapshot.mjs';
 export const TITAN_CHUTE = { speed: 400, floor: 95000, release: 4000, drift: 180 };
 const START = 400000, SPEED = 6100, TERMINAL = 70, BANK = 55;
 const fallRate = 15000; // metres per pilot second on the guided shield trajectory
+const maxStep = 1 / 30;
 const column = altitude => Math.exp((165000 - altitude) / 40000);
+const heating = (altitude, speed) => 5 * Math.sqrt(column(altitude)) * (speed / SPEED) ** 3;
 const entryTime = altitude => (START - altitude) / 2000 +
   180 * (Math.exp((145000 - altitude) / 32000) - Math.exp((145000 - START) / 32000));
 const sink = altitude => 14 + 0.0004 * altitude;
@@ -27,7 +29,7 @@ export function titanEntryPlan(f) {
     const altitude = (sink(shieldHeight) * Math.exp(-0.0004 * coastSeconds) - 14) / 0.0004;
     return { progress, altitude, speed: sink(altitude), duration, secondsLeft: 7 * (1 - progress) };
   }
-  const heat = 5 * Math.sqrt(column(shieldHeight)) * (shieldSpeed / SPEED) ** 3;
+  const heat = heating(shieldHeight, shieldSpeed);
   return { altitude: shieldHeight, speed: shieldSpeed, heat, ready: chuteReady(f),
     progress: (START - shieldHeight) / (START - TITAN_CHUTE.floor),
     secondsLeft: (shieldHeight - TITAN_CHUTE.floor) / fallRate };
@@ -61,7 +63,7 @@ export function flyTitanEntry(f, { right = 0, brake }, dt) {
     if (!f.shieldStarted && !right) return;
     // A long step must still sample peak heating.
     while (dt > 0 && !f.result) {
-      const seconds = Math.min(dt, 1 / 30);
+      const seconds = Math.min(dt, maxStep);
       enter(f, right, seconds);
       dt -= seconds;
     }
@@ -88,5 +90,11 @@ export function titanEntryDuration(f, entered, released) {
   const range = released ? TITAN_CHUTE.drift : (START - f.shieldHeight) * 0.0005;
   if (!(f.shieldSpeed >= speed(1.95) - 1e-6 && f.shieldSpeed <= speed(1) + 1e-6 &&
       Math.abs(f.titanOffset) <= range + 1e-6)) return NaN;
+  // Every descent samples heat within one step below 240 km, near peak heating.
+  // Reverse the minimum drag since then to bound the speed at that sample.
+  const peak = 240000;
+  const minDepth = column(f.shieldHeight) - column(peak - fallRate * maxStep);
+  const minSpeed = TERMINAL + (f.shieldSpeed - TERMINAL) * Math.exp(minDepth);
+  if (heating(peak, minSpeed) >= 1) return NaN;
   return entryTime(f.shieldHeight) + (released ? canopyTime(f.shieldHeight) : 0);
 }
