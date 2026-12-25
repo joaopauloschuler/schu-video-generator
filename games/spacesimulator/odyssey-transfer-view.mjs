@@ -1,31 +1,11 @@
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
-import { craft } from 'vidgen/space-craft';
+import { frame, place, transferShip } from './transfer-camera.mjs';
 import { spaceSky } from 'vidgen/space-sky';
 import { transferMap, transferPlan } from './odyssey-transfer.mjs';
 import { drawTransferMap } from './odyssey-transfer-map.mjs';
 
 const smooth = THREE.MathUtils.smoothstep;
-
-function transferShip() {
-  const ship = craft('ship', {
-    seed: 36, ring: false, spine: 24, engines: 3, accent: 0xe87528, foil: 'gold', occlusion: 0,
-  });
-  for (const skin of ['steel', 'aluminium', 'foil']) ship.materials[skin].metalness = 0.4;
-  ship.materials.cells.emissive.setHex(0x102855);
-  return ship;
-}
-
-function frame(camera, width, height, centerY, focal) {
-  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 * height / focal));
-  camera.setViewOffset(width, height, 0, height / 2 - centerY, width, height);
-}
-
-function place(object, focal, { x, y, radius }) {
-  const scale = 900 / focal;
-  object.position.set(x * scale, -y * scale, -900);
-  object.scale.setScalar(radius * scale);
-}
 
 // An external tracking shot. Compress the distances to keep both horizons
 // visible as the craft passes from one body's neighborhood to the other.
