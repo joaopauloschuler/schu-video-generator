@@ -47,10 +47,12 @@ export function caveLane(x) {
   return CAVE_LANES.find(lane => Math.abs(x - lane) < 22);
 }
 
+export const overlapsCave = (y, radius = SUB_RADIUS) => y >= CAVE_START - radius && y <= CAVE_END + radius;
+
 export function oceanContact(seed, x, y, depth, radius = SUB_RADIUS) {
   if (depth < radius) return 'Ice';
   if (depth + radius > seabedDepth(seed, x, y)) return 'Seabed';
-  if (y >= CAVE_START - radius && y <= CAVE_END + radius) {
+  if (overlapsCave(y, radius)) {
     const lane = caveLane(x);
     if (lane === undefined) return 'Rock';
     const cave = caveSection(seed, lane, clamp(y, CAVE_START, CAVE_END));

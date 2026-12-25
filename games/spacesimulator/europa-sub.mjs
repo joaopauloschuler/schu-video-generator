@@ -2,7 +2,7 @@ import { clamp } from './departure.mjs';
 import { SHELL_DEPTH } from './europa-bore.mjs';
 import {
   BERTH, BORE, CAVE_DEPTH, CAVE_END, CAVE_LANES, CAVE_START, PING_SECONDS, TETHER_LENGTH, VENT,
-  caveLane, oceanContact, oceanSeed, pingRadius, separation, sonarMapped, sonarPulses, subPosition, subTether,
+  caveLane, oceanContact, oceanSeed, overlapsCave, pingRadius, separation, sonarMapped, sonarPulses, subPosition, subTether,
 } from './europa-ocean.mjs';
 
 export const EUROPA_SUB_STAGES = ['subDive', 'subArm', 'subBack'];
@@ -97,7 +97,8 @@ export function subTarget(f) {
   const north = pos.y + stopping(f.subVy, ACCELERATION);
   const depth = pos.depth + stopping(f.subSink, LIFT) + f.subBallast * 0.6;
   const crossing = back ? pos.y > CAVE_START - 6 : pos.y < CAVE_END + 6;
-  const lane = pos.y >= CAVE_START && pos.y <= CAVE_END ? f.subLane : 0;
+  // The tether changes anchors at the cliff, but the hull still needs clearance to turn.
+  const lane = overlapsCave(pos.y) ? caveLane(pos.x) ?? 0 : 0;
   const point = crossing ? { x: lane, y: back ? CAVE_START - 12 : CAVE_END + 12, depth: CAVE_DEPTH } : goal;
   const name = crossing ? 'Cave' : back ? 'Bore' : 'Vent';
   return { ...point, name, east: point.x - east, north: point.y - north, down: point.depth - depth,

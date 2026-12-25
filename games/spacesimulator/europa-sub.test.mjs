@@ -113,6 +113,22 @@ test('one finger can follow the live prompts through each change of controls', (
   }
 });
 
+test('guidance clears the entire hull before turning out of a side passage', () => {
+  for (const lane of CAVE_LANES.filter(x => x !== 0)) {
+    for (const back of [false, true]) {
+      const direction = back ? -1 : 1, cliff = back ? CAVE_START : CAVE_END;
+      const f = { ...start(), subMapped: true, subPings: '0,40,53', subSealed: back,
+        stage: back ? 'subBack' : 'subDive', subLane: back ? 0 : lane, subTime: 30,
+        subX: lane, subY: cliff + direction * SUB_RADIUS / 2, subDepth: CAVE_DEPTH };
+      assert.equal(subTarget(f).x, lane);
+      assert.match(europaSubInstruments(f).message, back ? /^Hold S / : /^Hold W /);
+      pilot(f)(500, back ? 'S' : 'W');
+      assert.ok(direction * (f.subY - cliff) > SUB_RADIUS);
+      assert.equal(subTarget(f).x, 0);
+    }
+  }
+});
+
 test('each seeded passage is open end to end, with walls, roofs, floors, mountains and chimneys', () => {
   const fixed = start().subSeed;
   assert.notDeepEqual(caveSection(fixed, 0, 40), caveSection(oceanSeed('D'), 0, 40));
