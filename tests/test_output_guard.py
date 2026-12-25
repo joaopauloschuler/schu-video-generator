@@ -137,6 +137,16 @@ def test_the_thumbnail_vidgen_made_may_be_shown_and_written_again(make_project: 
     assert found(project) == ["scenes[0].params.path"]
 
 
+def test_the_sound_of_a_video_has_transcripts_of_its_own(make_project: MakeProject) -> None:
+    project = project_with(make_project, config(overlays=[{"type": "lyrics", "file": "interview_audio.srt"}]), "interview_audio.srt")
+    assert [path.name for path in audio_outputs(project, False)] == [
+        "interview.wav", "interview_transcript.txt", "interview_audio.srt", "interview_audio.vtt", "interview_audio_chapters.txt",
+    ]
+    with pytest.raises(VidgenError, match=f"interview_audio.srt {USED}"):
+        render_audio(project)
+    assert (project.root / "interview_audio.srt").read_bytes() == SOURCE
+
+
 def test_split_audio_outputs_are_the_written_parts(make_project: MakeProject) -> None:
     scenes = [{"id": f"s{k}", "type": "text_card", "params": {"text": "x"}, "duration": 1, "chapter": title} for k, title in enumerate(["The Shore", "River!"])]
     settings = {"audio_only": True, "audio_output": {"split": "chapters", "transcripts": ["txt", "srt", "chapters"]}}

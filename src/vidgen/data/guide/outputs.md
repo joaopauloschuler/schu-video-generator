@@ -46,9 +46,10 @@
   M4A carries the chapters and the `cover` (JPEG or PNG) for players. The render measures the
   file against the preset and says PASS / FAIL (fix what it names: an `audiobook` wants 0.5-1 s of
   silence before the first sound, so no effect in the first half second). It also writes the transcript
-  (`_transcript.txt` with speakers and chapters), `.srt`, `.vtt` and `_chapters.txt`.
-  `vidgen audio check FILE` (MCP `audio_check`; `render` takes `audio_only`) measures any audio
-  file. Settings: `docs/COOKBOOK-AUDIO.md`.
+  (`_transcript.txt` with speakers and chapters), `.srt`, `.vtt` and `_chapters.txt`;
+  with `--audio-only` on a video project `_audio.srt`, `_audio.vtt` and `_audio_chapters.txt`, so the
+  video's own files stay. `vidgen audio check FILE` (MCP `audio_check`; `render` takes
+  `audio_only`) measures any audio file. Settings: `docs/COOKBOOK-AUDIO.md`.
 - **Stereo and rooms** (opt-in, videos too): `pan: left` (-1..1, `far_left`...`far_right`) on a
   voice of `voices:` or on a beat (`pan: {from: right, to: left}` moves it across the line);
   `audio: {follow_stage: true}` pans stage voices to where their characters stand; `room:

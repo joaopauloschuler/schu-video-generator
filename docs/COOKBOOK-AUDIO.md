@@ -49,7 +49,8 @@ sections:
 ```
 
 Any video project becomes an episode with `vidgen render --audio-only` and a variant that sets
-`audio_output` (and `pacing: {timing: video}` to keep the video's own timeline).
+`audio_output` (and `pacing: {timing: video}` to keep the video's own timeline). The video's SRT
+and chapter list stay: the sound's are `<output>_<variant>_audio.srt`, `.vtt` and `_audio_chapters.txt`.
 
 ## 2. Loudness targets
 

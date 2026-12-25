@@ -5635,8 +5635,9 @@ stereo, 24-bit; MP3, M4A, Ogg Opus, mono, a loudness preset and transcripts with
 [`audio_output`](#audio-files-audio_output-loudness-presets-transcripts)), and renders no scene: the narration and dialogue voices (with their effects and
 emotions, as `vidgen tts` made them), music beds ducked under the voices, sound effects, stings,
 loudness normalisation and the limiter (`audio:`). `audio_only: true` makes every `vidgen render`
-of the project do that. The timings go to `build/final/audio/timings.json`; `--json` prints them
-with the `mix` report. What only a scene's code makes while it renders is left out and named in
+of the project do that. A video's MP4, SRT and chapter list stay as they are
+([names of the transcripts](#audio-files-audio_output-loudness-presets-transcripts)).
+The timings go to `build/final/audio/timings.json`; `--json` prints them with the `mix` report. What only a scene's code makes while it renders is left out and named in
 a warning: stage foley and ambience, automatic animation sounds (`sfx: {auto: true}`), a
 `video_clip`'s sound; `audio.scene_sounds: true` works most of them out without pictures
 ([sound design](#sound-design-ambience-cues-scene_sounds)).
@@ -5740,7 +5741,10 @@ chapter as `[M:SS] Title`, a paragraph per voice's turn in a section, `Name: tex
 more than one voice (the base voice without a `label` is `Narrator`); `<output>.srt` and
 `<output>.vtt` — the cues a video's SRT holds (speaker names with `subtitles.speakers: name`;
 WebVTT text escaped); `<output>_chapters.txt` — `M:SS Title` per chapter, for show notes (YouTube's
-chapter rules are not checked for audio).
+chapter rules are not checked for audio). In a project without `audio_only: true`, whose
+`<output>.srt` and `<output>_chapters.txt` are the video's, `vidgen render --audio-only` writes
+`<output>_audio.srt`, `<output>_audio.vtt` and `<output>_audio_chapters.txt` instead (variants and
+previews: `<output>_<variant>_preview_audio.srt`).
 
 An MP3 or M4A carries the [chapters](#chapters-in-the-outputs-chapters-metadata), so a podcast or
 audiobook player lists them and jumps to them (`chapters: {metadata: false}` leaves them out).

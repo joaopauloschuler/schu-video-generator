@@ -951,15 +951,15 @@ def description_sources(project: Project) -> list[str]:
     return [part for part in (cited, credit_line(project)) if part]
 
 
-def write_chapter_list(project: Project, preview: bool, timings: dict[str, Any], warn: bool = True) -> Path | None:
-    """Write the description file ``<output>_chapters.txt``: the YouTube chapter list from the
+def write_chapter_list(project: Project, preview: bool, timings: dict[str, Any], warn: bool = True, path: Path | None = None) -> Path | None:
+    """Write the description file (``path``, default ``<output>_chapters.txt``): the YouTube chapter list from the
     combined timings' ``chapters`` (why YouTube would ignore it is logged unless
     not ``warn``: an audio-only render's list is for a podcast's show notes) and,
     after it, the numbered references and figure credits of the scenes and, when the
     film shows generated takes, "Includes AI-generated footage (models)."; returns its
     path, or ``None`` (and removes an old file) when there is none of these (no chapters or
     ``chapters.youtube`` false, no references or ``citations.description`` false, no takes)."""
-    path = project.chapters_path(preview)
+    path = path or project.chapters_path(preview)
     chapters = [chapter_export.chapter_from_json(c) for c in timings.get("chapters", [])]
     if not project.config.chapters.youtube:
         chapters = []

@@ -3075,7 +3075,7 @@ class AudioOutputConfig(_Strict):
     room_tone: float | None = Field(default=None, ge=-90, le=-55)
     """A faint steady noise (dBFS RMS, e.g. -72) under the whole file, so pauses are not digital silence; default none."""
     transcripts: list[Literal["txt", "srt", "vtt", "chapters"]] | bool = True
-    """Transcripts written next to the file from the word timings: txt (plain text with speakers and chapter titles), srt, vtt (WebVTT), chapters (<output>_chapters.txt, a timestamp per chapter); true: all, false: none."""
+    """Transcripts written next to the file from the word timings: txt (plain text with speakers and chapter titles), srt, vtt (WebVTT), chapters (a timestamp per chapter); true: all, false: none. The last three are <output>.srt, .vtt and _chapters.txt with audio_only: true, else <output>_audio.srt, ...: a video's own files stay."""
     cover: str | None = Field(default=None, min_length=1)
     """mp3 and m4a only: a JPEG or PNG file (relative to the project) that players show as the cover; copied into the file unchanged, with split into each file."""
 
