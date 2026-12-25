@@ -10,9 +10,9 @@ from typing import Annotated, Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .cell import _spread, _untangle
-from .icon_grid import _baseline
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -327,6 +327,6 @@ def _draw(scene: NarratedScene, text: Any, text_size: float, box: Region, start:
         mark.set_stroke(scene.theme.background, width=EDGE_WIDTH, background=True)
     # centred between the top of its first line's capitals and its last baseline: labels side by side line up
     capital = scene.text("H", size=text_size).height
-    middle = (_baseline(text[0]) + capital + _baseline(text[-1])) / 2
+    middle = (text_baseline(text[0]) + capital + text_baseline(text[-1])) / 2
     text.shift([box.center[0] - text.get_x(), box.center[1] - middle, 0])
     return VGroup(dot, line, text).set_z_index(1)

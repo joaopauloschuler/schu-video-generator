@@ -7,8 +7,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
-from manim import Paragraph, Square, Text, tempconfig
+from manim import UP, Paragraph, Square, Text, VGroup, tempconfig
 
 from vidgen import layout
 from vidgen.errors import VidgenError
@@ -129,6 +130,27 @@ def test_cjk_label_stays_whole_in_a_box_as_wide_as_its_ink(monkeypatch: pytest.M
 def text_media(tmp_path: Path) -> Iterator[None]:
     with tempconfig({"media_dir": str(tmp_path / "media"), "verbosity": "ERROR"}):
         yield
+
+
+def test_the_baseline_of_a_line_whatever_its_letters(text_media: None) -> None:
+    """Each line drawn beside an H, whose bottom is on the baseline, and alone at another size."""
+    font = Theme().font
+    for text in ["a nice oar", "a gypsy quay", "gyp", "—", "東京都", "рыба", "नमस्ते दुनिया", "x -> y", "السلام عليكم"]:
+        cls = layout.RtlText if layout.has_rtl(text) else Text
+        beside = cls(f"H {text}", font=font, font_size=20, **({"reads_rtl": False} if cls is not Text else {}))
+        rest = VGroup(*beside[1:])
+        drop = beside[0].get_bottom()[1] - rest.get_bottom()[1]
+        alone, row = cls(text, font=font, font_size=40), fit_text(text, 50, size=40, theme=Theme())[0]
+        for line in (alone.shift(UP), row):
+            assert layout.text_baseline(line) - line.get_bottom()[1] == pytest.approx(2 * drop, abs=0.01), text
+
+
+def test_the_baseline_of_a_wrapped_line_and_of_loose_glyphs(text_media: None) -> None:
+    block = fit_text("a nice oar\na gypsy quay\nsix more oars", 50, size=40, theme=Theme())
+    first, second, third = (layout.text_baseline(row) for row in block)
+    assert first - second == pytest.approx(second - third, abs=0.01)
+    glyphs = VGroup(*block[1])   # no text known: their median bottom
+    assert layout.text_baseline(glyphs) == pytest.approx(float(np.median([glyph.get_bottom()[1] for glyph in glyphs])))
 
 
 @pytest.mark.slow
@@ -393,6 +415,24 @@ def test_scene_types_count_their_closing_steps(
     for spec in project.config.scenes:
         registry.get(spec.type).cls(spec, project, theme).construct()
     assert seen == [(items, 0), (items + closing, closing)]
+
+
+def test_end_card_lines_stand_at_equal_steps(text_media: None, make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen import extensions, registry
+    from vidgen.project import Project
+    from vidgen.scene import NarratedScene
+
+    monkeypatch.setattr(NarratedScene, "reveal", lambda self, steps, **_: None)
+    monkeypatch.setattr(NarratedScene, "finish", lambda self: None)
+    params = {"lines": ["Sun and moon", "Any gypsy", "Sun and moon", "Sun and moon"]}
+    project = Project.load(make_project({"title": "End", "scenes": [{"id": "a", "type": "end_card", "params": params, "duration": 1}]}))
+    theme = extensions.activate(project)
+    scene = registry.get("end_card").cls(project.config.scenes[0], project, theme)
+    scene.construct()
+    rows = scene._lines(12.0)
+    bottoms = [row[1 if "gypsy" in row.original_text else 2].get_bottom()[1] for row in rows]   # an n each
+    assert np.diff(bottoms) == pytest.approx([bottoms[1] - bottoms[0]] * 3, abs=0.01)
+    assert rows[1].get_bottom()[1] - rows[2].get_top()[1] == pytest.approx(scene.line_gap, abs=0.02)
 
 
 # ----- numbers -------------------------------------------------------------------------------------

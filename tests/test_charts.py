@@ -333,6 +333,24 @@ def test_chart_axes_keep_room_and_label_sizes_follow_the_theme(frame: str) -> No
 
 
 @pytest.mark.slow
+def test_x_tick_labels_stand_on_one_baseline(frame: str) -> None:
+    area = Region(-3, -1.5, 3, 1.5)
+    labels = ("Jan", "July", "Aug")
+    axes = chart_axes(area, ChartAxis(0, 2, (0, 1, 2), labels), value_axis([0, 2]))
+    jan, july, aug = axes.x_labels
+    assert jan[1].get_bottom()[1] == pytest.approx(july[1].get_bottom()[1], abs=0.01) == aug[1].get_bottom()[1]   # a, u, u
+    assert min(label.get_bottom()[1] for label in axes.x_labels) == pytest.approx(area.y0)
+
+
+def test_legend_names_stand_on_one_baseline_beside_their_swatches(frame: str) -> None:
+    legend = chart_legend([("Hens", "primary", "box"), ("Groups", "accent", "line"), ("nets", "text", "circle")], 50)
+    [row] = legend
+    (_, hens), (_, groups), (_, nets) = row
+    bottoms = [hens[2].get_bottom()[1], groups[1].get_bottom()[1], nets[0].get_bottom()[1]]   # n, r, n
+    assert bottoms == pytest.approx([bottoms[0]] * 3, abs=5e-3)
+    assert all(mark.get_y() == pytest.approx(hens[0].get_y(), abs=5e-3) for mark, _ in row)   # the middle of the H
+
+
 def test_legend_spot_and_auto_legend(frame: str) -> None:
     plot = Region(-3, -3, 3, 3)
     assert np.allclose(legend_spot((1.0, 0.5), plot, []), [3 - 0.15 - 0.5, 3 - 0.15 - 0.25, 0])   # top right first

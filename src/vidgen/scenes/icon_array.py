@@ -10,8 +10,8 @@ import numpy as np
 from pydantic import StrictInt
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
-from .comparison import _baseline
 
 log = logging.getLogger("vidgen.scenes")
 
@@ -432,8 +432,8 @@ class IconArray(NarratedScene):
             rows.append([])
             for (_, text, _), number in zip(panel, panel_numbers):
                 label = fit_text(text, width, size=label_size, color=p.color, align="left" if inline or beside else "center", balance=True)
-                number.shift(DOWN * _baseline(number))
-                label.shift(DOWN * (_baseline(label[0]) + (0.0 if inline else 1.9 * cap)))
+                number.shift(DOWN * text_baseline(number))
+                label.shift(DOWN * (text_baseline(label[0]) + (0.0 if inline else 1.9 * cap)))
                 if inline:
                     number.shift(RIGHT * (column - 0.35 - number.get_right()[0]))
                     label.shift(RIGHT * (column - label.get_left()[0]))
@@ -445,7 +445,7 @@ class IconArray(NarratedScene):
         for i in range(max(len(panel) for panel in rows)):
             line = [panel[i] for panel in rows if i < len(panel)]
             top = max(row.get_top()[1] for row in line)
-            last = min(_baseline(row[1][-1]) for row in line)
+            last = min(text_baseline(row[1][-1]) for row in line)
             for row in line:
                 row.shift(UP * (y - top))
             y -= top - last + 2.2 * cap

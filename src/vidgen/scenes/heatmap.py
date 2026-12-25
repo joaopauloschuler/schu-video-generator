@@ -2,11 +2,13 @@
 
 import logging
 import re
+from collections.abc import Sequence
 from typing import Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import baseline_reach, text_baseline
 
 from .actions import dim_to
 from .chart_numbers import UnchangedFloat
@@ -234,14 +236,14 @@ class Heatmap(NarratedScene):
         left = grid_area.x0 + (row_w + 0.2 if row_labels else 0.0)
         cell_w = min((grid_area.x1 - left) / n_cols, MAX_CELL)
         col_labels = self._column_labels(cell_w, size, floor)
-        col_h = max((m.height for m in col_labels), default=0.0)
+        col_h, col_drop = self._labels_reach(col_labels)
         top = grid_area.y1 - (col_h + 0.15 if col_labels else 0.0)
         cell_h = min((top - grid_area.y0) / n_rows, MAX_CELL)
         cell_h = min(cell_h, cell_w)            # no cells taller than wide
         cell_w = min(cell_w, cell_h * 2.5)      # nor very wide slabs
         if col_labels and cell_w < max(m.width for m in col_labels) + 0.05:   # narrower than planned: refit
             col_labels = self._column_labels(cell_w, size, floor)
-            col_h = max(m.height for m in col_labels)
+            col_h, col_drop = self._labels_reach(col_labels)
         if min(cell_w, cell_h) < MIN_CELL:
             log.warning("scene '%s': the heatmap's %d x %d cells do not fit this frame at a readable size (cells %.2f x %.2f units); split the matrix or show fewer rows / columns", self.spec.id, n_rows, n_cols, cell_w, cell_h)
 
@@ -259,7 +261,7 @@ class Heatmap(NarratedScene):
         for r, label in enumerate(row_labels):
             label.move_to([x0 - 0.2 - label.width / 2, y1 - cell_h * (r + 0.5), 0])
         for c, label in enumerate(col_labels):
-            label.move_to([x0 + cell_w * (c + 0.5), y1 + 0.15 + label.height / 2, 0])
+            label.shift([x0 + cell_w * (c + 0.5) - label.get_x(), y1 + 0.15 + col_drop - text_baseline(label[-1]), 0])
         if bar is not None:
             if self.is_portrait:
                 bar.move_to([body.center[0], self._grid.y0 - 0.45 - bar.height / 2, 0])
@@ -283,6 +285,13 @@ class Heatmap(NarratedScene):
                 return [fit_text(t, room, size=s, min_size=s) for t in p.columns]
         log.warning("scene '%s': heatmap column labels do not fit their columns at a readable size; shorten them", self.spec.id)
         return [fit_text(t, room, size=floor, min_size=floor) for t in p.columns]
+
+    @staticmethod
+    def _labels_reach(labels: Sequence[Paragraph]) -> tuple[float, float]:
+        """The height that column labels with their last lines on one baseline take, and what of
+        it is below that baseline."""
+        _, drop = baseline_reach(label[-1] for label in labels)
+        return max((label.get_top()[1] - text_baseline(label[-1]) for label in labels), default=0.0) + drop, drop
 
     def _cells(self, cell_w: float, cell_h: float, floor: float) -> tuple[list[list[VMobject]], list[list[Mobject | None]]]:
         """The cell rectangles (opaque, coloured by the scale; ``surface`` for null) and their

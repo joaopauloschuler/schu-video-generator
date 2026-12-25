@@ -7,6 +7,7 @@ from typing import Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .chart_numbers import UnchangedFloat
 
@@ -325,7 +326,7 @@ class Stat(NarratedScene):
         if p.unit:
             unit = self.text(p.unit, size=size * self.unit_ratio, color=p.color, weight=BOLD, role="heading")
             unit.next_to(main, RIGHT, buff=size * 0.004)
-            unit.shift(UP * (_baseline(self._on_baseline(main)) - _baseline(unit)))
+            unit.shift(UP * (text_baseline(self._on_baseline(main)) - text_baseline(unit)))
             line.add(unit)
         return line
 
@@ -444,9 +445,3 @@ class Stat(NarratedScene):
             m.set_opacity(min(1.0, alpha / self.fade_share))
 
         return [UpdateFromAlphaFunc(line, count, rate_func=linear)]
-
-
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))

@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NamedTuple
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import dim_to
-from .icon_grid import _baseline, labelled_index
+from .icon_grid import labelled_index
 from .image import check_pixel_picture
 from .pixel_pictures import rounded_picture, shift_to_whole_pixels
 
@@ -184,7 +185,7 @@ class Photos(NarratedScene):
         labels = [fit_text(item.label, plan.cell_w, size=plan.label_size, color=p.color) if item.label else None for item in p.items]
         shown = [label for label in labels if label is not None]
         cap = self.text("H", size=plan.label_size).height
-        label_h = LABEL_GAP + cap + max(_baseline(label[0]) - label.get_bottom()[1] for label in shown) if shown else 0.0
+        label_h = LABEL_GAP + cap + max(text_baseline(label[0]) - label.get_bottom()[1] for label in shown) if shown else 0.0
         sizes = [item.size_in(plan.cell_w, plan.cell_h - label_h, aspect) for item, aspect in zip(p.items, aspects)]
         picture_h = max(height for _, height in sizes)
         # narrow pictures move together, as far as the labels leave them
@@ -202,7 +203,7 @@ class Photos(NarratedScene):
             shift_to_whole_pixels(picture)
             cell = Group(picture)
             if label is not None:   # by baselines, so that the labels of a row line up whatever letters they have
-                cell.add(label.shift([x - label.get_x(), bottom - LABEL_GAP - cap - _baseline(label[0]), 0]))
+                cell.add(label.shift([x - label.get_x(), bottom - LABEL_GAP - cap - text_baseline(label[0]), 0]))
             cells.append(cell)
         return cells
 

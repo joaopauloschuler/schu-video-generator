@@ -7,9 +7,9 @@ from typing import Any
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import drawn_text, text_baseline
 
-from .captions import _drawn, _line_text
-from .icon_grid import _baseline
+from .captions import _line_text
 
 #: Outline of the cursor: its tip at the origin, 1 unit tall.
 CURSOR_SHAPE = np.array([(0, 0), (0, -0.86), (0.2, -0.68), (0.33, -1), (0.47, -0.94), (0.34, -0.63), (0.61, -0.63), (0, 0)])
@@ -119,7 +119,7 @@ class TypedField(VGroup):
         self.cover = Rectangle(width=area.width - 2 * inset, height=area.height - 2 * inset, stroke_width=0, fill_color=color, fill_opacity=1.0)
         self.cover.move_to(area.center)
         capital = CAPITALS * area.height
-        self.text = _line_text(_drawn(words), 48, ink, NORMAL, terms=False)
+        self.text = _line_text(drawn_text(words), 48, ink, NORMAL, terms=False)
         self.text.scale(capital / float(T("H", 48, ink).height))
         # a capital's height at each side, less when the text needs the room; then smaller text
         margin = min(capital, max((area.width - self.text.width) / 2, SIDE_ROOM * area.width))
@@ -129,7 +129,7 @@ class TypedField(VGroup):
             capital *= fit
         #: What is drawn, in order (a space is a dot of size 0).
         self.glyphs = [glyph for glyph in self.text.submobjects if glyph.width > 0]
-        self.text.shift(UP * (area.center[1] - capital / 2 - _baseline(VGroup(*self.glyphs))))
+        self.text.shift(UP * (area.center[1] - capital / 2 - text_baseline(self.text)))
         edge = RIGHT if self.reads_rtl else LEFT
         self.text.align_to([area.x1 - margin if self.reads_rtl else area.x0 + margin, 0, 0], edge)
         self.caret = Rectangle(width=0.12 * capital, height=1.6 * capital, stroke_width=0, fill_color=ink, fill_opacity=0.0)

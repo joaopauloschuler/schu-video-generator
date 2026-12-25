@@ -8,6 +8,7 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import dim_to
 
@@ -385,7 +386,7 @@ class Table(NarratedScene):
                         content, max(widths[c] - 1.8 * pad_x, cap), size=size, align=align,
                         color=p.header_color if header else p.color, weight=BOLD if header else NORMAL,
                     )
-                    block.shift(UP * (baseline - _baseline(block[0])))
+                    block.shift(UP * (baseline - text_baseline(block[0])))
                     lines = max(lines, len(block))
                 x0, x1 = lefts[c] + pad_x, lefts[c] + widths[c] - pad_x
                 if align == "left":
@@ -536,9 +537,3 @@ class Table(NarratedScene):
         the ``others`` (rows or columns) dimmed."""
         band = box.copy().set_fill(self.theme.color(self.params.highlight_color), opacity=self.band_opacity).set_z_index(-0.5)
         return [FadeIn(band), *(dim_to(t, part, self.dimmed_opacity) for t in others for part in self.on_screen_parts(t))]
-
-
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))

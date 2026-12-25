@@ -7,6 +7,7 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 
 from vidgen.api import *
+from vidgen.layout import text_baseline
 
 from .actions import dim_to
 
@@ -290,12 +291,12 @@ class IconGrid(NarratedScene):
             visual = self._visual(i, size, colors[i]).move_to(np.array([x, top - size / 2, 0.0]))
             label = plan.labels[i]
             # by baselines, so labels and sublabels line up across a row whatever letters they have
-            label.shift(np.array([x - label.get_x(), top - size - self.icon_gap - label_cap - _baseline(label[0]), 0.0]))
+            label.shift(np.array([x - label.get_x(), top - size - self.icon_gap - label_cap - text_baseline(label[0]), 0.0]))
             cell = VGroup(visual, label)
             sub = plan.subs[i]
             if sub is not None:
-                target = _baseline(label[-1]) - self._sub_gap(plan.label_size) - sub_cap
-                sub.shift(np.array([x - sub.get_x(), target - _baseline(sub[0]), 0.0]))
+                target = text_baseline(label[-1]) - self._sub_gap(plan.label_size) - sub_cap
+                sub.shift(np.array([x - sub.get_x(), target - text_baseline(sub[0]), 0.0]))
                 cell.add(sub)
             cells.append(cell)
         grid_group = VGroup(*cells)
@@ -338,9 +339,3 @@ class IconGrid(NarratedScene):
             return anims
 
         return build
-
-
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))
