@@ -12,9 +12,13 @@ import { expedition } from './expedition.mjs';
 import { expeditionBoard, expeditionPanel } from './expedition-view.mjs';
 import { boardModes } from './board.mjs';
 import { odyssey } from './odyssey.mjs';
+import { landerDocking } from './odyssey-flight.mjs';
 import { transferMap, transferring } from './odyssey-transfer.mjs';
 import { marsJourney } from './mars.mjs';
 import { marsTransferCoast, marsTransferMap, marsTransferring } from './mars-transfer.mjs';
+import { europaJourney } from './europa.mjs';
+import { europaTransferCoast, europaTransferMap, europaTransferring } from './europa-transfer.mjs';
+import { europaDiving } from './europa-sub.mjs';
 import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
 import { journeyDeck, odysseyPanel, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
@@ -53,6 +57,7 @@ const showExpedition = expeditionBoard(journey, flyLeg, resumeFromBoard, () => {
 const decks = {
   odyssey: journeyDeck('odyssey', odyssey(), flyOdyssey, resumeFromBoard),
   mars: journeyDeck('mars', marsJourney(), flyOdyssey, resumeFromBoard),
+  europa: journeyDeck('europa', europaJourney(), flyOdyssey, resumeFromBoard),
 };
 const selectBoard = boardModes(mode => {
   const live = !input.retried && !flight.result;
@@ -68,6 +73,20 @@ const recorder = recorderControls(main, render, () => {
 }, index => {
   if (input.takeOver(index)) showFlight();
 });
+
+function labelCommand(code, label) {
+  const button = buttons.get(code);
+  const key = code.replace('Key', '');
+  button.setAttribute('aria-label', label + ', ' + key);
+  button.title = label + ' (' + key + ')';
+  const action = button.querySelector('span');
+  if (action) action.textContent = label;
+}
+
+function needsMap(state) {
+  return onMap(state) || (mountain(state) && !committed(state)) || transferMap(state) || marsTransferMap(state) ||
+    europaTransferMap(state) || europaDiving(state);
+}
 
 function showStage(flight) {
   const stage = flight.stage ?? 'docking';
@@ -93,12 +112,16 @@ function showStage(flight) {
   main.dataset.stage = leg;
   const rock = mountain(flight);
   const labels = deck?.labels(flight);
+  main.classList.toggle('named-pad', deck?.id === 'europa' && Boolean(labels?.KeyA));
   const alternate = home || chart || moon || riding || rock || signal(flight) || Boolean(labels);
   main.classList.toggle('departing', launch || alternate);
   main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA));
   const map = byId('orbitMap');
-  map.hidden = !chart && !(rock && !committed(flight)) && !transferMap(flight) && !marsTransferMap(flight);
-  map.setAttribute('aria-label', marsTransferring(flight) ? 'Earth–Mars transfer path, launch window and arrival corridor.' :
+  map.hidden = !needsMap(flight);
+  map.setAttribute('aria-label', stage === 'subArm' ? 'Sonar paused for close-up sampling at the vent.' :
+    europaDiving(flight) ? 'Sonar chart of the cave, tether and sub beneath Europa’s ice.' :
+    europaTransferring(flight) ? 'Europa transfer route, flyby corridors and radiation belts.' :
+    marsTransferring(flight) ? 'Earth–Mars transfer path, launch window and arrival corridor.' :
     transferring(flight) ? 'Earth–Moon transfer path and arrival window.' :
     rock ? 'Asteroid sockets, push arrows and Earth clearance forecast.' :
     'Earth orbit map. Mint rescue ship and amber Lark.');
@@ -113,11 +136,7 @@ function showStage(flight) {
     button.removeAttribute('aria-label');
     button.removeAttribute('title');
     if (!labels || !labels[code]) continue;
-    const key = code.replace('Key', '');
-    button.setAttribute('aria-label', labels[code] + ', ' + key);
-    button.title = labels[code] + ' (' + key + ')';
-    const action = button.querySelector('span');
-    if (action) action.textContent = labels[code];
+    labelCommand(code, labels[code]);
   }
   if (labels) return;
   const steering = runway || stage === 'rollout';
@@ -183,7 +202,7 @@ function dockingInstruments(flight) {
   const gate = activeGate(flight);
   const target = targetFrame(flight);
   const data = telemetry(target);
-  byId('rangeLabel').textContent = gate ? gateLabel(flight) : flight.stage === 'marsDock' ? 'Orbiter' : 'Range';
+  byId('rangeLabel').textContent = gate ? gateLabel(flight) : landerDocking(flight) ? 'Orbiter' : 'Range';
   byId('range').textContent = target.range.toFixed(2);
   const limits = gate ? { offset: gate.radius } : LIMITS;
   for (const [name, value] of Object.entries(data)) {
@@ -221,7 +240,11 @@ function readouts({ metrics, ...cue }) {
 
 function instruments(flight, orbit, touchdown) {
   if (rescuing(flight) && !orbit) byId('missionName').textContent = approachBudget(flight);
-  if (orbit) {
+  if (europaDiving(flight)) {
+    // The sonar key couples to the vent or bore as soon as the sub holds position.
+    const action = deck.labels(flight).Space;
+    if (byId('brake').querySelector('span').textContent !== action) labelCommand('Space', action);
+  } else if (orbit) {
     const label = buttons.get('KeyQ').querySelector('span');
     const name = flight.stage === 'drop' && !flight.elapsed ? 'Fast' : 'Coast';
     if (label.textContent !== name) label.textContent = name;
@@ -245,8 +268,8 @@ function instruments(flight, orbit, touchdown) {
   if (touchdown) byId('missionName').textContent = cue.prediction;
   if (flight.odyssey && !recorder.frame && !input.running && !flight.result) {
     if (flight.stage === 'roverOut') cue.message = 'Hold W to unfold the rover · A/D to steer';
-    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast' || marsTransferCoast(flight)) {
-      cue.message = 'Tap E to resume the coast · Space for map';
+    if (flight.stage === 'moonCoast' || flight.stage === 'earthCoast' || marsTransferCoast(flight) || europaTransferCoast(flight)) {
+      cue.message = 'Tap E to resume the coast · Space for ' + (flight.showTrajectory ? 'ship' : 'map');
     }
   }
   const { message, warning = false } = recorder.frame && flight.result
@@ -260,9 +283,7 @@ function instruments(flight, orbit, touchdown) {
 function render() {
   renderPending = false;
   const state = recorder.frame?.flight ?? flight;
-  if (main.dataset.stage !== activeLeg(state) ||
-      (transferring(state) && transferMap(state) === byId('orbitMap').hidden) ||
-      (marsTransferring(state) && marsTransferMap(state) === byId('orbitMap').hidden)) showStage(state);
+  if (main.dataset.stage !== activeLeg(state) || needsMap(state) === byId('orbitMap').hidden) showStage(state);
   const orbit = onMap(state) ? orbitState(state) : null;
   const touchdown = lunar(state) ? lunarProjection(state) : null;
   instruments(state, orbit, touchdown);
@@ -294,8 +315,9 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  const lakebed = ['Missed lakebed', 'Hard Mars landing', 'Lander tipped'].includes(flight.result);
-  table.hidden = !flight.result || (flight.odyssey && !lakebed && !['orbit', 'lunar', 'marsDock', 'glide', 'rollout'].includes(flight.stage))
+  const contact = ['Missed lakebed', 'Hard Mars landing', 'Lander tipped',
+    'Fractured ice', 'Hard ice landing', 'Skidded on ice'].includes(flight.result);
+  table.hidden = !flight.result || (flight.odyssey && !contact && !landerDocking(flight) && !['orbit', 'lunar', 'glide', 'rollout'].includes(flight.stage))
     || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)
     || exhausted(flight.result) || flight.result === 'Left landing site' || (returning(flight) && !flight.touchdownSpeed);
   if (table.hidden) return;

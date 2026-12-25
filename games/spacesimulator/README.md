@@ -4,6 +4,19 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Europa — Beneath the Ice
+
+Open **Missions (M) → Europa**. Launch from Runway 36 and dock at Kestrel. Hold **E** to refuel and load the cryobot, sub and vial. Press **Space** to depart.
+
+- Tap **A/D** to aim the Venus and Earth flybys and **Space** to commit. **Q/E** change time warp and **Space** toggles the map during coasts. At Ganymede the first steering tap starts an eight-second approach. Lock the pass with **Space**. Choose a route through Jupiter’s radiation belts with **A/D**, balancing fuel against hull damage.
+- Press **Space** to capture at Europa. Steer the gold marker into the ring with **WASD** and release to brake. Hold **E** for the last 9 m. Press **Space** to deploy the cryobot. Melt left, straight or right with **A/E/D**. Avoid the orange rocks and release to cool at 75% heat.
+- Tap **Space** for sonar at the bore and again in the cave. Use **Q/E** to dive or rise and **WASD** to steer. Release to stop near the vent. Tap **Space** to engage the arm, aim with the same keys and hold **Space** to seal the vial.
+- Retrace the tether to the bore. Tap **Space** to dock. Hold **E** to winch the vial up and **Q** to ease tension. Launch with **E**, press **Space** above 90 m to turn and again at 100 km to enter orbit. Dock, fly home via Ganymede, bank on reentry and brake to a stop on Runway 36.
+
+The transfers and climb use guided trajectories. The clock compresses years of travel and days of melting. The ice, ocean, vents and sonar contacts are speculative.
+
+**P** shows help. **R** restores the latest Europa checkpoint. Resume or confirm a fresh start through **Missions**. Europa, Mars and Moon saves are independent. Practice and recorder takeovers leave them unchanged.
+
 ## Mars Sample Return
 
 Open **Missions (M) → Mars Sample Return**. Launch from Runway 36 and dock at Kestrel. Hold **E** to refuel and load the drone, then press **Space**.
@@ -88,7 +101,7 @@ The clock starts on your first control input. In single missions, **R** restarts
 
 Finish for bronze or meet the board’s silver and gold targets. Your browser saves your best points or fastest time for each mission when storage is available. Rewinding turns the attempt into practice until you restart.
 
-After a failure, **Retry** (**Practice** in Expedition, Odyssey and Mars Sample Return) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
+After a failure, **Retry** (**Practice** on multi-leg trips) rewinds about three seconds, stopping at your last retry or takeover. **Fly again** or **Restart official leg** starts over.
 
 ## Flight recorder
 

@@ -1,13 +1,14 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { brakeForecast, brakeProjection, completed, step } from './flight.mjs';
-import { rewindCue } from './guidance.mjs';
+import { debrief, rewindCue } from './guidance.mjs';
+import { journeyFuel, odysseyDetail, odysseyInstruments, vialStatus } from './odyssey-guidance.mjs';
 import { MISSIONS, pilotLog } from './missions.mjs';
 import { odyssey } from './odyssey.mjs';
 import { marsJourney } from './mars.mjs';
 import { europaJourney } from './europa.mjs';
 import { EUROPA_LEGS, europaLabels, europaLeg } from './europa-legs.mjs';
-import { DAY, EUROPA_TRANSFER_CAPACITY } from './europa-transfer.mjs';
+import { DAY, EUROPA_TRANSFER_CAPACITY, europaTransferMap } from './europa-transfer.mjs';
 import { EUROPA_RCS } from './europa-ice.mjs';
 import { subVialDelivered } from './europa-sub.mjs';
 import { pilotEuropaSub } from './europa-sub.test-helper.mjs';
@@ -279,6 +280,66 @@ test('a snapped winch keeps the sealed vial at the bottom of the saved bore', ()
   assert.deepEqual(restored.flight, reload('iceWinch').checkpoint);
   fly(restored)(35000, 'Q');
   assert.equal(trip.checkpoint.stage, 'europaLift');
+});
+
+test('Europa chapters show the active fuel tank, cargo, pilot cues and help through landing', () => {
+  const review = attempt.input.review();
+  for (const { index, label } of review.chapters) {
+    review.seek(index);
+    const { flight } = review.frame;
+    const { stage } = flight;
+    const local = [4, 5, 6].includes(europaLeg(stage).index);
+    assert.equal(journeyFuel(flight), Math.floor(local ? flight.landerFuel : flight.propellant) + ' m/s', label);
+    const cue = odysseyInstruments(flight);
+    const detail = odysseyDetail(flight);
+    if (europaLabels(flight)) {
+      assert.equal(cue.metrics.length, 4, label);
+      assert.ok(cue.message && detail, label);
+    } else assert.equal(cue, null, label);
+    assert.doesNotMatch(JSON.stringify([cue, detail, vialStatus(flight)]), /Mars|seismic|rover|core|NaN|undefined/, label);
+    if (stage === 'service') {
+      assert.equal(cue.metrics[1][3], EUROPA_TRANSFER_CAPACITY + ' m/s');
+      assert.match(cue.message, /cryobot/);
+    }
+    if (stage === 'europaDock') assert.match(detail, /orbiter/);
+  }
+  for (const [stage, cargo] of Object.entries({
+    runway: 'No kit', venusAim: 'Kit aboard', iceMelt: 'Cryobot down', subDive: 'Sub deployed',
+    subArm: 'Sampling', subBack: 'Vial sealed', iceWinch: 'Vial on cable', europaLift: 'Vial aboard', entry: 'Vial aboard',
+  })) assert.equal(vialStatus(reload(stage).checkpoint), cargo, stage);
+  assert.match(odysseyDetail(review.frame.flight), /sealed vial.*Europa/);
+});
+
+test('Space follows the chart and sonar targets even before the stage changes', () => {
+  const review = attempt.input.review();
+  const actions = new Set();
+  for (let i = 0; i <= review.last; i++) {
+    review.seek(i);
+    const { flight } = review.frame;
+    if (flight.stage === 'europaCoast') {
+      const action = europaLabels(flight).Space;
+      assert.equal(action, europaTransferMap(flight) ? 'Ship' : 'Map');
+      actions.add(action);
+    }
+    if (['subDive', 'subArm', 'subBack'].includes(flight.stage)) actions.add(europaLabels(flight).Space);
+  }
+  assert.deepEqual([...actions], ['Map', 'Ship', 'Sonar', 'Arm', 'Sample', 'Dock']);
+});
+
+test('Europa debrief checks ice contact limits and explains local failures', () => {
+  const impact = { ...reload('europaDescent').checkpoint, x: 7, y: 0, vx: 0, vy: 1, sink: 2, result: 'Hard ice landing' };
+  const { caption, checks } = debrief(impact);
+  assert.match(caption, /Europa ice/);
+  assert.ok(checks.sink.exceeded && !checks.drift.exceeded && !checks.offset.exceeded);
+  assert.match(odysseyDetail(impact), /1.8 m\/s/);
+  for (const [stage, result, tip] of [
+    ['ganymedeBrake', 'Missed Ganymede', /eight seconds/],
+    ['iceMelt', 'Cryobot overheated', /cool/],
+    ['subDive', 'Pressure hull crushed', /80 m/],
+    ['iceWinch', 'Cable snapped', /tension/],
+    ['europaDock', 'Propellant depleted', /lander/],
+    ['entry', 'Sample missing', /vial/],
+  ]) assert.match(odysseyDetail({ ...reload(stage).checkpoint, result }), tip, result);
 });
 
 test('recorder preserves each leg, permits guided climb practice and discards future fields on rewind', () => {

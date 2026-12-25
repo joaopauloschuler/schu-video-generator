@@ -1,9 +1,10 @@
 import { element, restartConfirmation } from './board.mjs';
 import { completed } from './flight.mjs';
 import {
-  ODYSSEY_LEGS, journeyFuel, kitStatus, missionClock, odysseyLabels, odysseyLeg, sampleStatus, usingLander,
+  ODYSSEY_LEGS, journeyFuel, kitStatus, missionClock, odysseyLabels, odysseyLeg, sampleStatus, usingLander, vialStatus,
 } from './odyssey-guidance.mjs';
 import { MARS_LEGS, marsLabels, marsLeg } from './mars-legs.mjs';
+import { EUROPA_LEGS, europaLabels, europaLeg } from './europa-legs.mjs';
 
 const byId = id => document.getElementById(id);
 const hull = flight => Math.round(flight.condition) + '%';
@@ -26,6 +27,12 @@ const routes = {
     complete: 'Sample returned', restart: 'New Mars mission',
     summary: 'The crew delivered a sealed 60 cm core of ancient Martian clay to Runway 36.',
   },
+  europa: {
+    brand: 'Europa', legs: EUROPA_LEGS, leg: europaLeg, labels: europaLabels, cargo: vialStatus,
+    brief: 'Ride gravity assists to Jupiter. Land on Europa and melt through six kilometres of ice. Pilot a tethered sub to a hydrothermal vent and bring a sealed vial back to Earth.',
+    complete: 'Europa sample returned', restart: 'New Europa mission',
+    summary: 'The crew returned to Runway 36 with a sealed vial from Europa’s ocean.',
+  },
 };
 
 function checkpointNote({ trip, leg, complete }) {
@@ -33,7 +40,7 @@ function checkpointNote({ trip, leg, complete }) {
   return name + (trip.saved ? ' · Saved on this device' : ' · This session only');
 }
 
-/** Bind each route's controls to its own save slot, even while the other route is live. */
+/** Bind each route's controls to its own save slot, even while another route is live. */
 export function journeyDeck(id, trip, fly, resume) {
   const route = routes[id];
   const { brand, legs } = route;

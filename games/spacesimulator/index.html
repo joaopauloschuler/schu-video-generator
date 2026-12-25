@@ -29,7 +29,7 @@
   </script>
 </head>
 <body>
-  <canvas id="space" aria-label="Flight, docking and surface cameras"></canvas>
+  <canvas id="space" aria-label="Flight, docking, surface and underwater cameras"></canvas>
   <canvas id="orbitMap" hidden aria-label="Earth orbit map. Mint rescue ship and amber Lark."></canvas>
   <div id="loading" role="status">Preparing flight deck…</div>
   <main hidden>
@@ -110,10 +110,10 @@
     </section>
     <section class="controls" aria-label="Flight controls">
       <div class="pad">
-        <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i></button>
-        <button data-code="KeyA" aria-label="Move left, A">A <i>←</i></button>
-        <button data-code="KeyS" aria-label="Move down, S">S <i>↓</i></button>
-        <button data-code="KeyD" aria-label="Move right, D">D <i>→</i></button>
+        <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i><span></span></button>
+        <button data-code="KeyA" aria-label="Move left, A">A <i>←</i><span></span></button>
+        <button data-code="KeyS" aria-label="Move down, S">S <i>↓</i><span></span></button>
+        <button data-code="KeyD" aria-label="Move right, D">D <i>→</i><span></span></button>
       </div>
       <div class="axial">
         <button data-code="KeyE"><kbd>E</kbd><span>Forward</span></button>
@@ -190,13 +190,17 @@
       <div class="board-modes" role="group" aria-label="Flight mode">
         <button id="missionsTab" aria-controls="singleMissions">Single missions</button>
         <button id="expeditionTab" aria-controls="expedition">Expedition · 5 legs</button>
-        <button id="odysseyTab" aria-controls="odyssey">
+        <button id="odysseyTab" aria-controls="odyssey" aria-label="Earth–Moon Odyssey">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/><path d="M17 3v7m-3.5-3.5h7"/></svg>
-          Earth–Moon Odyssey
+          <span><span>Earth–Moon </span>Odyssey</span>
         </button>
-        <button id="marsTab" aria-controls="mars">
+        <button id="marsTab" aria-controls="mars" aria-label="Mars Sample Return">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4 8h7l3-4M3 12l6 1 3 4 8-2M16 9l5 2"/></svg>
-          Mars Sample Return
+          <span>Mars<span> Sample Return</span></span>
+        </button>
+        <button id="europaTab" aria-controls="europa" aria-label="Europa — Beneath the Ice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 4 4 6-2 4 5 6M4 15l6-1 6-4 5 1M13 3l3 7"/></svg>
+          <span>Europa<span> — Beneath the Ice</span></span>
         </button>
       </div>
     </div>
@@ -296,6 +300,51 @@
       <section class="itinerary" aria-label="Mars Sample Return route">
         <small>Flight plan · 8 legs</small>
         <ol id="marsTrack" class="flight-track"></ol>
+      </section>
+    </div>
+    <div id="europa" class="journey" hidden>
+      <section aria-labelledby="europaHeading">
+        <div class="odyssey-banner">
+          <svg viewBox="0 0 360 112" aria-hidden="true">
+            <defs>
+              <radialGradient id="jovianLight" cx=".62" cy=".16" r=".8">
+                <stop stop-color="#ffe4ba"/><stop offset=".62" stop-color="#cd865a"/><stop offset="1" stop-color="#492533"/>
+              </radialGradient>
+              <radialGradient id="iceShell" cx=".25" cy=".23" r=".8">
+                <stop stop-color="#ffffff"/><stop offset=".54" stop-color="#a1e2ff"/>
+                <stop offset=".91" stop-color="#346791"/><stop offset="1" stop-color="#102543"/>
+              </radialGradient>
+              <clipPath id="jupiterDisk"><circle cx="38" cy="103" r="95"/></clipPath>
+              <clipPath id="europaDisk"><circle cx="271" cy="64" r="42"/></clipPath>
+            </defs>
+            <g fill="#e1faff">
+              <circle cx="109" cy="18" r="1.5"/><circle cx="187" cy="95" r="1"/><circle cx="194" cy="16" r="1"/>
+              <circle cx="283" cy="8" r="1.5"/><circle cx="321" cy="31" r="1"/><circle cx="341" cy="79" r="1.6"/>
+            </g>
+            <circle cx="38" cy="103" r="95" fill="url(#jovianLight)" stroke="#ffdda5"/>
+            <g clip-path="url(#jupiterDisk)" transform="rotate(-12 38 103)" fill="none">
+              <path d="M-30 6Q40 57 115 12M-42 45Q48 92 137 42M-61 86Q0 108 57 103T145 85" stroke="#984125" stroke-width="9"/>
+              <path d="M-24 23Q44 67 106 23M-45 63Q44 107 141 56M-38 75Q40 109 137 71" stroke="#ffdfaa" stroke-width="6"/>
+              <ellipse cx="70" cy="100" rx="20" ry="9" fill="#b64528" stroke="#ffc890" stroke-width="3"/>
+              <ellipse cx="70" cy="100" rx="11" ry="4" stroke="#e78346" stroke-width="2"/>
+            </g>
+            <circle cx="271" cy="64" r="42" fill="url(#iceShell)" stroke="#bfefff"/>
+            <g clip-path="url(#europaDisk)" fill="none" stroke="#923c24" stroke-opacity=".64">
+              <path d="M245 24q-2 30 27 44t33 33M226 81l25-6q32-32 58-43M288 16l-8 29 4 24-23 42" stroke-width="2"/>
+              <path d="M225 51q26-5 71 15l28 1M231 94l22-30 8-47M254 111q17-45 63-28M240 30q5 30 32 41l20 19"/>
+            </g>
+            <path d="M121 64Q178 0 245 48" stroke="#74ffe0" stroke-dasharray="4 4" stroke-width="1.5" fill="none"/>
+            <path d="M174 31l24-4-20 12 1-6Z" fill="#ffda82"/>
+            <circle cx="245" cy="48" r="7" stroke="#114466" fill="none"/><circle cx="245" cy="48" r="3" fill="#114466"/>
+          </svg>
+        </div>
+        <small id="europaStatus"></small>
+        <h2 id="europaHeading">Europa — Beneath the Ice</h2>
+        <p id="europaBrief"></p>
+      </section>
+      <section class="itinerary" aria-label="Europa route">
+        <small>Flight plan · 9 legs</small>
+        <ol id="europaTrack" class="flight-track"></ol>
       </section>
     </div>
   </dialog>

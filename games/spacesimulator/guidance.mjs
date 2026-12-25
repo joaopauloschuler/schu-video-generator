@@ -4,6 +4,7 @@ import { LANDING, inEntryCorridor, returning } from './return.mjs';
 import { committed } from './mountain.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { SITE as MARS_SITE, marsLanding } from './mars-flight.mjs';
+import { ICE_SITE, iceLanding } from './europa-ice.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -40,6 +41,7 @@ export function reading(value, limit) {
 export function debrief(flight) {
   if (lunar(flight)) return report(flight, 'Cargo pad', cargoMetrics(flight), PAD);
   if (flight.stage === 'marsDescent') return report(flight, 'Mars lakebed', marsLanding(flight), MARS_SITE);
+  if (flight.stage === 'europaDescent') return report(flight, 'Europa ice', iceLanding(flight), ICE_SITE);
   if (returning(flight)) {
     const { touchdownSpeed: speed, touchdownBank: bank, touchdownOffset: offset, sink } = flight;
     return report(flight, 'Touchdown', { speed, bank, offset, sink }, LANDING);

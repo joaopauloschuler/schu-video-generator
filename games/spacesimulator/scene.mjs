@@ -16,6 +16,7 @@ import { departing } from './departure.mjs';
 import { createDepartureView } from './airfield.mjs';
 import { createLunarView } from './lunar-site.mjs';
 import { lunarGlobe, lunarVisit } from './odyssey-lunar.mjs';
+import { landerDocking } from './odyssey-flight.mjs';
 import { createLunarOrbitView } from './odyssey-lunar-view.mjs';
 import { transferring } from './odyssey-transfer.mjs';
 import { createTransferView } from './odyssey-transfer-view.mjs';
@@ -25,6 +26,12 @@ import { marsFlying } from './mars-flight.mjs';
 import { createMarsFlightView } from './mars-flight-view.mjs';
 import { marsDroning } from './mars-drone.mjs';
 import { createDroneView } from './mars-drone-view.mjs';
+import { europaTransferring } from './europa-transfer.mjs';
+import { createEuropaGlobe, createEuropaOrbiter, createEuropaTransferView, createJupiterGlobe } from './europa-transfer-view.mjs';
+import { europaOnIce } from './europa-ice.mjs';
+import { createEuropaIceView } from './europa-ice-view.mjs';
+import { europaDiving } from './europa-sub.mjs';
+import { createEuropaSubView } from './europa-sub-view.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -221,7 +228,33 @@ function orbiterDock(ship) {
   } };
 }
 
-/** Share one renderer and the two globes between flight and docking cameras. */
+/** Transfer, surface and docking cameras can borrow these models in any replay order. */
+function rendezvous(scene, renderer, createGlobe, createOrbiter) {
+  let globe, orbiter, port;
+  const getGlobe = () => globe ??= createGlobe(renderer);
+  const getOrbiter = (width, height) => orbiter ??= createOrbiter(width, height);
+  function show(active, time, width, height) {
+    if (active) {
+      if (getGlobe().object.parent !== scene) {
+        scene.add(globe.object);
+        globe.setSun(SUN);
+        globe.object.position.set(-5700, -13500, -8600);
+        globe.object.scale.setScalar(14700);
+      }
+      globe.spinner.rotation.y = 1.7 + time * 0.006;
+      if (!port) {
+        port = orbiterDock(getOrbiter(width, height));
+        scene.add(port.dock);
+      }
+      port.update(time);
+    }
+    if (port) port.dock.visible = active;
+    if (globe?.object.parent === scene) globe.object.visible = active;
+  }
+  return { getGlobe, getOrbiter, show };
+}
+
+/** Share one renderer between flight, docking and survey cameras. */
 export function createView(canvas, orbitCanvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   const pixelRatio = Math.min(devicePixelRatio, 1.5);
@@ -240,8 +273,9 @@ export function createView(canvas, orbitCanvas) {
   mapStars.scale.setScalar(5);
   scene.add(mapStars);
   let lark, lunarSite, stormView, signalView, mountainView, transferView, lunarOrbitView;
-  let mars, marsTransferView, marsFlightView, orbiter, port;
-  const getOrbiter = (width, height) => orbiter ??= createMarsOrbiter(width, height);
+  let marsTransferView, marsFlightView, jupiter, europaTransferView, europaIceView, europaSubView;
+  const mars = rendezvous(scene, renderer, createMarsGlobe, createMarsOrbiter);
+  const europa = rendezvous(scene, renderer, createEuropaGlobe, createEuropaOrbiter);
   const kestrel = station();
   const departure = createDepartureView(scene, renderer);
   earth.object.traverse(child => { child.renderOrder = -2; });
@@ -256,14 +290,26 @@ export function createView(canvas, orbitCanvas) {
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
     }
+    if (europaDiving(flight)) {
+      europaSubView ??= createEuropaSubView(renderer, orbitCanvas);
+      return europaSubView(flight, view, width, height);
+    }
+    if (europaTransferring(flight)) {
+      jupiter ??= createJupiterGlobe(renderer);
+      europaTransferView ??= createEuropaTransferView(renderer, orbitCanvas, earth, jupiter, europa.getGlobe(), europa.getOrbiter);
+      return europaTransferView(flight, view, width, height);
+    }
+    if (europaOnIce(flight)) {
+      jupiter ??= createJupiterGlobe(renderer);
+      europaIceView ??= createEuropaIceView(renderer, jupiter, europa.getGlobe());
+      return europaIceView(flight, view, width, height);
+    }
     if (marsTransferring(flight)) {
-      mars ??= createMarsGlobe(renderer);
-      marsTransferView ??= createMarsTransferView(renderer, orbitCanvas, earth, mars, getOrbiter);
+      marsTransferView ??= createMarsTransferView(renderer, orbitCanvas, earth, mars.getGlobe(), mars.getOrbiter);
       return marsTransferView(flight, view, width, height);
     }
     if (marsFlying(flight) || marsDroning(flight)) {
-      mars ??= createMarsGlobe(renderer);
-      marsFlightView ??= createMarsFlightView(renderer, mars, createDroneView);
+      marsFlightView ??= createMarsFlightView(renderer, mars.getGlobe(), createDroneView);
       return marsFlightView(flight, view, width, height);
     }
     if (transferring(flight)) {
@@ -306,24 +352,9 @@ export function createView(canvas, orbitCanvas) {
     }
     const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
     const moon = Boolean(touchdown) || lunarVisit(flight);
-    const marsDock = flight.stage === 'marsDock';
-    if (marsDock) {
-      mars ??= createMarsGlobe(renderer);
-      if (mars.object.parent !== scene) {
-        scene.add(mars.object);
-        mars.setSun(SUN);
-        mars.object.position.set(-5700, -13500, -8600);
-        mars.object.scale.setScalar(14700);
-      }
-      mars.spinner.rotation.y = 1.7 + flight.elapsed * 0.006;
-      if (!port) {
-        port = orbiterDock(getOrbiter(width, height));
-        scene.add(port.dock);
-      }
-      port.update(flight.elapsed);
-    }
-    if (port) port.dock.visible = marsDock;
-    if (mars?.object.parent === scene) mars.object.visible = marsDock;
+    const docking = landerDocking(flight);
+    mars.show(flight.stage === 'marsDock', flight.elapsed, width, height);
+    europa.show(flight.stage === 'europaDock', flight.elapsed, width, height);
     if (moon && !lunarSite) {
       lunarSite = createLunarView();
       scene.add(lunarSite.environment);
@@ -347,10 +378,10 @@ export function createView(canvas, orbitCanvas) {
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
     departure.environment.visible = chase;
-    earth.object.visible = !marsDock && (!chase || flight.altitude > 3000);
-    stars.visible = !orbit && (earth.object.visible || marsDock);
+    earth.object.visible = !docking && (!chase || flight.altitude > 3000);
+    stars.visible = !orbit && (earth.object.visible || docking);
     mapStars.visible = Boolean(orbit);
-    kestrel.visible = !moon && !chase && !marsDock && !rescuing(flight);
+    kestrel.visible = !moon && !chase && !docking && !rescuing(flight);
     const rescueDock = rescuing(flight) && !orbit;
     if (rescueDock && !lark) {
       lark = disabledShip();
