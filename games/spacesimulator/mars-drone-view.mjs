@@ -10,6 +10,7 @@ import {
 const { smoothstep, lerp } = THREE.MathUtils;
 const TAU = Math.PI * 2;
 const GOLD = 0xffc644, MINT = 0x5effde;
+const BODY_CENTER = 0.8;
 
 function aircraft() {
   const body = new THREE.Group();
@@ -178,7 +179,9 @@ function waypoint(group) {
   return (flight, target, camera, view, focal) => {
     arrow.visible = !target.inside && flight.droneThrottle > 0;
     if (!arrow.visible) return;
-    local.set(target.x, flight.sampleSealed ? 7 : terrainHeight(target.x, target.y) + 1, -target.y);
+    // Project the bearing at drone height. A nearby point on the ground can appear due south
+    // even while the drone still needs to fly north to reach the ring.
+    local.set(target.x, flight.droneAltitude + BODY_CENTER, -target.y);
     camera.worldToLocal(local);
     const scale = focal / Math.max(1, -local.z);
     // Leave room for the corners of the rotated sprite on short landscape screens.
@@ -282,7 +285,7 @@ export function createDroneView(scene) {
     const horizontal = range * Math.cos(pitch);
     const shift = drilling && !portrait ? Math.min(0.21 * span, 0.36 * room) * range / focal : 0;
     const x = droneX + dz * shift, z = -droneY - dx * shift;
-    camera.position.set(x + horizontal * dx, droneAltitude + 0.8 + range * Math.sin(pitch), z + horizontal * dz);
+    camera.position.set(x + horizontal * dx, droneAltitude + BODY_CENTER + range * Math.sin(pitch), z + horizontal * dz);
     camera.rotation.set(-pitch, yaw, 0, 'YXZ');
     const center = drilling && portrait ? 0.23 : 0.5 - base * 0.14;
     frame(camera, width, height, view.centerY - view.up + room * center, focal);
