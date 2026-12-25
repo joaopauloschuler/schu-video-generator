@@ -178,3 +178,17 @@ test('hover stops motion, Q increases sink, and an abandoned boost falls back to
   assert.equal(flight.result, 'Launch failed');
   assert.equal(flight.altitude, 0);
 });
+
+test('a late turn after booster cutoff keeps speed positive and preserves the full RCS reserve', () => {
+  const flight = { ...start(), ...marsLaunchFields(), sampleDelivered: true };
+  flight.landerFuel -= descentFuel(flight);
+  hold(flight, 68, flare);
+  assert.ok(flight.altitude > TURN_HEIGHT && flight.climb < 0 && !flight.throttle);
+  flyMarsFlight(flight, space, 0);
+  checkStage(flight, 'marsClimb');
+  flyMarsFlight(flight, {}, STEP);
+  assert.ok(flight.speed > 0);
+  hold(flight, 15);
+  assert.equal(flyMarsFlight(flight, space, 0), 'rendezvous');
+  assert.equal(flight.landerFuel, MARS_RCS);
+});

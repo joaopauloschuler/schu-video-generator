@@ -24,6 +24,7 @@ const CIRCULAR = 1000 * Math.sqrt(MU / HIGH);
 export const INSERTION = Math.ceil(CIRCULAR - speed(HIGH));
 export const MARS_RCS = 50;
 const RESERVE = BOOST_LIMIT + INJECTION + INSERTION + MARS_RCS;
+const FUEL_EPSILON = 1e-8;
 export const descentFuel = flight => flight.landerFuel - RESERVE;
 
 /** Pad-relative metres east and north. The lakebed is level under all four feet. */
@@ -156,7 +157,7 @@ function descend(flight, { right = 0, up = 0, forward = 0, brake }, dt) {
       flight.condition = Math.max(0, flight.condition - Math.round(5 * Math.max(0, sink - 1.2) + 4 * drift));
       flight.marsLanded = true;
     }
-  } else if (descentFuel(flight) <= 1e-8) flight.result = 'Descent fuel depleted';
+  } else if (descentFuel(flight) <= FUEL_EPSILON) flight.result = 'Descent fuel depleted';
   else if (Math.hypot(flight.x, flight.y) > 85) flight.result = 'Left lakebed';
   if (contact || flight.result) flight.throttle = flight.ax = flight.ay = 0;
   if (flight.marsLanded) return 'landed';
@@ -210,7 +211,8 @@ function climb(flight, dt) {
   const radius = Math.hypot(point.x, point.y);
   const rise = power ** 2 * (3 - 2 * power);
   flight.altitude = flight.turnHeight * (1 - rise) + 1000 * (radius - RADIUS) * rise;
-  flight.speed = flight.climb * (1 - power) + speed(radius) * power;
+  // A late pitch-over can start with a downward vertical velocity.
+  flight.speed = Math.hypot(flight.climb * (1 - power), speed(radius) * power);
   flight.throttle = power < 1 ? 1 : 0;
   if (coast === COAST_TIME) flight.stage = 'marsOrbit';
 }
@@ -228,6 +230,8 @@ export function flyMarsFlight(flight, controls, dt) {
     case 'marsOrbit':
       if (!controls.brake) return;
       flight.landerFuel -= INSERTION;
+      // Remove accumulated roundoff before docking checks the reserve.
+      if (Math.abs(flight.landerFuel - MARS_RCS) < FUEL_EPSILON) flight.landerFuel = MARS_RCS;
       flight.speed = CIRCULAR;
       flight.marsOrbitReached = true;
       return 'rendezvous';
