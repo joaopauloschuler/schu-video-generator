@@ -808,6 +808,31 @@ test('mountain opposite engines cancel simultaneous burns but win half a turn ap
   assert.ok(flight.clearance > 1500);
 });
 
+test('mountain retry skips the time spent waiting for automatic commit with empty tanks', () => {
+  const flight = missionFlight(mountain);
+  const input = pilot(flight, [...opposite, [4000, 'KeyQ', 'KeyE'], [30000]]);
+  assert.equal(flight.result, 'Earth impact');
+  assert.ok(input.retry());
+  assert.equal(flight.stage, 'deflect');
+  assert.ok(flight.fuelQ > 2.5 && flight.fuelE > 2.5);
+  assert.ok(input.enabled('KeyQ') && input.enabled('KeyE'));
+});
+
+test('mountain placement and commit count taps shorter than the clock resolution', () => {
+  const flight = missionFlight(mountain);
+  const input = flightInput(flight);
+  for (const [i, key] of ['KeyW', 'KeyD', 'Space', 'Space', 'Space'].entries()) {
+    const now = i * 20;
+    assert.ok(input.press(key, key, now));
+    assert.ok(input.release(key, now));
+    input.advance(now + 20);
+  }
+  assert.equal(flight.spin, 1);
+  assert.equal(flight.q, 1);
+  assert.equal(flight.e, 2);
+  assert.equal(flight.stage, 'coast');
+});
+
 test('mountain blocks occupied sockets and lets a pilot rewind an impact to change the burns', () => {
   const flight = missionFlight(mountain);
   const input = pilot(flight, [[100, 'Space'], [100, 'KeyA'], [100, 'Space']]);

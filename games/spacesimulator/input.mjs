@@ -124,7 +124,12 @@ export function flightInput(flight) {
 
   function release(source, now) {
     if (!holds.has(source)) return false;
-    advance(now, true);
+    const code = holds.get(source);
+    const moved = advance(now, true);
+    // A discrete tap still counts if the clock gives both events the same timestamp.
+    if (!moved && (mounting(flight) || (flight.stage === 'deflect' && code === 'Space'))) {
+      pulses.set(code, STEP);
+    }
     holds.delete(source);
     return true;
   }
