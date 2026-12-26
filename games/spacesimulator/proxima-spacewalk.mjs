@@ -26,7 +26,7 @@ function limb(kit, arm, side) {
   return { joint, bend };
 }
 
-function spacesuit(kit) {
+export function spacesuit(kit) {
   const suit = kit.bins();
   suit.box('aluminium', .57, .72, .3, offset(0, .14, -.22));
   suit.add('paint', bubble(0, .093, 0, .31, .407, .23));

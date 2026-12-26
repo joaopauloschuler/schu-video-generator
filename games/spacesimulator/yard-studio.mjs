@@ -4,7 +4,7 @@ import { PITCH } from './yard-blueprint.mjs';
 
 // A stationary sky behind the open bay. World directions keep the dawn at the
 // same bearing when orbiting, even for a ship far from the grid origin.
-function sky() {
+export function starDome() {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1900, 48, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false,
@@ -96,7 +96,7 @@ function serviceDeck() {
 
 /** Hangar lighting and a scalable assembly deck. */
 export function createStudio(scene) {
-  const dome = sky(), floor = serviceDeck();
+  const dome = starDome(), floor = serviceDeck();
   scene.add(dome, floor, new THREE.HemisphereLight(0xc9e0ff, 0x7288af, 1.1));
   function sun(tint, power, x,y,z) {
     const light = new THREE.DirectionalLight(tint, power);
