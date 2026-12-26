@@ -142,7 +142,9 @@ Whichever config is voiced second moves. If an earlier run replaced a config's l
 `vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
 does not load is named in a warning, and its recordings may then be replaced (a copy stays in
 `audio/.takes/`). [Your own recording](#your-own-recordings-vidgen-narration-import) in the shared
-folder serves every config that has its beat id.
+folder serves every config that has its beat id. When inserting or deleting a beat moves your
+recordings to other beats and another config still has their lines, `vidgen tts` also gives the edited
+config its own folder, with copies at the beats that say those lines.
 
 `vidgen render` warns about beats without their own current recording and names the command for
 each case: the MP3 speaks another config's line, was made for another text or voice, is your own
@@ -3096,7 +3098,8 @@ renames.
   there too when its beat gets no other recording.
 - The recordings of a line that several beats say keep their order. When there are more or fewer of them
   than such beats, they stay where they are, and so does a recording that would replace one of them.
-- A recording also stays when another config or variant that uses the folder still has its line at that beat.
+- A recording also stays when a variant that uses the folder still has its line at that beat. When another
+  config has it, the edited one gets [its own folder](#output-folder-output_dir---output-dir) with copies instead.
 - Beats with an `id:` that does not end like `_b2` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
 - After an interruption, the next run goes on; nothing is lost.
 - Importing a folder leaves out a file whose recording is in use for another line already, such as one

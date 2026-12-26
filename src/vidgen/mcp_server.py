@@ -198,6 +198,21 @@ def stt_provider(project: Path, variant: str | None) -> str | None:
         return None
 
 
+def has_paid_stt(project: Path, variant: str | None, all_languages: bool = False) -> bool:
+    """Whether speech to text of the project (variant applied; ``all_languages``: also of its variants
+    in another language) bills per use. ``False`` if it does not load (the command will report why)."""
+    from vidgen.dubbing import language_variants
+    from vidgen.project import Project
+
+    variants = [variant]
+    if all_languages:
+        try:
+            variants += [name for name, _ in language_variants(Project.load(project))]
+        except VidgenError:
+            return False
+    return any(stt_provider(project, name) in PAID_STT for name in variants)
+
+
 def tts_provider(project: Path, variant: str | None) -> str | None:
     """The ``voice.provider`` of the project (variant applied; one provider per video), ``None``
     if it does not load (then ``tts`` still asks for ``confirm_cost``)."""
@@ -515,7 +530,7 @@ def build_server(root: Path) -> Any:
         all_languages: AllLanguages = False,
     ) -> Any:
         path = where(project)
-        if (readback or (rule and "unclear_speech" in rule)) and not confirm_cost and stt_provider(path, variant) in PAID_STT:
+        if (readback or (rule and "unclear_speech" in rule)) and not confirm_cost and has_paid_stt(path, variant, all_languages):
             raise ToolError(
                 "lint with readback and this project's stt.provider calls a paid speech-to-text API; call again with "
                 "confirm_cost=true once the user agreed (transcripts are cached: unchanged beats cost nothing)"
@@ -1035,7 +1050,7 @@ def build_server(root: Path) -> Any:
         confirm_cost: Annotated[bool, Field(description="the user accepted the cost of a paid STT provider")] = False,
     ) -> Any:
         path = where(project)
-        if not confirm_cost and stt_provider(path, variant) in PAID_STT:
+        if not confirm_cost and has_paid_stt(path, variant):
             raise ToolError(
                 "readback with this project's stt.provider calls a paid speech-to-text API; call again with "
                 "confirm_cost=true once the user agreed (transcripts are cached: unchanged beats cost nothing)"

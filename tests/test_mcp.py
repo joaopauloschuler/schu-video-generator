@@ -393,6 +393,39 @@ def test_the_tts_tool_passes_its_limit_on(tmp_path: Path, monkeypatch: pytest.Mo
     assert ran == [["tts", root, "--max-chars=0", "--json"], ["tts", root, "--dry-run", "--json"]]
 
 
+def test_lint_of_all_languages_asks_before_a_paid_transcription(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    variants = {"pt": {"language": "pt", "stt": {"provider": "elevenlabs"}}}
+    config = minimal_config(language="en", stt={"provider": "faster_whisper"}, variants=variants)
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        for option in ({"readback": True}, {"rule": ["unclear_speech"]}):
+            with pytest.raises(Exception, match="confirm_cost=true"):
+                await server.call_tool("lint", {"all_languages": True, **option})
+        assert ran == []
+        await server.call_tool("lint", {"readback": True})
+        await server.call_tool("lint", {"all_languages": True})
+        await server.call_tool("lint", {"readback": True, "all_languages": True, "confirm_cost": True})
+        (tmp_path / "video.yaml").write_text("title: [broken\n", encoding="utf-8")
+        await server.call_tool("lint", {"readback": True, "all_languages": True})   # the command says what is wrong
+
+    anyio.run(body)
+    assert len(ran) == 4
+
+
 @pytest.mark.slow
 def test_server_tools_guide_and_resources(tmp_path: Path) -> None:
     async def body(client: Any) -> None:

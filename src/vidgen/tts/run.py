@@ -274,7 +274,7 @@ def plan_tts(
     if project.separate_audio and not plan.audio_dir.is_dir():   # a dry run: the new folder will start with the author's recordings
         shared = project.shared_audio_dir
         shared_moves = own_moves(project, provider, shared)
-        own |= {b for b in beat_ids if b in shared_moves.sources or (b not in shared_moves.left and is_own_recording(shared, b))}
+        own |= {b for b in by_id if b in shared_moves.sources or (b not in shared_moves.left and is_own_recording(shared, b))}
     waiting, waiting_here = import_sources(project, statuses), unimported_recordings(project)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):

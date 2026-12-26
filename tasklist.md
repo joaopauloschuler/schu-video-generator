@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 684** (the last completed step is 683). Each step raises this number in its commit.
+**Next step number: 685** (the last completed step is 684). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -727,7 +727,6 @@ Nice-to-have / performance
 - [ ] `line_chart`: a colour `highlight` on a chart point changes only a tiny dot: add a larger one
 - [ ] `vidgen plan` shortens the step "Fold it four times" to "Fold it four", and turns a table `Hours | Height (cm)` into a `bar_chart` without either column heading
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
-- [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
 - [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
 - [ ] `highlight` with a low-contrast custom colour (`highlight: comparison`, `color: "#101820"` on a `stat`) paints the change chip and its triangle one colour, so the triangle cannot be seen: marks that are not text or icons get no colour that reads on a painted plate (`Highlight._split_plates`, `scenes/actions.py`)
 - [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels` and `image_compare` entries wait for that (`GALLERY_PENDING`); `image_compare` also needs a second sample picture (`gallery.sample_asset` gives both sides `picture.png`)
@@ -774,7 +773,6 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak. Overlapping voices in an audio-only film and in transitions clip the same way (both `write_voice_track`)
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
-- [ ] With a second config in the folder that uses the same own recordings, a beat inserted without `id:` puts the author's recordings on the wrong lines and `vidgen tts` pays for a line already recorded (`own_moves` and `is_taken_away` in `tts/cache.py`): give the edited config its own audio folder with copies, as `audio_owner` does for synthetic lines
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
 - [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last
@@ -785,5 +783,9 @@ Nice-to-have / performance
 - [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
-- [ ] `vidgen tts --dry-run` undercounts in two cases while a config leaves a shared audio folder: an own recording that then moves to another beat, and a hook that adds an own-recorded beat. A limit still stops the run before any request, but after the folder is made (the dry run must simulate the split)
-- [ ] MCP `lint` with `readback` and `all_languages` asks for `confirm_cost` by the base config's `stt.provider` only: a language variant with a paid provider is transcribed without it
+- [ ] Repeated recorded lines (the same text at two beats): `vidgen tts --dry-run` can bill a line that the real run copies free, and a second `tts` can bill a reworded line that the first run left alone (`own_moves`, `tts/cache.py`)
+- [ ] A WAV for a new line, saved in a shared `audio/` folder, stays there after the import into the config's own folder: `vidgen validate video_old.yaml` then suggests importing it over that config's line
+- [ ] `vidgen publish` says `ok` for a thumbnail made with an older title: `make_thumbnail` should record the title, theme and background it used, and `publish` and `render` warn when they changed (not for a picture the author drew or edited)
+- [ ] `map` and `heatmap` with `scale_min` or `scale_max`: a value beyond the end gets the end's colour and the legend ends at a plain number, so 1000 reads as 20: label that end "≥ 20" and let `vidgen validate` name the values (`ColorScale.fraction`, `charts.py`)
+- [ ] `timeline` with even spacing accepts dates out of order, and `now:` then draws a past event as planned: `vidgen validate` should warn when known dates decrease
+- [ ] Feature: lint rule `chart_numbers`: the voice says another number than the chart, `stat` or table beside it (`calc_numbers` does this for `calculation` only)
