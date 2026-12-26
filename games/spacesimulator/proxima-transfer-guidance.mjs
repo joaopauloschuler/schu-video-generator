@@ -17,6 +17,19 @@ export function proximaTransferLabels(f) {
 }
 
 export function proximaTransferHelp(f) {
+  switch (f.result) {
+    case 'Module collision':
+      return 'The collars met off center or twisted. Release Space to stop. Center the module within 0.4 m with WASD and set roll to 0° with Q/E before docking.';
+    case 'Laser lock lost':
+      return 'The sail spent four seconds outside the beam. Steer the triangle into the moving blue band with short holds of A or D. Release to stop moving.';
+    case 'Deflector breached':
+      return 'Dust broke through the shield. Tap WASD once per square to cover the highlighted sector before each impact. Holding a key moves just one square.';
+    case 'EVA timeout':
+      return f.patched ? 'Suit oxygen ran out. Fly back with WASD, release to stop inside the airlock ring and tap Space to board.' :
+        'The coolant loop overheated. Stop inside the leak marker and hold Space for two seconds before the heat timer expires.';
+    case 'Missed Proxima':
+      return 'The ship passed the last safe braking point. Tap Space to arm, then tap again when the marker enters the green band.';
+  }
   switch (f.stage) {
     case 'proximaDrive': case 'proximaHab': case 'proximaLab':
       return 'Hold WASD to center the module within 0.4 m. Tap Q or E to level the collar at 0°. Hold Space to close the last metre. Release to stop before contact if you drift.';
@@ -31,6 +44,7 @@ export function proximaTransferHelp(f) {
     case 'proximaReturn':
       return 'Coolant sealed. Use WASD to fly back along the tether. Release to brake near the airlock and tap Space to board before suit oxygen runs out.';
     case 'proximaBrake':
+      if (f.brakeRange) return 'The fusion drive is slowing the ship automatically. Prepare to steer the lander with WASD over Dusk pad.';
       return 'Tap Space to arm the fusion drive. Tap again in the five-second window to stop at Proxima, 4.24 light-years from Earth. Start earlier for a gentler burn.';
   }
 }

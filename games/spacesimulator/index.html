@@ -6,6 +6,7 @@
   <title>Runway to Kestrel · schu-space-simulator</title>
   <link rel="stylesheet" href="flight.css">
   <link rel="stylesheet" href="titan.css">
+  <link rel="stylesheet" href="proxima.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
@@ -210,6 +211,12 @@
           </svg>
           <span>Titan<span> — The Orange Frontier</span></span>
         </button>
+        <button id="proximaTab" aria-controls="proxima" aria-label="Interstellar — The First Crossing">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5 17 8 20 21 7 18Z M4 5l16 16M7 18 17 8M2 22l6-6M18 4h5m-2.5-2.5v5"/>
+          </svg>
+          <span>Interstellar</span>
+        </button>
       </div>
     </div>
     <div id="singleMissions">
@@ -397,6 +404,19 @@
           <button id="titanAuto" class="secondary">Auto guidance</button>
         </div>
         <p id="titanAtlasNote"></p>
+      </section>
+    </div>
+    <div id="proxima" class="journey" hidden>
+      <section aria-labelledby="proximaHeading">
+        <img class="odyssey-banner" src="proxima-banner.svg" width="400" height="132" alt="">
+        <small id="proximaStatus"></small>
+        <h2 id="proximaHeading">Interstellar — The First Crossing</h2>
+        <p id="proximaBrief"></p>
+        <section id="proximaLog" aria-label="Dusk field journal" hidden></section>
+      </section>
+      <section class="itinerary" aria-label="Interstellar route">
+        <small id="proximaPlan">8 legs · Then explore Proxima b</small>
+        <ol id="proximaTrack" class="flight-track"></ol>
       </section>
     </div>
   </dialog>

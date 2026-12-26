@@ -24,6 +24,9 @@ import { titanTransferCoast, titanTransferMap, titanTransferring } from './titan
 import { titanFlying } from './titan-flight.mjs';
 import { titanDiving } from './titan-sub.mjs';
 import { createTitanAtlasView } from './titan-atlas-view.mjs';
+import { proximaJourney } from './proxima.mjs';
+import { proximaTransferring } from './proxima-transfer.mjs';
+import { proximaSurface, proximaMilestone } from './proxima-surface.mjs';
 import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
 import { journeyDeck, odysseyPanel, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
 import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORBIT_SPEED } from './departure.mjs';
@@ -71,6 +74,7 @@ const decks = {
   europa: journeyDeck('europa', europaJourney(), flyOdyssey, resumeFromBoard),
   titan: journeyDeck('titan', titanJourney(undefined, atlas), flyOdyssey, resumeFromBoard),
   titanFree: journeyDeck('titanFree', titanExploration(undefined, atlas), flyOdyssey, resumeFromBoard),
+  proxima: journeyDeck('proxima', proximaJourney(), flyOdyssey, resumeFromBoard),
 };
 const selectBoard = boardModes(mode => {
   const live = !input.retried && !flight.result;
@@ -103,10 +107,18 @@ function labelCommand(code, label) {
 
 function needsMap(state) {
   return onMap(state) || (mountain(state) && !committed(state)) || transferMap(state) || marsTransferMap(state) ||
+    proximaTransferring(state) || proximaSurface(state) ||
     europaTransferMap(state) || europaDiving(state) || titanTransferMap(state) || titanFlying(state) || titanDiving(state);
 }
 
+// Building, sampling, firing the brake and seeking in the recorder can change the controls within a stage.
+let lastControls;
+function crossingControls(state) {
+  if (state.destination === 'proxima') return [proximaMilestone(state), state.landings, state.brakeRange].join('/');
+}
+
 function showStage(flight) {
+  lastControls = crossingControls(flight);
   const stage = flight.stage ?? 'docking';
   const launch = departing(flight);
   const home = returning(flight);
@@ -130,16 +142,19 @@ function showStage(flight) {
   main.dataset.stage = leg;
   const rock = mountain(flight);
   const labels = deck?.labels(flight);
-  main.classList.toggle('named-pad', (deck?.id === 'europa' || deck?.board === 'titan') && Boolean(labels?.KeyA));
+  main.classList.toggle('named-pad', (deck?.id === 'europa' || deck?.board === 'titan' || deck?.id === 'proxima') &&
+    Boolean(labels?.KeyA || labels?.KeyW));
   if (deck?.board === 'titan') {
     byId('openMissions').querySelector('small').textContent = titanFlying(flight) || titanDiving(flight) ? 'Atlas ▾' : 'Missions ▾';
   }
   const alternate = home || chart || moon || riding || rock || signal(flight) || Boolean(labels);
   main.classList.toggle('departing', launch || alternate);
-  main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA));
+  main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA && !labels.KeyW));
   const map = byId('orbitMap');
   map.hidden = !needsMap(flight);
   map.setAttribute('aria-label', stage === 'subArm' ? 'Sonar paused for close-up sampling at the vent.' :
+    proximaTransferring(flight) ? 'Proxima flight instruments. Align with the highlighted target.' :
+    proximaSurface(flight) ? 'Dusk field radar. North points toward the star. Gold marks your target.' :
     titanDiving(flight) ? 'Kraken Mare sonar. Amber marks the next sounding and the square marks the boat.' :
     titanFlying(flight) ? 'North-up terrain radar. Gold marks the waypoint, red shows storms and cyan marks the carrier.' :
     titanTransferring(flight) ? 'Saturn transfer chart, ring crossing, Titan descent and return guidance.' :
@@ -310,7 +325,8 @@ function instruments(flight, orbit, touchdown) {
 function render() {
   renderPending = false;
   const state = recorder.frame?.flight ?? flight;
-  if (main.dataset.stage !== activeLeg(state) || needsMap(state) === byId('orbitMap').hidden) showStage(state);
+  if (main.dataset.stage !== activeLeg(state) || needsMap(state) === byId('orbitMap').hidden ||
+      lastControls !== crossingControls(state)) showStage(state);
   const orbit = onMap(state) ? orbitState(state) : null;
   const touchdown = lunar(state) ? lunarProjection(state) : null;
   instruments(state, orbit, touchdown);
@@ -342,7 +358,7 @@ function updateButtons() {
 
 function showDebrief() {
   const table = byId('debrief');
-  const contact = ['Missed lakebed', 'Hard Mars landing', 'Lander tipped',
+  const contact = flight.stage === 'proximaDescent' || ['Missed lakebed', 'Hard Mars landing', 'Lander tipped',
     'Fractured ice', 'Hard ice landing', 'Skidded on ice', 'Hard splashdown'].includes(flight.result);
   table.hidden = !flight.result || (flight.odyssey && !contact && !landerDocking(flight) && !['orbit', 'lunar', 'glide', 'rollout'].includes(flight.stage))
     || mountain(flight) || departing(flight) || onMap(flight) || storm(flight) || signal(flight)

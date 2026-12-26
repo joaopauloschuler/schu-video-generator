@@ -5,6 +5,7 @@ import { proximaApproach, proximaScan } from './proxima-aircraft.mjs';
 
 const move = { KeyA: 'West', KeyD: 'East', KeyW: 'North', KeyS: 'South' };
 const shield = { KeyQ: 'Shield' };
+export const EARTH_SIGNAL = '“Your tree bore fruit. We saved the seeds.”';
 
 export function proximaSurfaceLabels(f) {
   switch (f.stage) {
@@ -22,9 +23,13 @@ export function proximaSurfaceLabels(f) {
 
 const stormHelp = ' Tap Q at a flare warning. Shutters block sensors and reopen when safe. Five exposed seconds are lethal.';
 export function proximaSurfaceHelp(f) {
+  if (f.result === 'Runway overrun') return 'The aircraft ran out of runway before reaching 27 m/s. Hold W continuously from the north stand until liftoff.';
+  if (f.result === 'Beyond radio range') return 'The aircraft lost contact with Dusk field. Turn back with A or D before you fly 5 km from the runway.';
+  if (f.result === 'Proxima terrain strike') return 'The aircraft hit terrain outside the runway. Hold W to clear the ridges. Approach from the north or south and hold E when aligned.';
+  if (f.result === 'Hard landing' && f.stage === 'proximaFlight') return 'Line up from 1.2 km north or south of Dusk field. Hold E through touchdown to level the wings and slow to landing speed.';
   if (f.result === 'Stellar flare') return 'Tap Q during the countdown or shelter at the habitat. The planet also shields you deep on the night side.';
   if (f.stage === 'proximaDescent') return 'Set down on Dusk pad in permanent twilight. WASD adjusts east and north. Release to stop, then hold E below 12 m. Touch down within 7 m at ≤2.2 m/s sink and ≤1 m/s drift.';
-  if (f.stage === 'proximaRadio') return 'Earth sent this message 4.24 years ago. A reply needs another 4.24 years to reach home. Tap Space to log it and resume construction.';
+  if (f.stage === 'proximaRadio') return EARTH_SIGNAL + ' Earth sent this message 4.24 years ago. A reply needs another 4.24 years to reach home. Tap Space to log it and resume construction.';
   if (f.stage === 'proximaRover') {
     if (f.base < 5) return 'Drive with WASD. Release to stop near a marker and hold Space to build. Stake the south end, survey the centerline northbound and pave from the far end.' + (f.base >= 2 ? stormHelp : '');
     const report = f.reports ? 'Pigments, oxygen and methane could point to life. Nonliving processes could also explain them. Repeat the study. ' : '';
@@ -52,7 +57,9 @@ function landing(f, p) {
 }
 
 function roverCue(f, p) {
-  if (f.reports && !f.samples && Math.hypot(f.x - PROXIMA_BUILD[2].x, f.y - PROXIMA_BUILD[2].y) <= 10) return 'Possible signs of life · Hold W to repeat';
+  if (f.reports && !f.samples && Math.hypot(f.x - PROXIMA_BUILD[2].x, f.y - PROXIMA_BUILD[2].y) <= 10) {
+    return 'Field report ' + f.reports + ' · Possible signs of life · Hold W to repeat';
+  }
   if (p.ready && p.action) return 'Hold Space to ' + p.action;
   if (p.board && !p.action) return 'Airfield open · Tap E to board';
   if (Math.hypot(p.dx, p.dy) < p.radius - 3 || (p.inside && f.speed)) return 'Release to stop at ' + p.name;
@@ -80,7 +87,7 @@ export function proximaSurfaceInstruments(f) {
   const p = proximaSurfacePlan(f);
   if (f.stage === 'proximaDescent') return landing(f, p);
   if (f.stage === 'proximaRadio') return {
-    message: 'Earth · “Your tree bore fruit. We saved the seeds.”', warning: false, metrics: [
+    message: 'Earth · ' + EARTH_SIGNAL, warning: false, metrics: [
       ['Signal', PROXIMA_LY, 'yr', 'in transit'], ['Sent', ((f.earthYears ?? PROXIMA_LY) - PROXIMA_LY).toFixed(2), 'yr', 'after launch'],
       ['Habitat', 'On', '', 'shelter ready'], ['Radio', 'Space', '', 'log message'],
     ],
@@ -110,6 +117,6 @@ export function proximaSurfaceInstruments(f) {
   const sample = PROXIMA_SITES.find(s => (f.samples & s.bit) && Math.hypot(f.x - s.x, f.y - s.y) <= s.radius);
   if (sample && !alert) metrics[3] = ['Finding', sample.name, '', sample.finding];
   if (risk) message = (f.final ? 'Hold E · ' : '') + (flare.active ?
-    'Flare · Tap Q now · ' + (5 - f.exposure).toFixed(1) + ' s left' : 'Flare incoming · Tap Q to shield');
+    'Flare · Tap Q now · ' + Math.max(0, 5 - f.exposure).toFixed(1) + ' s left' : 'Flare incoming · Tap Q to shield');
   return { message, warning: risk || (f.stage === 'proximaFlight' && height < 30 && !f.final && f.climb <= 0), metrics };
 }

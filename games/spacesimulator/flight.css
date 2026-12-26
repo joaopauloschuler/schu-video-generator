@@ -182,6 +182,8 @@ button[hidden] { display: none }
   border-bottom: var(--edge);
 }
 .board-modes { display: flex; margin-top: 10px; gap: 8px }
+.board-modes button { text-wrap: balance }
+.board-modes button svg { flex: 0 0 18px }
 .board-modes [aria-pressed=false] { color: #d3e2f2; background: #071629 }
 .board-modes [aria-pressed=false]:hover { color: var(--mint); background: #17334b }
 .board-heading, .card-line, .progress {
@@ -198,6 +200,8 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #missionCards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
 @media (min-width: 960px) {
   #board { width: min(1050px, 96vw) }
+  .board-modes button { flex: 1; font-size: 14px; padding: 3px }
+  .board-modes :is(#europaTab, #titanTab) { flex: 1.23 }
   #missionCards { grid-template-columns: repeat(3, 1fr) }
 }
 .mission-card {
@@ -285,23 +289,26 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   .itinerary { grid-row: auto; padding: 12px }
   .flight-track li { min-height: 42px }
   .board-top { padding-block: 8px }
-  .board-modes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-top: 6px }
+  .board-modes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; margin-top: 6px }
   .board-modes button { grid-column: span 2; padding-inline: 3px }
+  .board-modes button:is(:nth-child(-n+3), :last-child) { grid-column: span 3 }
   .board-modes span span { display: none }
   #board { scroll-padding-top: 166px }
 }
-@media (max-width: 360px) {
-  .board-modes button { gap: 2px }
-  .board-modes button svg { flex-basis: 15px }
+@media (max-width: 440px) {
+  .board-modes button svg { display: none }
 }
 @media (max-width: 959px) {
   .board-modes button { font-size: 13px }
-  .board-modes svg { flex: 0 0 19px }
   .board-modes span span { display: none }
 }
 @media (min-width: 681px) and (max-width: 959px) {
-  .board-modes button { padding-inline: 3px }
-  .board-modes button:nth-child(-n+2) { flex-shrink: 0.6 }
+  .board-modes { gap: 5px }
+  .board-modes button { flex: 1; padding-inline: 3px; gap: 3px }
+  .board-modes button:last-child { flex: 1.2 }
+}
+@media (min-width: 681px) and (max-width: 750px) {
+  .board-modes button svg { display: none }
 }
 @media (max-height: 460px) {
   .board-top { position: static }
@@ -655,7 +662,7 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 .resources b { color: white }
 #odysseySave:not(.warning) { color: var(--mint) }
 .odyssey .axial:not(:has(button:not([hidden]))),
-.odyssey:is([data-stage=moonClimb], [data-stage=marsClimb], [data-stage=marsChute], [data-stage=europaClimb]) #brake:disabled { display: none }
+.odyssey:is([data-stage=moonClimb], [data-stage=marsClimb], [data-stage=marsChute], [data-stage=europaClimb], [data-stage=proximaBrake]) #brake:disabled { display: none }
 .odyssey .pad:has([data-code=KeyW][hidden]) { grid-template-columns: repeat(2, var(--key)) }
 @media (max-width: 580px), (max-height: 650px) {
   #odysseyHud { top: calc(max(12px, env(safe-area-inset-top)) + 50px) }

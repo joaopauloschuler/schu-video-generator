@@ -38,6 +38,10 @@ import { titanFlying } from './titan-flight.mjs';
 import { createTitanFlightView } from './titan-flight-view.mjs';
 import { titanDiving } from './titan-sub.mjs';
 import { createTitanSubView } from './titan-sub-view.mjs';
+import { proximaTransferring } from './proxima-transfer.mjs';
+import { createProximaTransferView } from './proxima-transfer-view.mjs';
+import { proximaSurface } from './proxima-surface.mjs';
+import { createProximaSurfaceView } from './proxima-surface-view.mjs';
 
 const SUN = [-0.85, 0.9, 0.75];
 const CAMERA_SETBACK = 3.8;
@@ -281,6 +285,7 @@ export function createView(canvas, orbitCanvas) {
   let lark, lunarSite, stormView, signalView, mountainView, transferView, lunarOrbitView;
   let marsTransferView, marsFlightView, jupiter, europaTransferView, europaIceView, europaSubView;
   let saturn, carrier, titanTransferView, titanFlightView, titanSubView;
+  let proximaTransferView, proximaSurfaceView;
   const titanOrbiter = (width, height) => carrier ??= createTitanOrbiter(width, height);
   const mars = rendezvous(scene, renderer, createMarsGlobe, createMarsOrbiter);
   const europa = rendezvous(scene, renderer, createEuropaGlobe, createEuropaOrbiter);
@@ -293,11 +298,20 @@ export function createView(canvas, orbitCanvas) {
   return (flight, view, orbit, touchdown) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     // Keep the per-pixel lens calculation affordable on large/high-DPI displays.
-    const budget = signal(flight) ? 480000 : titanFlying(flight) || titanDiving(flight) ? 1280000 : Infinity;
+    const surface = proximaSurface(flight);
+    const budget = signal(flight) ? 480000 : titanFlying(flight) || titanDiving(flight) || surface ? 1280000 : Infinity;
     const ratio = Math.min(pixelRatio, Math.sqrt(budget / (width * height)));
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
+    }
+    if (surface) {
+      proximaSurfaceView ??= createProximaSurfaceView(renderer, orbitCanvas);
+      return proximaSurfaceView(flight, view, width, height);
+    }
+    if (proximaTransferring(flight)) {
+      proximaTransferView ??= createProximaTransferView(renderer, orbitCanvas, earth);
+      return proximaTransferView(flight, view, width, height);
     }
     if (titanDiving(flight)) {
       titanSubView ??= createTitanSubView(renderer, orbitCanvas);

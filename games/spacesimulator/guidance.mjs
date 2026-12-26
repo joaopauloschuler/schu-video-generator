@@ -6,6 +6,7 @@ import { PAD, cargoMetrics, lunar } from './lunar.mjs';
 import { SITE as MARS_SITE, marsLanding } from './mars-flight.mjs';
 import { ICE_SITE, iceLanding } from './europa-ice.mjs';
 import { TITAN_LANDING } from './titan-flight.mjs';
+import { PROXIMA_PAD } from './proxima-world.mjs';
 import { missionTime } from './missions.mjs';
 
 const WARNING_SECONDS = 0.5;
@@ -14,6 +15,8 @@ const PRACTICE_WARNING = { message: 'Brake now · Stay in the practice area', wa
 
 export function rewindCue(flight, cue, orbit) {
   const { stage, elapsed, armed } = flight;
+  if (stage === 'proximaBrake' && flight.brakeRange) return { message: 'Rewound · Press Space to resume the fusion brake' };
+  if (stage === 'proximaBrake' && flight.brakeArmed) return { message: 'Rewound · Space resumes the timer and fires inside the green band' };
   if (stage === 'titanClimb') return { message: 'Rewound · Tap E to resume the guided climb' };
   if (['moonClimb', 'marsClimb', 'europaClimb'].includes(stage)) {
     return { message: 'Rewound · Press Space to resume the guided climb' };
@@ -41,6 +44,11 @@ export function reading(value, limit) {
 
 /** Freeze the landing checks at wheel contact, even after a long rollout. */
 export function debrief(flight) {
+  if (flight.stage === 'proximaDescent') {
+    const { x, y, radius } = PROXIMA_PAD;
+    const contact = cargoMetrics({ x: flight.x - x, y: flight.y - y, vx: flight.vx, vy: flight.vy, sink: -flight.climb });
+    return report(flight, 'Dusk pad', contact, { offset: radius, drift: 1, sink: 2.2 });
+  }
   if (flight.result === 'Hard splashdown') {
     const { speed, sink, bank } = TITAN_LANDING;
     return report(flight, 'Kraken Mare', { speed: flight.speed, sink: -flight.climb, bank: Math.abs(flight.bank) },

@@ -7,10 +7,13 @@ import { MARS_LEGS, marsLabels, marsLeg } from './mars-legs.mjs';
 import { EUROPA_LEGS, europaLabels, europaLeg } from './europa-legs.mjs';
 import { TITAN_LEGS, titanLabels, titanLeg } from './titan-legs.mjs';
 import { TITAN_SITES } from './titan-world.mjs';
+import { PROXIMA_LEGS, proximaLabels, proximaLeg } from './proxima-legs.mjs';
+import { crossingSummary, outpostStats, proximaCargo, showProximaLog } from './proxima-log.mjs';
 
 const byId = id => document.getElementById(id);
 const hull = flight => Math.round(flight.condition) + '%';
 function stats(deck, flight) {
+  if (deck.id === 'proxima' && flight.crossingEpoch) return crossingSummary(flight);
   if (flight.titanFree) return `Landings ${flight.titanLandings} · Dives ${flight.titanDives} · ${deck.cargo(flight)}`;
   const fuel = usingLander(flight) ? `Lander ${journeyFuel(flight)} · Orbiter ${Math.floor(flight.propellant)} m/s` :
     'Fuel ' + journeyFuel(flight);
@@ -50,6 +53,12 @@ const routes = {
     launch: 'Explore Kraken Mare', resume: 'Resume free exploration',
     confirm: 'Replace your free exploration checkpoint? The atlas and expedition stay intact.',
   },
+  proxima: {
+    brand: 'Interstellar', legs: PROXIMA_LEGS, leg: proximaLeg, labels: proximaLabels, cargo: proximaCargo,
+    brief: 'Assemble a starship at Kestrel and sail 4.24 light-years to Proxima b. Build an airfield in permanent twilight, then fly out to search for signs of life.',
+    resume: 'Resume crossing', confirm: 'Launch again from Earth? This replaces your crossing, outpost, samples and field reports.',
+    log: showProximaLog, resources: outpostStats,
+  },
 };
 
 function checkpointNote({ trip, leg, complete }) {
@@ -83,13 +92,17 @@ export function journeyDeck(id, trip, fly, resume) {
     const current = live || checkpoint;
     const leg = current && route.leg(current.stage, current);
     const index = leg?.index ?? (finished ? legs.length : -1);
-    byId(id + 'Status').textContent = !legs.length ? leg?.title ?? 'Open flight · No time limit' :
+    byId(id + 'Status').textContent = id === 'proxima' ? leg?.title ?? 'Proxima b · One way' :
+      !legs.length ? leg?.title ?? 'Open flight · No time limit' :
       finished ? `All ${legs.length} legs complete` : leg ? 'Leg ' + leg.title : 'One continuous flight';
+    const clock = id === 'proxima' && current?.crossingEpoch ? '' : current ? missionClock(current.missionTime) + ' · ' : '';
     byId(id + 'Brief').textContent = finished ? route.summary :
-      current ? missionClock(current.missionTime) + ' · ' + stats(deck, current) : route.brief;
+      current ? clock + stats(deck, current) : route.brief;
+    route.log?.(current);
     launch.hidden = status !== 'new';
     restore.hidden = !checkpoint;
-    restore.textContent = route.resume ?? (live ? 'Resume flight' : 'Resume from checkpoint');
+    restore.textContent = id === 'proxima' && current?.base !== undefined ? 'Resume on Proxima b' :
+      route.resume ?? (live ? 'Resume flight' : 'Resume from checkpoint');
     restore.onclick = live ? resume : () => fly(trip.resume());
     note.textContent = status !== 'new' ? checkpointNote(deck) : deck.board === 'titan' ? '' :
       'Checkpoints save automatically when storage is available. Press P for help and R to restore.';
@@ -108,9 +121,10 @@ export function journeyDeck(id, trip, fly, resume) {
 
 export function showOdysseyLeg(deck, stage, flight) {
   const leg = deck.leg(stage, flight);
+  const base = deck.resources?.(flight);
   byId('missionName').textContent = leg.title;
-  byId('fuelSource').textContent = flight.titanFree ? 'Landings' : usingLander({ stage }) ? 'Lander' : 'Fuel';
-  byId('hullLabel').textContent = flight.titanFree ? 'Dives' : 'Hull';
+  byId('fuelSource').textContent = base?.progressLabel ?? (flight.titanFree ? 'Landings' : usingLander({ stage }) ? 'Lander' : 'Fuel');
+  byId('hullLabel').textContent = base?.detailLabel ?? (flight.titanFree ? 'Dives' : 'Hull');
   byId('odysseyHud').setAttribute('aria-label', deck.title + ' status');
   if (flight.titanFree) {
     byId('odysseyProgress').replaceChildren(...TITAN_SITES.map(site => {
@@ -128,15 +142,16 @@ export function showOdysseyLeg(deck, stage, flight) {
 }
 
 export function updateOdysseyHud(flight, deck, replay, practice) {
-  byId('clock').textContent = missionClock(flight.missionTime);
+  const base = deck.resources?.(flight);
+  byId('clock').textContent = base ? 'Dusk ' + missionClock(flight.surfaceTime) : missionClock(flight.missionTime);
   if (flight.titanFree) {
     const segments = byId('odysseyProgress').children;
     TITAN_SITES.forEach(({ bit }, i) => segments[i].classList.toggle('done', Boolean((flight.titanFinds | flight.titanCatalog) & bit)));
   }
   // Two recorder chapters can share a stage but have different visit numbers.
   if (flight.titanRadar) byId('missionName').textContent = deck.leg(flight.stage, flight).title;
-  byId('odysseyFuel').textContent = flight.titanFree ? flight.titanLandings : journeyFuel(flight);
-  byId('odysseyCondition').textContent = flight.titanFree ? flight.titanDives : hull(flight);
+  byId('odysseyFuel').textContent = base?.progress ?? (flight.titanFree ? flight.titanLandings : journeyFuel(flight));
+  byId('odysseyCondition').textContent = base?.detail ?? (flight.titanFree ? flight.titanDives : hull(flight));
   byId('odysseyKit').textContent = deck.cargo(flight);
   const save = byId('odysseySave');
   save.textContent = replay ? 'Replay' : practice ? 'No save' : deck.trip.saved ? '✓ Saved' : 'Session';

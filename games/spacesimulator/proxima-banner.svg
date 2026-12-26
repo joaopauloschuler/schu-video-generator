@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 132">
+  <defs>
+    <radialGradient id="dawn" cx=".67" cy=".48" r=".7">
+      <stop stop-color="#ff945f"/><stop offset=".19" stop-color="#d33d61"/>
+      <stop offset=".48" stop-color="#5d2859"/><stop offset="1" stop-color="#0c1131"/>
+    </radialGradient>
+    <radialGradient id="dwarf">
+      <stop stop-color="#fffcea"/><stop offset=".76" stop-color="#ffe8a2"/><stop offset="1" stop-color="#ff9768"/>
+    </radialGradient>
+    <radialGradient id="night" cx=".16" cy=".18" r=".77">
+      <stop stop-color="#ffbc8b"/><stop offset=".14" stop-color="#ff826b"/>
+      <stop offset=".41" stop-color="#84416e"/><stop offset=".63" stop-color="#322452"/>
+      <stop offset=".84" stop-color="#141b3a"/><stop offset="1" stop-color="#070e22"/>
+    </radialGradient>
+    <linearGradient id="foil" x1="0" y1=".5" x2="1" y2="0">
+      <stop stop-color="#5776f9"/><stop offset=".45" stop-color="#aceeff"/>
+      <stop offset=".73" stop-color="#fff0cc"/><stop offset="1" stop-color="#ff9885"/>
+    </linearGradient>
+    <clipPath id="edge"><circle cx="404" cy="139" r="103"/></clipPath>
+    <path id="glint" d="M0-6 1-1 6 0 1 1 0 6-1 1-6 0-1-1Z"/>
+  </defs>
+  <path fill="url(#dawn)" d="M0 0h400v132H0z"/>
+  <g fill="#fff4fa">
+    <use href="#glint" x="58" y="39"/><use href="#glint" x="183" y="97"/>
+    <use href="#glint" x="328" y="29"/>
+    <circle cx="20" cy="17" r="1"/><circle cx="98" cy="22" r=".9"/><circle cx="160" cy="24" r="1"/>
+    <circle cx="193" cy="48" r="1.5"/><circle cx="83" cy="117" r="1.2"/><circle cx="162" cy="108" r="1"/>
+    <circle cx="215" cy="80" r="1"/><circle cx="218" cy="19" r="1"/><circle cx="22" cy="73" r="1.3"/>
+    <circle cx="229" cy="109" r="1"/><circle cx="302" cy="13" r=".8"/><circle cx="356" cy="31" r="1.4"/>
+  </g>
+  <g fill="none" stroke="#ffc091">
+    <circle cx="267" cy="64" r="45" opacity=".22"/><circle cx="267" cy="64" r="69" opacity=".14"/>
+    <path d="M245 57q-14-31 10-14m33 14q17-14 9 1t-11 20m-31 4q8 20 20 3" stroke-width="2" opacity=".8"/>
+  </g>
+  <circle cx="267" cy="64" r="27" fill="#ff8c56" opacity=".55"/>
+  <circle cx="267" cy="64" r="23" fill="url(#dwarf)"/>
+  <path d="M197 65 264 63 352 65 261 66Z" fill="#fff3cf" opacity=".53"/>
+  <circle cx="404" cy="139" r="103" fill="url(#night)" stroke="#ffbaad" stroke-width="2"/>
+  <g clip-path="url(#edge)" fill="none" stroke="#211634" stroke-width="4" opacity=".42">
+    <path d="m305 100 28-18 3-13 32-14 10-11m-42 25 18 2 18-11 22 3 11-12"/>
+    <path d="m312 117 26-8 5-12 17 1 16-10 22 9 13-6m-122 33 35 3 14-18" stroke-width="7"/>
+  </g>
+  <g transform="translate(122 65) rotate(-22)">
+    <path d="M-156-18 0-9V9l-156 9Z" fill="#5679ff" opacity=".38"/>
+    <path d="M-156-6 0-3v6l-156 3Z" fill="#92caff"/>
+    <path d="M-156-1H0v2h-156Z" fill="#e0feff"/>
+    <path d="M-30-35 9-53 30 35-9 53Z" fill="url(#foil)"/>
+    <path d="M-30-35 9-53 0 0-9 53Z" fill="#d8faff" opacity=".39"/>
+    <path d="M9-53 30 35 0 0Z" fill="#ec718f" opacity=".48"/>
+    <path d="M-30-35 9-53 30 35-9 53ZM-30-35 30 35M-9 53 9-53" fill="none" stroke="#fff6ec" stroke-width="1.4"/>
+    <path d="M-7-3H9v6H-7ZM9-53 50 0-9 53M-30-35 50 0 30 35" fill="none" stroke="#f6eaff" stroke-width=".9"/>
+    <path d="M39-5H50l6 4v2l-6 4H39Z" fill="#fff6ed"/>
+    <path d="M37 0h14" stroke="#475398" stroke-width="3"/>
+  </g>
+</svg>

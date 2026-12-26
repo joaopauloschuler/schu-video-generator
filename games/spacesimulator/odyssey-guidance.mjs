@@ -22,6 +22,10 @@ import { titanFlightHelp, titanFlightInstruments } from './titan-flight-guidance
 import { titanDiving } from './titan-sub.mjs';
 import { titanSubHelp, titanSubInstruments } from './titan-sub-guidance.mjs';
 import { titanSiteCount } from './titan-survey.mjs';
+import { proximaTransferring } from './proxima-transfer.mjs';
+import { proximaTransferHelp, proximaTransferInstruments } from './proxima-transfer-guidance.mjs';
+import { proximaSurface } from './proxima-surface.mjs';
+import { proximaSurfaceHelp, proximaSurfaceInstruments } from './proxima-surface-guidance.mjs';
 
 export const ODYSSEY_LEGS = [
   ['Launch into Earth orbit', { runway: 'Runway 36', climb: 'Climb', insertion: 'Orbit insertion' }],
@@ -99,6 +103,8 @@ export function odysseyLabels(flight) {
 }
 
 export function odysseyInstruments(flight, projection) {
+  if (proximaTransferring(flight)) return proximaTransferInstruments(flight);
+  if (proximaSurface(flight)) return proximaSurfaceInstruments(flight);
   if (titanTransferring(flight)) return titanTransferInstruments(flight);
   if (titanFlying(flight)) return titanFlightInstruments(flight);
   if (titanDiving(flight)) return titanSubInstruments(flight);
@@ -117,7 +123,8 @@ export function odysseyInstruments(flight, projection) {
   if (flight.stage !== 'service') return null;
   const { kit, propellant } = flight;
   const capacity = journeyCapacity(flight);
-  const [cargo, payload, next] = flight.destination === 'titan' ? ['Floatplane', 'Survey sub', 'Saturn'] :
+  const [cargo, payload, next] = flight.destination === 'proxima' ? ['Outpost kit', 'Rover', 'Assembly'] :
+    flight.destination === 'titan' ? ['Floatplane', 'Survey sub', 'Saturn'] :
     flight.destination === 'europa' ? ['Cryobot', 'Sub + vial', 'Venus'] :
     flight.destination === 'mars' ? ['Drone', 'Core drill', 'Mars'] : ['Kit', 'Seismic', 'Moon'];
   return {
@@ -135,6 +142,11 @@ export function odysseyInstruments(flight, projection) {
 /** Return null for the standard runway, docking and landing instructions. */
 export function odysseyDetail(flight) {
   const { result, stage } = flight;
+  if (flight.destination === 'proxima') {
+    if (stage === 'service') return 'Hold E to refuel and load the rover and outpost kit. Tap Space to start assembling the interstellar ship in orbit.';
+    if (proximaTransferring(flight)) return proximaTransferHelp(flight);
+    if (proximaSurface(flight)) return proximaSurfaceHelp(flight);
+  }
   if (flight.destination === 'titan') {
     if (result === 'Sample missing') return 'The sonar profile never reached Earth. Return the sub to the floatplane with both echoes and rendezvous with the carrier.';
     if (result === 'Landed') return 'The crew delivered a sonar profile of Kraken Mare to Runway 36. Open the Titan atlas to review your survey.';

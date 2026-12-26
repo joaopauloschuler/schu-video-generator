@@ -4,6 +4,17 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Interstellar — The First Crossing
+
+Choose **Missions (M) → Interstellar** to launch from Runway 36 or resume your crossing. **P** shows help and **R** restores the latest safe checkpoint. The browser saves your outpost and field reports when storage is available. Practice leaves them unchanged.
+
+- Dock at Kestrel, hold **E** to refuel and tap **Space** to start assembly. Center each module with **WASD**, tap **Q/E** to level it and hold **Space** to dock. Hold **Space** again to unfold the sail.
+- Follow the beam with **A/D**. Tap **WASD** to move the dust shield. During the spacewalk, steer with **WASD**, release to stop, hold **Space** to patch and tap it at the airlock. Tap **Space** to arm the brake and again in the green band.
+- Center over Dusk pad with **WASD** and hold **E** below 12 m. Drive with **WASD** and hold **Space** at each work site. Log the radio message with **Space**. Tap **Q** for flare protection.
+- **E** switches between rover and aircraft on the runway. Hold **W** to launch, turn with **A/D** and adjust height with **W/S**. Tap **Space** to scan each site at 35–130 m clearance. Hold **E** when aligned to land. In the rover, hold **Space** at the spring and then at the lab. Surveys can continue indefinitely.
+
+The compressed 4.24-light-year flight models time dilation, stellar aberration and Doppler shift. The propulsion, tidally locked landscape, atmosphere and possible signs of life are speculative.
+
 ## Titan — The Orange Frontier
 
 Open **Missions (M) → Titan**. Choose **Free exploration** to fly over Kraken Mare immediately, or launch the **Expedition** from Runway 36. Each has its own checkpoint. **P** opens help and **R** restores the latest safe checkpoint. The two flights share a survey atlas. Practice leaves it unchanged.
