@@ -783,3 +783,7 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
 - [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last
 - [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
+- [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
+- [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
+- [ ] `cutaway_hides` finds nothing in `web` and `3d` scenes: they log no steps
+- [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
