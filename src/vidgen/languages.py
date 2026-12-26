@@ -70,6 +70,11 @@ def language_matches(entry: str, video: str | None) -> bool:
     return have[: len(want)] == want
 
 
+#: A run of marks that may end a sentence, with the quotes and brackets that close after it.
+_SENTENCE_END = re.compile(r"(?P<marks>[.!?…؟۔।॥。！？]+)[\"'”’»)\]」』）】〉》〕］｝]*")
+_LIST_NUMBER = re.compile(r"\d+\.")
+
+
 @dataclass(frozen=True)
 class LanguageRules:
     """What schu-video-generator knows of a language: ``name`` (for messages), the words a phrase starts with
@@ -97,6 +102,36 @@ class LanguageRules:
     def known(self) -> bool:
         """True when schu-video-generator has word lists for the language (else only punctuation counts)."""
         return bool(self.clinging)
+
+    def sentence_places(self, text: str) -> list[tuple[int, int]]:
+        """Where each sentence of a text on screen, in any script, starts and ends in ``text``.
+
+        A sentence ends at ``. ! ? … ؟ ۔ ।`` before a space and a word without a small first letter (not at an
+        abbreviation's period: :func:`period_role`), and at ``。！？`` without a space.
+        A line break ends one only where these marks find a single sentence: then each line is one."""
+        cuts = [0]
+        for end in _SENTENCE_END.finditer(text):
+            rest = text[end.end():]
+            if not re.search(r"\w", rest):
+                break
+            if end["marks"][-1] not in "。！？":
+                following = rest.split()[0]
+                first = re.search(r"[^\W_]", following)
+                word = text[: end.end()].split()[-1]
+                starts_list = _LIST_NUMBER.fullmatch(word) is not None and text[cuts[-1] : end.end()].strip() == word
+                if not rest[0].isspace() or first is None or first[0].islower() or starts_list:
+                    continue
+                if ends_in_period(word) and period_role(word, following, self.code) != "end":
+                    continue
+            cuts.append(end.end())
+        if len(cuts) == 1:
+            cuts += [line_break.end() for line_break in re.finditer(r"\n", text)]
+        places = []
+        for start, end in zip(cuts, [*cuts[1:], len(text)]):
+            piece = text[start:end]
+            if piece.strip():
+                places.append((start + len(piece) - len(piece.lstrip()), start + len(piece.rstrip())))
+        return places
 
 
 def _words(text: str) -> frozenset[str]:

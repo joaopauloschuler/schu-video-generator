@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 662** (the last completed step is 661). Each step raises this number in its commit.
+**Next step number: 663** (the last completed step is 662). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -768,7 +768,6 @@ Nice-to-have / performance
 - [ ] `vars: {on: true}` fails with "vars.True: ... put it in quotes": say that YAML reads `on`, `off`, `yes` and `no` as true and false
 - [ ] `vidgen render --variant vertical --variant square` renders only the last variant without a word: render each in turn, or refuse
 - [ ] Feature: `map` with `routes`: a journey through several places as one smooth line (`through:` names pins and bare `[lon, lat]` points), extended leg by leg with the beats, the travelled part kept, an optional icon at its end (`arcs` have two ends and a fixed bend)
-- [ ] Feature: `text_card` with `highlight:` (key words that change colour when the voice says them) and `build: sentences` (one sentence per beat, laid out from the start)
 - [ ] Feature: `vidgen review --animatic`: the review page before any voice is paid for, with a "change the words" field per beat, and `--notes FILE --apply`, which writes only those `text:` values into the YAML
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too

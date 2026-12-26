@@ -426,7 +426,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         }
     ],
     "table": [{"rows": [["T:a", 1], ["T:b", 2.5]], "header": ["T:h1", "T:h2"], "title": "T:title", "caption": "T:caption", "highlight": "col:T:h2"}],
-    "text_card": [{"text": "T:text"}],
+    "text_card": [{"text": "T:one T:two", "highlight": ["T:one", {"text": "T:two"}]}],
     "timeline": [
         {
             "events": [{"date": "T:d1", "title": "T:e1", "text": "T:x1"}, {"date": 2020, "title": "T:e2"}],

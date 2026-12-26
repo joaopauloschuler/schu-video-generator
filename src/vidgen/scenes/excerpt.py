@@ -1,7 +1,6 @@
 """``excerpt``: a passage of a paper, law or article whose key words are marked one after another."""
 
 import logging
-import re
 from typing import Any, Literal
 
 import numpy as np
@@ -9,66 +8,20 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import dim_to
+from .marked_words import MarkedWords, marked_spans
 
 log = logging.getLogger("vidgen.scenes")
 
 LINE_SPACING = 0.9
-#: Typographic characters and the ones a keyboard gives for them, to name the text's spelling of a mark.
-_TYPED = str.maketrans("‘’“”„–—‑−\u00a0\u202f", "''\"\"\"----  ")
 
 
-def _flat(text: str) -> str:
-    """``text`` as it is drawn, its line breaks as spaces."""
-    return normalize_text(prose_text(text)).replace("\n", " ")
-
-
-class ExcerptMark(SceneParams):
+class ExcerptMark(MarkedWords):
     """Words to mark: ``{text, style?, color?, occurrence?}`` or just the words."""
 
-    also_accepts = (str,)
-    text_shorthand = {str: "text"}
-
-    text: TranslatableStr = Field(min_length=1)
-    """The words, exactly as in the passage (whole words; a line break counts as a space)."""
     style: Literal["highlight", "underline"] = "highlight"
     """highlight: a marker band behind the words; underline: a line under them."""
     color: ThemeColor | None = None
     """Color of this mark (default: mark_color)."""
-    occurrence: int | None = Field(default=None, ge=1)
-    """Which one, from 1, where the passage has the words several times (ignored where it has them once)."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def _from_text(cls, data: Any) -> Any:
-        return {"text": data} if isinstance(data, str) else data
-
-    @classmethod
-    def __get_pydantic_json_schema__(cls, core_schema: Any, handler: Any) -> dict[str, Any]:
-        """A plain string is also a mark (JSON Schema ``anyOf`` string | object)."""
-        return {"anyOf": [{"type": "string", "minLength": 1}, handler(core_schema)]}
-
-    def span(self, passage: str) -> tuple[int, int]:
-        """Where the mark is in ``passage`` (a :func:`_flat` text)."""
-        words = _flat(self.text)
-        found = [m.span() for m in re.finditer(whole_word_pattern(words), passage)] if words else []
-        if not found:
-            raise ValueError(f"{self.text!r} is not in the text{self._hint(words, passage)}")
-        if len(found) == 1:
-            return found[0]
-        if self.occurrence is None:
-            raise ValueError(f"{self.text!r} is in the text {len(found)} times; add occurrence: 1 to {len(found)}, or the words beside it")
-        if self.occurrence > len(found):
-            raise ValueError(f"occurrence: {self.occurrence}, but {self.text!r} is in the text only {len(found)} times")
-        return found[self.occurrence - 1]
-
-    @staticmethod
-    def _hint(words: str, passage: str) -> str:
-        close = re.search(whole_word_pattern(words.translate(_TYPED)), passage.translate(_TYPED), re.IGNORECASE) if words else None
-        if close:
-            return f"; the text has {passage[slice(*close.span())]!r} (capitals, quotes, dashes and spaces as there)"
-        if words and words in passage:
-            return " as whole words; mark whole words"
-        return "; copy the words exactly (in a translation: the words of the translated text)"
 
 
 class _Sweep(Animation):
@@ -140,18 +93,7 @@ class Excerpt(NarratedScene):
 
         def mark_spans(self) -> list[tuple[int, int]]:
             """``(start, end)`` of each mark in the passage as drawn."""
-            passage = _flat(self.text)
-            spans: list[tuple[int, int]] = []
-            for i, mark in enumerate(self.marks, start=1):
-                try:
-                    start, end = mark.span(passage)
-                except ValueError as err:
-                    raise ValueError(f"mark{i}: {err}") from None
-                for k, (a, b) in enumerate(spans, start=1):
-                    if start < b and a < end:
-                        raise ValueError(f"mark{k} {self.marks[k - 1].text!r} and mark{i} {mark.text!r} overlap in the text")
-                spans.append((start, end))
-            return spans
+            return marked_spans(self.text, self.marks)
 
     #: In a vertical frame the passage grows by this factor (as ``quote``'s).
     portrait_growth = 1.25

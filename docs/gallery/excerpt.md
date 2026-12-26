@@ -41,10 +41,10 @@ From the author guide (`vidgen guide scenes`):
 |---|---|---|---|
 | `text` | `str` | required | The passage, word for word (at most 1200 characters). |
 | `marks` | `list[str \| ExcerptMark]` | required | The words to mark, one per step (1-12): their text, or {text, style?, color?, occurrence?}. |
-| `marks.text` | `str` | required | The words, exactly as in the passage (whole words; a line break counts as a space). |
-| `marks.style` | `'highlight' \| 'underline'` | `'highlight'` | highlight: a marker band behind the words; underline: a line under them. |
+| `marks.text` | `str` | required | The words, exactly as in the text (whole words; a line break counts as a space). |
 | `marks.color` | `color \| None` |  | Color of this mark (default: mark_color). |
-| `marks.occurrence` | `int \| None` |  | Which one, from 1, where the passage has the words several times (ignored where it has them once). |
+| `marks.occurrence` | `int \| None` |  | Which one, from 1, where the text has the words several times (ignored where it has them once). |
+| `marks.style` | `'highlight' \| 'underline'` | `'highlight'` | highlight: a marker band behind the words; underline: a line under them. |
 | `source` | `str` |  | Where the passage is from, under it. |
 | `title` | `str` |  | Optional title on top. (also: heading) |
 | `size` | `size` | `'subtitle'` | Passage text size (shrunk if long). |

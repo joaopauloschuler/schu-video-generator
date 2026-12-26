@@ -36,7 +36,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "web": {"page": "extensions/page.html"},
     "space": {"bodies": [{"name": "Saturn"}], "camera": {"move": "arc", "subject": "Saturn"}},
     "title": {"kicker": "K", "title": "A title", "subtitle": "Sub", "authors": ["Me"], "icon": "rocket"},
-    "text_card": {"text": "Hello"},
+    "text_card": {"text": "Hello there. Goodbye.", "highlight": ["there"], "build": "sentences"},
     "bullets": BULLETS,
     "icon_grid": {"heading": "Grid", "items": [{"icon": "cpu", "label": "One"}, {"icon": "rocket", "label": "Two"}]},
     "bar_chart": {**BARS, "difference": {"from": "720p", "to": "4K", "show": "value"}},
@@ -186,7 +186,8 @@ def test_target_names_of_every_builtin_type() -> None:
 
     assert names("title") == ["icon", "kicker", "title", "subtitle", "authors"]
     assert names("title", kicker="", icon=None, subtitle="", authors=[]) == ["title"]
-    assert names("text_card") == ["text"]
+    assert names("text_card") == ["text", "sentence1", "sentence2", "mark1"]
+    assert names("text_card", build="all", highlight=[]) == ["text"]
     assert names("quote", source="") == ["mark", "quote", "author"]
     assert names("icon_grid") == ["heading", "item1", "item:One", "item2", "item:Two"]
     assert names("line_chart") == ["title", "axes", "series1", "series:a", "point:a@1", "point:a@2", "point:a@3",
@@ -346,11 +347,11 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
 @pytest.mark.parametrize(
     ("kind", "target"),
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
-     ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
+     ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]),
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
-     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz)
+     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card)
 )
 @pytest.mark.slow
 def test_early_reveal_is_not_repeated_by_the_scene(kind: str, target: str | list[str], make_project, media: Path) -> None:

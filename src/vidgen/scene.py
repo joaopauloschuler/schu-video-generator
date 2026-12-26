@@ -40,7 +40,7 @@ from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
 from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shorts_area
-from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
+from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, ActionConfig, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GenerateImage, generated_image
 from vidgen.project import Project
@@ -853,6 +853,15 @@ class NarratedScene(MovingCameraScene):
         if self._actions is None or self._current_beat is None:
             return None
         return self._actions.time_left(next_action)
+
+    def _add_beat_actions(self, actions: Mapping[str, Sequence[ActionConfig]]) -> None:
+        """Play ``actions`` (by the id of their beat) with the beats' written ones: those the scene
+        times itself (``text_card``'s key words). Call it before the first beat, with ``at`` as a fraction."""
+        beats = [b.model_copy(update={"actions": list(actions.get(b.id, ())), "shot": None}) for b in self.beats]
+        spec = self.spec.model_copy(update={"beats": beats})
+        added = plan_actions(spec.type, type(self), spec, self.params, self.theme)
+        if added:
+            self._actions = ActionRunner(self, [*(self._actions.uses if self._actions is not None else []), *added])
 
     def action_uses(self, name: str) -> list[Any]:
         """The scene's validated uses of action type ``name``, in beat order: :class:`Action`

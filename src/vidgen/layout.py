@@ -13,10 +13,10 @@ import shutil
 import textwrap
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
-from itertools import accumulate, groupby
+from itertools import accumulate, chain, groupby
 from typing import Any, NamedTuple
 
-from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, config
+from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, VMobject, config
 
 from vidgen.drawable import prose_text
 from vidgen.errors import VidgenError
@@ -293,31 +293,73 @@ def fit_marked_text(
     have one height, the tallest letters'. They are not part of the block: move them with it."""
     theme = theme or current_theme()
     family = font or (theme.font_for(role) if role else theme.font)
-    # Glyphs do not pair up with characters (ligatures, joined letters), so each span is built in a
-    # colour of its own and its glyphs are found by it.
-    ink = resolve_color(color, theme)
-    probes = [f"#0102{i:02X}" for i in range(len(spans))]
-    block, size = fit_text_sized(
-        text, max_width, max_height, color=ink, weight=weight, slant=slant, line_spacing=line_spacing, theme=theme, font=family,
-        slices={f"[{start}:{end}]": probe for (start, end), probe in zip(spans, probes)}, **kwargs,
+    block, size, owners = _probed_text(
+        text, spans, max_width, max_height, color=color, weight=weight, slant=slant, line_spacing=line_spacing, theme=theme, font=family, **kwargs,
     )
     pitch = _line_metrics(family, weight, slant, line_spacing)[1] * size / _REF_SIZE
-    lines = [VGroup(*(glyph for glyph in line if glyph.width > 1e-6)) for line in block.chars]   # a space may be an empty dot
+    lines = [VGroup(*glyphs) for glyphs in _visible_glyphs(block)]
     drawn = [(-i * pitch, line) for i, line in enumerate(lines) if len(line)]
     top = max(line.get_top()[1] - baseline for baseline, line in drawn)
     bottom = min(line.get_bottom()[1] - baseline for baseline, line in drawn)
     boxes = [VGroup() for _ in spans]
     for baseline, line in drawn:
-        for probe, run in groupby(line, key=lambda glyph: glyph.get_fill_color().to_hex()):
-            if probe in probes:
+        for owner, run in groupby(line, key=lambda glyph: owners.get(id(glyph))):
+            if owner is not None:
                 marked = VGroup(*run)
                 box = Rectangle(width=marked.width, height=top - bottom, stroke_width=0)
-                boxes[probes.index(probe)].add(box.move_to([marked.get_x(), baseline + (top + bottom) / 2, 0]))
-                marked.set_color(ink)
+                boxes[owner].add(box.move_to([marked.get_x(), baseline + (top + bottom) / 2, 0]))
     if reads_right_to_left(text):
         for i, box in enumerate(boxes):
             boxes[i] = VGroup(*sorted(box, key=lambda b: (-round(b.get_y(), 3), -b.get_x())))
     return block, size, boxes
+
+
+def fit_text_spans(
+    text: str, spans: Sequence[tuple[int, int]], max_width: float, max_height: float | None = None, **kwargs: Any
+) -> tuple[Paragraph, list[VGroup]]:
+    """:func:`fit_text` (same arguments) and the glyphs of each of the ``spans`` of ``text``, which
+    are ``(start, end)`` in ``normalize_text(prose_text(text))`` and may overlap. The groups hold
+    glyphs of the block itself: recolour or fade them, but do not add them to a scene apart from it."""
+    block = fit_text(text, max_width, max_height, **kwargs)
+    edges = sorted({edge for span in spans for edge in span})
+    pieces = [piece for piece in zip(edges, edges[1:]) if any(start <= piece[0] and piece[1] <= end for start, end in spans)]
+    probed, _, owners = _probed_text(text, pieces, max_width, max_height, **kwargs)
+    lines, probed_lines = _visible_glyphs(block), _visible_glyphs(probed)
+    if [len(line) for line in lines] != [len(line) for line in probed_lines]:   # a ligature or a joined letter across an edge
+        block, lines = probed, probed_lines
+    groups = [VGroup() for _ in spans]
+    for glyph, probe in zip(chain(*lines), chain(*probed_lines)):
+        owner = owners.get(id(probe))
+        if owner is not None:
+            for group, (start, end) in zip(groups, spans):
+                if start <= pieces[owner][0] and pieces[owner][1] <= end:
+                    group.add(glyph)
+    return block, groups
+
+
+def _probed_text(
+    text: str, spans: Sequence[tuple[int, int]], max_width: float, max_height: float | None, *, color: Any = "text", theme: Theme | None = None, **kwargs: Any
+) -> tuple[Paragraph, float, dict[int, int]]:
+    """:func:`fit_text_sized` and, by the ``id`` of each visible glyph in one of the ``spans``, that
+    span's index. Glyphs do not pair up with characters (ligatures, joined letters), so each span is
+    built in a colour of its own, its glyphs are found by it and then painted in ``color``."""
+    theme = theme or current_theme()
+    ink = resolve_color(color, theme)
+    probes = {f"#{0x010200 + i:06X}": i for i in range(len(spans))}
+    slices = {f"[{start}:{end}]": probe for (start, end), probe in zip(spans, probes)}
+    block, size = fit_text_sized(text, max_width, max_height, color=ink, theme=theme, slices=slices, **kwargs)
+    owners: dict[int, int] = {}
+    for glyph in chain(*_visible_glyphs(block)):
+        owner = probes.get(glyph.get_fill_color().to_hex())
+        if owner is not None:
+            owners[id(glyph)] = owner
+            glyph.set_color(ink)
+    return block, size, owners
+
+
+def _visible_glyphs(block: Paragraph) -> list[list[VMobject]]:
+    """The glyphs of each line of ``block`` that draw something (a space may be an empty dot)."""
+    return [[glyph for glyph in line if glyph.width > 1e-6] for line in block.chars]
 
 
 def _wrapped(normalized: str, lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Paragraph:

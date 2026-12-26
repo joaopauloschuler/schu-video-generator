@@ -45,6 +45,7 @@ talks about. Keep the default step-by-step reveal of lists, grids, timelines, di
 processes; use
 `dim_previous: true` on `bullets` for long lists; `groups` on `icon_grid` to bring related
 items together. `reveal: all` only when the whole picture is the point (a chart's bars).
+A `text_card` of two or three short sentences takes `build: sentences`.
 
 **Endings.** Recap the 3 takeaways in one scene (each a beat), then an `end_card` with one
 call to action (a link, "try it", "subscribe"), narrated in one short beat.

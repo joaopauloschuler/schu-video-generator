@@ -15634,19 +15634,46 @@ Steps: (1) logo, icon and title, (2) lines. Fades out over 1 s.
 ### `text_card`
 
 One block of text, wrapped to fit, faded in at the first beat and held (no fade-out).
-[Action targets](#beat-actions): `text`.
+[Action targets](#beat-actions): `text`, `sentence<N>` (with `build: sentences`), `mark<N>` (the Nth
+entry of `highlight`).
 
 | param | type | default | |
 |---|---|---|---|
 | `text` | str | required | |
 | `size` | size | `title` | |
 | `color` | color | `text` | |
+| `highlight` | list (≤ 12) | `[]` | key words, or `{text, color, occurrence}`; `color`: `highlight`, or `accent` when the card has the highlight color |
+| `build` | `all` \| `sentences` | `all` | the whole text at once, or one sentence per beat |
+
+**Key words** are whole words exactly as in the text, as the marks of an [`excerpt`](#excerpt):
+`occurrence: 2` picks one of several, entries may not overlap, and in a
+[translation](#languages-and-translations) each entry has the words of the translated text. A key word
+changes color when the voice says it, in the beat that shows it or a later one; entries with the same
+words take one saying after another. Words the voice never says as written (`77%`, spoken
+"seventy-seven percent") and those of a silent scene have their color from the start. The change is a
+[`highlight` action](#beat-actions).
+
+**`build: sentences`** lays out the whole text first, so nothing moves. Sentence N fades in at beat N
+and the ones before it dim to half; a closing step brings them all back, at the first beat after the
+last sentence, or in that sentence's beat when none follows. With fewer beats than sentences, or in a silent scene, the steps are
+spread evenly. A sentence ends at `.`, `!`, `?` or `…` before a word without a small first letter (not after
+"Dr." or in "3.5"), and at the marks of Arabic, Hindi, Chinese and Japanese. A text without
+such ends that has several lines appears line by line.
 
 ```yaml
 - id: question
   type: text_card
   params: {text: "Over-parameterized?", color: accent}
   duration: 2
+- id: finding
+  type: text_card
+  params:
+    text: "Most weights are never used. The answers stay correct without them."
+    build: sentences
+    highlight: [never used, {text: "correct", color: tertiary}]
+  beats:
+    - text: "Most of a model's weights are never used."
+    - text: "Take them away, and the answers stay correct."
 ```
 
 ### `stage`
@@ -18833,7 +18860,7 @@ a title card, a `transform` of a bar).
 | scene type | targets | useful actions | notes |
 |---|---|---|---|
 | `title` | `icon`, `kicker`, `title`, `subtitle`, `authors` | reveal, dim, highlight | those the card has |
-| `text_card` | `text` | highlight, zoom | |
+| `text_card` | `text`, `sentence<N>`, `mark<N>` | highlight, zoom, dim | `sentence<N>` with `build: sentences`; `mark<N>` the words of a `highlight` entry |
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
 | `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`, `difference`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | with `series` only `title` and the last three; a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change; `difference` the bracket with its text |

@@ -12,7 +12,7 @@ project's own scene types, in its theme).
 |---|---|---|
 | the title, who made it | `title` | `title`, `subtitle`, `kicker`, `highlight`, `icon` |
 | a new section | `chapter` | `number`, `title`, `subtitle`, `icon` |
-| one statement or question, big | `text_card` | `text`, `color` |
+| one statement or question, big | `text_card` | `text`, `color`, `highlight` (key words that turn a color when the voice says them), `build: sentences` (one sentence per beat, each in its final place) |
 | a few points, in order | `bullets` | `heading`, `items`, `numbered`, `dim_previous` |
 | a set of things (features, parts, options) | `icon_grid` | `heading`, `items`, `groups`, `highlight`, `icon_color` |
 | a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown |
@@ -126,6 +126,16 @@ Minimal snippets (copy, then adapt):
   type: text_card
   params: {text: "Do we need all those parameters?", color: highlight}
   beats: [{text: "So do we really need all of them?"}]
+- id: finding   # one sentence per beat; words the voice says another way ("77%") have their color from the start
+  type: text_card
+  params:
+    text: "Most weights are never used. We removed 77% of them. The answers stayed correct."
+    build: sentences
+    highlight: [never used, "77%", {text: "correct", color: tertiary}]
+  beats:
+    - text: "Most of a model's weights are never used."
+    - text: "So we took seventy-seven percent of them away."
+    - text: "And the answers stayed correct."
 - id: steps
   type: bullets
   params:
