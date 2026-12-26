@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from vidgen.config import CharacterEntry
+from vidgen.errors import VidgenError
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.render.worker import FRAME_SHORT_SIDE, frame_size
 from vidgen.theme import Theme
@@ -297,6 +299,10 @@ def write_character_sheet(
 
     from vidgen.sheets import BACKGROUND, BORDER, MUTED, TEXT, fit_line, load_font
 
+    if path is not None:
+        if path.suffix.lower() != ".png":
+            raise VidgenError(f"--output must be a .png file, not {path.name}")
+        refuse_replacing_used_file(project, path)
     sections = character_sheet_sections(entry, project.root)
     layout = sheet_layout(sections)
     page = Image.new("RGB", (layout.width, layout.height), BACKGROUND)

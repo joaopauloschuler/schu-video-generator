@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 658** (the last completed step is 657). Each step raises this number in its commit.
+**Next step number: 659** (the last completed step is 658). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -483,7 +483,6 @@ Bugs / correctness
 - [ ] `vidgen plan`: "A maximum of 40%" shows a plain 40%, without its limit
 - [ ] `vidgen tts`: speech kept as `audio/.takes/<hash>.wav` after a failed conversion is never removed once the beat's text changes
 - [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
-- [ ] `vidgen export gif --output out.mp4` writes a GIF under the `.mp4` name
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
 - [ ] A cut keeps `match_previous` and `continues: true` of a `video_clip` scene whose scene before is left out, so the variant fails validation or matches the wrong clip: `apply_cut` (`cuts.py`) drops only `transition` and `carry`
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
@@ -693,7 +692,6 @@ Nice-to-have / performance
 - [ ] With pydantic 2.14 `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: an unknown dictionary key is reported as `poses.oops.mouth: key 'mouth': Input should be ...` instead of `poses.oops.mouth.[key]: ...`. Make vidgen's own message the same for every pydantic version, without naming the key twice
 - [ ] `vidgen animatic` stops with FFmpeg's "No such file" when the project path contains `%d`: the concat list lets FFmpeg read the PNG path as a number pattern
 - [ ] `output: ".."` passes `vidgen validate` (the file would be `...mp4`), and so does `overlap: .inf` on a beat, although `pause: .inf` is refused
-- [ ] `vidgen export gif`: when FFmpeg fails or is interrupted, `<name>.partial.gif` stays in `exports/`; `export_gif` encodes outside its `try/finally`, `export_clip` does it right
 - [ ] `vidgen validate` does not warn when the voice's provider needs an API key that is not set (`tts_warnings`)
 - [ ] `vidgen guide workflow`: its list of MCP tools leaves out `motion_check`, `music_plan`, `parts`, `space_page`, `story_draft` and `shorts_suggest`
 - [ ] Feature: `vidgen publish --all-languages`: one upload pack for one film in several languages (title, description, SRT, audio track per variant). Today `publish` does not mention the `<film>.<lang>.srt` files beside the film, and `publish --variant pt` calls a variant that has only translated subtitles unrendered (`publish.py`, `translated_video` in `translated_subtitles.py`)
@@ -748,7 +746,7 @@ Nice-to-have / performance
 - [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
-- [ ] `vidgen export gif` and `export clip` with `--output FILE` never call `refuse_replacing_used_file`, so they can replace a recording or picture the config uses
+- [ ] `vidgen music render --out FILE` replaces any existing file without a check
 - [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
 - [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
 - [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for

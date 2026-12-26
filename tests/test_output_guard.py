@@ -17,7 +17,15 @@ from vidgen.audio_only import render_audio
 from vidgen.cli import main, project_problems, validate_all
 from vidgen.config import ThumbnailConfig
 from vidgen.errors import VidgenError
-from vidgen.output_guard import audio_outputs, named_files, overwrite_problems, possible_outputs, refuse_overwriting_sources, video_outputs
+from vidgen.output_guard import (
+    audio_outputs,
+    named_files,
+    overwrite_problems,
+    possible_outputs,
+    refuse_overwriting_sources,
+    refuse_replacing_used_file,
+    video_outputs,
+)
 from vidgen.project import Project
 from vidgen.render import pipeline
 from vidgen.render.pipeline import render_project
@@ -102,6 +110,53 @@ def test_animatic_and_thumbnail_refuse(make_project: MakeProject) -> None:
     assert {(project.root / name).read_bytes() for name in ("interview_animatic.mp4", "interview_thumbnail.jpg")} == {SOURCE}
     # a render writes neither: the project has no thumbnail:
     refuse_overwriting_sources(project, video_outputs(project, False))
+
+
+# ----- the file an --output option names -----------------------------------------------------------
+
+
+@pytest.fixture
+def full_project(make_project: MakeProject) -> Project:
+    """A project with an included file that includes another, a translation, a recording, a take, a clip in use and an old export."""
+    variants = {"pt": {"translations": "translations/pt.yaml"}}
+    root = make_project(config(clip("assets/demo.mp4"), include="shared/cast.yaml", variants=variants))
+    files = {"shared/cast.yaml": "include: more.yaml\n", "shared/more.yaml": "voices: {}\n", "translations/pt.yaml": "language: pt-BR\n"}
+    media = ("audio/pt/b1.mp3", "takes/s/1.mp4", "assets/demo.mp4", "exports/old.mp4")
+    write_files(root, {**files, **dict.fromkeys(media, SOURCE.decode())})
+    return Project.load(root)
+
+
+@pytest.mark.parametrize(("name", "reason"), [
+    ("video.yaml", "video.yaml is the project's config file"),
+    ("shared/cast.yaml", "shared/cast.yaml is a file the config includes"),
+    ("shared/more.yaml", "shared/more.yaml is a file the config includes"),
+    ("translations/pt.yaml", "variants.pt.translations: translations/pt.yaml is a file this project uses"),
+    ("audio/pt/b1.mp3", "audio/pt/b1.mp3 is in audio/, where the project keeps its narration"),
+    ("takes/s/1.mp4", "takes/s/1.mp4 is in takes/, where the project keeps its generated clips"),
+    ("assets/demo.mp4", "scenes[0].params.path: assets/demo.mp4 is a file this project uses"),
+])
+def test_an_output_option_replaces_no_project_file(full_project: Project, name: str, reason: str) -> None:
+    output = full_project.root / name
+    before = output.read_bytes()
+    with pytest.raises(VidgenError) as error:
+        refuse_replacing_used_file(full_project, full_project.root / "free.png", output, option="--out")
+    assert str(error.value) == f"{reason}; give --out another name"
+    assert output.read_bytes() == before
+
+
+@pytest.mark.parametrize("name", ["new.mp4", "audio/new.mp3", "exports/old.mp4"])
+def test_an_output_option_may_name_a_new_file_or_an_old_export(full_project: Project, name: str) -> None:
+    refuse_replacing_used_file(full_project, full_project.root / name)
+
+
+def test_an_output_option_reaches_a_recording_through_a_link(full_project: Project) -> None:
+    link = full_project.root / "voice"
+    try:
+        link.symlink_to(full_project.root / "audio", target_is_directory=True)
+    except OSError:
+        pytest.skip("this system makes no links")
+    with pytest.raises(VidgenError, match="where the project keeps its narration; give --output another name"):
+        refuse_replacing_used_file(full_project, link / "pt" / "b1.mp3")
 
 
 # ----- which files are outputs -------------------------------------------------------------------

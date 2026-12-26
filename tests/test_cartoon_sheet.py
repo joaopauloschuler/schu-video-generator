@@ -28,11 +28,14 @@ from vidgen.cartoon.still import (
     SheetSection,
     character_sheet_sections,
     sheet_layout,
+    write_character_sheet,
 )
 from vidgen.cli import main
 from vidgen.config import CharacterEntry
+from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.sheets import SheetStill, _label
+from vidgen.theme import Theme
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "svg_character"
 GENERATED_MOUTHS = ["smile", "open", "A", "E", "O", "U", "M", "F", "L", "W", "laugh", "tongue", "wavy"]   # the last three: Step 125
@@ -102,6 +105,18 @@ def test_sheet_label_of_a_mid_action_still() -> None:
     still = SheetStill("park", "b1", 0, 1, 1.25, 3.25, Path("b1-m6.png"), "Hello.", mid="walk_to pip")
     assert _label(still, video_times=False) == "½ walk_to pip @ 1.2 s"
     assert _label(SheetStill("park", "b1", 1, 1, 2.0, None, Path("b1-1.png"), "Hello."), video_times=False) == "b1 @ 2.0 s"
+
+
+@pytest.mark.parametrize(("name", "message"), [("sheet.jpg", "--output must be a .png file, not sheet.jpg"), ("used.png", "used.png is a file this project uses")])
+def test_sheet_output_is_checked_before_drawing(make_project, monkeypatch: pytest.MonkeyPatch, name: str, message: str) -> None:
+    picture = {"id": "still", "type": "image", "params": {"path": "used.png"}, "duration": 1}
+    root = make_project(minimal_config(scenes=[picture]))
+    (root / "used.png").write_bytes(b"mine")
+    project = Project.load(root)
+    monkeypatch.setattr("vidgen.cartoon.still.character_sheet_sections", lambda *_args: pytest.fail("the sheet was drawn"))
+    with pytest.raises(VidgenError, match=message):
+        write_character_sheet(project, CharacterEntry(name="ana"), Theme(), root / name)
+    assert (root / "used.png").read_bytes() == b"mine"
 
 
 # ----- drawing --------------------------------------------------------------------------------------

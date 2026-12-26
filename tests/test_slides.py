@@ -167,6 +167,16 @@ def test_options_are_checked(deck_project: Path) -> None:
             make_slides(project, **kwargs)
 
 
+def test_output_replaces_no_project_file(deck_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    page = deck_project / "audio" / "page.html"
+    page.parent.mkdir(exist_ok=True)
+    page.write_bytes(b"mine")
+    monkeypatch.setattr("vidgen.slides.deck_frames", lambda *_args, **_options: pytest.fail("a scene was rendered"))
+    with pytest.raises(VidgenError, match="audio/page.html is in audio/.*give --output another name"):
+        make_slides(Project.load(deck_project), output=page)
+    assert page.read_bytes() == b"mine"
+
+
 def test_stills_alike_tolerates_noise(tmp_path: Path) -> None:
     base = Image.new("RGB", (640, 360), (20, 30, 40))
     a, b, c = tmp_path / "a.png", tmp_path / "b.png", tmp_path / "c.png"

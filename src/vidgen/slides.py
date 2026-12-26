@@ -26,6 +26,7 @@ from vidgen import DIST_NAME, __version__
 from vidgen.deck import Deck, DeckMode, DeckSlide, deck_frames
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, write_bytes_atomic
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.sheets import format_time
 
@@ -315,6 +316,8 @@ def make_slides(
     path = output if output is not None else slides_path(project, preview)
     if path.suffix.lower() not in (".html", ".htm"):
         raise VidgenError(f"--output must be an .html file, not {path.name}")
+    if output is not None:
+        refuse_replacing_used_file(project, output)
     deck = deck_frames(
         project, preview=preview, mode=mode, per_beat=per_beat, overlays=overlays, dedupe=dedupe, jobs=jobs, force=force
     )

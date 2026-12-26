@@ -27,6 +27,7 @@ from typing import Any
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
 
@@ -122,6 +123,16 @@ def default_path(project: Project, preview: bool, kind: str, scene: str | None, 
     return project.exports_dir / f"{name}.{'gif' if kind == 'gif' else 'mp4'}"
 
 
+def _check_output(project: Project, kind: str, output: Path | None) -> None:
+    """A :class:`VidgenError` when ``output``, the file ``--output`` names, lacks the suffix of ``kind`` or is a file of the project."""
+    if output is None:
+        return
+    suffix = ".gif" if kind == "gif" else ".mp4"
+    if output.suffix.lower() != suffix:
+        raise VidgenError(f"--output must be {'a' if kind == 'gif' else 'an'} {suffix} file for vidgen export {kind}, not {output.name}")
+    refuse_replacing_used_file(project, output)
+
+
 def _refuse_source(path: Path, tmp: Path, video: Path) -> None:
     """A :class:`VidgenError` when writing ``path`` (through ``tmp``) would overwrite ``video``."""
     for target in (path, tmp):
@@ -201,6 +212,7 @@ def export_gif(
     """Write a palette GIF of a part of the rendered video (see the module docs)."""
     from PIL import Image
 
+    _check_output(project, "gif", output)
     if max_mb is not None and max_mb <= 0:
         raise VidgenError("--max-mb must be positive")
     video, timings = source_video(project, preview)
@@ -216,16 +228,16 @@ def export_gif(
     path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = ff.find_ffmpeg()
     attempts: list[dict[str, Any]] = []
-    while True:
-        size = write_gif(ffmpeg, video, tmp, width, fps, first, last)
-        attempts.append({"width": width, "fps": fps, "bytes": size})
-        if max_mb is None or size <= max_mb * 1e6 or len(attempts) >= MAX_ATTEMPTS:
-            break
-        lower = next_try(width, fps, size, max_mb * 1e6)
-        if lower == (width, fps):  # at the smallest width and frame rate already
-            break
-        width, fps = lower
     try:
+        while True:
+            size = write_gif(ffmpeg, video, tmp, width, fps, first, last)
+            attempts.append({"width": width, "fps": fps, "bytes": size})
+            if max_mb is None or size <= max_mb * 1e6 or len(attempts) >= MAX_ATTEMPTS:
+                break
+            lower = next_try(width, fps, size, max_mb * 1e6)
+            if lower == (width, fps):  # at the smallest width and frame rate already
+                break
+            width, fps = lower
         replace_file(tmp, path)
     finally:
         remove_file(tmp)
@@ -277,6 +289,7 @@ def export_clip(
     output: Path | None = None,
 ) -> ExportResult:
     """Write an MP4 clip of a part of the rendered video (see the module docs)."""
+    _check_output(project, "clip", output)
     video, timings = source_video(project, preview)
     first, last = resolve_range(timings, scene, start, end)
     fmt = timings["format"]

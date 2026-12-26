@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -344,7 +345,7 @@ def test_export_never_writes_over_its_source(kind: str, make_project, monkeypatc
     folder.mkdir()
     extension = "gif" if kind == "gif" else "mp4"
     video, partial = folder / "out.mp4", folder / f"clip.partial.{extension}"
-    link = folder / "link.mp4"
+    link = folder / f"link.{extension}"
     for file in (video, partial):
         file.write_bytes(b"source")
     link.hardlink_to(video)
@@ -353,13 +354,48 @@ def test_export_never_writes_over_its_source(kind: str, make_project, monkeypatc
     monkeypatch.setattr(ex, "keyframe_times", lambda _video: [0.0])
     monkeypatch.setattr(ex.ff, "run_ffmpeg", lambda *_args: pytest.fail("ffmpeg was run"))
     monkeypatch.chdir(folder)
-    cases = [(video, video), (video, Path("..") / "videos" / "out.mp4"), (video, link), (partial, folder / f"clip.{extension}")]
+    cases = [(video, link), (partial, folder / f"clip.{extension}")]
+    if kind == "clip":   # a GIF cannot have the video's name
+        cases += [(video, video), (video, Path("..") / "videos" / "out.mp4")]
     for source, output in cases:
         monkeypatch.setattr(ex, "source_video", lambda _project, _preview, source=source: (source, timings))
         with pytest.raises(VidgenError, match="choose another --output") as error:
             export(project, output=output)
         assert str(source) in str(error.value) and source.read_bytes() == b"source"
     assert sorted(f.name for f in folder.iterdir()) == sorted([video.name, partial.name, link.name])
+
+
+@pytest.mark.parametrize(("kind", "output", "message"), [
+    ("gif", "out.mp4", "--output must be a .gif file for vidgen export gif, not out.mp4"),
+    ("clip", "video.yaml", "--output must be an .mp4 file for vidgen export clip, not video.yaml"),
+    ("gif", "used.GIF", "used.GIF is a file this project uses; give --output another name"),
+    ("clip", "used.mp4", "used.mp4 is a file this project uses; give --output another name"),
+])
+def test_export_checks_its_output_before_any_work(kind: str, output: str, message: str, make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    scenes = [{"id": f"s{k}", "type": "video_clip", "params": {"path": name}, "duration": 1} for k, name in enumerate(("used.GIF", "used.mp4"))]
+    root = make_project(minimal_config(scenes=scenes))
+    for name in ("used.GIF", "used.mp4"):
+        (root / name).write_bytes(b"source")
+    monkeypatch.setattr(ex, "source_video", lambda *_args: pytest.fail("the video was read"))
+    with pytest.raises(VidgenError, match=re.escape(message)):
+        (ex.export_gif if kind == "gif" else ex.export_clip)(Project.load(root), output=root / output)
+    assert (root / "used.GIF").read_bytes() == (root / "used.mp4").read_bytes() == b"source"
+
+
+def test_a_failed_gif_export_leaves_no_partial_file(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project.load(make_project(minimal_config()))
+    timings = {**_video_timings(), "format": {"width": 160, "height": 90, "fps": 10}}
+
+    def fail(_ffmpeg: str, _video: Path, path: Path, *_args: Any) -> int:
+        path.write_bytes(b"half a GIF")
+        raise VidgenError("ffmpeg failed")
+
+    monkeypatch.setattr(ex, "source_video", lambda *_args: (project.root / "out.mp4", timings))
+    monkeypatch.setattr(ex.ff, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(ex, "write_gif", fail)
+    with pytest.raises(VidgenError, match="ffmpeg failed"):
+        ex.export_gif(project)
+    assert list(project.exports_dir.iterdir()) == []
 
 
 def test_export_without_a_render(make_project, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:

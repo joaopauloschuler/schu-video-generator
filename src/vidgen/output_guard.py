@@ -3,7 +3,8 @@
 A project whose output folder also holds its sources (``output_dir: .``) may give its video the
 name of one of them. ``vidgen validate`` reports that (:func:`overwrite_problems` of
 :func:`possible_outputs`); every command that writes deliverables refuses it before any work
-(:func:`refuse_overwriting_sources`), also with ``--force`` and ``--output-dir``.
+(:func:`refuse_overwriting_sources`), also with ``--force`` and ``--output-dir``. An option that names
+one file (``--output``) replaces no file of the project (:func:`refuse_replacing_used_file`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from vidgen.errors import Problem, VidgenError
 from vidgen.includes import project_relative, read_project_config
 from vidgen.project import ConfigString, Project, config_strings, deep_merge
 from vidgen.variables import Variables
+from vidgen.videogen.takes import TAKES_DIR
 
 #: Config keys whose strings are no files this render reads: a variant may show the base film.
 _NOT_SOURCES = ("title", "output", "output_dir", "variants")
@@ -132,16 +134,38 @@ def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> Non
         raise VidgenError("\n".join(str(problem) for problem in problems), problems=problems)
 
 
-def refuse_replacing_used_file(project: Project, output: Path) -> None:
-    """Raise :class:`VidgenError` when ``output``, the file an ``--output`` option names, is a file
-    that any string of the config names, whichever variant, set or scene it is in."""
-    if not output.is_file():
+def refuse_replacing_used_file(project: Project, *outputs: Path, option: str = "--output") -> None:
+    """Raise :class:`VidgenError` when one of ``outputs``, the files ``option`` names, exists and is the
+    config file, a file it includes, a file in ``audio/`` or ``takes/``, or a file that any string of
+    the config names, whichever variant, set or scene it is in."""
+    existing = [output for output in outputs if output.is_file()]
+    if not existing:
         return
-    for data in _every_filling(read_project_config(project.config_file).data):   # as written: before a cut: leaves scenes out
+    source = read_project_config(project.config_file)
+    for output in existing:
+        reason = _reason_to_keep(project, output, source.files)
+        if reason is not None:
+            raise VidgenError(f"{project_relative(output, project.root)} is {reason}; give {option} another name")
+    for data in _every_filling(source.data):   # as written: before a cut: leaves scenes out
         for text in config_strings(data):
             path = project.named_file(text.value)
-            if path is not None and path.samefile(output):
-                raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give --output another name")
+            for output in existing if path is not None else ():
+                if path.samefile(output):
+                    raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give {option} another name")
+
+
+def _reason_to_keep(project: Project, output: Path, included: Iterable[Path]) -> str | None:
+    """What the existing file ``output`` is when the project needs it although no string of the config names it."""
+    if output.samefile(project.config_file):
+        return "the project's config file"
+    if any(output.samefile(path) for path in included):
+        return "a file the config includes"
+    parents = output.resolve().parents
+    for folder, kept in ((project.root / "audio", "narration"), (project.root / TAKES_DIR, "generated clips")):
+        # samefile: a linked folder, and another letter case on Windows and macOS
+        if folder.is_dir() and any(parent.samefile(folder) for parent in parents):
+            return f"in {folder.name}/, where the project keeps its {kept}"
+    return None
 
 
 def _every_filling(data: Any) -> Iterator[Any]:

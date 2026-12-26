@@ -202,6 +202,16 @@ def test_options_are_checked(meta_project: Path, monkeypatch: pytest.MonkeyPatch
         make_slides_pdf(project)
 
 
+def test_output_replaces_no_project_file(meta_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    page = meta_project / "audio" / "page.pdf"
+    page.parent.mkdir(exist_ok=True)
+    page.write_bytes(b"mine")
+    monkeypatch.setattr("vidgen.slides_pdf.deck_frames", lambda *_args, **_options: pytest.fail("a scene was rendered"))
+    with pytest.raises(VidgenError, match="audio/page.pdf is in audio/.*give --output another name"):
+        make_slides_pdf(Project.load(meta_project), output=page)
+    assert page.read_bytes() == b"mine"
+
+
 @pytest.mark.slow
 def test_cli(meta_project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, doc, _ = run_json(["slides", str(meta_project), "--format", "pdf", "--json", "--notes", "--title-page", "--paper", "letter"], capsys)

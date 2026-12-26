@@ -146,6 +146,11 @@ file and name its new place. A scene may show the thumbnail PNG that vidgen made
 variant or another config may show the finished film: each is checked against its own outputs only,
 so do not give a film the name of a recording that only one of its variants names.
 
+**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `review`, `script` and
+`character-sheet` with `--output FILE`, and `vidgen still` with `--out` or `--sheet`, stop before any work
+when the file exists and is the config file, a file it includes, a file in `audio/` (narration) or
+`takes/` (generated clips), or a file the config names in any variant. A new name is always allowed.
+
 `build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it) and the config file it was made from
 (`config`). When another config joins its video, `vidgen render` first moves the file to
@@ -574,8 +579,9 @@ Writes a part of the **rendered video** (`<output>[_<variant>][_preview].mp4` in
 `--output-dir DIR` reads it from `DIR`), with the times of its `build/.../timings.json`, as an
 animated GIF or an MP4 clip. Render the video first. The default file is
 `<project>/exports/<output>[_<variant>][_preview]_<scene>[_<from>-<to>s].gif|mp4` (`video` in
-place of the scene without `--scene`; `--output FILE` writes elsewhere, never over the
-rendered video itself). With `--scene`,
+place of the scene without `--scene`). `--output FILE` writes elsewhere: a `.gif` file for `gif`, an
+`.mp4` file for `clip`. It replaces an earlier export, but never the video the export is made from, nor
+[a file of the project](#output-folder-output_dir---output-dir). With `--scene`,
 `--from` / `--to` are seconds from the scene's start (default: the whole scene, kept within it,
 including a transition out of it); without it they are times in the video (default: all of it).
 When scenes were edited, added, removed or moved since the video was joined, a warning names them;
@@ -2865,7 +2871,7 @@ The voice gets: With a learning rate of zero point five, w moves.
 - `copy of` names the beat a cold open repeats.
 
 Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` takes a
-name ending in `.md` or `.txt` and replaces an existing file, but not one the config names (in any variant).
+name ending in `.md` or `.txt` and replaces an existing file, but not a file of the project.
 vidgen does not read the page back: change the texts in `video.yaml`.
 
 ### Your own recordings (`vidgen narration import`)

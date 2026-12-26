@@ -3229,7 +3229,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
     p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
-    p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it (replaces the file, unless the config names it)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it; never replaces a file the project uses")
     p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
@@ -3487,8 +3487,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--size", default="final", metavar="final|preview|draft|WxH",
                    help="the render the page is drawn for: the final format (default), the preview's, the draft's, or a frame of WIDTHxHEIGHT at the final frame rate")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant")
-    p.add_argument("--out", "-o", metavar="FILE|DIR", help="a .png file (one still) or a folder (default: <project>/exports/stills/; files <scene>_<seconds>s.png)")
-    p.add_argument("--sheet", metavar="FILE", help="also write a contact sheet of the stills (PNG or JPEG), each labelled with its time and frame")
+    p.add_argument("--out", "-o", metavar="FILE|DIR", help="a .png file (one still) or a folder (default: <project>/exports/stills/; files <scene>_<seconds>s.png); never replaces a file the project uses")
+    p.add_argument("--sheet", metavar="FILE", help="also write a contact sheet of the stills (PNG or JPEG), each labelled with its time and frame; never replaces a file the project uses")
     p.add_argument("--columns", type=int, metavar="N", help="with --sheet: stills per row (default: chosen from their number)")
     p.add_argument("--exact", action="store_true",
                    help="step the page through every frame before each still, as the render does (for a page that keeps state from frame to frame; slower)")
@@ -3534,7 +3534,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--all", action="store_true", help="every character; the one positional is then the project (vidgen character-sheet --all PROJECT)")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant")
-    p.add_argument("--output", metavar="FILE", help="with NAME: write the sheet to FILE (default: <project>/exports/character_sheet_<name>.png)")
+    p.add_argument("--output", metavar="FILE", help="with NAME: write the sheet to FILE, a .png file (default: <project>/exports/character_sheet_<name>.png); never replaces a file the project uses")
     p.set_defaults(func=cmd_character_sheet)
 
     p = sub.add_parser("direct", help="show the looks and reactions auto_direct adds to the stage scenes' beats; --print writes them as YAML")
@@ -3565,7 +3565,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--paper", choices=["a4", "letter"], help="PDF: paper of the notes pages (default: a4)")
     p.add_argument(
         "--output", "-o", metavar="FILE",
-        help="write here instead of exports/<output>[_<variant>][_preview]_slides.html (PDF: _slides.pdf, _notes.pdf with --notes)",
+        help="write here instead of exports/<output>[_<variant>][_preview]_slides.html (PDF: _slides.pdf, _notes.pdf with --notes); never replaces a file the project uses",
     )
     jobs_arg(p)
     p.add_argument("--force", action="store_true", help="render the scenes again even if their stills are current")
@@ -3584,7 +3584,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fps", type=float, metavar="F", help="frame rate (GIF default: 12; clip: the video's)")
     p.add_argument("--max-mb", type=float, metavar="MB", help="GIF: lower the frame rate, then the width, until the file is at most this big")
     p.add_argument("--with-audio", action="store_true", help="clip: keep the sound")
-    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here (gif: a .gif file, clip: an .mp4 file) instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4; never replaces a file the project uses")
     output_dir_arg(p)
     p.set_defaults(func=cmd_export)
 
