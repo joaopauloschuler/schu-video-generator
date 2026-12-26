@@ -271,6 +271,10 @@ def plan_tts(
     statuses = audio_status(project, provider)
     own = {status.beat_id for status in statuses if status.state == "own" or status.moved_from is not None}
     plan.moves = {status.beat_id: status.moved_from for status in statuses if status.moved_from is not None}
+    if project.separate_audio and not plan.audio_dir.is_dir():   # a dry run: the new folder will start with the author's recordings
+        shared = project.shared_audio_dir
+        shared_moves = own_moves(project, provider, shared)
+        own |= {b for b in beat_ids if b in shared_moves.sources or (b not in shared_moves.left and is_own_recording(shared, b))}
     waiting, waiting_here = import_sources(project, statuses), unimported_recordings(project)
     for beat in known:
         if beat.id not in wanted or (voices and plan.voice_of(beat) not in voices):

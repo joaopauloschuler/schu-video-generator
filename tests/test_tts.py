@@ -2195,6 +2195,16 @@ def test_a_refused_config_does_not_leave_the_shared_folder(make_project, api: Fa
     assert (coffee.parent / "audio" / "tea.yaml").is_dir() and recorded(coffee) == says(*COFFEE) and recorded(tea) == says(*TEA)
 
 
+def test_an_own_recording_to_voice_again_in_the_folder_a_config_gets_is_billed(make_project, api: FakeAPI, capsys) -> None:
+    coffee, tea = two_films(make_project)
+    write_files(coffee.parent, {"audio/talk_b2.mp3": "mine"})
+    run(coffee)
+    doc = dry_run(tea, capsys, "--beat", "talk_b2")
+    assert [(b["action"], b["reason"], b["characters"]) for b in doc["beats"]] == [("generate", "voiced_again", len(TEA[1]))]
+    assert "would bill" in refused(tea, capsys, "--beat", "talk_b2", "--max-chars", "0")
+    assert run(tea, "--beat", "talk_b2", "--max-chars", str(len(TEA[1]))) == 0 and api.texts() == [COFFEE[0], TEA[1]]
+
+
 def test_a_refused_run_moves_no_recording_of_the_authors(make_project, api: FakeAPI, capsys) -> None:
     root = make_project(lines_config("A."))
     write_files(root, {"audio/talk_b1.mp3": "mine"})

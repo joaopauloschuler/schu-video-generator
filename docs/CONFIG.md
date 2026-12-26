@@ -2834,8 +2834,9 @@ reason: `no recording`, `voiced again as asked` (`--force`, `--beat`), `what the
 **A limit.** With `--max-chars N` or `narration: {max_paid_chars: N}` a run that would bill more than N
 characters is refused before anything is sent or written; `--dry-run` lists it as a `problem:`. The option
 wins over the config, also when it is higher; `0` allows only free work. Kokoro voices, copies and stored
-speech do not count. With `--all-languages` the limit of the base config (or `--max-chars`) holds for all
-languages together, and a variant's own `max_paid_chars` for that variant.
+speech do not count, nor does a request that is sent again because no answer came (both may be billed).
+With `--all-languages` the limit of the base config (or `--max-chars`) holds for all languages together,
+and a variant's own `max_paid_chars` for that variant.
 
 **Nothing to say.** A beat whose spoken text has no letter, number or spoken sign (`...`, `—`, `♪`,
 an emoji) is never requested: `vidgen tts` names every such beat it would voice and stops before the
