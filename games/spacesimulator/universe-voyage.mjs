@@ -1,6 +1,8 @@
 import { starter, stats } from './yard-blueprint.mjs';
 import { STEP, createFlight, stepFlight } from './yard-flight.mjs';
-import { KIT, advanceGenesis, createGenesis, performGenesis, previewGenesis, prospects } from './universe-genesis.mjs';
+import {
+  BUILDINGS, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects,
+} from './universe-genesis.mjs';
 import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
 import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
 
@@ -86,6 +88,20 @@ export function installMirror(v) {
 const order = (title,command) => ({ panel:'genesis',title,command });
 const travel = to => ({ panel:'navigation',title:'Fly to '+DESTINATIONS[to],to });
 
+// A large settlement can consume all of the hub's food or oxygen every month.
+function supplyObjective(v, mars) {
+  const { rates,freePower } = colonyReport(v.genesis,'mars');
+  for (const [key,building] of [['food','farm'],['oxygen','life']]) {
+    if (mars.stock[key]+v.genesis.hold[key] >= KIT[key] || rates[key] > 0) continue;
+    const type = freePower + BUILDINGS[building].power < 0 ? 'reactor' : building;
+    const free = PLOTS.filter(p => !p.orbit && !mars.buildings.some(b => b.plot === p.id));
+    const plot = free.find(p => p.bonus === type) ?? free[0];
+    if (!plot) return order('Free a surface plot on Mars for '+BUILDINGS[type].name);
+    const command = { op:'build',type,plot:plot.id };
+    if (previewOrder(v,command).ok) return order('Build '+BUILDINGS[type].name+' on Mars',command);
+  }
+}
+
 /** A suggestion, never a scripted lock. Follow actual cargo, construction and location. */
 export function objective(v) {
   if (v.transit) return { panel:'navigation',title:'En route to '+DESTINATIONS[v.transit.to] };
@@ -111,6 +127,8 @@ export function objective(v) {
     if (v.here !== 'mars') return travel('mars');
     const embark = { op:'embark' };
     if (previewOrder(v,embark).ok) return order('Embark settlers for Proxima',embark);
+    const supply = supplyObjective(v,mars);
+    if (supply) return supply;
     const factory = { op:'build',type:'factory',plot:25 };
     if (!mars.buildings.some(b => b.type === 'factory') && previewOrder(v,factory).ok) {
       return order('Build an orbital factory',factory);

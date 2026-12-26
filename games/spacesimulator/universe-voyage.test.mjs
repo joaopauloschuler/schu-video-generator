@@ -128,6 +128,26 @@ test('one-block uncrewed flagship gets a slower tender, emergency response and a
   assert.equal(course(reload(copy),'proxima').ok,true);
 });
 
+test('guidance restarts an expedition when Mars consumes all local food and oxygen', () => {
+  let v = createVoyage();
+  order(v,'scan',{ rock:'cinder' });
+  order(v,'mine',{ rock:'cinder',seam:0 });
+  arrive(v,'mars');
+  order(v,'found');
+  order(v,'build',{ type:'habitat',plot:1 });
+  order(v,'advance',{ months:1200 });
+  assert.equal(v.genesis.colonies.mars.stock.food,0);
+  for (let i=0;i<6 && !course(v,'proxima').ok;i++) {
+    v = reload(v);
+    const { command } = objective(v);
+    assert.ok(previewOrder(v,command).ok);
+    act(v,'genesis',{ command });
+  }
+  assert.equal(objective(v).to,'proxima');
+  arrive(v,'proxima');
+  assert.equal(reload(v).incident.kind,'breach');
+});
+
 test('pressure spreads through open doors, isolation contains it and crew patch across a sealed door', () => {
   const v = createVoyage(), hull = hullOf(v);
   const { id } = act(v,'drill',{ kind:'breach' });
