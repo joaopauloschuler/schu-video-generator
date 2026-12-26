@@ -66,7 +66,8 @@ export function proximaTransferPlan(f) {
   if (stage === 'proximaSail') return { progress: t / 2 };
   if (stage === 'proximaBeam') {
     const targetX = beamCenter(t);
-    return { targetX, progress: t / BEAM, ready: Math.abs(trimX - targetX) <= 1.2, reserve: LOCK_LIMIT - f.lockLoss };
+    return { targetX, progress: t / BEAM, ready: Math.abs(trimX - targetX) <= 1.2, reserve: LOCK_LIMIT - f.lockLoss,
+      sunAU: 1 + f.lightYears * 63241.077 };
   }
   if (dust(stage)) {
     const band = (stage === 'proximaCruise' ? 0 : 2) + (t >= BAND ? 1 : 0);
@@ -103,7 +104,9 @@ function beam(f, right, dt) {
   f.crossingTime = cap(f.crossingTime + dt, BEAM);
   f.trimX = clamp(f.trimX + right * dt * 2.5, -3, 3);
   if (!proximaTransferPlan(f).ready) f.lockLoss += dt;
-  travel(f, PUSH_YEARS * (f.crossingTime / BEAM));
+  // Allow six pilot seconds for the outer planets, then increase time warp smoothly.
+  const progress = f.crossingTime / BEAM, warp = Math.max(0, (progress - .6) / .4);
+  travel(f, .06 * progress + (PUSH_YEARS - .06) * warp ** 2);
   if (f.lockLoss >= LOCK_LIMIT) f.result = 'Laser lock lost';
   else if (f.crossingTime === BEAM) next(f);
 }

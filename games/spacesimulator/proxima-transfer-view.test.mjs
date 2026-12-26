@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crossingFrame, modulePose, shiftSky } from './proxima-framing.mjs';
-import { crossingMap } from './proxima-transfer-map.mjs';
+import { crossingMap, departureFrame } from './proxima-transfer-map.mjs';
 import { PROXIMA_TRANSFER_STAGES, proximaTransferFields, proximaTransferPlan } from './proxima-transfer.mjs';
 
 const start = proximaTransferFields();
@@ -19,6 +19,24 @@ test('the forward sky compresses and blueshifts while aft stars redden, includin
   shiftSky(0, rest, dirs, colors, tint);
   assert.ok(dirs.every((value, i) => value === rest[i]));
   assert.deepEqual(tint, colors);
+});
+
+test('Saturn and Neptune pass on opposite sides as the Sun shrinks into the star field', () => {
+  for (const view of views) {
+    const frame = crossingFrame(view, { stage: 'proximaBeam' }, {});
+    const plot = sunAU => departureFrame({ sunAU }, frame);
+    const first = plot(9.6), last = plot(30.1);
+    assert.ok(first.saturn.x < 0 && last.neptune.x > 0);
+    assert.ok(first.saturn.radius > .12 * frame.size && last.neptune.radius > .15 * frame.size);
+    assert.ok(first.saturn.radius > last.saturn.radius && first.neptune.radius < last.neptune.radius);
+    assert.ok(first.pan >= 0 && last.pan <= 0);
+    for (const body of [first.saturn, last.neptune]) {
+      assert.ok(Math.abs(body.x) < frame.width / 2);
+      assert.ok(body.y + body.radius < frame.height / 2 - frame.font * 1.38);
+    }
+    assert.ok(plot(1).sun.radius > first.sun.radius && first.sun.radius > last.sun.radius);
+    assert.ok(plot(50000).sun.radius < 1);
+  }
 });
 
 test('only the incoming module follows the live trim, gap and roll', () => {

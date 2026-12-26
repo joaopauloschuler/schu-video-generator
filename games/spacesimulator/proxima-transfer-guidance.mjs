@@ -52,7 +52,8 @@ export function proximaTransferHelp(f) {
 const direction = (x, y) => Math.abs(x) > 0.2 ? (x > 0 ? 'D' : 'A') : (y > 0 ? 'W' : 'S');
 const seconds = n => Math.max(0, n).toFixed(1);
 const percent = n => Math.round(n * 100);
-const speed = f => ['Speed', f.beta.toFixed(3), 'c', f.lightYears.toFixed(2) + ' ly'];
+const speed = (f, sunAU) => ['Speed', f.beta.toFixed(3), 'c',
+  sunAU < 1000 ? 'Sun ' + sunAU.toFixed(sunAU < 100 ? 1 : 0) + ' AU' : f.lightYears.toFixed(2) + ' ly'];
 const clocks = f => [['Earth', f.earthYears.toFixed(2), 'yr', 'since launch'], ['Ship', f.shipYears.toFixed(2), 'yr', 'on board']];
 
 function dockCue(f, p) {
@@ -101,7 +102,7 @@ export function proximaTransferInstruments(f) {
     const delta = p.targetX - f.trimX;
     const message = !f.crossingTime ? 'Hold D to enter the laser beam' :
       Math.abs(delta) < 0.55 ? 'On beam · Release steering' : 'Laser · Hold ' + direction(delta, 0) + ' to center';
-    return { message, warning: !p.ready, metrics: [speed(f), ...clocks(f),
+    return { message, warning: !p.ready, metrics: [speed(f, p.sunAU), ...clocks(f),
       ['Margin', seconds(p.reserve), 's', p.ready ? 'on beam' : 'off beam', !p.ready]] };
   }
   const message = !f.brakeArmed ? 'Tap Space to arm the fusion brake' :

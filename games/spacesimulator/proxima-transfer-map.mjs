@@ -74,6 +74,22 @@ function sectors(ctx, p, { step: s, shield, dust }, font) {
   if (s > 43) label(ctx, 0, -dust.y - 1.75 * s, p.ready ? 'COVERED' : 'DUST', color, font);
 }
 
+/** Widen each encounter around the orbit crossing. On narrow displays pan the ship
+ * away from the planet so both silhouettes clear the steering scale. */
+export function departureFrame({ sunAU }, { size, span, width }) {
+  const narrow = Math.min(1, Math.max(0, (1.7 - width / size) / .7));
+  const pass = (orbit, side, radius) => {
+    const delta = Math.sqrt(sunAU - 1) - Math.sqrt(orbit - 1);
+    const near = Math.exp(-delta * delta), sweep = Math.tanh(delta);
+    return { x: span * (side * (.44 - .14 * narrow) - .08 * sweep),
+      y: size * (.045 + .2 * sweep), radius: span * radius * near, near };
+  };
+  const saturn = pass(9.6, -1, .122), neptune = pass(30.1, 1, .157);
+  const sun = { x: -.39 * span, y: -.37 * size, radius: Math.max(.7, .065 * size / Math.sqrt(sunAU)) };
+  return { saturn, neptune, sun, pan: narrow * size * (.15 * saturn.near - .12 * neptune.near),
+    scale: 1 - .28 * narrow * (saturn.near + neptune.near) };
+}
+
 function beamScale(ctx, f, p, width, font) {
   const unit = width / 6.4;
   const x = unit * p.targetX, color = p.ready ? MINT : ALERT;

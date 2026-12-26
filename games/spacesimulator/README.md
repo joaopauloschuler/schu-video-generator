@@ -13,7 +13,7 @@ Choose **Missions (M) → Interstellar** to launch from Runway 36 or resume your
 - Center over Dusk pad with **WASD** and hold **E** below 12 m. Drive with **WASD** and hold **Space** at each work site. Log the radio message with **Space**. Tap **Q** for flare protection.
 - **E** switches between rover and aircraft on the runway. Hold **W** to launch, turn with **A/D** and adjust height with **W/S**. Tap **Space** to scan each site at 35–130 m clearance. Hold **E** when aligned to land. In the rover, hold **Space** at the spring and then at the lab. Surveys can continue indefinitely.
 
-The compressed 4.24-light-year flight models time dilation, stellar aberration and Doppler shift. The propulsion, tidally locked landscape, atmosphere and possible signs of life are speculative.
+The compressed 4.24-light-year flight models time dilation, stellar aberration and Doppler shift. The flybys exaggerate the planets’ sizes and line up Earth, Saturn and Neptune for the view. The propulsion, tidally locked landscape, atmosphere and possible signs of life are speculative.
 
 ## Titan — The Orange Frontier
 

@@ -66,6 +66,23 @@ test('fly each module, sail, dust, tether, repair and brake with physical holds 
   }
 });
 
+test('beam warp crosses Saturn and Neptune before reaching the same cruise state in ten seconds', () => {
+  const f = journey().get('proximaBeam');
+  for (let i = 1; i <= 200; i++) {
+    const { beta, shipYears, earthYears, lightYears } = f;
+    const right = i <= 16 || i > 184 ? 1 : i > 84 && i <= 116 ? -1 : 0;
+    press(f, .05, { right });
+    assert.ok(f.earthYears > earthYears && f.shipYears > shipYears && f.lightYears > lightYears && f.beta > beta);
+    if (i === 60 || i === 111) {
+      near(proximaTransferPlan(f).sunAU, i === 60 ? 9.6 : 30.1, .2);
+      assert.match(proximaTransferInstruments(f).metrics[0][3], /^Sun .* AU$/);
+    }
+  }
+  assert.equal(f.stage, 'proximaCruise');
+  assert.equal(f.earthYears, PUSH_YEARS);
+  assert.ok(safeProximaTransfer(f));
+});
+
 test('solar-frame velocity, proper time, aberration and frequency use the same beta', () => {
   for (const range of [0.75, 0.94]) {
     const end = arrivalYears(range), change = coastYears(PROXIMA_LY - range);
