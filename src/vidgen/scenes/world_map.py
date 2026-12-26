@@ -616,6 +616,7 @@ class WorldMap(NarratedScene):
         self._legs = self._route_drawn()
         self._route_icon = self._icon_drawn()
         self._route_scale = 1.0
+        self._started_legs: set[int] = set()   # indices of legs drawn, or being drawn in this beat
         self._cameras = [self._camera(k) for k in range(len(p.stages()))]
         self._build_items()
         self._register(title, bar)
@@ -1122,7 +1123,10 @@ class WorldMap(NarratedScene):
         if after != before:
             shown = [leg for leg in self._legs if self.on_screen_parts(leg)]
             anims += [UpdateFromAlphaFunc(leg, lambda m, t: m.resize(scale_at(t)), rate_func=linear) for leg in shown]
-        new = [leg for leg in self._legs[:n_legs] if leg.paths and not self.on_screen_parts(leg)]
+        # a leg another entrance of this beat draws is not on screen yet: it must not start twice
+        ahead = [i for i, leg in enumerate(self._legs[:n_legs]) if leg.paths and i not in self._started_legs and not self.on_screen_parts(leg)]
+        self._started_legs.update(ahead)
+        new = [self._legs[i] for i in ahead]
         sign = self._route_icon
         appears = sign is not None and bool(new) and not self.on_screen_parts(sign)
         grown = window(start, start + 0.25 * (1.0 - start))

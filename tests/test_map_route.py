@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
+from test_actions import laid_out
 from test_schema import errors
 from test_world_map import FPS, beat_total, load, map_scene, media, params, render  # noqa: F401
 from vidgen import geo, registry, schema
@@ -130,6 +131,18 @@ def test_stops_follow_a_translated_pin_label(as_list: bool) -> None:
 
 
 # ----- drawing ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("names", [["leg2", "leg3"], ["leg3", "leg2"]])
+def test_legs_revealed_together_are_each_drawn_once(make_project, names: list[str]) -> None:
+    """A second ``Create`` of a leg that is not on screen yet would start from its empty copy and erase it."""
+    p = {"view": "world", "route": {"through": ["Japan", "USA", "Brazil", "South Africa"], "icon": "ship"}}
+    scene = laid_out(load(make_project, [map_scene(p)]), "m")
+    scene._apply_now([anim for name in names for anim in scene.entrance(name)])
+    for leg in scene._legs:
+        assert [float(line.get_arc_length()) for line in leg.lines] == pytest.approx([line_length(path) for path in leg.paths])
+    assert np.allclose(scene._route_icon.tip, scene._legs[2].paths[-1][-1])
+    assert scene.entrance("route") == [] and scene._step(2) == []
 
 
 @pytest.mark.render
