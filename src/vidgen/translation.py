@@ -14,8 +14,10 @@ and the translation::
 
 When the project loads, the texts are replaced in the raw config before it is validated, so
 everything downstream — narration, TTS, subtitles, captions, on-screen text, chapters, the
-thumbnail — sees the translated video. A key without a translation (or whose source changed
-since it was translated: *stale*) keeps the source text; ``vidgen validate`` lists them.
+thumbnail — sees the translated video. A translation follows its source text to another place of the
+scene, and is still used, with a warning, when the text changed a little (*reworded*). A key without
+a translation, or whose source changed more (*stale*), keeps the source text; ``vidgen validate``
+lists them.
 
 **What is translatable** is declared by the models: a ``Params`` / options field typed
 :data:`TranslatableStr` (or a model's :attr:`text_shorthand` / :attr:`text_defaults`) holds
@@ -48,6 +50,8 @@ import typing
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from os.path import commonprefix
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Union
 
@@ -55,7 +59,7 @@ from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, Validat
 
 from vidgen.config import ACTION_KEYS, ID_PATTERN, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
-from vidgen.text_units import has_letter
+from vidgen.text_units import has_letter, reading_words
 from vidgen.validation import validation_problems
 from vidgen.variables import REFERENCE, Filled, Variables, as_written
 from vidgen.yamlload import unshared_copy
@@ -360,13 +364,13 @@ class TranslationEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     source: str | None = None
-    """The text in the source language (for the translator; the hash decides)."""
+    """The text in the source language that was translated."""
     hash: str | None = None
-    """source_hash of the source text when it was translated; a different hash now marks the translation stale."""
+    """source_hash of the source text when it was translated; a different hash now means that the text moved or changed."""
     text: str | None = None
     """The translation; empty or missing: the source text is shown."""
     stale: bool = False
-    """The source changed since the text was translated (set by translate-template): not used until a person checks it and removes the flag."""
+    """The source changed since the text was translated (set by translate-template): used, with a warning, only when it is close to old_source, until a person checks it and removes the flag."""
     old_source: str | None = None
     """The source text the stale translation was made from."""
     obsolete: bool = False
@@ -451,9 +455,9 @@ def read_translation_file(path: Path, rel: str) -> TranslationFile:
 _HEADER = """\
 # Translation of {title!r} ({what}), written by `vidgen translate-template`.
 # Fill in each `text:` (the `source:` is the original; an empty text shows the source).
-# `stale: true`: the source changed since it was translated; check the text, then delete the
-# `stale` and `old_source` lines. `obsolete: true`: the key is gone from the config (kept so the
-# text is not lost; delete it when done). Run the command again after editing the config: it
+# `stale: true`: the source changed since it was translated (the text is used only when the change
+# is small); check the text, then delete the `stale` and `old_source` lines. `obsolete: true`: the
+# key is gone from the config (kept so the text is not lost; delete it when done). Run the command again after editing the config: it
 # keeps your translations. `references` are written by the command (do not edit them).
 # `removed` holds translations whose key now has another text; they are not shown, but the
 # command uses them again if their source returns to the scene (delete those you do not need).
@@ -492,17 +496,30 @@ def dump_translation_file(doc: TranslationFile, title: str, what: str) -> str:
 # ----- applying a file ---------------------------------------------------------------------------
 
 
+class Reworded(NamedTuple):
+    """The source texts (as written) of a translation used although its source changed: ``old_source`` it was
+    made from and ``source`` now; ``numbers_differ``: their digits are not the same."""
+
+    old_source: str
+    source: str
+    numbers_differ: bool
+
+
 @dataclass
 class TranslationReport:
-    """What applying a translation file did: ``applied`` key -> (source, translation), keys whose
-    translation is ``stale`` (not used), ``unknown`` keys (nothing at that place of the config;
-    obsolete ones not included), keys still ``untranslated`` in the file, ``broken``
-    references (the place no longer names the text) and ``clashing`` places: mapping keys (chart
+    """What applying a translation file did, by the key of the text's place in the config:
+    ``applied`` key -> (source, translation); ``moved`` key -> the key its entry has in the file;
+    ``reworded`` the applied ones whose source changed a little; ``stale`` ones not used because it
+    changed more. File keys: ``unknown`` (nothing at that place, or a text that another entry
+    translates; obsolete ones not included), still ``untranslated``. ``references`` followed (place ->
+    key), ``broken`` ones (no place names the text) and ``clashing`` places: mapping keys (chart
     series names) that keep the source name because two of a mapping would become the same."""
 
     file: str
     language: str | None
     applied: dict[str, tuple[str, str]] = field(default_factory=dict)
+    moved: dict[str, str] = field(default_factory=dict)
+    reworded: dict[str, Reworded] = field(default_factory=dict)
     stale: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
     untranslated: list[str] = field(default_factory=list)
@@ -513,60 +530,192 @@ class TranslationReport:
     missing: bool = False
 
 
+class _SiblingTexts:
+    """The texts of the raw config ``data`` whose keys differ from a given one only in list indexes and the beat id."""
+
+    def __init__(self, data: Any) -> None:
+        self._data = data
+        self._texts: dict[tuple[Seg, ...], dict[str, str]] = {}
+        self._places: dict[tuple[Seg, ...], dict[str, list[str]]] = {}
+
+    @staticmethod
+    def _is_beat(segs: Sequence[Seg], depth: int) -> bool:
+        return depth == 3 and segs[0].value == "scenes" and segs[2].value == "beats"
+
+    def _pattern(self, key: str) -> tuple[Seg, ...]:
+        segs = parse_key(key)
+        return tuple(Seg(seg.kind, None) if seg.kind == "index" or self._is_beat(segs, depth) else seg for depth, seg in enumerate(segs))
+
+    def of(self, key: str) -> dict[str, str]:
+        """Key -> text, in config order (the text at ``key`` too)."""
+        pattern = self._pattern(key)
+        if pattern not in self._texts:
+            cursors = {format_key(segs): _Cursor(self._data, segs) for segs in self._keys(pattern)}
+            self._texts[pattern] = {place: text for place, cursor in cursors.items() if cursor.ok and (text := cursor.get()) is not None}
+        return self._texts[pattern]
+
+    def with_hash(self, key: str, digest: str) -> list[str]:
+        """The keys of :meth:`of` whose text as written has the hash ``digest``."""
+        pattern = self._pattern(key)
+        if pattern not in self._places:
+            places = self._places[pattern] = {}
+            for place, text in self.of(key).items():
+                places.setdefault(source_hash(as_written(text)), []).append(place)
+        return self._places[pattern].get(digest, [])
+
+    def _keys(self, pattern: Sequence[Seg]) -> list[list[Seg]]:
+        found: list[tuple[list[Seg], Any, Any, Any]] = [([], self._data, None, None)]   # key so far, its node, the node's owner and name
+        for depth, seg in enumerate(pattern):
+            longer: list[tuple[list[Seg], Any, Any, Any]] = []
+            for segs, node, owner, name in found:
+                if seg.kind == "as":
+                    if not isinstance(node, dict):
+                        longer.append(([*segs, seg], {seg.value: node}, owner, name))
+                    elif pattern[depth + 1 : depth + 2] != (Seg("field", seg.value),):   # else the key of a full mapping has no ``=field``
+                        longer.append(([*segs, seg], node, owner, name))
+                    continue
+                choices = [seg]
+                if seg.value is None:
+                    items = node if isinstance(node, list) else []
+                    values = range(len(items)) if seg.kind == "index" else [ident for ident in _item_ids(owner, name, items) if ident is not None]
+                    choices = [Seg(seg.kind, value) for value in values]
+                for choice in choices:
+                    if depth == len(pattern) - 1:
+                        longer.append(([*segs, choice], None, None, None))
+                    elif (step := _Cursor._step(node, choice, owner, name)) is not None:
+                        longer.append(([*segs, choice], node[step], node, choice.value))
+            found = longer
+        return [segs for segs, *_ in found]
+
+
+#: How alike two source texts are (0 to 1) for the translation of one to be used for the other; a
+#: text of at most ``_SHORT_WORDS`` words needs ``_ALIKE_SHORT`` and the same digits.
+_ALIKE, _ALIKE_SHORT, _SHORT_WORDS = 0.6, 0.87, 2
+
+
+def _numbers(text: str) -> list[str]:
+    return re.findall(r"\d+", text)
+
+
+def _is_alike(old: str, new: str) -> bool:
+    """Whether ``new`` is ``old`` with a small change, so that its translation is still worth using."""
+    def ratio(a: Sequence[str], b: Sequence[str]) -> float:
+        return SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+    old, new = old.casefold(), new.casefold()
+    if min(reading_words(old), reading_words(new)) <= _SHORT_WORDS:
+        return _numbers(old) == _numbers(new) and ratio(old, new) >= _ALIKE_SHORT
+    return ratio(old.split(), new.split()) >= _ALIKE or ratio(old, new) >= _ALIKE
+
+
+def _made_from(entry: TranslationEntry) -> str | None:
+    """The source text that the entry's translation was made from, when the file has it."""
+    return entry.old_source if entry.stale else entry.source
+
+
+def _entry_places(data: Any, entries: Mapping[str, TranslationEntry], siblings: _SiblingTexts) -> dict[str, str]:
+    """The key of each translated entry whose source text is in the config -> where: at that key, else
+    the first text with its hash in the same scene that no other entry has."""
+    places = {}
+    for key, entry in entries.items():
+        text = as_written(read_text(data, key)) if entry.translated else None
+        if text is not None and (_entry_hash(entry) in (None, source_hash(text)) or _made_from(entry) == text):
+            places[key] = key
+    taken = set(places)
+    for key, entry in entries.items():
+        digest = _entry_hash(entry)
+        if entry.translated and key not in places and digest is not None:
+            place = next((place for place in siblings.with_hash(key, digest) if place not in taken), None)
+            if place is not None:
+                places[key] = place
+                taken.add(place)
+    return places
+
+
 def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = "") -> tuple[dict[str, Any], TranslationReport]:
     """``data`` (a raw config mapping, not modified) with the translations of ``doc`` in place,
-    and a :class:`TranslationReport`. Texts first, then references, then all
+    and a :class:`TranslationReport`. An entry whose source moved within its scene follows it; one whose
+    source changed a little (:func:`_is_alike`) is still used. Texts first, then references, then all
     mapping keys at once (every key and reference is a path in the source config)."""
     out = unshared_copy(data)
-    report = TranslationReport(rel, doc.language, references=dict(doc.references))
+    report = TranslationReport(rel, doc.language)
     renames = _KeyRenames()
+    siblings = _SiblingTexts(data)
+    places = _entry_places(data, doc.entries, siblings)
+    taken = set(places.values())
     ordered = sorted(doc.entries.items(), key=lambda kv: names_key(kv[0]))
     for key, entry in ordered:
-        cursor = _Cursor(out, parse_key(key))
-        if not cursor.ok:
-            if not entry.obsolete:
+        place = places.get(key, key)
+        current = read_text(data, place)
+        if current is None or (key not in places and place in taken):
+            if not entry.obsolete and (current is None or entry.translated):
                 report.unknown.append(key)
             continue
-        current = cursor.get()
-        assert current is not None
         if not entry.translated:
             report.untranslated.append(key)
             continue
-        written = as_written(current)
-        changed = (entry.hash is not None and entry.hash != source_hash(written)) or (
-            entry.hash is None and entry.source is not None and entry.source != written
-        )
-        if entry.stale or changed:
-            report.stale.append(key)
-            continue
+        if place != key:
+            report.moved[place] = key
+        source, old_source = as_written(current), _made_from(entry)
+        if old_source != source and (entry.stale or key not in places):
+            if old_source is None or not _is_alike(old_source, source):
+                report.stale.append(place)
+                continue
+            report.reworded[place] = Reworded(old_source, source, _numbers(old_source) != _numbers(source))
         text = entry.text or ""
         if not current.endswith("\n"):
             text = text.rstrip("\n")  # a YAML block scalar ends with a line break
+        cursor = _Cursor(out, parse_key(place))
         if cursor.kind == "key":
-            renames.add(key, cursor, text)
+            renames.add(place, cursor, text)
         else:
             cursor.set(text)
-        report.applied[key] = (str(current), text)
+        report.applied[place] = (str(current), text)
     report.clashing = renames.drop_clashing()
     for key in report.clashing:
         del report.applied[key]
-    variables = Variables.of(data)
-    for place, key in doc.references.items():
-        if key not in report.applied:
-            continue
-        source, text = report.applied[key][0], str(variables.value(report.applied[key][1]))
-        cursor = _Cursor(out, parse_key(place))
-        value = cursor.get() if cursor.ok else None
-        renamed = _renamed(value, source, text) if value is not None else None
-        if renamed is not None and cursor.kind == "key":
-            renames.add(place, cursor, renamed)
-        elif renamed is not None:
-            cursor.set(renamed)
-        elif value is None or _renamed(value, text, text) is None:
-            report.broken.append(place)
+        report.reworded.pop(key, None)
+    _follow_references(out, doc.references, Variables.of(data), renames, siblings, report)
     report.clashing += renames.drop_clashing()
     renames.apply()
     return out, report
+
+
+def _follow_references(
+    out: dict[str, Any], references: Mapping[str, str], variables: Variables, renames: _KeyRenames, siblings: _SiblingTexts, report: TranslationReport
+) -> None:
+    """Rename the ``references`` of a translation file in ``out`` to the translations of the texts they
+    name. A place that no longer names its text (a beat was inserted before it) passes to a sibling that does."""
+    def follow(place: str, key: str) -> bool:
+        source, text = report.applied[key][0], str(variables.value(report.applied[key][1]))
+        cursor = _Cursor(out, parse_key(place))
+        value = cursor.get() if cursor.ok else None
+        if value is None:
+            return False
+        renamed = _renamed(value, source, text)
+        if renamed is None:
+            return _renamed(value, text, text) is not None
+        if cursor.kind == "key":
+            renames.add(place, cursor, renamed)
+        else:
+            cursor.set(renamed)
+        return True
+
+    filed = {report.moved.get(key, key): key for key in report.applied}
+    lost = []
+    for place, file_key in references.items():
+        key = filed.get(file_key)
+        if key is not None and follow(place, key):
+            report.references[place] = key
+        elif key is not None:
+            lost.append((place, key))
+    for place, key in lost:
+        source = report.applied[key][0]
+        now = next((other for other, value in siblings.of(place).items() if other not in report.references and _renamed(value, source, "") is not None), None)
+        if now is not None and follow(now, key):
+            report.references[now] = key
+        else:
+            report.broken.append(place)
 
 
 # ----- listing the texts of a config (needs the models) ------------------------------------------
@@ -1034,6 +1183,10 @@ def merge_template(
 DEFAULT_FOLDER = "translations"
 #: How many keys a warning lists before "and N more".
 _SHOWN = 8
+#: How much of a changed text a warning shows.
+_SHOWN_CHARS = 60
+#: The key of a beat's text; the group is the beat's id.
+BEAT_TEXT_KEY = re.compile(r"scenes\.\w+\.beats\.(\w+)\.text")
 
 
 def project_texts(project: Project) -> tuple[list[TextItem], dict[str, str]]:
@@ -1229,6 +1382,44 @@ def _few(keys: Sequence[str]) -> str:
     return shown + (f" and {len(keys) - _SHOWN} more" if len(keys) > _SHOWN else "")
 
 
+def _shown_change(old: str, new: str) -> tuple[str, str]:
+    """The words of ``old`` and ``new`` that differ, each on one line, in quotes, with ``…`` for what is left out."""
+    is_spaced = max(map(len, [*old.split(), *new.split()])) <= _SHOWN_CHARS // 2   # else Chinese, Japanese...: by character
+    a, b = (text.split() if is_spaced else list(" ".join(text.split())) for text in (old, new))
+    start = len(commonprefix([a, b]))
+    after = len(commonprefix([a[start:][::-1], b[start:][::-1]]))
+    if start in (len(a) - after, len(b) - after):   # words only added or only taken out: show the one before, else after
+        start, after = (start - 1, after) if start else (start, max(after - 1, 0))
+
+    def shown(units: list[str]) -> str:
+        part = (" " if is_spaced else "").join(units[start : len(units) - after])
+        is_cut = len(part) > _SHOWN_CHARS
+        return f'"{"…" if start else ""}{part[:_SHOWN_CHARS]}{"…" if after or is_cut else ""}"'
+
+    return shown(a), shown(b)
+
+
+def reworded_warnings(project: Project, spoken_only: bool = False) -> list[str]:
+    """One warning for each text (``spoken_only``: of a beat) that keeps its translation although its
+    source changed since it was translated, at most ``_SHOWN``, then how many more there are."""
+    report = project.translation
+    if report is None:
+        return []
+    command = f"vidgen translate-template{f' --variant {project.variant}' if project.variant else ''}"
+    reworded = {key: change for key, change in report.reworded.items() if not spoken_only or BEAT_TEXT_KEY.fullmatch(key)}
+    out = []
+    for key, change in list(reworded.items())[:_SHOWN]:
+        is_respaced = change.old_source.split() == change.source.split()
+        what = "only its spaces" if is_respaced else " -> ".join(_shown_change(change.old_source, change.source))
+        out.append(
+            f"translations ({report.file}): {key} keeps its translation, but its source changed: {what}; "
+            f"check it, run `{command}`, then delete its `stale: true`{'; the numbers differ' if change.numbers_differ else ''}"
+        )
+    if len(reworded) > _SHOWN:
+        out.append(f"translations ({report.file}): and {len(reworded) - _SHOWN} more texts keep their translation although their source changed")
+    return out
+
+
 def has_own_translations(project: Project) -> bool:
     """Whether a variant names a translation file that is not the base config's."""
     return project.source_config.translations not in (None, project.base_config.translations)
@@ -1274,12 +1465,13 @@ def untranslated_warnings(project: Project) -> list[str]:
     if project.variant is None or primary_language(language) == primary_language(source_language):
         return []
     untranslated, stale = source_text_beats(project.base_project, project)
-    count = len(untranslated) + len(stale)
-    if not count:
+    beats = [beat.id for _, beat in project.beats()]
+    in_source = [beat_id for beat_id in beats if beat_id in {*untranslated, *stale}]
+    if not in_source:
         return []
     return [
-        f"{count} of {sum(1 for _ in project.beats())} beats still have the source text ({source_language}) although this variant is in "
-        f"{language or 'en'}; translate them (`vidgen translate-template --variant {project.variant}`), "
+        f"{len(in_source)} of {len(beats)} beats still have the source text ({source_language}) although this variant is in "
+        f"{language or 'en'}: {_few(in_source)}; translate them (`vidgen translate-template --variant {project.variant}`), "
         f"or set the base config's `language:` if the texts are already in {primary_language(language)}"
     ]
 
@@ -1299,8 +1491,8 @@ def _left_out_variables(project: Project, items: Sequence[TextItem], report: Tra
 
 def translation_warnings(project: Project) -> list[str]:
     """``vidgen validate`` warnings about the project's translation file: texts
-    not translated (shown in the source language), stale translations (not used), entries that
-    name nothing, names whose translations clash, places that name a translated text but are not
+    not translated (shown in the source language), translations used although their source changed
+    (:func:`reworded_warnings`), stale translations (not used), entries that name nothing, names whose translations clash, places that name a translated text but are not
     updated, translations without a variable of their source, a file language other than the config's. Empty without ``translations:``."""
     from vidgen import extensions
     from vidgen.languages import primary_language
@@ -1324,16 +1516,24 @@ def translation_warnings(project: Project) -> list[str]:
     missing = [k for k in keys if k not in report.applied and k not in report.stale and k not in report.clashing]
     if missing:
         out.append(f"{where}: {len(missing)} of {len(keys)} texts are not translated and show the source text: {_few(missing)}")
+    out += reworded_warnings(project)
     if report.stale:
         out.append(
             f"{where}: {len(report.stale)} translations are not used because their source text changed (stale): "
-            f"{_few(report.stale)}; run `vidgen translate-template` (it moves texts whose place changed and marks the rest), "
+            f"{_few(report.stale)}; run `vidgen translate-template` (it marks them), "
             "then check those and delete their `stale: true`"
         )
-    if report.unknown:
+    replaced = [key for key in report.unknown if key in report.applied]   # another text moved to the place of a deleted one
+    nowhere = [key for key in report.unknown if key not in report.applied]
+    if nowhere:
         out.append(
-            f"{where}: {len(report.unknown)} entries name nothing in the config: {_few(report.unknown)}; "
+            f"{where}: {len(nowhere)} entries name nothing in the config: {_few(nowhere)}; "
             "run `vidgen translate-template` (it keeps their texts as obsolete)"
+        )
+    if replaced:
+        out.append(
+            f"{where}: {len(replaced)} entries translate a text that is gone from its scene: {_few(replaced)}; "
+            "run `vidgen translate-template` (it keeps them under `removed`)"
         )
     if report.clashing:
         out.append(

@@ -33,7 +33,7 @@ from vidgen.narration_script import compared_text, one_line_text
 from vidgen.next_command import translate_template_command, tts_command
 from vidgen.project import Project
 from vidgen.review import CheckedNote, has_unprintable, one_line
-from vidgen.translation import parse_key
+from vidgen.translation import BEAT_TEXT_KEY
 from vidgen.tts.run import plan_tts
 from vidgen.variables import REFERENCE, Variables, as_written
 from vidgen.voicesounds import SOUND_MARKER, take_out_sounds
@@ -191,7 +191,10 @@ class _Texts:
         file = (project.root / report.file).resolve() if report is not None and in_translation else project.config_file
         place = None
         try:
-            place = self.lines.translated_text(report.file, key) if report is not None and in_translation else self.lines.beat_text(*self.places[beat])
+            if report is not None and in_translation:
+                place = self.lines.translated_text(report.file, report.moved.get(key, key))
+            else:
+                place = self.lines.beat_text(*self.places[beat])
         except Exception:   # a file changed meanwhile, a JSON config, odd data: a text without a place is refused
             pass
         if place is not None and place.file is not None and not in_translation:
@@ -205,6 +208,8 @@ class _Texts:
                 raise _Refused("vidgen writes only YAML files; change it there")
             if report is not None and key in report.stale:
                 raise _Refused("its translation was made from an older source text and is not used; update it there")
+            if report is not None and key in report.reworded:
+                raise _Refused("its translation was made from an older source text; check it and update it there")
             if report is not None and key in report.untranslated:
                 raise _Refused("it is not translated yet; write the translation there")
             if place is None or line is None or not isinstance(place.node, yaml.ScalarNode):
@@ -458,13 +463,20 @@ def _without_texts(project: Project, beats: set[str]) -> Any:
     return data
 
 
-def _translations(project: Project, beats: set[str]) -> Any:
-    """What the project's translation file does, except for the texts of ``beats``."""
+def _beat_entries(project: Project, beats: set[str]) -> set[str]:
+    """The keys of the texts of ``beats``, and those their entries have in the translation file."""
+    keys = {f"scenes.{scene.id}.beats.{beat.id}.text" for scene, beat in project.beats() if beat.id in beats}
+    moved = project.translation.moved if project.translation is not None else {}
+    return keys | {moved[key] for key in keys if key in moved}
+
+
+def _translations(project: Project, keys: set[str]) -> Any:
+    """What the project's translation file does, except for the entries and texts ``keys``."""
     report = project.translation
     if report is None:
         return None
-    keys = {f"scenes.{scene.id}.beats.{beat.id}.text" for scene, beat in project.beats() if beat.id in beats}
-    return {key: texts for key, texts in report.applied.items() if key not in keys}, set(report.stale) - keys, report.unknown, report.broken, report.clashing
+    applied = {key: texts for key, texts in report.applied.items() if key not in keys}
+    return applied, set(report.stale) - keys, set(report.unknown) - keys, report.broken, report.clashing
 
 
 def _check_changes(before: Project, after: Project, texts: Mapping[str, str]) -> None:
@@ -475,16 +487,19 @@ def _check_changes(before: Project, after: Project, texts: Mapping[str, str]) ->
     others = [beat for beat in new if beat not in changed and new[beat] != old.get(beat)]
     if others or old.keys() != new.keys():
         raise VidgenError(f"other beats{where} would change too: {', '.join(others)}")
-    if _without_texts(before, changed) != _without_texts(after, changed) or _translations(before, changed) != _translations(after, changed):
+    entries = _beat_entries(before, changed) | _beat_entries(after, changed)
+    if _without_texts(before, changed) != _without_texts(after, changed) or _translations(before, entries) != _translations(after, entries):
         raise VidgenError(f"more than the beats' texts{where} would change")
 
 
 def _new_stale(before: Project, after: Project) -> StaleTranslations | None:
-    if before.translation is None or after.translation is None:
+    """The beats whose translation is no longer used ``after`` the change, or only until it is checked (reworded)."""
+    old, new = before.translation, after.translation
+    if old is None or new is None:
         return None
-    keys = [key for key in after.translation.stale if key not in before.translation.stale]
-    beats = tuple(str(parse_key(key)[-2].value) for key in keys)
-    return StaleTranslations(after.variant, after.root / after.translation.file, beats) if beats else None
+    outdated = [key for key in old.applied if key not in new.applied or (key in new.reworded and key not in old.reworded)]
+    beats = tuple(match[1] for key in outdated if (match := BEAT_TEXT_KEY.fullmatch(key)))
+    return StaleTranslations(after.variant, after.root / new.file, beats) if beats else None
 
 
 def write_beat_texts(project: Project, texts: Mapping[str, str], held: Mapping[str, str] | None = None) -> AppliedTexts:

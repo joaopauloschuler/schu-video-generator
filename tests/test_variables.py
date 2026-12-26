@@ -342,7 +342,9 @@ def test_translations_use_the_text_as_written(tmp_path: Path) -> None:
     assert _project(tmp_path, GERMAN, "de").config.scenes[0].beats[0].text == "In Bern kostet es 49,00 Franken."
     dearer = _project(tmp_path, GERMAN.replace("price: 49", "price: 50"), "de")
     assert dearer.config.scenes[0].beats[0].text == "In Bern kostet es 50,00 Franken." and dearer.translation.stale == []
-    assert _project(tmp_path, GERMAN.replace("you pay", "one pays"), "de").translation.stale == [LINE]
+    reworded = _project(tmp_path, GERMAN.replace("you pay", "one pays"), "de")
+    assert reworded.translation.reworded == {LINE: ("In ${city} you pay ${price} francs.", "In ${city} one pays ${price} francs.", False)}
+    assert reworded.config.scenes[0].beats[0].text == "In Bern kostet es 49,00 Franken."
 
 
 def test_what_is_wrong_in_a_translation(tmp_path: Path) -> None:

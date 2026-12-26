@@ -173,14 +173,21 @@ def test_beats_in_the_source_text_and_edited_beats_are_warned_about(rendered: Ca
     data["scenes"][1]["beats"][0]["text"] = "One two three four five."
     root = rendered(data, {"intro_b1": "Olá.", "custom": {"source": "One two three four.", "text": "Um dois três quatro."}})
     result = subtitles(root)
-    assert (result.untranslated, result.stale, result.outdated) == (["intro_b2"], ["custom"], ["custom"])
+    assert (result.untranslated, result.stale, result.outdated) == (["intro_b2"], [], ["custom"])
     messages = [r.getMessage() for r in caplog.records]
     assert messages == [
         "1 beat(s) are not translated and show the source text: intro_b2",
-        "1 beat(s) show the source text because it changed since they were translated (stale): custom",
+        'translations (pt.yaml): scenes.main.beats.custom.text keeps its translation, but its source changed: "…four." -> "…four five."; '
+        "check it, run `vidgen translate-template --variant pt`, then delete its `stale: true`",
         "the video still says the old text of custom; render it again",
     ]
-    assert "Second beat." in result.srt.read_text(encoding="utf-8")
+    srt = result.srt.read_text(encoding="utf-8")
+    assert "Second beat." in srt and "Um dois três quatro." in srt
+    data["scenes"][1]["beats"][0]["text"] = "Something else entirely."
+    caplog.clear()
+    (root / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert subtitles(root).stale == ["custom"]
+    assert "1 beat(s) show the source text because it changed since they were translated (stale): custom" in caplog.messages
 
 
 def test_texts_written_in_the_variant_need_no_translation_file(rendered: Callable[..., Path]) -> None:

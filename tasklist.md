@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 670** (the last completed step is 669). Each step raises this number in its commit.
+**Next step number: 671** (the last completed step is 670). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -772,3 +772,4 @@ Nice-to-have / performance
 - [ ] `examples/gps-time-of-flight/README.md` renders its music to an `.mp3`, so repeating the command needs `--force`: use a `.wav`, or name `--force`
 - [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more
 - [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
+- [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)

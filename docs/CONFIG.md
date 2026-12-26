@@ -4152,17 +4152,27 @@ references:
 
 | entry key | | |
 |---|---|---|
-| `source` | | the text in the config (for the translator; the `hash` decides) |
+| `source` | | the text in the config that was translated |
 | `hash` | | the first 10 hex digits of the source's SHA-1 when it was translated |
 | `text` | `null` | the translation; empty: the source text is shown |
-| `stale` | `false` | the source changed since the text was translated (set by the command): not used until you check it and delete the flag |
+| `stale` | `false` | the source changed since the text was translated (set by the command). Until you check it and delete the flag, the translation is used only when the change since `old_source` is small, with a warning |
 | `old_source` | | the source the stale translation was made from |
 | `obsolete` | `false` | the key is gone from the config; kept so the text is not lost |
 
-When the project loads, every entry with a translation whose source still matches its `hash` (or
-its `source`, without a hash) replaces the text in the raw config before it is validated, so the
-narration, the TTS, the SRT, the captions, the scenes' on-screen text, chapter titles, MP4 tags
-and the thumbnail all follow. Then each `references` place that still names the source text is
+When the project loads, every entry with a translation replaces its source text in the raw config
+before it is validated, so the narration, the TTS, the SRT, the captions, the scenes' on-screen text,
+chapter titles, MP4 tags and the thumbnail all follow. After an edit of the config, the translation and its recording stay when:
+
+| edit | what happens |
+|---|---|
+| the text moved within its scene (a beat or list item was inserted or deleted before it) | the entry follows it: its `hash` (without one, its `source`) finds the text |
+| a small change at the same key (a typo, a few words) | the translation is used, with a warning that shows the change and says when the numbers differ |
+| a larger change, or a change to a text that also moved | *stale*: the source text is shown and spoken, with a warning |
+
+A change is small when at least 60 % of the characters or words stay. A text of one or two words must
+keep 87 % of its characters, and its numbers.
+
+Then each `references` place that names the source text, also one that moved, is
 renamed (`bar:Preview 480p` → `bar:Prévia 480p`, `point:sparse@8` → `point:esparso@8`). When
 translating the keys of one mapping (`series: {baseline: [...]}`) would make two of them the
 same, those keep their source name, so no series is lost, and `vidgen validate` lists them. A
@@ -4214,22 +4224,28 @@ variants:
   language (none: English).
 
 **Updating.** Run the command again after editing the config: it keeps every translation whose
-source is unchanged; a changed source keeps the old text with `stale: true` and `old_source` (not
-used until checked); a text that moved (an item inserted before it) is found again by its hash
+source is unchanged; a changed source keeps the old text with `stale: true` and `old_source`: check
+it, then delete both lines; a text that moved (an item inserted before it) is found again by its hash
 in the same scene; a translated key that is gone is kept with `obsolete: true`, an untranslated
 one dropped. When another text took the key of a translation that is no longer used (a beat or
 list item before it was deleted), the translation goes to the `removed` list; it returns when the same
 source text is in that scene again. Delete the items you do not need. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
 
 **`vidgen validate`** warns (it does not fail) about texts left in the source language (listed),
-stale translations, entries that name nothing in the config, names kept in the source language
+translations used although their source changed (one line per text), stale translations, entries that
+name nothing in the config or whose text is gone, names kept in the source language
 because their translations clash, places that name a translated text
 but are not in `references` (run the command again), a file whose `language` differs from the
 video's, a missing file, beats that still have the source text in a variant in another language
-without a translation file of its own (counted), and base pronunciation entries a variant in
+without a translation file of its own (listed), and base pronunciation entries a variant in
 another language keeps. It prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`;
 `validate --json` has `language` and `translations` (top level and per variant). `vidgen tts` and
-`vidgen render` warn too, before they start, when beats of a variant in another language still have the source text.
+`vidgen render` warn too, before they start, when beats of a variant in another language still have the source text,
+and when translations are used although their source changed (so do `vidgen script`, `subtitles` and `dub-track`):
+
+```
+translations (translations/pt.yaml): scenes.a.beats.a_b2.text keeps its translation, but its source changed: "…drnk…" -> "…drink…"; check it, run `vidgen translate-template --variant pt`, then delete its `stale: true`
+```
 
 Known limits: translations change texts that exist in the config (a default such as a histogram's
 `mean_label` cannot be added by a translation file; set it in the scene); number formats
@@ -4245,7 +4261,7 @@ translation needs no narration or render of its own: `<output>[_preview].<langua
 `.vtt` beside the video (`out.pt-BR.srt`; many players load a file named that way). Each beat's
 cues stay within the beat's time in the video; inside it the words are timed by estimate. The variant needs a
 `language:` of its own and the video's scenes and beats (a Short or a re-cut variant needs its own
-render). Beats that show the source text and beats edited since the render are listed as warnings.
+render). Beats that show the source text, beats whose source changed a little since they were translated and beats edited since the render are listed as warnings.
 Captions burned into the video stay in its language.
 
 When `vidgen render` joins that video again, it writes these files again, with the variant's texts of
@@ -21278,7 +21294,7 @@ and the other variants are still checked (the human output does the same since S
 | `included` | list | the [`include:` files](#shared-casts-and-sets-include-and-sets) merged into the config (absolute paths, in merge order); empty without `include:` |
 | `title` | str \| null | |
 | `language` | str \| null | the base config's `language` |
-| `translations` | object \| null | the base config's translation file: `{file, language, applied, stale, unknown, clashing, untranslated}` (`applied` a count, the others key lists; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
+| `translations` | object \| null | the base config's translation file: `{file, language, applied, moved, reworded, stale, unknown, clashing, untranslated}` (`applied` a count; `moved` an object, the key of a text that moved → its entry's key in the file; `reworded` a list of `{key, old_source, source, numbers_differ}`, translations used although their source changed; the others key lists; `unknown`: entries that name nothing or whose text is gone; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
 | `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is named in `warnings`) |
@@ -22019,7 +22035,7 @@ With `--apply FILE`: the same keys (`action` is `apply`; `beats` compares with t
 | `not_written` | list | `{beat, reason, file, line}`: where to change the text by hand; `line` `null` when it is not certain |
 | `tts_characters` | int | what `vidgen tts` would send for the written beats (stored recordings cost nothing) |
 | `record_again` | list | written beats that you recorded yourself |
-| `stale_translations` | list | translations made from a text that changed: `{variant, file, beats}` |
+| `stale_translations` | list | translations made from a text that changed, also those still used: `{variant, file, beats}` |
 
 `ok` is false and the exit code 1 when `not_written` has a beat.
 

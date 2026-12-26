@@ -209,6 +209,30 @@ def test_a_translation(files: Callable[..., Path]) -> None:
     assert "translate-template" in refusal(applied(root, ("One.", "Um."), variant="pt"))[0]
 
 
+MOVED = VIDEO % "      - text: Hello.\n      - text: One line about it." + "variants:\n  pt: {language: pt, translations: pt.yaml}\n"
+MOVED_PT = "entries:\n  scenes.a.beats.a_b1.text: {source: One line about it., text: Uma linha sobre isso.}\n"
+
+
+def test_a_translation_whose_beat_moved(files: Callable[..., Path]) -> None:
+    root = files(MOVED, pt=MOVED_PT)
+    result = applied(root, ("Uma linha sobre isso.", "Uma frase sobre isso."), variant="pt")
+    assert [(text.beat, text.file.name, text.line) for text in result.written] == [("a_b2", "pt.yaml", 2)]
+    assert (root / "pt.yaml").read_text(encoding="utf-8") == MOVED_PT.replace("linha", "frase")
+    for new in ("One sentence about it.", "Other words."):   # in the base video
+        [stale] = applied(files(MOVED, pt=MOVED_PT), ("One line about it.", new)).stale
+        assert (stale.variant, stale.beats) == ("pt", ("a_b2",))
+
+
+def test_a_translation_still_used_after_its_source_changed(files: Callable[..., Path]) -> None:
+    video = MOVED.replace("      - text: Hello.\n", "")
+    root = files(video, pt=MOVED_PT)
+    [stale] = applied(root, ("One line about it.", "One line about this.")).stale
+    assert stale.beats == ("a_b1",) and Project.load(root, "pt").config.scenes[0].beats[0].text == "Uma linha sobre isso."
+    reason, file, line = refusal(applied(root, ("Uma linha sobre isso.", "Outra."), variant="pt"))
+    assert "older source text" in reason and "not used" not in reason and (file, line) == ("pt.yaml", 2)
+    assert applied(root, ("One line about this.", "One line about that.")).stale == ()   # it was out of date already
+
+
 def test_a_cold_open_copy_follows_its_beat(files: Callable[..., Path]) -> None:
     video = TWO + "cold_open: [a_b2]\n"
     root = files(video)

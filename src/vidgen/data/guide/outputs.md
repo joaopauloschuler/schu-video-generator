@@ -113,7 +113,10 @@ scenes:
   `translations/pt.yaml` and prints the `variants:` entry to paste into `video.yaml`. Fill in every
   `text:` of the file (keep it short: translations run longer), then `vidgen validate` (lists what
   is still untranslated), `vidgen tts --variant pt` (voices only translated beats), then storyboard
-  and lint the variant: longer text can overflow where the source fit.
+  and lint the variant: longer text can overflow where the source fit. After an edit of the source,
+  a translation and its recording stay when the text only moved in its scene or changed a little (a
+  typo): check the lines `keeps its translation, but its source changed`, run `translate-template`
+  again and delete each `stale: true`. After a larger change the source text is spoken: translate it.
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
   `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
   Captions burned into the video stay in the source language. A later render of the base writes both

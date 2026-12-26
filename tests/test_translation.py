@@ -32,10 +32,13 @@ from vidgen.translation import (
     TRANSLATABLE,
     MergeStats,
     RemovedTranslation,
+    Reworded,
     TextItem,
     TextMarker,
     TranslationEntry,
     TranslationFile,
+    TranslationReport,
+    _shown_change,
     apply_translations,
     dump_translation_file,
     extract_texts,
@@ -44,6 +47,7 @@ from vidgen.translation import (
     parse_key,
     project_texts,
     read_text,
+    reworded_warnings,
     source_hash,
     untranslated_warnings,
 )
@@ -886,13 +890,165 @@ def test_translations_do_not_count_pause_items(make_project) -> None:
     texts = {1: ("one", "um"), 3: ("two", "dois"), 4: ("three", "três")}
     write_yaml(path, {"language": "pt-BR", "entries": {key(n): {"source": s, "hash": source_hash(s), "text": t} for n, (s, t) in texts.items()}})
     project = Project.load(root, variant="pt")
-    assert [b.text for b in project.config.scenes[0].beats] == ["um", "two", "three"]
-    assert project.translation is not None and project.translation.stale == [key(3)] and project.translation.unknown == [key(4)]
-    assert any("(it moves texts whose place changed and marks the rest)" in w for w in validate_warnings(project))
+    assert [b.text for b in project.config.scenes[0].beats] == ["um", "dois", "três"]
+    assert project.translation is not None and project.translation.moved == {key(2): key(3), key(3): key(4)}
+    assert not project.translation.stale and not project.translation.unknown and not project.translation.reworded
     assert main(["translate-template", str(root), "--variant", "pt"]) == 0
     project = Project.load(root, variant="pt")
     assert [b.text for b in project.config.scenes[0].beats] == ["um", "dois", "três"]
-    assert project.translation is not None and not project.translation.stale and not project.translation.unknown
+    assert project.translation is not None and not project.translation.stale and not project.translation.moved
+
+
+# ----- translations after an edit of the source ---------------------------------------------------
+
+COFFEE = ["Coffee is the most popular drnk in the world.", "Two billion cups are drunk every day.", "Most of it comes from Brazil."]
+CAFE = ["O café é a bebida mais popular do mundo.", "Dois bilhões de xícaras por dia.", "A maior parte vem do Brasil."]
+
+
+def beat_key(n: int) -> str:
+    return f"scenes.a.beats.a_b{n}.text"
+
+
+def translated(source: str, text: str, **more: Any) -> TranslationEntry:
+    return TranslationEntry(source=source, hash=source_hash(source), text=text, **more)
+
+
+def applied_to(beats: list[str], entries: dict[str, TranslationEntry] | None = None) -> tuple[list[str], TranslationReport]:
+    """The beat texts of scene ``a`` after applying ``entries`` (of ``COFFEE``, one per beat), and the report."""
+    if entries is None:
+        entries = {beat_key(n): translated(*pair) for n, pair in enumerate(zip(COFFEE, CAFE), start=1)}
+    out, report = apply_translations({"scenes": [{"id": "a", "beats": [{"text": text} for text in beats]}]}, TranslationFile(entries=entries))
+    return [beat["text"] for beat in out["scenes"][0]["beats"]], report
+
+
+def test_a_typo_fix_keeps_the_translation() -> None:
+    fixed = COFFEE[0].replace("drnk", "drink")
+    texts, report = applied_to([fixed, *COFFEE[1:]])
+    assert texts == CAFE and report.reworded == {beat_key(1): (COFFEE[0], fixed, False)}
+    assert list(report.applied) == [beat_key(n) for n in (1, 2, 3)] and not report.moved and not report.stale
+
+
+def test_an_inserted_and_a_deleted_beat_move_the_translations() -> None:
+    texts, report = applied_to(["Good morning.", *COFFEE])
+    assert texts == ["Good morning.", *CAFE] and report.moved == {beat_key(n + 1): beat_key(n) for n in (1, 2, 3)}
+    assert not (report.reworded or report.stale or report.unknown)
+    texts, report = applied_to([COFFEE[0], COFFEE[2]])
+    assert texts == [CAFE[0], CAFE[2]] and report.moved == {beat_key(2): beat_key(3)}
+    assert report.unknown == [beat_key(2)] and not report.stale   # the text of beat 2 is gone
+
+
+def test_an_inserted_beat_after_a_typo_fix() -> None:
+    texts, report = applied_to([COFFEE[0].replace("drnk", "drink"), "It wakes people up.", *COFFEE[1:]])
+    assert texts == [CAFE[0], "It wakes people up.", *CAFE[1:]]
+    assert list(report.reworded) == [beat_key(1)] and report.moved == {beat_key(3): beat_key(2), beat_key(4): beat_key(3)}
+
+
+def test_a_replaced_beat_stays_stale() -> None:
+    texts, report = applied_to([COFFEE[0], "Tea came to Europe much later than that.", COFFEE[2]])
+    assert texts[1].startswith("Tea") and report.stale == [beat_key(2)] and len(report.applied) == 2
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "kept"),
+    [
+        ("First we load the data.", "Then we train the model.", False),
+        ("Speed", "Render speed", False),
+        ("Colour chart", "Color chart", True),
+        ("Layer 1", "Layer 2", False),   # a short text with another number is another text
+        ("コーヒーは世界で最も人気のある飲物です。", "コーヒーは世界で最も人気のある飲み物です。", True),
+    ],
+)
+def test_how_much_a_source_may_change(old: str, new: str, kept: bool) -> None:
+    texts, report = applied_to([new], {beat_key(1): translated(old, "T")})
+    assert (texts == ["T"], list(report.reworded), report.stale) == ((True, [beat_key(1)], []) if kept else (False, [], [beat_key(1)]))
+
+
+def test_a_marked_translation_is_compared_with_its_old_source() -> None:
+    fixed = COFFEE[0].replace("drnk", "drink")
+    marked = {beat_key(1): translated(fixed, CAFE[0], stale=True, old_source=COFFEE[0])}   # as translate-template leaves it
+    texts, report = applied_to([fixed], marked)
+    assert texts == [CAFE[0]] and report.reworded == {beat_key(1): (COFFEE[0], fixed, False)}
+    texts, report = applied_to(["Good morning.", fixed], marked)
+    assert texts[1] == CAFE[0] and report.moved == {beat_key(2): beat_key(1)} and list(report.reworded) == [beat_key(2)]
+    texts, report = applied_to([COFFEE[0]], marked)   # the edit undone
+    assert texts == [CAFE[0]] and not report.reworded
+    for old_source in (None, "Tea came to Europe much later than that."):
+        texts, report = applied_to([fixed], {beat_key(1): translated(fixed, CAFE[0], stale=True, old_source=old_source)})
+        assert texts == [fixed] and report.stale == [beat_key(1)]
+
+
+def test_a_text_takes_one_entry_and_stays_in_its_scene() -> None:
+    entries = {beat_key(1): translated("Yes.", "Sim."), beat_key(2): translated("Yes.", "É."), "scenes.b.beats.b_b1.text": translated("No.", "Não.")}
+    texts, report = applied_to(["No.", "Yes.", "Yes."], entries)
+    assert texts == ["No.", "É.", "Sim."]   # beat 2 keeps its own entry
+    assert report.moved == {beat_key(3): beat_key(1)} and report.unknown == ["scenes.b.beats.b_b1.text"]
+
+
+def test_moved_items_of_every_key_form() -> None:
+    params = {"nodes": ["New", "Start", {"id": "end", "label": "End"}], "edges": ["New -> Start: come", "Start -> end: go"], "items": ["x", {"text": "One"}]}
+    entries = {
+        "scenes.s.params.nodes[0]=id.label": translated("Start", "Início"),
+        "scenes.s.params.nodes[1]=id.label": translated("End", "Fim"),
+        "scenes.s.params.edges[0]$:": translated("go", "vai"),
+        "scenes.s.params.items[0]=text.text": translated("One", "Um"),   # now a full mapping: another key, needs translate-template
+    }
+    out, report = apply_translations({"scenes": [{"id": "s", "params": params}]}, TranslationFile(entries=entries))
+    assert out["scenes"][0]["params"] == {
+        "nodes": ["New", {"id": "Start", "label": "Início"}, {"id": "end", "label": "Fim"}], "edges": ["New -> Start: come", "Start -> end: vai"],
+        "items": ["x", {"text": "One"}],
+    }
+    assert report.stale == ["scenes.s.params.items[0]=text.text"] and len(report.moved) == 3
+
+
+def test_references_follow_an_inserted_beat_and_item(make_project) -> None:
+    root, _ = translated_project(make_project)
+    data = yaml.safe_load((root / "video.yaml").read_text(encoding="utf-8"))
+    bars = data["scenes"][0]
+    bars["params"].update(labels=["Medium", "Fast", "Slow"], values=[3, 1, 2])
+    bars["beats"].insert(0, {"text": "Hello.", "actions": [{"highlight": "bar:Medium"}]})
+    write_yaml(root / "video.yaml", data)
+    project = Project.load(root, variant="pt")
+    first, second = project.config.scenes[0].beats
+    assert project.config.scenes[0].params["labels"] == ["Medium", "Rápido", "Lento"]
+    assert [a.targets() for a in first.actions + second.actions] == [["bar:Medium"], ["bar:Rápido"], ["bar:Lento", "bar1"]]
+    assert project.translation is not None and not project.translation.broken
+    assert not any("keep its source name" in w for w in validate_warnings(project))
+
+
+def test_the_warning_of_a_translation_whose_source_changed(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    old = {PT_KEYS[0]: ("In 2019 we sold 40 of these.", "Em 2019 vendemos 40."), PT_KEYS[1]: ("Second beta.", "Segunda.")}
+    entries = {key: {"source": source, "hash": source_hash(source), "text": text} for key, (source, text) in old.items()}
+    scenes = minimal_config()["scenes"]
+    scenes[0]["beats"][0]["text"] = "In 2019 we sold 45 of these."
+    root = pt_project(make_project, entries, base={"scenes": scenes})
+    project = Project.load(root, variant="pt")
+    start, end = "translations (pt.yaml): {} keeps its translation, but its source changed: ", "check it, run `vidgen translate-template --variant pt`, then delete its `stale: true`"
+    expected = [
+        start.format(PT_KEYS[0]) + f'"…40…" -> "…45…"; {end}; the numbers differ',
+        start.format(PT_KEYS[1]) + f'"…beta." -> "…beat."; {end}',
+    ]
+    assert reworded_warnings(project) == expected and set(expected) <= set(validate_warnings(project))
+    assert untranslated_warnings(project) == [source_text_warning("custom")]
+    assert main(["script", str(root), "--variant", "pt"]) == 0
+    assert capsys.readouterr().err.count("keeps its translation") == 2
+    assert project.translation is not None
+    project.translation.reworded = {f"scenes.a.params.items[{n}]": Reworded("a b", "a  b", False) for n in range(10)}
+    shown = reworded_warnings(project)
+    assert len(shown) == 9 and "changed: only its spaces;" in shown[0] and "and 2 more texts" in shown[-1]
+    assert reworded_warnings(project, spoken_only=True) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "shown"),
+    [
+        ("We load data.", "We quickly load data.", ('"We…"', '"We quickly…"')),
+        ("Load the data.", "Now load the data.", ('"Load…"', '"Now load…"')),
+        ("a b c d", "a d", ('"a b c…"', '"a…"')),
+        ("これはとても長い文章で、単語の間に空白がないので文字で比べます。飲物です。", "これはとても長い文章で、単語の間に空白がないので文字で比べます。飲み物です。", ('"…飲…"', '"…飲み…"')),
+    ],
+)
+def test_the_words_a_warning_shows(old: str, new: str, shown: tuple[str, str]) -> None:
+    assert _shown_change(old, new) == shown
 
 
 def test_merge_template_unit() -> None:
@@ -1194,6 +1350,11 @@ def test_tts_voices_translated_beats_into_the_variant_folder(make_project, api: 
     pt = root / "audio" / "pt"
     assert sorted(p.name for p in pt.glob("*.mp3")) == ["bars_b1.mp3", "flow_b1.mp3", "trend_b1.mp3"]
     assert tts.format_audio_summary(tts.audio_status(project)) == "3 ok, 0 stale, 0 missing"
+    video = root / "video.yaml"   # an edit of the source: the translation and its recording stay
+    video.write_text(video.read_text(encoding="utf-8").replace("Look at the fast bar.", "Look at the fastest bar."), encoding="utf-8")
+    project = Project.load(root, variant="pt")
+    assert project.config.scenes[0].beats[0].text == "Veja a barra rápida."
+    assert tts.format_audio_summary(tts.audio_status(project)) == "3 ok, 0 stale, 0 missing"
 
 
 # ----- a variant in another language that still speaks the source text ----------------------------
@@ -1201,9 +1362,9 @@ def test_tts_voices_translated_beats_into_the_variant_folder(make_project, api: 
 PT_KEYS = ("scenes.intro.beats.intro_b1.text", "scenes.intro.beats.intro_b2.text", "scenes.main.beats.custom.text")
 
 
-def source_text_warning(count: int, total: int = 3) -> str:
+def source_text_warning(*beats: str, total: int = 3) -> str:
     return (
-        f"{count} of {total} beats still have the source text (en) although this variant is in pt-BR; translate them "
+        f"{len(beats)} of {total} beats still have the source text (en) although this variant is in pt-BR: {', '.join(beats)}; translate them "
         "(`vidgen translate-template --variant pt`), or set the base config's `language:` if the texts are already in pt"
     )
 
@@ -1223,20 +1384,20 @@ def test_validate_counts_source_text_beats_only_without_an_own_translation_file(
         project = Project.load(root, variant="pt")
         return untranslated_warnings(project), [w for w in validate_warnings(project) if "source text" in w]
 
-    assert warnings(pt_project(make_project)) == ([source_text_warning(3)], [source_text_warning(3)])
+    assert warnings(pt_project(make_project)) == ([source_text_warning("intro_b1", "intro_b2", "custom")], [source_text_warning("intro_b1", "intro_b2", "custom")])
     stale = {"source": "Old.", "hash": source_hash("Old."), "text": "Velho."}
     counted, shown = warnings(pt_project(make_project, {PT_KEYS[0]: "Olá.", PT_KEYS[1]: stale}))
-    assert counted == [source_text_warning(2)] and shown and source_text_warning(2) not in shown
+    assert counted == [source_text_warning("intro_b2", "custom")] and shown and source_text_warning("intro_b2", "custom") not in shown
 
 
 def test_validate_shows_only_the_file_warning_of_an_own_translation_file(make_project) -> None:
     missing = Project.load(pt_project(make_project, translations="none.yaml"), variant="pt")
-    assert untranslated_warnings(missing) == [source_text_warning(3)]
+    assert untranslated_warnings(missing) == [source_text_warning("intro_b1", "intro_b2", "custom")]
     [shown] = [w for w in validate_warnings(missing) if "source text" in w]
     assert "the file does not exist" in shown
     partly = Project.load(pt_project(make_project, {PT_KEYS[0]: "Olá."}), variant="pt")
-    assert untranslated_warnings(partly) == [source_text_warning(2)]
-    assert source_text_warning(2) not in validate_warnings(partly)
+    assert untranslated_warnings(partly) == [source_text_warning("intro_b2", "custom")]
+    assert source_text_warning("intro_b2", "custom") not in validate_warnings(partly)
 
 
 def test_no_source_text_warning_when_nothing_is_left_to_translate(make_project) -> None:
@@ -1261,14 +1422,14 @@ def test_source_text_beats_skip_added_beats_and_texts_without_letters(make_proje
     scenes[0]["beats"][1]["text"] = "2024."
     longer = [{**scenes[0], "beats": [*scenes[0]["beats"], {"id": "added", "text": "Mais."}]}, scenes[1]]
     project = Project.load(pt_project(make_project, base={"scenes": scenes}, scenes=longer), variant="pt")
-    assert untranslated_warnings(project) == [source_text_warning(2, total=4)]
+    assert untranslated_warnings(project) == [source_text_warning("intro_b1", "custom", total=4)]
 
 
 def test_tts_warns_before_the_first_request(make_project, api: FakeAPI, capsys, monkeypatch) -> None:  # noqa: F811
     root = pt_project(make_project, {PT_KEYS[0]: "Olá."})
     assert run(root, "--variant", "pt", "--dry-run", "--json", "--beat", "intro_b1") == 0
     doc = json.loads(capsys.readouterr().out)
-    assert source_text_warning(2) in [w["message"] for w in doc["warnings"]] and not api.requests
+    assert source_text_warning("intro_b2", "custom") in [w["message"] for w in doc["warnings"]] and not api.requests
 
     requests_at_warning: list[int] = []
 
@@ -1278,7 +1439,7 @@ def test_tts_warns_before_the_first_request(make_project, api: FakeAPI, capsys, 
 
     monkeypatch.setattr("vidgen.translation.untranslated_warnings", warned)
     assert run(root, "--variant", "pt", "--beat", "intro_b1") == 0
-    assert capsys.readouterr().err.count(source_text_warning(2)) == 1
+    assert capsys.readouterr().err.count(source_text_warning("intro_b2", "custom")) == 1
     assert requests_at_warning == [0] and len(api.requests) == 1
 
 
@@ -1291,6 +1452,6 @@ def test_render_warns_before_it_starts(make_project, monkeypatch, capsys, option
     root = pt_project(make_project)
     assert main(["render", str(root), "--variant", "pt", *option]) == 1
     err = capsys.readouterr().err
-    assert err.count(source_text_warning(3)) == 1 and err.index("source text") < err.index("render reached")
+    assert err.count(source_text_warning("intro_b1", "intro_b2", "custom")) == 1 and err.index("source text") < err.index("render reached")
     assert main(["render", str(root), *option]) == 1
     assert "source text" not in capsys.readouterr().err

@@ -884,10 +884,11 @@ def _with_languages_left(
 
 
 def _log_untranslated(project: Project) -> None:
-    """Warn, before anything is voiced or rendered, that a language variant speaks the source text."""
-    from vidgen.translation import untranslated_warnings
+    """Warn, before anything is voiced or rendered, that a language variant speaks the source text or
+    keeps translations of texts that changed."""
+    from vidgen.translation import reworded_warnings, untranslated_warnings
 
-    for message in untranslated_warnings(project):
+    for message in untranslated_warnings(project) + reworded_warnings(project):
         logging.getLogger("vidgen").warning(message)
 
 

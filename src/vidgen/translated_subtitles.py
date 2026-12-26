@@ -26,7 +26,7 @@ from vidgen.subtitles import cues_from_timings, format_srt
 from vidgen.text_units import has_letter
 from vidgen.transcripts import format_vtt
 from vidgen.translated_files import record_subtitles
-from vidgen.translation import _few, source_text_beats
+from vidgen.translation import _few, reworded_warnings, source_text_beats
 
 log = logging.getLogger("vidgen.subtitles")
 
@@ -36,7 +36,8 @@ class TranslatedVideo:
     """The rendered base ``video`` with its ``timings``, and a variant in another ``language`` whose
     beats fit it (:func:`translated_video`): the ids of the beats that have the source text
     (``untranslated``; ``stale``: the source changed since it was translated) and of those whose text
-    changed since the video was rendered (``outdated``)."""
+    changed since the video was rendered (``outdated``), and the warnings about beats that keep the
+    translation of a text that changed a little (``reworded``)."""
 
     video: Path
     timings: dict[str, Any]
@@ -44,6 +45,7 @@ class TranslatedVideo:
     untranslated: list[str]
     stale: list[str]
     outdated: list[str]
+    reworded: list[str]
 
     def warn(self, verb: str, about: str = "") -> None:
         """Log a warning for each kind of beat; ``verb``: what a beat does with the source text;
@@ -54,6 +56,8 @@ class TranslatedVideo:
             log.warning(
                 "%s%d beat(s) %s the source text because it changed since they were translated (stale): %s", about, len(self.stale), verb, _few(self.stale)
             )
+        for message in self.reworded:
+            log.warning("%s%s", about, message)
         if self.outdated:
             log.warning("%sthe video still says the old text of %s; render it again", about, _few(self.outdated))
 
@@ -124,7 +128,7 @@ def translated_video(base: Project, variant: Project, preview: bool, film: tuple
 
     spoken_texts = {beat["id"]: beat["text"] for scene in timings["scenes"] for beat in scene["beats"]}
     outdated = [beat.id for _, beat in base.beats() if beat.text != spoken_texts[beat.id]]
-    return TranslatedVideo(video, timings, language, untranslated, stale, outdated)
+    return TranslatedVideo(video, timings, language, untranslated, stale, outdated, reworded_warnings(variant, spoken_only=True))
 
 
 @dataclass(frozen=True)
