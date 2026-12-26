@@ -129,8 +129,9 @@ install; `vidgen validate` warns when it is missing.
 
 **Other things that go wrong**
 
-- *The storyboard did not change after an edit to a file*: the config does not name it (a scene's
-  code or another file does) and it is outside `assets/`: `--force`.
+- *The storyboard did not change after an edit to a file*: it is outside `assets/`, the config does
+  not name it and no extension's Python code opens it (another file refers to it, a database or another
+  program reads it, or the code only lists its folder): `--force`.
 - *A table / diagram / timeline "does not fit at the readable size"* (render warning): it was
   scaled down; split it into two scenes or shorten the texts.
 - *Preview timing is wrong*: until `vidgen tts`, beats are timed from word counts; numbers and

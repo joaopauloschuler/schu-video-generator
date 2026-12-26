@@ -397,7 +397,7 @@ narration.
 to the current directory, puts them elsewhere; `export`, `review` and `slides` read them from there with
 the same flag); `build/` and `exports/` do not move.
 `render` renders only the scenes whose render is missing or out of date (their config, audio,
-assets, extensions or schu-video-generator changed: the same check as `storyboard`), so a render after a
+assets, extensions, a file that extension code opens or schu-video-generator changed: the same check as `storyboard`), so a render after a
 storyboard of the same format just joins. Options: `--dry-run` renders nothing and says which
 scenes would be rendered, why and roughly how long each takes; `--force` renders every scene again;
 `--preview` uses the `preview` resolution; `--draft` makes a fast draft (about 8 fps, 240p, no

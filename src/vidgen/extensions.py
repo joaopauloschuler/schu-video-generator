@@ -73,6 +73,11 @@ def discover(directory: Path) -> list[str]:
     return sorted(found)
 
 
+def has_extension_code(project: Project) -> bool:
+    """Whether an extension folder of ``project`` has a module to import."""
+    return any(discover(folder) for folder in project.extension_dirs if folder.is_dir())
+
+
 def unload(package: str) -> None:
     """Remove ``package`` and all its submodules from ``sys.modules``."""
     for name in [n for n in sys.modules if n == package or n.startswith(package + ".")]:

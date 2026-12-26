@@ -20866,8 +20866,12 @@ scene. A preview of another size or frame rate is always rendered
 again.
 For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
 anywhere in the project, even when the file size and modification time stay the same.
-Use `--force` after changing a file that a scene reads without the config naming it, or a file
-that a named file refers to. The storyboard dispatches
+In a project with extension code, the contents of every other file of the project and of its
+extension folders that Python opened in the scene's last render count too, such as a CSV its code
+reads or a module outside `extensions/`; not the files the code writes itself.
+Use `--force` after adding a file to a folder that a scene's code lists, or changing one that only
+another file refers to, or that only a database, another program or a native library (such as a video
+decoder) opens. The storyboard dispatches
 `post_scene` for each scene it renders. It skips `pre_render`, `post_render` and the final
 video join.
 

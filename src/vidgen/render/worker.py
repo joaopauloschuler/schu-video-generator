@@ -261,6 +261,7 @@ def render_scene(
     from vidgen.render.encode_colors import bt709_frames
     from vidgen.render.ffmpeg import tag_scene
     from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests, overlays_follow_video
+    from vidgen.render.opened_files import OpenedFiles, recording
 
     if frames < 0:
         raise VidgenError("frames per beat must not be negative")
@@ -274,7 +275,10 @@ def render_scene(
         project = project.without_overlays()
     if source:
         project = project.without_takes()
-    theme = extensions.activate(project)
+    # not while the fingerprint is taken, which reads the files earlier renders opened
+    opened_files = OpenedFiles(project) if extensions.has_extension_code(project) else None
+    with recording(opened_files):
+        theme = extensions.activate(project)
     spec = project.scene(scene_id)
     cls = registry.get(spec.type).cls
     inputs = fingerprint_inputs(project, scene_id)  # the inputs as they are when rendering starts
@@ -296,20 +300,21 @@ def render_scene(
     media_dir, temporary = _manim_media_dir(render_dir)
     shutil.rmtree(media_dir / "videos" / scene_id, ignore_errors=True)  # no stale .wav from a previous run
     try:
-        configure_manim(project, preview, theme.background, media_dir, scene_id, progress)
-        scene = cls(spec, project, theme, audio=audio, capture=capture)
-        scene.carried_in = carried_in
-        scene.is_preview = preview
-        scene.guide_passes = tuple(guide_passes)
-        layer = scene.overlay_layer
-        if layer is not None and scene.overlay_head:  # a push / wipe moves the first frames
-            layer.split_head(scene.overlay_head, scene_overlay_path(project, preview, scene_id))
-        try:
-            with bt709_frames(scene.renderer.file_writer) as matrix:
-                scene.render()
-        finally:
-            if layer is not None:
-                layer.close_head()
+        with recording(opened_files):
+            configure_manim(project, preview, theme.background, media_dir, scene_id, progress)
+            scene = cls(spec, project, theme, audio=audio, capture=capture)
+            scene.carried_in = carried_in
+            scene.is_preview = preview
+            scene.guide_passes = tuple(guide_passes)
+            layer = scene.overlay_layer
+            if layer is not None and scene.overlay_head:  # a push / wipe moves the first frames
+                layer.split_head(scene.overlay_head, scene_overlay_path(project, preview, scene_id))
+            try:
+                with bt709_frames(scene.renderer.file_writer) as matrix:
+                    scene.render()
+            finally:
+                if layer is not None:
+                    layer.close_head()
         movie = Path(scene.renderer.file_writer.movie_file_path)
         if not movie.is_file():
             raise VidgenError(f"scene '{scene_id}' produced no video (does construct() animate or wait?)")
@@ -326,7 +331,8 @@ def render_scene(
     finally:
         if temporary:
             shutil.rmtree(media_dir, ignore_errors=True)
-    inputs = drawn_inputs(inputs, project, preview, scene_id)  # a web page's files as it loaded them
+    opened = None if opened_files is None else opened_files.found()
+    inputs = drawn_inputs(inputs, project, preview, scene_id, opened)  # the files a page or the code read, as they were then
     fingerprint = fingerprint_digest(inputs)
     fmt = project.render_format(preview)
     timings = _round(scene.timings())
@@ -341,6 +347,7 @@ def render_scene(
         "config": project.config_file.name,
         "fingerprint": fingerprint,
         "inputs": input_digests(inputs),
+        **({"opened": opened} if opened else {}),
     }
     if project.draft:
         timings["render"]["draft"] = True

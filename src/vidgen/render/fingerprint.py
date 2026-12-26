@@ -46,8 +46,12 @@ An extension that seems to read one of these settings or the music files keeps i
 (:func:`_unread_settings`, :func:`_reads_music_files`).
 Any other file the scene or those config sections name, in or outside the project (size and
 modification time), except in ``build/`` and the output folder, which rendering writes.
-Not tracked (``--force`` renders again): files a scene's code opens without the config naming
-them, and files that a named file refers to.
+In a project with extension code, also the other files of the project and of its extension folders
+that Python opened in the last render of the scene, such as a data file its code reads or a module
+outside the extension folders (contents; :mod:`vidgen.render.opened_files`).
+Not tracked (``--force`` renders again): files that code lists without opening them (a new CSV in a
+folder), those opened by native libraries, databases and other programs and, without extension code,
+those that a named file refers to.
 """
 
 from __future__ import annotations
@@ -55,7 +59,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import nullcontext
 from functools import lru_cache
 from itertools import pairwise
@@ -88,7 +92,7 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py", "storyboard_changes.py",
-        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
+        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/opened_files.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "media_check.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
@@ -574,10 +578,11 @@ def _value_sources(project: Project, spec: SceneConfig) -> dict[str, list[Any]]:
     return found
 
 
-def scene_fingerprint(project: Project, scene_id: str, overlays: Any = None) -> str:
+def scene_fingerprint(project: Project, scene_id: str, overlays: Any = None, with_opened: bool = True) -> str:
     """A hex digest of everything (that schu-video-generator knows of) the render of ``scene_id`` depends on.
-    ``overlays``: the project's :func:`_overlay_inputs`, slow to make for each of many scenes."""
-    return fingerprint_digest(fingerprint_inputs(project, scene_id, overlays))
+    ``overlays``: the project's :func:`_overlay_inputs`, slow to make for each of many scenes.
+    ``with_opened``: see :func:`fingerprint_inputs`."""
+    return fingerprint_digest(fingerprint_inputs(project, scene_id, overlays, with_opened))
 
 
 def fingerprint_digest(inputs: dict[str, Any]) -> str:
@@ -607,7 +612,7 @@ def input_digests(inputs: dict[str, Any]) -> dict[str, Any]:
     files: dict[str, list[Any]] = {}   # a file may be told by its date and, loaded by a page, by its contents
     for named in ({f"assets/{rel}": stat for rel, stat in rest.pop("assets").items()},
                   *(rest.pop(section, {}) for section in ("included_files", "fonts", "named_files")),
-                  {web.pop("path"): web.pop("sha256")} if "path" in web else {}, web.pop("loaded", {})):
+                  {web.pop("path"): web.pop("sha256")} if "path" in web else {}, web.pop("loaded", {}), rest.pop("opened", {})):
         for rel, state in named.items():
             files.setdefault(rel, []).append(state)
     by_beat = [rest.pop(section, {}) for section in ("emphasis", "joins", "voice_sounds")]
@@ -687,25 +692,63 @@ def _web_music(project: Project, spec: SceneConfig) -> str | None:
     return music_data_key(project, project.config.format.fps, settings.bands)
 
 
-def drawn_inputs(inputs: dict[str, Any], project: Project, preview: bool, scene_id: str) -> dict[str, Any]:
+def _recorded_opened(project: Project, scene_id: str) -> set[str]:
+    """The files the scene's code opened in its last final and preview renders, as their timings record them."""
+    from vidgen.render.worker import scene_timings_path
+    from vidgen.web.loaded import read_record
+
+    paths: set[str] = set()
+    for preview in (False, True):
+        render = (read_record(scene_timings_path(project, preview, scene_id)) or {}).get("render")
+        opened = render.get("opened") if isinstance(render, dict) else None
+        paths |= set(opened) if isinstance(opened, dict) else set()
+    return paths
+
+
+def _with_opened(inputs: dict[str, Any], project: Project, scene_id: str, drawn: Mapping[str, str | None]) -> dict[str, Any]:
+    """``inputs`` with the section ``opened``: the contents of the files the scene's code opened, unless
+    another section has the file. As ``drawn`` (this render's) first read them, else as ``inputs`` has
+    them, else as they are now. No section without such files."""
+    from vidgen.render.opened_files import contents_sha
+    from vidgen.web.entry import served_root
+
+    before, web = inputs.get("opened", {}), inputs.get("web", {})
+    tracked = {*inputs.get("named_files", ()), *inputs.get("included_files", ())}
+    if web:
+        root = served_root(project)
+        tracked |= {project_relative(root / rel, project.root) for rel in (web.get("path"), *web["loaded"]) if rel is not None}
+    paths = sorted((_recorded_opened(project, scene_id) | set(drawn)) - tracked)
+    opened = {rel: drawn[rel] if rel in drawn else before[rel] if rel in before else contents_sha(project.root / rel) for rel in paths}
+    return {**{section: value for section, value in inputs.items() if section != "opened"}, **({"opened": opened} if opened else {})}
+
+
+def drawn_inputs(
+    inputs: dict[str, Any], project: Project, preview: bool, scene_id: str, opened: Mapping[str, str | None] | None = None,
+) -> dict[str, Any]:
     """The inputs whose fingerprint a finished render records: :func:`fingerprint_inputs` taken when it
     started, with a ``web`` scene's loaded files as its page loaded them in this render (from
-    its clip's record), so the next run compares them with the files as they are then."""
-    if "web" not in inputs:
-        return inputs
+    its clip's record) and the files the scene's code ``opened`` as it read them (``None``: not
+    recorded), so the next run compares them with the files as they are then."""
+    if "web" in inputs:
+        inputs = {**inputs, "web": {**inputs["web"], "loaded": _drawn_loaded(inputs["web"]["loaded"], project, preview, scene_id)}}
+    return inputs if opened is None else _with_opened(inputs, project, scene_id, opened)
+
+
+def _drawn_loaded(before: Mapping[str, str | None], project: Project, preview: bool, scene_id: str) -> dict[str, str | None]:
+    """The files a ``web`` scene's page loaded as it loaded them in this render; those only its other
+    render loaded as they were ``before`` it, else as they are now."""
     from vidgen.web.entry import served_root
     from vidgen.web.loaded import current_loaded, record_path, recorded_loaded
 
     drawn = recorded_loaded(record_path(project.render_dir(preview) / "web", scene_id))
-    before = inputs["web"]["loaded"]
     paths = sorted({rel for record in _web_records(project, scene_id) for rel in recorded_loaded(record)})
     now = current_loaded(served_root(project), [rel for rel in paths if rel not in drawn and rel not in before])
-    loaded = {rel: drawn[rel] if rel in drawn else before[rel] if rel in before else now[rel] for rel in paths}
-    return {**inputs, "web": {**inputs["web"], "loaded": loaded}}
+    return {rel: drawn[rel] if rel in drawn else before[rel] if rel in before else now[rel] for rel in paths}
 
 
-def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) -> dict[str, Any]:
-    """What :func:`scene_fingerprint` digests (a JSON-able mapping)."""
+def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, with_opened: bool = True) -> dict[str, Any]:
+    """What :func:`scene_fingerprint` digests (a JSON-able mapping). ``with_opened``: with the files the
+    scene's code opened, which only its render knows (also those of a scene it carries objects from)."""
     spec = project.scene(scene_id)
     # Lint settings cannot change pixels or timing (except the readable text size scenes use and
     # the contrast captions keep, "caption_contrast" below):
@@ -759,11 +802,11 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         untracked_assets.append(project.root / PROJECT_MUSIC_DIR)
     asset_files = {path.relative_to(assets).as_posix(): path for path in _files(assets)
                    if path.parent.name not in (RECEIVED_DIR, REPLACED_DIR) and not any(path.is_relative_to(folder) for folder in untracked_assets)}
-    from vidgen.extensions import discover
+    from vidgen.extensions import has_extension_code
     from vidgen.render.asset_use import unused_assets
 
     # asked of the loader, not of extension_source, which misses packages behind a symbolic link
-    extended = any(discover(folder) for folder in project.extension_dirs if folder.is_dir())
+    extended = has_extension_code(project)
     unused = set() if extended else unused_assets(project, spec, asset_files)
     data: dict[str, Any] = {
         "fingerprint": FINGERPRINT_VERSION,
@@ -854,7 +897,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     before = carry.carried_from(project.config).get(scene_id)
     if before is not None:
         data["carry"] = [str(e) for e in spec.carry]
-        data["carry_from"] = scene_fingerprint(project, before)
+        data["carry_from"] = scene_fingerprint(project, before, with_opened=with_opened)
     index = [s.id for s in project.config.scenes].index(scene_id)
     if spec.transition is None and project.config.transition is not None and project.config.transition.type != "cut":
         # the video's transition leads into every scene but the first
@@ -864,10 +907,11 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         data["from_scenes"] = value_sources
     if index > 0 and spec.params.get("match_previous"):
         # a clip matched to the clip of the scene before reads that clip's last
-        # shown frame: that scene's render inputs and its clip file, wherever it is
+        # shown frame: that scene's render inputs and its clip file, wherever it is; not the files its
+        # code opened, which are unknown while both are rendered at once
         previous = project.config.scenes[index - 1]
         clip = previous.params.get("path")
-        data["match_previous"] = [scene_fingerprint(project, previous.id), _stat(project.root / clip) if isinstance(clip, str) else None]
+        data["match_previous"] = [scene_fingerprint(project, previous.id, with_opened=False), _stat(project.root / clip) if isinstance(clip, str) else None]
     if spec.type == "terminal_compare":
         transcripts = _transcript_inputs(project, spec)
         if transcripts:
@@ -900,4 +944,4 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     if placed:
         # generated takes laid over beats: the take files, where and how they go
         data["generated"] = [p.fingerprint(project.root) for p in placed]
-    return data
+    return _with_opened(data, project, scene_id, {}) if extended and with_opened else data
