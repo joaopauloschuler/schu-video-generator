@@ -20947,7 +20947,8 @@ What differs from the film:
   A scene timed to its song (lyrics, a page that follows the music) is therefore heard against the wrong part of it:
   render the film and use `vidgen export clip --scene ID --with-audio`. Music composed to fit the film (`compose:`
   without `bars`) is left out unless all of its scenes are shown; a warning says so.
-- The loudness is normalised over these scenes when the film's is.
+- The loudness is normalised over these scenes when the film's is, but not when none of them has narration and
+  the film has: their music and effects would become as loud as its voices.
 - `render.max_mb` does not apply; there are no chapter marks and no SRT.
 
 `pre_render` and `post_scene` hooks run, `post_render` hooks do not. Not with `--scene`, `--max-scenes`,

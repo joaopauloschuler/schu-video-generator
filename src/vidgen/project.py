@@ -825,7 +825,7 @@ class Project:
 
     @property
     def exports_dir(self) -> Path:
-        """``<root>/exports``: GIFs and clips written by ``vidgen export``."""
+        """``<root>/exports``: GIFs and clips written by ``vidgen export``, videos of ``vidgen render --only``."""
         return self.root / "exports"
 
     def asset(self, rel: str | Path) -> Path:
