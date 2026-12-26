@@ -1,0 +1,86 @@
+import { CATALOG, stats } from './yard-blueprint.mjs';
+import { el, node, number } from './yard-ui.mjs';
+
+const kg = n => number(n,1)+' kg';
+const force = n => n >= 1000 ? number(n/1000,2)+' kN' : number(n,2)+' N';
+const kW = n => number(n,1)+' kW';
+const vector = v => v.map(n => number(n,2)).join('  ')+' m';
+
+function gauge(name, text, ratio, warn = false) {
+  const row = node('div','','gauge');
+  row.append(node('span',name),node('b',text));
+  if (ratio !== null) {
+    const bar = node('div');
+    const fill = node('i');
+    fill.style.width = Math.min(100,ratio*100)+'%';
+    bar.append(fill);
+    row.append(bar);
+  }
+  if (warn) row.classList.add('warn');
+  return row;
+}
+
+function list(values) {
+  return values.flatMap(([key,value]) => [node('dt',key),node('dd',value)]);
+}
+
+export function showReport(r, mode, preview = false) {
+  const limited = mode === 'engineering', ready = el('readiness');
+  const { errors, warnings, cost, budget, loadRatio } = r;
+  const state = errors.length ? 'Blocked' : 'Ready';
+  const notes = warnings.length ? ' · '+warnings.length+(warnings.length===1 ? ' advisory' : ' advisories') : '';
+  ready.textContent = (preview ? 'Preview · ' : '')+state+(errors.length ? ' · '+errors.length+' to fix' : notes);
+  const tone = errors.length ? 'error' : warnings.length ? 'warn' : 'ready';
+  ready.className = tone;
+  document.querySelector('button[data-sheet="stats"]').dataset.tone = tone;
+
+  const pair = (a,b) => number(a,1)+' / '+kW(b);
+  const ratio = (a,b) => b ? a/b : a ? 1 : 0;
+  const metrics = node('div','','values');
+  for (const [title,text] of [
+    ['Wet mass',kg(r.massKg)],['Thrust',force(r.thrustN)],
+    ['Ideal Δv',number(r.deltaV)+' m/s'],['TWR',number(r.twr,3)],
+  ]) {
+    const cell = node('div');
+    cell.append(node('small',title),node('b',text));
+    metrics.append(cell);
+  }
+  el('metrics').replaceChildren(
+    metrics,
+    gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
+    gauge('Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
+    gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
+    gauge('Joint load',number(100*loadRatio,1)+'%',loadRatio,loadRatio>1),
+    gauge('Propellant',kg(r.fuelKg),r.fuelKg/r.massKg),
+  );
+  el('estimates').replaceChildren(...list([
+    ['Dry mass',kg(r.dryMassKg)],
+    ...Object.entries(r.propellant).map(([name,mass]) => [name,kg(mass)]),
+    ['Burn',number(r.burnS,1)+' s'],['Acceleration',number(r.acceleration,3)+' m/s²'],
+    ['RCS',force(r.rcsN)],['Torque',number(Math.hypot(...r.torqueNm),1)+' N·m'],
+    ['Mass centre',vector(r.com)],['Thrust centre',r.thrustCenter ? vector(r.thrustCenter) : '—'],
+    ['Battery',number(r.batteryKWh,1)+' kWh'],['Lift / drag',number(r.liftM2,1)+' / '+number(r.dragM2,1)+' m²'],
+    ['Peak joint',r.weakId ?? '—'],['Next stage',r.stage || 'None'],['Crew',r.crew],['Payload',kg(r.payloadKg)],
+  ]));
+  const issues = el('checks');
+  issues.replaceChildren();
+  for (const [label,items,tone] of [['Before launch',errors,'error'],['Advisories',warnings,'warn']]) {
+    if (items.length) issues.append(node('h3',label,tone),...items.map(message => node('p',message)));
+  }
+  if (!errors.length && !warnings.length) issues.append(node('p','All systems within limits.','ready'));
+}
+
+export function showPart(part, root) {
+  const s = stats(part);
+  const specs = [
+    kg(s.massKg)+' dry',number(s.price)+' cr',
+    s.fuel && (s.fuelKg ? kg(s.fuelKg)+' ' : '')+s.fuel,
+    s.thrustN && force(s.thrustN), s.rcsN && force(s.rcsN)+' RCS',
+    s.outputKW && '+'+kW(s.outputKW),s.powerKW && '−'+kW(s.powerKW),
+    s.coolingKW && kW(s.coolingKW)+' cooling',s.heatKW && kW(s.heatKW)+' heat',
+    s.batteryKWh && number(s.batteryKWh,1)+' kWh',s.liftM2 && number(s.liftM2,1)+' m² lift',
+    s.crew && s.crew+' crew',s.payloadKg && kg(s.payloadKg)+' payload',
+  ].filter(Boolean);
+  const location = part.at ? 'XYZ  '+part.at.join('  ')+(part.id === root ? ' · Root' : '') : 'New part';
+  el('partInfo').replaceChildren(node('h2',CATALOG[part.type].name),node('b',location),node('small',specs.join(' · ')));
+}

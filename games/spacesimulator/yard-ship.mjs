@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import { flicker } from 'vidgen/space-craft';
+import { links, stats } from './yard-blueprint.mjs';
+import { placeBlock } from './yard-spatial.mjs';
+import { partsKit } from './yard-parts.mjs';
+import { canInspect } from './yard-rooms.mjs';
+
+let shared, users = 0;
+const axis = new THREE.Vector3(0,0,1);
+
+function brackets() {
+  const segments = [];
+  for (const x of [-1,1]) for (const y of [-1,1]) for (const z of [-1,1]) {
+    for (let i=0;i<3;i++) {
+      const tip = [x,y,z];
+      tip[i] *= .56;
+      segments.push(x,y,z,...tip);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(segments,3));
+  const marker = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+    color:0xffbc48, transparent:true, depthTest:false, depthWrite:false, toneMapped:false,
+  }));
+  marker.visible = false;
+  marker.renderOrder = 8;
+  return marker;
+}
+
+function deployment() {
+  const canopy = new THREE.Group();
+  const cloth = new THREE.SphereGeometry(1,24,8,0,Math.PI*2,.1,1.34);
+  cloth.scale(3,1.45,3).translate(0,5,0);
+  const colors = [];
+  for (let i=0;i<cloth.attributes.position.count;i++) {
+    colors.push(...new THREE.Color(i%25%4 < 2 ? 0xef6723 : 0xf5e8d5).toArray());
+  }
+  cloth.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  canopy.add(new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true})));
+  const line = [];
+  for (let i=0;i<12;i++) {
+    const angle = Math.PI*i/6;
+    line.push(0,0,0,2.97*Math.sin(angle),5.19,2.97*Math.cos(angle));
+  }
+  const cords = new THREE.BufferGeometry();
+  cords.setAttribute('position',new THREE.Float32BufferAttribute(line,3));
+  canopy.add(new THREE.LineSegments(cords,new THREE.LineBasicMaterial({color:0xffdab3})));
+  return canopy;
+}
+
+function attachment(kit, a, b) {
+  const direction = b.position.clone().sub(a.position).normalize();
+  // Broad pressure tunnels join axial modules. Across arrays and beneath
+  // accessories use narrower exposed spars.
+  const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
+  const thin = [a,b].some(node =>
+    ['solar','radiator','sail','wing','fin','gear','rcs'].includes(node.name));
+  const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
+  const radius = Math.min(a.scale.x,b.scale.x);
+  link.position.lerpVectors(a.position,b.position,.5);
+  link.quaternion.setFromUnitVectors(axis,direction);
+  link.scale.set(radius,radius,1);
+  return link;
+}
+
+function instrument(part, group, kit) {
+  const spec = stats(part);
+  const jets = [], glow = [], originals = new Map();
+  const wreck = kit.get('wreck');
+  let status = 1, debris, chute;
+  const shell = group.children[0];
+  shell.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    if (mesh.userData.plume) {
+      mesh.material = mesh.material.clone();
+      const exhaust = new THREE.Vector3(0,-1,0).applyQuaternion(mesh.quaternion)
+        .applyQuaternion(mesh.parent.quaternion).applyQuaternion(group.quaternion);
+      jets.push({mesh,exhaust});
+    } else if (mesh.material.name==='glow') {
+      mesh.material = mesh.material.clone();
+      glow.push(mesh);
+    } else originals.set(mesh,mesh.material);
+  });
+  return {
+    part, group, spec,
+    update(f, damageSkin, fraction, force) {
+      const health = f.health[part.id];
+      const now = !health ? 0 : health < .999 ? .5 : 1;
+      if (now !== status) {
+        status = now;
+        if (!status && !debris) {
+          debris = wreck.clone();
+          group.add(debris);
+        }
+        if (debris) debris.visible = !status;
+        shell.visible = !!status;
+        for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
+      }
+      if (part.type==='parachute') {
+        if (f.chute && !chute) {
+          chute = deployment();
+          group.add(chute);
+        }
+        if (chute) chute.visible = f.chute && !!health;
+      }
+      for (const {mesh,exhaust} of jets) {
+        const duty = fraction * health * (spec.rcsN ? Math.max(0,-force.dot(exhaust)) : 1);
+        const intensity = flicker(f.elapsed) * duty;
+        mesh.visible = duty > .00001;
+        const now = mesh.material.uniforms.uNow.value;
+        now.x = intensity;
+        now.y = f.elapsed;
+        for (const inner of glow) {
+          inner.material.color.fromArray(mesh.userData.plume.color).multiplyScalar(3.2*intensity).addScalar(.016);
+        }
+      }
+    },
+    release() {
+      for (const {mesh} of jets) mesh.material.dispose();
+      for (const mesh of glow) mesh.material.dispose();
+      chute?.traverse(node => {
+        node.geometry?.dispose();
+        node.material?.dispose();
+      });
+    },
+  };
+}
+
+/** Reusable editor and flight object. The local origin is the blueprint grid origin. */
+export function createShip(initial) {
+  const kit = shared ??= partsKit();
+  users++;
+  const object = new THREE.Group(), structure = new THREE.Group(), inspection = new THREE.Group();
+  const parts = new Map(), state = new Map(), marker = brackets();
+  const light = new THREE.PointLight(0x79f2ff, .52, 2.6);
+  const damaged = new THREE.MeshStandardMaterial({color:0x9c361d,emissive:0x3f0900,roughness:.86,vertexColors:true});
+  object.add(structure,inspection,marker,light);
+  let blueprint, selected, gearDown = false;
+
+  function select(id) {
+    selected = id;
+    const group = parts.get(id);
+    marker.visible = !!group && structure.visible;
+    if (!group) return;
+    marker.position.copy(group.position);
+    marker.scale.setScalar(.882*group.scale.x);
+  }
+
+  function inspect(id) {
+    const entry = state.get(id);
+    inspection.clear();
+    structure.visible = !entry;
+    if (entry) {
+      const part = entry.part;
+      const section = kit.get(part.type,canInspect(part.type)).clone();
+      section.position.copy(entry.group.position);
+      section.scale.copy(entry.group.scale);
+      inspection.add(section);
+      light.position.copy(section.position).add(new THREE.Vector3(0,.48,.42).multiplyScalar(part.scale));
+    } else {
+      const root = parts.get(blueprint.root);
+      light.position.copy(root.position).add(new THREE.Vector3(0,.98,-.4));
+    }
+    select(selected);
+  }
+
+  function setBlueprint(bp, deployGear = false) {
+    blueprint = bp;
+    structure.clear();
+    parts.clear();
+    const previous = new Map(state);
+    state.clear();
+    for (const part of bp.parts) {
+      let entry = previous.get(part.id);
+      if (entry?.part === part && (part.type!=='gear' || deployGear===gearDown)) previous.delete(part.id);
+      else {
+        const group = placeBlock(new THREE.Group(),part);
+        group.name = part.type;
+        group.userData.partId = part.id;
+        group.add(kit.get(deployGear && part.type==='gear' ? 'gear-down' : part.type).clone());
+        entry = instrument(part,group,kit);
+      }
+      parts.set(part.id,entry.group);
+      state.set(part.id,entry);
+      structure.add(entry.group);
+    }
+    gearDown = deployGear;
+    for (const item of previous.values()) item.release();
+    for (const [a,b] of links(bp)) structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
+    inspect(null);
+  }
+  setBlueprint(initial);
+
+  const force = new THREE.Vector3(), inverse = new THREE.Quaternion();
+  const available = new Set();
+  function update(f, controls = {}) {
+    const deployGear = f.environment==='air';
+    if (blueprint!==f.blueprint || gearDown!==deployGear) setBlueprint(f.blueprint,deployGear);
+    object.position.fromArray(f.position);
+    object.quaternion.fromArray(f.quaternion);
+    if (controls.brake) force.fromArray(f.velocity).applyQuaternion(inverse.copy(object.quaternion).invert()).negate();
+    else force.set(controls.right??0,controls.up??0,-(controls.forward??0));
+    force.normalize();
+    available.clear();
+    let thrust = 0, rcs = 0;
+    for (const {spec,part} of state.values()) {
+      if (f.health[part.id] && f.fuelKg[part.id]>0) available.add(spec.fuel);
+    }
+    const ready = spec => available.has(spec.fuel) && (!spec.airOnly || f.environment==='air');
+    for (const {spec,part} of state.values()) {
+      if (!ready(spec)) continue;
+      thrust += spec.thrustN*f.health[part.id];
+      rcs += spec.rcsN*f.health[part.id];
+    }
+    const burn = thrust ? (f.readings?.thrustN??0)/thrust : 0;
+    const puff = rcs ? (f.readings?.rcsN??0)/rcs : 0;
+    for (const item of state.values()) {
+      item.update(f,damaged,ready(item.spec) ? item.spec.rcsN ? puff : burn : 0,force);
+    }
+    light.intensity = f.health[blueprint.root] * (.52+.08*Math.sin(f.elapsed*3));
+  }
+
+  return { object, parts, update, select, setBlueprint, inspect, marker,
+    preview(type) { return kit.get(type).clone(); },
+    dispose() {
+      object.removeFromParent();
+      for (const item of state.values()) item.release();
+      marker.geometry.dispose();
+      marker.material.dispose();
+      damaged.dispose();
+      if (!--users) {
+        kit.dispose();
+        shared = null;
+      }
+    },
+  };
+}
