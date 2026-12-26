@@ -15,7 +15,7 @@ from vidgen.imagegen import REPLACED_DIR
 from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.project import Project
 from vidgen.render.asset_use import PAGE_TYPES
-from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
+from vidgen.render.fingerprint import NOT_RENDER_INPUTS, fingerprint_inputs, scene_fingerprint
 from vidgen.web.entry import is_web_type
 
 CLAIMS = {"id": "shows", "type": "image", "params": {"path": "assets/pic.png"}, "beats": [{"text": "A picture."}]}
@@ -384,3 +384,83 @@ def test_an_alignment_makes_only_its_scene_stale(make_project: Any) -> None:
     project = Project.load(make_project(minimal_config(**film(LOGO, own={"c": {"overlays": False}}))))
     assert stale(project, "audio/b_b1.align.json") == {"b"}
     assert stale(project, "audio/c_b1.align.json") == {"c"}   # an interrupting line starts by it, captions or not
+
+
+SPEAKING = {"beats": [{"id": "o1", "text": "One two three."}]}
+
+
+def aligned_project(make_project: Any, other: dict[str, Any], files: dict[str, str] | None = None, **config: Any) -> Project:
+    """:func:`project_with` a narrated scene ``other`` whose beat ``o1`` has stored word times."""
+    return project_with(make_project, {"audio/o1.align.json": "1", **(files or {})}, {"duration": None, **other}, **config)
+
+
+@pytest.mark.parametrize(("before", "after", "scene", "changes"), [
+    ({}, {"sfx_room": True, "room": "hall"}, {}, True),
+    ({"sfx_room": True, "room": "car"}, {"sfx_room": True, "room": "hall"}, {}, True),
+    ({"room": "car"}, {"room": "hall"}, {"sfx": [{"sound": "pop", "room": True}]}, True),
+    ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"sfx": "pop", "room": True}]}]}, True),
+    ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"gain": 1, "room": True, "sfx": "pop"}]}]}, True),   # sorted keys
+    ({}, {"sfx_room": True}, {"room": "hall"}, True),
+    ({"room": "car"}, {"room": "hall"}, {"sfx": ["pop"]}, False),   # dry
+    ({"room": "car"}, {"room": "hall"}, {"sfx": [{"sound": "pop", "room": "phone"}]}, False),
+    ({}, {"sfx_room": True}, {"sfx": ["pop"]}, False),   # no room to sound in
+    ({"sfx_room": True, "room": "car"}, {"sfx_room": True, "room": "hall"}, {"room": "phone"}, False),
+])
+def test_the_room_of_the_sound_effects_makes_their_scene_stale(
+    make_project: Any, before: dict[str, Any], after: dict[str, Any], scene: dict[str, Any], changes: bool,
+) -> None:
+    configs = [{"scenes": [{"id": "s", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": "One."}], **scene}], "audio": audio} for audio in (before, after)]
+    assert stale_after(make_project, *configs) == ({"s"} if changes else set())
+
+
+def test_an_extension_may_play_sounds_in_the_scenes_room(make_project: Any, tmp_path: Path) -> None:
+    write_files(tmp_path, {"proj/extensions/bell.py": "def ring(scene):\n    scene.sfx('bell', room=True)\n"})
+    configs = [film(audio={"room": room}, extensions=["extensions"]) for room in ("car", "hall")]
+    assert stale_after(make_project, *configs) == {"a", "b", "c"}
+
+
+def test_a_plain_scene_records_no_rooms_and_no_word_times(make_project: Any) -> None:
+    project = aligned_project(make_project, SPEAKING)
+    assert not {"effect_rooms", "word_times"} & set(fingerprint_inputs(project, "other"))
+
+
+@pytest.mark.parametrize(("other", "changes"), [
+    ({"beats": [{"id": "o1", "text": "One two.", "actions": [{"highlight": "text", "at": "@two"}]}]}, True),
+    ({"beats": [{"id": "o1", "text": "One two.", "sting": {"kind": "comic", "at": "@two"}}]}, True),
+    ({"beats": [{"id": "o1", "text": "[laugh] One two."}]}, True),
+    ({"beats": [{"id": "o1", "text": "One two."}, {"text": "No!", "interrupt": True}]}, True),
+    ({**SPEAKING, "params": {"text": "One two", "highlight": ["two"]}}, True),
+    ({**SPEAKING, "type": "web", "params": {"script": "page.js"}}, True),
+    ({"beats": [{"id": "o1", "text": "One two.", "sting": {"kind": "comic", "at": 0.5}, "actions": [{"highlight": "text", "at": 0.5}]}]}, False),
+    ({"beats": [{"id": "o1", "text": "One two."}, {"text": "No!", "interrupt": True, "overlap": 0.4}]}, False),
+    ({"beats": [{"id": "o1", "text": "One two."}, {"text": "No!", "actions": [{"highlight": "text", "at": "@no"}]}]}, False),
+])
+def test_word_times_make_only_the_scene_they_time_stale(make_project: Any, other: dict[str, Any], changes: bool) -> None:
+    project = aligned_project(make_project, other)
+    assert stale(project, "audio/o1.align.json") == ({"other"} if changes else set())
+
+
+@pytest.mark.parametrize(("code", "changes"), [
+    ("from vidgen.api import beat_word_times\n", True),
+    ("from vidgen.api import locate_word_anchor\n", True),
+    ("WORDS = 3\n", False),
+])
+def test_an_extension_may_read_word_times(make_project: Any, code: str, changes: bool) -> None:
+    project = aligned_project(make_project, SPEAKING, {"extensions/a.py": code}, extensions=["extensions"])
+    assert stale(project, "audio/o1.align.json") == ({"other"} if changes else set())
+
+
+@pytest.mark.parametrize(("config", "section"), [
+    ({"overlays": [CAPTIONS]}, "overlays"),
+    ({"characters": [{"name": "kit", "look": {}}]}, "visemes"),
+])
+def test_word_times_are_recorded_once(make_project: Any, config: dict[str, Any], section: str) -> None:
+    on_word = {"beats": [{"id": "o1", "text": "One two.", "actions": [{"highlight": "text", "at": "@two"}]}]}
+    project = aligned_project(make_project, on_word, **config)
+    inputs = fingerprint_inputs(project, "other")
+    assert "word_times" not in inputs and inputs[section]
+    assert stale(project, "audio/o1.align.json") == {"other"}
+
+
+def test_modules_that_only_write_files_or_sound_are_no_render_inputs() -> None:
+    assert {"audio_only.py", "review.py", "transcripts.py"} <= NOT_RENDER_INPUTS

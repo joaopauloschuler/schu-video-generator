@@ -134,6 +134,29 @@ def test_a_changed_file_is_named(film: Path, name: str, data: bytes | None, reas
         assert pipeline.render_reasons(project, False, ["demo"], [])["demo"] == [reason]
 
 
+def test_new_word_times_name_only_their_beat(film: Path) -> None:
+    def on_words(config: dict[str, Any]) -> None:
+        for beat, word in zip(beats(config), ("@two", "@three")):
+            beat["actions"] = [{"highlight": "text", "at": word}]
+
+    project = write_film(film, on_words)
+    record(project, "demo")
+    for text in ("{}", "{ }"):   # the first word times of a beat, then others
+        (film / "audio" / "d2.align.json").write_text(text, encoding="utf-8")
+        assert plan_of(project)["demo"].reasons == ["narration audio changed: d2"]
+        record(project, "demo")
+    assert plan_of(project)["demo"].status == "current"
+
+
+def test_another_room_of_the_sound_effects_is_named(film: Path) -> None:
+    def audio(**settings: Any) -> Callable[[dict[str, Any]], Any]:
+        return lambda config: config.update(audio=settings)
+
+    project = write_film(film, audio(sfx_room=True, room="car"))
+    record(project, "end")   # says nothing: no voice sounds in the room
+    assert plan_of(write_film(film, audio(sfx_room=True, room="hall")))["end"].reasons == ["the room its sound effects play in changed"]
+
+
 @pytest.mark.parametrize(("recorded", "options", "reason"), [
     ({"width": 320}, {}, "last rendered at another size or frame rate"),
     ({"audio": False}, {}, "last rendered without sound"),

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 666** (the last completed step is 665). Each step raises this number in its commit.
+**Next step number: 667** (the last completed step is 666). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -723,10 +723,8 @@ Nice-to-have / performance
 - [ ] With a crossfade, an edit to a picture outside `assets/` that the next scene's own `watermark` names does not make the scene before stale, although that scene's end shows it: `_clip_inputs` (`fingerprint.py`) records such files only with `picture_in_picture` and `side_picture`
 - [ ] Without overlays, an extension scene type that shows other scenes (such as `video_chapters`) is not drawn again after an edit to them: `_scene_overlay_inputs` (`fingerprint.py`) covers it only in videos with overlays. In such videos a long crossfade chain can also show the next scene's citation card (`citations: {show: card}`) at an old time
 - [ ] Two 2 s crossfades around a short scene: the join shortens the second and warns that the scene "ends with only that much silence", also right after `--force` (160x90 at 5 fps, no audio)
-- [ ] `transcripts.py` and `audio_only.py` draw nothing but are not in `NOT_RENDER_INPUTS` (`fingerprint.py`), so an edit to them makes every scene render stale
 - [ ] MCP `storyboard` with `changes: true` can still answer with a `next_offset`, which the tool then refuses: leave it out and name the sheets' paths
 - [ ] Lint `dead_air` finds nothing in a video with captions: `OverlayLayer.attach` (`overlay_layer.py`) draws the captions into the frame before `MotionTrack.observe` (`activity.py`) compares frames, so each caption word counts as movement. Leave the caption boxes out of the comparison (not `lyrics`), then lint the bundled examples
-- [ ] Without overlays, a scene's fingerprint does not cover `<beat>.align.json`: new word times for the same MP3 leave an `at: "@word"` action at its old time (`fingerprint_inputs`)
 - [ ] `line_chart`: a colour `highlight` on a chart point changes only a tiny dot: add a larger one
 - [ ] `vidgen plan` shortens the step "Fold it four times" to "Fold it four", and turns a table `Hours | Height (cm)` into a `bar_chart` without either column heading
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
@@ -754,7 +752,6 @@ Nice-to-have / performance
 - [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
 - [ ] An audio-only render (`vidgen render --audio-only`) records no `join_inputs`: `vidgen audio check` says nothing when the music, the loudness or a sound file changed since (`render/join_inputs.py`)
 - [ ] `vidgen render` joins and mixes the video again when no scene, no file and no part of `join_inputs` changed: skip the join then
-- [ ] `audio.sfx_room` is not in a scene's fingerprint: after a change, `vidgen render` keeps the old sound of the effects without a word (`render/fingerprint.py`); check `audio.room` too, for effects in a scene where only the narrator speaks
 - [ ] `vars:`: spoken `credits` lines, `cut.hook` and `cut.end_card` lose their `${name}` before translation, so a new value makes their translations stale (`variables.py`, `cuts.py`, `delivery.py`)
 - [ ] `vars:`: the JSON Schema of `vidgen schema` flags `"${price}"` in a number field in editors
 - [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values

@@ -44,6 +44,7 @@ _SECTIONS = {
     "carry_from": _CONTINUES,
     "match_previous": _CONTINUES,
     "staging": "where its voices sound from changed",
+    "effect_rooms": "the room its sound effects play in changed",
     "name_tags": "the voices its name tags show changed",
     "citations": "the video's citations changed",
     "overlays": "what its overlays show changed",

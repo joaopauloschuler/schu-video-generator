@@ -20584,7 +20584,9 @@ above). A scene is rendered again (with stills, in worker processes like `vidgen
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
 config sections except `scenes`/`variants`/`lint` (but [two of its settings](#lint-vidgen-lint)),
-the sound and output sections and `title`, `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s, the project's
+the sound and output sections and `title`, `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s and,
+where words time something in the scene (`at: "@word"`, a `[laugh]`, `interrupt`...), their stored
+word times, the room its sound effects play in (`audio.sfx_room`, `room: true`), the project's
 extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
 `assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
 settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
