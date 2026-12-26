@@ -343,7 +343,7 @@ narration.
 |---|---|
 | `vidgen init DIR [--example minimal] [--json]` | create a new project (DIR must not exist or be empty) |
 | `vidgen mcp [--root DIR]` | the MCP server (stdio) giving an AI agent's client these commands as tools, inside DIR only (also `vidgen-mcp`) |
-| `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline or a plain-text script (deterministic, no AI): scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
+| `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline, a plain-text script or a PowerPoint deck (`.pptx`, its speaker notes as narration), deterministic, no AI: scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
 | `vidgen guide [TOPIC] [--list] [--json]` | the author guide for AI agents: the short entry page ([AGENTS.md](AGENTS.md)), one topic (`workflow`, `pacing`, `social`, `scenes`, `design`, `actions`, `overlays`, `audio`, `examples`, `outputs`, `troubleshooting`, ...) or the list |
 | `vidgen validate [PROJECT] [--json]` | load config and extensions, report every problem (also in every variant, including variants that do not load), estimated length, audio status, generated pictures |
 | `vidgen list-scenes [PROJECT] [--brief] [--search WORDS] [--type NAME] [--json]` | scene types (built-in and the project's) with their params; `--brief`: one line per type, name and purpose; `--search`: the same for the types that match every word; `--type`: one type in full with a YAML example |
@@ -838,8 +838,8 @@ remaining rendering tests. No test needs network or keys.
   agent how to make a good video with schu-video-generator (see [For AI agents](#for-ai-agents)); `vidgen mcp`
   gives an agent's client every command as an MCP tool, storyboards returned as images
   ([Use from an AI agent via MCP](#use-from-an-ai-agent-via-mcp)).
-- **From an outline to a draft**: `vidgen plan outline.md` turns a Markdown outline or a
-  plain-text script into a draft project (no AI involved): headings become scenes and chapters,
+- **From an outline to a draft**: `vidgen plan outline.md` turns a Markdown outline, a
+  plain-text script or a PowerPoint deck (`deck.pptx`) into a draft project (no AI involved): headings become scenes and chapters,
   prose becomes beats of 6–15 words, lists / tables / code / maths / images / quotes / `A -> B`
   chains / numbers pick their scene types, and every scene says why (`# plan:`) and what to check
   (`# TODO:`) ([example](examples/plan)).

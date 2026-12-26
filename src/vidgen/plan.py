@@ -1,6 +1,7 @@
 """``vidgen plan``: a draft video from an outline or script, with no AI involved.
 
-:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` into scenes:
+:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` (or of a slide deck,
+:func:`vidgen.pptx_outline.read_deck`) into scenes:
 
 - **Structure.** A single H1 at the top is the title (a short first paragraph its subtitle, the
   rest of the opening prose the hook). The highest remaining heading level makes *sections*, the
@@ -167,14 +168,15 @@ class Plan:
 class PlanOptions:
     """What the planner needs besides the blocks: a ``title`` overriding the document's (and the
     ``default_title`` when it has none), the ``language`` (BCP-47; ``None``: English rules), the
-    folder images are relative to (``base``) and the icons to choose from (default: the built-in
-    set)."""
+    folder images are relative to (``base``), the icons to choose from (default: the built-in
+    set) and whether a long video gets ``chapters`` (cards and a progress bar)."""
 
     title: str | None = None
     default_title: str = "Untitled"
     language: str | None = None
     base: Path | None = None
     icons: dict[str, IconInfo] | None = None
+    chapters: bool = True
 
 
 @dataclass
@@ -191,12 +193,14 @@ class _Unit:
 @dataclass
 class _Cue:
     """A visual cue of a unit with its ``label`` (a ``Pros:`` line, a deeper heading) and the
-    prose beats written ``before`` it and, for the last cue, ``after`` it."""
+    prose beats written ``before`` it and, for the last cue, ``after`` it. ``narrated``: they are
+    the speaker notes of a slide, its whole narration, so the items of a list are only shown."""
 
     block: Block
     label: str = ""
     before: list[str] = field(default_factory=list)
     after: list[str] = field(default_factory=list)
+    narrated: bool = False
 
     @property
     def raw(self) -> list[str]:
@@ -291,6 +295,7 @@ class _Planner:
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
         items: bool = False,
+        narrated: bool = False,
     ) -> tuple[list[str], list[str], list[str], list[str]]:
         """Beats for ``labels`` (one reveal step each) from the scene's prose ``sentences`` (the
         last ones, ``after``, written after the cue) and the steps' own sentences
@@ -303,12 +308,13 @@ class _Planner:
         label, else its label, as a sentence). The steps' own sentences keep the prose before and
         after the cue around them. ``items``: the steps are list items, so when one has its own
         sentence, prose replaces them only when the sentences on one side of the list name each
-        item, and no placeholder is filled from ``after``."""
+        item, and no placeholder is filled from ``after``. ``narrated``: the sentences are the whole
+        narration (:class:`_Cue`), without an intro or beats for the steps they leave out."""
         k = len(labels)
-        own_sentences = bool(step_texts) and all(step_texts)
+        own_sentences = not narrated and bool(step_texts) and all(step_texts)
         ahead = sentences[: len(sentences) - len(after)]
         before, outro = merge_short(ahead), merge_short(list(after))
-        told = items and any(step_texts)
+        told = items and not narrated and any(step_texts)
         if told and all(self._match(labels, side) is None for side in (ahead, list(after))):
             beats, todos = self._step_beats(labels, step_texts, spoken=spoken)
             return before, beats, outro, todos
@@ -318,7 +324,7 @@ class _Planner:
             if len(tail) == k and len(prose) > k and not ((told or own_sentences) and self._match(labels, tail) is None):
                 return merge_short(prose[: len(prose) - k]), tail, [], []
         starts = None if filler else self._match(labels, sentences)  # made-up labels share no words
-        if starts is not None:
+        if starts is not None and not (narrated and starts[0]):
             bounds = [*starts, len(sentences)]
             joined = [" ".join(sentences[a:b]) for a, b in zip(bounds, bounds[1:])]
             return merge_short(sentences[: starts[0]]), joined, [], []
@@ -331,6 +337,8 @@ class _Planner:
             if len(prose) > k + 1:
                 todos.append(f"{len(prose)} beats for {k} reveal step(s): the last beats hold the finished picture (split the scene or add actions)")
             return [], list(prose), [], todos
+        if narrated:
+            return [], prose, [], [f"{k} items over {len(prose)} beat(s) of speaker notes: give each item a beat to reveal them one by one"]
         if items:
             prose = before
         else:
@@ -466,7 +474,7 @@ class _Planner:
             todos.append("nested list items were left out: fold them into the narration or a scene of their own")
         step_texts = [_step_sentence(lead, desc, text) for (lead, desc), text in zip(leads, raw)]
         names = [lead or whole for lead, whole in leads]
-        spoken = [name.rstrip(".:;!") for name in names]   # a placeholder's words
+        spoken = [name.rstrip(".:;!") or name for name in names]   # a placeholder's words
         dates = [_DATE.match(plain(t).text) for t in raw]
         if 2 <= len(raw) <= 10 and all(d is not None and d[2] for d in dates):
             events = []
@@ -481,8 +489,8 @@ class _Planner:
             reason = f"{len(raw)} dated items -> timeline"
             # a title of at most 4 words shows the whole text
             described = [(plain(text).text, d[2]) for text, d in zip(raw, dates) if d is not None and words(d[2]) > 4]
-            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described)
-        described = [(plain(text).text, desc) for (lead, desc), text in zip(leads, raw) if lead]
+            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described, narrated=cue.narrated)
+        described = [(plain(text).text, desc) for (lead, desc), text in zip(leads, raw) if lead or cue.narrated]
         # a description too short for a sentence is said with its label (a date is on screen)
         step_texts = [own or (sentence(plain(text).text) if lead else None) for own, (lead, _), text in zip(step_texts, leads, raw)]
         if block.ordered and 2 <= len(raw) <= 8:
@@ -490,7 +498,7 @@ class _Planner:
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
-            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described)
+            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described, narrated=cue.narrated)
         if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in spoken):
             icons = self.icons_for(spoken)
             if icons is not None:
@@ -499,7 +507,7 @@ class _Planner:
                 choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, spoken))
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
-                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described)
+                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described, narrated=cue.narrated)
         labels = self.short_labels(names, ITEM_WORDS)
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
@@ -509,7 +517,7 @@ class _Planner:
             todos.append(f"{len(labels)} items: the guide's limit is {MAX_ITEMS} per scene; split the list or cut items")
         kind = "numbered list" if block.ordered else "bullet list"
         reason = f"{kind} of {len(raw)} items -> bullets" + ("" if block.ordered else " (no icon for every item)")
-        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described)
+        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described, narrated=cue.narrated)
 
     def icons_for(self, nouns: list[str]) -> list[str] | None:
         """A different matching icon for every noun (whole label, then its words, longest
@@ -547,13 +555,15 @@ class _Planner:
         spoken: list[str] | None = None,
         items: bool = False,
         described: Sequence[tuple[str, str]] = (),
+        narrated: bool = False,
     ) -> list[PlannedScene]:
         """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first; one
         outro beat holds the finished picture, more get scenes of their own. ``described``: the
         list items the screen shows without their description, as ``(item, description)``; a TODO
-        names those whose description no beat says."""
-        intro, beats, outro, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken, items)
-        unsaid = [f'"{item}"' for item, description in described if not _says([*intro, *beats, *outro], description)]
+        names those whose description no beat says (and, when ``narrated``, no label shows)."""
+        intro, beats, outro, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken, items, narrated)
+        told = [*intro, *beats, *outro, *(labels if narrated else ())]
+        unsaid = [f'"{item}"' for item, description in described if not _says(told, description)]
         if unsaid:
             them = "it" if len(unsaid) == 1 else "them"
             fit_todos = [*fit_todos, f"left out of the narration: {', '.join(unsaid)}; say {them} or delete {them}"]
@@ -791,7 +801,7 @@ class _Planner:
         labels = [str(c["heading"]) for c in columns]
         reason = ("pros / cons lists" if any(tones) else f"'{heading}' with two lists") + " -> comparison"
         steps = [_items_sentence(c["heading"], c["points"]) for c in columns]
-        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos, after)
+        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos, after, narrated=lists[0].narrated)
 
     def prose_comparison(self, heading: str, sides: tuple[str, str], beats: list[str]) -> list[PlannedScene] | None:
         """An "A vs B" heading over prose: each side's points from the beats that name it."""
@@ -842,7 +852,7 @@ class _Planner:
                     return compared
             return scenes + (self.prose_scenes(heading, merge_short(trailing)) if trailing else [])
         cues[-1].after = trailing
-        for cue in cues:
+        for cue in _narrated_together(cues):
             scenes.extend(self.cue_scenes(cue, heading))
         return scenes
 
@@ -858,7 +868,9 @@ class _Planner:
                 continue
             if isinstance(block, Paragraph):
                 text = plain(block.text).text
-                if _arrow_lines(block.text):
+                if block.spoken:
+                    pending.append(block.text)
+                elif _arrow_lines(block.text):
                     cues.append(_Cue(block, label, self.sentences(pending)))
                     pending, label = [], ""
                 elif _is_label(text):
@@ -872,6 +884,8 @@ class _Planner:
                 continue
             cues.append(_Cue(block, label, self.sentences(pending)))
             pending, label = [], ""
+        if cues:  # a slide's notes stand before its other blocks
+            cues[0].narrated = any(isinstance(b, Paragraph) and b.spoken for b in blocks)
         return cues, self.sentences(pending)
 
     def cue_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
@@ -895,7 +909,7 @@ class _Planner:
         """The closing unit: its cues (a recap list), then an ``end_card`` narrated by the last
         beat of the prose after them (the call to action) and showing the section's links."""
         scenes: list[PlannedScene] = []
-        for cue in cues:
+        for cue in _narrated_together(cues):
             scenes.extend(self.cue_scenes(cue, heading))
         prose = merge_short(prose)
         closing = prose[-1:] if prose else []
@@ -924,19 +938,19 @@ class _Planner:
     def opening_scenes(self, title: str, doc_title: str, intro: list[Block]) -> list[PlannedScene]:
         """The ``title`` scene (a short first paragraph is its subtitle; the first beat of the
         opening prose its narration) and scenes for the rest of the opening blocks."""
-        paragraphs = [b for b in intro if isinstance(b, Paragraph) and not _arrow_lines(b.text)]
+        paragraphs = [b for b in intro if isinstance(b, Paragraph) and (b.spoken or not _arrow_lines(b.text))]
         others = [b for b in intro if b not in paragraphs]
         params: dict[str, Any] = {"title": title}
         todos: list[str] = []
         if words(title) > TITLE_WORDS:
             todos.append(f"the title has {words(title)} words: titles read best with at most {TITLE_WORDS}")
-        texts = [b.text for b in paragraphs]
-        if texts:
-            first = plain(texts[0]).text
+        shown = next((b for b in paragraphs if not b.spoken), None)
+        if shown is not None:
+            first = plain(shown.text).text
             if words(first) <= 14 and len(split_sentences(first, self.language)) == 1 and _stat_params(first, self.language) is None:
                 params["subtitle"] = first.rstrip(".")
-                texts = texts[1:]
-        beats = self.beats(texts)
+                paragraphs.remove(shown)
+        beats = self.beats([b.text for b in paragraphs])
         hook: list[PlannedScene] = []
         opening = _stat_params(beats[0], self.language) if beats else None
         if opening is not None:  # open on the number: the guide's hook
@@ -1002,7 +1016,7 @@ def make_plan(blocks: Sequence[Block], options: PlanOptions | None = None) -> Pl
     if not any(s.type == "end_card" for s in scenes):
         notes.append("no closing section (Summary / Conclusion): end with a recap scene and an `end_card` with a call to action")
     plan = Plan(title, scenes, options.language, False, planner.assets, notes)
-    if plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
+    if options.chapters and plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
         plan.chapters = True
         cards = []
         for number, (index, position) in enumerate(sorted(starts.items(), key=lambda kv: kv[1]), start=1):
@@ -1017,6 +1031,19 @@ def make_plan(blocks: Sequence[Block], options: PlanOptions | None = None) -> Pl
             scenes.insert(position, card)
     _beat_todos(plan)
     return plan
+
+
+def _narrated_together(cues: list[_Cue]) -> list[_Cue]:
+    """``cues`` with the lists that follow a narrated one, all without a label, joined to it: the
+    speaker notes of a slide are about both of its text columns."""
+    joined: list[_Cue] = []
+    for cue in cues:
+        first = joined[-1] if joined else cue
+        if first is not cue and first.narrated and not first.label and not cue.label and isinstance(first.block, ListBlock) and isinstance(cue.block, ListBlock):
+            first.block = ListBlock(first.block.items + cue.block.items, first.block.ordered and cue.block.ordered)
+        else:
+            joined.append(cue)
+    return joined
 
 
 def _section_heading(units: list[_Unit], section: int) -> str:

@@ -34,9 +34,11 @@ class Heading:
 @dataclass(frozen=True)
 class Paragraph:
     """Consecutive lines of prose, stripped, joined by newlines (inline Markdown kept; see
-    :func:`plain`, which also joins the lines)."""
+    :func:`plain`, which also joins the lines). ``spoken``: the speaker notes of a slide, narrated
+    and never shown as a subtitle, label or diagram."""
 
     text: str
+    spoken: bool = False
 
 
 @dataclass(frozen=True)
