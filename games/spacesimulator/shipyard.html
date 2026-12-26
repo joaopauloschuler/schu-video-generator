@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="yard-orbit.css">
   <link rel="stylesheet" href="yard-trials.css">
   <link rel="stylesheet" href="yard-expedition.css">
+  <link rel="stylesheet" href="yard-cinema.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
@@ -122,6 +123,7 @@
       </div>
       <div class="viewbar row">
         <button id="interior" data-icon="eye" title="Inspect the command root (I)">Interior</button>
+        <button id="yardCinema" data-icon="camera" aria-haspopup="dialog" title="Turntable, movie and PNG">Studio</button>
         <span id="hint"></span>
         <button id="out" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
         <button id="in" data-icon="plus" aria-label="Zoom in" title="Zoom in (+)"></button>
@@ -156,7 +158,9 @@
         </div>
         <div class="row flight-views">
           <select id="flightView" aria-label="Flight camera" title="Camera (V)"></select>
-          <div class="row" id="flightTools"></div>
+          <div class="row" id="flightTools">
+            <button id="flightCinema" data-icon="camera" aria-haspopup="dialog" title="Replay the last 30 seconds and export a clip">Replay</button>
+          </div>
           <button id="flightContextToggle" aria-controls="flightContext"></button>
           <button id="flightSystemsToggle" data-icon="pulse" aria-controls="flightSystems">Systems</button>
         </div>
@@ -242,6 +246,27 @@
       </footer>
     </section>
   </main>
+  <dialog id="cinemaDialog" aria-labelledby="cinemaTitle">
+    <div class="row">
+      <h2 id="cinemaTitle" data-icon="camera">Studio</h2>
+      <button id="cinemaClose" data-close data-icon="close" aria-label="Close studio"></button>
+    </div>
+    <canvas id="cinemaScreen" width="1280" height="720" aria-label="Movie preview"></canvas>
+    <div class="row">
+      <button id="cinemaPlay">Play</button>
+      <input id="cinemaSeek" type="range" aria-label="Time in seconds" min="0" step="any">
+      <time id="cinemaTime"></time>
+    </div>
+    <div class="row">
+      <select id="cinemaView" aria-label="Movie camera"></select>
+      <select id="cinemaAspect" aria-label="Frame shape">
+        <option value="wide">16 ∶ 9</option><option value="tall">9 ∶ 16</option>
+      </select>
+      <button id="cinemaPNG" data-icon="down" title="Download this frame as PNG">PNG</button>
+      <button id="cinemaExport" class="primary">Export movie</button>
+    </div>
+    <p id="cinemaStatus" role="status"></p>
+  </dialog>
   <dialog id="trialDialog" aria-labelledby="trialTitle">
     <div class="row">
       <h2 id="trialTitle" data-icon="focus">Mission trials</h2>

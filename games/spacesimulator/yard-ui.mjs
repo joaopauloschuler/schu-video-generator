@@ -22,6 +22,7 @@ const paths = {
   balance:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18Zm0 0V3m-9 9h18M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3l-1 2m0 3v.2',
   copy:'M8 8h13v13H8zM3 16V3h13',
+  camera:'M2 6h13v12H2zM15 10l7-4v12l-7-4',
 };
 
 export const el = id => document.getElementById(id);
@@ -32,6 +33,16 @@ export function node(tag, text = '', className = '') {
   item.textContent = text;
   item.className = className;
   return item;
+}
+
+/** Save a local file without keeping an object URL after the download starts. */
+export function download(blob,name,extension) {
+  const link = node('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = (name.replace(/[^a-z0-9_-]+/gi,'-') || 'shipyard')+'.'+extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),30000);
 }
 
 export function icon(key) {

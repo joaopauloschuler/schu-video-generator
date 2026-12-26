@@ -213,16 +213,37 @@ export function createHangar(canvas, initial, options = {}) {
     }
     draw();
   }
-  function snapshot() {
+  function clean(render) {
     const restore = [ship.marker,field,guide,ghostRoot].filter(o => o.visible);
     try {
       for (const o of restore) o.visible = false;
-      draw();
-      return canvas.toDataURL('image/png');
+      return render();
     } finally {
       for (const o of restore) o.visible = true;
-      draw();
     }
+  }
+  function snapshot() {
+    try {
+      return clean(() => {
+        draw();
+        return canvas.toDataURL('image/png');
+      });
+    } finally { draw(); }
+  }
+  // The editor can be inspecting a single room. Frame only the visible hull.
+  function turntable(output) {
+    const lens = camera.clone(), centre = new THREE.Vector3();
+    const back = camera.position.clone().sub(target);
+    const bearing = Math.atan2(back.x,back.z);
+    const hull = inspected ? [box] : blueprint.parts.map(part => bounds({parts:[part]}));
+    return (angle,high) => {
+      lens.aspect = output.width/output.height;
+      lens.updateProjectionMatrix();
+      back.set(Math.sin(bearing+angle),high ? 1.4 : .43,Math.cos(bearing+angle));
+      frameCamera(lens,centre,box,back,hull);
+      studio.update(lens);
+      clean(() => renderer.render(scene,lens));
+    };
   }
   // OrbitControls also starts on a tap. Keep automatic framing until
   // the user has actually moved the camera.
@@ -242,7 +263,7 @@ export function createHangar(canvas, initial, options = {}) {
   ghostRoot.visible = false;
   resize();
   return {
-    renderer, camera, scene, controls, ship, setBlueprint, frame, draw, inspect, pick, ghost, overlay, snapshot,
+    renderer, camera, scene, controls, ship, setBlueprint, frame, draw, inspect, pick, ghost, overlay, snapshot, turntable,
     select(id) { ship.select(id); draw(); },
     focus(id) {
       const part = ship.parts.get(id);

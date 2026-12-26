@@ -782,3 +782,4 @@ Nice-to-have / performance
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
 - [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last
+- [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.

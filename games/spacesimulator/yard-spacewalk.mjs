@@ -23,7 +23,7 @@ export function spacewalk() {
   const from = new THREE.Vector3(), to = new THREE.Vector3(), delta = new THREE.Vector3();
   const anchor = new THREE.Vector3(), pack = new THREE.Vector3();
   return {
-    rig,
+    rig, locator,
     update(f,controls,ship,camera,selected) {
       rig.quaternion.copy(ship.object.quaternion);
       const { position, hatch, hatchId, tetherM } = f.eva;

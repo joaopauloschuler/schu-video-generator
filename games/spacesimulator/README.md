@@ -4,6 +4,18 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## The Shipyard
+
+Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
+
+Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
+
+**Fleet → Commission** keeps the ship and its flight progress on this device. Try **Station approach**, brake below 0.55 m/s as the ports align or use **Auto-dock**. Repair and refuel at a station with an arm, undock or permanently weld the ships together. To rebuild a free orbital ship, choose **Refit in editor**, then return to **Fleet → Apply refit**. **Loaded carrier** starts with a tug ready to launch.
+
+**Missions** runs fresh trials. Fly Kite through Kestrel’s gates or take an equipped design to Titan, Europa or Proxima. Expeditions also offer loaner ships. **Auto-fly** demonstrates each course. Trials and test flights leave fleet and story progress unchanged.
+
+Open **Studio** for a 12-second turntable or **Replay** during flight for the latest 30 seconds. Scrub to save a clean **PNG** or export the whole clip as a silent HD movie. Keep the tab visible during real-time export. Browsers without WebM or MP4 recording still support PNG. Export before retrying, switching ships or leaving the flight. Close Replay and choose **Resume** to continue.
+
 ## Interstellar — The First Crossing
 
 Choose **Missions (M) → Interstellar** to launch from Runway 36 or resume your crossing. **P** shows help and **R** restores the latest safe checkpoint. The browser saves your outpost and field reports when storage is available. Practice leaves them unchanged.

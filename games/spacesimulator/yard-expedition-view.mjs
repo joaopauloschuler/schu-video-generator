@@ -3,6 +3,7 @@ import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { bounds } from './yard-spatial.mjs';
 import { createShip } from './yard-ship.mjs';
+import { viewport } from './yard-scene.mjs';
 import { createTitanFlightView } from './titan-flight-view.mjs';
 import { createSaturnGlobe } from './titan-transfer-view.mjs';
 import { createJupiterGlobe } from './europa-transfer-view.mjs';
@@ -14,7 +15,7 @@ import { createProximaTransferView } from './proxima-transfer-view.mjs';
 
 // Fit the existing chase cameras to an arbitrary blueprint. The yard's
 // nose is −Z, the lander and transfer rig both point up along +Y.
-function rig(ship,f) {
+function rig(ship,f,current) {
   const box = bounds(f.blueprint), center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()), object = new THREE.Group();
   const air = f.destination==='titan', ice = f.destination==='europa';
@@ -26,7 +27,7 @@ function rig(ship,f) {
   object.add(hull);
   hull.add(ship.object);
   function update() {
-    ship.update(f);
+    ship.update(current());
     ship.object.position.copy(center).negate();
   }
   if (air) return scene => {
@@ -81,7 +82,8 @@ export function createExpeditionView(renderer,f) {
   overlay.setAttribute('aria-hidden','true');
   const scene = new THREE.Scene(), ocean = new THREE.Scene();
   const shadows = renderer.shadowMap.enabled;
-  const ship = createShip(f.blueprint), model = rig(ship,f);
+  let frame = f;
+  const ship = createShip(f.blueprint), model = rig(ship,f,() => frame);
   let globe, exterior, sub, last;
   function setup() {
     if (f.destination==='titan') {
@@ -97,12 +99,9 @@ export function createExpeditionView(renderer,f) {
   }
 
   function draw(f,input,nearby,insets) {
-    const {clientWidth:w,clientHeight:h} = canvas;
+    frame = f;
+    const {width:w,height:h} = viewport(renderer,insets.output);
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio,1.65,Math.sqrt(1650000/(w*h)));
-    if (canvas.width!==Math.floor(w*ratio) || canvas.height!==Math.floor(h*ratio)) {
-      renderer.setDrawingBufferSize(w,h,ratio);
-    }
     const room = Math.max(1,h-insets.top-insets.bottom);
     const view = {centerY:insets.top+room/2,up:room/2,down:room/2,left:w/2-12,right:w/2-12};
     const diving = europaDiving(f);

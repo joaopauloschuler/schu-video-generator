@@ -149,6 +149,10 @@ export function installFlight(yard) {
     }
     function frame(now) {
       if (active!==s) return;
+      if (s.reviewing) {
+        animation=requestAnimationFrame(frame);
+        return;
+      }
       try {
         if (!s.paused && !s.locked) controls.advance(now);
         if (active!==s) return;
