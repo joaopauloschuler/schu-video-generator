@@ -274,10 +274,12 @@ class MapView:
         out[:, 1] = self.region.y0 + (xy[:, 1] - self._origin[1]) * self.scale
         return out
 
-    def point(self, lon: float, lat: float) -> np.ndarray:
+    def point(self, lon: float, lat: float, wrap: bool = True) -> np.ndarray:
         """The scene point ``[x, y, 0]`` of a longitude / latitude (moved by 360 degrees when that
-        brings it nearer the view's middle)."""
-        lon = float(lon) + 360.0 * round((self.lon0 - float(lon)) / 360.0)
+        brings it nearer the view's middle; ``wrap=False``: the longitude as given, for a line
+        that must end on a chosen edge of the world)."""
+        if wrap:
+            lon = float(lon) + 360.0 * round((self.lon0 - float(lon)) / 360.0)
         x, y = equal_earth(lon, lat, self.lon0)
         return self._to_scene(np.array([[float(x), float(y)]]))[0]
 
