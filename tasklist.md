@@ -772,7 +772,7 @@ Nice-to-have / performance
 - [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)
 - [ ] Feature: `vidgen readback --store-times`: word times for voices and recordings that have none (OpenRouter, an import by beat id, an edited MP3): write `<beat>.align.json` from the transcript `readback` already makes (`narration_cut.character_times`), never over a provider's times, not for a beat heard with too many other words
 - [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
-- [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak
+- [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak. Overlapping voices in an audio-only film and in transitions clip the same way (both `write_voice_track`)
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] With a second config in the folder that uses the same own recordings, a beat inserted without `id:` puts the author's recordings on the wrong lines and `vidgen tts` pays for a line already recorded (`own_moves` and `is_taken_away` in `tts/cache.py`): give the edited config its own audio folder with copies, as `audio_owner` does for synthetic lines
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
@@ -786,3 +786,4 @@ Nice-to-have / performance
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
 - [ ] `vidgen tts --dry-run` undercounts in two cases while a config leaves a shared audio folder: an own recording that then moves to another beat, and a hook that adds an own-recorded beat. A limit still stops the run before any request, but after the folder is made (the dry run must simulate the split)
+- [ ] MCP `lint` with `readback` and `all_languages` asks for `confirm_cost` by the base config's `stt.provider` only: a language variant with a paid provider is transcribed without it
