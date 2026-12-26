@@ -783,3 +783,9 @@ Nice-to-have / performance
 - [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
+- [ ] Repeated recorded lines (the same text at two beats): `vidgen tts --dry-run` can bill a line that the real run copies free, and a second `tts` can bill a reworded line that the first run left alone (`own_moves`, `tts/cache.py`)
+- [ ] A WAV for a new line, saved in a shared `audio/` folder, stays there after the import into the config's own folder: `vidgen validate video_old.yaml` then suggests importing it over that config's line
+- [ ] `vidgen publish` says `ok` for a thumbnail made with an older title: `make_thumbnail` should record the title, theme and background it used, and `publish` and `render` warn when they changed (not for a picture the author drew or edited)
+- [ ] `map` and `heatmap` with `scale_min` or `scale_max`: a value beyond the end gets the end's colour and the legend ends at a plain number, so 1000 reads as 20: label that end "≥ 20" and let `vidgen validate` name the values (`ColorScale.fraction`, `charts.py`)
+- [ ] `timeline` with even spacing accepts dates out of order, and `now:` then draws a past event as planned: `vidgen validate` should warn when known dates decrease
+- [ ] Feature: lint rule `chart_numbers`: the voice says another number than the chart, `stat` or table beside it (`calc_numbers` does this for `calculation` only)
