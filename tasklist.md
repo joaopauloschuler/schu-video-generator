@@ -771,3 +771,4 @@ Nice-to-have / performance
 - [ ] `vidgen tts --force` that copies two takes of a beat to `audio/.rejected/` prints both, but the JSON `keeps` names only the replaced one
 - [ ] `examples/gps-time-of-flight/README.md` renders its music to an `.mp3`, so repeating the command needs `--force`: use a `.wav`, or name `--force`
 - [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more
+- [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
