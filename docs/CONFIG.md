@@ -442,7 +442,8 @@ publish:               # optional, as is every key
   beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
   not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no
   description or tags; the chapter list was left out, or its times are planned ones because there is
-  no render; more than 60 hashtags; no subtitle file; `thumbnail:` is set but not made.
+  no render; more than 60 hashtags; no subtitle file; a [translated subtitle file or dub
+  track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
 - A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
   [translation file](#languages-and-translations) translates `publish.title` and
@@ -4229,6 +4230,13 @@ cues stay within the beat's time in the video; inside it the words are timed by 
 render). Beats that show the source text and beats edited since the render are listed as warnings.
 Captions burned into the video stay in its language.
 
+When `vidgen render` joins that video again, it writes these files again, with the variant's texts of
+that moment. It never replaces a file you edited, and makes no deleted file again. When an edited file
+has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn and name
+the `vidgen subtitles` command, which replaces your edits. A variant that does not load or does not fit
+the video is a warning too. vidgen knows its files by the records in
+`build/<final|preview>/translated_files.json`, and leaves a file without a record alone.
+
 **Dub track.** `vidgen dub-track [PROJECT] --variant pt [--max-speed 1.2] [--format m4a|mp3|wav]
 [--preview] [--output-dir DIR] [--json]` writes the variant's narration, with the base video's music
 and effects, as one audio file exactly as long as the rendered **base** video, for YouTube's extra
@@ -4250,6 +4258,10 @@ The music dips under the variant's lines, and `audio:` normalises the mix as in 
 The sound of `video_clip` scenes is in the track. Sounds that an extension's scene adds itself with `add_sound` are
 left out. Gasps and other [voice sounds](#voice-sounds) that are effects stay where the base has them, and the mouths of
 characters follow the original language. A video rendered with `--no-audio` must be rendered again.
+
+`vidgen render` does not make the dub track again. When the video is joined with other times, sound
+effects, music, ambience or audio settings, `vidgen render`, `vidgen validate` and `vidgen publish` warn that
+the track does not fit any more and name the `vidgen dub-track` command with the options it was made with.
 
 ### Dubbing (`dub`, `--all-languages`)
 
@@ -21648,7 +21660,7 @@ on a failed scene are as for `vidgen render --json`.
 | `variant` | str \| null | |
 | `file` | str | the text file written |
 | `title`, `description`, `tags` | str, str, list | the texts to upload |
-| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 

@@ -9,7 +9,8 @@ Steps of :func:`render_project`:
 4. render each scene with ``python -m vidgen.render.worker`` (``jobs`` at a time), dispatching
    ``post_scene`` in this process after each successful scene;
 5. pad every scene's audio to its exact video length, concatenate in config order, write the
-   final MP4, ``timings.json``, the SRT (and with ``frames``, ``frames/index.json``), dispatch
+   final MP4, ``timings.json``, the SRT (and with ``frames``, ``frames/index.json``), write the
+   video's unedited translated subtitles again (:mod:`vidgen.translated_files`), dispatch
    ``post_render``.
 """
 
@@ -1686,6 +1687,9 @@ def _render_and_join(
             runs.removed += remove_frames_clips(project, preview, known)
         srt = project.srt_path(preview)
         write_text_atomic(srt, format_srt(subtitle_cues(project, timings)))
+        from vidgen.translated_files import follow_film   # it imports this module
+
+        follow_film(project, preview, output, timings)
         chapters_file = write_chapter_list(project, preview, timings)
         index = write_frames_index(project, preview, timings, frames) if frames else None
         post: dict[str, Any] = {

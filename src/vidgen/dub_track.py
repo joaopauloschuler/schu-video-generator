@@ -40,6 +40,7 @@ from vidgen.sfx import RATE, SfxEvent, SoundLibrary, decode_audio, stereo, write
 from vidgen.sound_design import BeatSlot, SceneSlot, clip_sound
 from vidgen.speech import speech_bounds
 from vidgen.staging import stage_voice
+from vidgen.translated_files import record_dub_track
 from vidgen.translated_subtitles import translated_video
 
 log = logging.getLogger("vidgen.audio")
@@ -254,6 +255,7 @@ def write_dub_track(
             effects = _effects(base, dubbed, total, folder / "sfx.wav")
             mix.mix_audio(base, dubbed, [voice], effects, mixed, always_write=True)
             audio_encode.encode(mixed, output, AudioOutputConfig(format=audio_format), {})
+            record_dub_track(base, preview, (video, timings), str(variant.variant), output, max_speed, audio_format)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
     return DubTrackResult(

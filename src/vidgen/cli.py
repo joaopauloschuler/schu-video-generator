@@ -586,7 +586,9 @@ def validate_warnings(project: Project) -> list[str]:
 
 def log_validate_warnings(project: Project, variants: dict[str, Project | None]) -> None:
     """Log :func:`validate_warnings` of ``project`` and of every loaded variant (a variant's
-    warning that equals the base config's is not repeated)."""
+    warning that equals the base config's is not repeated), then those about files."""
+    from vidgen.translated_files import last_film_warnings
+
     log = logging.getLogger("vidgen")
     base = validate_warnings(project)
     for message in base:
@@ -596,7 +598,7 @@ def log_validate_warnings(project: Project, variants: dict[str, Project | None])
             for message in validate_warnings(variant):
                 if message not in base:
                     log.warning("[%s] %s", name, message)
-    for message in variant_path_warnings(project, variants) + shared_output_warnings(project):
+    for message in variant_path_warnings(project, variants) + shared_output_warnings(project) + last_film_warnings(project):
         log.warning(message)
 
 

@@ -112,6 +112,28 @@ def thumbnail_command(config_file: Path, *, variant: str | None = None, output_d
     return _command_line(words)
 
 
+def _translated_file_words(command: str, config_file: Path, variant: str, preview: bool, output_dir: Path | None) -> list[str]:
+    words = ["vidgen", command, *_project_words(config_file), "--variant", variant, *(["--preview"] if preview else [])]
+    return words if output_dir is None else [*words, "--output-dir", str(output_dir)]
+
+
+def subtitles_command(config_file: Path, *, variant: str, preview: bool = False, output_dir: Path | None = None) -> str:
+    """The ``vidgen subtitles`` command with these options, quoted for this system's shell, to paste in the current folder."""
+    return _command_line(_translated_file_words("subtitles", config_file, variant, preview, output_dir))
+
+
+def dub_track_command(
+    config_file: Path, *, variant: str, preview: bool = False, output_dir: Path | None = None, max_speed: float = 1.2, audio_format: str = "m4a"
+) -> str:
+    """The ``vidgen dub-track`` command with these options, quoted for this system's shell, to paste in the current folder."""
+    words = _translated_file_words("dub-track", config_file, variant, preview, output_dir)
+    if max_speed != 1.2:
+        words += ["--max-speed", f"{max_speed:.12g}"]
+    if audio_format != "m4a":
+        words += ["--format", audio_format]
+    return _command_line(words)
+
+
 def commands_after_failed_force(config_file: Path, variant: str | None, remaining: Sequence[str], speech_kept: bool) -> list[str]:
     """The commands for the beats ``remaining`` of a failed ``--force`` run, the failed one first.
     ``speech_kept``: its new speech is stored, and only a run without ``--force`` uses that."""

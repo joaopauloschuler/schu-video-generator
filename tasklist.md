@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 667** (the last completed step is 666). Each step raises this number in its commit.
+**Next step number: 668** (the last completed step is 667). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -738,7 +738,6 @@ Nice-to-have / performance
 - [ ] `vidgen generate sheets --pay` and `frames --pay` do not check for takes that wait for `move-takes`, as `run --pay` does; one unreadable take record in a shot's folder makes `run --pay` refuse every shot, not only that one
 - [ ] With `sections:` and a variant whose `cut:` reorders scenes, a config problem's `location` names the wrong section (its line is right). A value inside a `cut:` entry gets the scene's line instead of the cut's, and a variant's problem gets no line when an included file is JSON (`config_lines.py`)
 - [ ] `vidgen validat` lists all commands without "did you mean validate?"
-- [ ] `vidgen subtitles --variant de` and `vidgen dub-track --variant de` files stay at the old times after the film is rendered again, and `render`, `validate` and `publish` say nothing: record the film each file was made from, write unedited subtitle files again after a join, and name an out-of-date dub track with its command
 - [ ] `map`: pins and arc ends outside a named or boxed `view` are drawn over the panel's edge or out of the frame, and `values` of countries outside it stretch the legend: `vidgen validate` should name them and suggest `view: auto`; cut an arc at the panel's edge
 - [ ] `map` with `view: world`: an arc whose short way crosses the date line (`Japan -> USA`) flies over Europe: draw it in two pieces, or add a Pacific view
 - [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut

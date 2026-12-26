@@ -339,6 +339,8 @@ def test_command_and_json_document(rendered: Make, capsys: pytest.CaptureFixture
     assert doc["speeds"] == [{"beat": "b1", "speed": pytest.approx(1.143)}]
     assert doc["cut"] == doc["untranslated"] == doc["stale"] == doc["outdated"] == []
     documented(*doc)
+    [(file, made)] = json.loads((root / "build" / "final" / "translated_files.json").read_text(encoding="utf-8")).items()
+    assert file == "output/out.pt-BR.wav" and (made["kind"], made["variant"], made["audio_format"]) == ("dub track", "pt", "wav")
     code, doc, _ = run_json(["dub-track", str(root), "--variant", "pt", "--max-speed", "1", "--json"], capsys)
     assert code == 1 and doc["error"]["details"]["too_long"][0]["beat"] == "b1"
     assert main(["dub-track", str(root), "--variant", "pt"]) == 0

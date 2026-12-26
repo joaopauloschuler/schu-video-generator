@@ -4,7 +4,8 @@ The cues are the variant's beat texts at the times of the base video's ``timings
 beside the video as ``<output>[_preview].<language>.srt`` and ``.vtt`` (many players load a file
 named that way by themselves). The narration is in another language, so no word times are read
 from it: the words are estimated over each beat (over the full line of one that is interrupted).
-The variant's ``subtitles:`` says whether and how the video's sounds are described.
+The variant's ``subtitles:`` says whether and how the video's sounds are described. A later render of
+the video writes the files again unless they were edited (:mod:`vidgen.translated_files`).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import cues_from_timings, format_srt
 from vidgen.text_units import has_letter
 from vidgen.transcripts import format_vtt
+from vidgen.translated_files import record_subtitles
 from vidgen.translation import _few, source_text_beats
 
 log = logging.getLogger("vidgen.subtitles")
@@ -43,16 +45,17 @@ class TranslatedVideo:
     stale: list[str]
     outdated: list[str]
 
-    def warn(self, verb: str) -> None:
-        """Log a warning for each kind of beat; ``verb``: what a beat does with the source text."""
+    def warn(self, verb: str, about: str = "") -> None:
+        """Log a warning for each kind of beat; ``verb``: what a beat does with the source text;
+        ``about``: how each warning starts."""
         if self.untranslated:
-            log.warning("%d beat(s) are not translated and %s the source text: %s", len(self.untranslated), verb, _few(self.untranslated))
+            log.warning("%s%d beat(s) are not translated and %s the source text: %s", about, len(self.untranslated), verb, _few(self.untranslated))
         if self.stale:
             log.warning(
-                "%d beat(s) %s the source text because it changed since they were translated (stale): %s", len(self.stale), verb, _few(self.stale)
+                "%s%d beat(s) %s the source text because it changed since they were translated (stale): %s", about, len(self.stale), verb, _few(self.stale)
             )
         if self.outdated:
-            log.warning("the video still says the old text of %s; render it again", _few(self.outdated))
+            log.warning("%sthe video still says the old text of %s; render it again", about, _few(self.outdated))
 
 
 @dataclass
@@ -90,11 +93,12 @@ def _difference(wanted: list[str], found: list[str]) -> str:
     return "; ".join(parts) or "another order"
 
 
-def translated_video(base: Project, variant: Project, preview: bool) -> TranslatedVideo:
+def translated_video(base: Project, variant: Project, preview: bool, film: tuple[Path, dict[str, Any]] | None = None) -> TranslatedVideo:
     """The rendered video of ``base`` (the same project without a variant), checked against
-    ``variant``. Raises :class:`VidgenError` when the variant has no language or translation of its
+    ``variant``. ``film``: the video and its combined timings, when they are known (they are not
+    checked). Raises :class:`VidgenError` when the variant has no language or translation of its
     own or other scenes or beats than the video."""
-    video, timings = source_video(base, preview)
+    video, timings = source_video(base, preview) if film is None else film
     name, language = variant.variant, variant.config.language
     if language is None or language == base.config.language:
         raise VidgenError(f"variant '{name}' has no language of its own; set language: in it")
@@ -123,12 +127,17 @@ def translated_video(base: Project, variant: Project, preview: bool) -> Translat
     return TranslatedVideo(video, timings, language, untranslated, stale, outdated)
 
 
-def write_translated_subtitles(base: Project, variant: Project, preview: bool = False) -> SubtitlesResult:
-    """Write the SRT and WebVTT files of ``variant``'s language for the rendered video of ``base``.
-    Raises :class:`VidgenError`, before writing anything, when they do not fit
-    (:func:`translated_video`); logs a warning for beats without a translation or changed since the render."""
-    checked = translated_video(base, variant, preview)
-    video, timings, language = checked.video, checked.timings, checked.language
+@dataclass(frozen=True)
+class TranslatedCues:
+    """The subtitle files of a variant: file name -> text (``texts``, the SRT file first), and how many ``cues``."""
+
+    texts: dict[str, str]
+    cues: int
+
+
+def translated_cues(base: Project, variant: Project, checked: TranslatedVideo) -> TranslatedCues:
+    """The SRT and WebVTT files of ``variant``'s language for the video ``checked``."""
+    timings, language = checked.timings, checked.language
     texts = {beat.id: beat.text for _, beat in variant.beats()}
     translated = {
         **timings,
@@ -136,11 +145,22 @@ def write_translated_subtitles(base: Project, variant: Project, preview: bool = 
     }
     cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
     cues = with_sounds(cues, heard_sounds(base, timings, variant.config), timings["duration"])
-    srt = video.with_name(f"{video.stem}.{language}.srt")
-    vtt = srt.with_suffix(".vtt")
+    stem = f"{checked.video.stem}.{language}"
+    return TranslatedCues({f"{stem}.srt": format_srt(cues), f"{stem}.vtt": format_vtt(cues)}, len(cues))
+
+
+def write_translated_subtitles(base: Project, variant: Project, preview: bool = False) -> SubtitlesResult:
+    """Write the SRT and WebVTT files of ``variant``'s language for the rendered video of ``base``.
+    Raises :class:`VidgenError`, before writing anything, when they do not fit
+    (:func:`translated_video`); logs a warning for beats without a translation or changed since the render."""
+    checked = translated_video(base, variant, preview)
+    made = translated_cues(base, variant, checked)
+    files = {checked.video.with_name(name): text for name, text in made.texts.items()}
     for project in (base, variant):
-        refuse_overwriting_sources(project, [srt, vtt])
-    write_text_atomic(srt, format_srt(cues))
-    write_text_atomic(vtt, format_vtt(cues))
+        refuse_overwriting_sources(project, files)
+    for path, text in files.items():
+        write_text_atomic(path, text)
+        record_subtitles(base, preview, (checked.video, checked.timings), str(variant.variant), path, text)
     checked.warn("show")
-    return SubtitlesResult(srt, vtt, video, language, len(cues), checked.untranslated, checked.stale, checked.outdated)
+    srt, vtt = files
+    return SubtitlesResult(srt, vtt, checked.video, checked.language, made.cues, checked.untranslated, checked.stale, checked.outdated)

@@ -19,6 +19,7 @@ from vidgen.project import Project
 from vidgen.render.join_inputs import changed_join_inputs
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
+from vidgen.translated_files import outdated_file_warnings
 from vidgen.translation import _few
 from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, recording_warnings, voicing_commands
 from vidgen.videogen.compose import credit_line as footage_line
@@ -269,6 +270,12 @@ def _subtitles_check(film: _Film) -> PublishCheck:
     return PublishCheck("subtitles", "warning", f"no {srt.name}; `vidgen render` writes it with the video")
 
 
+def _translated_file_checks(project: Project, film: _Film) -> list[PublishCheck]:
+    """A warning for each translated subtitle file or dub track that does not fit the film any more."""
+    messages = [] if film.timings is None else outdated_file_warnings(project, False, film.path, film.timings)
+    return [PublishCheck("translated files", "warning", message) for message in messages]
+
+
 def _thumbnail_check(project: Project, film: _Film) -> PublishCheck:
     beside_film = [film.path.with_name(f"{film.path.stem}_thumbnail{suffix}") for suffix in (".jpg", ".png")]
     own = [project.thumbnail_path(suffix=suffix) for suffix in (".jpg", ".png")]
@@ -313,7 +320,7 @@ def write_publish(project: Project) -> PublishResult:
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
     checks = [
         *film.checks, *_voice_checks(project, film), *_text_checks(texts, has_own_text), *chapter_checks,
-        _subtitles_check(film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
+        _subtitles_check(film), *_translated_file_checks(project, film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
     ]
     write_text_atomic(path, texts.file_text())
     return PublishResult(path, texts, checks)
