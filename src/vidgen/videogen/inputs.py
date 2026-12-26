@@ -91,11 +91,11 @@ def cut_audio(ffmpeg: str, source: Path, dest: Path, offset: float, length: floa
 
 def cut_video(ffmpeg: str, source: Path, dest: Path, start: float, length: float) -> None:
     """``dest``: ``source`` from ``start`` for ``length`` seconds, silent (H.264)."""
-    from vidgen.render.ffmpeg import run_ffmpeg
+    from vidgen.render.ffmpeg import copy_color_tags, run_ffmpeg
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     run_ffmpeg(
-        ffmpeg, ["-ss", f"{start:.6f}", "-i", str(source), "-t", f"{length:.6f}", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dest)],
+        ffmpeg, ["-ss", f"{start:.6f}", "-i", str(source), "-t", f"{length:.6f}", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", *copy_color_tags(source), str(dest)],
         f"cutting the guide render for {dest.parent.name}",
     )
 
@@ -121,14 +121,17 @@ OPENING_CRF = 16
 def make_opening_guide(ffmpeg: str, picture: Path, guide: Path, dest: Path, dissolve_seconds: float) -> None:
     """``dest``: the guide video ``guide`` with ``picture`` (cropped to fill) as its first frame,
     dissolving into the guide over ``dissolve_seconds`` (at most the guide's length); same length,
-    size and frame rate as ``guide``, never longer, silent."""
-    from vidgen.render.ffmpeg import probe, run_ffmpeg
+    size, frame rate and colour matrix as ``guide``, never longer, silent."""
+    from vidgen.render.encode_colors import BT601_MATRIX, BT709_MATRIX
+    from vidgen.render.ffmpeg import color_matrix, color_tags, probe, run_ffmpeg
 
     info = probe(guide)
+    matrix = color_matrix(guide) or BT601_MATRIX
     fade = min(dissolve_seconds, info.duration)
     size = f"{info.width}:{info.height}"
     graph = (
-        f"[0:v]scale={size}:force_original_aspect_ratio=increase,crop={size},setsar=1,format=yuv420p,fps={info.fps},settb=AVTB[p];"
+        f"[0:v]scale={size}:force_original_aspect_ratio=increase:out_color_matrix={'bt709' if matrix == BT709_MATRIX else 'bt601'},"
+        f"format=yuv420p,crop={size},setsar=1,fps={info.fps},settb=AVTB[p];"
         f"[1:v]setsar=1,format=yuv420p,fps={info.fps},settb=AVTB[g];"
         f"[p][g]xfade=transition=fade:duration={fade:.6f}:offset=0,format=yuv420p[v]"
     )
@@ -136,7 +139,7 @@ def make_opening_guide(ffmpeg: str, picture: Path, guide: Path, dest: Path, diss
     run_ffmpeg(
         ffmpeg,
         ["-loop", "1", "-framerate", str(info.fps), "-t", f"{fade:.6f}", "-i", str(picture), "-i", str(guide), "-filter_complex", graph, "-map", "[v]",
-         "-t", f"{info.duration:.6f}", "-an", "-c:v", "libx264", "-crf", str(OPENING_CRF), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dest)],
+         "-t", f"{info.duration:.6f}", "-an", "-c:v", "libx264", "-crf", str(OPENING_CRF), "-pix_fmt", "yuv420p", *color_tags(matrix), "-movflags", "+faststart", str(dest)],
         f"putting the starting picture into the guide for {dest.parent.name}",
     )
 

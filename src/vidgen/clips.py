@@ -35,6 +35,7 @@ from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
 from vidgen.hdr import BT2020_MATRIX, HDR_TRANSFERS, UNSTATED, standard_colours
 from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
+from vidgen.render.encode_colors import rgb_options
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
 
 #: File types accepted as clips (anything PyAV decodes works; these are checked by validate).
@@ -474,7 +475,7 @@ class ClipReader:
         if hdr is not None:
             codes = _orient(_rgb48(frame, stored_w, stored_h), matrix)[y0 : y0 + h, x0 : x0 + w]
             return standard_colours(codes, hdr, _color_code(frame, self._stream, "color_primaries"))
-        pixels = _orient(frame.to_ndarray(width=stored_w, height=stored_h, format="rgba" if self._index == 0 else "gray"), matrix)
+        pixels = _orient(frame.to_ndarray(width=stored_w, height=stored_h, format="rgba" if self._index == 0 else "gray", **rgb_options(frame)), matrix)
         return np.ascontiguousarray(pixels[y0 : y0 + h, x0 : x0 + w])
 
     def close(self) -> None:

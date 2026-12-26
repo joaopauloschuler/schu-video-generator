@@ -258,6 +258,8 @@ def render_scene(
     from vidgen.capture import FrameCapture, StillWriter
     from vidgen.fonts import register_bundled_fonts
     from vidgen.introspect import LayoutRecorder
+    from vidgen.render.encode_colors import bt709_frames
+    from vidgen.render.ffmpeg import tag_scene
     from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests, overlays_follow_video
 
     if frames < 0:
@@ -303,7 +305,8 @@ def render_scene(
         if layer is not None and scene.overlay_head:  # a push / wipe moves the first frames
             layer.split_head(scene.overlay_head, scene_overlay_path(project, preview, scene_id))
         try:
-            scene.render()
+            with bt709_frames(scene.renderer.file_writer) as matrix:
+                scene.render()
         finally:
             if layer is not None:
                 layer.close_head()
@@ -312,7 +315,11 @@ def render_scene(
             raise VidgenError(f"scene '{scene_id}' produced no video (does construct() animate or wait?)")
         target = scene_video_path(project, preview, scene_id)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(movie), str(target))
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:   # only the join needs it; an untagged file counts as BT.601
+            shutil.move(str(movie), str(target))
+        else:
+            tag_scene(ffmpeg, movie, target, matrix())
         wav = movie.with_suffix(".wav")  # written by Manim when the scene has sound
         if wav.is_file():
             shutil.move(str(wav), str(scene_audio_path(project, preview, scene_id)))

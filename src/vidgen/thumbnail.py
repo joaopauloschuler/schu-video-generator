@@ -347,11 +347,13 @@ def read_frame(video: Path, index: int) -> Image.Image:
     """Frame ``index`` (from 0) of ``video``, decoded with PyAV."""
     import av
 
+    from vidgen.render.encode_colors import rgb_options
+
     try:
         with av.open(str(video)) as container:
             for i, frame in enumerate(container.decode(video=0)):
                 if i == index:
-                    return frame.to_image()
+                    return frame.to_image(**rgb_options(frame))
     except (OSError, av.error.FFmpegError) as exc:
         raise VidgenError(f"cannot read {video}: {exc}") from None
     raise VidgenError(f"{video} has no frame {index}")

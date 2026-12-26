@@ -796,6 +796,9 @@ a note that changes the words of its beat. Files of version 1 (without `animatic
 aspect ratio works: the shorter side of the frame is always 8 Manim units, so 9:16 gives a frame
 8 units wide and 14.22 high.
 
+Films are encoded and tagged as BT.709. With `--scene`, scenes rendered as BT.601 by an older version
+are converted when the film is joined.
+
 Each `preview` key you leave out follows `format` (a variant's `format` in that variant), so most
 projects need no `preview`:
 
