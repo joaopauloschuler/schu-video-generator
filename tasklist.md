@@ -783,4 +783,3 @@ Nice-to-have / performance
 - [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
-- [ ] MCP `lint` with `readback` and `all_languages` asks for `confirm_cost` by the base config's `stt.provider` only: a language variant with a paid provider is transcribed without it
