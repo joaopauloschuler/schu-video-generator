@@ -55,6 +55,7 @@ export function installCinema(yard,deck) {
     } else turn(2*Math.PI*seconds/duration,view.value==='high');
     // Copy synchronously before WebGL clears its drawing buffer.
     context.drawImage(yard.canvas,0,0);
+    movie?.frame();
   }
 
   function resize() {
@@ -92,15 +93,38 @@ export function installCinema(yard,deck) {
   }
 
   function animate() {
-    const start = performance.now()-position*1000;
+    let last, end;
     function tick(now) {
       if (!dialog.open) return;
       try {
-        render(Math.max(0,Math.min(duration,(now-start)/1000)));
+        if (end!==undefined) {
+          // Give the last frame time to encode. Some browsers buffer all
+          // chunks until stop, so never wait indefinitely for the first one.
+          end ??= now;
+          if (now-end>=100 && (movie.hasData || now-end>=1500)) return movie.stop();
+          if (now-last>=100) {
+            context.drawImage(screen,0,0);
+            movie.frame();
+            last = now;
+          }
+          animation = requestAnimationFrame(tick);
+          return;
+        }
+        last ??= now;
+        const delta = Math.max(0,now-last)/1000;
+        // Avoid redundant WebGL copies and keep several distinct frames
+        // even when one slow draw takes longer than a short replay.
+        if (movie && delta<1/30-.001) {
+          animation = requestAnimationFrame(tick);
+          return;
+        }
+        last = now;
+        render(Math.min(duration,position+(movie ? Math.min(delta,duration/5) : delta)));
         if (position<duration) animation = requestAnimationFrame(tick);
         else if (movie) {
-          // Let the final frame reach the stream before stopping the encoder.
-          animation = requestAnimationFrame(() => movie?.stop());
+          end = null;
+          message('Finishing movie…');
+          animation = requestAnimationFrame(tick);
         } else stop();
       } catch {
         stop();
@@ -140,8 +164,8 @@ export function installCinema(yard,deck) {
     stop();
     if (cancelling) return message('Export canceled.');
     try {
-      render(0);
       movie = startMovie(screen,format,finished);
+      render(0);
       message('Recording in real time. Keep this tab visible.');
       animate();
     } catch {

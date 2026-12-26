@@ -66,25 +66,54 @@ test('browser movie format selection falls back to MP4 or PNG', () => {
 });
 
 test('movie export keeps the last chunk and stops tracks on finish, cancel and encoder failure', async () => {
-  let stopped = 0, callback = 0, movie;
-  const canvas = {captureStream:() => ({getTracks:() => [{stop() { stopped++; }}]})};
+  let stopped = 0, callback = 0, frames = 0;
+  const track = {stop() { stopped++; },requestFrame() { frames++; }};
+  const canvas = {captureStream:() => ({getTracks:() => [track]})};
   class Recorder {
-    start() { this.state = 'recording'; }
+    start() {
+      this.state = 'recording';
+      this.ondataavailable({data:new Blob([new Uint8Array(110)])});
+    }
     stop() {
       this.state = 'inactive';
-      this.ondataavailable({data:new Blob(['clip'])});
+      const cluster = new Uint8Array([0x1f,0x43,0xb6,0x75]);
+      this.ondataavailable({data:new Blob([cluster,new Uint8Array(1024),'clip'])});
       this.onstop();
     }
   }
-  function done(blob) { callback++; movie = blob; }
-  startMovie(canvas,'video/webm',done,Recorder).stop();
-  assert.equal(await movie.text(),'clip');
+  let capture;
+  const result = new Promise(resolve => { capture = startMovie(canvas,'video/webm',resolve,Recorder); });
+  capture.frame();
+  assert.equal(frames,1);
+  assert.equal(capture.hasData,false);
+  capture.stop();
+  assert.equal(capture.hasData,true);
+  const movie = await result;
+  assert.equal(await movie.slice(-4).text(),'clip');
   assert.equal(movie.type,'video/webm');
+  const done = () => callback++;
   startMovie(canvas,'video/webm',done,Recorder).cancel();
   class Broken extends Recorder {
     start() { throw new Error('unsupported'); }
   }
   assert.throws(() => startMovie(canvas,'video/webm',done,Broken),/unsupported/);
   assert.equal(stopped,3);
-  assert.equal(callback,1);
+  assert.equal(callback,0);
+});
+
+test('metadata alone cannot produce a movie download', async () => {
+  const canvas = {captureStream:() => ({getTracks:() => [{stop() {}}]})};
+  class Empty {
+    start() {}
+    stop() {
+      this.ondataavailable({data:new Blob([new Uint8Array(110)])});
+      this.onstop();
+    }
+  }
+  const result = await new Promise(done => {
+    const movie = startMovie(canvas,'video/webm',done,Empty);
+    movie.frame();
+    movie.stop();
+  });
+  assert.equal(result,null);
 });
