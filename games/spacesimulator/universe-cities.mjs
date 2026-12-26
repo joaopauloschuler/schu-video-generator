@@ -1,0 +1,168 @@
+import { button,node,el,number } from './yard-ui.mjs';
+import { calendar } from './universe-bearing.mjs';
+import { DESTINATIONS } from './universe-voyage.mjs';
+import { cityPlan, DUSK_LENGTH } from './universe-city-plan.mjs';
+import { cityControls, cityView } from './universe-city-view.mjs';
+
+function cityHUD(app,visit,controls) {
+  const hud=node('section'),title=node('div','','cityTitle'),head=node('div','','cityHead');
+  hud.id='cityHUD';
+  const location=node('div','','overline'),name=node('h1'),facts=node('span'),climate=node('span');
+  title.append(location,name,facts,climate);
+  const leave=button('Ship',()=>visit.leave(),'undo','Return to the ship (Esc)');
+  leave.id='leaveCity';
+  const focus=node('select');
+  focus.id='cityFocus';
+  focus.setAttribute('aria-label','Look at a facility');
+  const tools=node('div','','cityTools');
+  tools.append(leave,focus);
+  head.append(title,tools);
+  const foot=node('div','','cityFoot');
+  const modes=node('div','','cityGroup'), lights=node('div','','cityGroup');
+  const years=node('div','','cityGroup');
+  const pad=node('div','','cityPad');
+  const hint=node('span','','cityHint');
+  function setView(view,site) {
+    controls.focus(view,site);
+    pad.hidden=view!=='street';
+    if (view==='skyline') focus.value='';
+    for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
+    hint.textContent=pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'Drag to look · Walk the streets with WASD';
+  }
+  function setLight(light,play=false) {
+    visit.light=light;
+    visit.elapsed=0;
+    visit.setting=play;
+    for (const b of lights.children) b.setAttribute('aria-pressed',String(b.dataset.light===light));
+    const sunset=lights.querySelector('[data-light=sunset]');
+    sunset.textContent=play?'Hold':'Sunset';
+    sunset.title=play?'Hold the sunset':'Watch the sunset';
+    sunset.setAttribute('aria-label',sunset.title);
+  }
+  function target() { return visit.plan.sites.find(s=>String(s.plot)===focus.value); }
+  focus.onchange=()=>{
+    setView(visit.pose.view==='street'?'street':'aerial',target());
+    focus.blur();
+  };
+  for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street']]) {
+    const key=button(label,()=>setView(view,target()));
+    key.dataset.cityView=view;
+    modes.append(key);
+  }
+  for (const [light,label] of [['day','Day'],['sunset','Sunset'],['night','Night']]) {
+    const key=button(label,()=>{
+      if (app.blocked) return;
+      if (light==='sunset') {
+        if (visit.setting) {
+          visit.setting=false;
+          key.textContent='Sunset';
+          key.title='Replay the sunset';
+          key.setAttribute('aria-label',key.title);
+          return;
+        }
+        setView('skyline');
+      }
+      setLight(light,light==='sunset');
+    });
+    key.dataset.light=light;
+    lights.append(key);
+  }
+  for (const n of [1,10,100]) {
+    const key=button('+'+n+' yr',()=>{
+      if (!app.blocked) app.act('genesis',{command:{op:'advance',months:n*12}});
+    },null,'Advance all settlements by '+n+(n===1?' year':' years'));
+    key.dataset.years=n;
+    years.append(key);
+  }
+  for (const [code,arrow,label] of [['KeyA','←','Left'],['KeyW','↑','Forward'],['KeyS','↓','Back'],['KeyD','→','Right']]) {
+    const key=button(arrow,null,null,label);
+    key.dataset.street=code;
+    key.onpointerdown=e=>{
+      if (e.button || app.blocked) return;
+      key.setPointerCapture(e.pointerId);
+      app.controls.press(e.pointerId,code);
+    };
+    key.onpointerup=key.onpointercancel=key.onlostpointercapture=e=>app.controls.release(e.pointerId);
+    key.oncontextmenu=e=>e.preventDefault();
+    key.onclick=e=>{if (!e.detail && !app.blocked) app.controls.press(null,code);};
+    pad.append(key);
+  }
+  foot.append(modes,lights,years);
+  hud.append(head,pad,hint,foot);
+  function refresh() {
+    const {world,sites,report:r,growth}=visit.plan;
+    const g=app.v.genesis;
+    location.textContent=DESTINATIONS[world]+' · '+calendar(g.month);
+    name.textContent=g.colonies[world].name;
+    facts.textContent=number(r.population)+' residents · '+r.districts+(r.districts===1?' district':' districts');
+    climate.textContent=r.stage+' · '+Math.floor(100*growth)+'%';
+    climate.title=r.blocked.length?'Climate needs '+r.blocked.join(' and '):'Terraforming progress';
+    const selected=focus.value;
+    focus.replaceChildren(new Option('Find a facility',''));
+    for (const site of sites) focus.add(new Option((site.plot+1)+' · '+site.name,site.plot));
+    focus.value=sites.some(s=>String(s.plot)===selected)?selected:'';
+    if (selected&&!focus.value) setView('skyline');
+    const c=visit.pose,p=visit.plan;
+    if (c.view==='street' && (c.x<p.west-3 || c.x>p.east+3 || c.z<p.north-3 || c.z>p.south+3)) {
+      setView('street',target());
+    }
+  }
+  return {hud,refresh,setView,setLight};
+}
+
+export function installCities(app) {
+  const visit={leave:()=>app.setMode(app.v.player.seated?'flight':'aboard')};
+  const controls=cityControls(app,visit),ui=cityHUD(app,visit,controls);
+  const {canvas}=app.view;
+  let view,dirty,label;
+  function rebuild() {
+    view?.dispose();
+    visit.plan=cityPlan(app.v.genesis,app.v.here);
+    view=cityView(visit.plan);
+    ui.refresh();
+    dirty=false;
+  }
+  app.panel('surface','Visit city',(_,{world}={})=>{
+    const {v}=app;
+    app.close();
+    if (v.here!==world || !v.genesis.colonies[world] || v.incident || v.transit || v.flight.eva) {
+      app.notice('Visit a local settlement from a clear orbit.',true);
+      return;
+    }
+    if (app.mode!=='surface') app.setMode('surface');
+    app.pause(false);
+  });
+  app.on('action',({op})=>{
+    if (app.mode!=='surface') return;
+    if (app.v.transit || app.v.incident) visit.leave();
+    else if (op==='genesis'||op==='refuel') dirty=true;
+  });
+  app.registerMode('surface',{
+    enter() {
+      label=canvas.getAttribute('aria-label');
+      canvas.setAttribute('aria-label','Settlement. Drag or use arrows to look. WASD moves in Street view.');
+      el('modeHUD').append(ui.hud);
+      ui.setView('skyline');
+      ui.setLight('sunset');
+      rebuild();
+    },
+    clear:controls.clear,
+    step(input,dt) {
+      controls.step(input,dt);
+      if (!visit.setting) return;
+      visit.elapsed+=dt;
+      if (visit.elapsed>=DUSK_LENGTH) ui.setLight('night');
+    },
+    draw(width,height) {
+      if (dirty) rebuild();
+      ui.hud.style.top=el('mast').offsetHeight+'px';
+      view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed);
+    },
+    exit() {
+      ui.hud.remove();
+      canvas.setAttribute('aria-label',label);
+      view.dispose();
+      view=null;
+    },
+  });
+}

@@ -132,6 +132,9 @@
   .g-stock-item .g-delta { font-size:12px }
 }
 @media(max-width:780px) {
+  .g-colony { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px 12px }
+  .g-colony > button { grid-column:2; grid-row:1; max-width:130px }
+  .g-colony .g-facts { grid-column:1/-1; grid-template-columns:1fr 1fr }
   #console[data-panel-name=genesis] { padding:0 11px 12px; max-width:97vw }
   .g-split { grid-template-columns:minmax(0,1fr) }
   .g-chart { max-width:500px; margin:auto }
