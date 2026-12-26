@@ -3,6 +3,7 @@
 import logging
 import math
 from collections.abc import Callable, Iterator
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from functools import cached_property
 from typing import Any, Literal, NamedTuple
 
@@ -28,8 +29,6 @@ LEVEL_GAP = 0.012
 WIDEST = {"pyramid": 1.4, "funnel": 1.6}
 NARROWEST = 0.75
 NARROWEST_BESIDE = {"pyramid": 0.6, "funnel": 0.45}
-#: The same where the texts are readable only beside a slimmer shape.
-SLIMMEST = 0.28
 #: Largest height (units) of one level.
 TALLEST_LEVEL = 2.2
 #: Space (units) between a text and the slanted sides, and the level's upper and lower edge.
@@ -38,6 +37,8 @@ SIDE_PAD, EDGE_PAD = 0.2, 0.13
 OFF_CENTRE = 0.1
 #: The widest column of texts beside the shape, as a share of the body, and the narrower ones tried.
 COLUMN_SHARES = (0.5, 0.42, 0.34, 0.27)
+#: Where the texts are readable only beside a slimmer shape: its least width / height, and a wider column.
+SLIMMEST, WIDEST_COLUMN = 0.28, 0.6
 #: The widest of those columns is taken that leaves this share of the largest possible shape.
 NEAR_WIDEST = 0.85
 #: The shape stands in the middle of the frame while its texts and rates reach at most this share of its
@@ -106,6 +107,8 @@ class _Style(NamedTuple):
     """Whether each value stands under its label, not beside it."""
     narrowest: float
     """The least width / height of the shape with texts beside it."""
+    columns: tuple[float, ...]
+    """The widths tried for the column of those texts, as shares of the body."""
 
 
 class _Plan(NamedTuple):
@@ -249,7 +252,7 @@ class Levels(NarratedScene):
 
         def rate_texts(self) -> list[str]:
             """The rates as written, one per pair of neighbouring levels."""
-            return [rate_text(below.value / above.value) for above, below in zip(self.levels, self.levels[1:])] if self.rates else []
+            return [rate_text(above.value, below.value) for above, below in zip(self.levels, self.levels[1:])] if self.rates else []
 
     #: Opacity of the other levels when one is highlighted (as ``icon_grid``'s).
     dimmed_opacity = 0.55
@@ -440,8 +443,8 @@ class Levels(NarratedScene):
             ways.append(False)
         share = self.comfortable / self._growth
         comfortable = _Sizes(*(max(share * size, least) for size, least in zip(self._wanted, self._floor)))
-        for narrowest in (NARROWEST_BESIDE[p.shape], SLIMMEST):
-            plans = [self._settled(body, _Style(stacked, narrowest), least) for stacked in ways for least in dict.fromkeys((comfortable, self._floor))]
+        for room in ((NARROWEST_BESIDE[p.shape], COLUMN_SHARES), (SLIMMEST, (WIDEST_COLUMN, *COLUMN_SHARES))):
+            plans = [self._settled(body, _Style(stacked, *room), least) for stacked in ways for least in dict.fromkeys((comfortable, self._floor))]
             best = min(plans, key=lambda plan: (
                 not self._is_readable(plan.sizes), plan.sizes.label < comfortable.label, len(plan.outside), -plan.sizes.label, not plan.style.stacked,
             ))
@@ -469,7 +472,7 @@ class Levels(NarratedScene):
         with every text that fits."""
         n = len(self.params.levels)
         columns: list[tuple[float, float, dict[int, _Block | None]]] = []
-        for share in COLUMN_SHARES if outside else (0.0,):
+        for share in style.columns if outside else (0.0,):
             blocks = {i: self._measure(i, share * body.width, sizes, style.stacked, outside) for i in outside}
             column = max((block.width for block in blocks.values() if block is not None), default=0.0)
             width = self._shape_width(body, outside, column, sizes)
@@ -622,11 +625,12 @@ class Levels(NarratedScene):
             factor *= 0.94
 
 
-def rate_text(share: float) -> str:
-    """``share`` as a percentage with at most one decimal (``13.3%``), up to four where fewer would
-    write a false 0% or 100%."""
-    percent = 100 * share
-    decimals = next((d for d in range(1, 4) if percent == 100 or round(percent, d) not in (0, 100)), 4)
-    if round(percent, decimals) == 0:
-        return localized_number("<0.0001") + "%"
-    return localized_number(f"{percent:,.{decimals}f}".rstrip("0").rstrip(".")) + "%"
+def rate_text(above: float, below: float) -> str:
+    """The share ``below / above`` as a percentage with at most one decimal (``13.3%``), or as many more
+    as show how far it is from 0% or 100% where that is less than one percent (``0.46%``)."""
+    percent = 100 * Decimal(repr(below)) / Decimal(repr(above))   # as typed: no float noise
+    distance = min(percent, abs(percent - 100))
+    decimals = 1 - distance.adjusted() if 0 < distance < 1 else 1
+    with localcontext() as context:
+        context.rounding = ROUND_HALF_UP
+        return localized_number(f"{percent:,.{decimals}f}".rstrip("0").rstrip(".")) + "%"

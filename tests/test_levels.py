@@ -118,9 +118,10 @@ def test_targets_and_reveal_steps() -> None:
 def test_rates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert params_of(**FUNNEL).rate_texts() == ["15%", "13.3%"]
     assert params_of(**{**FUNNEL, "rates": False}).rate_texts() == []
-    assert [rate_text(x) for x in (1, 1.2, 0.5, 0.0004, 0.00002, 1e-9, 0.9999, 12.5)] == ["100%", "120%", "50%", "0.04%", "0.002%", "<0.0001%", "99.99%", "1,250%"]
+    pairs = [(3.0, 3.0), (5.0, 6.0), (400.0, 49.0), (0.3, 0.1), (1e6, 4600.0), (2000.0, 1.0), (1e8, 3.0), (1e6, 999600.0), (1e9, 999999999.0), (4.0, 50.0)]
+    assert [rate_text(*pair) for pair in pairs] == ["100%", "120%", "12.3%", "33.3%", "0.46%", "0.05%", "0.000003%", "99.96%", "99.9999999%", "1,250%"]
     monkeypatch.setattr("vidgen.number_marks._active", NumberMarks(",", "."))
-    assert rate_text(0.1333) == "13,3%"
+    assert rate_text(1800.0, 240.0) == "13,3%"
 
 
 # ----- the reveal ------------------------------------------------------------------------------------------
@@ -145,6 +146,8 @@ SCENES = {
     "funnel": FUNNEL, "pyramid": PYRAMID, "two": {**FUNNEL, "levels": SALES[:2], "heading": ""},
     "seven": {**FUNNEL, "levels": SEVEN}, "values": {**FUNNEL, "widths": "values"},
     "seven-pyramid": {**PYRAMID, "levels": [{"label": label} for label in ("Vision", "Mission", "Strategy", "Goals", "Projects", "Tasks", "Habits")]},
+    "long-words": {"shape": "pyramid", "levels": [{"label": label} for label in (
+        "Selbstverwirklichung", "Wertschätzung", "Zugehörigkeitsgefühl", "Sicherheitsbedürfnisse", "Physiologische Grundbedürfnisse")]},
     "long": {"shape": "pyramid", "levels": [
         {"label": "Systematic reviews of many trials", "text": "many trials pooled and weighed together", "icon": "book-open"},
         {"label": "Randomised trials", "text": "chance decides who gets the treatment", "icon": "users"},

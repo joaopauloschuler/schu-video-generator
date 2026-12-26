@@ -12898,16 +12898,16 @@ bottom up (`reveal_from` changes it); a rate comes with the later of its two lev
 A level's icon, label, value and text stand together: on the shape where they fit, else beside it
 with a leader line. Every level narrower than one whose texts stand beside the shape has them there
 too, in one column. All levels share one size, at most `label_size` and `text_size` (1.3x in a
-vertical frame). It is reduced to about three quarters before texts move beside the shape, and further, down to
-the readable size, where that leaves too little room. Texts that do not fit even so get smaller still
-(the render logs a warning).
+vertical frame). It is reduced to about three quarters before texts move beside the shape, and
+further, down to the readable size, where that leaves too little room. Texts that do not fit even so
+get smaller still (the render logs a warning).
 
 | param | type | default | |
 |---|---|---|---|
 | `shape` | `pyramid` \| `funnel` | required | |
 | `levels` | list (2–7) | required | from top to bottom, see below |
 | `heading` | str | `""` | |
-| `rates` | bool | `false` | `funnel`: the share of each level's value that reaches the next one, computed, with an arrow beside the shape; at most one decimal, more where it would read as 0% or 100%. Every level needs a `value` above 0 |
+| `rates` | bool | `false` | `funnel`: the share of each level's value that reaches the next one, computed, with an arrow beside the shape; at most one decimal, more within one percent of 0% or 100% (`0.46%`, `99.96%`). Every level needs a `value` above 0 |
 | `widths` | `equal` \| `values` | `equal` | `equal`: the shape narrows evenly. `values` (`funnel`): the upper edge of each level is as wide as its value, but at least 12% of the widest, so very small values look alike. Every level needs a `value`, and none may be larger than the one above |
 | `reveal_from` | `top` \| `bottom` | `top`; `pyramid`: `bottom` | the end that appears first |
 | `highlight` | int \| str | none | level (0-based index from the top, or label) that stands out in a last step |
