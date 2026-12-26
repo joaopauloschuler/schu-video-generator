@@ -676,7 +676,7 @@ class Annotated(NarratedScene):
 **Video clips.** `ClipMobject(path, timing)` is an image whose picture is a video file's frame at
 the scene's current time (the `video_clip` scene uses it). `ClipTiming(start, end, speed=1.0,
 loop=False)` says which seconds of the file play and how (`probe_clip(path)` gives a
-`ClipInfo`: size, fps, duration, audio; `fit_speed(span, window)` a speed that fits a span into a
+`ClipInfo`: size, fps, duration, audio, hdr; `fit_speed(span, window)` a speed that fits a span into a
 window). Size it like any mobject — `fit_box(width, height, "contain" | "cover")` fits or fills a
 box (cover crops the picture, `clip.crop`) — call `set_resolution(scale)` when the camera will
 zoom in, then `play(self)` to start it on the scene's clock (it runs through plays and waits; a

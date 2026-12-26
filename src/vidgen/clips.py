@@ -33,6 +33,7 @@ from PIL import Image as PILImage
 
 from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
+from vidgen.hdr import HDR_TRANSFERS, standard_colours
 from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
 
@@ -55,7 +56,8 @@ class ClipInfo:
     """What a clip file holds: picture size in pixels as a player shows it (turned by the file's
     rotation, its width scaled to square pixels), frames per second, length in seconds (from
     the file's first moment, picture or sound, to the end of its video), whether it has a sound
-    stream and its channel count (0: no sound or not stated)."""
+    stream and its channel count (0: no sound or not stated), and the kind of HDR of its picture
+    (``HLG``, ``PQ``; ``None``: standard colours)."""
 
     width: int
     height: int
@@ -63,6 +65,7 @@ class ClipInfo:
     duration: float
     audio: bool
     channels: int = 0
+    hdr: str | None = None
 
     @property
     def aspect(self) -> float:
@@ -99,6 +102,26 @@ def _orient(pixels: np.ndarray, matrix: tuple[int, int, int, int]) -> np.ndarray
     else:
         return pixels
     return pixels[:: -1 if flip else 1, :: -1 if mirror else 1]
+
+
+def _color_code(frame: Any, stream: Any, name: str) -> int | None:
+    """The H.273 code ``name`` (``color_trc``, ``color_primaries``) of a decoded frame; an older PyAV
+    gives it only for the stream."""
+    return getattr(frame, name, getattr(stream.codec_context, name, None))
+
+
+def _hdr_transfer(frame: Any, stream: Any) -> str | None:
+    """``HLG`` or ``PQ`` when the frame's picture is HDR, else ``None``."""
+    return HDR_TRANSFERS.get(_color_code(frame, stream, "color_trc"))
+
+
+def _rgb48(frame: Any, width: int, height: int) -> np.ndarray:
+    """The frame scaled to ``width`` x ``height``, 16 bits per colour (rows, columns, RGB). Read from
+    its plane: ``to_ndarray`` of an older PyAV does not know this format."""
+    scaled = frame.reformat(width=width, height=height, format="rgb48le")
+    plane = scaled.planes[0]
+    lines = np.frombuffer(plane, dtype=np.uint8).reshape(height, plane.line_size)
+    return lines[:, : width * 6].copy().view("<u2").reshape(height, width, 3)
 
 
 def _stream_start(stream: Any) -> float:
@@ -168,6 +191,7 @@ def probe_clip(path: Path) -> ClipInfo:
             first = next(container.decode(stream), None)
             if first is not None and _swaps_axes(_display_matrix(first)):
                 width, height = height, width
+            hdr = None if first is None else _hdr_transfer(first, stream)
             audio = bool(container.streams.audio)
             channels = int(container.streams.audio[0].channels or 0) if audio else 0
     except av.error.FFmpegError as exc:
@@ -176,7 +200,7 @@ def probe_clip(path: Path) -> ClipInfo:
         raise VidgenError(f"cannot read video {path}: {exc}") from None
     if width <= 0 or height <= 0 or duration <= 0:
         raise VidgenError(f"cannot read video {path.name}: no picture size or length")
-    return ClipInfo(int(width), int(height), fps or 25.0, duration, audio, channels)
+    return ClipInfo(int(width), int(height), fps or 25.0, duration, audio, channels, hdr)
 
 
 @dataclass(frozen=True)
@@ -439,11 +463,15 @@ class ClipReader:
 
     def _convert(self, frame: Any) -> np.ndarray:
         """Scale (FFmpeg) so the crop is ``size``, turn the picture as a player shows it, then
-        cut the crop out."""
+        cut the crop out; an HDR picture in standard colours."""
         w, h = self.size
         full_w, full_h, x0, y0 = self._picture_layout()
         matrix = _display_matrix(frame)
         stored_w, stored_h = (full_h, full_w) if _swaps_axes(matrix) else (full_w, full_h)
+        hdr = _hdr_transfer(frame, self._stream) if self._index == 0 else None
+        if hdr is not None:
+            codes = _orient(_rgb48(frame, stored_w, stored_h), matrix)[y0 : y0 + h, x0 : x0 + w]
+            return standard_colours(codes, hdr, _color_code(frame, self._stream, "color_primaries"))
         pixels = _orient(frame.to_ndarray(width=stored_w, height=stored_h, format="rgba" if self._index == 0 else "gray"), matrix)
         return np.ascontiguousarray(pixels[y0 : y0 + h, x0 : x0 + w])
 

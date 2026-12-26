@@ -150,6 +150,8 @@ scenes:
     beats: [{text: "Hello and welcome."}]
 ```
 
+- **Phone footage and photos** need no conversion: HDR clips (HLG, PQ; `vidgen validate` names them)
+  and pictures with a colour profile (Display P3) are shown in standard colours.
 - **Generated pictures** (`image` `generate:`): `vidgen imagegen --dry-run` shows prompts and
   cost; placeholders render until you run `vidgen imagegen`. Describe a scene, never text,
   charts or logos (schu-video-generator draws those better), and set one `imagegen: {style: ...}` for the

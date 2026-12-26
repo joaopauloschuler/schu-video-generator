@@ -679,6 +679,8 @@ def cmd_validate(args: argparse.Namespace) -> CommandResult:
         print(line)
     for entry in music_summary(config, project.root):
         print(f"music:     {music_summary_line(entry)}")
+    for line in hdr_summary_lines([project, *(v for v in variants.values() if v is not None)]):
+        print(line)
     print("ok")
     return 0
 
@@ -808,6 +810,37 @@ def images_summary_lines(project: Project, variants: dict[str, Project | None]) 
         label = "images:" if p.variant is None else f"images [{p.variant}]:"
         lines.append(f"{label:<10} {images_summary(images)}" if p.variant is None else f"{label} {images_summary(images)}")
     return lines
+
+
+def _clip_names(project: Project) -> Iterator[str]:
+    """The files of ``project``'s ``video_clip`` scenes and ``picture_in_picture`` overlays, as written."""
+    from vidgen.overlays import overlay_entries
+
+    config = project.config
+    yield from (str(spec.params["path"]) for spec in config.scenes if spec.type == "video_clip" and spec.params.get("path"))
+    for entry in overlay_entries(project)[0]:
+        if entry.config.type == "picture_in_picture":
+            for options in (entry.raw, *(entry.override(spec) or {} for spec in config.scenes)):
+                yield from map(str, (options.get("clips") or {}).values())
+
+
+def hdr_summary_lines(projects: Sequence[Project]) -> list[str]:
+    """``clips: assets/phone.mov is HDR (HLG); vidgen shows it in standard colours``: a line per
+    kind of HDR among the clips that ``projects`` (a config and its variants) show."""
+    from vidgen.clips import probe_clip
+
+    by_kind: dict[str, list[str]] = {}
+    for name, root in dict.fromkeys((name, p.root) for p in projects for name in _clip_names(p)):
+        try:
+            hdr = probe_clip(root / name).hdr
+        except VidgenError:  # a scene type of the project's own may draw what is no clip
+            continue
+        if hdr is not None:
+            by_kind.setdefault(hdr, []).append(name)
+    return [
+        f"{'clips:':<10} {', '.join(names)} {'is' if len(names) == 1 else 'are'} HDR ({hdr}); vidgen shows {'it' if len(names) == 1 else 'them'} in standard colours"
+        for hdr, names in by_kind.items()
+    ]
 
 
 def cmd_imagegen(args: argparse.Namespace) -> CommandResult:

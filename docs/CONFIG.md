@@ -7784,7 +7784,8 @@ than 1, up to 4).
 
 Steps: (1) the image, (2) the caption; with `labels`: (1) the image and its caption, then one per
 label. `vidgen validate` reports a missing or unsupported file
-(png, jpg, jpeg, gif, bmp, webp, tif, svg). A phone photo is turned as its EXIF orientation says.
+(png, jpg, jpeg, gif, bmp, webp, tif, svg). A phone photo is turned as its EXIF orientation says,
+and a picture with a colour profile (Display P3, Adobe RGB, CMYK) is shown in its true colours.
 Instead of a file, `generate:` asks for a
 [generated picture](#generated-images-imagegen-vidgen-imagegen): `vidgen imagegen` makes it once
 (paid), and until then the scene shows a placeholder card with the prompt in the theme's colours.
@@ -8168,6 +8169,7 @@ Decoding: frames are read with PyAV as the render reaches them, scaled once to t
 (sharper when a `focus` step or a `zoom` action will look closer, up to the clip's own pixels) and
 not kept in memory; stills, the layout dump and `vidgen lint` see the clip as an image, and the
 clip's motion counts as activity for `dead_air`. Rotation metadata (phone videos) is applied.
+An HDR clip (HLG or PQ, as phones record) is shown in standard colours; `vidgen validate` names it.
 
 [Action targets](#beat-actions): `title`, `clip` (the picture with its frame), `caption`,
 `callout<N>`, `callout:<label>`, `step<N>` (as in `screenshot`). `dim: clip` fades the moving

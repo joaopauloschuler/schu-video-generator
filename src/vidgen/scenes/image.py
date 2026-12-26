@@ -81,9 +81,9 @@ def check_picture(project: Any, params: Any) -> list[str]:
         return problems
     if is_vector(params.path):
         return ["redact: hides pixels, and an .svg has none; save the picture as a PNG"]
-    from vidgen.pictures import open_upright
+    from vidgen.pictures import upright_size
 
-    return redact_problems(params.redact, params.units, open_upright(project.root / params.path).size)
+    return redact_problems(params.redact, params.units, upright_size(project.root / params.path))
 
 
 def load_image(path: Any, redact: Sequence[Redaction] = (), units: str = "fraction") -> ImageMobject:

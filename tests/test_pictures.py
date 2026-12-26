@@ -1,5 +1,5 @@
 """Step 569: pictures are opened upright (EXIF orientation) by every user of a picture file, and
-a transparent thumbnail picture keeps the card's background."""
+a transparent thumbnail picture keeps the card's background; colour profiles are applied."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import ExifTags, Image, ImageOps
+from PIL import ExifTags, Image, ImageCms, ImageOps
 
 from conftest import minimal_config
 from test_builtin_scenes import cls_of
@@ -147,6 +147,67 @@ def test_32_bit_greys_are_kept(tmp_path: Path) -> None:
     Image.fromarray(np.array([[0, 200, 70000]], dtype=np.int32)).save(path)
     picture = open_upright(path)
     assert picture.mode == "I" and np.asarray(picture).tolist() == [[0, 200, 70000]]
+
+
+def display_p3() -> bytes:
+    """A minimal ICC profile of Display P3: its primaries (adapted to D50) and the sRGB curve."""
+    def fixed(*values: float) -> bytes:
+        return struct.pack(f">{len(values)}i", *(round(v * 65536) for v in values))
+
+    curve = b"para" + bytes(4) + struct.pack(">HH", 3, 0) + fixed(2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045)
+    tags = {
+        b"wtpt": b"XYZ " + bytes(4) + fixed(0.9642, 1.0, 0.8249),
+        b"rXYZ": b"XYZ " + bytes(4) + fixed(0.51512, 0.24120, -0.00105),
+        b"gXYZ": b"XYZ " + bytes(4) + fixed(0.29198, 0.69225, 0.04189),
+        b"bXYZ": b"XYZ " + bytes(4) + fixed(0.15710, 0.06657, 0.78407),
+        **{name: curve for name in (b"rTRC", b"gTRC", b"bTRC")},
+    }
+    table, data, start = struct.pack(">I", len(tags)), b"", 128 + 4 + 12 * len(tags)
+    for name, content in tags.items():
+        table += name + struct.pack(">II", start + len(data), len(content))
+        data += content
+    size = struct.pack(">I", start + len(data))
+    header = size + bytes(4) + struct.pack(">I", 0x04000000) + b"mntrRGB XYZ " + bytes(12) + b"acsp" + bytes(28) + fixed(0.9642, 1.0, 0.8249)
+    return header.ljust(128, b"\0") + table + data
+
+
+#: sRGB's red in Display P3.
+P3_RED = (234, 51, 35)
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "P"])
+def test_a_colour_profile_is_applied_once(tmp_path: Path, mode: str) -> None:
+    stored = Image.new("RGBA", (6, 4), (*P3_RED, 255))
+    stored.paste((*P3_RED, 0), (0, 0, 3, 4))
+    path, again = tmp_path / "p3.png", tmp_path / "again.png"
+    stored.convert(mode).save(path, icc_profile=display_p3())
+    picture = open_upright(path)
+    assert picture.mode == ("RGB" if mode == "RGB" else "RGBA") and "icc_profile" not in picture.info
+    assert np.abs(np.asarray(picture)[..., :3].astype(int) - RED).max() <= 2
+    if mode == "RGBA":
+        assert picture.getchannel("A").tobytes() == stored.getchannel("A").tobytes()
+    picture.save(again)
+    assert open_upright(again).tobytes() == picture.tobytes()
+
+
+def test_a_transparent_colour_stays_transparent_when_converted(tmp_path: Path) -> None:
+    path = tmp_path / "key.png"
+    stored = Image.new("RGB", (2, 1), P3_RED)
+    stored.putpixel((0, 0), (0, 255, 0))
+    stored.save(path, transparency=(0, 255, 0), icc_profile=display_p3())
+    assert load_image(path).pixel_array[0, :, 3].tolist() == [0, 255]
+
+
+def test_profiles_that_change_nothing(tmp_path: Path) -> None:
+    """An sRGB profile, a damaged one, one of another kind of picture, and any on a grey picture."""
+    srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    lab = ImageCms.ImageCmsProfile(ImageCms.createProfile("LAB")).tobytes()
+    noise = Image.fromarray(np.random.default_rng(1).integers(0, 256, (8, 8, 3), dtype=np.uint8))
+    for k, (picture, profile) in enumerate([(noise, srgb), (noise, b"not a profile"), (noise, display_p3()[:200]), (noise, lab), (noise.convert("L"), display_p3())]):
+        path = tmp_path / f"{k}.png"
+        picture.save(path, icc_profile=profile)
+        opened = open_upright(path)
+        assert opened.mode == picture.mode and opened.tobytes() == picture.tobytes(), k
 
 
 def test_screenshot_pixel_areas_are_of_the_upright_picture(make_project) -> None:
