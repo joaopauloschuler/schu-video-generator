@@ -102,7 +102,7 @@ export function installFlight(yard) {
       get throttle() { return controls.throttle; },
       get locked() { return !!f.result || !!options.locked?.(s); },
       setThrottle:controls.setThrottle,
-      cut() { controls.setThrottle(0); },
+      cut:controls.cut,
       pause(value=true) {
         if (!value && s.locked) return;
         controls.clear();

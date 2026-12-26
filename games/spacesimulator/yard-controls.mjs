@@ -49,6 +49,12 @@ export function pilotControls(f, step) {
   const controls = {
     clear, active, setThrottle, assist:true,
     get throttle() { return throttle; },
+    cut() {
+      throttle = 0;
+      // Require a fresh throttle command after cutoff, even between ticks.
+      pulses.delete('Equal');
+      for (const [source,code] of held) if (code==='Equal') held.delete(source);
+    },
     press(source,code) {
       if (!codes.has(code)) return;
       if (source !== null) held.set(source, code);

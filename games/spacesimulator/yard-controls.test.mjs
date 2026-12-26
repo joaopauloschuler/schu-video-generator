@@ -52,6 +52,24 @@ test('independent taps, pointers and key holds drive the real editor blueprint',
   assert.equal(bp.parts.length,10);
 });
 
+test('cut cancels queued and held throttle increases without dropping steering', () => {
+  const f=createFlight(starter());
+  const pilot=pilotControls(f,input => stepFlight(f,input));
+  pilot.advance(0);
+  pilot.setThrottle(.7);
+  pilot.press('KeyQ','KeyQ');
+  pilot.press('Equal','Equal');
+  pilot.cut();
+  pilot.advance(100);
+  assert.equal(pilot.throttle,0);
+  assert.equal(f.readings.thrustN,0);
+  assert.ok(f.omega[2]>0);
+  pilot.release('Equal');
+  pilot.press('Equal','Equal');
+  pilot.advance(200);
+  assert.ok(f.readings.thrustN>0);
+});
+
 test('release and reboard cannot transfer pressed controls from suit to ship', () => {
   const f=createFlight(starter());
   startEVA(f);
