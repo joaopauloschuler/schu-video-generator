@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from manim import RIGHT, UP, Code, Line, ManimColor, Mobject, Rectangle, Sector, Square, Text, VGroup
+from manim import RIGHT, UP, Annulus, Arc, Code, Dot, Line, ManimColor, Mobject, Rectangle, Sector, Square, Text, VGroup
 
 from conftest import minimal_config
 from vidgen import extensions, registry, runtime
@@ -18,7 +18,7 @@ from vidgen.charts import plate_contrast
 from vidgen.config import ActionConfig
 from vidgen.icon_mobject import Icon
 from vidgen.project import Project
-from vidgen.scenes.actions import _plates, dim_to
+from vidgen.scenes.actions import _around, _plates, dim_to
 
 DARK, YELLOW = "#161B24", "#FFD166"
 
@@ -93,6 +93,30 @@ def test_label_in_the_box_of_a_slice_but_outside_it_is_no_pair() -> None:
     assert (fill(wedge), fill(label)) == (YELLOW, YELLOW)
     label.move_to([0.8, 0.8, 0])
     assert _plates(target) == [(label, wedge)]
+
+
+def test_inside_an_outline_with_a_hole_or_left_open() -> None:
+    ring, arc = Annulus(inner_radius=1, outer_radius=2), Arc(radius=1, angle=1.5 * np.pi)   # the arc's chord closes it
+    points = [np.array([x, y, 0.0]) for x, y in ((0, 0), (1.5, 0), (-0.5, 0), (0.6, -0.6))]
+    assert [_around(p, ring) for p in points] == [False, True, False, False]
+    assert [_around(p, arc) for p in points] == [True, False, True, False]
+
+
+def test_label_over_a_small_light_shape_keeps_the_highlight_colour() -> None:
+    dot, label = Dot(radius=0.1, color="#F2F2F2"), Text("A wide label")
+    shown(Target(("point",), VGroup(dot, label)))
+    assert fill(label) == YELLOW
+
+
+def test_kept_plate_shows_the_highlight_on_a_full_strength_outline() -> None:
+    plate, text = card()
+    plate.set_stroke(opacity=0.4)
+    target = Target(("stage",), VGroup(plate, text))
+    action, scene = highlight(target)
+    play(action.apply(scene, [target]))
+    assert plate.get_stroke_opacity() == pytest.approx(1.0)
+    play(action.revert(scene, [target]))
+    assert plate.get_stroke_opacity() == pytest.approx(0.4)
 
 
 def test_text_belongs_to_the_smallest_shape_around_it() -> None:

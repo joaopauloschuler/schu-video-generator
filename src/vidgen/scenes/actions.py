@@ -296,16 +296,18 @@ PLATE_RATIO = 4.5
 
 
 def _around(point: np.ndarray, shape: VMobject) -> bool:
-    """Whether ``point`` is inside ``shape``'s outline (even-odd rule on its anchors)."""
+    """Whether ``point`` is inside ``shape``'s outline (even-odd rule on the chords of its curves
+    and on the chords closing its paths)."""
+    n = shape.n_points_per_curve
+    starts, ends = shape.points[::n, :2], shape.points[n - 1 :: n, :2]
+    starts = starts[: len(ends)]
+    breaks = np.flatnonzero(np.any(starts[1:] != ends[:-1], axis=1))   # curves after which a new path starts
+    x0, y0 = np.concatenate([starts, ends[np.append(breaks, -1)]]).T
+    x1, y1 = np.concatenate([ends, starts[np.append(0, breaks + 1)]]).T
     x, y = point[:2]
-    inside = False
-    for path in shape.get_subpaths():
-        x0, y0 = path[:: shape.n_points_per_curve, :2].T
-        x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
-        rises = np.where(y1 == y0, 1.0, y1 - y0)   # a level edge never crosses
-        crossed = ((y0 > y) != (y1 > y)) & (x < x0 + (y - y0) * (x1 - x0) / rises)
-        inside ^= bool(np.count_nonzero(crossed) % 2)
-    return inside
+    rises = np.where(y1 == y0, 1.0, y1 - y0)   # a level edge never crosses
+    crossed = ((y0 > y) != (y1 > y)) & (x < x0 + (y - y0) * (x1 - x0) / rises)
+    return bool(np.count_nonzero(crossed) % 2)
 
 
 def _plates(target: Target) -> list[tuple[Mobject | None, VMobject]]:
@@ -319,7 +321,7 @@ def _plates(target: Target) -> list[tuple[Mobject | None, VMobject]]:
     windows: list[VMobject] = []
 
     def opaque(m: Mobject | None) -> bool:
-        return isinstance(m, VMobject) and len(m.points) > 0 and id(m) not in solid and target.rest_opacity(m)[0] >= PLATE_OPACITY
+        return isinstance(m, VMobject) and m.get_num_curves() > 0 and id(m) not in solid and target.rest_opacity(m)[0] >= PLATE_OPACITY
 
     def visit(m: Mobject, window: VMobject | None) -> None:
         if isinstance(m, _INK_KINDS):
@@ -434,7 +436,8 @@ class Highlight(Action):
 
     def _split_plates(self, scene: NarratedScene, target: Target, color: str, undim: bool) -> tuple[set[int], list[tuple[Mobject, Mobject]]]:
         """The ids of ``target``'s plates that keep their fill, since text in ``color`` reads on
-        them, and the ``(ink, plate)`` pairs of the others, painted like ``on_fill`` ones."""
+        them, and the ``(ink, plate)`` pairs of the others, painted like ``on_fill`` ones (not where
+        most of the text lies beside a small shape)."""
         declared = {id(shape) for _, shape in target.on_fill}
         kept: set[int] = set()
         painted: list[tuple[Mobject, Mobject]] = []
@@ -445,7 +448,7 @@ class Highlight(Action):
             shown = mix_colors(fill[0], scene.theme.background, target.rest_opacity(plate)[0] if undim else fill[1])
             if id(plate) not in declared and (ink is None or plate_contrast(color, shown) >= PLATE_RATIO):
                 kept.add(id(plate))
-            elif ink is not None:
+            elif ink is not None and plate.width >= ink.width / 2 and plate.height >= ink.height / 2:   # not a dot under a label
                 painted.append((ink, plate))
         return kept, painted
 
@@ -484,7 +487,7 @@ class Highlight(Action):
             if undim:
                 full_fill, full_stroke = target.rest_opacity(m)
                 _scale_alpha(fill[:, 3], full_fill, raise_to=True)
-                _scale_alpha(stroke[:, 3], full_stroke, raise_to=True)
+                _scale_alpha(stroke[:, 3], 1.0 if id(m) in kept else full_stroke, raise_to=True)   # a kept plate shows it by its outline
             return fill, stroke
 
         def paint_image(m: Mobject, pixels: np.ndarray) -> np.ndarray:
