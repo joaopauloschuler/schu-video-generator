@@ -136,7 +136,7 @@ export function objective(v) {
     return order('Advance one year for supplies',{ op:'advance',months:12 });
   }
   if (v.upgrades.ember && !v.upgrades.mirror && v.here !== 'ember') return travel('ember');
-  if (!proxima.buildings.some(b => b.type === 'observatory')) return order('Build a radio observatory on Proxima b');
-  if (!proxima.buildings.some(b => b.type === 'climate')) return order('Build a climate array on Proxima b');
+  if (!proxima.buildings.some(b => b.type === 'observatory')) return { ...order('Build a radio observatory on Proxima b'),world:'proxima' };
+  if (!proxima.buildings.some(b => b.type === 'climate')) return { ...order('Build a climate array on Proxima b'),world:'proxima' };
   return order('Manage the colonies');
 }
