@@ -3,10 +3,11 @@ import { STEP } from './flight.mjs';
 import { stats, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze, checkLoads, G, resolveForces, vehicle } from './yard-engineering.mjs';
 import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
-import { impact, moveSuit, startEVA } from './yard-service.mjs';
+import { impact, moveSuit, resumeEVA } from './yard-service.mjs';
 
 export { STEP, analyze, PRIORITIES };
 export { BUDGET } from './yard-engineering.mjs';
+export { resolveHatch } from './yard-hatches.mjs';
 export { REACH, startEVA, evaDistance, board, repair, stage, impact } from './yard-service.mjs';
 
 function number(value, low, high) {
@@ -83,9 +84,10 @@ export function restoreFlight(raw) {
   const cap = vehicle(bp, f).report.batteryKWh;
   f.batteryKWh = Math.min(cap, number(raw.batteryKWh, 0, cap + 1e-8));
   if (raw.eva !== null) {
-    startEVA(f);
-    f.eva.position = vector(raw.eva?.position);
-    number(new Vector3(...f.eva.position).distanceTo(new Vector3(...f.eva.hatch)), 0, f.eva.tetherM + 1e-8);
+    resumeEVA(f,{
+      hatchId:raw.eva?.hatchId, hatch:vector(raw.eva?.hatch), position:vector(raw.eva?.position),
+      hatchFace:raw.eva?.hatchFace === undefined ? undefined : vector(raw.eva.hatchFace),
+    });
   }
   return f;
 }

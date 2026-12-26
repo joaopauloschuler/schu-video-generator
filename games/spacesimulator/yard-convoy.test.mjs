@@ -81,6 +81,19 @@ test('the rendezvous picker protects active encounters and excludes atmospheric 
   assert.deepEqual(destinations(fleet,extra),[host,tug]);
 });
 
+test('rendezvous stays local and a rejected target leaves the approach and cargo in place', () => {
+  const storage = memory(), fleet = createFleet(storage);
+  const carrier = quickStart(fleet,'carrier','creative');
+  const station = fleet.launch(starter('station'));
+  const distant = fleet.launch(starter('station'),{ location:'Lunar orbit' });
+  assert.deepEqual(destinations(fleet,carrier),[station]);
+  fleet.rendezvous(carrier.id,station.id);
+  const before = structuredClone(fleet.list);
+  assert.throws(() => fleet.rendezvous(carrier.id,distant.id), /same location/);
+  assert.deepEqual(fleet.list,before);
+  assert.deepEqual(createFleet(storage).list,before);
+});
+
 test('an active approach reserves both assemblies, including a docked carrier and its cargo', () => {
   const fleet = createFleet(memory());
   const carrier = quickStart(fleet,'carrier','creative');

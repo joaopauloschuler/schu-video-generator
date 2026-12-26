@@ -68,6 +68,7 @@ export function createFleet(storage = () => globalThis.localStorage) {
     if (!ship.target) return null;
     const { targetId, portId, targetPortId } = ship.target;
     const host = get(targetId);
+    if (ship.location !== host.location) return null;
     const port = part(ship.flight,portId), socket = part(host.flight,targetPortId);
     if (port?.type !== 'dock' || socket?.type !== 'dock') return null;
     return { host, port, socket };
@@ -227,6 +228,7 @@ export function createFleet(storage = () => globalThis.localStorage) {
       free(ship);
       free(host);
       check(ship !== host, 'Choose another vessel to dock with.');
+      check(ship.location === host.location, 'Choose a vessel at the same location.');
       check(!children(id).some(c => c.mount.kind === 'dock'), 'Undock visitors before starting an approach.');
       check(Number.isFinite(rangeM) && rangeM >= 0 && rangeM <= 10000, 'Choose a range from 0 to 10,000 m.');
       const port = ports(id).find(p => !portId || portId === p.id);
@@ -236,8 +238,6 @@ export function createFleet(storage = () => globalThis.localStorage) {
       cancel(targetId);
       approach(ship.flight, host.flight, port, socket, rangeM);
       ship.target = { targetId, portId:port.id, targetPortId:socket.id };
-      ship.location = host.location;
-      for (const child of children(id)) child.location = ship.location;
       move(ship);
       return changed(ship);
     },

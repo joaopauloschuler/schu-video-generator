@@ -75,7 +75,7 @@ export function links({ parts }) {
 }
 
 /** Cells reachable through an exposed hardpoint. A corner can have two sockets. */
-export function sockets({ parts }) {
+export function sockets({ parts }, limit = MAX_CELL) {
   const unavailable = new Set();
   for (const part of parts) {
     unavailable.add(part.at.join());
@@ -85,11 +85,33 @@ export function sockets({ parts }) {
   for (const part of parts) {
     for (const normal of FACES) {
       const at = neighbor(part.at, normal);
-      if (at.some(n => Math.abs(n) > MAX_CELL)) continue;
+      if (at.some(n => Math.abs(n) > limit)) continue;
       if (!unavailable.has(at.join())) open.push({ id: part.id, at, normal: [...normal] });
     }
   }
   return open;
+}
+
+/** A vacant hardpoint in a sealed void cannot serve as a window or EVA exit. */
+export function exteriorSockets(bp) {
+  const solid = new Set(bp.parts.map(p => p.at.join()));
+  const rows = new Set(bp.parts.map(p => p.at.slice(1).join()));
+  const outside = new Map();
+  return sockets(bp, Infinity).filter(({ at }) => {
+    const queue = new Map([[at.join(),at]]);
+    let open = false;
+    for (const [key,cell] of queue) {
+      if (outside.has(key)) { open = outside.get(key); break; }
+      // An empty row has a clear line to space along X.
+      if (!rows.has(cell.slice(1).join()) || Math.abs(cell[0]) > MAX_CELL) { open = true; break; }
+      for (const direction of FACES) {
+        const next = neighbor(cell,direction);
+        if (!solid.has(next.join())) queue.set(next.join(),next);
+      }
+    }
+    for (const key of queue.keys()) outside.set(key,open);
+    return open;
+  });
 }
 
 /** Walk from the root. Filtering parts first also handles stage release or broken joints. */

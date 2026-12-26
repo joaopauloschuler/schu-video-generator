@@ -66,4 +66,25 @@ function carrier() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, carrier });
+function flagship() {
+  const ship = layout('Solstice • Interstellar ark', [
+    'bridge', 'node', 'airlock', 'ring', 'habitat', 'cargo', 'reactor', 'deuterium', 'fusion',
+  ]);
+  ship.pair('dust', 1, 0);
+  ship.pair('science', 1, 1);
+  ship.pair('greenhouse', 1, 2);
+  ship.pair('rcs', 1, 3);
+  ship.pair('arm', 1, 4);
+  ship.pair('cooler', 1, 5);
+  ship.pair('deuterium', 1, 6, { scale: 1.25 });
+  ship.pair('sail', 2, 4);
+  ship.pair('solar', 2, 5);
+  for (const y of [-1,1]) {
+    const rotation = [y > 0 ? 90 : 270,0,0];
+    ship.mount('antenna', 0, y, 3, { rotation });
+    ship.mount('dock', 0, y, 4, { rotation });
+  }
+  return ship;
+}
+
+export const STARTERS = Object.freeze({ tug, station, explorer, carrier, flagship });

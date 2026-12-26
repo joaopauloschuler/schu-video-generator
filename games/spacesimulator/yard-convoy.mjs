@@ -35,7 +35,7 @@ export function destinations(fleet,ship) {
   const eligible = other => !other.mount && !other.target && !other.flight.eva &&
     other.flight.environment==='orbit' && !incoming(fleet,other) && fleet.ports(other.id).length;
   if (!eligible(ship) || visitors(fleet,ship.id).length) return [];
-  return fleet.list.filter(other => other!==ship && eligible(other));
+  return fleet.list.filter(other => other!==ship && other.location===ship.location && eligible(other));
 }
 
 /** Bind an actual fleet entry to the deck clock. The UI owns the panel and the view. */

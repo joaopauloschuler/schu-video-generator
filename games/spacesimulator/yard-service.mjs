@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH, connectedIds, orient, stats, validateBlueprint } from './yard-blueprint.mjs';
+import { PITCH, connectedIds, stats, validateBlueprint } from './yard-blueprint.mjs';
+import { faceCenter, hullOpenings, resolveHatch } from './yard-hatches.mjs';
 import { vehicle } from './yard-engineering.mjs';
 
 export const REACH = 2.4;
@@ -63,20 +64,50 @@ export function impact(f, id, speed) {
   return f.health[id];
 }
 
+function suit(f, hatchId, hatchFace) {
+  const part = findPart(f,hatchId);
+  const hatch = faceCenter(part,hatchFace,1.65);
+  const origin = new Vector3(...hatch);
+  const tetherM = Math.max(12, ...f.blueprint.parts.map(p => centre(p).distanceTo(origin) + 4));
+  return { hatchId, hatchFace, hatch, position:[...hatch], tetherM };
+}
+
 /** Airlock, capsule escape hatch or remote service unit for uncrewed vehicles. */
-export function startEVA(f) {
+export function startEVA(f, preferred) {
   if (f.eva) throw new Error('Already outside.');
   if (f.environment !== 'orbit') throw new Error('Start a spacewalk in orbit.');
-  const parts = f.blueprint.parts;
-  const part = parts.find(p => p.type === 'airlock') ?? findPart(f, f.blueprint.root);
-  const at = centre(part);
-  const directions = [[0,1,0],[1,0,0],[-1,0,0],[0,-1,0],[0,0,-1],[0,0,1]];
-  const side = directions.map(v => orient(part, v)).find(v =>
-    !parts.some(p => p.at.every((n,i) => n === part.at[i] + v[i])));
-  const hatch = side ? at.addScaledVector(new Vector3(...side), 1.65) : at;
-  const tetherM = Math.max(12, ...parts.map(p => centre(p).distanceTo(hatch) + 4));
-  f.eva = { hatchId: part.id, hatch: hatch.toArray(), position: hatch.toArray(), tetherM };
+  const exit = resolveHatch(f,preferred);
+  if (!exit) throw new Error('Fit an exposed airlock or clear a crew hatch.');
+  f.eva = suit(f,exit.id,exit.normal);
   return f.eva;
+}
+
+/** The tether stays attached to its original face even if the airlock has since failed. */
+export function resumeEVA(f, { hatchId, hatchFace, hatch, position }) {
+  if (f.environment !== 'orbit') throw new Error('Invalid spacewalk.');
+  const part = findPart(f,hatchId);
+  const normal = hatch.map((n,i) => Math.sign(n - part.at[i] * PITCH) || 0);
+  const enclosed = normal.every(n => !n);
+  const saved = suit(f,hatchId,normal);
+  const legacyExit = part.id === f.blueprint.root || part.type === 'airlock';
+  const occupied = f.blueprint.parts.some(p => p.at.every((n,i) => n === part.at[i] + normal[i]));
+  if ((!legacyExit && !hullOpenings(f.blueprint).hatches.some(h => h.id === hatchId)) ||
+      (hatchFace && !normal.every((n,i) => hatchFace[i] === n)) ||
+      !saved.hatch.every((n,i) => n === hatch[i]) ||
+      (!enclosed && (Math.hypot(...normal) !== 1 || occupied)) ||
+      new Vector3(...position).distanceTo(new Vector3(...hatch)) > saved.tetherM + 1e-8) {
+    throw new Error('Invalid spacewalk tether.');
+  }
+  f.eva = { ...saved, position };
+  if (enclosed) {
+    // Early saves could start at the centre of a buried block. Re-anchor the winch
+    // outside, reeling in only any excess beyond the new cable length.
+    const exit = resolveHatch(f);
+    if (exit) {
+      f.eva = { ...suit(f,exit.id,exit.normal), position };
+      if (evaDistance(f) > f.eva.tetherM) moveSuit(f,new Vector3(),false,0);
+    }
+  }
 }
 
 /** Distance from suit to a module centre, or to the hatch when no ID is passed. */

@@ -14,7 +14,7 @@ function memory() {
 function encounter(rangeM, model = 'tug', storage = memory()) {
   const fleet = createFleet(storage);
   const station = fleet.launch(starter('station'), { location:'Lunar orbit' });
-  const ship = fleet.launch(starter(model));
+  const ship = fleet.launch(starter(model),{ location:station.location });
   fleet.rendezvous(ship.id,station.id,{ rangeM });
   return { fleet, station, ship, storage };
 }
@@ -235,7 +235,7 @@ test('fleet restore rejects cyclic mounts and derives loads even with unusual pa
 test('a collision with an already docked ship transfers the impulse to the whole station', () => {
   const { fleet, station, ship } = encounter(.1);
   fleet.step(ship.id);
-  const intruder = fleet.launch(starter());
+  const intruder = fleet.launch(starter(),{ location:station.location });
   fleet.rendezvous(intruder.id,station.id);
   // Approach the occupied side of the station, striking the visitor's engine.
   intruder.flight.position = worldPoint(ship.flight,[0,0,7.81]);
