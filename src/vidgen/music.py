@@ -1745,9 +1745,10 @@ def _crossfaded_loop(body: np.ndarray, fade: int) -> np.ndarray:
 
 def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, str]]:
     """``(location, message)`` problems of the ``music:`` cues: a source that is neither a bed, a
-    project piece nor a file under the project, a bed's name that is also a project piece, the
-    problems of the pieces' score files (``where: what``; ``compose:`` settings are checked
+    project piece nor a file under the project, a file that cannot be read or ends before
+    ``start``, a bed's name that is also a project piece, the problems of the pieces' score files (``where: what``; ``compose:`` settings are checked
     when the config loads) and a ``section`` the source does not have."""
+    from vidgen.media_check import read_audio
     from vidgen.music_pieces import bed_conflict, piece_path, score_problems, section_problem
 
     found: list[tuple[str, str]] = []
@@ -1780,6 +1781,12 @@ def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, s
             guess = f"; did you mean '{close[0]}'?" if close else ""
             hint = f"; built-in beds: {', '.join(BUILTIN_BEDS)}, or compose: {{mood: ...}} (vidgen list-music)"
             found.append((f"{where}.source", f"neither a built-in bed nor a file: {cue.source} (looked for {path}){guess}{hint}"))
+            continue
+        seconds, problem = read_audio(path)
+        if problem is not None:
+            found.append((f"{where}.source", f"cannot read the music file {cue.source}: {problem}"))
+        elif cue.start >= seconds:
+            found.append((f"{where}.start", f"{cue.start:g} s is past the end of {cue.source} ({seconds:.1f} s)"))
     from vidgen.scoring import theme_problems
 
     return found + theme_problems(config, root)

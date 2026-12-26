@@ -34,6 +34,7 @@ from PIL import Image as PILImage
 from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
 from vidgen.hdr import BT2020_MATRIX, HDR_TRANSFERS, UNSTATED, standard_colours
+from vidgen.media_check import disguise
 from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
 from vidgen.render.encode_colors import rgb_options
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
@@ -198,7 +199,7 @@ def probe_clip(path: Path) -> ClipInfo:
             audio = bool(container.streams.audio)
             channels = int(container.streams.audio[0].channels or 0) if audio else 0
     except av.error.FFmpegError as exc:
-        raise VidgenError(f"cannot read video {path.name}: {exc}") from None
+        raise VidgenError(f"cannot read video {path.name}: {disguise(path) or exc}") from None
     except OSError as exc:
         raise VidgenError(f"cannot read video {path}: {exc}") from None
     if width <= 0 or height <= 0 or duration <= 0:

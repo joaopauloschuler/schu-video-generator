@@ -396,8 +396,9 @@ def _plays(config: VideoConfig) -> list[tuple[str, ThemePlay]]:
 
 def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, str]]:
     """``(location, message)`` problems of the themes: a name that is neither a theme, a bed nor a
-    project piece (did-you-mean), a source that does not exist, a variation of an audio file, a
+    project piece (did-you-mean), a source that does not exist or cannot be read, a variation of an audio file, a
     track or section its score does not have."""
+    from vidgen.media_check import read_audio
     from vidgen.music import BUILTIN_BEDS, is_bed
     from vidgen.music_pieces import is_score_source, piece_path, project_pieces
     from vidgen.studio import load_music_score
@@ -415,6 +416,10 @@ def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, st
                 found.append((f"score.themes.{name}.source", str(exc)))
         elif not (root / theme.source).is_file():
             found.append((f"score.themes.{name}.source", f"neither a built-in bed, a project piece nor a file: {theme.source}{_did_you_mean(theme.source, [*BUILTIN_BEDS, *project_pieces(root)])}"))
+        else:
+            _, problem = read_audio(root / theme.source)
+            if problem is not None:
+                found.append((f"score.themes.{name}.source", f"cannot read the music file {theme.source}: {problem}"))
     known = [*config.score.themes, *BUILTIN_BEDS, *project_pieces(root)]
     for where, play in _plays(config):
         if play.name not in config.score.themes and not is_bed(play.name) and play.name not in project_pieces(root):

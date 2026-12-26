@@ -748,7 +748,7 @@ def test_a_hook_can_have_an_unimported_beat_voiced(make_project, api: FakeAPI, c
     assert json.loads(capsys.readouterr().out)["unimported"] == []
 
 
-def test_a_newer_recording_replaces_the_advice_to_record_again(make_project, capsys) -> None:
+def test_a_newer_recording_replaces_the_advice_to_record_again(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
     root = make_project(lines_config("A."))
     put_recording(root, b"mine")
     run(root)

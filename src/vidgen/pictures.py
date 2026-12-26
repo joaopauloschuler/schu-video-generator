@@ -106,12 +106,9 @@ def is_upright(path: str | Path) -> bool:
         return _turn(image) is None
 
 
-def upright_size(path: str | Path, decode: bool = False) -> tuple[int, int]:
-    """Width and height of :func:`open_upright`'s picture, without keeping its pixels in memory.
-    ``decode`` reads the whole file, so that one that ends too early raises ``OSError`` or ``SyntaxError``."""
+def upright_size(path: str | Path) -> tuple[int, int]:
+    """Width and height of :func:`open_upright`'s picture, read without decoding its pixels."""
     with Image.open(path) as image:
-        if decode:
-            image.load()
         turn = _turn(image)
         return (image.height, image.width) if turn in _SWAPS_SIDES else image.size
 

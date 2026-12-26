@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from vidgen.errors import VidgenError
+from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import git_ignored_folder, remove_file, replace_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project, is_project_config, project_relative
 from vidgen.speech import alignment_path, audio_digest, stored_alignment_text
@@ -699,6 +699,27 @@ def audio_status(project: Project, provider: TTSProvider | None = None) -> list[
         moved_from = moves.sources.get(beat.id)
         result.append(BeatAudioStatus(scene.id, beat.id, beat.text, state, mp3, hash_path(audio_dir, beat.id), text_changed, replaced, moved_from))
     return result
+
+
+def narration_problems(project: Project) -> list[Problem]:
+    """The beats whose MP3 cannot be read, so that a render could not time or play them. Without the
+    MP3 a beat is only timed from its text, and ``vidgen tts`` may voice it anew: it does not ask here."""
+    from vidgen.media_check import disguise, read_audio
+    from vidgen.next_command import tts_command
+
+    found = []
+    for i, scene in enumerate(project.config.scenes):
+        for j, beat in enumerate(scene.beats):
+            mp3 = mp3_path(project.audio_dir, beat.id)
+            problem = read_audio(mp3)[1] if _has_audio(mp3) else None
+            if problem is None:
+                continue
+            message = f"{project_relative(mp3, project.root)} cannot be read: {problem}"
+            if disguise(mp3) is None:   # else the problem says how to get the file
+                command = tts_command(project.config_file, force=True, variant=_variant_of(project, [beat.id]), beat_ids=[beat.id])
+                message += f"; record it again, or `{command}` voices it"
+            found.append(Problem(f"scenes[{i}].beats[{j}]", message))
+    return found
 
 
 def format_audio_summary(statuses: Iterable[BeatAudioStatus]) -> str:

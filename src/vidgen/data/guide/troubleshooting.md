@@ -27,6 +27,7 @@
 | `🚀 cannot be drawn (left out)` / `(shown as □)` | an `icon:` where the scene has one, or no emoji (✅ ❌ ⚠️ ⭐ are drawn as symbols) |
 | `the voice may read '**fast**' literally` | plain words in the beat's `text`: no Markdown, tags or TODO; `[pause]` is the beat's `pause:`, `[warmly]` its `emotion:`; a URL as it is spoken, or a `pronunciation:` entry |
 | `file not found: assets/...` | paths are relative to the project folder |
+| `cannot read the picture x.jpg: ...` / `cannot read the music file ...` / `audio/x.mp3 cannot be read: ...` | the file is cut off, empty or not what its name says (a saved web page, a Git LFS pointer): get it again as the message says |
 | `cannot read video x.mp4: damaged near 3.20 s` | the clip file is broken at that time: export or download it again, or `trim:` that part out |
 | `starts chapter 'x' right after the chapter card` | put the `chapter:` key on the card instead |
 

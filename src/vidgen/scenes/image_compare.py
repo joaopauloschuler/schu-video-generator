@@ -250,7 +250,7 @@ class ImageCompare(NarratedScene):
         from vidgen.pictures import crop_to_fill, open_upright, upright_size
 
         p, pixel = self.params, config.frame_width / config.pixel_width
-        (width, height), (after_width, after_height) = (self._read(upright_size, picture) for picture in (p.before, p.after))
+        (width, height), (after_width, after_height) = (upright_size(self.project.asset(picture.path)) for picture in (p.before, p.after))
         shape = width / height
         if abs(after_width / after_height / shape - 1) > SHAPE_TOLERANCE:
             log.warning(
@@ -261,19 +261,12 @@ class ImageCompare(NarratedScene):
         columns, rows = (max(int(length / pixel + 1e-6), 1) for length in (shown_width, shown_width / shape))
 
         def pixels(picture: ComparedPicture, focus: tuple[float, float] = (0.5, 0.5)) -> np.ndarray:
-            filled = crop_to_fill(self._read(open_upright, picture).convert("RGBA"), columns, rows, focus)
+            filled = crop_to_fill(open_upright(self.project.asset(picture.path)).convert("RGBA"), columns, rows, focus)
             return np.array(PILImage.alpha_composite(PILImage.new("RGBA", filled.size, self.theme.background), filled).convert("RGB"))
 
         return _DividedPicture(
             pixels(p.before), pixels(p.after, p.after.focus), [*body.center[:2], 0], p.direction == "vertical", self.theme.color("text"), self.theme.background
         )
-
-    def _read(self, reader: Callable[..., Any], picture: ComparedPicture) -> Any:
-        """``reader(path)``; a file cut short, which only decoding finds, is a :class:`VidgenError`."""
-        try:
-            return reader(self.project.asset(picture.path))
-        except (OSError, SyntaxError) as exc:
-            raise VidgenError(f"scene '{self.spec.id}': cannot read the picture {picture.path}: {exc}") from None
 
     def _labels(self) -> dict[str, VGroup]:
         """``VGroup(plate, text)`` in the outer corner of each labelled side, both texts in one size."""

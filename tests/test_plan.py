@@ -1380,9 +1380,11 @@ def test_cli_plan_json_and_image_copy(tmp_path: Path, capsys: pytest.CaptureFixt
 
 
 def test_cli_plan_run_again_reports_no_new_picture(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from PIL import Image as PILImage
+
     source = tmp_path / "talk.md"
     source.write_text("# Talk\n\n## Lab\n\nA picture follows.\n\n![The lab](pic.png)\n", encoding="utf-8")
-    (tmp_path / "pic.png").write_bytes(b"blue")
+    PILImage.new("RGB", (4, 4), "blue").save(tmp_path / "pic.png")
     argv = ["plan", str(source), "-o", str(tmp_path / "out.yaml"), "--force"]
     assert main(argv) == 0
     assert "  copied assets/pic.png\n" in capsys.readouterr().out

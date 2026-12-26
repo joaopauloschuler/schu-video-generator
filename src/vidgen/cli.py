@@ -349,7 +349,7 @@ def project_problems(project: Project) -> list[Problem]:
     and runs the type's ``validate_project`` (e.g. missing asset files); checks the beats'
     ``actions`` (action names, options, targets of the scene) and the ``overlays`` (types,
     options, scene references); also checks the project's ``assets/icons``,
-    the sounds of the scenes' ``sfx:`` lists, the ``music:`` sources, the
+    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, the
     ``soundfont:`` file, a designed
     ``thumbnail:``'s icon, image, highlight, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
@@ -378,6 +378,7 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.terms import term_color_problems
     from vidgen.transitions import color_problems as transition_color_problems
     from vidgen.transitions import iris_problems
+    from vidgen.tts.cache import narration_problems
     from vidgen.voices import voice_color_problems
 
     problems: list[Problem] = []
@@ -425,6 +426,7 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
+            problems.extend(narration_problems(project))
             problems.extend(thumbnail_problems(project, theme))
             problems.extend(cover_problems(project))
             problems.extend(overwrite_problems(project, possible_outputs(project)))
