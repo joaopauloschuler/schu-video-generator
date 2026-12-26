@@ -9,7 +9,7 @@ beat; ``pan`` moves it sideways to a character or a place and ``follow`` keeps i
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -188,13 +188,15 @@ def _fill_of(shape: Mobject) -> tuple[str, float] | None:
     return (rgb_to_hex(shape.fill_rgbas[0, :3]), opacity) if opacity > 0.05 else None
 
 
-def _inks(target: Target, part: Mobject, look: Callable[[Mobject, str, float], str]) -> dict[int, np.ndarray]:
-    """For the text of ``target``'s ``on_fill`` pairs inside ``part``: the colour that reads on
-    its shape's new look (``look(shape, fill_hex, fill_opacity)`` -> the colour the shape will
-    show), by member id."""
+def _inks(
+    target: Target, part: Mobject, look: Callable[[Mobject, str, float], str], found: Sequence[tuple[Mobject, Mobject]] = ()
+) -> dict[int, np.ndarray]:
+    """For the text of ``target``'s ``on_fill`` pairs (and of the ``found`` ones) inside ``part``:
+    the colour that reads on its shape's new look (``look(shape, fill_hex, fill_opacity)`` -> the
+    colour the shape will show), by member id."""
     family = {id(m) for m in part.get_family()}
     inks: dict[int, np.ndarray] = {}
-    for text, shape in target.on_fill:
+    for text, shape in (*found, *target.on_fill):
         fill = _fill_of(shape)
         if fill is None or not any(id(m) in family for m in text.get_family()):
             continue
@@ -285,13 +287,79 @@ class Dim(Action):
         return _where_shown(scene, self.memory.restore(rgb=self.inked, alpha="saved", cap=cap))
 
 
+_TEXT_KINDS = (Text, MarkupText, Paragraph, SingleStringMathTex)
+_INK_KINDS = (*_TEXT_KINDS, DecimalNumber, Icon)
+#: Fill opacity from which a shape under text counts as its plate (a fainter one only tints).
+PLATE_OPACITY = 0.5
+#: Contrast from which text in the highlight colour reads on a plate (WCAG AA, as ``vidgen lint``).
+PLATE_RATIO = 4.5
+
+
+def _around(point: np.ndarray, shape: VMobject) -> bool:
+    """Whether ``point`` is inside ``shape``'s outline (even-odd rule on its anchors)."""
+    x, y = point[:2]
+    inside = False
+    for path in shape.get_subpaths():
+        x0, y0 = path[:: shape.n_points_per_curve, :2].T
+        x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
+        rises = np.where(y1 == y0, 1.0, y1 - y0)   # a level edge never crosses
+        crossed = ((y0 > y) != (y1 > y)) & (x < x0 + (y - y0) * (x1 - x0) / rises)
+        inside ^= bool(np.count_nonzero(crossed) % 2)
+    return inside
+
+
+def _plates(target: Target) -> list[tuple[Mobject | None, VMobject]]:
+    """``(ink, plate)`` pairs of ``target`` its ``on_fill`` does not list: each text, number or
+    icon with the smallest opaque shape its centre lies in; a ``Code``'s text with its window,
+    which counts as a plate without text too (``None``: ``terminal`` draws the text apart)."""
+    declared = {id(m) for text, _ in target.on_fill for m in text.get_family()}
+    solid = target.recolor(lambda color: color) if target.recolor is not None else {}
+    inks: list[tuple[Mobject, VMobject | None]] = []
+    shapes: list[VMobject] = []
+    windows: list[VMobject] = []
+
+    def opaque(m: Mobject | None) -> bool:
+        return isinstance(m, VMobject) and len(m.points) > 0 and id(m) not in solid and target.rest_opacity(m)[0] >= PLATE_OPACITY
+
+    def visit(m: Mobject, window: VMobject | None) -> None:
+        if isinstance(m, _INK_KINDS):
+            if id(m) not in declared:
+                inks.append((m, window))
+            return
+        if isinstance(m, Code):
+            window = next((sub for sub in m.submobjects if sub is m.background and opaque(sub)), None)
+            windows.extend([window] if window is not None else [])
+        if opaque(m):
+            shapes.append(m)
+        for sub in m.submobjects:
+            visit(sub, window)
+
+    visit(target.mobject, None)
+    if not shapes:
+        return []
+    low = np.array([m.points[:, :2].min(axis=0) for m in shapes])
+    high = np.array([m.points[:, :2].max(axis=0) for m in shapes])
+    by_size = np.argsort(np.prod(high - low, axis=1), kind="stable")
+    pairs: list[tuple[Mobject | None, VMobject]] = []
+    for ink, window in inks:
+        if window is None:
+            center = ink.get_center()
+            boxed = np.all((low <= center[:2]) & (center[:2] <= high), axis=1)
+            window = next((shapes[i] for i in by_size if boxed[i] and _around(center, shapes[i])), None)
+        if window is not None:
+            pairs.append((ink, window))
+    used = {id(plate) for _, plate in pairs}
+    return pairs + [(None, window) for window in windows if id(window) not in used]
+
+
 HighlightStyle = Literal["color", "box", "underline", "fill", "flash"]
 
 
 @action("highlight")
 class Highlight(Action):
     """Make targets stand out in ``color``: recolour them (``style: color``, default; a dimmed
-    target is brought back to full opacity while highlighted; an image is tinted), draw a
+    target is brought back to full opacity while highlighted; an image is tinted; the plate under
+    a text keeps its fill where the text reads on it in ``color``), draw a
     rounded ``box`` around or a line ``underline`` under them, lay a translucent ``fill`` of the
     colour behind them, or ``flash`` the colour once (there and back, leaving no trace). Styles
     combine as a list; ``until: <beat>`` undoes ``color``/``box``/``underline``/``fill``."""
@@ -333,10 +401,16 @@ class Highlight(Action):
         anims: list[Animation] = []
         if "color" in styles or "flash" in styles:
             rate = there_and_back if "flash" in styles else smooth
+            undim = "color" in styles
+            plates = {id(target): self._split_plates(scene, target, color, undim) for target in targets}
             # text on a filled shape takes the colour that reads on the recoloured shape
             for target, part in pairs:
-                inks = _inks(target, part, lambda shape, fill, opacity: mix_colors(color, scene.theme.background, opacity))
-                anims.append(self._repaint(target, part, color, undim="color" in styles, rate=rate, inks=inks))
+                kept, painted = plates[id(target)]
+
+                def look(shape: Mobject, _fill: str, opacity: float) -> str:
+                    return mix_colors(color, scene.theme.background, target.rest_opacity(shape)[0] if undim else opacity)
+
+                anims.append(self._repaint(target, part, color, undim=undim, rate=rate, inks=_inks(target, part, look, painted), kept=kept))
         elif "fill" in styles:
             # the plate tints the shapes under text: recolour that text for the tinted shape
             for target, part in pairs:
@@ -358,6 +432,23 @@ class Highlight(Action):
                 anims.append(self._plate(scene, target, [part for t, part in pairs if t is target], color))
         return anims
 
+    def _split_plates(self, scene: NarratedScene, target: Target, color: str, undim: bool) -> tuple[set[int], list[tuple[Mobject, Mobject]]]:
+        """The ids of ``target``'s plates that keep their fill, since text in ``color`` reads on
+        them, and the ``(ink, plate)`` pairs of the others, painted like ``on_fill`` ones."""
+        declared = {id(shape) for _, shape in target.on_fill}
+        kept: set[int] = set()
+        painted: list[tuple[Mobject, Mobject]] = []
+        for ink, plate in _plates(target):
+            fill = _fill_of(plate)
+            if fill is None:
+                continue
+            shown = mix_colors(fill[0], scene.theme.background, target.rest_opacity(plate)[0] if undim else fill[1])
+            if id(plate) not in declared and (ink is None or plate_contrast(color, shown) >= PLATE_RATIO):
+                kept.add(id(plate))
+            elif ink is not None:
+                painted.append((ink, plate))
+        return kept, painted
+
     def _plate(self, scene: NarratedScene, target: Target, parts: list[Mobject], color: str) -> Animation:
         """A translucent rounded plate around the target's outline, drawn just below its parts
         (fading in), so a backdrop such as a table stripe stays below it."""
@@ -376,11 +467,10 @@ class Highlight(Action):
         return Transform(plate, grown)
 
     def _repaint(
-        self, target: Target, part: Mobject, color: str, undim: bool, rate: Callable[[float], float], inks: dict[int, np.ndarray] | None = None
+        self, target: Target, part: Mobject, color: str, undim: bool, rate: Callable[[float], float], inks: dict[int, np.ndarray], kept: set[int]
     ) -> Animation:
         rgb = np.array(ManimColor(color).to_rgb())
         tint = self.image_tint
-        inks = inks or {}
         solid = target.recolor(lambda _old: color) if target.recolor is not None else {}   # iso blocks keep their shading
 
         def paint(m: VMobject, fill: np.ndarray, stroke: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -388,7 +478,8 @@ class Highlight(Action):
                 fill[:, :3], stroke[:, :3] = solid[id(m)]
             else:
                 ink = inks.get(id(m), rgb)
-                fill[:, :3] = ink
+                if id(m) not in kept:
+                    fill[:, :3] = ink
                 stroke[:, :3] = ink
             if undim:
                 full_fill, full_stroke = target.rest_opacity(m)
@@ -769,7 +860,6 @@ class Follow(Action):
 
 
 TransformStyle = Literal["auto", "replace", "shapes", "tex", "fade"]
-_TEXT_KINDS = (Text, MarkupText, Paragraph, SingleStringMathTex)
 
 
 def _texty(mob: Mobject) -> bool:

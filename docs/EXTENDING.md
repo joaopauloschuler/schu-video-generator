@@ -1140,9 +1140,13 @@ as the built-ins (every built-in scene type, e.g. `bullets`/`bar_chart`, and
   moves it later); `on_fill` lists `(text, shape)` pairs of text written on a filled shape of
   the target (a value on a cell, a label on a plate): `dim` and `highlight` then give the text
   the colour that reads on the shape's new look instead of fading or painting it with the
-  shape. Give backdrops (cards,
-  stripes) a negative `z_index`, and keep them out of the target's `mobject`, so a `fill`
-  highlight lies between them and the text and a `color` highlight does not paint them. When
+  shape. A `color` highlight needs no declaration to keep text readable: a text, number or
+  icon whose centre lies in a shape of at least 0.5 fill opacity in the same target belongs to
+  that plate, which keeps its fill (its outline and text take the colour) when the colour
+  contrasts 4.5:1 or more with it, and is treated as `on_fill` otherwise. List a shape in
+  `on_fill` when a highlight should always paint it (a cell, a bar, a slice) and for `dim`.
+  Give backdrops (cards, stripes) a negative `z_index`, and keep them out of the target's
+  `mobject`, so a `fill` highlight lies between them and the text. When
   your scene dims a target on its own (as `bullets`' `dim_previous`), set `target.scene_dim =
   factor` (its share of full opacity), so undoing a `dim` action (`until`) keeps that dimming.
 - `labelled(kind, label) -> list[str]` builds the `kind:label` name for a label, or `[]` when

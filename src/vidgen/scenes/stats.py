@@ -315,7 +315,7 @@ class Stats(NarratedScene):
         if item.comparison is not None:
             row = number.comparison_row(plan.cell_w, plan.comparison, plan.stacked)
             if len(row) == 2:
-                row[0][0].set_fill(opacity=0)   # else highlighting the item paints the chip and its text one colour
+                row[0][0].set_fill(opacity=0)   # beside other items the chip is only an outline
                 if not plan.stacked:
                     row[1].shift(UP * (text_baseline(row[0][-1]) - text_baseline(row[1][0])))
         return _Cell(number.value_line(item.value, plan.number), label, row)

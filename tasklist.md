@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 659** (the last completed step is 658). Each step raises this number in its commit.
+**Next step number: 660** (the last completed step is 659). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -732,7 +732,7 @@ Nice-to-have / performance
 - [ ] `vidgen plan` shortens the step "Fold it four times" to "Fold it four", and turns a table `Hours | Height (cm)` into a `bar_chart` without either column heading
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
 - [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
-- [ ] `highlight: comparison` on a `stat` paints the change chip and its text one colour, so the change cannot be read (`KeyNumber.comparison_row`; `stats` draws the chip as an outline only, but that would change `stat`'s pictures)
+- [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
 - [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit
 - [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: the module imports `needed_decimals` from `vidgen.layout`. Export it from `vidgen.api` (the owner's decision), as for `video_clip.py`
 - [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
