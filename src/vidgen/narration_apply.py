@@ -7,11 +7,13 @@ its variants is loaded again: when anything but those texts differs, every file 
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -40,6 +42,8 @@ _BOM = b"\xef\xbb\xbf"
 _STR_TAG = "tag:yaml.org,2002:str"
 #: Markdown that vidgen would show and say with its signs.
 _FORMATTING = re.compile(r"\*\*|~~|(?<!\w)(_{1,2})[^\s_](?:.*?\S)?\1(?!\w)")
+#: A space that is not the plain one: no-break (French ``Quoi !``, ``10 km``), thin, ideographic.
+_SPECIAL_SPACE = re.compile("[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
 #: A block scalar up to its text: the header line, blank lines (part of the text), the indentation.
 _BLOCK_START = re.compile(r"(?P<header>[^\r\n]*(?:\r\n|\r|\n))(?:[ \t]*(?:\r\n|\r|\n))*(?P<indent> +)")
 
@@ -232,6 +236,8 @@ class _Texts:
         node = file.scalars.get((found.start_mark.line, found.start_mark.column))
         if node is None:
             raise _Refused("the file changed meanwhile; try again")
+        if not os.access(path, os.W_OK):
+            raise _Refused("the file is read-only")
         around = file.around(node)
         start = node.start_mark.index
         if not (file.text.startswith(node.style, start) if node.style else file.text[start] not in "&!"):
@@ -254,6 +260,33 @@ class _Texts:
         i, j = self.places[beat]
         raw = self.project.source_data["scenes"][i]["beats"][j]
         return as_written(raw["text"] if isinstance(raw, Mapping) else raw)
+
+
+# ----- the new text of a beat -----------------------------------------------------------------------
+
+
+def _with_special_spaces(old: str, new: str) -> str:
+    """``new`` with the special spaces that ``old`` has beside the same words and signs (``!``, ``»``); a
+    script page shows them all as plain spaces."""
+    old_words, spaces, words = old.split(), re.findall(r"\s+", old.strip()), new.split()
+    if not any(map(_SPECIAL_SPACE.search, spaces)):
+        return new
+    from_old: dict[int, int] = {}
+    for _, i, i_end, j, j_end in SequenceMatcher(None, old_words, words, autojunk=False).get_opcodes():
+        if i_end - i == j_end - j:   # the same words, or as many others in their place
+            from_old.update(zip(range(j, j_end), range(i, i_end)))
+    same = {j for j, i in from_old.items() if words[j] == old_words[i]}
+    signs = {j for j in same if not any(map(str.isalnum, words[j]))}
+    text = words[0]
+    for j in range(1, len(words)):
+        before, after = from_old.get(j - 1), from_old.get(j)
+        space = None
+        if before is not None and before < len(spaces) and (j - 1 in signs or after == before + 1 and same & {j - 1, j}):
+            space = _SPECIAL_SPACE.search(spaces[before])
+        if space is None and after and j in signs:
+            space = _SPECIAL_SPACE.search(spaces[after - 1])
+        text += (space[0] if space is not None else " ") + words[j]
+    return text
 
 
 # ----- the new text of a file -----------------------------------------------------------------------
@@ -331,6 +364,7 @@ def _is_writable(targets: Sequence[_Target]) -> bool:
 @dataclass(frozen=True)
 class _FileChange:
     path: Path
+    mode: int
     before: bytes
     after: bytes
 
@@ -348,28 +382,24 @@ def _file_changes(targets: Sequence[_Target]) -> tuple[list[_FileChange], list[_
                 here, refused = [], [*refused, *here]
         if here:
             mark = _BOM if file.data.startswith(_BOM) else b""
-            changes.append(_FileChange(file.path, file.data, mark + _with_texts(here).encode("utf-8")))
+            changes.append(_FileChange(file.path, file.path.stat().st_mode, file.data, mark + _with_texts(here).encode("utf-8")))
     return changes, refused
 
 
 # ----- writing, and checking what changed --------------------------------------------------------------
 
 
-def _write(path: Path, data: bytes) -> None:
-    mode = path.stat().st_mode
-    write_bytes_atomic(path, data)
-    path.chmod(mode)
-
-
 def _put_back(changes: Sequence[_FileChange]) -> None:
-    """Give every file with the new texts its old bytes (another program may have saved it since); Ctrl+C
+    """Give every file with the new texts its old bytes and permissions (another program may have saved it since); Ctrl+C
     waits until all have them."""
     left = []
     for change in changes:
         while True:
             try:
                 if change.path.read_bytes() == change.after:
-                    _write(change.path, change.before)
+                    write_bytes_atomic(change.path, change.before)
+                if change.path.read_bytes() == change.before:
+                    change.path.chmod(change.mode)
             except KeyboardInterrupt:
                 continue
             except (OSError, VidgenError) as exc:
@@ -387,7 +417,8 @@ def _written_or_put_back(changes: Sequence[_FileChange]) -> Iterator[None]:
             raise VidgenError(f"nothing was written: {change.path} changed meanwhile; try again")
     try:
         for change in changes:
-            _write(change.path, change.after)
+            write_bytes_atomic(change.path, change.after)
+            change.path.chmod(change.mode)
         yield
     except BaseException as exc:
         _put_back(changes)
@@ -454,15 +485,16 @@ def _new_stale(before: Project, after: Project) -> StaleTranslations | None:
 
 
 def write_beat_texts(project: Project, texts: Mapping[str, str], held: Mapping[str, str] | None = None) -> AppliedTexts:
-    """Write each beat's new text (beat id -> text, put on one line) where the project's YAML has it. A text
-    that cannot be written safely is reported, and so is one of ``held`` (beat id -> why not). When the
+    """Write each beat's new text (beat id -> text, put on one line, with the special spaces of the
+    old one) where the project's YAML has it. A text that cannot be written safely is reported, and so is one of ``held`` (beat id -> why not). When the
     changed project does not load or differs in more than those texts, nothing is written (:class:`VidgenError`)."""
     held = held or {}
     finder = _Texts(project)
     unknown = [beat for beat in texts if beat not in finder.places]
     if unknown:
         raise VidgenError(f"unknown beat id(s): {', '.join(unknown)}; beats: {', '.join(finder.places) or 'none'}")
-    found = [finder.target(beat, one_line_text(text), held.get(beat)) for beat, text in texts.items()]
+    old = {beat.id: beat.text for _, beat in project.beats()}
+    found = [finder.target(beat, _with_special_spaces(old[beat], one_line_text(text)), held.get(beat)) for beat, text in texts.items()]
     targets = [target for target in found if isinstance(target, _Target)]
     changes, refused = _file_changes(targets)
     not_written = {place.beat: place for place in found if isinstance(place, UnwrittenText)}
@@ -498,7 +530,7 @@ def write_beat_texts(project: Project, texts: Mapping[str, str], held: Mapping[s
 def _held_reason(edit: BeatEdit, is_named: bool) -> str | None:
     """Why a beat that the page changes is not written, before looking at the files; ``is_named``: ``--beat`` names it."""
     if edit.state == "conflict" and not is_named:
-        return f"the project's text changed too since the page was written; `--beat {edit.beat}` writes the page's"
+        return f"the project's text changed too since the page was written (by hand or by an earlier `--apply`); `--beat {edit.beat}` writes the page's"
     if edit.state == "unmarked" and not is_named:
         return f"the page has lost its #mark, so the project's text may have changed too; `--beat {edit.beat}` writes the page's"
     if edit.state == "edited_in_project":

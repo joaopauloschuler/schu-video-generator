@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -267,6 +268,51 @@ def test_every_file_is_put_back_when_it_stops(files: Callable[..., Path], monkey
     with pytest.raises(KeyboardInterrupt if error is KeyboardInterrupt else VidgenError):
         write_beat_texts(project, {"a_b1": "Uno."})
     assert (root / "video.yaml").read_bytes() == before and len(writes) == 3
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, PermissionError])
+def test_the_first_file_is_put_back_when_the_second_fails(files: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, error: type[BaseException]) -> None:
+    video = TWO + "variants:\n  pt: {language: pt, translations: pt.yaml, cut: {scenes: [a], beats: {a_b2: {text: Dois.}}}}\n"
+    translation = "entries:\n  scenes.a.beats.a_b1.text: {source: One., text: Um.}\n"
+    root = files(video, pt=translation)
+    (root / "pt.yaml").chmod(0o640)
+    write, written = narration_apply.write_bytes_atomic, []
+
+    def write_one(path: Path, data: bytes) -> None:
+        written.append(path.name)
+        if len(written) == 2:
+            raise error()
+        write(path, data)
+
+    monkeypatch.setattr(narration_apply, "write_bytes_atomic", write_one)
+    changes = {"a_b1": "Uma.", "a_b2": "Duas."}
+    with pytest.raises(KeyboardInterrupt if error is KeyboardInterrupt else VidgenError):
+        write_beat_texts(Project.load(root, "pt"), changes)
+    assert written == ["pt.yaml", "video.yaml", "pt.yaml"]
+    assert ((root / "video.yaml").read_text(encoding="utf-8"), (root / "pt.yaml").read_text(encoding="utf-8")) == (video, translation)
+    assert [path.name for path in write_beat_texts(Project.load(root, "pt"), changes).files] == ["pt.yaml", "video.yaml"]
+    if os.name != "nt":
+        assert (root / "pt.yaml").stat().st_mode & 0o777 == 0o640
+
+
+def test_a_read_only_file_is_not_written(files: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    root = files(TWO)
+    monkeypatch.setattr(narration_apply.os, "access", lambda path, mode: False)   # root may write any file
+    assert refusal(write_beat_texts(Project.load(root), {"a_b1": "Uno."})) == ("the file is read-only", "video.yaml", 7)
+    assert (root / "video.yaml").read_text(encoding="utf-8") == TWO
+
+
+@pytest.mark.parametrize("old, page, new", [
+    ("Bonjour\u00a0!", "Bonjour à tous !", "Bonjour à tous\u00a0!"),
+    ("«\u00a0Il a 10\u202f000 km\u00a0» et 20\u00a0km.", "« Il a 10 000 km » ou 30 km.", "«\u00a0Il a 10\u202f000 km\u00a0» ou 30\u00a0km."),
+    ("Il dit «\u00a0oui\u00a0».", "Il dit « peut-être pas ».", "Il dit «\u00a0peut-être pas\u00a0»."),
+    ("Vers 10\u00a0km d'ici.", "Il court vers ici.", "Il court vers ici."),
+])
+def test_special_spaces_stay(files: Callable[..., Path], old: str, page: str, new: str) -> None:
+    video = VIDEO % f"      - text: {old}"
+    root = files(video)
+    assert applied(root, (" ".join(old.split()), page)).not_written == ()
+    assert (root / "video.yaml").read_text(encoding="utf-8") == video.replace(old, new)
 
 
 def test_more_than_the_texts_would_change(files: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:

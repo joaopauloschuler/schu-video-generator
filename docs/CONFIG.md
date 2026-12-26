@@ -2924,11 +2924,14 @@ to voice again: at most 57 characters in 1 beat
 - The page leaves out marks in a text (`[laugh]`, `*word*`); the report says which changed beats have some, so you can keep them.
 - Only the texts are read back. Any other text the project's page does not have is reported as `ignored`, with its line: a note,
   or an edit of a heading, a speaker, a line of facts or `The voice gets` (change that one with `pronunciation:`).
+- A line typed directly under a beat's text belongs to it, and so does a further `>` paragraph in Markdown; other paragraphs are `ignored`.
+- A beat that is on the page twice, or a page of another variant, is an error.
 
 #### Writing the changes of a page (`--apply`)
 
 `vidgen script --apply FILE` (with the page's `--variant`) compares the page in the same way, then writes the text of each
 `changed` beat into the project's YAML. Only those `text:` values change: comments, order, quotes and line breaks stay.
+The page shows no-break spaces (`Quoi !`, `10 km`) as plain ones; those beside unchanged words or signs stay in the text.
 
 ```
 written: intro_b1 (video.yaml line 12)
@@ -2944,12 +2947,11 @@ next: vidgen tts --dry-run
 - **Not written**, each with its file, line and reason: a `conflict` or `unmarked` beat; a cold-open copy (its source is written, and the copy
   follows); a text with marks the page leaves out (`[laugh]`, `*word*`); a new text with such marks, `${name}` or
   Markdown (`**bold**`, `~~struck~~`); a text that uses `${name}`, has an anchor or is repeated by an alias; a text in an
-  `include:` file or a JSON config; a beat of a variant in another language that has no up-to-date translation; any place vidgen is not sure of.
+  `include:` file, a read-only file or a JSON config; a beat of a variant in another language that has no up-to-date translation; any place vidgen is not sure of.
 - **Check**: vidgen then loads the project and all its variants again. When one no longer loads (an `at: "@word"` whose
   word is gone) or anything but those texts differs, it puts every file back and says `nothing was written`.
 - The exit code is 1 when a changed beat was not written; the others are written.
-- A line typed directly under a beat's text belongs to it, and so does a further `>` paragraph in Markdown; other paragraphs are `ignored`.
-- A beat that is on the page twice, or a page of another variant, is an error.
+- For another round of edits, write a new page: on the old one, a beat that was applied and is then changed again is a `conflict`.
 
 ### Your own recordings (`vidgen narration import`)
 
