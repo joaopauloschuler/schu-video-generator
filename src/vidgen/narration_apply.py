@@ -1,4 +1,5 @@
-"""``vidgen script --apply``: the texts changed on an edited script page written into the project's YAML.
+"""``vidgen script --apply`` and ``vidgen review --notes FILE --apply``: the texts changed on an edited script
+page, or in the notes on an animatic, written into the project's YAML.
 
 :func:`write_beat_texts` replaces the characters of those ``text:`` values and no other byte. A text whose
 place or YAML style is not certain is refused (:class:`UnwrittenText`). Afterwards the project and each of
@@ -10,9 +11,9 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import cached_property
 from pathlib import Path
@@ -28,10 +29,10 @@ from vidgen.fileio import write_bytes_atomic
 from vidgen.includes import project_relative
 from vidgen.languages import primary_language
 from vidgen.narration_edit import NEW_TEXT_STATES, BeatEdit, EditedPage, PageComparison, compare_page, comparison_lines, counted
-from vidgen.narration_script import one_line_text
+from vidgen.narration_script import compared_text, one_line_text
 from vidgen.next_command import translate_template_command, tts_command
 from vidgen.project import Project
-from vidgen.review import one_line
+from vidgen.review import CheckedNote, has_unprintable, one_line
 from vidgen.translation import parse_key
 from vidgen.tts.run import plan_tts
 from vidgen.variables import REFERENCE, Variables, as_written
@@ -564,20 +565,57 @@ def apply_page(project: Project, page: EditedPage, beats: Sequence[str] = ()) ->
     return comparison, write_beat_texts(project, texts, held)
 
 
+def _note_reason(notes: Sequence[CheckedNote]) -> str | None:
+    """Why the new words that ``notes`` give one beat are not written, before looking at the files."""
+    texts = [entry.note.new_text or "" for entry in notes]
+    if len({compared_text(text) for text in texts}) > 1:
+        return "two notes have different words for it; change it by hand"
+    if any(entry.status == "text_changed" for entry in notes):
+        return "the project's text changed since the review; compare the texts and change it by hand"
+    if any(has_unprintable(one_line_text(text)) for text in texts):
+        return "the new text has control or direction characters"
+    return None
+
+
+def apply_notes(project: Project, checked: Iterable[CheckedNote]) -> AppliedTexts:
+    """Write the new words of the ``checked`` notes into ``project``'s files. What cannot be written for
+    certain is reported; words that the project has already are left out."""
+    waiting: dict[str, list[CheckedNote]] = {}
+    gone = []
+    for entry in checked:
+        note = entry.note
+        if note.new_text is None or note.beat is None or entry.is_applied:
+            continue
+        if entry.current_text is None:
+            missing = f"beat in the scene {one_line(note.scene)}" if entry.status == "beat_gone" else f"scene {one_line(note.scene)}"
+            gone.append(UnwrittenText(note.beat, f"the project has no such {missing}", project.config_file, None))
+        else:
+            waiting.setdefault(note.beat, []).append(entry)
+    reasons = {beat: _note_reason(notes) for beat, notes in waiting.items()}
+    applied = write_beat_texts(
+        project, {beat: notes[0].note.new_text or "" for beat, notes in waiting.items()}, {beat: reason for beat, reason in reasons.items() if reason is not None},
+    )
+    return replace(applied, not_written=(*applied.not_written, *gone))
+
+
 def apply_report(project: Project, comparison: PageComparison, applied: AppliedTexts) -> str:
-    """What ``--apply`` did, for a terminal."""
+    """What ``vidgen script --apply`` did, for a terminal."""
+    return "\n".join([*comparison_lines(comparison), *applied_lines(project, applied)])
+
+
+def applied_lines(project: Project, applied: AppliedTexts) -> list[str]:
+    """The beats written and not written, and what to do next, for a terminal."""
     def at(file: Path, line: int | None) -> str:
         return f" ({project_relative(file, project.root)}{f' line {line}' if line is not None else ''})"
 
-    lines = comparison_lines(comparison)
-    lines += [f"written: {text.beat}{at(text.file, text.line)}{'; also changes the base video' if text.changes_base else ''}" for text in applied.written]
-    lines += [f"not written: {text.beat}{at(text.file, text.line)}: {one_line(text.reason)}" for text in applied.not_written]
+    lines = [f"written: {text.beat}{at(text.file, text.line)}{'; also changes the base video' if text.changes_base else ''}" for text in applied.written]
+    lines += [f"not written: {one_line(text.beat)}{at(text.file, text.line)}: {one_line(text.reason)}" for text in applied.not_written]
     if not applied.written:
-        return "\n".join([*lines, "nothing was written"])
+        return [*lines, "nothing was written"]
     again = f"; to record again: {', '.join(applied.record_again)}" if applied.record_again else ""
     lines.append(f"to voice again: {counted(applied.characters, 'character')}{again}")
     for stale in applied.stale:
         fix = f"; update them with `{translate_template_command(project.config_file, variant=stale.variant)}`" if stale.variant is not None else ""
         lines.append(f"translations now out of date in {project_relative(stale.file, project.root)}: {', '.join(stale.beats)}{fix}")
     lines.append(f"next: {tts_command(project.config_file, force=False, variant=project.variant, dry_run=True)}")
-    return "\n".join(lines)
+    return lines

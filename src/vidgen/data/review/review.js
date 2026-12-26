@@ -8,6 +8,7 @@
   const video = byId("video");
   const editor = byId("editor");
   const editorText = byId("editor-text");
+  const editorWords = byId("editor-words");   /* only on the page of an animatic */
   const script = byId("script");
   const sceneElements = Array.from(script.querySelectorAll(".scene"));
   const rows = Array.from(script.querySelectorAll(".beat"));
@@ -34,10 +35,13 @@
     return { scene: scene, beat: lastStarted(data.scenes[scene].beats, seconds) };
   }
   function sceneOf(note) { return data.scenes.find((scene) => scene.id === note.scene); }
+  function beatOf(note) {
+    const scene = sceneOf(note);
+    return (scene && scene.beats.find((beat) => beat.id === note.beat)) || null;
+  }
   /* Where the note is in this video: a new render may have moved its beat. */
   function timeOf(note) {
-    const scene = sceneOf(note);
-    const start = note.beat === null ? scene : scene && scene.beats.find((beat) => beat.id === note.beat);
+    const start = note.beat === null ? sceneOf(note) : beatOf(note);
     return start ? start.start + note.offset : note.time;
   }
   function round(seconds) { return Math.round(Math.max(0, seconds) * 100) / 100; }
@@ -59,7 +63,8 @@
   /* ----- keeping the notes ----- */
   function isNote(note) {
     return Boolean(note) && typeof note.scene === "string" && (note.beat === null || typeof note.beat === "string") &&
-      typeof note.text === "string" && typeof note.beat_text === "string" && Number.isFinite(note.offset) && Number.isFinite(note.time);
+      typeof note.text === "string" && typeof note.beat_text === "string" && Number.isFinite(note.offset) && Number.isFinite(note.time) &&
+      (note.new_text === undefined || (typeof note.new_text === "string" && note.beat !== null));
   }
   function storedNotes() {
     try {
@@ -113,8 +118,10 @@
       button("", "Edit", "Edit the note at " + time, () => openEditor(note)),
       button("", "Delete", "Delete the note at " + time, () => deleteNotes([note]))
     );
-    item.append(head, element("p", "note-text", note.text));
+    item.append(head);
+    if (note.text) { item.append(element("p", "note-text", note.text)); }
     if (note.beat_text) { item.append(element("p", "note-beat", "\u201c" + note.beat_text + "\u201d")); }
+    if (note.new_text) { item.append(element("p", "note-words", "New words: \u201c" + note.new_text + "\u201d")); }
     return item;
   }
   function draw() {
@@ -138,16 +145,43 @@
     editing = note;
     editorText.value = note.text;
     byId("editor-place").textContent = "At " + formatTime(timeOf(note)) + " in " + placeName(note) + (note.beat_text ? ": \u201c" + note.beat_text + "\u201d" : "");
+    if (editorWords) { openWords(note); }
     say("");
     draw();
     editorText.focus();
   }
-  function closeEditor() { editing = null; editorText.value = ""; }
+  /* The words of the note's beat to change; locked when another note changes them already. */
+  function openWords(note) {
+    const beat = beatOf(note);
+    const other = notes.find((one) => one !== note && one.new_text && one.scene === note.scene && one.beat === note.beat);
+    byId("words").hidden = !beat;
+    editorWords.disabled = !beat || Boolean(other && !note.new_text);
+    editorWords.value = note.new_text || (editorWords.disabled && other ? other.new_text : beat ? beat.text : "");
+    byId("words-label").textContent = editorWords.disabled && other ? "The note at " + formatTime(timeOf(other)) + " changes the words:" : "Change the words";
+  }
+  /* The new words in the editor, null when they are the beat's own. */
+  function newWords() {
+    if (editing === null || !editorWords || editorWords.disabled) { return null; }
+    const words = editorWords.value.split(/\s+/).filter(Boolean).join(" ");
+    return words && words !== beatOf(editing).text ? words : null;
+  }
+  function hasDraft() { return Boolean(editorText.value.trim()) || newWords() !== null; }
+  function closeEditor() {
+    editing = null;
+    editorText.value = "";
+    if (editorWords) { editorWords.value = ""; }
+  }
   /* Take over what is in the editor, also when the viewer goes on without pressing Save. */
   function saveEditor() {
-    const text = editorText.value.trim();
-    if (editing !== null && text) {
-      editing.text = text;
+    if (editing !== null && hasDraft()) {
+      const words = newWords();
+      editing.text = editorText.value.trim();
+      if (words !== null && words !== editing.new_text) {
+        editing.new_text = words;
+        editing.beat_text = beatOf(editing).text;   /* what they replace: an older page may have had another text */
+      } else if (words === null && editorWords && !editorWords.disabled) {
+        delete editing.new_text;
+      }
       if (!notes.includes(editing)) { notes.push(editing); }
     }
     closeEditor();
@@ -166,17 +200,20 @@
   }
   /* An open editor with words in it can be saved with the rest: Copy and Download take it along. */
   function updateButtons() {
-    byId("copy").disabled = byId("download").disabled = notes.length === 0 && !editorText.value.trim();
+    byId("copy").disabled = byId("download").disabled = notes.length === 0 && !hasDraft();
+    editorText.required = newWords() === null;
   }
 
   /* ----- handing the notes over ----- */
   function countText() { return notes.length === 1 ? "1 note" : notes.length + " notes"; }
   function notesText() {
-    const about = [data.variant, data.preview ? "preview" : null].filter(Boolean).join(", ");
+    const about = [data.variant, data.preview ? "preview" : null, data.animatic ? "animatic" : null].filter(Boolean).join(", ");
     const entries = sortedNotes().map((note, i) => {
       const place = "scene " + note.scene + (note.beat === null ? "" : ", beat " + note.beat);
       const spoken = note.beat_text ? "\n   Narration: \u201c" + note.beat_text + "\u201d" : "";
-      return (i + 1) + ". " + formatTime(timeOf(note)) + " (" + place + ")" + spoken + "\n   Note: " + note.text.replace(/\n/g, "\n   ");
+      const words = note.new_text ? "\n   New words: \u201c" + note.new_text + "\u201d" : "";
+      const text = note.text ? "\n   Note: " + note.text.replace(/\n/g, "\n   ") : "";
+      return (i + 1) + ". " + formatTime(timeOf(note)) + " (" + place + ")" + spoken + words + text;
     });
     return "Notes on \u201c" + data.title + "\u201d" + (about ? " (" + about + ")" : "") + "\n\n" + entries.join("\n\n") + "\n";
   }
@@ -195,9 +232,10 @@
   function downloadNotes() {
     saveEditor();
     const file = {
-      format: data.format, version: data.version, title: data.title, variant: data.variant, preview: data.preview,
+      format: data.format, version: data.version, title: data.title, variant: data.variant, preview: data.preview, animatic: data.animatic,
       notes: sortedNotes().map((note) => ({
-        scene: note.scene, beat: note.beat, offset: note.offset, time: round(timeOf(note)), text: note.text, beat_text: note.beat_text
+        scene: note.scene, beat: note.beat, offset: note.offset, time: round(timeOf(note)), text: note.text, beat_text: note.beat_text,
+        new_text: note.new_text   /* left out when undefined */
       }))
     };
     const link = document.createElement("a");
@@ -242,8 +280,8 @@
     saveEditor();
     byId("add").focus({ preventScroll: true });
   });
-  editorText.addEventListener("input", updateButtons);
-  editorText.addEventListener("keydown", (event) => {
+  editor.addEventListener("input", updateButtons);
+  editor.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); editor.requestSubmit(); }
   });
   byId("cancel").addEventListener("click", () => { closeEditor(); draw(); });
@@ -252,7 +290,7 @@
   byId("download").addEventListener("click", downloadNotes);
   window.addEventListener("storage", takeOverNotes);
   window.addEventListener("beforeunload", (event) => {
-    if (editorText.value.trim() || (!isKept && notes.length)) { event.preventDefault(); }
+    if (hasDraft() || (!isKept && notes.length)) { event.preventDefault(); }
   });
 
   changed();

@@ -13,11 +13,12 @@ import pytest
 from vidgen import narration_apply, videoplan
 from vidgen.cli import main
 from vidgen.errors import VidgenError
-from vidgen.narration_apply import AppliedTexts, apply_page, apply_report, write_beat_texts
+from vidgen.narration_apply import AppliedTexts, apply_notes, apply_page, apply_report, write_beat_texts
 from vidgen.narration_edit import read_page
 from vidgen.narration_script import markdown_page, narration_script, text_page
 from vidgen.project import Project
 from vidgen.render.fingerprint import NOT_RENDER_INPUTS
+from vidgen.review import ReviewNote, ReviewNotes, check_notes
 from vidgen.tts.cache import write_own_recording
 
 #: ``%s``: the beats of the scene ``a``; more top-level keys may follow.
@@ -388,6 +389,74 @@ def test_command(files: Callable[..., Path], tmp_path: Path, capsys: pytest.Capt
         assert f"{option[0]}: only for writing the page, not with --apply" in capsys.readouterr().err
     assert main([*command, "--compare", str(page)]) == 2
     assert main(["script", str(root), "--beat", "a_b1"]) == 1
+
+
+# ----- the new words of review notes ------------------------------------------------------------------
+
+
+def note(beat: str, old: str, new: str | None, scene: str = "a") -> ReviewNote:
+    return ReviewNote(scene=scene, beat=beat, offset=0.0, time=0.0, text="", beat_text=old, new_text=new)
+
+
+def applied_notes(root: Path, *notes: ReviewNote, variant: str | None = None) -> AppliedTexts:
+    project = Project.load(root, variant)
+    return apply_notes(project, check_notes(project, ReviewNotes(title="T", variant=variant, preview=False, animatic=True, notes=list(notes)), False))
+
+
+def test_only_the_new_words_of_notes_are_written(files: Callable[..., Path]) -> None:
+    root = files(TWO)
+    notes = [note("a_b1", "One.", None), note("a_b1", "One.", "Uno: \u201cone\u201d.\n"), note("a_b1", "One.", 'Uno: "one".'), note("a_b2", "Zwei.", "Two.")]
+    result = applied_notes(root, *notes)
+    assert [text.beat for text in result.written] == ["a_b1"] and result.not_written == ()
+    written = TWO.replace("One.", '"Uno: \u201cone\u201d."')
+    assert (root / "video.yaml").read_text(encoding="utf-8") == written
+    assert applied_notes(root, *notes) == AppliedTexts()   # done already
+    assert (root / "video.yaml").read_text(encoding="utf-8") == written
+
+
+#: name: (the beats of the project, the notes, the reason)
+HELD_NOTES = {
+    "text changed": (TWO, [note("a_b1", "Ein.", "Uno.")], "changed since the review"),
+    "beat gone": (TWO, [note("a_b9", "One.", "Uno.")], "no such beat in the scene a"),
+    "scene gone": (TWO, [note("a_b1", "One.", "Uno.", scene="b")], "no such scene b"),
+    "two texts": (TWO, [note("a_b1", "One.", "Uno."), note("a_b1", "One.", "Un.")], "two notes have different words"),
+    "control character": (TWO, [note("a_b1", "One.", "U\x1bno.")], "control or direction"),
+    "direction character": (TWO, [note("a_b1", "One.", "\u202eUno.")], "control or direction"),
+    "half a character": (TWO, [note("a_b1", "One.", "Uno \ud83d.")], "control or direction"),
+    "lost marks": (beats("- text: One [laugh]."), [note("a_b1", "One.", "Uno.")], r"\[laugh\]"),
+    "variable": (beats("- text: In ${c}.", "\nvars: {c: Rome}\n"), [note("a_b1", "In Rome.", "In Bonn.")], "uses a variable"),
+    "cold-open copy": (TWO + "cold_open: [a_b1]\n", [note("cold_open_a_b1", "One.", "Uno.", scene="cold_open")], "cold-open copy of a_b1"),
+}
+
+
+@pytest.mark.parametrize("video, notes, reason", HELD_NOTES.values(), ids=HELD_NOTES)
+def test_held_notes(files: Callable[..., Path], video: str, notes: list[ReviewNote], reason: str) -> None:
+    root = files(video)
+    assert re.search(reason, refusal(applied_notes(root, *notes))[0])
+    assert (root / "video.yaml").read_text(encoding="utf-8") == video
+
+
+def test_new_words_for_an_included_file_are_held(files: Callable[..., Path]) -> None:
+    root = files(TWO + "include: shorts.yaml\n", shorts="variants:\n  v: {cut: {scenes: [a], beats: {a_b2: {text: Dos.}}}}\n")
+    reason, file, line = refusal(applied_notes(root, note("a_b2", "Dos.", "Zwei."), variant="v"))
+    assert "included file" in reason and (file, line) == ("shorts.yaml", 2)
+
+
+def test_the_other_notes_are_written(files: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root, file = files(TWO), tmp_path / "notes.json"
+    notes = [note("a_b2", "Two.", "Dos."), note("a\x1b_b9", "One.", "Uno.")]
+    data = {"format": "vidgen-review-notes", "version": 2, "title": "T", "variant": None, "preview": False, "animatic": True}
+    file.write_text(json.dumps({**data, "notes": [n.model_dump() for n in notes]}), encoding="utf-8")
+    command = ["review", str(root), "--notes", str(file)]
+    assert main(command) == 0 and (root / "video.yaml").read_text(encoding="utf-8") == TWO
+    capsys.readouterr()
+    assert main([*command, "--apply", "--json"]) == 1
+    document = json.loads(capsys.readouterr().out)
+    assert (document["ok"], document["written"][0]["beat"], document["not_written"][0]["line"], document["tts_characters"]) == (False, "a_b2", None, 4)
+    assert (root / "video.yaml").read_text(encoding="utf-8") == TWO.replace("Two.", "Dos.")
+    assert main([*command, "--apply"]) == 1
+    out = capsys.readouterr().out
+    assert out.endswith("not written: a\ufffd_b9 (video.yaml): the project has no such beat in the scene a\nnothing was written\n")
 
 
 def test_an_edit_of_this_module_renders_nothing_again() -> None:

@@ -12,7 +12,7 @@ from PIL import Image
 from test_json_output import documented, run_json
 from test_render import make_tone, streams, write_project
 from vidgen import cli
-from vidgen.animatic import AnimaticStill, Hold, captions_default, draw_captions, hold_plan, with_captions
+from vidgen.animatic import AnimaticStill, Hold, captions_default, draw_captions, hold_plan, last_animatic_timings, with_captions
 from vidgen.project import Project
 from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg, write_concat_list
 from vidgen.sfx import write_wav
@@ -149,6 +149,9 @@ def test_tiny_animatic(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
         assert container.streams.video[0].frames == round(doc["duration"] * 5)
     assert info["audio"] == pytest.approx(doc["duration"], abs=0.05)
     documented("captions", "stills", "output")
+    timings = last_animatic_timings(Project.load(root))
+    assert timings is not None and timings["duration"] == doc["duration"]
+    assert [(s["id"], [b["text"] for b in s["beats"]]) for s in timings["scenes"]] == [("m", ["One point.", "And a second, longer point to read."]), ("q", [])]
 
     # the stills are current: nothing is rendered, only ffmpeg runs; without captions the
     # frame in a hold is its still

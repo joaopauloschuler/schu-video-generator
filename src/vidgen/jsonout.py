@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from vidgen.plan_yaml import PlanResult
     from vidgen.publish import PublishResult
     from vidgen.random_cast import RandomCast
-    from vidgen.review import CheckedNote, ReviewPage
+    from vidgen.review import CheckedNote, ReviewNotes, ReviewPage
     from vidgen.screenplay import ScreenplayProject
     from vidgen.story_draft import StoryDraft
     from vidgen.shorts_suggest import Suggestions, WriteResult
@@ -565,6 +565,13 @@ def script_apply_document(project: Project, page: Path, comparison: PageComparis
         **script_comparison_document(project, page, comparison),
         "ok": not applied.not_written,
         "action": "apply",
+        **_applied_texts(applied),
+    }
+
+
+def _applied_texts(applied: AppliedTexts) -> dict[str, Any]:
+    """The beats' texts written into the project's files and those not written."""
+    return {
         "written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.written],
         "files": [_path(file) for file in applied.files],
         "not_written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.not_written],
@@ -1314,10 +1321,11 @@ def review_document(project: Project, page: ReviewPage, preview: bool, warnings:
     return envelope(
         "review",
         True,
-        warnings,
+        [*warnings, *(warning(message, scene) for scene, message in page.warnings)],
         project=_path(project.root),
         variant=project.variant,
         preview=preview,
+        animatic=page.animatic,
         path=_path(page.path),
         bytes=page.bytes,
         source=_path(page.video),
@@ -1329,18 +1337,26 @@ def review_document(project: Project, page: ReviewPage, preview: bool, warnings:
 
 
 def review_notes_document(
-    project: Project, file: Path, checked: Sequence[CheckedNote], preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+    project: Project,
+    file: Path,
+    notes: ReviewNotes,
+    checked: Sequence[CheckedNote],
+    preview: bool,
+    applied: AppliedTexts | None = None,
+    warnings: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The ``vidgen review --notes FILE --json`` document: each note and what it is about now."""
+    """The ``vidgen review --notes FILE --json`` document: each note and what it is about now; with
+    ``--apply`` also the beats written and not written (``ok`` false when there is one of those)."""
     from vidgen.review import NOTES_CAUTION
 
     return envelope(
         "review",
-        True,
+        applied is None or not applied.not_written,
         warnings,
         project=_path(project.root),
         variant=project.variant,
         preview=preview,
+        animatic=notes.animatic,
         file=_path(file),
         caution=NOTES_CAUTION,
         notes=[
@@ -1354,9 +1370,12 @@ def review_notes_document(
                 "current_text": entry.current_text,
                 "reviewed_text": entry.note.beat_text,
                 "reviewed_time": entry.note.time,
+                "new_text": entry.note.new_text,
+                "is_applied": entry.is_applied,
             }
             for entry in checked
         ],
+        **(_applied_texts(applied) if applied is not None else {}),
     )
 
 
