@@ -1500,25 +1500,37 @@ def filled_beats(project: Project) -> dict[str, str]:
     return found
 
 
+def _is_translated_by_values(written: str) -> bool:
+    """Whether ``written`` has no words around its variables: their values translate it."""
+    return not has_letter(REFERENCE.sub("", written))
+
+
+def _before_translations(base: Project, variant: Project) -> list[Project]:
+    """``base`` as its config is written, when its own translations hide the texts that ``variant``'s file translates."""
+    is_hidden = base.config.translations is not None and has_own_translations(variant)
+    return [type(base).load(base.config_file)] if is_hidden else []
+
+
 def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[str]]:
-    """The ids of the variant's beats that show the source text: ``(untranslated, stale)``. A beat
-    the base does not have and a text without letters have nothing to translate."""
+    """The ids of the variant's beats that show the source text, in any beat of the base:
+    ``(untranslated, stale)``. A text without letters has nothing to translate."""
     report = variant.translation if has_own_translations(variant) else None   # the base's own file translates nothing for the variant
-    base_texts = {beat.id: beat.text for _, beat in base.beats()}
+    configs = [base.config, *(written.source_config for written in _before_translations(base, variant))]
+    base_texts = {beat.text for config in configs for scene in config.scenes for beat in scene.beats}
     in_base = Variables.of(base.source_data)
     filled = filled_beats(variant)
     untranslated, stale = [], []
     for scene, beat in variant.beats():
-        if beat.id not in base_texts or not has_letter(beat.text):
-            continue
         key = f"scenes.{scene.id}.beats.{beat.id}.text"
-        if report is not None and key in report.stale:
-            stale.append(beat.id)
-        elif report is None or key not in report.applied:
+        if not has_letter(beat.text) or (report is not None and key in report.applied):
+            continue
+        is_source = beat.text in base_texts
+        written = filled.get(beat.id)
+        if not is_source and written and not _is_translated_by_values(written):
             # the same text with the variant's values is not translated either
-            written = filled.get(beat.id)
-            if base_texts[beat.id] in (beat.text, written and in_base.value(written)) or (written and report is not None and key in report.untranslated):
-                untranslated.append(beat.id)
+            is_source = in_base.value(written) in base_texts or (report is not None and key in report.untranslated)
+        if is_source:
+            (stale if report is not None and key in report.stale else untranslated).append(beat.id)
     return untranslated, stale
 
 
@@ -1528,14 +1540,15 @@ def source_language_texts(base: Project, variant: Project) -> tuple[list[str], i
     variant has. A text without letters does not count (call inside a project session)."""
     items = [item for item in project_texts(variant)[0] if has_letter(item.shown)]
     applied, is_own = variant.translation.applied if variant.translation is not None else {}, has_own_translations(variant)
-    in_base, base_texts = Variables.of(base.source_data), {item.shown for item in project_texts(base)[0]}
+    in_base = Variables.of(base.source_data)
+    base_texts = {item.shown for project in (base, *_before_translations(base, variant)) for item in project_texts(project)[0]}
     keys = []
     for item in items:
         if BEAT_TEXT_KEY.fullmatch(item.key) or (is_own and item.key in applied):
             continue
         written = applied[item.key][1] if item.key in applied else item.source
         # the same text with the variant's values is not translated either
-        if item.shown in base_texts or str(in_base.value(written)) in base_texts:
+        if item.shown in base_texts or (not _is_translated_by_values(written) and str(in_base.value(written)) in base_texts):
             keys.append(item.key)
     return keys, len(items)
 

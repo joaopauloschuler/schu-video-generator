@@ -395,6 +395,35 @@ def test_texts_a_variant_writes_itself_are_translated(make_project: MakeProject)
     assert statuses(result, "translation") == ["warning"] and ": title; " in message(result, "translation")
 
 
+def test_source_texts_in_scenes_of_the_variants_own_are_found(make_project: MakeProject) -> None:
+    for scene_id, text in (("a", "The sea rises twice."), ("b", "The moon pulls 2 seas.")):   # other beat ids than in the base config
+        scenes = [{"id": scene_id, "type": "text_card", "params": {"text": "Mar"}, "beats": [{"text": text}]}]
+        result = translated(make_project, {}, variants={"pt": {"language": "pt", "title": "Marés", "scenes": scenes}})
+        assert statuses(result, "translation") == ["error"] and f"1 of 1 beats still have the source text (en) although this variant is in pt: {scene_id}_b1" in message(result, "translation")
+
+
+def test_values_of_the_variant_translate_a_text_of_variables(make_project: MakeProject) -> None:
+    scenes = [{"id": "a", "type": "text_card", "params": {"text": "${city}, ${season}"}, "beats": [{"text": "${line}"}]}]
+    base = {"title": "Yoga", "vars": {"city": "Rome", "season": "Spring", "line": "Come and see."}, "scenes": scenes}
+    pt = {"language": "pt", "title": "Ioga"}
+    result = translated(make_project, {}, **base, variants={"pt": {**pt, "vars": {"city": "Roma", "season": "Primavera", "line": "Venha ver."}}})
+    assert statuses(result, "translation") == ["ok"]
+    assert statuses(translated(make_project, {}, **base, variants={"pt": pt}), "translation") == ["error", "warning"]
+
+
+def test_a_beat_text_of_the_variant_replaces_its_translation(make_project: MakeProject) -> None:
+    cut = {"scenes": ["a"], "beats": {"a_b1": {"text": "Marés em um minuto."}}}
+    result = translated(make_project, MARES, variants={"pt": {"language": "pt-BR", "translations": "pt.yaml", "cut": cut}})
+    assert statuses(result, "translation") == ["ok"]
+
+
+def test_a_source_text_that_the_base_config_translates_is_found(make_project: MakeProject) -> None:
+    spanish = {"language": "es", "translations": "es.yaml"}   # a file that is not written yet
+    result = translated(make_project, MARES, language="pt", translations="pt.yaml", variants={"pt": spanish})
+    assert statuses(result, "translation") == ["error", "warning"]
+    assert "2 of 2 beats" in message(result, "translation") and "2 of 4 texts" in message(result, "translation")
+
+
 def test_no_translation_line_in_the_source_language(make_project: MakeProject) -> None:
     root = make_project(config(TEXTS, language="en", variants={"gb": {"language": "en-GB"}, "wide": {"format": {"width": 1280, "height": 720}}}))
     for variant in (None, "gb", "wide"):
