@@ -1,0 +1,49 @@
+#universeLink {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  font:600 15px Arial,sans-serif;
+  text-decoration:none;
+  padding-inline:14px;
+  border:1px solid #6affe283;
+  border-radius:9px;
+  min-height:44px;
+  color:#83fff2;
+  background:#133444;
+}
+#universeLink img { width:24px }
+#universeLink:is(:hover,:focus-visible) { background:#22506a; color:white }
+#workbench #universeLink { font-size:13px; min-height:39px; padding-inline:11px; border-radius:7px }
+#workbench #universeLink img { width:20px }
+@media (max-width:1100px) {
+  #workbench .yard-header button { padding-inline:8px; white-space:nowrap }
+  #workbench .yard-header button svg { display:none }
+}
+@media (max-width:895px) {
+  #workbench .yard-header .brand span { display:none }
+  #workbench #universeLink { padding-inline:6px; gap:3px }
+}
+@media (min-width:641px) and (max-width:760px) {
+  #workbench .yard-header { gap:5px; padding-inline:7px }
+  #workbench .yard-header button, #workbench #universeLink { padding-inline:5px; font-size:12px }
+  #workbench h1 { padding-left:5px; font-size:15px }
+}
+@media (max-width:640px) {
+  #workbench #universeLink { flex:1; font-size:12px; min-height:36px }
+  #workbench #yardActions button { padding-inline:4px }
+  #board .board-heading { gap:5px }
+  #board .board-heading :is(#back,#shipyardLink,#universeLink) { font-size:13px; padding-inline:8px }
+  #board #boardHeading { font-size:17px; margin:0 }
+}
+@media (max-width:460px) {
+  #board .board-heading { flex-wrap:wrap }
+  #board #boardHeading { order:1 }
+  #board #back { order:2 }
+  #board .board-heading :is(#shipyardLink,#universeLink) { order:3; flex:1 0 45%; min-height:36px }
+  #board #back { min-height:34px; height:auto }
+}
+@media (max-width:355px) {
+  #workbench #yardActions button, #workbench #universeLink { padding-inline:2px }
+  #workbench #universeLink img { width:16px }
+}

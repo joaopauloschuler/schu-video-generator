@@ -1,0 +1,198 @@
+import { button, node, el, number } from './yard-ui.mjs';
+import { createLibrary } from './yard-library.mjs';
+import { starter } from './yard-blueprint.mjs';
+import { inspectFlight } from './yard-flight.mjs';
+import { DESTINATIONS, course, STEP } from './universe-voyage.mjs';
+import { calendar } from './universe-bearing.mjs';
+
+const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
+
+function option(label,detail,action) {
+  const control = button(label,action);
+  control.className='option';
+  control.append(node('small',detail));
+  control.setAttribute('aria-label',label+' · '+detail);
+  return control;
+}
+
+function routes(app,body,request) {
+  const { v } = app;
+  if (v.transit) {
+    const {to,drive,start,months} = v.transit;
+    body.append(node('strong',DESTINATIONS[v.here]+' → '+DESTINATIONS[to]),
+      node('p',drives[drive]+' · Arrival '+calendar(start+months)));
+    const skip = button('Skip crossing',() => el('skip').click());
+    skip.className='primary';
+    body.append(skip);
+    return;
+  }
+  const report = inspectFlight(v.flight);
+  const quote = number(report.fuelKg,1)+' kg of fuel · '+number(report.deltaV)+' m/s estimated Δv';
+  body.append(node('strong',DESTINATIONS[v.here]+' orbit'),node('p',quote),node('h3','Choose a destination'));
+  const keys = Object.keys(DESTINATIONS).filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
+  const first = keys.includes(request?.to) ? request.to : keys.find(to => course(v,to).ok);
+  for (const to of keys) {
+    const leg = course(v,to);
+    if (!leg.ok) {
+      const locked = node('div','','locked');
+      locked.append(node('strong',DESTINATIONS[to]),node('p',leg.reason));
+      body.append(locked);
+      continue;
+    }
+    const {months,burnKg,ticks,navigator,drive} = leg;
+    const pilot = v.crew.find(person => person.id===navigator);
+    const detail = [drives[drive],months+' months',burnKg ? number(burnKg,2)+' kg burn' : 'No fuel cost',
+      ticks*STEP+' s',pilot ? pilot.name : ''].filter(Boolean).join(' · ');
+    const depart = option('Depart for '+DESTINATIONS[to],detail,() => {
+      if (app.act('depart',{to})) {
+        app.close();
+        app.pause(false);
+      }
+    });
+    depart.dataset.depart=to;
+    if (to===first) depart.classList.add('primary');
+    body.append(depart);
+  }
+  if (v.here==='saturn' || v.genesis.colonies[v.here]) {
+    const refuel = button('Refuel · 1 month',() => {
+      if (app.act('refuel')) {
+        app.open('navigation',request);
+        app.notice('Tanks replenished. One month elapsed.');
+      }
+    });
+    refuel.id='refuel';
+    body.append(refuel);
+  }
+  body.append(node('p','Departing engages autopilot. The calendar advances during the crossing, even when you skip it.'));
+}
+
+function voyage(app,body) {
+  const {v,store} = app, bp = v.flight.blueprint;
+  const link = (title,href) => Object.assign(node('a',title,'link'),{href});
+  const here = DESTINATIONS[v.transit?.to ?? v.here];
+  const place = v.transit ? 'En route to '+here : here+' orbit';
+  const resume = option('Continue · '+bp.name,place+' · '+calendar(v.genesis.month),() => {
+    app.close();
+    app.pause(false);
+  });
+  resume.id='continue';
+  body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason));
+  const links = node('div','','row');
+  links.append(link('Mission board','index.html#missions'),link('Shipyard','shipyard.html'));
+  body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs and other missions stay intact.'));
+  function choose(bp,key,source) {
+    const control = option(bp.name,source+' · '+bp.parts.length+' modules',() => {
+      const replace = button('Replace voyage',() => app.replace(bp));
+      const back = button('Cancel',() => app.open('voyage'));
+      replace.id='replace';
+      replace.className='primary';
+      const description = store.invalid ? 'the unreadable save' : 'the current voyage of '+v.flight.blueprint.name;
+      body.replaceChildren(node('h3','Start a new voyage?'),node('strong',bp.name),
+        node('p','This permanently replaces '+description+', including its crew, colonies and travel history.'),
+        back,replace);
+      back.focus();
+    });
+    control.dataset.design=key;
+    body.append(control);
+  }
+  const library = createLibrary();
+  if (library.draft) choose(library.draft,'draft','Shipyard draft');
+  choose(starter('flagship'),'flagship','Flagship');
+  for (const saved of library.list) choose(saved,saved.id,'Library');
+}
+
+function help(app,body) {
+  const keys = node('dl');
+  for (const [action,key] of [
+    ['Thrust · Cut · Brake','+ − · X · B'],['Forward · Back','W S'],['Left · Right','A D'],
+    ['Up · Down','R F'],['Pitch · Yaw','↑ ↓ · ← →'],['Bank','Q E'],
+    ['Change view · Reset','V · Home'],['Pause · Close','P · Esc'],
+  ]) keys.append(node('dt',action),node('dd',key));
+  body.append(node('h3','Getting started'),
+    node('p','Follow the amber objective or choose Navigation to change orbits. Voyage lets you start with a ship you designed.'),
+    node('h3','Piloting'),
+    node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap thrusters briefly, then coast. Hold Brake to spend thruster fuel slowing down.'),
+    keys,node('p','Assist damps rotation when you release the controls. Autopilot cuts the engines, steadies the ship and takes over for crossings.'),
+    node('h3','Fuel and saves'),
+    node('p','Refuel at Saturn or a settled world. With no working engine, a tender can tow you. Your voyage saves on this device. Time stops when you leave.'));
+}
+
+/** One modal surface. A live panel can keep the world running but never
+ * leaks key presses or previously held flight controls to the simulation. */
+export function installPanels(app) {
+  const dialog = el('console'), body = el('content'), registry = new Map();
+  let current, timer;
+  function notice(text,error=false,duration=3400) {
+    clearTimeout(timer);
+    const message = current ? el('response') : el('notice');
+    message.classList.toggle('danger',error);
+    message.textContent=text;
+    message.hidden=!text;
+    if (text && duration) timer=setTimeout(() => message.hidden=true,duration);
+  }
+  function close() {
+    if (!current) return;
+    const prior = current;
+    current=null;
+    prior.cleanup?.();
+    dialog.close();
+    body.replaceChildren();
+    dialog.className='';
+    el('response').hidden=true;
+    app.clear();
+  }
+  function open(name,data) {
+    const panel = registry.get(name);
+    if (!panel) return false;
+    close();
+    app.clear();
+    el('notice').hidden=true;
+    current={ ...panel,name };
+    el('consoleTitle').textContent=panel.title;
+    dialog.dataset.panelName=name;
+    dialog.classList.toggle('wide',!!panel.wide);
+    dialog.showModal();
+    const cleanup=panel.build(body,data);
+    if (typeof cleanup==='function' && current?.name===name) current.cleanup=cleanup;
+    dialog.scrollTop=0;
+    return true;
+  }
+  function action(id,title,run,glyph) {
+    const b = button(title,run,glyph);
+    b.dataset.station=id;
+    el('stations').append(b);
+    return b;
+  }
+  function panel(name,title,build,{wide=false,freeze=true,nav=false,icon}={}) {
+    registry.set(name,{title,build,wide,freeze});
+    if (nav) {
+      const b = action(name,nav===true ? title : nav,() => open(name),icon);
+      b.dataset.panel=name;
+      b.setAttribute('aria-haspopup','dialog');
+      return b;
+    }
+  }
+  Object.assign(app,{ open,close,notice,action,panel,hasPanel:name => registry.has(name) });
+  Object.defineProperties(app,{
+    panelName:{get:() => current?.name ?? null}, frozen:{get:() => !!current?.freeze},
+  });
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.onclick = e => {
+    if (e.target!==dialog) return;
+    const rect=dialog.getBoundingClientRect();
+    if (e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom) close();
+  };
+  el('close').onclick=close;
+  el('voyage').onclick=() => open('voyage');
+  el('help').onclick=() => open('help');
+  panel('voyage','Voyage',body => voyage(app,body));
+  panel('help','Flight guide',body => help(app,body));
+  const nav=panel('navigation','Navigation',(body,request) => routes(app,body,request),{nav:true});
+  const glyph = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  glyph.setAttribute('viewBox','0 0 24 24');
+  glyph.setAttribute('aria-hidden','true');
+  const path = document.createElementNS(glyph.namespaceURI,'path');
+  path.setAttribute('d','M20 3L14 21 10 13 2 9Z M10 13 20 3');
+  glyph.append(path);
+  nav.prepend(glyph);
+}
