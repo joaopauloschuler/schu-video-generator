@@ -253,6 +253,21 @@ def test_new_words_from_the_page_to_the_yaml(film: Callable[..., Path], browser:
     assert main(["review", str(root), "--notes", str(file), "--apply"]) == 0
     assert [beat.text for _, beat in Project.load(root).beats()] == ["Come in!", "Second line."]
 
+    # the next review: the words written are no reason to lock the beat, and words taken back are not handed over
+    review.make_review_page(Project.load(root), animatic=True)
+    page.reload()
+    page.evaluate("Object.defineProperty(document.getElementById('video'), 'currentTime', {writable: true, value: 0})")
+    add_note(0)
+    assert words.is_enabled() and words.input_value() == "Come in!"
+    words.fill("Hello!")
+    save.click()
+    page.locator(".note", has_text="Hello!").get_by_text("Edit", exact=True).click()
+    words.fill("")
+    with page.expect_download() as download:
+        page.locator("#download").click()
+    download.value.save_as(file)
+    assert sorted((n.text, n.new_text) for n in review.read_notes(file).notes if n.text or n.new_text != "Come in!") == [("Slower", None)]
+
 
 def test_page_files_are_package_data() -> None:
     assert '"data/review/*"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")

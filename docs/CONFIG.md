@@ -770,7 +770,7 @@ report has the same lines (`written`, `not written` with the reason, `to voice a
 
 - a beat whose text in the project changed since the review, or that is gone;
 - a beat that two notes give different words;
-- a text with control characters or marks that turn the direction of the text.
+- a text with control characters or marks that turn the direction of the text, or of more than 10000 characters.
 
 New words that the project has already count as done. The exit code is 1 when a beat was not written; the
 others are written. Read the new words before you apply them: anyone may have written the file.

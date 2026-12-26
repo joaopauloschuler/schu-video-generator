@@ -150,10 +150,11 @@
     draw();
     editorText.focus();
   }
-  /* The words of the note's beat to change; locked when another note changes them already. */
+  /* The words of the note's beat to change; locked when another note changes them already (words that the
+     beat has by now, from an earlier review, change nothing). */
   function openWords(note) {
     const beat = beatOf(note);
-    const other = notes.find((one) => one !== note && one.new_text && one.scene === note.scene && one.beat === note.beat);
+    const other = beat && notes.find((one) => one !== note && one.new_text && one.new_text !== beat.text && one.scene === note.scene && one.beat === note.beat);
     byId("words").hidden = !beat;
     editorWords.disabled = !beat || Boolean(other && !note.new_text);
     editorWords.value = note.new_text || (editorWords.disabled && other ? other.new_text : beat ? beat.text : "");
@@ -183,6 +184,9 @@
         delete editing.new_text;
       }
       if (!notes.includes(editing)) { notes.push(editing); }
+    } else if (editing !== null && editing.new_text && editorWords && !editorWords.disabled) {
+      delete editing.new_text;   /* taken back: a note that only had new words says nothing now */
+      if (!editing.text) { notes = notes.filter((note) => note !== editing); }
     }
     closeEditor();
     changed();

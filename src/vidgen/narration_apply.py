@@ -45,6 +45,8 @@ _STR_TAG = "tag:yaml.org,2002:str"
 _FORMATTING = re.compile(r"\*\*|~~|(?<!\w)(_{1,2})[^\s_](?:.*?\S)?\1(?!\w)")
 #: A space that is not the plain one: no-break (French ``Quoi !``, ``10 km``), thin, ideographic.
 _SPECIAL_SPACE = re.compile("[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+#: The longest new text taken from a note, about ten minutes of speech: a longer one is not a beat's words.
+_MAX_NOTE_CHARS = 10_000
 #: A block scalar up to its text: the header line, blank lines (part of the text), the indentation.
 _BLOCK_START = re.compile(r"(?P<header>[^\r\n]*(?:\r\n|\r|\n))(?:[ \t]*(?:\r\n|\r|\n))*(?P<indent> +)")
 
@@ -568,6 +570,8 @@ def apply_page(project: Project, page: EditedPage, beats: Sequence[str] = ()) ->
 def _note_reason(notes: Sequence[CheckedNote]) -> str | None:
     """Why the new words that ``notes`` give one beat are not written, before looking at the files."""
     texts = [entry.note.new_text or "" for entry in notes]
+    if max(map(len, texts)) > _MAX_NOTE_CHARS:
+        return f"the new text is longer than {_MAX_NOTE_CHARS} characters"
     if len({compared_text(text) for text in texts}) > 1:
         return "two notes have different words for it; change it by hand"
     if any(entry.status == "text_changed" for entry in notes):

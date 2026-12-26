@@ -423,6 +423,7 @@ HELD_NOTES = {
     "control character": (TWO, [note("a_b1", "One.", "U\x1bno.")], "control or direction"),
     "direction character": (TWO, [note("a_b1", "One.", "\u202eUno.")], "control or direction"),
     "half a character": (TWO, [note("a_b1", "One.", "Uno \ud83d.")], "control or direction"),
+    "too long": (TWO, [note("a_b1", "One.", "_a " * 100_000)], "longer than 10000 characters"),   # hours in the check for formatting
     "lost marks": (beats("- text: One [laugh]."), [note("a_b1", "One.", "Uno.")], r"\[laugh\]"),
     "variable": (beats("- text: In ${c}.", "\nvars: {c: Rome}\n"), [note("a_b1", "In Rome.", "In Bonn.")], "uses a variable"),
     "cold-open copy": (TWO + "cold_open: [a_b1]\n", [note("cold_open_a_b1", "One.", "Uno.", scene="cold_open")], "cold-open copy of a_b1"),
