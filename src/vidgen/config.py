@@ -2395,6 +2395,12 @@ class ActionConfig(BaseModel):
         """The action-specific options (every key other than :data:`ACTION_KEYS`)."""
         return dict(self.model_extra or {})
 
+    @property
+    def own_text(self) -> str | None:
+        """The words the action itself puts on screen: its ``label``, a ``mark_as``'s ``stamp``."""
+        text = (self.model_extra or {}).get("stamp" if self.action == "mark_as" else "label")
+        return text if isinstance(text, str) else None
+
     def targets(self) -> list[str]:
         """``target`` as a list (empty when there is none)."""
         if self.target is None:
@@ -2691,7 +2697,7 @@ class SfxConfig(_Strict):
     """Video-wide sound effect settings."""
 
     auto: bool = False
-    """Add soft sounds to built-in animations: reveal (pop), highlight (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
+    """Add soft sounds to built-in animations: reveal (pop), highlight and mark_as (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
     gain: float = Field(default=0.0, ge=-60, le=12)
     """Level change in dB of every sound effect of the video."""
 

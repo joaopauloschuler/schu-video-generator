@@ -345,7 +345,7 @@ def facing_away(ctx: StillContext, settings: FacingAwayRule) -> Iterator[Issue]:
 @rule("hidden_speaker")
 def hidden_speaker(ctx: StillContext, settings: HiddenSpeakerRule) -> Iterator[Issue]:
     """A speaking character's face is hidden by something drawn in front of it (a character or
-    prop nearer the camera, a foreground layer; not an effect symbol or a motion effect, nor the
+    prop nearer the camera, a foreground layer; not an effect symbol, a motion effect or a ``mark_as`` line, nor the
     vehicle it rides, whose windows show it, nor an overlay that keeps off
     faces, a ``hud``, which ``overlay_face`` checks): the viewer cannot see who talks."""
     own_check = {str(o["id"]) for o in ctx.frame.get("overlays", []) if o.get("faces")}
@@ -356,7 +356,7 @@ def hidden_speaker(ctx: StillContext, settings: HiddenSpeakerRule) -> Iterator[I
         face = tuple(float(v) for v in speaker["features" if iso else "face"])
         fronts = [
             obj for obj in ctx.objects
-            if obj["order"] > speaker["order"] and not is_text(obj) and obj["kind"] not in ("particles", "effect", "motion_effect")
+            if obj["order"] > speaker["order"] and not is_text(obj) and obj["kind"] not in ("particles", "effect", "motion_effect", "strike")
             and obj.get("bubble") is None and obj.get("name_tag") is None and str(obj.get("overlay")) not in own_check
             and intersection(object_box(obj), face) is not None
             and not (obj["kind"] == "prop" and speaker.get("riding") is not None and obj.get("name") == speaker.get("riding"))

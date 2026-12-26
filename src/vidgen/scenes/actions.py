@@ -546,9 +546,12 @@ def _ink_paint(inks: dict[int, np.ndarray]) -> Paint:
 
 
 def _alpha(m: Mobject) -> float:
-    """Largest fill / stroke opacity in ``m``'s family (0 when nothing shows)."""
+    """Largest fill / stroke opacity in ``m``'s family, an image's by a sample of its pixels (0 when
+    nothing shows)."""
     best = 0.0
     for member in m.get_family():
+        if _is_image(member):
+            best = max(best, float(member.pixel_array[::8, ::8, 3].max(initial=0)) / 255)
         if isinstance(member, VMobject):
             for rgbas in (member.fill_rgbas, member.stroke_rgbas):
                 if len(rgbas):
@@ -556,22 +559,23 @@ def _alpha(m: Mobject) -> float:
     return best
 
 
-def _follow(scene: NarratedScene, decoration: VMobject, anchor: Mobject, fill: float | None = None) -> VMobject:
-    """Keep ``decoration`` (a highlight box, underline or plate) with ``anchor`` when the scene
+def _follow(scene: NarratedScene, decoration: Mobject, anchor: Mobject, fill: float | None = None) -> Mobject:
+    """Keep ``decoration`` (a highlight box, underline or plate; a ``mark_as`` group) with ``anchor`` when the scene
     moves it later (a code listing scrolling, a pie slice pulled out), fading it while the
     anchor fades and hiding it while the anchor is off screen (rows scrolled out of a window).
-    ``fill`` is its fill opacity once drawn (default: as now). Waits stay frozen frames."""
+    Each part keeps its own opacity; ``fill`` is the fill's once drawn (default: as now). Waits stay frozen frames."""
     offset = decoration.get_center() - anchor.get_center()
     full = _alpha(anchor)
-    look = (decoration.get_stroke_opacity(), decoration.get_fill_opacity() if fill is None else fill)
+    looks = [(m, m.get_stroke_opacity(), m.get_fill_opacity() if fill is None else fill) for m in decoration.family_members_with_points()]
     # a guide shape the scene never draws (a table cell's outline): follow it, never fade
     guide = full <= 0.01 or not scene.on_screen_parts(anchor)
 
     def update(m: Mobject) -> None:
         m.move_to(anchor.get_center() + offset)
         share = 1.0 if guide else (min(1.0, _alpha(anchor) / full) if scene.on_screen_parts(anchor) else 0.0)
-        m.set_stroke(opacity=look[0] * share)
-        m.set_fill(opacity=look[1] * share)
+        for part, stroke_opacity, fill_opacity in looks:
+            part.set_stroke(opacity=stroke_opacity * share, family=False)
+            part.set_fill(opacity=fill_opacity * share, family=False)
 
     decoration.add_updater(update)
     return decoration

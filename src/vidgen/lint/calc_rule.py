@@ -139,8 +139,8 @@ def screen_texts(spec: SceneConfig) -> list[tuple[str, str]]:
                 out.append((f"annotations[{k}].text", a["text"]))
     for beat in spec.beats:
         for act in beat.actions:
-            label = act.options.get("label")
-            if isinstance(label, str):
+            label = act.own_text
+            if label is not None:
                 out.append((f"beat '{beat.id}' {act.action} label", label))
     return out
 

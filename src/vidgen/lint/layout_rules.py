@@ -337,9 +337,9 @@ def _distance(rgb: np.ndarray, colors: list[np.ndarray]) -> np.ndarray:
 def covered_text(ctx: StillContext, settings: CoveredTextRule) -> Iterator[Issue]:
     """A shape or image is drawn on top of text (an overlay's over the scene's text is
     ``overlay_overlap``'s finding, the host's ``host_overlap``'s; a motion effect passes in a
-    moment and is not reported)."""
+    moment and a ``mark_as`` strikes text through on purpose: neither is reported)."""
     texts = [obj for obj in ctx.objects if is_text(obj)]
-    others = [obj for obj in ctx.objects if not is_text(obj) and obj["kind"] not in ("motion_effect", "host")]
+    others = [obj for obj in ctx.objects if not is_text(obj) and obj["kind"] not in ("motion_effect", "strike", "host")]
     for text in texts:
         for shape in others:
             if shape["order"] <= text["order"]:

@@ -185,7 +185,7 @@ class CalloutAction(Action):
         return callout_area(o.area, view if o.within == "frame" else bounds)
 
 
-# ----- helpers (also used by ``say``'s speech bubbles, acting.py, and ``press``) -------------------------
+# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press`` and ``mark_as``) -------------------------
 
 
 def view_region(scene: NarratedScene) -> tuple[Region, float]:
@@ -233,16 +233,19 @@ def _holds(box: Region, area: Region) -> bool:
     return box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1
 
 
-def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None) -> list[Region]:
+def label_avoid(
+    scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None, *, piecewise: bool = False
+) -> list[Region]:
     """Boxes labels keep clear of: the text on screen, callouts on screen, the scene's other
     small targets on screen (not those holding ``area``, when one is given) and the overlays (drawn over the frame;
-    mapped into a zoomed view) but for those that cover the whole frame."""
+    mapped into a zoomed view) but for those that cover the whole frame. ``piecewise``: each row
+    of a wrapped text and each part of another target counts by itself, so there is room beside a short row."""
     boxes: list[Region] = []
 
     def walk(m: Mobject) -> None:
         if isinstance(m, TEXT_TYPES):
-            if m.has_points() or m.submobjects:
-                boxes.append(callout_area(m).inset(-0.05 * scale))
+            rows = m.chars if piecewise and isinstance(m, Paragraph) else [m]
+            boxes.extend(callout_area(row).inset(-0.05 * scale) for row in rows if row.has_points() or row.submobjects)
             return
         if isinstance(m, Callout):
             boxes.append(m.extent())
@@ -261,7 +264,7 @@ def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[
         elif t not in targets:  # other parts of the scene (a node, a bar), not big ones (axes, a map)
             box = _region(parts)
             if box.width * box.height < SMALL_TARGET * view.width * view.height and (area is None or not _holds(box, area)):
-                boxes.append(box)
+                boxes.extend([_region([part]) for part in parts if part.has_points() or part.submobjects] if piecewise else [box])
     layer = getattr(scene, "overlay_layer", None)
     if layer is not None:
         cx, cy = view.center[:2]

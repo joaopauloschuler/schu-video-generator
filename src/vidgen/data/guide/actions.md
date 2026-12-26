@@ -10,6 +10,7 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 | `highlight` | make the thing the voice names stand out (`style: color`, `box`, `underline`, `fill`, `flash`) | one target per beat |
 | `dim` | push the rest back (`opacity`) | pair with a highlight, undo with `until` |
 | `callout` | label or point at something (`kind: box`, `circle`, `arrow`, `label`, `spotlight`, `magnifier`) | one per beat; gone at the next beat |
+| `mark_as` | strike out a claim or judge an item (`- {mark_as: item2, to: struck, stamp: "MYTH"}`; `to: wrong`: a cross beside it, `to: right`: a check mark) | on the word that judges it (`at`); it stays unless `until` takes it away |
 | `press` | show a keyboard shortcut as keycaps, pressed with a click, on any scene (`- press: Ctrl+Shift+P`; `Ctrl+K Ctrl+S`: one after the other; `label: Save`, `position: top`) | on the word that says it (`at`); gone at the next beat |
 | `zoom` | look closer at a detail, then come back (`hold: true`: stay close, e.g. a Short's last shot; `cut: true`: jump there, at 0 of a scene's first beat the scene opens on it); on a `plot`, `x: [from, to]` / `y: [...]` zoom its axes to that region of the data instead of moving the camera | at most one per scene |
 | `pan` | on a `stage`: move the camera to a character or a mark (`to: right`); on an iso place to a spot (`to: well`) across and up the picture, moving in from the wide view | on a stage wider than the frame (`width: 2`), or on an iso place to look at a thing |
@@ -206,7 +207,7 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 - The `stage` actions (`say` to `throw`) take the character as the target and the new
   state as `to:` (`- emote: kit` + `to: happy`). How to use them together for a cartoon:
   `vidgen guide cartoons`.
-- `until: <later beat id>` keeps a highlight / dim / callout on screen; without it a callout
+- `until: <later beat id>` ends a highlight, dim, callout or `mark_as` at that beat; without it a callout
   disappears at the next beat and a zoom comes back by the beat's end.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).
 - Check actions mid-beat with `vidgen storyboard --scene ID --per-beat 3`.

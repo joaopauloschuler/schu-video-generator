@@ -25,7 +25,8 @@ is not part of its holder's; one with shapes also ``shape``, an umbrella's ``clo
 object of kind ``effect`` named after the symbol, with ``effect`` (the symbol) and ``effect_of``
 (the character); a motion effect (``vidgen.cartoon.motion_effect_shapes.MotionEffect``: dust,
 speed lines, impact stars, a whoosh) one object of kind ``motion_effect`` named after its kind,
-with ``motion_effect`` (the kind) and ``effect_of`` (the character or prop); a particle field
+with ``motion_effect`` (the kind) and ``effect_of`` (the character or prop); the lines a ``mark_as`` action strikes one
+target through with one object of kind ``strike``; a particle field
 (``vidgen.particle_field.ParticleField``) is one object of kind ``particles`` named after its
 kind; a stage's shadows and stars (``vidgen.cartoon.shading``) and puddles are left out. A group with no
 text or image anywhere
@@ -429,6 +430,9 @@ class LayoutRecorder:
             self._emit_parts(walk, mob, path, name or mob.kind, "motion_effect", [m for m in mob.get_family() if _drawn(m)])
             if walk.objects and walk.objects[-1]["id"] == self._id(mob):
                 walk.objects[-1].update({"motion_effect": mob.kind, "effect_of": mob.effect_of})
+            return
+        if getattr(mob, "is_strike", False):  # a mark_as's lines through one target
+            self._emit_parts(walk, mob, path, name, "strike", [m for m in mob.get_family() if _drawn(m)])
             return
         if isinstance(mob, ParticleField):  # one field of particles, named after its kind
             self._emit_parts(walk, mob, path, name or mob.name, "particles", [m for m in mob.get_family() if _drawn(m)])

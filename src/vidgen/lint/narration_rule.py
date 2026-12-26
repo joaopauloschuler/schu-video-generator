@@ -10,7 +10,8 @@ estimate). A label is *visible* at a frame when the frame records it; it was sur
 visible* at the last frame before its first one. A ``reveal`` / ``callout`` / ``transform``
 action of that beat narrows the moment: a callout whose label it is, or an action on a word the
 label says (``at: "@decoder"``), shows it at the action's time; a ``press`` action shows the caps
-of its keys, which the narration may call by another name (``Ctrl``: "Control"). Words are compared in lower
+of its keys, which the narration may call by another name (``Ctrl``: "Control"), and a ``mark_as``
+its ``stamp`` (without one it shows nothing new). Words are compared in lower
 case without accents, with English plural and verb endings removed, stop words and numbers
 left out; a label is a text of at most ``max_words`` words (longer texts are sentences, not
 names). The runner fills :attr:`SceneContext.narration` with :func:`narration_picture`. No manim.
@@ -306,17 +307,17 @@ def narration_picture(project: Project, layout: dict[str, Any], activity: dict[s
         spoken += spoken_words(beat.id, [(w.text, start + w.start) for w in heard], language)
         body = float(entry.get("window", seconds))   # what the actions' at counts over
         for act in beat.actions:
-            if act.action not in SHOWING_ACTIONS:
+            label = act.own_text
+            if act.action not in SHOWING_ACTIONS and not (act.action == "mark_as" and (label or "").strip()):
                 continue
-            label = (act.model_extra or {}).get("label")
-            if not isinstance(label, str) and len(act.targets()) == 1:
+            if label is None and len(act.targets()) == 1:
                 label = named(act.targets()[0])
             anchor = parse_word_anchor(act.anchor).words if act.anchor else None
             actions.append(
                 ShowingAction(
                     beat.id,
                     start + act.fraction * body,
-                    frozenset(content_stems(words_of(label), language)) if isinstance(label, str) else None,
+                    frozenset(content_stems(words_of(label), language)) if label is not None else None,
                     frozenset(content_stems(words_of(" ".join(anchor)), language)) or None if anchor else None,
                     key_words(" ".join(act.targets()), language) if act.action == "press" else frozenset(),
                 )

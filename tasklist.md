@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 682** (the last completed step is 681). Each step raises this number in its commit.
+**Next step number: 683** (the last completed step is 682). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -777,7 +777,6 @@ Nice-to-have / performance
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] With a second config in the folder that uses the same own recordings, a beat inserted without `id:` puts the author's recordings on the wrong lines and `vidgen tts` pays for a line already recorded (`own_moves` and `is_taken_away` in `tts/cache.py`): give the edited config its own audio folder with copies, as `audio_owner` does for synthetic lines
-- [ ] Feature: beat action `mark_as` (`to: struck`, `wrong` or `right`, optional `stamp: "MYTH"`): cross out or tick a target on a word
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
 - [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last

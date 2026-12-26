@@ -72,6 +72,7 @@ AUTO_ACTION_SFX: dict[str, tuple[str, float, dict[str, float]]] = {
     "reveal": ("pop", -3.0, {}),
     "highlight": ("tick", -3.0, {}),
     "callout": ("click", -2.0, {}),
+    "mark_as": ("tick", -3.0, {}),
     "zoom": ("whoosh", -6.0, {"duration": 0.5}),
     "transform": ("swoosh", -6.0, {}),
 }

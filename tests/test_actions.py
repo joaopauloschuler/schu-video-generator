@@ -54,7 +54,7 @@ BUILTIN_ACTIONS = [
     "form_gametes", "gesture", "get_in", "get_out", "give", "glycosylate", "grow", "hide", "highlight",
     "hold", "hold_hands", "host_enter", "host_exit", "host_look", "host_move", "host_point", "host_react",
     "inertial", "inhibit", "jump", "keyframes", "kiss", "knock", "knockout", "launch", "lean_on", "let_go",
-    "let_go_hands", "lie_on", "lift_off", "light", "lightning", "look_at", "lower", "materialise", "measure", "meet", "motor_walk",
+    "let_go_hands", "lie_on", "lift_off", "light", "lightning", "look_at", "lower", "mark_as", "materialise", "measure", "meet", "motor_walk",
     "move_along", "mutate", "object_face", "object_hide", "object_highlight", "object_move", "object_path",
     "object_rotate", "object_scale", "object_show", "object_spin", "object_walk", "open", "osmosis", "pan", "particles", "pause", "pick_up", "polyadenylate",
     "pose", "pour", "press", "put_down", "rainbow", "raise", "ratio", "react", "rearrange", "regional", "relabel",
