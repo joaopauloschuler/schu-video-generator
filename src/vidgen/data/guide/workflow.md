@@ -44,7 +44,7 @@
    `vidgen script --compare script.md` lists each changed beat with its old and new text and the characters
    to voice again, and writes nothing. Make those changes in `video.yaml`, keeping marks such as `[laugh]`,
    which the page leaves out; ask about a `conflict` (the text also changed in the project) and about each
-   `ignored` line (a note of theirs).
+   `ignored` line (a note of theirs, or an edit of a heading, a speaker or `The voice gets`).
    Then **`vidgen tts --dry-run`**: what would be sent to the voice service, per beat, with the
    pronunciation applied (`says: ...`) and the character count (what is billed). Read it:
    numbers, acronyms and names are where voices go wrong.

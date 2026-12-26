@@ -20,7 +20,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
-from vidgen.text_units import estimated_words
+from vidgen.text_units import CJK, estimated_words
 from vidgen.transcripts import NARRATOR
 from vidgen.translation import source_hash
 from vidgen.tts.cache import AudioState, audio_status, import_sources
@@ -137,6 +137,21 @@ def one_line_text(text: str) -> str:
     return " ".join(text.split())
 
 
+_QUOTES = str.maketrans({**dict.fromkeys("“”„‟", '"'), **dict.fromkeys("‘’‚‛‹›", "'"), "…": "..."})
+_GUILLEMETS = re.compile(r"«\s*|\s*»")
+_SPACE_BY_CJK = re.compile(rf"(?<=[{CJK}])\s+|\s+(?=[{CJK}])")
+
+
+def compared_text(text: str) -> str:
+    """``text`` without what an editor changes by itself: spaces, the style of its quotes and ``…`` for ``...``."""
+    return _SPACE_BY_CJK.sub("", _GUILLEMETS.sub('"', one_line_text(text)).translate(_QUOTES))
+
+
+def text_mark(text: str) -> str:
+    """The hash on the page that tells whether a beat's text is still the one the page was written with."""
+    return source_hash(compared_text(text))
+
+
 def _minutes(seconds: float) -> str:
     minutes, rest = divmod(round(seconds), 60)
     return f"{minutes} min {rest} s" if minutes else f"{rest} s"
@@ -169,7 +184,7 @@ def _details(beat: ScriptBeat, speaker: str, as_id: Callable[[str], str]) -> str
     parts = [speaker, as_id(beat.id), f"{beat.words} word{'' if beat.words == 1 else 's'}", f"{beat.seconds:.1f} s {source}"]
     if beat.copy_of is not None:
         parts.append(f"copy of {as_id(beat.copy_of)}")
-    parts.append(f"#{source_hash(one_line_text(beat.text))}")
+    parts.append(f"#{text_mark(beat.text)}")
     return " · ".join(parts)
 
 

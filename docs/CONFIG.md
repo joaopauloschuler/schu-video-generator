@@ -2921,7 +2921,9 @@ to voice again: at most 57 characters in 1 beat
 - The characters are those of what the voice gets, for `changed`, `conflict` and `unmarked` beats. A cold-open copy gets the audio
   of its source, and a beat of your own recording says `record again`: both count 0.
 - The page leaves out marks in a text (`[laugh]`, `*word*`); the report says which changed beats have some, so you can keep them.
-- Text that belongs to no beat is reported as `ignored`; headings, the summary and `The voice gets` are skipped.
+- Only the texts are read back. Any other text the project's page does not have is reported as `ignored`, with its line: a note,
+  or an edit of a heading, a speaker, a line of facts or `The voice gets` (change that one with `pronunciation:`).
+- A line typed directly under a beat's text belongs to it, and so does a further `>` paragraph in Markdown; other paragraphs are `ignored`.
 - A beat that is on the page twice, or a page of another variant, is an error.
 
 ### Your own recordings (`vidgen narration import`)
@@ -21908,7 +21910,7 @@ With `--compare FILE`:
 | `file` | str | the page read |
 | `beats` | list | every beat of the project in video order, then those only on the page: `{beat, state, speaker, old, new, characters, own_recording, copy_of, has_marks}` |
 | `characters` | int | the most characters to voice again: the sum over `beats` |
-| `ignored` | list | text of no beat: `{line, text}` |
+| `ignored` | list | other text that the project's page does not have: `{line, text}` |
 
 `state` is one of the [states above](#the-whole-narration-on-one-page-vidgen-script); `old` the text in the project (`null`
 for `unknown`), `new` the text on the page (`null` for `missing`); `characters` 0 when nothing is to be voiced for the

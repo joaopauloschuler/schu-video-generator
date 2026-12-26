@@ -100,8 +100,9 @@ def test_states(make_project: MakeProject, page: Page) -> None:
     assert (edits["talk_b7"].new, edits["talk_b9"].old, edits["talk_b9"].new) == (None, None, "Seven a.")
 
 
-def test_an_editors_quotes_do_not_hide_an_edit_of_the_project(make_project: MakeProject) -> None:
-    page = markdown_page(narration_script(loaded(make_project, "It isn't new."))).replace("'", "’")
+@pytest.mark.parametrize("quote, other", ["'’", "’'"])
+def test_an_editors_quotes_do_not_hide_an_edit_of_the_project(make_project: MakeProject, quote: str, other: str) -> None:
+    page = markdown_page(narration_script(loaded(make_project, f"It isn{quote}t new."))).replace(quote, other)
     assert compared(loaded(make_project, "It isn't old."), page)["talk_b1"].state == "edited_in_project"
 
 
@@ -139,9 +140,54 @@ def test_other_text_is_ignored_and_named(make_project: MakeProject) -> None:
     first, second = "> One.", "> Two."
     read = read_page(edited(page, (first, "Uno\ntwo.\n\nIs this\nright?"), (second, "> Two\nlines.\n>\n> More."), ("### Scene", "Shorter!\n\n### Scene")))
     assert [beat.text for beat in read.beats] == ["Uno two.", "Two lines. More."]
-    assert [ignored.text for ignored in read.ignored] == ["Shorter!", "Is this right?"]
+    ignored = compare_page(project, read).ignored
+    assert [text.text for text in ignored] == ["Shorter!", "Is this right?"]
     lines = page.split("\n")
-    assert read.ignored[0].line == lines.index("### Scene `talk` (`text_card`)") + 1
+    assert ignored[0].line == lines.index("### Scene `talk` (`text_card`)") + 1
+
+
+@both_formats
+@pytest.mark.parametrize("old, new, ignored", [
+    ("Chap", "Part", "Part"), ("Title", "Name", "Name"), ("Narrator", "Ana", "Ana .*talk_b1.*"), ("kay vee", "kay vay", ".*The voice gets: A kay vay.*"),
+    (" · #", " · shorter, please · #", ".*talk_b1.* shorter, please .*"), ("Speech:", "Too long!\nSpeech:", "Too long!"),
+    ("(## |== )Chap", r"Hm\n---\n\n\1Chap", "Hm"),
+])
+def test_an_edit_of_another_line_is_named(make_project: MakeProject, page: Page, old: str, new: str, ignored: str) -> None:
+    data = config(scene("talk", "A KV.", "Two.", chapter="Chap"), pronunciation={"KV": "kay vee"})
+    data["title"] = "Title"
+    project = Project.load(make_project(data))
+    written = page(narration_script(project))
+    comparison = compare_page(project, read_page(re.sub(old, new, written, count=1)))
+    assert [edit.state for edit in comparison.beats] == ["unchanged", "unchanged"]
+    assert len(comparison.ignored) == 1 and re.fullmatch(ignored, re.sub(r"[*\[\]`]", "", comparison.ignored[0].text))
+
+
+def test_what_the_voice_got_for_an_older_text_is_no_edit(make_project: MakeProject) -> None:
+    page = markdown_page(narration_script(loaded(make_project, "A KV.", pronunciation={"KV": "kay vee"})))
+    comparison = compare_page(loaded(make_project, "One KV.", pronunciation={"KV": "kay vee"}), read_page(page))
+    assert (comparison.beats[0].state, comparison.ignored) == ("edited_in_project", ())
+
+
+@both_formats
+def test_a_damaged_line_of_facts_gives_its_text_to_no_other_beat(make_project: MakeProject, page: Page) -> None:
+    project = loaded(make_project, "One.", "Two.")
+    comparison = compare_page(project, read_page(re.sub(r"talk_b2`? · 1 word", "talk b2", page(narration_script(project)))))
+    assert [edit.state for edit in comparison.beats] == ["unchanged", "missing"]
+    assert "Two." in comparison.ignored[-1].text
+
+
+def test_a_line_typed_under_a_text_belongs_to_it(make_project: MakeProject) -> None:
+    project = loaded(make_project, "One.", "Two.")
+    for page, more in ((text_page, "More."), (markdown_page, "More."), (markdown_page, "> More.")):
+        edits = compared(project, page(narration_script(project)).replace("One.", f"One.\n{more}"))
+        assert (edits["talk_b1"].state, edits["talk_b1"].new) == ("changed", "One. More.")
+
+
+@pytest.mark.parametrize("change", [lambda page: page.replace(" ", "\u00a0"), lambda page: page.replace("·", "•")])
+def test_an_editors_spaces_and_dots(make_project: MakeProject, change: Page) -> None:
+    root = make_project(config(scene("talk", "One a."), variants={"pt": {"language": "pt"}}))
+    read = read_page(change(markdown_page(narration_script(Project.load(root, variant="pt")))))
+    assert read.variant == "pt" and compare_page(Project.load(root, variant="pt"), read).ignored == ()
 
 
 def test_report(make_project: MakeProject) -> None:
