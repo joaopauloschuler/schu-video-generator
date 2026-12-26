@@ -462,11 +462,12 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     """The split render's deliverables from the parts' mixes ``mixed`` (see the module doc)."""
     from vidgen import audio_encode
     from vidgen.chapter_export import clean_title
-    from vidgen.fileio import replace_file, write_text_atomic
+    from vidgen.fileio import replace_file
     from vidgen.render.pipeline import video_cues
     from vidgen.sound_cues import heard_sounds, sounds_between, with_sounds
     from vidgen.subtitles import format_srt
     from vidgen.transcripts import format_vtt, plain_text
+    from vidgen.written_texts import write_text_keeping_edits
 
     out = project.config.audio_output
     kinds = _part_transcript_kinds(project)
@@ -489,7 +490,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
         for kind in kinds:
             target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)
-            write_text_atomic(target, text)
+            write_text_keeping_edits(project, preview, target, text)
             transcripts[f"{kind}_{part.index:02d}"] = target
     playlist = playlist_path(project, preview)
     title = project.config.title

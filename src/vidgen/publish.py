@@ -12,7 +12,6 @@ from typing import Any, Literal
 from vidgen import extensions
 from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, youtube_list, youtube_problems, youtube_time
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
 from vidgen.imagegen import scene_images
 from vidgen.next_command import render_command, thumbnail_command, translate_template_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources
@@ -26,6 +25,7 @@ from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, recording_
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
 from vidgen.videoplan import Chapter, video_chapters
+from vidgen.written_texts import write_text_keeping_edits
 
 # YouTube's limits, read on 2026-12-24.
 # https://developers.google.com/youtube/v3/docs/videos (title, description, tags)
@@ -355,7 +355,7 @@ def write_publish(project: Project) -> PublishResult:
         *film.checks, *_voice_checks(project, film), *_translation_checks(project), *_text_checks(texts, has_own_text), *chapter_checks,
         _subtitles_check(film), *_translated_file_checks(project, film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
     ]
-    write_text_atomic(path, texts.file_text())
+    write_text_keeping_edits(project, False, path, texts.file_text())
     return PublishResult(path, texts, checks)
 
 

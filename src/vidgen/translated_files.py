@@ -8,7 +8,6 @@ replaced, only named (:func:`outdated_file_warnings`), as ``vidgen validate`` an
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 from collections.abc import Mapping
@@ -27,6 +26,7 @@ from vidgen.render.fingerprint import _short_digest
 from vidgen.render.join_inputs import has_join_record
 from vidgen.render.pipeline import _is_same_file, _recorded_path, joined_video, last_join
 from vidgen.render.worker import write_json
+from vidgen.written_texts import _key, _sha256
 
 log = logging.getLogger("vidgen.render")
 
@@ -82,10 +82,6 @@ def _sounds(timings: Mapping[str, Any]) -> str | None:
     return _short_digest([[scene.get("sfx", []) for scene in timings["scenes"]], {part: parts.get(part) for part in _DUB_PARTS}])
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _is_edited(path: Path, record: TranslatedFile) -> bool:
     """Whether ``path`` has other bytes than vidgen wrote, or cannot be read."""
     try:
@@ -129,11 +125,6 @@ def _update_records(project: Project, preview: bool, changed: Mapping[str, Trans
     """Record ``changed``, by the path from the project folder; ``None`` removes a record."""
     records = {**_read_records(project, preview), **changed}
     write_json(project.render_dir(preview) / RECORDS_FILE, {key: asdict(record) for key, record in records.items() if record is not None})
-
-
-def _key(project: Project, path: Path) -> str:
-    """``path`` as the records name it; a file that is a link stays the link."""
-    return (Path(_recorded_path(project, path.parent)) / path.name).as_posix()
 
 
 def _record(project: Project, preview: bool, path: Path, record: TranslatedFile) -> None:

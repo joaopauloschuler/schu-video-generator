@@ -14,7 +14,7 @@ import pytest
 
 from conftest import minimal_config
 from vidgen.cellworld import accuracy as acc
-from vidgen.chapter_export import write_youtube_list
+from vidgen.chapter_export import chapters_file_text
 from vidgen.config import LINT_RULES, LintRules, SceneConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.lint import RULES
@@ -272,17 +272,13 @@ def test_reference_config_and_cites() -> None:
     assert SceneConfig.model_validate({"id": "s", "type": "t", "beats": [{"text": "x"}], "figure_credit": "Image: placeholder"}).figure_credit.text
 
 
-def test_description_file_has_chapters_then_references(tmp_path: Path) -> None:
+def test_description_file_has_chapters_then_references() -> None:
     cfg = _config([{"id": "a", "type": "bullets", "params": {"items": ["x"]}, "beats": [{"text": "x"}],
                     "references": [{"label": "Example (placeholder)", "doi": FAKE_DOI}]}])
-    path = tmp_path / "out_chapters.txt"
     chapters = [Chapter("Intro", None, "a", 0.0, 12.0, 1, 1, False)]
-    write_youtube_list(path, chapters, description_text(cfg.scenes))
-    assert path.read_text(encoding="utf-8") == f"0:00 Intro\n\nReferences\n[1] Example (placeholder) https://doi.org/{FAKE_DOI}\n"
-    write_youtube_list(path, [], description_text(cfg.scenes))
-    assert path.read_text(encoding="utf-8").startswith("References\n")
-    write_youtube_list(path, chapters)
-    assert path.read_text(encoding="utf-8") == "0:00 Intro\n"
+    assert chapters_file_text(chapters, description_text(cfg.scenes)) == f"0:00 Intro\n\nReferences\n[1] Example (placeholder) https://doi.org/{FAKE_DOI}\n"
+    assert chapters_file_text([], description_text(cfg.scenes)).startswith("References\n")
+    assert chapters_file_text(chapters) == "0:00 Intro\n"
 
 
 def test_render_writes_the_references_into_the_description_file(make_project) -> None:

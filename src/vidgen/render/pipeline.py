@@ -9,9 +9,9 @@ Steps of :func:`render_project`:
 4. render each scene with ``python -m vidgen.render.worker`` (``jobs`` at a time), dispatching
    ``post_scene`` in this process after each successful scene;
 5. pad every scene's audio to its exact video length, concatenate in config order, write the
-   final MP4, ``timings.json``, the SRT (and with ``frames``, ``frames/index.json``), write the
-   video's unedited translated subtitles again (:mod:`vidgen.translated_files`), dispatch
-   ``post_render``.
+   final MP4, ``timings.json``, the SRT and the chapter list (:mod:`vidgen.written_texts` keeps
+   edited ones) and, with ``frames``, ``frames/index.json``, write the video's unedited translated
+   subtitles again (:mod:`vidgen.translated_files`), dispatch ``post_render``.
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 from vidgen.tts.run import mark_new_recordings
+from vidgen.written_texts import hook_changes_recorded, write_text_keeping_edits
 
 if TYPE_CHECKING:
     from vidgen.config import RenderConfig
@@ -991,10 +992,10 @@ def write_chapter_list(project: Project, preview: bool, timings: dict[str, Any],
         chapters = []
     cited = "\n\n".join(description_sources(project))
     if not chapters and not cited:
-        remove_file(path)
+        write_text_keeping_edits(project, preview, path, None)
         return None
-    problems = chapter_export.write_youtube_list(path, chapters, cited)
-    for problem in problems if warn else []:
+    write_text_keeping_edits(project, preview, path, chapter_export.chapters_file_text(chapters, cited))
+    for problem in chapter_export.youtube_problems(chapters) if warn else []:
         log.warning("%s", problem)
     return path
 
@@ -1686,7 +1687,7 @@ def _render_and_join(
         if not project.config.render.keep_intermediates:   # every scene's render is current now
             runs.removed += remove_frames_clips(project, preview, known)
         srt = project.srt_path(preview)
-        write_text_atomic(srt, format_srt(subtitle_cues(project, timings)))
+        write_text_keeping_edits(project, preview, srt, format_srt(subtitle_cues(project, timings)))
         from vidgen.translated_files import follow_film   # it imports this module
 
         follow_film(project, preview, output, timings)
@@ -1703,10 +1704,12 @@ def _render_and_join(
             "preview": preview,
             "variant": project.variant,
         }
+        hook_texts = (srt, project.chapters_path(preview))   # a hook may also make the chapter list itself
         thumb = project.config.thumbnail
         wants_thumbnail = thumb is not None and thumb.auto
         if not wants_thumbnail:
-            hooks.dispatch("post_render", project, **post)
+            with hook_changes_recorded(project, preview, hook_texts):
+                hooks.dispatch("post_render", project, **post)
             _update_video_record(project, output, timings_file, timings)
         result = RenderResult(
             output=output,
@@ -1733,7 +1736,7 @@ def _render_and_join(
         for check in result.thumbnail.checks:
             if check.severity == "warning":
                 log.warning("thumbnail: %s", check.message)
-        with extensions.project_session(project):  # post_render sees the finished outputs
+        with extensions.project_session(project), hook_changes_recorded(project, preview, hook_texts):  # post_render sees the finished outputs
             hooks.dispatch("post_render", project, **{**post, "thumbnail": result.thumbnail.path})
         _update_video_record(project, output, timings_file, timings)
     return result

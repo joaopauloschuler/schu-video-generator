@@ -109,6 +109,16 @@ The intermediate files stay in `build/` and the GIFs, clips, review pages and sl
 `vidgen review` and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
+**An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
+[transcript](#audio-files-audio_output-loudness-presets-transcripts) or the
+[upload texts](#upload-texts-publish-vidgen-publish) again, it checks whether you edited the file.
+While its own text is the same as before your edit, your file stays; delete it to have it written
+again. When its own text changed, or there is nothing to write any more, it keeps your file as
+`<name>_edited.srt` (`_edited_2`, ...; `.txt`, `.vtt`) and then writes or removes the original. Both
+give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
+a file without one (`build/` was deleted) counts as edited. `vidgen subtitles` has
+its own rule: see "Translated subtitles" in [languages and translations](#languages-and-translations).
+
 **Several configs in one folder** (`video.yaml`, `teaser.yaml`): give each its own `output:`;
 without one, each writes `<folder name>.mp4`. `vidgen validate` warns about another config that
 writes the same video. `vidgen render` stops, also with `--force`, before it replaces a video
@@ -401,8 +411,8 @@ vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]
 
 writes the texts to paste into YouTube's upload form, `<output>[_<variant>]_publish.txt` beside the
 video (title, description, tags, each under its own heading line), and prints a checklist. It
-uploads nothing, opens no address and renders nothing. Each run writes the file again: change
-`publish:`, not the file.
+uploads nothing, opens no address and renders nothing. Change `publish:`, not the file: a run whose
+texts changed writes the file again and keeps an edited one as `<output>_publish_edited.txt`.
 
 ```yaml
 publish:               # optional, as is every key
@@ -5990,7 +6000,8 @@ WebVTT text escaped); `<output>_chapters.txt` — `M:SS Title` per chapter, for 
 chapter rules are not checked for audio). In a project without `audio_only: true`, whose
 `<output>.srt` and `<output>_chapters.txt` are the video's, `vidgen render --audio-only` writes
 `<output>_audio.srt`, `<output>_audio.vtt` and `<output>_audio_chapters.txt` instead (variants and
-previews: `<output>_<variant>_preview_audio.srt`).
+previews: `<output>_<variant>_preview_audio.srt`). One you edited
+[is kept](#output-folder-output_dir---output-dir).
 
 An MP3 or M4A carries the [chapters](#chapters-in-the-outputs-chapters-metadata), so a podcast or
 audiobook player lists them and jumps to them (`chapters: {metadata: false}` leaves them out).

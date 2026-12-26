@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 675** (the last completed step is 674). Each step raises this number in its commit.
+**Next step number: 676** (the last completed step is 675). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -425,7 +425,7 @@ Bugs / correctness
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `bar_chart`, `icon_grid`, `photos`, `pie`, `timeline`: `highlight: true` (and `now: true` in `timeline`) counts as index 1. In `bar_chart`, `icon_grid` and `photos` a repeated label makes `bar:<label>` or `item:<label>` name two things. Refuse them with a clear message, as `quiz` refuses a boolean `answer`
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
-- [ ] An action or `sfx` anchored to a word plus seconds (`at: "@stop+2.0s"`) that falls into the beat's `pause` plays when the line's narration ends instead, and `vidgen validate` says nothing (`word_anchors.py` limits the anchor to the narration): let it reach into the pause, or warn
+- [ ] An action or `sfx` anchored to a word plus seconds (`at: "@stop+2.0s"`) that falls into the beat's `pause` plays when the line's narration ends instead, and `vidgen validate` says nothing (`anchor_fraction` in `word_anchors.py` limits the anchor to 0.999 of the narration): let it reach into the pause, or warn. `cartoons.md` advises `at: 0.8` for a reaction "in the pause after the line", but `at` is a fraction of the narration, so it plays while the character still talks: correct the guide too
 - [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] `vidgen render --scene ID` promises to join the other scenes' existing renders as they are, but after the join it draws the whole `thumbnail: {scene: X}` scene again when X is out of date (`_frame_thumbnail` in `thumbnail.py`; a three.js scene: 10 more minutes), and stopping it there leaves X without its clip. With `--scene`, take the frame from X's existing clip and say that it is out of date
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
@@ -778,6 +778,5 @@ Nice-to-have / performance
 - [ ] `vidgen validate` decodes a picture only for `redact`, `units: px` and a screenshot of several pictures: elsewhere (`image`, `photos`, `side_picture`, `backdrop`) a file that ends too early is found at render
 - [ ] Feature: `vidgen readback --store-times`: word times for voices and recordings that have none (OpenRouter, an import by beat id, an edited MP3): write `<beat>.align.json` from the transcript `readback` already makes (`narration_cut.character_times`), never over a provider's times, not for a beat heard with too many other words
 - [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
-- [ ] `vidgen render` replaces an `<output>.srt` the author edited by hand without a word (translated subtitles are protected, `translated_subtitles.py`)
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`

@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.chapter_export import clean_title, youtube_time
-from vidgen.fileio import write_text_atomic
 from vidgen.subtitles import Cue, format_srt
 from vidgen.voices import beat_voice_names, speaker_label
 
@@ -105,6 +104,7 @@ def write_transcripts(project: Project, timings: dict[str, Any], preview: bool, 
     render; returns the files written (``chapters`` only when there are chapters or references,
     as for a video)."""
     from vidgen.render.pipeline import subtitle_cues, write_chapter_list
+    from vidgen.written_texts import write_text_keeping_edits
 
     kinds = list(kinds)
     paths = transcript_paths(project, preview)
@@ -112,11 +112,11 @@ def write_transcripts(project: Project, timings: dict[str, Any], preview: bool, 
     cues = subtitle_cues(project, timings) if {"srt", "vtt"} & set(kinds) else []
     for kind in kinds:
         if kind == "txt":
-            write_text_atomic(paths["txt"], plain_text(project, timings))
+            write_text_keeping_edits(project, preview, paths["txt"], plain_text(project, timings))
         elif kind == "srt":
-            write_text_atomic(paths["srt"], format_srt(cues))
+            write_text_keeping_edits(project, preview, paths["srt"], format_srt(cues))
         elif kind == "vtt":
-            write_text_atomic(paths["vtt"], format_vtt(cues))
+            write_text_keeping_edits(project, preview, paths["vtt"], format_vtt(cues))
         elif kind == "chapters":
             if write_chapter_list(project, preview, timings, warn=False, path=paths["chapters"]) is None:   # YouTube's rules do not apply
                 continue
