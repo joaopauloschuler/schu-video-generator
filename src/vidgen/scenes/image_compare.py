@@ -26,7 +26,7 @@ LINE_WIDTH, EDGE_WIDTH, HANDLE_RADIUS = 0.05, 0.025, 0.28
 #: A label with its distance from the corner takes at most this share of the picture's width, and of its height.
 LABEL_SHARE = 0.45
 #: Space (units) between a label's plate and the picture's edges, and round the text on the plate.
-LABEL_INSET, PLATE_PAD_X, PLATE_PAD_Y = 0.2, 0.2, 0.15
+LABEL_INSET, PLATE_PAD = 0.15, 0.15
 PLATE_OPACITY = 0.85
 ENTRANCE_SECONDS, SWEEP_SECONDS = 1.0, 1.2
 #: The part of a sweep a label takes to fade.
@@ -279,7 +279,7 @@ class ImageCompare(NarratedScene):
         """``VGroup(plate, text)`` in the outer corner of each labelled side, both texts in one size."""
         p, image = self.params, self.divided.image
         texts = {side: getattr(p, side).label for side in NAMED_STEPS if getattr(p, side).label}
-        width, height = image.width * LABEL_SHARE - LABEL_INSET - 2 * PLATE_PAD_X, image.height * LABEL_SHARE - LABEL_INSET - 2 * PLATE_PAD_Y
+        width, height = image.width * LABEL_SHARE - LABEL_INSET - 2 * PLATE_PAD, image.height * LABEL_SHARE - LABEL_INSET - 2 * PLATE_PAD
         width, height = max(width, 0.1), max(height, 0.1)
         size = float(self.theme.size(p.size)) * (self.portrait_growth if self.is_portrait else 1.0)
         floor = min(size, readable_size())
@@ -291,14 +291,14 @@ class ImageCompare(NarratedScene):
         while not fits() and size > floor:
             size = max(size * 0.93, floor)
         if not fits():
-            log.warning("scene '%s': the labels do not fit on two lines of the picture's corners at the readable size; shorten them", self.spec.id)
+            log.warning("scene '%s': the labels do not fit on two lines of the picture's corners at the readable size; shorten them or leave them out", self.spec.id)
         labels, cap = {}, self.text("H", size=size).height
         for side, words in texts.items():
             text = fit_text(words, width, height, size=size, color=p.color, align="left")
             # by baselines, so that both plates are equally high whatever letters they hold
-            top = max(text_baseline(text[0]) + cap + PLATE_PAD_Y, text.get_top()[1] + PLATE_PAD_Y / 2)
-            bottom = min(text_baseline(text[-1]) - PLATE_PAD_Y, text.get_bottom()[1] - PLATE_PAD_Y / 2)
-            plate = RoundedRectangle(width=text.width + 2 * PLATE_PAD_X, height=top - bottom, corner_radius=0.1, stroke_width=0)
+            top = max(text_baseline(text[0]) + cap + PLATE_PAD, text.get_top()[1] + PLATE_PAD / 2)
+            bottom = min(text_baseline(text[-1]) - PLATE_PAD, text.get_bottom()[1] - PLATE_PAD / 2)
+            plate = RoundedRectangle(width=text.width + 2 * PLATE_PAD, height=top - bottom, corner_radius=0.1, stroke_width=0)
             plate.set_fill(self.theme.background, opacity=PLATE_OPACITY).move_to([text.get_x(), (top + bottom) / 2, 0])
             corner = UL if side == "before" else DL if p.direction == "vertical" else UR
             label = VGroup(plate, text)

@@ -209,6 +209,15 @@ def test_a_long_label_shrinks_both_then_warns(make_project: Any, tmp_path: Path,
     assert ("the labels do not fit" in caplog.text) == warned
 
 
+def test_before_and_after_are_readable_on_phone_screenshots(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    project = load(make_project, beats(None), before={**BEFORE, "label": "Before"}, after={**AFTER, "label": "After"})
+    for name in ("red", "blue"):
+        Image.new("RGB", (117, 253), RED).save(project.root / "assets" / f"{name}.png")
+    with caplog.at_level(logging.WARNING), frame(WIDE, tmp_path):
+        played(project)
+    assert caplog.text == ""
+
+
 # ----- steps ----------------------------------------------------------------------------------------------
 
 
