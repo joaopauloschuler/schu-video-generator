@@ -198,19 +198,28 @@ def stt_provider(project: Path, variant: str | None) -> str | None:
         return None
 
 
-def has_paid_stt(project: Path, variant: str | None, all_languages: bool = False) -> bool:
-    """Whether speech to text of the project (variant applied; ``all_languages``: also of its variants
-    in another language) bills per use. ``False`` if it does not load (the command will report why)."""
+def has_paid_stt(
+    project: Path, variant: str | Sequence[str] | None, all_languages: bool = False, all_variants: bool = False
+) -> bool:
+    """Whether speech to text of the project bills per use, in one of the named variants (none: the base
+    config) or with ``all_languages`` / ``all_variants`` in one of those the command checks. ``False`` if
+    it does not load (the command will report why)."""
     from vidgen.dubbing import language_variants
     from vidgen.project import Project
 
-    variants = [variant]
-    if all_languages:
+    variants: list[str | None] = [variant] if variant is None or isinstance(variant, str) else [*variant] or [None]
+    if all_languages or all_variants:
         try:
-            variants += [name for name, _ in language_variants(Project.load(project))]
+            base = Project.load(project)
+            variants += base.config.variants if all_variants else [name for name, _ in language_variants(base)]
         except VidgenError:
             return False
     return any(stt_provider(project, name) in PAID_STT for name in variants)
+
+
+def variant_documents(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The documents of the variants in ``doc``, or ``doc`` alone when the command ran one."""
+    return doc.get("variants") or [doc]
 
 
 def tts_provider(project: Path, variant: str | None) -> str | None:
@@ -316,6 +325,12 @@ def build_server(root: Path) -> Any:
         str | None, Field(description="a project folder whose own scene types / theme / assets count (default: the root's, if it has a video.yaml)")
     ]
     Variant = Annotated[str | None, Field(description="apply this named variant of video.yaml (e.g. vertical)")]
+    Variants = Annotated[
+        str | list[str] | None,
+        Field(description="this named variant of video.yaml (e.g. vertical), or a list: each in turn, without the base config; "
+                          "several give one document with variants: [each one's document]"),
+    ]
+    AllVariants = Annotated[bool, Field(description="the base config, then every variant; not with variant")]
     Scenes = Annotated[list[str] | None, Field(description="only these scene ids")]
     AllLanguages = Annotated[
         bool, Field(description="the base config, then every variant in another language (dubbed videos); not with variant")
@@ -518,7 +533,7 @@ def build_server(root: Path) -> Any:
     async def lint(
         ctx: Context,
         project: Project = ".",
-        variant: Variant = None,
+        variant: Variants = None,
         scene: Scenes = None,
         rule: Annotated[list[str] | None, Field(description="only these rules")] = None,
         final: Annotated[bool, Field(description="lint the final format instead of the preview (slower)")] = False,
@@ -528,16 +543,19 @@ def build_server(root: Path) -> Any:
         readback: Annotated[bool, Field(description="also run unclear_speech: speech to text of the narration (slow)")] = False,
         confirm_cost: Annotated[bool, Field(description="readback with a paid STT provider: the user accepted the cost")] = False,
         all_languages: AllLanguages = False,
+        all_variants: AllVariants = False,
     ) -> Any:
         path = where(project)
-        if (readback or (rule and "unclear_speech" in rule)) and not confirm_cost and has_paid_stt(path, variant, all_languages):
+        if (readback or (rule and "unclear_speech" in rule)) and not confirm_cost and has_paid_stt(
+            path, variant, all_languages, all_variants
+        ):
             raise ToolError(
                 "lint with readback and this project's stt.provider calls a paid speech-to-text API; call again with "
                 "confirm_cost=true once the user agreed (transcripts are cached: unchanged beats cost nothing)"
             )
         options = {
             "variant": variant, "scene": scene, "rule": rule, "final": final, "fail-on": fail_on, "jobs": jobs, "force": force,
-            "readback": readback, "all-languages": all_languages,
+            "readback": readback, "all-languages": all_languages, "all-variants": all_variants,
         }
         return answer(await call(ctx, args_of(["lint"], [str(path)], options), heavy=True))
 
@@ -547,7 +565,7 @@ def build_server(root: Path) -> Any:
     async def storyboard(
         ctx: Context,
         project: Project = ".",
-        variant: Variant = None,
+        variant: Variants = None,
         scene: Annotated[list[str] | None, Field(description="only these scenes' sheets (bigger stills)")] = None,
         per_beat: Annotated[int, Field(ge=1, le=6, description="stills per beat, the last at its end")] = 1,
         final: Annotated[bool, Field(description="final format instead of the preview (slower)")] = False,
@@ -558,15 +576,16 @@ def build_server(root: Path) -> Any:
                                                    "(this call becomes the last one: raise images instead of paging)")] = False,
         images: Images = DEFAULT_IMAGES,
         image_offset: Offset = 0,
+        all_variants: AllVariants = False,
     ) -> Any:
         if changes and image_offset:
             raise ToolError("changes=true compares with the call before, so it has no next page: open the paths of the first call's sheets")
         options = {
             "scene": scene, "per-beat": per_beat, "variant": variant, "final": final, "width": width, "jobs": jobs, "force": force,
-            "changes": changes,
+            "changes": changes, "all-variants": all_variants,
         }
         doc = await call(ctx, args_of(["storyboard"], [str(where(project))], options), heavy=True)
-        sheets = sorted(doc.get("sheets", []), key=lambda s: s.get("kind") != "video")
+        sheets = sorted((sheet for d in variant_documents(doc) for sheet in d.get("sheets", [])), key=lambda s: s.get("kind") != "video")
         return paged(doc, [Path(s["path"]) for s in sheets], image_offset, images)
 
     @tool("Single frames of a web scene's page (type web or an extension type that subclasses Web) at exact times, "
@@ -858,7 +877,7 @@ def build_server(root: Path) -> Any:
         project: Project = ".",
         preview: Annotated[bool, Field(description="fast low-resolution render (false: the final format)")] = True,
         draft: Annotated[bool, Field(description="a draft instead (wins over preview): ..._draft.mp4 from build/draft")] = False,
-        variant: Variant = None,
+        variant: Variants = None,
         scene: Annotated[list[str] | None, Field(description="only re-render these scenes, then join")] = None,
         only: Annotated[list[str] | None, Field(description="a video of just these scenes, in the film's order, in exports/ (not with "
                                                 "scene, max_scenes, audio_only, frames, guide_passes, keep_going or dry_run)")] = None,
@@ -881,12 +900,13 @@ def build_server(root: Path) -> Any:
         clean_intermediates: Annotated[bool, Field(description="delete each web or 3d scene's frames clip once it is rendered "
                                                                "(a scene rendered again later draws its frames again)")] = False,
         all_languages: AllLanguages = False,
+        all_variants: AllVariants = False,
     ) -> Any:
         options = {
             "preview": preview and not draft, "draft": draft, "scene": scene, "only": only, "variant": variant, "no-audio": no_audio,
             "audio-only": audio_only, "keep-going": keep_going, "jobs": jobs, "frames": frames, "force": force, "dry-run": dry_run, "max-scenes": max_scenes,
             "guide-passes": guide_passes, "intermediate": intermediate, "clean-intermediates": clean_intermediates,
-            "all-languages": all_languages,
+            "all-languages": all_languages, "all-variants": all_variants,
         }
         return answer(await call(ctx, args_of(["render"], [str(where(project))], options), heavy=True))
 
@@ -1087,7 +1107,7 @@ def build_server(root: Path) -> Any:
     async def thumbnail(
         ctx: Context,
         project: Project = ".",
-        variant: Variant = None,
+        variant: Variants = None,
         preview: Annotated[bool, Field(description="frames from the preview render (fast)")] = True,
         scene: Annotated[str | None, Field(description="a frame of this scene instead of the configured thumbnail")] = None,
         beat: Annotated[str | None, Field(description="with scene: the beat id or number (default: the last)")] = None,
@@ -1095,10 +1115,15 @@ def build_server(root: Path) -> Any:
         no_overlays: Annotated[bool, Field(description="with scene: the frame without overlays")] = False,
         jpeg: Annotated[bool, Field(description="also write a JPEG under 2 MB")] = False,
         jobs: Jobs = 1,
+        all_variants: AllVariants = False,
     ) -> Any:
-        options = {"variant": variant, "preview": preview, "scene": scene, "beat": beat, "at": at, "no-overlays": no_overlays, "jpeg": jpeg, "jobs": jobs}
+        options = {
+            "variant": variant, "preview": preview, "scene": scene, "beat": beat, "at": at, "no-overlays": no_overlays, "jpeg": jpeg, "jobs": jobs,
+            "all-variants": all_variants,
+        }
         doc = await call(ctx, args_of(["thumbnail"], [str(where(project))], options), heavy=True)
-        return answer(doc, [Path(p) for p in (doc.get("path"), doc.get("small")) if p])
+        pictures = [Path(p) for d in variant_documents(doc) for p in (d.get("path"), d.get("small")) if p]
+        return answer(doc, pictures) if len(pictures) <= MAX_IMAGES else paged(doc, pictures, 0, MAX_IMAGES)
 
     @tool("The final video's upload texts for YouTube (title, description with links, chapters, credits and references, "
           "tags; from publish: in video.yaml), written to output/<output>_publish.txt, and a checklist: is the video "

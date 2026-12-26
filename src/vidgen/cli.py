@@ -866,33 +866,65 @@ def cmd_imagegen(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
-def each_language(args: argparse.Namespace, command: str, run: Callable[[str | None], CommandResult]) -> CommandResult:
-    """``run(variant)`` for ``--variant`` alone, or with ``--all-languages`` for the base config
-    and every variant in another language (:func:`vidgen.dubbing.language_variants`) in turn: a heading line before each, the worst exit code, or with ``--json`` one document
-    whose ``languages`` lists each one's."""
-    if not getattr(args, "all_languages", False):
-        return run(args.variant)
+def variants_to_run(args: argparse.Namespace) -> dict[str | None, str | None]:
+    """The variants a command runs, in order, each with its language (``None``: the base config):
+    the ``--variant`` names, with ``--all-variants`` the base config and every variant, with
+    ``--all-languages`` the base config and every variant in another language. Several: every config
+    is loaded and the ``--scene`` / ``--only`` ids are looked up in it, before anything runs."""
     from vidgen.dubbing import language_variants
 
-    if args.variant:
-        raise VidgenError("--all-languages makes the base config and every variant in another language: leave out --variant")
-    base = Project.load(args.project)
+    options = vars(args)   # `tts` takes one --variant, `storyboard` and `thumbnail` no --all-languages
+    all_languages, all_variants = options.get("all_languages", False), options.get("all_variants", False)
+    names = options["variants"] if "variants" in options else [args.variant] if args.variant is not None else []
+    chosen: list[str | None] = list(dict.fromkeys(names))
+    if all_languages or all_variants:
+        option, what = ("--all-variants", "every variant") if all_variants else ("--all-languages", "every variant in another language")
+        others = [name for name, given in (("--variant", chosen), ("--all-languages", all_languages and all_variants)) if given]
+        if others:
+            raise VidgenError(f"{option} makes the base config and {what}: leave out {' and '.join(others)}")
+        base = Project.load(args.project)
+        chosen = [None, *(base.config.variants if all_variants else [name for name, _ in language_variants(base)])]
+    elif len(chosen) < 2:   # its own run loads and checks it
+        return {(chosen[0] if chosen else None): None}
+    scene = options.get("scene") or []   # `thumbnail` takes one, not a list
+    scene_ids = [*([scene] if isinstance(scene, str) else scene), *options.get("only", [])]
+    languages: dict[str | None, str | None] = {}
+    for name in chosen:
+        project = Project.load(args.project, variant=name, output_dir=options.get("output_dir"), draft=options.get("draft", False))
+        for scene_id in scene_ids:
+            try:
+                project.scene(scene_id)
+            except VidgenError as exc:
+                raise VidgenError(f"{'base config' if name is None else f'variant {name!r}'}: {exc}") from None
+        languages[name] = project.config.language
+    return languages
+
+
+def each_variant(
+    args: argparse.Namespace, command: str, variants: Mapping[str | None, str | None], run: Callable[[str | None], CommandResult]
+) -> CommandResult:
+    """``run(variant)`` for each of ``variants`` (:func:`variants_to_run`) in turn. One variant asked
+    for: its own result. Else a heading line before each and the worst exit code, or with ``--json``
+    one document whose ``variants`` (``--all-languages``: ``languages``) lists each one's."""
+    all_languages, all_variants = (vars(args).get(name, False) for name in ("all_languages", "all_variants"))
+    if len(variants) == 1 and not all_languages and not all_variants:
+        return run(next(iter(variants)))
     results: list[CommandResult] = []
-    for variant, language in [(None, base.config.language), *language_variants(base)]:
+    for variant, language in variants.items():
         if not args.json:
             print(f"== {variant or 'base config'} ({language or 'no language'}) ==", flush=True)
         results.append(run(variant))
     if args.json:
         docs = [r for r in results if isinstance(r, dict)]
-        return jsonout.envelope(command, all(d.get("ok", True) for d in docs), languages=docs)
+        return jsonout.envelope(command, all(d.get("ok", True) for d in docs), **{"languages" if all_languages else "variants": docs})
     return max((r for r in results if isinstance(r, int)), default=0)
 
 
 def cmd_tts(args: argparse.Namespace) -> CommandResult:
     """Generate narration audio for beats whose MP3 is missing or stale (``--all-languages``: for
-    every language, :func:`each_language`, when all together are within the limit)."""
-    every_language = args.all_languages and not args.variant
-    planned = _paid_by_language(args) if every_language and not args.dry_run else {}
+    every language, :func:`each_variant`, when all together are within the limit)."""
+    variants = variants_to_run(args)
+    planned = _paid_by_language(args, list(variants)) if args.all_languages and not args.dry_run else {}
     billed: dict[str | None, int] = {}
 
     def run(variant: str | None) -> CommandResult:
@@ -903,11 +935,11 @@ def cmd_tts(args: argparse.Namespace) -> CommandResult:
             if args.all_languages and args.force and not args.dry_run:
                 error = exc if isinstance(exc, VidgenError) else Interrupted()
                 command = partial(tts_command, force=True, beat_ids=args.beat, voices=args.voice)
-                raise _with_languages_left(args, variant, error, "voiced", command) from None
+                raise _with_variants_left(args, list(variants), variant, error, "languages not voiced", command) from None
             raise
 
-    result = each_language(args, "tts", run)
-    if every_language and args.dry_run:
+    result = each_variant(args, "tts", variants, run)
+    if args.all_languages and args.dry_run:
         from vidgen.tts.run import paid_limit
 
         limit = paid_limit(Project.load(args.project), args.max_chars)
@@ -926,16 +958,14 @@ def _all_languages(billed: Mapping[str | None, int]) -> str:
     return f"all languages together ({', '.join(parts)})"
 
 
-def _paid_by_language(args: argparse.Namespace) -> dict[str | None, int]:
-    """The characters ``vidgen tts --all-languages`` would bill for each variant (``None``: the base
-    config); refused when all together are over ``--max-chars`` or the base config's limit, or one is
+def _paid_by_language(args: argparse.Namespace, variants: Sequence[str | None]) -> dict[str | None, int]:
+    """The characters ``vidgen tts --all-languages`` would bill for each of ``variants`` (``None``: the
+    base config); refused when all together are over ``--max-chars`` or the base config's limit, or one is
     over its own. Empty when no limit is set."""
     from vidgen import extensions
-    from vidgen.dubbing import language_variants
     from vidgen.tts.run import over_limit_error, paid_limit, plan_without_writing
 
-    base = Project.load(args.project)
-    projects = [base, *(Project.load(args.project, variant=name) for name, _ in language_variants(base))]
+    projects = [Project.load(args.project, variant=name) for name in variants]
     limits = {project.variant: paid_limit(project, args.max_chars) for project in projects}
     if not any(limits.values()):
         return {}
@@ -943,7 +973,7 @@ def _paid_by_language(args: argparse.Namespace) -> dict[str | None, int]:
     for project in projects:
         with extensions.project_session(project):
             billed[project.variant] = plan_without_writing(project, beat_ids=args.beat, force=args.force, voices=args.voice).paid_characters
-    command = partial(tts_command, base.config_file, force=args.force, beat_ids=args.beat, voices=args.voice, dry_run=True)
+    command = partial(tts_command, projects[0].config_file, force=args.force, beat_ids=args.beat, voices=args.voice, dry_run=True)
     if (total := limits[None]) is not None and (problem := total.problem(sum(billed.values()), _all_languages(billed))) is not None:
         raise over_limit_error(problem, command(all_languages=True))
     for variant, limit in limits.items():
@@ -952,24 +982,20 @@ def _paid_by_language(args: argparse.Namespace) -> dict[str | None, int]:
     return billed
 
 
-def _with_languages_left(
-    args: argparse.Namespace, failed: str | None, error: VidgenError, done: str, command: Callable[..., str]
+def _with_variants_left(
+    args: argparse.Namespace, variants: Sequence[str | None], failed: str | None, error: VidgenError, not_done: str, command: Callable[..., str]
 ) -> VidgenError:
-    """``error`` of an ``--all-languages`` run in the variant ``failed``, with the commands
-    (``command(config_file, variant=...)``) for the languages not ``done``: the same command would
-    make the finished ones again."""
-    from vidgen.dubbing import language_variants
-
-    base = Project.load(args.project)
-    order = [None, *(name for name, _ in language_variants(base))]
-    left = order[order.index(failed):]
-    started = error.details.get("commands", [])   # the beats or scenes left in the failed language
+    """``error`` of a run of several ``variants`` in the variant ``failed``, with the commands
+    (``command(config_file, variant=...)``) for those that are ``not_done`` ("variants not rendered"):
+    the same command would make the finished ones again."""
+    left = list(variants[variants.index(failed):])
+    started = error.details.get("commands", [])   # the beats or scenes left in the failed variant
     if "remaining" in error.details:   # these commands, or none when only a later step failed, finish it
         left = left[1:]
-    if not left or left == order:   # the error says how to go on, or nothing was made
+    if not left or len(left) == len(variants):   # the error says how to go on, or nothing was made
         return error
-    commands = [command(base.config_file, variant=name) for name in left]
-    text = f"{error}\nlanguages not {done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
+    commands = [command(find_config_file(args.project), variant=name) for name in left]
+    text = f"{error}\n{not_done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
     error_type = Interrupted if isinstance(error, Interrupted) else VidgenError
     return error_type(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
 
@@ -1134,7 +1160,7 @@ def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
 
 def cmd_render(args: argparse.Namespace) -> CommandResult:
     """Render what changed (every scene with ``--force``, or the ``--scene`` ones), join the
-    scenes and write the MP4 and SRT (``--all-languages``: of every language, :func:`each_language`)."""
+    scenes and write the MP4 and SRT (of each variant asked for, :func:`each_variant`)."""
     if args.jobs < 1:
         raise VidgenError("--jobs must be at least 1")
     if args.frames_per_beat is not None and args.frames_per_beat < 1:
@@ -1145,22 +1171,23 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
     ) if given]
     if args.only and whole_film:
         raise VidgenError(f"--only: not with {', '.join(whole_film)}")
+    variants = variants_to_run(args)
 
     def run(variant: str | None) -> CommandResult:
         try:
             return _render(args, variant)
         except VidgenError as exc:
-            if args.all_languages and (args.force or args.scene) and not args.audio_only and not args.dry_run:
+            if len(variants) > 1 and (args.force or args.scene) and not args.audio_only and not args.dry_run:
                 command = partial(
                     render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
                     force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
                     jobs=args.jobs, frames=_stills_per_beat(args), guide_passes=_guide_passes(args), intermediate=args.intermediate,
                     clean_intermediates=args.clean_intermediates, only=args.only,
                 )
-                raise _with_languages_left(args, variant, exc, "rendered", command) from None
+                raise _with_variants_left(args, list(variants), variant, exc, "variants not rendered", command) from None
             raise
 
-    return each_language(args, "render", run)
+    return each_variant(args, "render", variants, run)
 
 
 def _stills_per_beat(args: argparse.Namespace) -> int:
@@ -1450,12 +1477,17 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
 
 
 def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
-    """Render what is needed with frame stills and write contact sheets (PNG) of the video."""
+    """Render what is needed with frame stills and write contact sheets (PNG) of the video (of each
+    variant asked for, :func:`each_variant`)."""
+    return each_variant(args, "storyboard", variants_to_run(args), partial(_storyboard, args))
+
+
+def _storyboard(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen.storyboard import make_storyboard
     from vidgen.storyboard_changes import changes_text
 
     started = time.monotonic()
-    project = Project.load(args.project, variant=args.variant)
+    project = Project.load(args.project, variant=variant)
     result = make_storyboard(
         project,
         preview=not args.final,
@@ -1525,13 +1557,18 @@ def _cli_thumbnail(project: Project, args: argparse.Namespace) -> Any:
 
 
 def cmd_thumbnail(args: argparse.Namespace) -> CommandResult:
-    """Write the video's thumbnail (the config's ``thumbnail:``, or a frame chosen with ``--scene``)."""
-    from vidgen.thumbnail import make_thumbnail
-
+    """Write the video's thumbnail (the config's ``thumbnail:``, or a frame chosen with ``--scene``),
+    of each variant asked for (:func:`each_variant`)."""
     if args.jobs < 1:
         raise VidgenError("--jobs must be at least 1")
+    return each_variant(args, "thumbnail", variants_to_run(args), partial(_thumbnail, args))
+
+
+def _thumbnail(args: argparse.Namespace, variant: str | None) -> CommandResult:
+    from vidgen.thumbnail import make_thumbnail
+
     started = time.monotonic()
-    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    project = Project.load(args.project, variant=variant, output_dir=args.output_dir)
     spec = _cli_thumbnail(project, args)
     result = make_thumbnail(project, preview=args.preview, spec=spec, jpeg=True if args.jpeg else None, jobs=args.jobs)
     if args.json:
@@ -1947,8 +1984,11 @@ def cmd_dub_track(args: argparse.Namespace) -> CommandResult:
 
 def cmd_lint(args: argparse.Namespace) -> CommandResult:
     """Check the layout of every beat-end still (rendering what is needed) and report problems
-    (``--all-languages``: in every language, :func:`each_language`)."""
-    return each_language(args, "lint", lambda variant: _lint(args, variant))
+    (in each variant asked for, :func:`each_variant`)."""
+    variants = variants_to_run(args)
+    if args.all_languages and (unchecked := [name for name in Project.load(args.project).config.variants if name not in variants]):
+        logging.getLogger("vidgen").warning(f"not checked: {', '.join(unchecked)} (same language as the base); --all-variants checks them")
+    return each_variant(args, "lint", variants, partial(_lint, args))
 
 
 def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
@@ -3167,6 +3207,17 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(self, message)
 
 
+class _OneVariantAction(argparse.Action):
+    """``--variant`` of a command that takes one: a second one is an error, not a silent change of mind."""
+
+    def __call__(self, parser: argparse.ArgumentParser, namespace: argparse.Namespace, values: Any, option_string: str | None = None) -> None:
+        first = getattr(namespace, self.dest, None)
+        if first is not None:
+            every = ", or use --all-languages" if "all_languages" in namespace else ""
+            parser.error(f"argument {option_string}: given twice ({first}, {values}); {parser.prog} takes one variant{every}")
+        setattr(namespace, self.dest, values)
+
+
 class _MomentAction(argparse.Action):
     """``--at`` and ``--frame`` of ``vidgen still``: each value (or comma-separated list) is added
     to one list of ``(kind, value)`` in the order given on the command line."""
@@ -3210,6 +3261,16 @@ def build_parser() -> argparse.ArgumentParser:
             help="folder of the rendered MP4, SRT, chapter list and thumbnail (relative to the current directory; "
             "default: output_dir: in video.yaml, else <project>/output)",
         )
+
+    def variant_arg(p: argparse.ArgumentParser, help: str = "apply a named variant", repeatable: bool = False, required: bool = False) -> None:
+        if not repeatable:
+            p.add_argument("--variant", action=_OneVariantAction, required=required, metavar="NAME", help=help)
+            return
+        p.add_argument(
+            "--variant", dest="variants", action="append", default=[], required=required, metavar="NAME",
+            help=f"{help} (repeatable: these variants one after the other, without the base config)",
+        )
+        p.add_argument("--all-variants", action="store_true", help="the base config and then every variant, one after the other; not with --variant")
 
     def all_languages_arg(p: argparse.ArgumentParser) -> None:
         p.add_argument(
@@ -3401,7 +3462,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="only list what would be generated (OpenRouter: with its estimated cost)")
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat, also when you recorded it (repeatable)")
     p.add_argument("--voice", action="append", default=[], metavar="NAME", help="only the beats of this voice (a voices: name or default; repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (may have its own voice)")
+    variant_arg(p, "apply a named variant (may have its own voice)")
     p.add_argument("--max-chars", type=_character_limit, metavar="N", help="refuse a run that would bill more characters than N, before anything is sent "
                    "(0: only free work; with --all-languages: all together; default: narration.max_paid_chars)")
     all_languages_arg(p)
@@ -3412,13 +3473,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", help="a folder with files such as intro_b1.wav (mp3, wav, m4a, flac, ogg), one such file, or a reading of several beats, which is transcribed (stt:) and cut")
     project_arg(p)
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable); in a reading: its last complete take, also out of order")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder)")
+    variant_arg(p, "apply a named variant (its audio folder)")
     p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write no audio (the transcript of a reading is kept in build/)")
     p.set_defaults(func=cmd_narration)
 
     p = sub.add_parser("script", help="the whole narration on one page (speaker, words, seconds, recorded or not, text), to approve the words before `vidgen tts` or to read them aloud")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
+    variant_arg(p, "apply a named variant (its texts, voices and audio folder)")
     p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
     p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it; never replaces a file the project uses")
     edited = p.add_mutually_exclusive_group()
@@ -3429,7 +3490,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder and language)")
+    variant_arg(p, "apply a named variant (its audio folder and language)")
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
     p.add_argument("--max-wer", type=float, metavar="RATE", help="flag beats whose word error rate is above this, 0-1 (default: lint.rules.readback.max_wer, 0.1)")
     p.add_argument("--force", action="store_true", help="transcribe again even when a cached transcript exists")
@@ -3440,7 +3501,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="only list what would be generated, with an estimated cost (no API key needed)")
     p.add_argument("--force", action="store_true", help="generate again even when the picture exists")
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene's pictures (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its format, prompts and imagegen settings)")
+    variant_arg(p, "apply a named variant (its format, prompts and imagegen settings)")
     p.set_defaults(func=cmd_imagegen)
 
     p = sub.add_parser(
@@ -3471,7 +3532,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     project_arg(p)
     p.add_argument("--refresh", action="store_true", help="models: fetch the list again even when the cached copy is recent")
-    p.add_argument("--variant", metavar="NAME", help="plan, sheets, inputs, frames, run, status, takes, pick, move-takes: apply a named variant")
+    variant_arg(p, "plan, sheets, inputs, frames, run, status, takes, pick, move-takes: apply a named variant")
     p.add_argument("--shot", action="append", metavar="ID", help="plan, inputs, frames, run, takes: only this shot or beat (repeatable); pick: the shot")
     p.add_argument("--sheet", action="append", metavar="NAME", help="sheets: only this character's sheet, or style (repeatable)")
     p.add_argument("--subject", action="append", metavar="NAME", help="subjects: only this subject's panels (repeatable)")
@@ -3512,7 +3573,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("translate-template", help="write or update a variant's translation file (every text to translate)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="the variant to translate (its translations: file, else translations/NAME.yaml); a new NAME needs --lang")
+    variant_arg(p, "the variant to translate (its translations: file, else translations/NAME.yaml); a new NAME needs --lang")
     p.add_argument("--lang", "--language", dest="lang", metavar="TAG", help="language of the translation (BCP-47, e.g. pt-BR; default: the variant's language); without --variant: the variant in that language, or a new one (prints the entry to add to the config)")
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of the variant's translations: file")
     p.set_defaults(func=cmd_translate_template)
@@ -3537,7 +3598,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="make a video of this scene alone (repeatable: of these scenes, in the film's order), with sound and captions, in "
              "exports/<output>_only_<id>-<id>.mp4: only these scenes are rendered, where they changed, and the film is left as it is",
     )
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     p.add_argument("--no-audio", action="store_true", help="render without narration audio")
     p.add_argument(
         "--audio-only", action="store_true",
@@ -3597,7 +3658,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mono", action="store_true",
         help="exit code 1 also when a stereo file does not fold to mono well (its mono compatibility line: channel correlation, mono fold loss)",
     )
-    p.add_argument("--variant", metavar="NAME", help="a project's variant (its rendered file)")
+    variant_arg(p, "a project's variant (its rendered file)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="a project's preview render")
     quality.add_argument("--draft", action="store_true", help="a project's draft render")
@@ -3616,7 +3677,7 @@ def build_parser() -> argparse.ArgumentParser:
                    "else its rendered scene clips (default: .)")
     p.add_argument("--source", choices=["auto", "video", "scenes"], default="auto",
                    help="a project's rendered video, or its scene clips in build/ (auto: the video if rendered, else the clips; nothing is rendered)")
-    p.add_argument("--variant", metavar="NAME", help="a project's variant (its render)")
+    variant_arg(p, "a project's variant (its render)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="a project's preview render")
     quality.add_argument("--draft", action="store_true", help="a project's draft render")
@@ -3635,7 +3696,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene's sheet (repeatable)")
     p.add_argument("--per-beat", type=int, default=1, metavar="N", help="stills per beat, the last at its end (default: 1)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default)")
     quality.add_argument("--final", action="store_true", help="use the final format (slower)")
@@ -3647,7 +3708,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("animatic", help="the storyboard's stills timed to the narration, with audio and captions, as an MP4 (no Manim when the stills are current)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument("--no-audio", action="store_true", help="a silent animatic (no narration, effects or music)")
     p.add_argument(
         "--captions", action=argparse.BooleanOptionalAction, default=None,
@@ -3659,7 +3720,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("thumbnail", help="write the video's thumbnail (<output>_thumbnail.png) from the thumbnail: config or a scene's frame")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     p.add_argument("--preview", action="store_true", help="take frames from the preview render (fast; ..._preview_thumbnail.png)")
     p.add_argument("--scene", metavar="ID", help="a frame of this scene instead of the configured thumbnail")
     p.add_argument("--beat", metavar="ID|N", help="with --scene: the beat (its id or number from 1; default: the last)")
@@ -3672,7 +3733,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("publish", help="write the final video's upload texts (<output>_publish.txt: title, description, tags for YouTube) and check what is still missing; uploads nothing")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     output_dir_arg(p)
     p.set_defaults(func=cmd_publish)
 
@@ -3686,7 +3747,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--count", type=int, metavar="N", help="N stills spread evenly over the scene")
     p.add_argument("--size", default="final", metavar="final|preview|draft|WxH",
                    help="the render the page is drawn for: the final format (default), the preview's, the draft's, or a frame of WIDTHxHEIGHT at the final frame rate")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument("--out", "-o", metavar="FILE|DIR", help="a .png file (one still) or a folder (default: <project>/exports/stills/; files <scene>_<seconds>s.png); never replaces a file the project uses")
     p.add_argument("--sheet", metavar="FILE", help="also write a contact sheet of the stills (PNG or JPEG), each labelled with its time and frame; never replaces a file the project uses")
     p.add_argument("--columns", type=int, metavar="N", help="with --sheet: stills per row (default: chosen from their number)")
@@ -3719,7 +3780,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("character", help="show a character of characters: (its look and colours); --png writes one still of it")
     p.add_argument("name", help="the character's name (from characters:)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument(
         "--png", nargs="?", const="", metavar="FILE",
         help="write a still of the character to FILE (default: <project>/exports/character_<name>.png); never replaces a file the project uses",
@@ -3733,7 +3794,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", nargs="?", help="the character's name (from characters:; default: every character)")
     project_arg(p)
     p.add_argument("--all", action="store_true", help="every character; the one positional is then the project (vidgen character-sheet --all PROJECT)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument("--output", metavar="FILE", help="with NAME: write the sheet to FILE, a .png file (default: <project>/exports/character_sheet_<name>.png); never replaces a file the project uses")
     p.set_defaults(func=cmd_character_sheet)
 
@@ -3741,13 +3802,13 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--print", action="store_true", help="write the added actions as YAML to paste into video.yaml and edit")
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.set_defaults(func=cmd_direct)
 
     p = sub.add_parser("slides", help="an HTML (or PDF) slide deck of the video's key frames, narration as speaker notes (exports/)")
     project_arg(p)
     p.add_argument("--format", choices=["html", "pdf"], default="html", help="an HTML deck (default) or a PDF")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (a language variant gives translated notes)")
+    variant_arg(p, "apply a named variant (a language variant gives translated notes)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default; fast)")
     quality.add_argument("--final", action="store_true", help="use the final format (sharp slides; renders at full size)")
@@ -3778,7 +3839,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--scene", metavar="ID", help="this scene; --from / --to then count from its start")
     p.add_argument("--from", dest="from_", type=float, metavar="SECONDS", help="start (default: the scene's start, or 0)")
     p.add_argument("--to", type=float, metavar="SECONDS", help="end (default: the scene's end, or the video's)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument("--preview", action="store_true", help="export from the preview render")
     p.add_argument("--width", type=int, metavar="PX", help="width in pixels (GIF default: 480, 270 for 9:16; clip: the video's)")
     p.add_argument("--fps", type=float, metavar="F", help="frame rate (GIF default: 12; clip: the video's)")
@@ -3792,7 +3853,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--notes", metavar="FILE", help="write no page: say which scene and beat each note of this file (saved by the page) is about, and whether its text changed")
     p.add_argument("--apply", action="store_true", help="with --notes: write the notes' new words into the project's YAML, only those text: values")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     source = p.add_mutually_exclusive_group()
     source.add_argument("--preview", action="store_true", help="the preview render (default: the final one; with --notes: the one the notes were made on)")
     source.add_argument("--animatic", action="store_true", help="make the animatic (as `vidgen animatic`; no voice or render needed first) and review that; its page can also change the words")
@@ -3804,14 +3865,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
     project_arg(p)
-    p.add_argument("--variant", required=True, metavar="NAME", help="the variant whose language and beat texts to use")
+    variant_arg(p, "the variant whose language and beat texts to use", required=True)
     p.add_argument("--preview", action="store_true", help="for the preview render")
     output_dir_arg(p)
     p.set_defaults(func=cmd_subtitles)
 
     p = sub.add_parser("dub-track", help="a language variant's narration with the base video's music and effects, as one audio file as long as that video")
     project_arg(p)
-    p.add_argument("--variant", required=True, metavar="NAME", help="the variant whose language and recordings to use")
+    variant_arg(p, "the variant whose language and recordings to use", required=True)
     p.add_argument("--max-speed", type=float, default=1.2, metavar="X", help="speed up a line that is too long for its beat at most this much, 1 to 2 (default: 1.2)")
     p.add_argument("--format", choices=("m4a", "mp3", "wav"), default="m4a", help="the audio format (default: m4a)")
     p.add_argument("--preview", action="store_true", help="for the preview render")
@@ -3833,7 +3894,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene (repeatable)")
     p.add_argument("--rule", action="append", default=[], metavar="NAME", help="only this rule (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default)")
     quality.add_argument("--final", action="store_true", help="use the final format (slower)")

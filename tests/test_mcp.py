@@ -426,6 +426,54 @@ def test_lint_of_all_languages_asks_before_a_paid_transcription(tmp_path: Path, 
     assert len(ran) == 4
 
 
+def test_several_variants_in_one_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The four tools pass the names on; pictures come from each variant's document (whole-video sheets first)."""
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+    pictures = {name: tmp_path / f"{name}.png" for name in ("a", "a_video", "b_video")}
+    for k, path in enumerate(pictures.values()):
+        path.write_bytes(png_bytes((24 + k, 16)))
+    sheets = [{"sheets": [{"kind": "scene", "path": str(pictures["a"])}, {"kind": "video", "path": str(pictures["a_video"])}]},
+              {"sheets": [{"kind": "video", "path": str(pictures["b_video"])}]}]
+    thumbnails = [{"path": str(pictures["a"]), "small": str(pictures["b_video"])}] * 5
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        documents = {"storyboard": sheets, "thumbnail": thumbnails if "--all-variants" in args else thumbnails[:2]}.get(args[0], [{}, {}])
+        return mcp_server.CommandRun(0, {"ok": True, "variants": documents}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    config = minimal_config(variants={"a": {}, "b": {"stt": {"provider": "elevenlabs"}}}, stt={"provider": "faster_whisper"})
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    server = mcp_server.build_server(tmp_path)
+
+    async def content(tool: str, **options: Any) -> list[Any]:
+        result = await server.call_tool(tool, options)
+        return list(result.content if hasattr(result, "content") else result)
+
+    async def body() -> None:
+        for tool in ("lint", "render"):
+            await content(tool, variant=["a", "b"])
+        [text, *images] = await content("storyboard", variant=["a", "b"])
+        assert [Path(p).stem for p in json.loads(text.text)["mcp_images"]["returned"]] == ["a_video", "b_video", "a"] and len(images) == 3
+        [text, *images] = await content("thumbnail", variant=["a", "b"])
+        assert len(images) == 4 and "mcp_images" not in json.loads(text.text)
+        [text, *images] = await content("thumbnail", all_variants=True)
+        assert len(images) == 8 and json.loads(text.text)["mcp_images"]["total"] == 10
+        for paid in ({"variant": ["a", "b"]}, {"all_variants": True}):
+            with pytest.raises(Exception, match="confirm_cost=true"):
+                await content("lint", readback=True, **paid)
+        await content("lint", readback=True, variant=["a"])
+
+    anyio.run(body)
+    assert all(args.count("--variant=a") == args.count("--variant=b") == 1 for args in ran[:4])
+    assert "--all-variants" in ran[4] and ran[5][0] == "lint" and len(ran) == 6
+
+
 @pytest.mark.slow
 def test_server_tools_guide_and_resources(tmp_path: Path) -> None:
     async def body(client: Any) -> None:

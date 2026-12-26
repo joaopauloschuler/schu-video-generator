@@ -574,8 +574,8 @@ section `vidgen thumbnail` draws a designed card of the video's title (and `rend
 Changing `thumbnail:` re-renders no scene.
 
 ```
-vidgen thumbnail [PROJECT] [--variant NAME] [--preview] [--scene ID [--beat ID|N] [--at SECONDS]
-                 [--no-overlays]] [--jpeg] [--jobs N|auto] [--output-dir DIR] [--json]
+vidgen thumbnail [PROJECT] [--variant NAME ... | --all-variants] [--preview]
+                 [--scene ID [--beat ID|N] [--at SECONDS] [--no-overlays]] [--jpeg] [--jobs N|auto] [--output-dir DIR] [--json]
 ```
 
 `--scene` (with `--beat`, `--at`, `--no-overlays`) takes a frame instead of what the config says;
@@ -938,6 +938,15 @@ Renders of a variant go to `build/<final|preview>_<variant>/`. Audio sharing rul
 `vidgen validate` warns about a variant whose files another render also writes: `preview`, `draft`,
 `animatic`, `bare` or `source`, such a suffix after another variant's name (`en_preview` beside
 `en`), or two names that differ only in letter case.
+
+**Several variants in one command.** `vidgen render`, `lint`, `storyboard` and `thumbnail` take
+`--variant` more than once (`vidgen lint --variant vertical --variant square`): the named variants in that
+order, without the base config. `--all-variants` runs the base config and then every variant. A line
+`== vertical (en) ==` comes before each; the exit code is the worst one. All their configs are loaded, and
+the `--scene` and `--only` ids looked up in each, before the first one runs; a command that fails (a scene
+that does not render) stops there. `--max-scenes N` applies to each variant. The other commands take one
+`--variant` and refuse a second; for `tts` there is
+[`--all-languages`](#dubbing-dub---all-languages).
 
 ### Cuts and Shorts (`cut`, `shorts`)
 
@@ -4404,7 +4413,8 @@ kept: lint says when it hides words in a language).
 **One command for every language**: `vidgen tts --all-languages`, `vidgen render --all-languages`
 (with `--preview`, `--draft`...) and `vidgen lint --all-languages` run the base config and then
 every variant whose `language` differs from the base config's, one after the other (a heading
-line `== pt (pt-BR) ==` before each; not with `--variant`). The exit code is the worst one;
+line `== pt (pt-BR) ==` before each; not with `--variant` or `--all-variants`). `lint` names the variants in
+the base config's language, which it does not check. The exit code is the worst one;
 `--json` prints one document `{command, ok, languages: [...]}` whose `languages` are each
 language's own document. The MCP tools `render` and `lint` take `all_languages`.
 
@@ -20375,7 +20385,8 @@ Options:
 |---|---|
 | `--scene ID` | only this scene (repeatable) |
 | `--rule NAME` | only this rule (repeatable) |
-| `--variant NAME` | lint a variant (e.g. the vertical one) |
+| `--variant NAME` | lint a variant (e.g. the vertical one; repeatable) |
+| `--all-variants` | lint the base config, then [every variant](#variants) |
 | `--preview` / `--final` | preview format (the default) or the final format |
 | `--fail-on SEVERITY` | `error`, `warning`, `info` or `never`; overrides `lint.fail_on` |
 | `--jobs N\|auto` | scenes rendered in parallel ([`auto`](#parallel-renders---jobs): from the available memory and CPU cores) |
@@ -20832,7 +20843,8 @@ Options:
 |---|---|
 | `--scene ID` | only this scene's sheet (repeatable); no `video-*.png` is written (old ones are deleted) |
 | `--per-beat N` | N stills per beat, evenly spaced, the last at the beat's end (default 1: the end of each beat) |
-| `--variant NAME` | storyboard a variant (e.g. the vertical one) |
+| `--variant NAME` | storyboard a variant (e.g. the vertical one; repeatable) |
+| `--all-variants` | storyboard the base config, then [every variant](#variants) |
 | `--preview` / `--final` | preview format (the default) or the final format |
 | `--width PX` | page width (default 1280) |
 | `--changes` | list only the sheets of what changed since the last storyboard (below) |
@@ -20932,7 +20944,7 @@ music.source: cannot read the music file assets/theme.mp3: it is a Git LFS point
 
 **Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
 per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
-`--all-languages`, `--draft`...) count as in the render itself:
+`--all-variants`, `--all-languages`, `--draft`...) count as in the render itself:
 
 ```text
 intro  current
@@ -21403,7 +21415,7 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back, `apply`: one whose changed texts are written into the YAML, `beats`: only those of it), `imagegen`, `readback`, `slides`,
-`thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `animatic`, `jobs`, `embed`, `output`, `notes`: the
+`thumbnail` (this one, `storyboard`, `lint` and `render`: `variant` one name or a list, `all_variants`), `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `animatic`, `jobs`, `embed`, `output`, `notes`: the
 notes file to read, `apply`: write its new words into the YAML), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
@@ -21521,6 +21533,10 @@ config too.
 order, each as the command prints it for one variant; `ok` is true when every one is. `vidgen tts
 --dry-run` adds `paid_characters`, the sum over the languages, and `problems`: that the sum is over the
 [limit](#narration-audio-elevenlabs) (else `[]`).
+
+**Several variants.** `vidgen render`, `lint`, `storyboard` and `thumbnail` with `--all-variants` or several
+`--variant` ([variants](#variants)) print the same envelope with the documents in `variants`. One
+`--variant` prints its document alone.
 
 ```json
 {"version": 1, "vidgen": "0.3.0", "command": "render", "ok": false, "warnings": [],
@@ -21802,8 +21818,8 @@ renders them once the failure is fixed). With `--max-scenes N`, a run that leave
 to render is not joined: it fails with `error.details` `{rendered, remaining, render_seconds,
 commands, changed_during_render}` (finished scenes' renders are kept, as after an interrupted run).
 Run `commands` to go on: the same command again, or with `--force` or `--scene` one that names the
-`remaining` scenes, because the same command would start over. With `--all-languages` and `--force`
-or `--scene`, `commands` also has a command for each language not rendered yet.
+`remaining` scenes, because the same command would start over. With several variants or languages and `--force`
+or `--scene`, `commands` also has a command for each one not rendered yet.
 
 With `--only` ([some scenes with their sound](#some-scenes-with-their-sound-vidgen-render---only)): `project`,
 `variant`, `preview`, `draft`, `audio`, `format`, `duration`, `elapsed`, `mix`, `scenes` and
