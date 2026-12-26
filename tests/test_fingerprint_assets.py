@@ -400,6 +400,8 @@ def aligned_project(make_project: Any, other: dict[str, Any], files: dict[str, s
     ({"room": "car"}, {"room": "hall"}, {"sfx": [{"sound": "pop", "room": True}]}, True),
     ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"sfx": "pop", "room": True}]}]}, True),
     ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"gain": 1, "room": True, "sfx": "pop"}]}]}, True),   # sorted keys
+    ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"sfx": "pop", "room": "yes"}]}]}, True),   # read as true
+    ({"room": "car"}, {"room": "hall"}, {"beats": [{"text": "One.", "actions": [{"sfx": "pop", "room": "phone"}, {"sfx": "pop", "room": False}]}]}, False),
     ({}, {"sfx_room": True}, {"room": "hall"}, True),
     ({"room": "car"}, {"room": "hall"}, {"sfx": ["pop"]}, False),   # dry
     ({"room": "car"}, {"room": "hall"}, {"sfx": [{"sound": "pop", "room": "phone"}]}, False),
@@ -440,9 +442,16 @@ def test_word_times_make_only_the_scene_they_time_stale(make_project: Any, other
     assert stale(project, "audio/o1.align.json") == ({"other"} if changes else set())
 
 
+@pytest.mark.parametrize("transition", ["cut", "crossfade"])
+def test_an_interrupted_line_may_shorten_the_transition_before_its_scene(make_project: Any, transition: str) -> None:
+    project = aligned_project(make_project, {"beats": [{"id": "o1", "text": "One."}, {"text": "No!", "interrupt": True}]}, transition=transition)
+    assert stale(project, "audio/o1.align.json") == ({"other"} if transition == "cut" else {"shows", "other"})
+
+
 @pytest.mark.parametrize(("code", "changes"), [
     ("from vidgen.api import beat_word_times\n", True),
     ("from vidgen.api import locate_word_anchor\n", True),
+    ("def mouth(scene):\n    return scene.beat_visemes(0)\n", True),
     ("WORDS = 3\n", False),
 ])
 def test_an_extension_may_read_word_times(make_project: Any, code: str, changes: bool) -> None:

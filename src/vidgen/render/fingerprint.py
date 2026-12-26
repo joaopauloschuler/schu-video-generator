@@ -58,7 +58,7 @@ import re
 from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from functools import lru_cache
-from itertools import zip_longest
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -168,8 +168,9 @@ def _makes_characters_speak(extension_source: str) -> bool:
 
 def _reads_word_times(extension_source: str) -> bool:
     """Whether an extension may time something by the words of any beat (its source has one of the
-    names of ``vidgen.api`` that give word times, or the alignment files')."""
-    return re.search(r"word_times|word_anchor|align\.json", extension_source) is not None
+    names of ``vidgen.api`` that give word times, the mouth shapes made from them (``beat_visemes``) or
+    the alignment files')."""
+    return re.search(r"word_times|word_anchor|visemes|align\.json", extension_source) is not None
 
 
 #: The ways to the video's other scenes, planned timeline and voices, not the package ``vidgen.scenes``.
@@ -275,14 +276,26 @@ def _effect_rooms(project: Project, spec: SceneConfig, extension_source: str) ->
     """The rooms the scene's sound effects play in that its own config does not tell: ``default``,
     that of effects without a ``room`` (``audio.sfx_room``), and ``scene``, that of ``room: true``
     when a cue or an extension may ask for it. Dry ones are left out."""
-    from vidgen.staging import cue_room
+    from vidgen.staging import ROOM_PRESETS, cue_room
 
     # an `sfx` action whose keys a tool sorted has its name among the options
     actions = [act for beat in spec.beats for act in beat.actions if act.action == "sfx" or "sfx" in act.options]
-    in_scene_room = (any(cue.room is True for cue in spec.sfx) or any(act.options.get("room") is True for act in actions)
+    # an action's options are as written, so `room: "yes"` is true too: anything but dry and a room's name
+    in_scene_room = (any(cue.room is True for cue in spec.sfx) or any(act.options.get("room") not in (None, False, *ROOM_PRESETS) for act in actions)
                      or re.search(r"\broom\b", extension_source) is not None)
     rooms = {"default": cue_room(project.config, spec, None), "scene": cue_room(project.config, spec, True) if in_scene_room else None}
     return {key: room for key, room in rooms.items() if room is not None}
+
+
+def _cut_on_a_word(spec: SceneConfig) -> set[str]:
+    """The beats the next one interrupts without an ``overlap``: their last word says where."""
+    return {beat.id for beat, follower in pairwise(spec.beats) if follower.interrupt and follower.overlap is None}
+
+
+def _alignments(project: Project, beat_ids: Iterable[str]) -> dict[str, list[int] | None]:
+    """The stored alignment of each of the beats that has one."""
+    paths = {beat_id: project.audio_dir / f"{beat_id}.align.json" for beat_id in beat_ids}
+    return {beat_id: _stat(path) for beat_id, path in paths.items() if path.is_file()}
 
 
 def _word_times(project: Project, spec: SceneConfig, extension_source: str) -> dict[str, list[int] | None]:
@@ -291,15 +304,12 @@ def _word_times(project: Project, spec: SceneConfig, extension_source: str) -> d
     ``text_card``, or anything of an extension that reads word times."""
     any_beat = _reads_word_times(extension_source) or (
         bool(spec.params.get("highlight")) and (spec.type == "text_card" or "TextCard" in extension_source))
-    times: dict[str, list[int] | None] = {}
-    for beat, follower in zip_longest(spec.beats, spec.beats[1:]):
-        if (any_beat or beat.voice_sounds or any(act.anchor is not None for act in beat.actions)
-                or (beat.sting is not None and is_word_anchor(beat.sting.at))
-                or (follower is not None and follower.interrupt and follower.overlap is None)):
-            path = project.audio_dir / f"{beat.id}.align.json"
-            if path.is_file():
-                times[beat.id] = _stat(path)
-    return times
+    cut = _cut_on_a_word(spec)
+    return _alignments(project, [
+        beat.id for beat in spec.beats
+        if any_beat or beat.id in cut or beat.voice_sounds or any(act.anchor is not None for act in beat.actions)
+        or (beat.sting is not None and is_word_anchor(beat.sting.at))
+    ])
 
 
 def _said(spoken: Spoken) -> str | list[Any]:
@@ -526,7 +536,7 @@ def _next_scene(project: Project, scene_id: str) -> Any:
 
 def _next_transition(project: Project, scene_id: str) -> Any:
     """The transition into the scene after ``scene_id`` with what limits its length (that
-    scene's duration, beats, pauses, MP3s and fade-out); a cut alone, and ``None`` for the last scene."""
+    scene's duration, beats, pauses, MP3s, interrupted lines' word times and fade-out); a cut alone, and ``None`` for the last scene."""
     from vidgen.transitions import effective
 
     config = project.config
@@ -540,7 +550,7 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     after = config.scenes[i + 1]
     # a crossfade's or fade's length is limited by the next scene's own length (its beats)
     beats = [[b.id, _stat(project.audio_dir / f"{b.id}.mp3"), b.text] for b in after.beats]
-    optional = [part for part in (_joins(after), _set_timing(after)) if part]
+    optional = [part for part in (_joins(after), _set_timing(after), _alignments(project, sorted(_cut_on_a_word(after)))) if part]
     return [t.model_dump(mode="json"), after.duration, beats, *optional]
 
 
