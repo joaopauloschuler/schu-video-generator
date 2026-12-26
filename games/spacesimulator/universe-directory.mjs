@@ -81,6 +81,9 @@ function station(app,body) {
   if (room.hatch && app.hasPanel('eva') && !p.ring) {
     body.append(button('EVA · '+compass(room.hatch.normal)+' hatch',() => app.open('eva',{id}),'up'));
   }
+  if ((room.type==='science' || spec.control) && app.hasPanel('radio') && v.genesis.colonies.proxima) {
+    body.append(button('Proxima radio array',()=>app.open('radio'),'pulse'));
+  }
   if (spec.control) body.append(button('Plot course',() => app.open('navigation')));
   if (app.hasPanel('genesis') && ['science','cargo','greenhouse','habitat'].includes(room.type)) {
     body.append(button('Colony operations',() => app.open('genesis')));

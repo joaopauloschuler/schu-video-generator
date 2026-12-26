@@ -81,7 +81,7 @@ export function orbitalCity(scene,flare) {
   const basis=new THREE.Matrix4(),untwist=new THREE.Quaternion();
   const axis=new THREE.Vector3(-.32,1,.36).normalize();
   return (colony,world,right,up,toward,t)=>{
-    frame.visible=world.object.visible && !!colony;
+    frame.visible=!!colony && world.object.visible;
     if (!frame.visible) return;
     frame.position.copy(world.object.position);
     frame.scale.copy(world.object.scale);

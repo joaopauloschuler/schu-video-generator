@@ -21,6 +21,7 @@ export function bearings(aspect) {
     x * 2 * tangent * Math.min(1.84,aspect), y * 2 * tangent,-1,
   ).normalize().applyQuaternion(facing).applyAxisAngle(new Vector3(0,1,0),portraitYaw(aspect));
   return {
+    ember:offset(.19-.12*portrait,.155+.042*portrait),
     planet:offset(.273-.136*portrait,.193+.037*portrait),
     sun:offset(-.224-.10*portrait,.178-.025*portrait),
     companion:offset(-.137-.013*portrait,.23-.038*portrait),

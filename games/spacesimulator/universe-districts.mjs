@@ -118,6 +118,11 @@ function biosphere(r) {
 function logistics(ui,world,r) {
   const {app,g,render}=ui;
   const box=stack();
+  if (world==='proxima' && r.counts.observatory && app.hasPanel('radio')) {
+    const radio=button(app.v.upgrades.ember?'Radio log':'Signal detected · Tune array',()=>app.open('radio'),'pulse');
+    radio.id='arraySignal';
+    box.append(radio);
+  }
   if (app.v.here===world && !g.colonies.proxima) {
     if (kitAboard(g)) box.append(courseButton(app,'proxima'));
     else if (previewOrder(app.v,{op:'embark'}).ok) {

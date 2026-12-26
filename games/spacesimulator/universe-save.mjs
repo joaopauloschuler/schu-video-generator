@@ -1,3 +1,4 @@
+import { restoreContact } from './universe-signal.mjs';
 import { restoreFlight } from './yard-flight.mjs';
 import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
@@ -106,6 +107,7 @@ export function restoreVoyage(raw) {
     version:1,flight,genesis,here:raw.here,autopilot:raw.autopilot,
     events:{ breach,blackout },upgrades:{ ember,mirror },closed:[],
   };
+  v.contact = restoreContact(raw.contact,v);
   v.player = restorePlayer(v,raw.player);
   v.incident = restoreFault(v,raw.incident,raw.closed);
   v.crew = restoreCrew(v,raw.crew);

@@ -5,6 +5,7 @@ import {
 } from './universe-genesis.mjs';
 import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
 import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
+import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
@@ -14,7 +15,7 @@ export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
 export function createVoyage(blueprint = starter('flagship')) {
   const flight = createFlight(blueprint);
   const v = {
-    version:1,flight,genesis:createGenesis(),here:'saturn',transit:null,autopilot:false,
+    version:1,flight,genesis:createGenesis(),contact:createContact(),here:'saturn',transit:null,autopilot:false,
     player:atRoom(flight.blueprint.root,true),incident:null,closed:[],
     events:{ breach:false,blackout:false },upgrades:{ ember:false,mirror:false },
   };
@@ -63,6 +64,14 @@ export function performVoyage(v, cmd) {
     case 'genesis':
       local(v);
       return performGenesis(v.genesis,v.here,cmd.command);
+    case 'tune': case 'lock': case 'hint': case 'echo': case 'reply':
+      local(v);
+      receive(v,cmd);
+      if (cmd.op==='reply') unlockEmber(v);
+      return;
+    case 'approach':
+      local(v);
+      return beginApproach(v);
     case 'refuel': return replenish(v);
     case 'depart': return depart(v,cmd.to);
     case 'skip': return stepTransit(v,true);
@@ -74,9 +83,9 @@ export function performVoyage(v, cmd) {
   }
 }
 
-// Later radio investigation and archive outcomes can grant each permanent capability once.
 export function unlockEmber(v) {
   if (!v.genesis.colonies.proxima) throw new Error('Establish the Proxima settlement first.');
+  if (!v.contact.reply) v.contact=createContact(true);
   v.upgrades.ember = true;
 }
 
@@ -135,8 +144,13 @@ export function objective(v) {
     }
     return order('Advance one year for supplies',{ op:'advance',months:12 });
   }
-  if (v.upgrades.ember && !v.upgrades.mirror && v.here !== 'ember') return travel('ember');
+  if (v.upgrades.ember && !v.upgrades.mirror) {
+    if (v.here !== 'ember') return travel('ember');
+    return { panel:'approach',title:v.contact.gate===DOCKED ? 'Return to the outer dock' : 'Approach the broken ring' };
+  }
   if (!proxima.buildings.some(b => b.type === 'observatory')) return { ...order('Build a radio observatory on Proxima b'),world:'proxima' };
+  if (!v.upgrades.ember && v.here==='proxima') return { panel:'radio',title:'Investigate the signal' };
   if (!proxima.buildings.some(b => b.type === 'climate')) return { ...order('Build a climate array on Proxima b'),world:'proxima' };
+  if (!v.upgrades.ember) return { panel:'radio',title:'Investigate the signal' };
   return order('Manage the colonies');
 }

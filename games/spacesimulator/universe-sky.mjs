@@ -5,6 +5,7 @@ import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { bearings, crossing } from './universe-bearing.mjs';
 import { orbitalCity } from './universe-city-orbit.mjs';
+import { meridian } from './universe-ring.mjs';
 import { GREEN } from './universe-genesis.mjs';
 
 const saturn = {
@@ -46,7 +47,11 @@ function globe(renderer,key,green) {
 
 function lightSource(renderer,kind) {
   const red = kind==='proxima' || kind==='ember';
-  const source = star(renderer,red ? 'red-dwarf' : 'sun',{
+  const source = kind==='ember' ? star(renderer,{
+    temperature:3120,seed:761,quality:'fast',light:2.8,saturation:2.32,granulation:2.35,
+    cells:10,spots:9,spotSize:1.6,faculae:1.8,limb:1.14,corona:1.8,streamers:2.6,
+    prominences:8,reach:3,glare:0,spin:210,tilt:26,
+  }) : star(renderer,red ? 'red-dwarf' : 'sun',{
     quality:'fast', glare:0, light:red ? 1.7 : 3.7, temperature:red ? 2850 : 5400,
     corona:red ? 1.3 : 2.5, reach:4, spin:96,
   });
@@ -54,7 +59,8 @@ function lightSource(renderer,kind) {
     map:flare(),blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,
     color:red ? 0xff5533 : 0xffb368,
   }));
-  halo.scale.setScalar(red ? 10 : 38);
+  halo.scale.setScalar(kind==='ember' ? 5.6 : red ? 10 : 38);
+  if (kind==='ember') halo.material.opacity=.4;
   halo.renderOrder = -3;
   source.object.add(halo);
   return source;
@@ -132,7 +138,8 @@ export function createSky(renderer) {
   const worlds = new Map(), lights = new Map(), attitude = new THREE.Quaternion();
   const right = new THREE.Vector3(), up = new THREE.Vector3(), north = new THREE.Vector3();
   const sun = new THREE.Vector3(), toward = new THREE.Vector3();
-  let paths, aspect;
+  const dockSun = new THREE.Vector3(.24,.11,-1).normalize();
+  let paths, aspect, ring;
   function shine(key,dir,radius,time) {
     if (!lights.has(key)) {
       const source = lightSource(renderer,key);
@@ -145,7 +152,7 @@ export function createSky(renderer) {
     source.object.scale.setScalar(36000*radius);
     source.update(time);
   }
-  function draw(v,camera,local=false) {
+  function draw(v,camera,local=false,approach=false) {
     const f = v.flight, {here,scale,shift,stream} = crossing(v);
     if (aspect!==camera.aspect) {
       aspect=camera.aspect;
@@ -157,11 +164,29 @@ export function createSky(renderer) {
     eye.position.setScalar(0);
     eye.near=.3; eye.far=90000; eye.updateProjectionMatrix();
     const time = f.elapsed;
-    const red = here==='proxima' || here==='ember';
+    const red = here==='proxima';
     for (const light of lights.values()) light.object.visible=false;
+    if (ring) ring.frame.visible=false;
+    ice.update(f,stream);
+    if (here==='ember') {
+      for (const world of worlds.values()) world.object.visible=false;
+      city(null);
+      if (scale>.001) {
+        eye.near=4;
+        eye.updateProjectionMatrix();
+        const size=(approach?.32:.209)*scale;
+        const direction=approach ? dockSun : paths.ember;
+        shine('ember',direction,size,time);
+        ring ??= meridian(scene,flare);
+        ring.frame.visible=true;
+        ring.draw(direction,1.83*size,time,v.contact.gate);
+      }
+      renderer.render(scene,eye);
+      return;
+    }
     const solar = here==='saturn' ? .0085 : .015;
     if (scale>.001) {
-      shine(red ? here : 'sol',paths.sun,(red ? here==='ember' ? .092 : .044 : solar)*scale,time);
+      shine(red ? here : 'sol',paths.sun,(red ? .044 : solar)*scale,time);
       if (here==='proxima') shine('sol',paths.companion,.012*scale,time);
     }
     const colony=v.genesis.colonies[here], green=colony?.progress===GREEN;
@@ -187,7 +212,6 @@ export function createSky(renderer) {
     sun.copy(right).negate().addScaledVector(up,.49).addScaledVector(toward,.34);
     world.setSun(sun,{color:red ? [1,.53,.36] : [1,.94,.86],intensity:red ? 2.75 : 2.24});
     world.fill.direction.copy(right);
-    ice.update(f,stream);
     renderer.render(scene,eye);
   }
   return { draw, scene, worlds };

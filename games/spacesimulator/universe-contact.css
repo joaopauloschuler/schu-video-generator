@@ -1,0 +1,75 @@
+#console[data-panel-name=radio] { width:min(590px,96vw); margin:auto; background:#0a192a }
+#console[data-panel-name=radio] #content { grid-template-columns:minmax(0,1fr); gap:11px }
+#console[data-panel-name=radio] canvas { width:100%; border:var(--edge); border-radius:8px }
+#frequency { width:100%; margin:0; padding:0; accent-color:var(--amber); touch-action:pan-y }
+.carrier,.radioHint,.replyKeys,.pulseStrip,.pulseStrip div {
+  display:flex; align-items:center; gap:8px;
+}
+.carrier { justify-content:space-between; color:var(--muted); font-size:14px }
+.carrier b { color:white; font-size:17px }
+.radioHint { color:var(--cyan); font-size:14px; justify-content:center }
+.radioHint button { flex-shrink:0 }
+.replyKeys,.pulseStrip { justify-content:space-between }
+.pulseStrip div,.replyKeys button { flex:1; justify-content:center; padding:6px }
+.pulseStrip b { width:4.6ch; color:var(--muted) }
+.pulseStrip div { min-height:46px; background:#051425; border-radius:5px; color:var(--amber); font:600 16px var(--mono) }
+.pulseStrip div:has(svg),.carrier.aligned,.replyKeys svg { color:var(--cyan) }
+.pulseStrip svg,.replyKeys svg { width:30px; height:30px }
+#universe[data-mode=approach] #dock { display:none }
+#modeHUD #approachHUD {
+  position:absolute; inset:0; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between;
+}
+.ringHeader {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+  padding:20px var(--inset) 34px; text-shadow:0 2px 4px #040919;
+  background:linear-gradient(#020817d9,transparent);
+}
+.ringHeader h3 { color:var(--cyan); margin-bottom:4px }
+.ringHeader strong { font-size:clamp(17px,2.2vw,26px) }
+#approachHUD button { pointer-events:auto; touch-action:none }
+.ringConsole {
+  align-self:center; width:min(520px,96vw); border-radius:12px; border:var(--edge); background:#091b2df5;
+  padding:12px 18px; margin-bottom:calc(14px + env(safe-area-inset-bottom));
+  display:grid; gap:10px; text-align:center;
+}
+.ringConsole > span { font-size:14px }
+.stopped .ringConsole > span { color:var(--danger) }
+.ringKeys,.ringMeters { display:flex; align-items:center; gap:10px }
+.ringKeys:empty { display:none }
+.ringKeys button { flex:1; min-height:43px }
+.ringLane {
+  position:relative; background:#06101d; border:var(--edge); border-radius:6px;
+  height:24px; margin:0 5px; overflow:hidden;
+}
+.ringLane > * { position:absolute; translate:-50% 0; height:100% }
+.ringLane span { background:#207476; border-inline:3px solid var(--cyan) }
+.ringLane i { width:9px; background:var(--amber); border-radius:4px; box-shadow:0 0 12px #ffbc5f }
+.ringLane.aligned i { background:white; box-shadow:0 0 12px white }
+.ringMeters b { min-width:14ch; text-align:left }
+.ringMeters progress { flex:auto; height:10px; accent-color:var(--amber); min-width:0 }
+.ringMeters.danger progress { accent-color:#ff7853 }
+@media(max-width:540px) {
+  .replyKeys button { flex-direction:column; font-size:13px }
+  .pulseStrip,.pulseStrip div { gap:4px }
+  .pulseStrip div { padding:4px; flex-direction:column; font-size:12px }
+  .pulseStrip svg { height:23px; width:23px }
+  .carrier b { font-size:14px }
+  .carrier span { font-size:12px }
+  .ringHeader { padding:12px var(--inset) 22px }
+  .ringConsole { padding:9px; gap:7px }
+  .ringKeys { gap:5px }
+  .ringKeys button { padding-inline:5px; font-size:13px }
+}
+@media(max-height:600px) and (min-width:545px) {
+  .ringHeader { padding:5px var(--inset) 6px }
+  .ringHeader h3 { display:none }
+  .ringConsole {
+    grid-template-columns:minmax(156px,1fr) minmax(265px,1.6fr);
+    width:min(760px,98vw); gap:3px 12px; padding:6px; margin-bottom:4px;
+  }
+  .ringConsole > span { grid-column:1/-1; font-size:13px }
+  .ringMeters b { font-size:12px }
+  .ringKeys { grid-column:2; grid-row:2/4; gap:4px }
+  .ringKeys button { font-size:13px; padding-inline:4px }
+  .ringLane { height:17px }
+}
