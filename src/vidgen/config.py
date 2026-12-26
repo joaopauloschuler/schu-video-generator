@@ -3322,7 +3322,10 @@ class ThumbnailConfig(_Strict):
             raise ValueError("layout: behind needs image: the picture behind the title")
         picture_keys = [k for k in ("focus", "shade") if getattr(self, k) is not None]
         if picture_keys and self.layout != "behind":
-            raise ValueError(f"{' and '.join(picture_keys)} {'need' if len(picture_keys) > 1 else 'needs'} layout: behind")
+            raise ValueError(
+                f"{' and '.join(picture_keys)} {'need' if len(picture_keys) > 1 else 'needs'} layout: behind; "
+                f"to drop the base video's in a variant: {', '.join(f'{k}: null' for k in picture_keys)}"
+            )
         return self
 
     @property

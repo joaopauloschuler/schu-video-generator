@@ -24,6 +24,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -181,6 +182,9 @@ def _missing_highlights(project: Project, spec: ThumbnailConfig, theme: Theme) -
     title, _ = _drawn_title(project, spec, theme)
     title_key = "thumbnail.title" if spec.title is not None else "title"
     translated = project.translation.applied if project.translation is not None else {}
+    advice = "give whole words of it, with the same capitals"
+    if project.variant is not None:
+        advice += "; a variant with its own title needs its own highlight, or highlight: null"
     for key, words in _highlights(spec).items():
         if _word_spans(title, _drawn_words(words, theme)):
             continue
@@ -189,7 +193,7 @@ def _missing_highlights(project: Project, spec: ThumbnailConfig, theme: Theme) -
         elif key in translated and title_key not in translated:
             warnings.append(f"{words!r} is not in the title, which is not translated: translate {title_key} too")
         else:
-            problems.append(Problem(key, f"{words!r} is not in the title {title!r} (give whole words of it, with the same capitals)"))
+            problems.append(Problem(key, f"{words!r} is not in the title {title!r} ({advice})"))
     return problems, warnings
 
 
@@ -575,8 +579,12 @@ def _drawn_words(words: str, theme: Theme) -> str:
 
 
 def _word_spans(title: str, words: str) -> list[tuple[int, int]]:
-    """Every place of ``words`` in ``title``, as whole words with the same capitals."""
-    return [match.span() for match in re.finditer(whole_word_pattern(words), title)] if words else []
+    """Every place of ``words`` in ``title``, as whole words with the same capitals; an accent matches in
+    either Unicode spelling (``é`` as one character, or ``e`` and a combining accent)."""
+    if not words:
+        return []
+    spellings = (words, unicodedata.normalize("NFC", words), unicodedata.normalize("NFD", words))
+    return [match.span() for match in re.finditer("|".join(map(whole_word_pattern, spellings)), title)]
 
 
 def _wrap(font: Any, text: str, width: float) -> list[str]:
@@ -692,11 +700,11 @@ def _picture_contrast(color: str, lines: Sequence[_PlacedText], picture: np.ndar
 
 def _highlighted_title(
     title: str, block: _TextBlock, lines: list[_PlacedText], words: Sequence[str], colors: Sequence[str],
-    contrast_with: Callable[[str, Sequence[_PlacedText]], float], ground: str,
+    contrast_with: Callable[[str, Sequence[_PlacedText]], float], ground_and_advice: str,
 ) -> tuple[list[tuple[_PlacedText, str | None]], str | None]:
     """The placed ``lines`` of the ``title``, cut so that every place of ``words`` is a part of its own with
     the first of ``colors`` that is readable there (``None``: the title's colour), and why nothing is highlighted, if so.
-    ``ground``: what is behind the title, for that message."""
+    ``ground_and_advice``: what is behind the title and what to change when no colour is readable there."""
     plain: list[tuple[_PlacedText, str | None]] = [(line, None) for line in lines]
     spans = [span for text in words for span in _word_spans(title, text)]
     if spans and has_rtl(title):
@@ -707,7 +715,7 @@ def _highlighted_title(
         return plain, None
     chosen = next((color for color in colors if contrast_with(color, marked) >= MIN_CONTRAST), None)
     if chosen is None:
-        return plain, f"no other colour of the theme's highlight, primary and accent reaches {MIN_CONTRAST:g}:1 on {ground}"
+        return plain, f"no other colour of the theme's highlight, primary and accent reaches {MIN_CONTRAST:g}:1 on {ground_and_advice}"
     return [(part, chosen if is_marked else None) for part, is_marked in parts], None
 
 
@@ -783,10 +791,14 @@ def design_thumbnail(
 
     if not behind:
         _draw_visual(project, spec, image, colors, background, title_color, margin, side)
+    marking_colors = [c for c in accents if c.upper() != title_color.upper()]
+    if behind and any(contrast_ratio(hex_rgb(c), hex_rgb(background)) >= MIN_CONTRAST for c in marking_colors):
+        ground_and_advice = f"the picture; raise shade (now {_shade(spec):g}) or move focus"
+    else:   # more shade would not help
+        ground_and_advice = f"{background}; choose another background or preset"
     title_parts, highlight_problem = _highlighted_title(
         title, block, title_lines, [_drawn_words(words, theme) for words in _highlights(spec).values()],
-        [c for c in accents if c.upper() != title_color.upper()], contrast_with,
-        f"the picture; raise shade (now {_shade(spec):g})" if behind else background,
+        marking_colors, contrast_with, ground_and_advice,
     )
     draw = ImageDraw.Draw(image)
     for part, color in title_parts:

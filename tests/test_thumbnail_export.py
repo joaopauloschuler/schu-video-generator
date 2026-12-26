@@ -384,6 +384,8 @@ def test_line_spans_follow_the_wrapped_title() -> None:
     spans = th._word_spans(title, "GPU")
     assert [title[a:b] for a, b in spans] == ["GPU", "GPU"] and spans[1][1] == len(title)
     assert th._word_spans(title, "gpu") == th._word_spans(title, "") == []
+    composed, decomposed = "Caf\u00e9", "Cafe\u0301"
+    assert th._word_spans(f"{composed} noir", decomposed) == [(0, 4)] and th._word_spans(f"{decomposed} noir", composed) == [(0, 5)]
     block = th._TextBlock(None, 10, ["one two", "three four"], 11.0)
     assert block.line_spans(th._word_spans("one two three four", "two three")) == [[(4, 13)], [(0, 5)]]
     assert block.line_spans(th._word_spans("one two three four", "four")) == [[], [(6, 10)]]
@@ -398,6 +400,26 @@ def test_a_highlight_that_cannot_show_is_drawn_plain(make_project, title: str, h
     plain, _, _ = _marked_card(make_project, title, [], theme)
     assert image.tobytes() == plain.tobytes()
     assert [message in check.message for check in checks if check.rule == "highlight"] == [True]
+
+
+@pytest.mark.parametrize(("background", "advice"), [
+    ("#000000", "on the picture; raise shade (now 0.1) or move focus"),
+    ("#808080", "on #808080; choose another background or preset"),
+])
+def test_the_advice_for_an_unreadable_highlight_can_help(make_project, background: str, advice: str) -> None:
+    _, _, checks = _behind(make_project, (320, 180), _chequered(), highlight="two", shade=0.1, background=background)
+    assert [check.message.endswith(advice) for check in checks if check.rule == "highlight"] == [True]
+
+
+def test_a_variant_that_changes_one_key_is_told_what_else_to_change(make_project) -> None:
+    thumbnail = {"title": "One two", "highlight": "two", "image": "p.png", "layout": "behind", "focus": [1, 0]}
+    variants = {"title": {"thumbnail": {"title": "Three"}}, "beside": {"thumbnail": {"layout": "beside"}}}
+    root = make_project(minimal_config(thumbnail=thumbnail, variants=variants))
+    (root / "p.png").touch()
+    with pytest.raises(VidgenError, match="focus needs layout: behind; to drop the base video's in a variant: focus: null"):
+        Project.load(root, variant="beside")
+    with pytest.raises(VidgenError, match="a variant with its own title needs its own highlight, or highlight: null"):
+        th.make_thumbnail(Project.load(root, variant="title"))
 
 
 def test_a_highlight_must_be_in_the_title(make_project, capsys: pytest.CaptureFixture[str]) -> None:
