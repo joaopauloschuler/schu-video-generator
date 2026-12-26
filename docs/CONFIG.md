@@ -148,8 +148,9 @@ so do not give a film the name of a recording that only one of its variants name
 
 **`--output` never replaces a file of the project.** `vidgen export`, `slides`, `review`, `script` and
 `character-sheet` with `--output FILE`, and `vidgen still` with `--out` or `--sheet`, stop before any work
-when the file exists and is the config file, a file it includes, a file in `audio/` (narration) or
-`takes/` (generated clips), or a file the config names in any variant. A new name is always allowed.
+when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
+`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), or a file the
+config names in any variant. A new name is always allowed.
 
 `build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it) and the config file it was made from

@@ -16,13 +16,20 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import Problem, VidgenError
+from vidgen.imagegen import GENERATED_DIR
 from vidgen.includes import project_relative, read_project_config
 from vidgen.project import ConfigString, Project, config_strings, deep_merge
 from vidgen.variables import Variables
+from vidgen.videogen import CLIPS_DIR
 from vidgen.videogen.takes import TAKES_DIR
 
 #: Config keys whose strings are no files this render reads: a variant may show the base film.
 _NOT_SOURCES = ("title", "output", "output_dir", "variants")
+
+#: Folders whose files the project finds by beat, shot or key, so no string of the config names them -> what they hold.
+_KEPT_FOLDERS = {
+    Path("audio"): "narration", TAKES_DIR: "generated clips", CLIPS_DIR: "generated clips", GENERATED_DIR: "generated pictures",
+}
 
 
 def _free_form_strings(data: Mapping[str, Any]) -> Iterator[ConfigString]:
@@ -136,7 +143,7 @@ def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> Non
 
 def refuse_replacing_used_file(project: Project, *outputs: Path, option: str = "--output") -> None:
     """Raise :class:`VidgenError` when one of ``outputs``, the files ``option`` names, exists and is the
-    config file, a file it includes, a file in ``audio/`` or ``takes/``, or a file that any string of
+    config file, a file it includes, a file in one of :data:`_KEPT_FOLDERS`, or a file that any string of
     the config names, whichever variant, set or scene it is in."""
     existing = [output for output in outputs if output.is_file()]
     if not existing:
@@ -161,10 +168,11 @@ def _reason_to_keep(project: Project, output: Path, included: Iterable[Path]) ->
     if any(output.samefile(path) for path in included):
         return "a file the config includes"
     parents = output.resolve().parents
-    for folder, kept in ((project.root / "audio", "narration"), (project.root / TAKES_DIR, "generated clips")):
+    for name, kept in _KEPT_FOLDERS.items():
+        folder = project.root / name
         # samefile: a linked folder, and another letter case on Windows and macOS
         if folder.is_dir() and any(parent.samefile(folder) for parent in parents):
-            return f"in {folder.name}/, where the project keeps its {kept}"
+            return f"in {name.as_posix()}/, where the project keeps its {kept}"
     return None
 
 

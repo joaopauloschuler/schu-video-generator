@@ -747,6 +747,9 @@ Nice-to-have / performance
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
 - [ ] `vidgen music render --out FILE` replaces any existing file without a check
+- [ ] `vidgen character NAME --png FILE` replaces an existing `.png` without a check, also a picture the config uses (`write_character_png`, `cartoon/still.py`)
+- [ ] `vidgen slides --separate --output X.html` deletes every `.mp3` and `slide-*` file in an existing `X_files/`, also files vidgen did not write (`_clear_files`, `slides.py`)
+- [ ] `vidgen export clip --preview --output output/<film>.mp4` replaces the final film: `_refuse_source` protects only the video the clip is made from
 - [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
 - [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
 - [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for

@@ -121,7 +121,7 @@ def full_project(make_project: MakeProject) -> Project:
     variants = {"pt": {"translations": "translations/pt.yaml"}}
     root = make_project(config(clip("assets/demo.mp4"), include="shared/cast.yaml", variants=variants))
     files = {"shared/cast.yaml": "include: more.yaml\n", "shared/more.yaml": "voices: {}\n", "translations/pt.yaml": "language: pt-BR\n"}
-    media = ("audio/pt/b1.mp3", "takes/s/1.mp4", "assets/demo.mp4", "exports/old.mp4")
+    media = ("audio/pt/b1.mp3", "takes/s/1.mp4", "assets/generated_video/ab.mp4", "assets/generated/ab.png", "assets/demo.mp4", "exports/old.mp4")
     write_files(root, {**files, **dict.fromkeys(media, SOURCE.decode())})
     return Project.load(root)
 
@@ -133,6 +133,8 @@ def full_project(make_project: MakeProject) -> Project:
     ("translations/pt.yaml", "variants.pt.translations: translations/pt.yaml is a file this project uses"),
     ("audio/pt/b1.mp3", "audio/pt/b1.mp3 is in audio/, where the project keeps its narration"),
     ("takes/s/1.mp4", "takes/s/1.mp4 is in takes/, where the project keeps its generated clips"),
+    ("assets/generated_video/ab.mp4", "assets/generated_video/ab.mp4 is in assets/generated_video/, where the project keeps its generated clips"),
+    ("assets/generated/ab.png", "assets/generated/ab.png is in assets/generated/, where the project keeps its generated pictures"),
     ("assets/demo.mp4", "scenes[0].params.path: assets/demo.mp4 is a file this project uses"),
 ])
 def test_an_output_option_replaces_no_project_file(full_project: Project, name: str, reason: str) -> None:
