@@ -199,6 +199,27 @@ class ConfigLines:
         file = place.file or problem.file
         return replace(problem, scene=scene_id, line=place.line, file=file, line_file=file or self.config_file.name)
 
+    def beat_text(self, scene: int, beat: int) -> _Place | None:
+        """Where the text of the merged config's beat ``scenes[scene].beats[beat]`` is written, translations
+        aside. Its ``node`` is the text only when it is a scalar; else just the scene, the beat or the key that
+        adds it is certain, or (``None``) nothing."""
+        cut = self.data.get("cut")
+        change = cut.get("beats") if isinstance(cut, Mapping) else None
+        beat_id = _name(self.data["scenes"][scene]["beats"][beat], "id")
+        if isinstance(change, Mapping) and "text" in (change.get(beat_id) or {}):
+            places: Sequence[_Place] = self._roots()
+            for key in ("cut", "beats", beat_id, "text"):
+                places = _child(places, key)
+            return next(iter(places), None)
+        path = f"scenes[{scene}].beats[{beat}].text"
+        return self._scene_place(path, path)
+
+    def translated_text(self, file: str, key: str) -> _Place | None:
+        """Where the translation file ``file`` (as the config names it) has the translation of ``key``: its
+        text, or the entry of one without a text."""
+        entry = _child(_child([self._root(self.config_file.parent / file)], "entries"), key)
+        return next(iter(_child(entry, "text") or entry), None)
+
     def _root(self, path: Path) -> _Place:
         if path.suffix.lower() == ".json":
             raise ValueError("no lines in a JSON config")

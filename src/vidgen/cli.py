@@ -927,11 +927,14 @@ def _print_any_language(text: str) -> None:
 
 def cmd_script(args: argparse.Namespace) -> CommandResult:
     """Print the whole narration on one page, or write it to ``--output``; with ``--compare``
-    print what an edited page changes."""
+    print what an edited page changes, with ``--apply`` write that into the project's files (exit
+    code 1 when a changed beat was not written)."""
     from vidgen.narration_script import narration_script, script_page, write_script_page
 
-    if args.compare is not None:
-        return _compare_script(args)
+    if args.beat and args.apply is None:
+        raise VidgenError("--beat: only with --apply")
+    if args.compare is not None or args.apply is not None:
+        return _read_script_page(args)
     project = Project.load(args.project, variant=args.variant)
     _log_untranslated(project)
     script = narration_script(project)
@@ -948,16 +951,25 @@ def cmd_script(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
-def _compare_script(args: argparse.Namespace) -> CommandResult:
+def _read_script_page(args: argparse.Namespace) -> CommandResult:
+    """``vidgen script --compare`` and ``--apply``."""
+    from vidgen.narration_apply import apply_page, apply_report
     from vidgen.narration_edit import compare_page, comparison_report, load_page
 
+    option = "--compare" if args.compare is not None else "--apply"
     wrong = [name for name, given in (("--output", args.output), ("--format", args.format)) if given]
     if wrong:
-        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with --compare")
-    file = Path(args.compare)
+        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with {option}")
+    file = Path(args.compare if args.compare is not None else args.apply)
     page = load_page(file)
     project = Project.load(args.project, variant=args.variant)
     _log_untranslated(project)
+    if args.apply is not None:
+        comparison, applied = apply_page(project, page, args.beat)
+        if args.json:
+            return jsonout.script_apply_document(project, file, comparison, applied)
+        _print_any_language(apply_report(project, comparison, applied) + "\n")
+        return 1 if applied.not_written else 0
     comparison = compare_page(project, page)
     if args.json:
         return jsonout.script_comparison_document(project, file, comparison)
@@ -3259,7 +3271,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
     p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
     p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it; never replaces a file the project uses")
-    p.add_argument("--compare", metavar="FILE", help="read an edited page (Markdown or plain text) back and list the beats it changes and the characters to voice again; writes nothing")
+    edited = p.add_mutually_exclusive_group()
+    edited.add_argument("--compare", metavar="FILE", help="read an edited page (Markdown or plain text) back and list the beats it changes and the characters to voice again; writes nothing")
+    edited.add_argument("--apply", metavar="FILE", help="write the texts changed on an edited page into the project's YAML (only those `text:` values) and list those it cannot write (exit code 1)")
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="with --apply: write only this beat (repeatable), also when its text changed in the project too")
     p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")

@@ -40,19 +40,23 @@ def _command_line(words: Sequence[str]) -> str:
 
 
 def tts_command(
-    config_file: Path, *, force: bool, variant: str | None = None, beat_ids: Sequence[str] = (), voices: Sequence[str] = ()
+    config_file: Path, *, force: bool, variant: str | None = None, beat_ids: Sequence[str] = (), voices: Sequence[str] = (), dry_run: bool = False
 ) -> str:
     """The ``vidgen tts`` command with these options, quoted for this system's shell, to paste in
     the current folder."""
     words = ["vidgen", "tts", *_project_words(config_file)]
-    if force:
-        words.append("--force")
+    words += [flag for flag, given in (("--dry-run", dry_run), ("--force", force)) if given]
     if variant is not None:
         words += ["--variant", variant]
     for option, values in (("--beat", beat_ids), ("--voice", voices)):
         for value in values:
             words += [option, value]
     return _command_line(words)
+
+
+def translate_template_command(config_file: Path, *, variant: str | None = None) -> str:
+    """The ``vidgen translate-template`` command, quoted for this system's shell, to paste in the current folder."""
+    return _command_line(["vidgen", "translate-template", *_project_words(config_file), *(["--variant", variant] if variant is not None else [])])
 
 
 def import_command(config_file: Path, path: Path, *, variant: str | None = None) -> str:

@@ -42,9 +42,11 @@
 7. **`vidgen script --output script.md`**: the whole narration on one page, with the words and seconds of
    every beat. Give it to the user to approve before you pay for the voice. They may edit the texts on the page:
    `vidgen script --compare script.md` lists each changed beat with its old and new text and the characters
-   to voice again, and writes nothing. Make those changes in `video.yaml`, keeping marks such as `[laugh]`,
-   which the page leaves out; ask about a `conflict` (the text also changed in the project) and about each
-   `ignored` line (a note of theirs, or an edit of a heading, a speaker or `The voice gets`).
+   to voice again; `vidgen script --apply script.md` writes those texts into `video.yaml` (or the translation file)
+   and changes nothing else. It lists what it did not write, with the line and the reason: put those in by hand, keeping
+   marks such as `[laugh]`, which the page leaves out. Ask about a `conflict` (the text also changed in the project;
+   `--beat ID` writes the page's) and about each `ignored` line (a note of theirs, or an edit of a heading, a
+   speaker or `The voice gets`).
    Then **`vidgen tts --dry-run`**: what would be sent to the voice service, per beat, with the
    pronunciation applied (`says: ...`) and the character count (what is billed). Read it:
    numbers, acronyms and names are where voices go wrong.
@@ -78,6 +80,7 @@ vidgen storyboard --json          # then open the PNGs it lists
 vidgen lint --json
 vidgen script --output script.md   # the user approves the words
 vidgen script --compare script.md  # what they changed on the page
+vidgen script --apply script.md    # write it into video.yaml
 vidgen tts --dry-run
 vidgen tts
 vidgen render --preview

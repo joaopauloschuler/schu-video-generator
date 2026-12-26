@@ -101,7 +101,8 @@ pay for the finished beats again. The old take is copied first and its path prin
 that name back over the beat's (`audio/b1.mp3`, `b1.hash`, ...); that is free.
 
 **The person's own voice.** `vidgen script --output script.md` writes the whole narration on one page to
-read from. They read the whole script in one recording, repeating a line that went wrong:
+read from (`vidgen script --apply script.md` writes the texts they change on it into `video.yaml`).
+They read the whole script in one recording, repeating a line that went wrong:
 `vidgen narration import reading.m4a --dry-run` transcribes it once and shows where each beat
 is; the same command without `--dry-run` cuts it into `audio/`. Ask the person to listen to the
 `doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again

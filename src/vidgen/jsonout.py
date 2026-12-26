@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
+    from vidgen.narration_apply import AppliedTexts
     from vidgen.narration_edit import PageComparison
     from vidgen.narration_import import NarrationImport
     from vidgen.narration_script import NarrationScript
@@ -555,6 +556,22 @@ def script_document(project: Project, script: NarrationScript, output: Path | No
             for scene in script.scenes if scene.beats
         ],
     )
+
+
+def script_apply_document(project: Project, page: Path, comparison: PageComparison, applied: AppliedTexts) -> dict[str, Any]:
+    """The ``vidgen script --apply FILE --json`` document: :func:`script_comparison_document` with the
+    project as it was, then the beats written and not written (``ok`` false when there is one of those)."""
+    return {
+        **script_comparison_document(project, page, comparison),
+        "ok": not applied.not_written,
+        "action": "apply",
+        "written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.written],
+        "files": [_path(file) for file in applied.files],
+        "not_written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.not_written],
+        "tts_characters": applied.characters,
+        "record_again": list(applied.record_again),
+        "stale_translations": [{"variant": stale.variant, "file": _path(stale.file), "beats": list(stale.beats)} for stale in applied.stale],
+    }
 
 
 def script_comparison_document(project: Project, page: Path, comparison: PageComparison) -> dict[str, Any]:

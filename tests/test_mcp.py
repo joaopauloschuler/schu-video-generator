@@ -349,12 +349,16 @@ def test_script_reads_and_writes_inside_the_root_only(tmp_path: Path, monkeypatc
         await server.call_tool("script", {"compare": "exports/pt.txt"})
         with pytest.raises(Exception, match="outside the folder"):
             await server.call_tool("script", {"compare": "../script.md"})
+        await server.call_tool("script", {"apply": "exports/pt.txt", "beats": ["a_b1"]})
+        with pytest.raises(Exception, match="outside the folder"):
+            await server.call_tool("script", {"apply": "../script.md"})
 
     anyio.run(body)
     root = tmp_path.resolve()
     page = root / "exports" / "pt.txt"
     assert ran == [
         ["script", str(root), "--variant=pt", "--format=txt", f"--output={page}", "--json"], ["script", str(root), f"--compare={page}", "--json"],
+        ["script", str(root), f"--apply={page}", "--beat=a_b1", "--json"],
     ]
 
 

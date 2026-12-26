@@ -66,7 +66,7 @@ Start with `guide` (no topic: the short entry page; then only the topics your vi
 an outline), `screenplay` (a cartoon from a screenplay; `cast` writes a well-contrasted cast for it), `story_draft` (a story \
 cartoon drafted from prose, with a report of what to refine) or `init` -> edit video.yaml (`shorts_suggest` proposes \
 Shorts cut from a finished video as variants) -> `validate` -> `storyboard` (look at the sheets it \
-returns) -> `lint` -> fix -> repeat; then `script` (the whole narration, for the user to approve; compare=FILE reads the page they edited back), `tts` with dry_run=true (free), and only after the user \
+returns) -> `lint` -> fix -> repeat; then `script` (the whole narration, for the user to approve; compare=FILE reads the page they edited back, apply=FILE writes their changes into the YAML), `tts` with dry_run=true (free), and only after the user \
 agreed to the cost `tts` with dry_run=false and confirm_cost=true (voice.provider kokoro is local and \
 free: no confirm_cost); then `render`. `schema` with \
 scene=TYPE gives one scene type's params as JSON Schema, `list_scenes` with search=WORDS finds a scene type for what you \
@@ -897,7 +897,8 @@ def build_server(root: Path) -> Any:
           "text, what the voice gets when that differs, words, seconds (recorded or estimated) and audio state (ok, "
           "own, stale, missing). output also writes it as one readable page (Markdown or plain text). compare reads such a "
           "page back after the user edited it: each beat's state, old and new text, and the most characters to voice "
-          "again; nothing is written. Free, no key needed.", writes)
+          "again; nothing is written. apply does the same and writes the changed texts into the project's YAML, only those "
+          "text: values; ok is false when not_written lists a beat, with the reason and its line. Free, no key needed.", writes)
     async def script(
         ctx: Context,
         project: Project = ".",
@@ -905,10 +906,13 @@ def build_server(root: Path) -> Any:
         format: Annotated[Literal["md", "txt"] | None, Field(description="format of the page (default: md, or txt for an output ending in .txt)")] = None,
         output: Annotated[str | None, Field(description="page to write, a .md or .txt file relative to the root, e.g. exports/script.md (default: none)")] = None,
         compare: Annotated[str | None, Field(description="an edited page (.md or .txt), relative to the root, to compare with the project; not with format or output")] = None,
+        apply: Annotated[str | None, Field(description="an edited page, as for compare, whose changed texts are written into the project's YAML; not with compare")] = None,
+        beats: Annotated[list[str] | None, Field(description="with apply: only these beat ids, also when their text changed in the project too (ask the user first)")] = None,
     ) -> Any:
         options = {
             "variant": variant, "format": format, "output": str(where(output, "output")) if output else None,
             "compare": str(where(compare, "compare")) if compare else None,
+            "apply": str(where(apply, "apply")) if apply else None, "beat": beats,
         }
         return answer(await call(ctx, args_of(["script"], [str(where(project))], options)))
 

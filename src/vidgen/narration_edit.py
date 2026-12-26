@@ -1,5 +1,6 @@
 """An edited page of ``vidgen script`` read back (``vidgen script --compare``): which beats' texts a
-person changed on it, and what voicing them again takes. Nothing is written.
+person changed on it, and what voicing them again takes. Nothing is written
+(:mod:`vidgen.narration_apply` writes the changes).
 
 :func:`read_page` is the inverse of the page writers of :mod:`vidgen.narration_script` and takes what
 an editor does to a page (lines wrapped or joined, other quotes, more escapes, blank lines);
@@ -450,7 +451,8 @@ _STATE_NOTES: dict[EditState, str] = {
 }
 
 
-def _count(number: int, noun: str) -> str:
+def counted(number: int, noun: str) -> str:
+    """``1 beat``, ``2 beats``."""
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
@@ -459,7 +461,7 @@ def _edit_lines(edit: BeatEdit) -> Iterator[str]:
     if edit.own_recording:
         note += "; your own recording: record again"
     elif edit.characters:
-        note += f"; {_count(edit.characters, 'character')}"
+        note += f"; {counted(edit.characters, 'character')}"
     elif edit.state in NEW_TEXT_STATES:
         note += f"; gets the audio of {edit.copy_of}" if edit.copy_of is not None else "; the voice says the same"
     yield f"{edit.beat}{f' ({one_line(edit.speaker)})' if edit.speaker is not None else ''}: {note}"
@@ -473,17 +475,21 @@ def _edit_lines(edit: BeatEdit) -> Iterator[str]:
         yield "  its text in the project also has marks the page leaves out ([laugh], *word*): keep them"
 
 
-def comparison_report(comparison: PageComparison) -> str:
-    """The comparison for a terminal: every beat that is not unchanged, then what is to be voiced."""
+def comparison_lines(comparison: PageComparison) -> list[str]:
+    """Every beat that is not unchanged and the ignored text, then how many beats are in each state."""
     counts = Counter(edit.state for edit in comparison.beats)
     lines = [line for edit in comparison.beats if edit.state != "unchanged" for line in _edit_lines(edit)]
     lines += [f"line {ignored.line}: ignored: {one_line(ignored.text)}" for ignored in comparison.ignored]
     states = ", ".join(f"{counts[state]} {state.replace('_', ' ')}" for state in get_args(EditState) if counts[state])
-    lines.append(f"{_count(len(comparison.beats), 'beat')}: {states}")
+    return [*lines, f"{counted(len(comparison.beats), 'beat')}: {states}"]
+
+
+def comparison_report(comparison: PageComparison) -> str:
+    """The comparison for a terminal: :func:`comparison_lines`, then what is to be voiced."""
     voiced = sum(1 for edit in comparison.beats if edit.characters)
     own = sum(edit.own_recording for edit in comparison.beats)
-    lines.append(
-        f"to voice again: at most {_count(comparison.characters, 'character')} in {_count(voiced, 'beat')}"
-        + (f"; to record again: {_count(own, 'beat')}" if own else "")
+    to_voice = (
+        f"to voice again: at most {counted(comparison.characters, 'character')} in {counted(voiced, 'beat')}"
+        + (f"; to record again: {counted(own, 'beat')}" if own else "")
     )
-    return "\n".join(lines)
+    return "\n".join([*comparison_lines(comparison), to_voice])

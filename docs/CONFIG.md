@@ -2866,6 +2866,7 @@ vidgen script --output script.md           # write it, relative to the current f
 vidgen script --output script.txt          # plain text (also: --format txt)
 vidgen script --variant pt --output pt.md  # a variant's texts and voices
 vidgen script --compare script.md          # what an edited page changes; writes nothing
+vidgen script --apply script.md            # write those changes into video.yaml
 ```
 
 The page is for approving the words before `vidgen tts` is paid for, or for reading them aloud before
@@ -2896,7 +2897,7 @@ name ending in `.md` or `.txt` and replaces an existing file, but not a file of 
 
 **An edited page.** Change the texts on the page in any editor, save it as Markdown or plain text (not
 Word), and run `vidgen script --compare FILE` (with the page's `--variant`). It prints the old and new text of each
-changed beat and the most characters to voice again; make the changes in `video.yaml`.
+changed beat and the most characters to voice again. `vidgen script --apply FILE` [writes the changes](#writing-the-changes-of-a-page---apply).
 
 ```
 intro_b1 (Narrator): changed; 57 characters
@@ -2923,6 +2924,30 @@ to voice again: at most 57 characters in 1 beat
 - The page leaves out marks in a text (`[laugh]`, `*word*`); the report says which changed beats have some, so you can keep them.
 - Only the texts are read back. Any other text the project's page does not have is reported as `ignored`, with its line: a note,
   or an edit of a heading, a speaker, a line of facts or `The voice gets` (change that one with `pronunciation:`).
+
+#### Writing the changes of a page (`--apply`)
+
+`vidgen script --apply FILE` (with the page's `--variant`) compares the page in the same way, then writes the text of each
+`changed` beat into the project's YAML. Only those `text:` values change: comments, order, quotes and line breaks stay.
+
+```
+written: intro_b1 (video.yaml line 12)
+not written: intro_b3 (video.yaml line 15): its text has marks that the page leaves out and that would be lost ([laugh]); change it in the YAML
+to voice again: 57 characters
+translations now out of date in translations/pt.yaml: intro_b1; update them with `vidgen translate-template --variant pt`
+next: vidgen tts --dry-run
+```
+
+- **Where**: the beat in `scenes:` or `sections:`, a cut's `cut.beats.<id>.text`, or for a translated beat its `text:` in the
+  translation file. A variant's beat that the base video has too changes in both (`also changes the base video`).
+- **`--beat ID`** (repeatable) writes only that beat, also when it is a `conflict` or `unmarked`: the page's text wins.
+- **Not written**, each with its file, line and reason: a `conflict` or `unmarked` beat; a cold-open copy (its source is written, and the copy
+  follows); a text with marks the page leaves out (`[laugh]`, `*word*`); a new text with such marks, `${name}` or
+  Markdown (`**bold**`, `~~struck~~`); a text that uses `${name}`, has an anchor or is repeated by an alias; a text in an
+  `include:` file or a JSON config; a beat of a variant in another language that has no up-to-date translation; any place vidgen is not sure of.
+- **Check**: vidgen then loads the project and all its variants again. When one no longer loads (an `at: "@word"` whose
+  word is gone) or anything but those texts differs, it puts every file back and says `nothing was written`.
+- The exit code is 1 when a changed beat was not written; the others are written.
 - A line typed directly under a beat's text belongs to it, and so does a further `>` paragraph in Markdown; other paragraphs are `ignored`.
 - A beat that is on the page twice, or a page of another variant, is an error.
 
@@ -21055,7 +21080,7 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 `image_offset`: returns the contact strips as pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
-sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back), `imagegen`, `readback`, `slides`,
+sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back, `apply`: one whose changed texts are written into the YAML, `beats`: only those of it), `imagegen`, `readback`, `slides`,
 `thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `embed`, `output`, `notes`: the
 notes file to read), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
@@ -21916,6 +21941,19 @@ With `--compare FILE`:
 for `unknown`), `new` the text on the page (`null` for `missing`); `characters` 0 when nothing is to be voiced for the
 new text; `own_recording` true when you have to record the beat again yourself; `has_marks` true when its text in the
 project has marks the page leaves out. The exit code is 0 whatever changed.
+
+With `--apply FILE`: the same keys (`action` is `apply`; `beats` compares with the project as it was), and
+
+| key | type | |
+|---|---|---|
+| `written` | list | the beats written: `{beat, file, line, changes_base}`; `changes_base` true when a variant's text is the base video's too |
+| `files` | list | the files changed |
+| `not_written` | list | `{beat, reason, file, line}`: where to change the text by hand; `line` `null` when it is not certain |
+| `tts_characters` | int | what `vidgen tts` would send for the written beats (stored recordings cost nothing) |
+| `record_again` | list | written beats that you recorded yourself |
+| `stale_translations` | list | translations made from a text that changed: `{variant, file, beats}` |
+
+`ok` is false and the exit code 1 when `not_written` has a beat.
 
 ### `vidgen imagegen --json`
 
