@@ -116,6 +116,9 @@ function help(app,body) {
     node('h3','Life aboard'),
     node('p','Aboard engages autopilot. Drag to look and use Move or WASD to drift. Rise with R or descend with F. G pushes off or grabs a rail. B brakes.'),
     node('p','Rooms (M) guides you to any connected module. Select its name (I) to inspect it. At a gravity ring, ride the lift to walk and use G to jump. Helm (H) guides you back to your seat.'),
+    node('h3','Crew and EVA'),
+    node('p','Use Crew to locate an officer, change duties or run a drill. Seal a leak to restore pressure elsewhere. Send Ana, reopen the doors and go to the fault yourself, or use a tethered suit.'),
+    node('p','Walk to a hatch from Crew and cycle out. Select a module on the hull or in the list. Approach follows a route under suit power. WASD steers relative to the camera, R and F change height. Move within 2.4 m to repair. Reel in (T) returns you to the hatch.'),
     node('h3','Fuel and saves'),
     node('p','Refuel at Saturn or a settled world. With no working engine, a tender can tow you. Your voyage saves on this device. Time stops when you leave.'));
 }

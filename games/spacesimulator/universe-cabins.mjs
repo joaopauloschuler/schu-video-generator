@@ -74,5 +74,5 @@ export function cabinView(hull) {
     }
     eye.position.copy(camera.position);
   }
-  return {scene,camera,deck,cells,key,rim,fill,eye,update,dispose:art.dispose};
+  return {art,scene,camera,deck,cells,key,rim,fill,eye,update,dispose:art.dispose};
 }

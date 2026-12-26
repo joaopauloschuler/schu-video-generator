@@ -57,7 +57,11 @@ export function cabinArt() {
       material.dispose();
     }
   }
-  return {build,dispose};
+  function dim(blackout) {
+    m.lit.color.setScalar(blackout?.048:1);
+    for (const decal of decals.values()) decal.color.setScalar(blackout?.13:1);
+  }
+  return {build,dim,dispose};
 }
 
 function display(text,instrument) {
