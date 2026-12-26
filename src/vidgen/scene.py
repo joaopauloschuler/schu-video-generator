@@ -208,8 +208,9 @@ class BeatTiming(NamedTuple):
 class PlayRecord(NamedTuple):
     """One ``self.play(...)`` (``self.wait`` included) as the scene ran it: scene times
     ``start``/``end`` (s), the beat being narrated (``None`` outside ``narrate``), the
-    animations' names, whether it only waited, and ``requested``: the run time the caller
-    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat."""
+    animations' names, whether it only waited, ``requested``: the run time the caller
+    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat, and whether
+    it only took things away (fade-outs)."""
 
     start: float
     end: float
@@ -217,6 +218,13 @@ class PlayRecord(NamedTuple):
     animations: tuple[str, ...]
     wait: bool
     requested: float | None = None
+    removes: bool = False
+
+
+def _only_removes(item: Any) -> bool:
+    """Whether an animation (every part of a group) takes its mobject off the screen."""
+    inner = getattr(item, "animations", None)
+    return all(map(_only_removes, inner)) if inner else isinstance(item, Animation) and item.is_remover()
 
 
 def _animation_name(item: Any) -> str:
@@ -1186,6 +1194,7 @@ class NarratedScene(MovingCameraScene):
                 tuple(_animation_name(a) for a in args),
                 waiting,
                 self._requested,
+                bool(args) and all(map(_only_removes, args)),
             )
         )
 

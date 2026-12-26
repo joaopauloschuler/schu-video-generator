@@ -7,6 +7,7 @@ Written by the worker next to the stills and the layout dump (``<render_dir>/act
   animations and waits) took before the scene waited for ``d + pad``;
 - **plays**: every ``self.play``/``self.wait`` with scene times, beat and animation names
   (:class:`vidgen.scene.PlayRecord`);
+- **hidden**: when an overlay covers the whole frame (:meth:`vidgen.overlays.Overlay.hidden_spans`);
 - **motion**: a cheap per-frame change signal from :class:`MotionTrack`, which sees every frame
   the renderer writes (via :class:`vidgen.capture.FrameCapture`).
 """
@@ -114,9 +115,12 @@ def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> di
             "animations": list(p.animations),
             "wait": p.wait,
             "requested": p.requested,
+            **({"removes": True} if p.removes else {}),
         }
         for p in scene.play_log
     ]
+    overlays = scene.overlay_layer.overlays if scene.overlay_layer is not None else []
+    hidden = [[round(start, 6), round(end, 6)] for overlay in overlays for start, end in overlay.hidden_spans()]
     return {
         "version": ACTIVITY_VERSION,
         "scene": scene.spec.id,
@@ -131,6 +135,7 @@ def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> di
         "beats": beats,
         "plays": plays,
         "motion": motion.to_json(),
+        **({"hidden": hidden} if hidden else {}),
         # the last frames a crossfade into the next scene covers: they blend away
         "overlap_out": scene.transition_out.overlap if scene.transition_out is not None else 0,
     }

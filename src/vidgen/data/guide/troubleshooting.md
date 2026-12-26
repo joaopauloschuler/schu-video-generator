@@ -122,6 +122,7 @@ install; `vidgen validate` warns when it is missing.
 | `narration_speed` | words per second outside 1.8–3.5 (English) | shorten or lengthen the beat's text; without audio it is only `info` (an estimate) |
 | `animation_overrun` | animations ran past the narration | a custom scene's animations are too long for the beat |
 | `rushed_animation` | animations squeezed into a short beat | merge two short beats, or reveal fewer things per beat |
+| `cutaway_hides` | a step of the scene plays behind a cutaway | start the cutaway after the step (`at: "@word"` later in the beat), or end it before the next beat |
 | `talked_over` | an `overlap` hides whole words of the line before, or an `interrupt` cuts them | a shorter `overlap` (none for an interrupt), or `interrupt: true` to cut the line |
 | `readback` | the audio does not say what the text says | add a `pronunciation:` entry, `vidgen tts`, check again |
 | `unclear_speech` | (only with `--readback`) a word heard unclearly or after an odd pause | respell it in `pronunciation:`, or another voice, speed or `emotion:` for the beat; `vidgen tts`, check again |

@@ -95,6 +95,18 @@ def rule_objects(objects: list[dict[str, Any]], rule_name: str, skips: dict[str,
             if rule_name not in skips.get(o.get("overlay"), ()) and not {rule_name, "all"} & set(o.get("lint_off", ()))]
 
 
+def seen_objects(frame: dict[str, Any]) -> list[dict[str, Any]]:
+    """The still's objects without those behind an overlay that covers the whole frame (its entry
+    has ``covers``: a cutaway) and without its picture, whose place is no mistake: a hidden text
+    has no contrast to measure. The overlay's own texts and the overlays over it stay."""
+    overlays = frame.get("overlays", [])   # in drawing order
+    top = max((k for k, o in enumerate(overlays) if o.get("covers")), default=None)
+    if top is None:
+        return frame["objects"]
+    above = {o["id"] for o in overlays[top + 1:]}
+    return [o for o in frame["objects"] if o.get("overlay") in above or (o.get("overlay") == overlays[top]["id"] and o["kind"] != "image")]
+
+
 def _group(issue: Issue) -> tuple[Any, ...] | None:
     """What makes an issue \"like\" others (see :func:`_group_similar`): the rule's ``group``, or
     the parent of its one object; ``None`` (never grouped) for pairs and top-level objects."""
@@ -136,7 +148,7 @@ def _scene_findings(
             continue
         stills += 1 if end else 0
         moving = {o["id"] for o in frame.get("overlays", []) if not o.get("settled", True)}  # sliding in or out
-        objects = [o for o in frame["objects"] if o["opacity"] >= lint.min_opacity and o.get("overlay") not in moving]
+        objects = [o for o in seen_objects(frame) if o["opacity"] >= lint.min_opacity and o.get("overlay") not in moving]
         still = Path(os.path.normpath(path.parent / frame["still"]))
         if end:
             beat_stills.setdefault(frame["beat"], still)

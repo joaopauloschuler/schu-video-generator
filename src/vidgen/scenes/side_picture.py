@@ -28,7 +28,7 @@ class SidePicture(Overlay):
     """
 
     yields = True
-    layer = -1   # under the captions, lower thirds and other overlays
+    layer = -2   # under cutaways, the captions, lower thirds and other overlays
 
     class Options(OverlayOptions):
         image: str = Field(min_length=1)

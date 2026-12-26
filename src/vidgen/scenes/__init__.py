@@ -22,7 +22,7 @@ host_enter, host_exit) and the
 built-in overlays (``overlays``: lower_third, hook, watermark; ``progress``: progress_bar,
 chapter_indicator; ``captions``: captions; ``lyrics``: lyrics; ``hud``: hud;
 ``picture_in_picture``: picture_in_picture; ``side_picture``: side_picture;
-``side_notes``: side_notes).
+``side_notes``: side_notes; ``cutaways``: cutaways).
 """
 
 from vidgen.scenes import (  # noqa: F401
@@ -48,6 +48,7 @@ from vidgen.scenes import (  # noqa: F401
     crispr,
     cross,
     cross_actions,
+    cutaways,
     cycle_actions,
     decay_chain,
     detector,

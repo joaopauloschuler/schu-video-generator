@@ -1,4 +1,4 @@
-<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture, side_picture, side_notes) -->
+<!-- topic: overlays (also: transitions, transition, carry, continuity, captions, lyrics, picture_in_picture, side_picture, side_notes, cutaways, b-roll) -->
 ## Overlays, transitions and continuity
 
 **Overlays** draw on top of every scene and stay fixed through camera moves:
@@ -50,6 +50,11 @@ scenes:
   {text: "Medium is enough", icon: check, at: "@medium"}]}}` on the scene. Without `at`, note 2 appears at
   beat 2, so give the scene a beat per note. A few words each; `side`, `width` and the 9:16 band as
   `side_picture`, on the other side from one (9:16 has room for only one). Not beside `bullets`, which already is a list.
+- `cutaways` for B-roll: a photo or muted clip over the whole frame when the narration names it, then back to the
+  scene, which ran on. On that scene: `overlays: {broll: {type: cutaways, items: [{path: assets/drought.jpg,
+  at: "@drought", seconds: 2.2, focus: [0.5, 0.3], caption: "Minas Gerais, 2021"}, {path: assets/port.mp4,
+  at: prices_b2, until: "@doubled", start: 4}]}}`. 2–4 s each, one at a time; captions stay on top. Not while the scene
+  reveals something (lint `cutaway_hides`).
 - `hud` on a scene where the story is seen through an implant or a visor (`at`, `duration`,
   `alert`, `lines`, `heart`, `scan`), not as decoration. Its alert and lines move to a free
   corner by themselves, off the faces; in a close-up use `compact: true` (lint `overlay_face`).

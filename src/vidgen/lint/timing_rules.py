@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from vidgen.config import AnimationOverrunRule, DeadAirRule, NarrationSpeedRule, RushedAnimationRule, TalkedOverRule
+from vidgen.config import AnimationOverrunRule, CutawayHidesRule, DeadAirRule, NarrationSpeedRule, RushedAnimationRule, TalkedOverRule
 from vidgen.lint.rules import Issue, SceneContext, rule
 from vidgen.overlap import talked_over as talked_over_words
 from vidgen.speech import SILENCE_DB, speech_bounds, spoken_characters, spoken_words  # noqa: F401  (moved to vidgen.speech in Step 40)
@@ -226,6 +226,34 @@ def _rushed_moves(ctx: SceneContext, settings: RushedAnimationRule) -> Iterator[
             limit=settings.max_speedup,
             beat=play["beat"],
             time=play["start"],
+        )
+
+
+# ----- cutaway_hides ----------------------------------------------------------------------------
+
+
+#: A step that ends behind a cutaway counts as unseen when at most this share of it shows before.
+SEEN_SHARE = 1 / 3
+
+
+@rule("cutaway_hides", scope="scene")
+def cutaway_hides(ctx: SceneContext, settings: CutawayHidesRule) -> Iterator[Issue]:
+    """A step of the scene (not a fade-out) plays, but for its first moment, while a cutaway covers
+    the frame: nobody sees it happen. The fade-out that ends a narrated scene is no step."""
+    steps = [p for p in ctx.activity["plays"] if not p["wait"] and not p.get("removes") and (p["beat"] is not None or not ctx.beats)]
+    for start, end in ctx.activity.get("hidden", []):
+        unseen = [p for p in steps if start < p["end"] <= end + 1e-6 and start - p["start"] <= SEEN_SHARE * (p["end"] - p["start"]) + 1e-6]
+        if not unseen:
+            continue
+        names = ", ".join(f"{'+'.join(p['animations'])} {p['start']:.1f}-{p['end']:.1f} s" for p in unseen[:3]) + (", …" if len(unseen) > 3 else "")
+        yield Issue(
+            f"the cutaway at {start:.1f}-{end:.1f} s hides {len(unseen)} step{'s' if len(unseen) > 1 else ''} of the scene ({names}): "
+            "the viewer sees only the result, when the scene comes back; move the cutaway or the step",
+            None,
+            value=len(unseen),
+            limit=0,
+            beat=unseen[0]["beat"],
+            time=unseen[0]["start"],
         )
 
 

@@ -818,7 +818,9 @@ def images_summary_lines(project: Project, variants: dict[str, Project | None]) 
 
 
 def _clip_names(project: Project) -> Iterator[str]:
-    """The files of ``project``'s ``video_clip`` scenes and ``picture_in_picture`` overlays, as written."""
+    """The files of ``project``'s ``video_clip`` scenes, and of its ``picture_in_picture`` and
+    ``cutaways`` overlays, as written."""
+    from vidgen.clips import CLIP_SUFFIXES
     from vidgen.overlays import overlay_entries
 
     config = project.config
@@ -827,6 +829,10 @@ def _clip_names(project: Project) -> Iterator[str]:
         if entry.config.type == "picture_in_picture":
             for options in (entry.raw, *(entry.override(spec) or {} for spec in config.scenes)):
                 yield from map(str, (options.get("clips") or {}).values())
+        elif entry.config.type == "cutaways":
+            for options in (entry.raw, *(entry.override(spec) or {} for spec in config.scenes)):
+                paths = (str(item.get("path")) for item in options.get("items") or [] if isinstance(item, dict))
+                yield from (path for path in paths if path.lower().endswith(CLIP_SUFFIXES))
 
 
 def hdr_summary_lines(projects: Sequence[Project]) -> list[str]:

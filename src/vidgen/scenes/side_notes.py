@@ -8,7 +8,7 @@ from typing import Any, Literal
 from vidgen.api import *
 
 from .baselines import text_baseline
-from .overlays import scene_at, scene_at_problem, start_in_scene
+from .overlays import moment_in_scene, scene_at, scene_at_problem
 from .side_column import full_frame_problems, side_column
 
 log = logging.getLogger("vidgen.scenes.side_notes")
@@ -67,7 +67,7 @@ class SideNotes(Overlay):
     """
 
     yields = True
-    layer = -1   # under the captions, lower thirds and other overlays
+    layer = -2   # under cutaways, the captions, lower thirds and other overlays
     checked_per_scene = True
 
     class Options(OverlayOptions):
@@ -110,7 +110,7 @@ class SideNotes(Overlay):
     def build(self) -> Mobject:
         o = self.options
         slot = self.context.scene
-        self._starts = [slot.start + (slot.beats[k].start if note.at is None else start_in_scene(self.context, slot.id, note.at))
+        self._starts = [slot.start + (slot.beats[k].start if note.at is None else moment_in_scene(self.context.plan, slot.id, note.at))
                         for k, note in enumerate(o.notes)]
         for note, start in zip(o.notes, self._starts):
             if start >= slot.cut:

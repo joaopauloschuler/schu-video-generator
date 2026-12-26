@@ -19398,13 +19398,13 @@ Keys every overlay entry has (any other key is an option of its type):
 
 | key | default | |
 |---|---|---|
-| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, `side_picture`, `side_notes`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
+| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, `side_picture`, `side_notes`, `cutaways`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
 | `id` | the type | the name a scene's `overlays:` refers to; when several entries share a type and have no `id`, they are `<type>1`, `<type>2`, ... (ids must be unique) |
 | `scenes` | `all` | the scenes it is drawn on: `all` or a list of scene ids |
 | `exclude` | `[]` | scenes it is not drawn on |
 | `from` | the video's start | where it starts: seconds in the video, or a scene id (that scene's start) |
 | `to` | the video's end | where it ends: seconds in the video, or a scene id (that scene's end) |
-| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom, `picture_in_picture`, `side_picture` and `side_notes` `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
+| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom, `picture_in_picture`, `side_picture` and `side_notes` `true`; no effect on `cutaways` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
 
 **On a scene** (`overlays:` of the scene): `false` turns every overlay off there; a mapping
 turns single ones off (`{draft: false}`) or overrides their options and `reserve` for that scene
@@ -19905,6 +19905,63 @@ need different sides; in 9:16 they would share the band, so use only one of them
 | `width` | `0.36` | width of the column, as a share of the safe area's width (0.2-0.5); in 9:16 the height of the band, as a share of the safe area's height |
 | `color` | `primary` | icons and bullets |
 
+### `cutaways`
+
+A photo or a muted clip over the whole frame for a few seconds (B-roll), timed to a word: the narration
+names a drought, the viewer sees one, then the scene is back where it has got to.
+
+```yaml
+scenes:
+  - id: prices
+    type: bullets
+    params: {heading: Why coffee got expensive, items: [A drought hit Brazil, Shipping costs rose]}
+    beats:
+      - {text: "In 2021 a drought dried out the farms of southern Brazil."}
+      - {text: "Then the price of a container doubled in a year."}
+    overlays:
+      broll:
+        type: cutaways
+        items:
+          - {path: assets/drought.jpg, at: "@drought", seconds: 2.2, focus: [0.5, 0.3], caption: "Minas Gerais, 2021"}
+          - {path: assets/port.mp4, at: prices_b2, until: "@doubled", start: 4}
+```
+
+**One scene.** Write it under that scene's `overlays:`; drawn on several scenes it is a problem. The scene runs on
+unseen, and its narration goes on. An item that starts after the scene's end is a problem; one that ends after it goes
+at the scene's end. Two items may follow each other but not overlap. Without narration `vidgen validate` checks
+estimated times and says so.
+
+**Layers.** A cutaway covers the scene with its host and speech bubbles, a `side_picture` and `side_notes`. `captions`,
+`lyrics`, a `hook`, a `hud`, a `lower_third`, a `watermark`, a `progress_bar`, a `chapter_indicator` and a
+`picture_in_picture` stay on top. The item's own `caption` stands at the bottom left of the safe area, above bottom
+captions (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers).
+
+**Picture.** It fills the frame; what does not fit is cut, around `focus`. A photo grows to 1.08 times its size around
+`focus` while it shows (`motion: none`: it stays still). What is transparent in it shows the theme's background.
+
+**Clips** are never heard. A clip plays from `start` and holds its last frame for at most 0.25 s; a cutaway that
+lasts longer than that is a problem.
+
+**In a [cut](#cuts-and-shorts-cut-shorts)** that leaves out the beat an item's `at` or `until` names, the item is left out
+with a warning. `overlays: {broll: {drop: true}}` on the cut's scene drops them all.
+
+**Stills.** A storyboard still taken while a cutaway shows is a picture of the cutaway, as in the video.
+[`vidgen lint`](#lint-vidgen-lint) checks what is seen, not the scene under it, and reports a step of the
+scene that nobody sees (`cutaway_hides`).
+
+| param | default | |
+|---|---|---|
+| `items` | required | 1-20 cutaways, each with the keys below |
+| `path` | required | picture (no `.svg`) or [clip](#video_clip) file, relative to the project |
+| `at` | required | when it starts: seconds from the scene's start, a beat id of the scene (its start) or a word it says (`"@word"`, `"@word#2"`, `"prices_b2@word-0.2s"`) |
+| `seconds` | - | how long it stays; give this or `until` |
+| `until` | - | when the scene comes back, written like `at` |
+| `start` | `0` | clips only: seconds into the file where it starts playing |
+| `focus` | `[0.5, 0.5]` | `[x, y]` in 0-1 (0,0 = top left): the point kept in view, and the one the photo grows around |
+| `caption` | `""` | a short text on a plate (a place and a year, a credit) |
+| `motion` | `push` | photos only: `push` or `none` |
+| `enter` | `cut` | `cut`, or `fade`: 0.3 s in and 0.3 s out (no fade out at the scene's end) |
+
 ## JSON Schema (`vidgen schema`)
 
 `vidgen schema [PROJECT]` prints a [JSON Schema](https://json-schema.org) (draft 2020-12) of
@@ -20167,10 +20224,11 @@ File `build/<final|preview>[_<variant>]/layout/<scene>.json`:
                                               # shots; near: over_shoulder only
            objects: [...],
            web: {box, size, frame, texts, declared, hidden, canvases},   # web scenes only (below)
-           overlays: [{id, type, settled, skip, reserve}]}],   # overlays drawn in this still; settled:
+           overlays: [{id, type, settled, skip, reserve, covers}]}],   # overlays drawn in this still; settled:
                                      # false while one slides or fades; skip: lint rules not
                                      # applied to its objects; reserve: true when it keeps its
-                                     # part of the frame (bottom captions)
+                                     # part of the frame (bottom captions); covers: true when it
+                                     # hides all that is drawn before it (a cutaway)
  reserved: [{overlay, type, box}]}   # only with such overlays: the part each keeps, px
 ```
 
@@ -20240,7 +20298,9 @@ frame of the render (a sampled comparison with the previous frame).
           window,          # only when the next beat overlaps this one: seconds until it starts
           overlap,         # only on a beat with overlap / interrupt: seconds it starts early
           interrupt}],     # only when true
- plays: [{start, end, beat, animations: ["Write", ...], wait, requested}],
+ plays: [{start, end, beat, animations: ["Write", ...], wait, requested,
+          removes}],       # only when true: it only takes things away (fade-outs)
+ hidden: [[start, end], ...],   # only with cutaways: scene seconds when one covers the whole frame
  motion: {step, grid: [w, h], level, changes: [[frame, fraction], ...]},
  overlap_out}              # last frames a crossfade into the next scene covers (0: none)
 ```
@@ -20347,6 +20407,7 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `dead_air` | warning | nothing on screen changes for more than `max_seconds` (a frame counts as changed when at least `min_change` of it changed, from the activity file's `motion`), narrated or not; the finding names the beat where the still picture starts and the beats it lasts through. Silent scenes are checked the same way: a silent card held longer than `max_seconds` without motion is reported. A still picture ends where a [crossfade](#transitions-transition) into the next scene starts blending it away |
 | `animation_overrun` | warning | a beat whose code (animations and waits inside `narrate`) takes longer than its narration plus `narration.pad` (or, when the next beat [overlaps](#overlapping-lines-overlap-interrupt) it, than the time until that beat) by more than `tolerance` seconds: the next beat (and its audio) starts late, leaving silence. The message lists the animations still running when the narration ends. A silent scene whose animations take longer than its `duration` is reported the same way |
 | `rushed_animation` | warning | animations that `play_steps` (and so `reveal` and most built-in scenes) had to shorten below `min_run_time` seconds because the beat is too short for its steps; a walk or a jump on a [platform level](#walking-and-jumping-on-a-level) sped up more than `max_speedup` times to fit its beat |
+| `cutaway_hides` | warning | a step of the scene that plays while a [cutaway](#cutaways) covers the frame, so that nobody sees it happen (a step that ends behind the cutaway and shows for at most a third of its time before it). Fade-outs are not reported; the steps of `web` and `3d` scenes are not known. Fix: move the cutaway, or the step |
 | `talked_over` | warning | a beat with [`overlap`](#overlapping-lines-overlap-interrupt) that starts speaking before whole words of the line before it are said: those words are spoken entirely under the new line (word times from the alignment, else estimated). The message names the words and the largest overlap that keeps them clear. With `interrupt`: words of a line with audio that the cut removes before they start (the interrupt should cut at most the end of the last word). Fix: a shorter `overlap`, or `interrupt: true`; for an interrupt, a shorter `overlap` or none |
 | `readback` | warning | a beat whose MP3, transcribed by [`vidgen readback`](#readback-vidgen-readback), differs from its spoken text by a word error rate above `max_wer`; the message quotes the first differences and a suggested fix. Reads only the transcripts `vidgen readback` cached for the beats' current MP3s and the `stt:` settings (it never runs speech to text): nothing is reported until that command has run |
 | `unclear_speech` | warning; info for doubtful words | only with `--readback`: each [word to check](#readback-vidgen-readback) of `vidgen readback` — a word heard with a probability below `min_probability` (info: below `doubtful_probability`), after a pause longer than `max_gap` seconds inside a sentence, or differently from the text — at its time (the beat's start + the word's time in the MP3), with the fix (a respelling in `pronunciation:`, another voice, speed or emotion). `value` / `limit` are the probability or the pause and its threshold |
@@ -20441,6 +20502,7 @@ lint:
     dead_air: {max_seconds: 6.0, min_change: 0.0002}   # min_change: fraction of the frame
     animation_overrun: {tolerance: 0.1}     # seconds past narration + pad
     rushed_animation: {min_run_time: 0.5, max_speedup: 1.5}   # seconds; times its own pace (walks and jumps on a level)
+    cutaway_hides: {}
     talked_over: {}
     readback: {max_wer: 0.1}                # word error rate; also `vidgen readback`'s threshold
     unclear_speech: {min_probability: 0.5, doubtful_probability: 0.75, max_gap: 0.5}   # also `vidgen readback`'s word flags

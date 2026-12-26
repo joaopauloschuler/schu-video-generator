@@ -182,7 +182,8 @@ class LayoutRecorder:
                 "objects": objects,
                 "overlays": [
                     {"id": overlay.id, "type": overlay.config.type, "settled": settled, "skip": list(overlay.lint_skip),
-                     **({"faces": True} if overlay.avoids_faces else {}), **({"reserve": True} if overlay.reserves else {})}
+                     **({"faces": True} if overlay.avoids_faces else {}), **({"reserve": True} if overlay.reserves else {}),
+                     **({"covers": True} if overlay.covers_frame else {})}
                     for overlay, _, settled in shown
                 ],
             }

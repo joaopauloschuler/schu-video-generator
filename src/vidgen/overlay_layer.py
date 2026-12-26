@@ -54,6 +54,13 @@ class _Patch:
     keep: np.ndarray | None = None
 
 
+def _frame_patch(pixels: np.ndarray) -> _Patch:
+    """The patch of an overlay that gives its own whole-frame RGBA ``pixels`` (straight alpha)."""
+    alpha = pixels[:, :, 3:].astype(np.uint16)
+    color = (pixels[:, :, :3] * alpha + 127) // 255
+    return _Patch((0, pixels.shape[0], 0, pixels.shape[1]), color, 255 - alpha)
+
+
 class RgbaClip:
     """A video of RGBA frames with straight alpha (QuickTime, PNG codec: lossless, small when
     mostly transparent), for ffmpeg's ``overlay`` filter.
@@ -275,7 +282,11 @@ class OverlayLayer:
             mobject = self._all_mobjects[k]
             assert mobject is not None
             overlay = self._all[k]
-            patch = self._draw(overlay.pose(mobject, state) if piece is None else overlay.pose_piece(mobject, piece, state))
+            pixels = overlay.frame_pixels(piece or 0, state)
+            if pixels is not None:
+                patch = _frame_patch(pixels)
+            else:
+                patch = self._draw(overlay.pose(mobject, state) if piece is None else overlay.pose_piece(mobject, piece, state))
             if piece is not None and piece in overlay.redrawn_pieces:
                 return patch
             if len(self._cache) >= CACHE_SIZE * len(self._all):
@@ -308,6 +319,9 @@ class OverlayLayer:
         if out is frame:
             out = np.array(frame, copy=True)
         y0, y1, x0, x1 = patch.box
+        if not patch.keep.any():   # opaque all over
+            out[y0:y1, x0:x1, :3] = patch.color
+            return out
         under = out[y0:y1, x0:x1, :3].astype(np.uint16)
         out[y0:y1, x0:x1, :3] = (patch.color + (under * patch.keep + 127) // 255).clip(0, 255).astype(np.uint8)
         return out
