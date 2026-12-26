@@ -10,6 +10,8 @@ import { marsLabels } from './mars-legs.mjs';
 import { europaLabels, europaTap } from './europa-legs.mjs';
 import { titanLabels, titanTap } from './titan-legs.mjs';
 import { titanSite } from './titan-world.mjs';
+import { proximaLabels, proximaTap } from './proxima-legs.mjs';
+import { proximaMilestone, proximaSurface, safeProximaSurface } from './proxima-surface.mjs';
 import { STEP, step } from './flight.mjs';
 import { flightRecorder } from './recorder.mjs';
 
@@ -63,6 +65,8 @@ export function flightInput(flight, onTransition) {
   let retried = false;
   let nextSurvey = flight.elapsed + 8;
   const surveying = () => flight.destination === 'titan' && flight.titanRadar && !flight.homebound && !flight.result;
+  const crossing = flight.destination === 'proxima';
+  let pendingMilestone = false;
 
   // A chart selection works while paused. Keep it on the recorder clock.
   function target(id) {
@@ -75,18 +79,14 @@ export function flightInput(flight, onTransition) {
   }
 
   function enabled(code) {
-    if (['moonClimb', 'marsChute', 'marsClimb', 'europaClimb'].includes(flight.stage)) {
+    if (['moonClimb', 'marsChute', 'marsClimb', 'europaClimb'].includes(flight.stage) ||
+        (flight.stage === 'proximaBrake' && flight.brakeRange)) {
       return waitingForRetry && code === 'Space';
     }
     if (flight.stage === 'service' && code === 'Space') return flight.kit;
-    if (flight.destination === 'titan') {
-      const labels = titanLabels(flight);
-      if (labels) return Object.hasOwn(labels, code);
-    }
-    if (flight.destination === 'mars' || flight.destination === 'europa') {
-      const labels = flight.destination === 'mars' ? marsLabels(flight) : europaLabels(flight);
-      if (labels) return Object.hasOwn(labels, code);
-    }
+    const labels = crossing ? proximaLabels(flight) : flight.destination === 'titan' ? titanLabels(flight) :
+      flight.destination === 'mars' ? marsLabels(flight) : flight.destination === 'europa' ? europaLabels(flight) : null;
+    if (labels) return Object.hasOwn(labels, code);
     if (committed(flight)) return waitingForRetry && code === 'Space';
     if (flight.stage === 'burn' && code === 'Space') return waitingForRetry && inEntryCorridor(flight.burn);
     if (flight.stage === 'deflect') {
@@ -121,6 +121,7 @@ export function flightInput(flight, onTransition) {
 
   function tick(dt, tap = false) {
     const previousStage = flight.stage;
+    const milestone = crossing && proximaMilestone(flight);
     const { titanFinds, subFirst, subSecond } = flight;
     const forward = held('KeyE'), reverse = held('KeyQ');
     step(flight, {
@@ -135,7 +136,14 @@ export function flightInput(flight, onTransition) {
     if (discovery && ((flight.titanFinds ^ titanFinds) & titanSite(flight.titanTarget)?.bit)) flight.titanTarget = '';
     const survey = surveying() && (discovery || flight.subFirst !== subFirst || flight.subSecond !== subSecond ||
       flight.elapsed >= nextSurvey);
-    if (!retried && (flight.stage !== previousStage || flight.result || survey)) {
+    let transition = flight.stage !== previousStage || flight.result || survey;
+    if (crossing && !retried && proximaSurface(flight)) {
+      // A scan can happen in a climb or a landing during a flare. Wait for a safe pose.
+      pendingMilestone ||= transition || milestone !== proximaMilestone(flight);
+      transition = pendingMilestone && safeProximaSurface(flight);
+      if (transition) pendingMilestone = false;
+    }
+    if (!retried && transition) {
       nextSurvey = flight.elapsed + 8;
       onTransition?.(flight);
     }
@@ -183,7 +191,7 @@ export function flightInput(flight, onTransition) {
     waitingForRetry = false;
     // Apply each discrete command at its actual timestamp, even if several
     // taps occur in one frame. A held key cannot repeat across the handoff.
-    if (titanTap(flight, code) || europaTap(flight, code) || marsTransferring(flight) ||
+    if (proximaTap(flight, code) || titanTap(flight, code) || europaTap(flight, code) || marsTransferring(flight) ||
         marsFlightTap(flight, code) || marsDroneTap(flight, code) || transferring(flight) ||
         ['moonSite', 'moonLanded', 'moonOrbit'].includes(stage) || (stage === 'service' && code === 'Space')) {
       if (source !== null) tapped.add(source);
@@ -218,7 +226,9 @@ export function flightInput(flight, onTransition) {
   function pause(now, { saveSurvey = true } = {}) {
     advance(now, true);
     clear();
-    if (saveSurvey && surveying() && !retried && !paused) onTransition?.(flight);
+    if (saveSurvey && !retried && !paused && (surveying() || (crossing && safeProximaSurface(flight)))) {
+      onTransition?.(flight);
+    }
     paused = true;
   }
 

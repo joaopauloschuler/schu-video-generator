@@ -32,6 +32,7 @@ export function newFlight() {
 }
 
 export function completed(flight) {
+  if (flight.destination === 'proxima') return false;
   if (flight.destination === 'mars' || flight.destination === 'europa' || flight.destination === 'titan') {
     return flight.result === 'Landed' && flight.stage === 'rollout' && flight.speed === 0 && returnedSample(flight);
   }

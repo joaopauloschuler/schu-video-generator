@@ -68,7 +68,7 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
   function save(flight, restart = false) {
     // A second tab may have continued the survey. Check before updating
     // either its atlas or its checkpoint. An explicit restart still wins.
-    if (prepare && !restart) {
+    if ((prepare || openEnded) && !restart) {
       try {
         const current = storage().getItem(key);
         if (current && current !== persisted) {

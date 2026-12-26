@@ -3,6 +3,7 @@ import { odysseyLeg } from './odyssey-guidance.mjs';
 import { marsLeg } from './mars-legs.mjs';
 import { europaLeg } from './europa-legs.mjs';
 import { titanLeg } from './titan-legs.mjs';
+import { proximaChapter, proximaLeg } from './proxima-legs.mjs';
 
 const RETRY_SECONDS = 3;
 const SAMPLE_SECONDS = 0.1;
@@ -18,7 +19,8 @@ function compact(frames, boundary) {
   return frames.filter((frame, index) => {
     if (index >= recent) return true;
     // Numbered dives and flights repeat indefinitely in exploration mode.
-    const key = frame.flight.destination === 'titan' && frame.flight.titanTime ? frame.flight.stage : frame.label;
+    const key = frame.flight.destination === 'proxima' && frame.flight.base === 5 ? frame.label?.replace(/ \d+$/, '') :
+      frame.flight.destination === 'titan' && frame.flight.titanTime ? frame.flight.stage : frame.label;
     const landmark = frame.label && !seen.has(key);
     if (landmark) seen.add(key);
     if (!landmark && frame !== boundary && frame.flight.elapsed < next) return false;
@@ -80,9 +82,12 @@ export function flightRecorder(flight, commands) {
     if (!label && last && flight.gateIndex > last.flight.gateIndex) {
       label = 'Gate ' + flight.gateIndex + (activeGate(flight) ? ' clear' : ' · Dock');
     } else if (!label && current !== leg) {
-      const journeyLeg = flight.destination === 'europa' ? europaLeg : flight.destination === 'mars' ? marsLeg : odysseyLeg;
-      label = flight.destination === 'titan' ? titanLeg(current, flight).name : flight.odyssey ? journeyLeg(current).name :
+      const journeyLeg = flight.destination === 'proxima' ? proximaLeg : flight.destination === 'titan' ? titanLeg :
+        flight.destination === 'europa' ? europaLeg : flight.destination === 'mars' ? marsLeg : null;
+      label = journeyLeg ? journeyLeg(current, flight).name : flight.odyssey ? odysseyLeg(current).name :
         current === 'docking' && activeGate(flight) ? 'Approach' : current[0].toUpperCase() + current.slice(1);
+    } else if (!label && flight.destination === 'proxima') {
+      label = proximaChapter(flight, last.flight);
     }
     const keys = commands();
     if (!tap && !label && flight.elapsed < nextSample) {

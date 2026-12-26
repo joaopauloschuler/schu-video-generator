@@ -11,6 +11,8 @@ import { europaDiving, europaSubFields, flyEuropaSub, subVialDelivered } from '.
 import { TITAN_TRANSFER_CAPACITY, flyTitanTransfer, titanTransferFields, titanTransferring } from './titan-transfer.mjs';
 import { flyTitanFlight, titanFlightFields, titanFlying, titanSailFields } from './titan-flight.mjs';
 import { flyTitanSub, safeTitanSub, titanDiving, titanSubFields } from './titan-sub.mjs';
+import { flyProximaTransfer, proximaTransferFields, proximaTransferring } from './proxima-transfer.mjs';
+import { flyProximaSurface, proximaSurface, proximaSurfaceFields } from './proxima-surface.mjs';
 
 // The launch budget includes expendable boosters. At Kestrel only the
 // remaining vehicle's tanks can be refilled. Both budgets are delta-v in m/s.
@@ -61,7 +63,8 @@ function service(flight, { forward, brake }, dt) {
     flight.kit = flight.propellant === capacity;
   }
   if (flight.kit && brake) {
-    if (flight.destination === 'titan') Object.assign(flight, titanTransferFields(false));
+    if (flight.destination === 'proxima') Object.assign(flight, proximaTransferFields());
+    else if (flight.destination === 'titan') Object.assign(flight, titanTransferFields(false));
     else if (flight.destination === 'europa') Object.assign(flight, europaTransferFields(false));
     else if (flight.destination === 'mars') Object.assign(flight, marsTransferFields(false));
     else Object.assign(flight, transferFields(false, MIN_LUNAR));
@@ -76,7 +79,7 @@ export function earthEntry(flight) {
   enterAtmosphere(flight);
 }
 
-/** Advance one continuous journey. Only the stopped rollout completes its goal. */
+/** Advance one continuous journey. Earth returns end at rollout. Proxima stays open. */
 export function flyOdyssey(flight, controls, dt, approach, onGate) {
   if (departing(flight)) {
     flyDeparture(flight, controls, dt);
@@ -85,6 +88,10 @@ export function flyOdyssey(flight, controls, dt, approach, onGate) {
     if (flight.result === 'Docked') dock(flight);
   } else if (flight.stage === 'service') {
     service(flight, controls, dt);
+  } else if (proximaTransferring(flight)) {
+    if (flyProximaTransfer(flight, controls, dt) === 'arrival') Object.assign(flight, proximaSurfaceFields(flight));
+  } else if (proximaSurface(flight)) {
+    if (flyProximaSurface(flight, controls, dt) === 'settled') flight.kit = false;
   } else if (titanTransferring(flight)) {
     const event = flyTitanTransfer(flight, controls, dt);
     if (event === 'deploy') Object.assign(flight, titanFlightFields(flight), { kit: false });
