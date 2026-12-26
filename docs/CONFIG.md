@@ -20868,7 +20868,7 @@ For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each 
 anywhere in the project, even when the file size and modification time stay the same.
 In a project with extension code, the contents of every other file of the project and of its
 extension folders that Python opened in the scene's last render count too, such as a CSV its code
-reads or a module outside `extensions/`; not the files the code writes itself.
+reads or a module outside `extensions/`; not the files the code writes or deletes itself.
 Use `--force` after adding a file to a folder that a scene's code lists, or changing one that only
 another file refers to, or that only a database, another program or a native library (such as a video
 decoder) opens. The storyboard dispatches

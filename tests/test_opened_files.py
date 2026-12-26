@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sys
+import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,29 @@ def test_a_file_the_code_replaces_is_its_own(project: Project) -> None:
     assert opened_by(project, action) == {}
 
 
+def test_a_temporary_file_of_another_program_is_left_out(project: Project) -> None:
+    def action(root: Path) -> None:
+        with recording(None):   # as ffmpeg writes a picture
+            write_files(root, {"data/frame.txt": "f"})
+        (root / "data/frame.txt").read_bytes()
+        (root / "data/frame.txt").unlink()
+
+    assert opened_by(project, action) == {}
+
+
+def test_a_thread_may_open_a_file_while_the_recording_ends(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    class EndsTheRecording:
+        def __getattr__(self, name: str) -> bool:   # asked between the hook's two uses of the active recorder
+            opened_files._active = None
+            return False
+
+    def action(root: Path) -> None:
+        monkeypatch.setattr(opened_files, "_in_hook", EndsTheRecording())
+        (root / "data/sales.json").read_bytes()
+
+    assert opened_by(project, action) == {"data/sales.json": sha("12")}
+
+
 def test_nothing_is_recorded_between_two_recordings(project: Project) -> None:
     write_files(project.root, {"data/a.txt": "a", "data/b.txt": "b"})
     files = OpenedFiles(project)
@@ -157,7 +181,7 @@ def test_an_output_folder_that_holds_the_project_leaves_nothing_out(make_project
 
 def test_a_file_is_hashed_again_only_after_a_change(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hashed: list[Path] = []
-    monkeypatch.setattr(opened_files, "file_sha", lambda path: hashed.append(path) or "x")
+    monkeypatch.setattr(opened_files, "file_sha256", lambda path: hashed.append(path) or "x")
     file = tmp_path / "a.csv"
     file.write_text("1", encoding="utf-8")
     assert contents_sha(file) == contents_sha(file) == "x" and len(hashed) == 1
@@ -165,6 +189,16 @@ def test_a_file_is_hashed_again_only_after_a_change(tmp_path: Path, monkeypatch:
     assert contents_sha(file) == "x" and len(hashed) == 2
     file.unlink()
     assert contents_sha(file) is None and contents_sha(tmp_path) is None
+
+
+def test_a_huge_file_is_not_read_into_memory(tmp_path: Path) -> None:
+    with (tmp_path / "a.bin").open("wb") as file:
+        file.truncate(32 << 20)
+    tracemalloc.start()
+    contents_sha(tmp_path / "a.bin")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 8 << 20
 
 
 # ----- which scenes are out of date ---------------------------------------------------------------

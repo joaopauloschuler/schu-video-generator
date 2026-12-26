@@ -20,14 +20,14 @@ from vidgen.errors import VidgenError
 from vidgen.fonts import PROJECT_FONTS_FOLDER
 from vidgen.includes import project_relative
 from vidgen.project import CONFIG_SUFFIXES, DEFAULT_OUTPUT_DIR, Project, is_project_config, read_config_file
-from vidgen.web.loaded import file_sha
+from vidgen.soundfont import file_sha256
 
 _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 #: The flags of an ``open`` that may change the file.
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
 #: Path -> size, modification time and SHA-256 (:func:`contents_sha`).
-_HASHES: dict[Path, tuple[int, int, str | None]] = {}
+_HASHES: dict[Path, tuple[int, int, str]] = {}
 
 
 def contents_sha(path: Path) -> str | None:
@@ -37,11 +37,11 @@ def contents_sha(path: Path) -> str | None:
         if not path.is_file():
             return None
         stat = path.stat()
+        known = _HASHES.get(path)
+        if known is None or known[:2] != (stat.st_size, stat.st_mtime_ns):
+            known = _HASHES[path] = (stat.st_size, stat.st_mtime_ns, file_sha256(path))
     except (OSError, ValueError):
         return None
-    known = _HASHES.get(path)
-    if known is None or known[:2] != (stat.st_size, stat.st_mtime_ns):
-        known = _HASHES[path] = (stat.st_size, stat.st_mtime_ns, file_sha(path))
     return known[2]
 
 
@@ -61,7 +61,7 @@ def _config_files(project: Project) -> set[Path]:
 
 class OpenedFiles:
     """Collects the files of ``project`` and of its extension folders that Python opens while
-    :func:`recording`, except those the fingerprint tracks anyway and those the code writes itself."""
+    :func:`recording`, except those the fingerprint tracks anyway and those the code writes or deletes itself."""
 
     def __init__(self, project: Project) -> None:
         self._root = root = project.root
@@ -121,8 +121,9 @@ class OpenedFiles:
 
     def found(self) -> dict[str, str | None]:
         """Each file's path from the project folder -> its SHA-256 when it was first opened (``None``: missing)."""
+        # a file read and gone since is a temporary one that another program wrote (ffmpeg's picture)
         return {project_relative(file, self._root): sha for file, sha in sorted(self._hashes.items())
-                if file not in self._written and not self._is_other_config(file)}
+                if file not in self._written and (sha is None or file.exists()) and not self._is_other_config(file)}
 
 
 _active: OpenedFiles | None = None
@@ -131,11 +132,12 @@ _in_hook = threading.local()
 
 
 def _audit(event: str, args: tuple[Any, ...]) -> None:
-    if _active is None or event not in ("open", "os.rename") or getattr(_in_hook, "busy", False):
+    files = _active   # another thread may end the recording meanwhile
+    if files is None or event not in ("open", "os.rename") or getattr(_in_hook, "busy", False):
         return
     _in_hook.busy = True   # hashing opens files too
     try:
-        _active.note(event, args)
+        files.note(event, args)
     except (OSError, ValueError, TypeError):   # an odd path must not stop the code that opens it
         pass
     finally:
