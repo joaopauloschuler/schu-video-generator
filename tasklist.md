@@ -527,7 +527,6 @@ Bugs / correctness
 - [ ] A `type` text of a `screenshot` step, or a narration text, made only of invisible characters (zero-width space) is accepted by `vidgen validate`: the first stops the render with a traceback, the second is sent to the voice as a paid request (so are `...` alone and an emoji alone)
 - [ ] `music_data`: a custom `t0` above about 89 000 s on a looping score stops with an `OverflowError`
 - [ ] `pronunciation: {word: ""}` drops the word from the voice, and `vidgen validate` says nothing
-- [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: `scenes/bar_difference.py` imports `needed_decimals` from `vidgen.layout`; export it from `vidgen.api` or use a name the API has
 
 Quality (what an agent's video looks like)
 - [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
