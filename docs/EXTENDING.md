@@ -1091,8 +1091,8 @@ Event data:
 Render hooks run in the `vidgen render` process (not in the per-scene worker processes);
 `post_scene` runs once per scene rendered in this run (not for reused renders).
 What a `post_render` hook changes in `srt` and `<output>_chapters.txt` counts as vidgen's text, not as
-an edit by hand. A file the author edited stays, so the hook gets it again on every
-render: a line it appends is then appended each time.
+an edit by hand. When the author edited one of them and it stays, the hook can read it, but what the
+hook changes in it is undone.
 `vidgen storyboard` dispatches `post_scene` for the scenes it renders, but not `pre_render` or
 `post_render` (it does not make a video).
 

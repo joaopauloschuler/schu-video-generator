@@ -149,8 +149,10 @@ def test_what_a_hook_changes_is_no_edit(texts: Texts) -> None:
     for text in ("one\n", "one\n", "two\n", None, None, "three\n"):   # None: the hook makes the file itself
         assert written_with_hook(text, f"{text} and more\n") == "" and list(texts.files()) == ["out.srt"], text
     texts.edit("mine\n")
-    assert LEFT in written_with_hook("three\n", "mine and more\n")
-    assert COPIED in texts.write("four\n") and texts.files() == {"out.srt": "four\n", "out_edited.srt": "mine and more\n"}
+    assert LEFT in written_with_hook("three\n", "the hook's\n") and texts.files() == {"out.srt": "mine\n"}
+    with hook_changes_recorded(texts.project, False, [texts.path]):
+        texts.path.unlink()
+    assert COPIED in texts.write("four\n") and texts.files() == {"out.srt": "four\n", "out_edited.srt": "mine\n"}
     with pytest.raises(RuntimeError), hook_changes_recorded(texts.project, False, [texts.path]):
         texts.edit("half")
         raise RuntimeError

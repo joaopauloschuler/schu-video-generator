@@ -118,15 +118,19 @@ def write_text_keeping_edits(project: Project, preview: bool, path: Path, text: 
 @contextmanager
 def hook_changes_recorded(project: Project, preview: bool, paths: Iterable[Path]) -> Iterator[None]:
     """While hooks run: what they change in (or make as) the text files ``paths`` counts as vidgen's,
-    not as an edit by hand. A file that was edited before stays edited."""
+    not as an edit by hand. A file that was edited before gets its bytes back: at the next render the
+    hooks would change it once more, or they replaced the edit."""
     records = _read_records(project, preview)
     texts: dict[Path, str] = {}   # the unedited files' text_sha256
+    edited: dict[Path, bytes] = {}
     for path in paths:
         data, record = _bytes_of(path), records.get(_key(project, path))
         if data is None:
             texts[path] = ""
         elif record is not None and _sha256(data) == record.file_sha256:
             texts[path] = record.text_sha256
+        else:
+            edited[path] = data
     try:
         yield
     finally:
@@ -134,6 +138,9 @@ def hook_changes_recorded(project: Project, preview: bool, paths: Iterable[Path]
         _update_records(project, preview, {
             _key(project, path): WrittenText(texts[path], _sha256(data)) for path, data in after.items() if data is not None
         })
+        for path, data in edited.items():
+            if _bytes_of(path) != data:
+                write_bytes_atomic(path, data)
 
 
 __all__ = ["RECORDS_FILE", "WrittenText", "hook_changes_recorded", "write_text_keeping_edits"]

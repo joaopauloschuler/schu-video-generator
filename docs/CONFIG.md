@@ -116,8 +116,9 @@ While its own text is the same as before your edit, your file stays; delete it t
 again. When its own text changed, or there is nothing to write any more, it keeps your file as
 `<name>_edited.srt` (`_edited_2`, ...; `.txt`, `.vtt`) and then writes or removes the original. Both
 give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
-a file without one (`build/` was deleted) counts as edited. `vidgen subtitles` has
-its own rule: see "Translated subtitles" in [languages and translations](#languages-and-translations).
+a file without one (`build/` was deleted) counts as edited. Two commands differ: `vidgen subtitles` has
+its own rule (see "Translated subtitles" in [languages and translations](#languages-and-translations)), and
+the files `vidgen remote` brings back replace yours, unless you edited them during its run.
 
 **Several configs in one folder** (`video.yaml`, `teaser.yaml`): give each its own `output:`;
 without one, each writes `<folder name>.mp4`. `vidgen validate` warns about another config that
