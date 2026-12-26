@@ -1,5 +1,6 @@
 import { CATALOG } from './yard-catalog.mjs';
 
+export const MAX_CELL = 64;
 const AXES = ['x', 'y', 'z'];
 const FACES = [[1,0,0], [0,1,0], [0,0,1], [-1,0,0], [0,-1,0], [0,0,-1]];
 const CLEARANCE = { nose: [0,0,-1], aft: [0,0,1], below: [0,-1,0], above: [0,1,0] };
@@ -84,6 +85,7 @@ export function sockets({ parts }) {
   for (const part of parts) {
     for (const normal of FACES) {
       const at = neighbor(part.at, normal);
+      if (at.some(n => Math.abs(n) > MAX_CELL)) continue;
       if (!unavailable.has(at.join())) open.push({ id: part.id, at, normal: [...normal] });
     }
   }

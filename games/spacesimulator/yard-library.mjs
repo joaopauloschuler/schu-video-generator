@@ -8,9 +8,9 @@ export function createLibrary(storage = () => globalThis.localStorage) {
   const designs = new Map();
   let draft = null, persisted = null, saved = false;
   try {
-    persisted = storage().getItem(KEY);
-    if (persisted && persisted.length <= 2 * 1024 * 1024) {
-      const data = JSON.parse(persisted);
+    const raw = storage().getItem(KEY);
+    if (raw && raw.length <= 2 * 1024 * 1024) {
+      const data = JSON.parse(raw);
       if (data?.version === 1 && Array.isArray(data.designs)) {
         for (const entry of data.designs.slice(0, MAX_DESIGNS)) {
           try {
@@ -19,7 +19,11 @@ export function createLibrary(storage = () => globalThis.localStorage) {
           } catch { /* Recover the other designs even if one is damaged. */ }
         }
         if (data.draft) draft = validateBlueprint(data.draft);
-        saved = true;
+        // Only allow autosave to replace a library this version could read.
+        if (data.designs.length <= MAX_DESIGNS) {
+          persisted = raw;
+          saved = true;
+        }
       }
     }
   } catch { /* Unavailable storage or invalid JSON. */ }

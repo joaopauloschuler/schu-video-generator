@@ -1,5 +1,5 @@
 import { CATALOG, SCALES } from './yard-catalog.mjs';
-import { connectedIds, rotated } from './yard-grid.mjs';
+import { connectedIds, MAX_CELL, rotated } from './yard-grid.mjs';
 import { STARTERS } from './yard-starters.mjs';
 
 export { CATALOG, SCALES, PITCH, stats } from './yard-catalog.mjs';
@@ -7,7 +7,6 @@ export { connectedIds, links, sockets, orient, forward, rotated } from './yard-g
 
 export const MAX_PARTS = 256;
 export const MAX_JSON_LENGTH = 128 * 1024;
-const MAX_CELL = 64;
 const MAX_HISTORY = 80;
 const approved = new WeakSet();
 const approvedParts = new WeakSet();

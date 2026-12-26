@@ -119,6 +119,14 @@ test('mirrored changes and history are atomic, including failures and redo branc
   assert.deepEqual(editor.blueprint.parts[1].at, [0,0,1]);
 });
 
+test('sockets only offer cells inside the build grid', () => {
+  const bp = newBlueprint();
+  const corner = edit(bp, { op: 'move', id: bp.root, at: [64,-64,64] });
+  const open = sockets(corner);
+  assert.equal(open.length, 3);
+  for (const { at } of open) edit(corner, { op: 'add', type: 'truss', at });
+});
+
 test('malformed and excessive imports cannot inject engineering data or invalid blocks', () => {
   const bp = starter();
   const first = bp.parts[0];
@@ -140,6 +148,18 @@ function memory(initial = null) {
   let value = initial;
   return () => ({ getItem: () => value, setItem(key, text) { value = text; } });
 }
+
+test('autosave leaves unreadable or newer libraries intact', () => {
+  const ship = starter();
+  for (const raw of ['{', JSON.stringify({ version: 2, designs: [ship] })]) {
+    const storage = memory(raw);
+    const library = createLibrary(storage);
+    library.saveDraft(ship);
+    assert.equal(library.draft, ship);
+    assert.equal(library.saved, false);
+    assert.equal(storage().getItem(), raw);
+  }
+});
 
 test('named files and unsaved changes reload separately, even with identical imported IDs', () => {
   const storage = memory();
