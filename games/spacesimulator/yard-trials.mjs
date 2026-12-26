@@ -21,7 +21,7 @@ function flyCourse(deck,bp,id,options,open) {
   return deck.start(flight,{
     title:mission.name, label:'Trial', context:'Course', view:'formation', paused:true,
     start(s) {
-      scenery = courseView(s.view,course);
+      s.scenery = scenery = courseView(s.view,course);
       panel = coursePanel(s,course,() => { deck.exit(); open(); });
     },
     step(s,input) { panel.step(input); },

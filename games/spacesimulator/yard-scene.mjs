@@ -46,14 +46,13 @@ function stageDisplay(scene) {
         model.update({...f,blueprint,health:status,readings:null,chute:false});
         model.object.traverse(node => { if (node.isLight) node.visible = false; });
         scene.add(model.object);
-        spent.add({ model, place:group.place });
+        spent.add({ model, root:blueprint.root, place:group.place });
       }
     },
     update(f,origin) {
       for (const group of spent) {
-        if (group.place(group.model.object,f.elapsed,origin)) continue;
-        group.model.dispose();
-        spent.delete(group);
+        // Released blocks can come back into frame when scrubbing a replay.
+        group.model.object.visible = !(group.root in f.health) && group.place(group.model.object,f.elapsed,origin);
       }
     },
     dispose() {
@@ -61,6 +60,17 @@ function stageDisplay(scene) {
       spent.clear();
     },
   };
+}
+
+/** Keep movie frames at their output resolution on every device. */
+export function viewport(renderer,output) {
+  const canvas = renderer.domElement;
+  const width = output?.width ?? canvas.clientWidth, height = output?.height ?? canvas.clientHeight;
+  const ratio = output ? 1 : Math.min(globalThis.devicePixelRatio ?? 1,1.65,Math.sqrt(1650000/(width*height)));
+  if (width && height && (canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio))) {
+    renderer.setDrawingBufferSize(width,height,ratio);
+  }
+  return {width,height};
 }
 
 /** Host owns the shared canvas, renderer and simulation clock. Distances in metres. */
@@ -126,29 +136,27 @@ export function createFlightScene(renderer,initial) {
     }
   }
   function draw(f=initial,input={},nearby=[],options={}) {
-    const { clientWidth:width, clientHeight:height } = canvas;
-    if (!width || !height || closed) return;
-    const ratio = Math.min(globalThis.devicePixelRatio ?? 1,1.65,Math.sqrt(1650000/(width*height)));
-    if (canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio)) {
-      renderer.setDrawingBufferSize(width,height,ratio);
-    }
+    if (closed) return;
+    const {width,height} = viewport(renderer,options.output);
+    if (!width || !height) return;
     origin.fromArray(f.position);
     ship.update(f,input);
     ship.object.position.setScalar(0);
     company(nearby,f);
     stages.update(f,origin);
-    aim(f,view,width,height,{...options,orbit:manual.position,nearby,targetBox});
+    aim(f,options.view ?? view,width,height,{...options,orbit:manual.position,nearby,targetBox});
     if (f.eva && !suit) {
       suit = spacewalk();
       scene.add(suit.rig);
     }
     if (suit) {
       suit.rig.visible = !!f.eva;
-      if (f.eva) suit.update(f,input,ship,camera,selected);
+      if (f.eva) suit.update(f,input,ship,camera,options.output ? options.selected : selected);
     }
     world = environment(f.environment);
     world.update(f,camera);
-    renderer.render(scene,camera);
+    if (options.output) renderClean();
+    else renderer.render(scene,camera);
   }
   function pick(x,y) {
     const rect = canvas.getBoundingClientRect();
@@ -166,8 +174,12 @@ export function createFlightScene(renderer,initial) {
   function renderClean() {
     const restore = ship.marker.visible;
     ship.marker.visible = false;
+    if (suit) suit.locator.visible = false;
     try { renderer.render(scene,camera); }
-    finally { ship.marker.visible = restore; }
+    finally {
+      ship.marker.visible = restore;
+      if (suit) suit.locator.visible = true;
+    }
   }
   return {
     scene, camera, renderer, controls, ship, visitors, origin, targetBox, pick, draw, renderClean,

@@ -1,5 +1,5 @@
 import { exportBlueprint, importBlueprint, MAX_JSON_LENGTH, newBlueprint, starter } from './yard-blueprint.mjs';
-import { button, el, node } from './yard-ui.mjs';
+import { button, download, el, node } from './yard-ui.mjs';
 
 export function ask(question, detail, action, name = '') {
   const dialog = el('decision'), input = el('newName');
@@ -19,15 +19,6 @@ export function ask(question, detail, action, name = '') {
   return new Promise(resolve => {
     dialog.onclose = () => resolve(dialog.returnValue === 'accept' ? (name ? input.value : true) : false);
   });
-}
-
-function download(bp) {
-  const link = node('a');
-  const url = URL.createObjectURL(new Blob([exportBlueprint(bp)],{type:'application/json'}));
-  link.href = url;
-  link.download = (bp.name.replace(/[^a-z0-9_-]+/gi,'-') || 'blueprint')+'.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url),30000);
 }
 
 /** Bind the device library. Ask before replacing the one autosave slot. */
@@ -117,7 +108,7 @@ export function bindShelf({ draft, library, refresh, change, notice }) {
   };
   el('export').onclick = () => {
     try {
-      download(draft.bp);
+      download(new Blob([exportBlueprint(draft.bp)],{type:'application/json'}),draft.bp.name,'json');
       report('Downloading “'+draft.bp.name+'” as JSON.');
     } catch (error) { report(error.message,true); }
   };
