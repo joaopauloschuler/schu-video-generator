@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVoyage, performVoyage, previewOrder } from './universe-voyage.mjs';
-import { colonyReport, GREEN, performGenesis, plotOutput } from './universe-genesis.mjs';
-import { elapsed, forecast, freePlot, position, project, snapshot } from './universe-colony-plans.mjs';
+import { BERTHS, colonyReport, GREEN, HOLD_LIMIT, KIT, performGenesis, plotOutput, SETTLERS } from './universe-genesis.mjs';
+import { elapsed, forecast, freePlot, position, project, snapshot, tenderTarget } from './universe-colony-plans.mjs';
 
 function prepareMars() {
   const v=createVoyage();
@@ -34,7 +34,11 @@ test('Proxima suggestions use terrain, preserve power, and reach forests',()=>{
   order({op:'advance',months:12});
   order({op:'embark'});
   const act=command=>performGenesis(g,'proxima',command);
+  assert.equal(tenderTarget(g,'people'),SETTLERS);
+  assert.equal(tenderTarget(g,'fuel'),KIT.fuel);
   act({op:'found',site:'dawn'});
+  assert.equal(tenderTarget(g,'people'),BERTHS);
+  assert.equal(tenderTarget(g,'fuel'),HOLD_LIMIT);
   act({op:'build',...project(g,'proxima')});
   act({op:'advance',months:36});
   for (const type of ['observatory','reactor','climate']) {
@@ -42,6 +46,7 @@ test('Proxima suggestions use terrain, preserve power, and reach forests',()=>{
     assert.equal(next.type,type);
     act({op:'build',...next});
   }
+  assert.equal(freePlot(g.colonies.proxima,'mine'),1);
   const before=snapshot(g);
   act({op:'advance',months:1200});
   assert.equal(colonyReport(g,'proxima').progress,GREEN);

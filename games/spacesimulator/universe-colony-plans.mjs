@@ -1,4 +1,4 @@
-import { BUILDINGS, PLOTS, WORLDS, colonyReport, forecastGenesis, freighterReport } from './universe-genesis.mjs';
+import { BERTHS, BUILDINGS, HOLD_LIMIT, KIT, PLOTS, SETTLERS, WORLDS, colonyReport, forecastGenesis, freighterReport } from './universe-genesis.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
 import { number } from './yard-ui.mjs';
 
@@ -8,7 +8,13 @@ export const duration = months => months%12 ? months+' mo' : months/12+' yr';
 
 export function freePlot(colony,type) {
   const free=PLOTS.filter(p=>!!BUILDINGS[type].orbit===p.orbit && !colony.buildings.some(b=>b.plot===p.id));
-  return (free.find(p=>p.bonus===type) ?? free[0])?.id;
+  return (free.find(p=>p.bonus===type) ?? free.find(p=>!p.bonus) ?? free[0])?.id;
+}
+
+export function tenderTarget(g,key) {
+  const settlers=key==='people';
+  if (g.colonies.proxima) return settlers?BERTHS:HOLD_LIMIT;
+  return settlers?SETTLERS:KIT[key];
 }
 
 // Keep the next useful project selected while the warehouses fill. The player

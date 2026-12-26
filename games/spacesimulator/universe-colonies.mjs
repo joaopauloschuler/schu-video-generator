@@ -4,7 +4,7 @@ import { DESTINATIONS, objective, kitAboard, previewOrder } from './universe-voy
 import { SITES, WORLDS, KIT, prospects } from './universe-genesis.mjs';
 import { atlas, starfield } from './universe-atlas.mjs';
 import { duration, goods, project, snapshot, elapsed } from './universe-colony-plans.mjs';
-import { courseButton, field, block, hint, order, stack, split, stock, toggle, labeled } from './universe-colony-ui.mjs';
+import { courseButton, field, block, hint, order, stack, split, stock, tenderTitle, toggle, labeled } from './universe-colony-ui.mjs';
 import { settlement } from './universe-districts.mjs';
 import { cargo, freight } from './universe-logistics.mjs';
 
@@ -148,8 +148,7 @@ function consoleView(app,body,data={}) {
     else if (page==='cargo') body.append(cargo(ui));
     else if (g.colonies[page]) body.append(settlement(ui,page));
     else {
-      body.append(page==='survey'?prospect(ui):landing(ui,page),
-        node('h3','Landing tender · '+(g.colonies.proxima?'Stores / kit':'Aboard / required')),stock(g));
+      body.append(page==='survey'?prospect(ui):landing(ui,page),tenderTitle(g),stock(g));
     }
     s.from=null;
     if (message) app.notice(message,false,4600);

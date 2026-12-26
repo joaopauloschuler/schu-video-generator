@@ -6,7 +6,7 @@ import {
   colonyReport, freighterReport, freighterStats,
 } from './universe-genesis.mjs';
 import { duration, forecast, goods, position } from './universe-colony-plans.mjs';
-import { block, courseButton, field, hint, labeled, order, picker, row, split, stack, stock, toggle } from './universe-colony-ui.mjs';
+import { block, courseButton, field, hint, labeled, order, picker, row, split, stack, stock, tenderTitle, toggle } from './universe-colony-ui.mjs';
 import { atlas, starfield } from './universe-atlas.mjs';
 
 const resources=RESOURCES.map(key=>[key,key==='parts'?'Parts · Components':key[0].toUpperCase()+key.slice(1)]);
@@ -14,7 +14,7 @@ const resources=RESOURCES.map(key=>[key,key==='parts'?'Parts · Components':key[
 export function cargo(ui) {
   const {app,g,render}=ui, world=app.v.here;
   const r=colonyReport(g,world);
-  const tender=stack(node('h3','Landing tender · Aboard / kit'),stock(g),
+  const tender=stack(tenderTitle(g),stock(g),
     hint('Room for '+BERTHS+' settlers and '+HOLD_LIMIT+' units of each resource.'));
   if (!r) {
     tender.append(hint('Transfer cargo and settlers from local orbit.'));

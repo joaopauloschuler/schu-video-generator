@@ -1,7 +1,7 @@
 import { node, button, number } from './yard-ui.mjs';
 import { DESTINATIONS, previewOrder } from './universe-voyage.mjs';
-import { RESOURCES, KIT, SETTLERS, DEPOT_LIMIT } from './universe-genesis.mjs';
-import { signed } from './universe-colony-plans.mjs';
+import { RESOURCES, DEPOT_LIMIT } from './universe-genesis.mjs';
+import { signed, tenderTarget } from './universe-colony-plans.mjs';
 
 export function block(style,...children) {
   const element=node('div','',style);
@@ -77,6 +77,8 @@ export function order(ui,label,command,success,{primary=true,inputs=[],confirm,q
   return block('g-command',b,detail);
 }
 
+export const tenderTitle=g=>node('h3','Landing tender · Aboard / '+(g.colonies.proxima?'capacity':'required'));
+
 export function stock(g,report=null) {
   const header=block('g-stock');
   const value=(label,n,limit,delta,short=false)=>{
@@ -91,8 +93,10 @@ export function stock(g,report=null) {
     header.append(cell);
   };
   if (!report) {
-    value('Settlers',g.colonists,SETTLERS,'/ '+SETTLERS,g.colonists<SETTLERS);
-    for (const key of RESOURCES) value(key,g.hold[key],KIT[key],'/ '+KIT[key],g.hold[key]<KIT[key]);
+    for (const key of ['people',...RESOURCES]) {
+      const people=key==='people', count=people?g.colonists:g.hold[key], target=tenderTarget(g,key);
+      value(people?'Settlers':key,count,target,'/ '+target,!g.colonies.proxima && count<target);
+    }
   } else {
     for (const key of RESOURCES) {
       const {stock,rates,incoming,shortages}=report;
