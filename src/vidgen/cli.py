@@ -351,7 +351,7 @@ def project_problems(project: Project) -> list[Problem]:
     options, scene references); also checks the project's ``assets/icons``,
     the sounds of the scenes' ``sfx:`` lists, the ``music:`` sources, the
     ``soundfont:`` file, a designed
-    ``thumbnail:``'s icon, image, preset and background and the ``characters:`` colours,
+    ``thumbnail:``'s icon, image, highlight, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
     scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, an audio
     file's cover, and that no render would overwrite a file the config names. Each problem points where its
@@ -508,7 +508,8 @@ def validate_warnings(project: Project) -> list[str]:
     :func:`pronunciation_warnings`, named voices no beat uses and transitions that hold the
     scene before them longer, carries through a transition that moves them,
     a YouTube chapter list YouTube would ignore, texts a translation file leaves in
-    the source language and base pronunciations kept in another language, generated
+    the source language, words to highlight on the thumbnail that lack a translation and base
+    pronunciations kept in another language, generated
     pictures not made yet and prompts asking for words in a picture, OpenRouter TTS models
     and voices not in the bundled list and ``timestamps`` it cannot honour, and SVG
     characters' unavailable actions and part warnings, parts the characters' own
@@ -537,6 +538,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.overlap import overlap_warnings
     from vidgen.browser.chromium import install_warnings
     from vidgen.redact import redact_warnings
+    from vidgen.thumbnail import thumbnail_warnings
     from vidgen.transitions import transition_warnings
     from vidgen.translation import has_own_translations, language_warnings, translation_warnings, untranslated_warnings
     from vidgen.tts import tts_warnings
@@ -563,6 +565,7 @@ def validate_warnings(project: Project) -> list[str]:
         + translation_warnings(project)
         + ([] if has_own_translations(project) else untranslated_warnings(project))   # its own file: warned about above
         + language_warnings(project)
+        + thumbnail_warnings(project)
         + imagegen_warnings(project)
         + character_look_warnings(project.config, project.root)
         + character_pose_warnings(project.config, project.root)

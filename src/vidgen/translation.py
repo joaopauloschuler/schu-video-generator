@@ -24,7 +24,7 @@ lists them.
 on-screen text; a :data:`TextRef` field names such a text (a bar chart's ``highlight: "4K"``) and
 follows its translation. Beat texts, a scene's ``chapter``, the video ``title``, ``metadata``
 texts, ``chapters.intro``, the ``title`` and ``description`` of ``publish`` and the thumbnail's
-``title`` / ``subtitle`` are translatable too.
+``title``, ``subtitle`` and ``highlight`` are translatable too.
 The source of a text with variables (:mod:`vidgen.variables`) is the text as written, ``In ${city}``, so
 a new value makes no translation stale; a translation may use them too.
 Applying a file needs no scene types (the keys are plain paths); listing the texts
@@ -96,7 +96,7 @@ TextRef = Annotated[str, TEXT_REF]
 TOP_LEVEL_TEXTS: tuple[str, ...] = ("title",)
 METADATA_TEXTS: tuple[str, ...] = ("title", "album", "comment", "description")
 PUBLISH_TEXTS: tuple[str, ...] = ("title", "description")
-THUMBNAIL_TEXTS: tuple[str, ...] = ("title", "subtitle")
+THUMBNAIL_TEXTS: tuple[str, ...] = ("title", "subtitle", "highlight")
 
 # ----- keys --------------------------------------------------------------------------------------
 
@@ -997,8 +997,13 @@ def extract_texts(
         section = data.get(group)
         if isinstance(section, dict):
             for name in names:
-                if isinstance(section.get(name), str):
-                    sink.text([Seg("field", group), Seg("field", name)], section[name])
+                value, path = section.get(name), [Seg("field", group), Seg("field", name)]
+                if isinstance(value, str):
+                    sink.text(path, value)
+                elif isinstance(value, list):   # thumbnail.highlight
+                    for i, item in enumerate(value):
+                        if isinstance(item, str):
+                            sink.text([*path, Seg("index", i)], item)
     chapters = data.get("chapters")
     if isinstance(chapters, dict) and isinstance(chapters.get("intro"), str):
         sink.text([Seg("field", "chapters"), Seg("field", "intro")], chapters["intro"])

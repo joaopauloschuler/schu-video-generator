@@ -70,7 +70,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`, and `no_voice`; see [upload texts](#upload-texts-publish-vidgen-publish) |
-| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
+| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
 | `cartoon_style` | none | style words added to every `generate:` prompt of [`stage`](#generated-backgrounds-cartoon_style) scenes, so a cartoon's backgrounds look alike (`"flat colours, thick outlines, soft shadows"`); part of those pictures' cache key; a variant may change it |
@@ -518,6 +518,15 @@ thumbnail:                    # a designed card: big bold title, legible when sh
 ```
 
 ```yaml
+thumbnail:                    # a designed card on a picture
+  title: "77% is dead weight"
+  image: assets/cover.jpg
+  layout: behind              # the picture fills the card (default beside)
+  focus: [0.7, 0.4]           # where its subject is: kept near the middle when the picture is cropped
+  highlight: ["77%"]          # words of the title in the theme's highlight colour
+```
+
+```yaml
 thumbnail:                    # a frame of a scene
   scene: results
   beat: 2                     # its id or number (from 1); default: the scene's last beat
@@ -535,14 +544,18 @@ thumbnail:                    # a frame of a scene
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
 | `image` | none | designed: a picture (path relative to the project; not an `.svg`) filling the right part (the top part in 9:16 / square), turned as its EXIF orientation says, the card's background showing through transparent parts; `icon` or `image`, not both |
+| `layout` | `beside` | designed: `behind`: the `image` (required) fills the card behind the text. The text stays on the left in 16:9, and is centred at the bottom in 9:16 / square, so choose a picture whose subject is on the right, or at the top |
+| `focus` | `[0.5, 0.5]` | with `layout: behind`: `[x, y]` in 0-1 (0,0 = top left), the point of the picture kept nearest the middle when it is cropped |
+| `shade` | `0.75` | with `layout: behind`: how much of the card's `background` covers the picture under the text (0-1); it fades out right of the text, or above it in 9:16 / square |
+| `highlight` | none | designed: words of the title (a text or a list; whole words, the same capitals, every place where they are) in the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 and is not the title's colour. Words that are not in the title are a `vidgen validate` error; a variant with its own `title` gives its own `highlight` (`null`: none) |
 | `preset` | the video's theme | designed: a [theme preset](#theme-presets)'s colours and fonts alone (not the video's own theme values) |
 | `background` | the theme's | designed: background colour (theme token or hex); the title is `text`, or black / white when `text` would not reach 4.5:1 on it |
 | `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit; without it an old JPEG is removed |
 | `auto` | `true` | write the thumbnail at the end of every `vidgen render` (`false`: only `vidgen thumbnail`) |
 
 A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`) or a designed card (`title`,
-`subtitle`, `icon` / `image`, `preset`, `background`); mixing the two is a config error, and
-`vidgen validate` checks the scene, beat, icon, image, preset and colour. Without a `thumbnail:`
+`subtitle`, `icon` / `image`, `layout`, `focus`, `shade`, `highlight`, `preset`, `background`); mixing the two is a config error, and
+`vidgen validate` checks the scene, beat, icon, image, highlight, preset and colour. Without a `thumbnail:`
 section `vidgen thumbnail` draws a designed card of the video's title (and `render` writes none).
 Changing `thumbnail:` re-renders no scene.
 
@@ -566,7 +579,8 @@ look at it (an AI author: open it as an image) before publishing. A designed car
 | `min_font` | warning | the title is under 14 px (any other text under 10 px) at the small size: shorten it so it can be set larger |
 | `fit` | warning | the title does not fit even at the smallest size (about 14 px small) and was cut with `…` |
 | `glyphs` | warning | the title or subtitle has emoji or symbols that its font cannot draw; the card leaves them out |
-| `contrast` | warning | title or subtitle below 4.5:1 (WCAG AA) on the background |
+| `contrast` | warning | title or subtitle below 4.5:1 (WCAG AA) on the background. With `layout: behind`, on the shaded picture behind each line of text (all but its worst 5 % of pixels): raise `shade` or move `focus` |
+| `highlight` | warning | the highlight is drawn in the title's colour: no other theme colour reaches 4.5:1, the title has right-to-left text, or only one of `title` and `highlight` is translated |
 | `max_words` | info | more than 6 words in the title; two Chinese or Japanese characters count as one word (thumbnails read best with a few) |
 | `file_size` | warning | the PNG (or, with `jpeg`, the JPEG) is over YouTube's 2 MB limit |
 | `resolution` | info | a frame thumbnail from a render smaller than the thumbnail (e.g. `--preview`) is scaled up |
@@ -4192,7 +4206,7 @@ translation, and a new value makes nothing stale. A text that is only `${slogan}
 the variant its own value (`vars: {slogan: ...}`).
 
 **Keys** are config paths with ids instead of positions where there are ids: `title`,
-`metadata.title|album|comment|description`, `publish.title|description`, `chapters.intro`, `thumbnail.title|subtitle`,
+`metadata.title|album|comment|description`, `publish.title|description`, `chapters.intro`, `thumbnail.title|subtitle|highlight` (`thumbnail.highlight[0]` in a list),
 `overlays.<id>.<option>` (a lower third's `name`, a watermark's `text`), `scenes.<id>.chapter`
 (or `.chapter.title`), `scenes.<id>.beats.<beat id>.text`, `scenes.<id>.beats.<beat
 id>.actions[<n>].label` (callouts), `scenes.<id>.overlays.<id>.<option>` and
@@ -21717,7 +21731,7 @@ on a failed scene are as for `vidgen render --json`.
 | `path`, `width`, `height`, `bytes` | str, int, int, int | the PNG |
 | `jpeg`, `jpeg_bytes` | str \| null, int \| null | the JPEG (`null` without `jpeg` / `--jpeg`) |
 | `small` | str | the copy at YouTube's small size (long side 320 px), to look at |
-| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, preset, background, title_px, subtitle_px, title_lines}` |
+| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
 | `checks` | list | `{rule, severity, message}`, see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `rendered` | list | scenes rendered for a frame thumbnail (empty when their renders were current) |
 | `elapsed` | float | wall time of the command |

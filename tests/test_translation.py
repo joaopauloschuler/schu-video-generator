@@ -549,7 +549,7 @@ def test_actions_overlays_and_top_level_texts_are_listed() -> None:
     data = minimal_config(
         metadata={"title": "Meta", "artist": "Jane"},
         chapters={"intro": "Opening"},
-        thumbnail={"title": "Thumb", "subtitle": "Sub"},
+        thumbnail={"title": "Thumb", "subtitle": "Sub", "highlight": ["Thumb"]},
         publish={"title": "Upload", "description": "About", "tags": ["tag"], "credits": ["Music: Jane"]},
         overlays=[{"type": "lower_third", "name": "Ana", "title": "Host", "scene": "intro"}, {"type": "watermark", "text": "Mark"}],
     )
@@ -566,6 +566,7 @@ def test_actions_overlays_and_top_level_texts_are_listed() -> None:
         "publish.description": "About",
         "thumbnail.title": "Thumb",
         "thumbnail.subtitle": "Sub",
+        "thumbnail.highlight[0]": "Thumb",
         "chapters.intro": "Opening",
         "overlays.lower_third.name": "Ana",
         "overlays.lower_third.title": "Host",

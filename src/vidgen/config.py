@@ -3265,13 +3265,13 @@ class PublishConfig(_Strict):
 
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
 THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays")
-THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "preset", "background")
+THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "layout", "focus", "shade", "highlight", "preset", "background")
 
 
 class ThumbnailConfig(_Strict):
     """The video's thumbnail: a frame of a scene (``scene``, ``beat``, ``at``,
-    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``,
-    ``preset`` / ``background``); without either, a designed card of the video's title."""
+    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
+    ``focus``, ``shade``, ``highlight``, ``preset`` / ``background``); without either, a designed card of the video's title."""
 
     scene: Identifier | None = None
     """Frame thumbnail: the scene whose frame is used."""
@@ -3288,7 +3288,15 @@ class ThumbnailConfig(_Strict):
     icon: str | None = Field(default=None, min_length=1)
     """Designed thumbnail: an icon (vidgen list-icons) beside the title (above it in 9:16)."""
     image: str | None = Field(default=None, min_length=1)
-    """Designed thumbnail: a picture (path relative to the project, not an .svg) beside the title (above it in 9:16)."""
+    """Designed thumbnail: a picture (path relative to the project, not an .svg) beside the title (above it in 9:16), or behind it (layout: behind)."""
+    layout: Literal["beside", "behind"] | None = None
+    """Designed thumbnail: where the image is; beside (default): in its own part of the card; behind: it fills the card, darkened or lightened under the text."""
+    focus: tuple[UnitShare, UnitShare] | None = None
+    """With layout: behind: [x, y] in 0-1 (0,0 = top left), the point of the image kept nearest the middle when it is cropped; default [0.5, 0.5]."""
+    shade: UnitShare | None = None
+    """With layout: behind: how much of the card's background colour covers the image under the text (0-1); default 0.75."""
+    highlight: Annotated[str, Field(min_length=1)] | list[Annotated[str, Field(min_length=1)]] | None = None
+    """Designed thumbnail: words of the title drawn in the theme's highlight colour (a text or a list; whole words, the same capitals)."""
     preset: Identifier | None = None
     """Designed thumbnail: draw it in this theme preset's colours and fonts instead of the video's theme."""
     background: ColorRef | None = None
@@ -3310,6 +3318,11 @@ class ThumbnailConfig(_Strict):
             raise ValueError(f"{', '.join(frame)} need scene: the scene whose frame becomes the thumbnail")
         if self.icon is not None and self.image is not None:
             raise ValueError("a designed thumbnail shows an icon or an image, not both")
+        if self.layout == "behind" and self.image is None:
+            raise ValueError("layout: behind needs image: the picture behind the title")
+        picture_keys = [k for k in ("focus", "shade") if getattr(self, k) is not None]
+        if picture_keys and self.layout != "behind":
+            raise ValueError(f"{' and '.join(picture_keys)} {'need' if len(picture_keys) > 1 else 'needs'} layout: behind")
         return self
 
     @property
@@ -4519,7 +4532,7 @@ class VideoConfig(_Strict):
     publish: PublishConfig = Field(default_factory=PublishConfig)
     """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None
-    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, preset, background}, + {jpeg, auto}."""
+    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)
     """Speech to text for `vidgen readback` (the narration transcribed and compared with the text): {provider, model, language, device}."""
     imagegen: ImagegenConfig = Field(default_factory=ImagegenConfig)

@@ -50,6 +50,11 @@ def test_config_kinds_and_errors() -> None:
         ({"scene": "intro", "beat": "custom"}, "no beat 'custom'"),
         ({"scene": "intro", "at": -1}, "thumbnail"),
         ({"titel": "x"}, "titel"),
+        ({"title": "x", "layout": "behind"}, "layout: behind needs image"),
+        ({"image": "a.png", "shade": 0.5}, "shade needs layout: behind"),
+        ({"image": "a.png", "layout": "beside", "focus": [0, 1], "shade": 1}, "focus and shade need layout: behind"),
+        ({"image": "a.png", "layout": "behind", "shade": 2}, "thumbnail.shade"),
+        ({"scene": "intro", "highlight": "x"}, "not both"),
     ]
     for value, message in bad:
         with pytest.raises(VidgenError, match=message):
@@ -271,6 +276,161 @@ def test_an_image_the_card_cannot_draw_is_refused(make_project, capsys: pytest.C
     assert problem["location"] == "thumbnail.image" and problem["message"].startswith(message)
     assert main(["thumbnail", str(root)]) == 1   # it does not validate first
     assert f"thumbnail.image: {message}" in capsys.readouterr().err
+
+
+# ----- the picture behind the title, and highlighted words -----------------------------------------
+
+
+def _behind(make_project, size: tuple[int, int], picture: Image.Image, **thumb: Any) -> tuple[Image.Image, dict[str, Any], list[th.ThumbnailCheck]]:
+    from vidgen import extensions
+
+    root = make_project(minimal_config(thumbnail={"title": "One two", "image": "assets/p.png", "layout": "behind", **thumb}))
+    (root / "assets").mkdir()
+    picture.save(root / "assets" / "p.png")
+    project = Project.load(root)
+    with extensions.project_session(project) as theme:
+        return th.design_thumbnail(project, theme, project.config.thumbnail, size)
+
+
+@pytest.mark.parametrize(("size", "unshaded", "shaded"), [
+    ((320, 180), (316, 90), (3, 3)), ((180, 320), (3, 3), (3, 316)), ((200, 200), (3, 3), (3, 196)),
+])
+def test_the_picture_fills_the_card_and_is_shaded_under_the_text(make_project, size, unshaded, shaded) -> None:
+    red = (200, 30, 30)
+    image, source, checks = _behind(make_project, size, Image.new("RGB", (40, 40), red))
+    assert image.getpixel(unshaded) == red and max(image.getpixel(shaded)) < 100
+    assert source["layout"] == "behind" and "contrast" not in [check.rule for check in checks]
+    lit = [(x, y) for x in range(size[0]) for y in range(size[1]) if min(image.getpixel((x, y))) > 180]
+    columns, rows = [x for x, _ in lit], [y for _, y in lit]
+    if size[0] > size[1]:   # the title: left, or centred at the bottom
+        assert max(columns) < 0.58 * size[0]
+    else:
+        assert abs(min(columns) + max(columns) - size[0]) <= 3 and min(rows) > size[1] / 2
+
+
+def test_focus_chooses_the_part_of_the_picture(make_project) -> None:
+    halves = Image.new("RGB", (400, 100), (0, 0, 200))
+    halves.paste((0, 200, 0), (200, 0, 400, 100))
+    corner = lambda folder, focus: _behind(lambda config: make_project(config, folder=folder), (180, 320), halves, focus=focus)[0].getpixel((90, 3))  # noqa: E731
+    assert (corner("a", [0, 0.5]), corner("b", [1, 0.5])) == ((0, 0, 200), (0, 200, 0))
+
+
+def _chequered() -> Image.Image:
+    picture = Image.new("RGB", (320, 180))
+    picture.putdata([(255, 255, 255) if (x // 8 + y // 8) % 2 else (0, 0, 0) for y in range(180) for x in range(320)])
+    return picture
+
+
+@pytest.mark.parametrize(("shade", "warned"), [(0, True), (0.9, False)])
+def test_a_busy_picture_needs_shade(make_project, shade: float, warned: bool) -> None:
+    _, _, checks = _behind(make_project, (320, 180), _chequered(), shade=shade, subtitle="small")
+    contrast = [check.message for check in checks if check.rule == "contrast"]
+    assert [message.split(" #")[0] for message in contrast] == (["the title", "the subtitle"] if warned else [])
+    assert all(message.endswith("(needs 4.5:1); raise shade (now 0) or move focus") for message in contrast)
+
+
+def test_a_bright_picture_without_shade_gets_a_black_title(make_project) -> None:
+    image, _, checks = _behind(make_project, (320, 180), Image.new("RGB", (32, 18), (250, 250, 250)), shade=0)
+    assert "contrast" not in [check.rule for check in checks] and _has_color(image, (0, 0, 0))
+
+
+def test_a_picture_that_cannot_be_read_is_named(make_project) -> None:
+    root = make_project(minimal_config(thumbnail={"image": "assets/p.png", "layout": "behind"}))
+    (root / "assets").mkdir()
+    (root / "assets" / "p.png").write_bytes(b"no picture")
+    with pytest.raises(VidgenError, match="^thumbnail.image: cannot read the picture assets/p.png: "):
+        th.make_thumbnail(Project.load(root))
+
+
+def _marked_card(make_project, title: str, highlight: Any, theme: dict[str, Any] | None = None) -> tuple[Image.Image, dict[str, Any], list[th.ThumbnailCheck]]:
+    from vidgen import extensions
+
+    root = make_project(minimal_config(theme=theme or {}, thumbnail={"title": title, "highlight": highlight}), folder=str(highlight).strip("[]'") or "none")
+    project = Project.load(root)
+    with extensions.project_session(project) as active:
+        return th.design_thumbnail(project, active, project.config.thumbnail, (640, 360))
+
+
+def _has_color(image: Image.Image, color: tuple[int, int, int]) -> bool:
+    return color in {pixel for _, pixel in image.getcolors(image.width * image.height)}
+
+
+def test_highlighted_words_are_drawn_in_the_highlight_colour(make_project) -> None:
+    title = "Why  networks forget everything and forget"
+    marked, source, checks = _marked_card(make_project, title, ["forget everything"])
+    plain, _, _ = _marked_card(make_project, title, [])
+    assert source["highlight"] == ["forget everything"] and "highlight" not in [check.rule for check in checks]
+    assert [_has_color(image, (0xFF, 0xD1, 0x66)) for image in (marked, plain)] == [True, False]
+
+
+@pytest.mark.parametrize("anchor", ["la", "ma"])
+def test_a_highlight_over_a_line_break_and_at_every_place(anchor: str) -> None:
+    font = th._font("Inter", 40, True)
+    block = th._TextBlock(font, 40, ["We forget", "everything, again", "and again"], 44.0)
+    lines = block.placed(300, 10, anchor)
+    parts, problem = th._highlighted_title(" ".join(block.lines), block, lines, ["forget everything", "again"], ["#111111", "#FFD166"],
+                                           lambda color, _: 9.0 if color == "#FFD166" else 1.0, "#000000")
+    assert problem is None
+    assert [(part.text, color) for part, color in parts] == [
+        ("We ", None), ("forget", "#FFD166"), ("everything", "#FFD166"), (", ", None), ("again", "#FFD166"), ("and ", None), ("again", "#FFD166"),
+    ]
+    first, second = parts[0][0], parts[1][0]
+    assert first.x == (300 if anchor == "la" else 300 - font.getlength("We forget") / 2) and second.x == first.x + font.getlength("We ")
+    assert [part.y for part, _ in parts] == [10, 10, 54, 54, 54, 98, 98]
+
+
+def test_line_spans_follow_the_wrapped_title() -> None:
+    title = "a GPU, two GPUs and a GPU"
+    spans = th._word_spans(title, "GPU")
+    assert [title[a:b] for a, b in spans] == ["GPU", "GPU"] and spans[1][1] == len(title)
+    assert th._word_spans(title, "gpu") == th._word_spans(title, "") == []
+    block = th._TextBlock(None, 10, ["one two", "three four"], 11.0)
+    assert block.line_spans(th._word_spans("one two three four", "two three")) == [[(4, 13)], [(0, 5)]]
+    assert block.line_spans(th._word_spans("one two three four", "four")) == [[], [(6, 10)]]
+
+
+@pytest.mark.parametrize(("title", "highlight", "theme", "message"), [
+    ("One two", "two", {"colors": {"highlight": "#0F1115", "primary": "#0F1115", "accent": "#0F1115"}}, "no other colour of the theme's"),
+    ("שלום עולם", "עולם", {}, "the title has right-to-left text"),
+])
+def test_a_highlight_that_cannot_show_is_drawn_plain(make_project, title: str, highlight: str, theme: dict[str, Any], message: str) -> None:
+    image, _, checks = _marked_card(make_project, title, highlight, theme)
+    plain, _, _ = _marked_card(make_project, title, [], theme)
+    assert image.tobytes() == plain.tobytes()
+    assert [message in check.message for check in checks if check.rule == "highlight"] == [True]
+
+
+def test_a_highlight_must_be_in_the_title(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(thumbnail={"title": "🚀 The GPU  era", "highlight": ["GPU era", "🚀 The", "gpu", "era of"]}))
+    assert main(["validate", str(root), "--json"]) == 1
+    problems = json.loads(capsys.readouterr().out)["problems"]
+    assert [p["location"] for p in problems] == ["thumbnail.highlight[2]", "thumbnail.highlight[3]"]
+    assert problems[0]["message"].startswith("'gpu' is not in the title 'The GPU era'")
+    assert main(["thumbnail", str(root)]) == 1
+    assert "thumbnail.highlight[2]: 'gpu' is not in the title" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("texts", "problem", "warning"), [
+    ({"title": "77% é peso morto", "highlight[1]": "peso morto"}, None, None),
+    ({"title": "77% é peso morto"}, None, "translate thumbnail.highlight[1] too, with words of the translated title"),
+    ({"highlight[1]": "peso morto"}, None, "translate thumbnail.title too"),
+    ({"title": "77% é peso morto", "highlight[1]": "peso vivo"}, "thumbnail.highlight[1]", None),
+])
+def test_a_translated_highlight(make_project, texts: dict[str, str], problem: str | None, warning: str | None) -> None:
+    from vidgen import extensions
+
+    sources = {"title": "77% is dead weight", "highlight[1]": "dead weight"}
+    thumbnail = {"title": sources["title"], "highlight": ["77%", sources["highlight[1]"]]}
+    root = make_project(minimal_config(thumbnail=thumbnail, variants={"pt": {"language": "pt", "translations": "pt.json"}}))
+    entries = {f"thumbnail.{key}": {"source": sources[key], "text": text} for key, text in texts.items()}
+    (root / "pt.json").write_text(json.dumps({"language": "pt", "entries": entries}), encoding="utf-8")
+    project = Project.load(root, variant="pt")
+    with extensions.project_session(project) as theme:
+        assert [p.location for p in th.thumbnail_problems(project, theme)] == ([problem] if problem else [])
+        if problem is None:
+            _, _, checks = th.design_thumbnail(project, theme, project.config.thumbnail, (320, 180))
+            assert [c.message for c in checks if c.rule == "highlight"] == th.thumbnail_warnings(project)
+    assert [message.split(": ")[1] for message in th.thumbnail_warnings(project)] == ([warning] if warning else [])
 
 
 def test_cli_thumbnail_json_and_usage(make_project, capsys: pytest.CaptureFixture[str]) -> None:

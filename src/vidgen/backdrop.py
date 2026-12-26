@@ -70,10 +70,10 @@ def picture_location(config: VideoConfig, index: int) -> str:
     return where if isinstance(setting, str) else f"{where}.path"
 
 
-def backdrop_pixels(backdrop: BackdropConfig, picture: Path, background: str, width: int, height: int) -> np.ndarray:
+def backdrop_pixels(backdrop: BackdropConfig, picture: Path, background: str, width: int, height: int, *, where: str = "backdrop") -> np.ndarray:
     """The file ``picture`` (``backdrop.path``) as ``width`` x ``height`` RGBA pixels: upright, cropped to fill the
     frame, blurred, under ``shade`` of the colour ``background`` (hex), which also shows through
-    the picture's transparent parts. :class:`VidgenError` when the file cannot be read."""
+    the picture's transparent parts. :class:`VidgenError`, starting with ``where``, when the file cannot be read."""
     from PIL import Image, ImageFilter
 
     from vidgen.pictures import crop_to_fill, open_upright
@@ -81,7 +81,7 @@ def backdrop_pixels(backdrop: BackdropConfig, picture: Path, background: str, wi
     try:
         source = open_upright(picture).convert("RGBA")
     except (OSError, Image.DecompressionBombError) as exc:
-        raise VidgenError(f"backdrop: cannot read the picture {backdrop.path}: {exc}") from None
+        raise VidgenError(f"{where}: cannot read the picture {backdrop.path}: {exc}") from None
     ground = Image.new("RGB", (width, height), background).convert("RGBA")   # opaque also for a colour with an alpha
     shown = Image.alpha_composite(ground, crop_to_fill(source, width, height, backdrop.focus))
     if backdrop.blur:
