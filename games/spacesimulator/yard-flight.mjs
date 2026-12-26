@@ -62,21 +62,29 @@ export const inspectFlight = f => analyze(f.blueprint, f);
 
 /** Check a JSON snapshot without reapplying launch checks to a damaged vehicle. */
 export function restoreFlight(raw) {
+  if (!raw || typeof raw.chute !== 'boolean' ||
+      ['mode','environment','priority','loads','position','velocity','quaternion','omega'].some(key => raw[key] == null)) {
+    throw new Error('Incomplete flight data.');
+  }
   const bp = validateBlueprint(raw.blueprint);
   const f = initialFlight(bp, raw);
   f.budget = number(raw.budget, 0, Number.MAX_VALUE);
   f.elapsed = number(raw.elapsed, 0, 1e12);
   f.heat = number(raw.heat, 0, 2);
-  f.chute = raw.chute === true;
-  if (!['Landed', 'Crashed', null].includes(raw.result)) throw new Error('Invalid flight result.');
+  f.chute = raw.chute;
+  if (raw.result !== null && (f.environment !== 'air' || !['Landed', 'Crashed'].includes(raw.result))) {
+    throw new Error('Invalid flight result.');
+  }
   f.result = raw.result;
   for (const id of Object.keys(f.health)) f.health[id] = number(raw.health?.[id], 0, 1);
-  for (const id of Object.keys(f.fuelKg)) f.fuelKg[id] = number(raw.fuelKg?.[id], 0, f.fuelKg[id]);
+  for (const id of Object.keys(f.fuelKg)) {
+    f.fuelKg[id] = number(raw.fuelKg?.[id], 0, f.health[id] ? f.fuelKg[id] : 0);
+  }
   const cap = vehicle(bp, f).report.batteryKWh;
   f.batteryKWh = Math.min(cap, number(raw.batteryKWh, 0, cap + 1e-8));
-  if (raw.eva) {
+  if (raw.eva !== null) {
     startEVA(f);
-    f.eva.position = vector(raw.eva.position);
+    f.eva.position = vector(raw.eva?.position);
     number(new Vector3(...f.eva.position).distanceTo(new Vector3(...f.eva.hatch)), 0, f.eva.tetherM + 1e-8);
   }
   return f;
@@ -169,7 +177,6 @@ export function stepFlight(f, controls = {}) {
   const systems = runSystems(f, ship, controls, input, bodyVelocity, STEP);
   const air = atmosphere(f, ship, bodyVelocity, STEP);
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
-  const heatKW = stress(f, ship, forces, systems, air, STEP);
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
   if (f.environment === 'air') accel.y -= G;
@@ -183,6 +190,7 @@ export function stepFlight(f, controls = {}) {
   f.velocity = velocity.toArray();
   f.omega = omega.toArray();
   f.elapsed += STEP;
+  const heatKW = stress(f, ship, forces, systems, air, STEP);
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,

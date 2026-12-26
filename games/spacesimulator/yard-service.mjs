@@ -11,6 +11,13 @@ function findPart(f, id) {
   return part;
 }
 
+// The new centre of mass already had a tangential velocity before the loss.
+function shiftVelocity(f, before, after) {
+  const shift = after.clone().sub(before);
+  const velocity = new Vector3(...f.omega).cross(shift).applyQuaternion(new Quaternion(...f.quaternion));
+  f.velocity = velocity.add(new Vector3(...f.velocity)).toArray();
+}
+
 /** Release the highest numbered stage and anything that loses its path to the root. */
 export function stage(f) {
   if (f.eva) throw new Error('Board before staging.');
@@ -23,9 +30,7 @@ export function stage(f) {
   const next = validateBlueprint({ ...bp, parts: bp.parts.filter(p => attached.has(p.id)) });
   const before = vehicle(bp, f);
   const after = vehicle(next, f);
-  const shift = after.com.sub(before.com);
-  const velocity = new Vector3(...f.omega).cross(shift).applyQuaternion(new Quaternion(...f.quaternion));
-  f.velocity = velocity.add(new Vector3(...f.velocity)).toArray();
+  shiftVelocity(f, before.com, after.com);
   f.batteryKWh *= after.report.batteryKWh / (before.report.batteryKWh || 1);
   f.blueprint = next;
   for (const { id } of removed) {
@@ -43,7 +48,11 @@ export function damage(f, id, amount) {
   if (block.batteryKWh) {
     f.batteryKWh = Math.min(f.batteryKWh, vehicle(f.blueprint, f).report.batteryKWh);
   }
-  if (block.fuelKg && !f.health[id]) f.fuelKg[id] = 0;
+  if (f.fuelKg[id] && !f.health[id]) {
+    const before = vehicle(f.blueprint, f).com;
+    f.fuelKg[id] = 0;
+    shiftVelocity(f, before, vehicle(f.blueprint, f).com);
+  }
 }
 
 /** Apply a local collision at relative speed in m/s. Return remaining health. */

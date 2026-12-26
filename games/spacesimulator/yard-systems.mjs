@@ -87,21 +87,26 @@ export function atmosphere(f, ship, velocity, dt) {
   if (!q) return { liftN, dragN, q, heatKW };
   const course = velocity.clone().normalize();
   const lift = new Vector3();
-  for (const { b,h,force } of ship.bodies) {
+  for (const body of ship.bodies) {
+    const { b,h,force } = body;
     const incidence = course.dot(b.up);
     const bias = b.part.type === 'wing' ? 0.22 : 0;
     const coefficient = Math.max(-1.25, Math.min(1.25, bias - 3.5 * incidence));
     const normal = q * b.liftM2 * h * coefficient;
     lift.copy(b.up).addScaledVector(course, -incidence).multiplyScalar(normal);
     const chute = f.chute ? (b.chuteM2 ?? 0) * h : 0;
-    const drag = q * (b.dragM2 + chute + b.liftM2 * h * 0.07 * coefficient ** 2);
-    force.add(lift).addScaledVector(course, -drag);
+    body.drag = q * (b.dragM2 + chute + b.liftM2 * h * 0.07 * coefficient ** 2);
+    force.add(lift);
     liftN += lift.length();
-    dragN += drag;
+    dragN += body.drag;
     heatKW += b.dragM2 * q * speed * 0.000003;
     if (chute && q > 1600) damage(f, b.id, dt * (q / 1600 - 1));
   }
-  return { liftN, dragN, q, heatKW };
+  // Integrate dv/dt = -k v² over this step. A large canopy on a light
+  // vehicle can otherwise reverse its velocity in one frame.
+  const meanPressure = 1 / (1 + dragN * dt / (ship.report.massKg * speed));
+  for (const body of ship.bodies) body.force.addScaledVector(course, -body.drag * meanPressure);
+  return { liftN, dragN: dragN * meanPressure, q, heatKW };
 }
 
 export function stress(f, ship, forces, systems, air, dt) {

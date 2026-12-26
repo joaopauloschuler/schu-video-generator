@@ -151,6 +151,16 @@ test('damage affects the selected system, EVA must reach it, a winch brings the 
   board(f);
 });
 
+test('losing a full tank shifts the mass centre without kicking a spinning hull', () => {
+  const f = createFlight(starter(), { omega: [0,1,0], velocity: [2,0,0] });
+  const before = pointVelocity(f, [0,0,-3]);
+  const tank = idOf(f, 'tank');
+  impact(f, tank, 20);
+  assert.equal(f.fuelKg[tank], 0);
+  near(pointVelocity(f, [0,0,-3])[0], before[0]);
+  assert.equal(restoreFlight(f).fuelKg[tank], 0);
+});
+
 test('a snapshot resumes deterministically including an EVA and rejects invalid masses', () => {
   const f = createFlight(starter(), engineering);
   fly(f, 0.3, { pitch: 1, throttle: 0.1 });
@@ -160,8 +170,21 @@ test('a snapshot resumes deterministically including an EVA and rejects invalid 
   const copy = restoreFlight(raw);
   for (const state of [f,copy]) fly(state, 0.3, { reel: true });
   assert.deepEqual(copy, f);
+  assert.throws(() => restoreFlight({ ...raw, result: 'Landed' }), /Invalid/);
+  assert.throws(() => restoreFlight({ ...raw, velocity: null }), /Incomplete/);
+  const health = { ...raw.health, [idOf(f,'tank')]: 0 };
+  assert.throws(() => restoreFlight({ ...raw, health }), /Invalid/);
   raw.fuelKg[idOf(f,'tank')] = -1;
   assert.throws(() => restoreFlight(raw), /Invalid/);
+});
+
+test('opening a large parachute slows a light probe without reversing its course', () => {
+  const bp = add(newBlueprint('Probe', 'computer'), 'parachute', [0,1,0], { scale: 1.25 });
+  const f = createFlight(bp, { environment: 'air', velocity: [0,-160,0] });
+  f.chute = true;
+  stepFlight(f);
+  assert.ok(f.velocity[1] < 0 && f.velocity[1] > -100);
+  assert.ok(f.health[idOf(f, 'parachute')] < 1);
 });
 
 test('air trial produces wing lift and drag, burns jet fuel only in air and resolves touchdown', () => {
