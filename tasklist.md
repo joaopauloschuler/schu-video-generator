@@ -771,3 +771,8 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
 - [ ] A word wider than its text block (a long German compound) puts every other word on a line of its own, and in 9:16 the word loses its last letters (`fit_text_sized`, `layout.py`: the re-wrap loop narrows the target width)
+- [ ] Sentence ends of `build: sentences` (`LanguageRules.sentence_places`): Portuguese "art. 5" splits, and German "Es kostet 3. Danach ..." stays one sentence
+- [ ] `vidgen script --apply` with a translation file that two variants share: the "out of date" line prints once per variant, and writing the translation does not say that the other variant changes too
+- [ ] `vidgen tts --force` that copies two takes of a beat to `audio/.rejected/` prints both, but the JSON `keeps` names only the replaced one
+- [ ] `examples/gps-time-of-flight/README.md` renders its music to an `.mp3`, so repeating the command needs `--force`: use a `.wav`, or name `--force`
+- [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more
