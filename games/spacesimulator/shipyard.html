@@ -5,12 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Shipyard · SCHU Space Simulator</title>
   <link rel="stylesheet" href="yard-editor.css">
+  <link rel="stylesheet" href="yard-pilot.css">
+  <link rel="stylesheet" href="yard-orbit.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
     "imports": {
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
       "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
       "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js"
     }
@@ -134,7 +141,131 @@
       </details>
       <div id="checks"></div>
     </section>
+    <section id="flightDeck" tabindex="-1" hidden aria-label="Flight deck">
+      <header class="flight-bar">
+        <div id="flightName">
+          <small><span id="flightLabel"></span> · <time id="flightTime"></time></small>
+          <strong id="flightTitle"></strong>
+        </div>
+        <div class="row flight-views">
+          <select id="flightView" aria-label="Flight camera" title="Camera (V)"></select>
+          <div class="row" id="flightTools"></div>
+          <button id="flightContextToggle" aria-controls="flightContext"></button>
+          <button id="flightSystemsToggle" data-icon="pulse" aria-controls="flightSystems">Systems</button>
+        </div>
+        <nav class="row flight-nav" aria-label="Flight actions">
+          <button id="flightHelp" data-icon="help" aria-label="Flight controls" title="Flight controls" aria-haspopup="dialog"></button>
+          <button id="flightPause" title="Pause or resume (P)">Pause</button>
+          <button id="flightRetry" data-icon="turn">Retry</button>
+          <button id="flightExit" data-icon="box">Hangar</button>
+        </nav>
+      </header>
+      <div id="flightMetrics">
+        <div>Speed<b id="flightSpeed"></b></div>
+        <div><span id="flightRangeLabel"></span><b id="flightRange"></b></div>
+        <div><span id="flightRateLabel"></span><b id="flightRate"></b></div>
+        <div>Heading<b id="flightHeading"></b></div>
+        <div>Pitch<b id="flightPitch"></b></div>
+        <div>Bank<b id="flightBank"></b></div>
+        <div>Fuel<b id="flightFuel"></b></div>
+        <div>Heat<b id="flightHeat"></b></div>
+      </div>
+      <div id="flightWindow">
+        <aside id="flightContext" class="flight-pane scroll" hidden></aside>
+        <div id="flightStatus">
+          <strong id="flightState" role="status" hidden></strong>
+          <span id="flightMessage" role="status" hidden></span>
+        </div>
+        <aside id="flightSystems" aria-label="Ship systems" class="flight-pane scroll" hidden>
+          <div class="row">
+            <h2 data-icon="tools">Systems</h2>
+            <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
+          </div>
+          <h3>Hull inspection</h3>
+          <select id="flightPart" aria-label="Inspect a block"></select>
+          <p id="flightHealth"></p>
+          <button id="flightDrill">Simulate impact</button>
+          <p id="flightDrillHint">Practice EVA repair on the selected block or the hatch.</p>
+          <h3>Power priority</h3>
+          <select id="flightPriority" aria-label="Power priority"></select>
+          <dl id="flightReadings"></dl>
+          <p id="flightWarning"></p>
+        </aside>
+      </div>
+      <footer id="flightBase">
+        <div class="flight-pad" id="flightMove"></div>
+        <div id="flightEngine">
+          <div class="row">
+            <label for="flightThrottle">Throttle <b id="flightPercent"></b></label>
+            <input type="range" min="0" max="100" id="flightThrottle" title="Main throttle (+ / −)">
+            <button id="flightCut" title="Cut throttle (X)">Cut</button>
+          </div>
+          <div class="row">
+            <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
+            <button data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="flightStage" class="warn"></button>
+            <button id="flightChute">Chute</button>
+            <button id="flightEVA" title="Begin a spacewalk">EVA</button>
+          </div>
+        </div>
+        <div id="flightSuit" hidden>
+          <select id="flightTarget" aria-label="EVA target"></select>
+          <div class="row">
+            <button id="flightRepair" class="primary">Repair</button>
+            <button data-hold="KeyT" title="Hold to reel in and board (T)">Reel in</button>
+            <button id="flightBoard">Board</button>
+          </div>
+        </div>
+        <div class="flight-pad" id="flightTurn"></div>
+        <div id="flightTether" hidden>
+          <b id="flightReach"></b>
+          <span id="flightDirection"></span>
+          <small id="flightHatch"></small>
+        </div>
+      </footer>
+    </section>
   </main>
+  <dialog id="fleetDialog" aria-labelledby="fleetTitle">
+    <div class="row">
+      <h2 id="fleetTitle" data-icon="folder">Fleet</h2>
+      <button data-close data-icon="close" aria-label="Close fleet"></button>
+    </div>
+    <p id="fleetSaved"></p>
+    <div id="commissionRow">
+      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small></div>
+    </div>
+    <h3>Quick starts · Earth orbit</h3>
+    <div id="fleetStarts"></div>
+    <div id="fleetRoster">
+      <nav aria-labelledby="fleetCount">
+        <h3 id="fleetCount"></h3>
+        <div id="vesselList"></div>
+        <select id="vesselPicker" aria-label="Choose a fleet vessel"></select>
+      </nav>
+      <div id="vesselDetails"></div>
+    </div>
+    <p id="fleetStatus" role="status"></p>
+  </dialog>
+  <dialog id="pilotGuide" aria-labelledby="pilotGuideTitle">
+    <div class="row">
+      <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
+      <button data-close data-icon="close" aria-label="Close flight controls"></button>
+    </div>
+    <p>Hold a flight button or key. The thrusters move you along the ship’s axes. Release to coast. Assist damps rotation.</p>
+    <dl>
+      <dt>Forward · back</dt><dd>W · S</dd>
+      <dt>Left · right</dt><dd>A · D</dd>
+      <dt>Up · down</dt><dd>R · F</dd>
+      <dt>Pitch · turn</dt><dd>↑ ↓ · ← →</dd>
+      <dt>Bank left · right</dt><dd>Q · E</dd>
+      <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
+      <dt>Camera · pause</dt><dd>V · P</dd>
+    </dl>
+    <p>In orbit, start with short thruster taps. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
+    <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
+  </dialog>
 
   <dialog id="blueprints" aria-labelledby="libraryTitle">
     <div class="row">
@@ -156,7 +287,7 @@
     <form>
       <h2 id="question"></h2>
       <p id="explanation"></p>
-      <input id="newName" aria-label="New blueprint name" maxlength="64" required>
+      <input id="newName" aria-label="New name" maxlength="64" required>
       <div class="row">
         <button type="button" data-close>Cancel</button>
         <button type="submit" id="accept"></button>

@@ -1,7 +1,7 @@
 import { exportBlueprint, importBlueprint, MAX_JSON_LENGTH, newBlueprint, starter } from './yard-blueprint.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
-function ask(question, detail, action, name = '') {
+export function ask(question, detail, action, name = '') {
   const dialog = el('decision'), input = el('newName');
   el('question').textContent = question;
   el('explanation').textContent = detail;

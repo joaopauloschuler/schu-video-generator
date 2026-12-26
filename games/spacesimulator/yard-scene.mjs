@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { planet } from 'vidgen/space-bodies';
+import { createShip } from './yard-ship.mjs';
+import { starDome } from './yard-studio.mjs';
+import { flightCamera, VIEWS } from './yard-camera.mjs';
+import { airspace } from './yard-airspace.mjs';
+import { spacewalk } from './yard-spacewalk.mjs';
+import { separatedStages } from './yard-separation.mjs';
+
+export { VIEWS };
+
+function orbitScene(scene,renderer,sun) {
+  const sky = starDome();
+  const earth = planet(renderer,'earth',{quality:'fast',size:256,light:1.14});
+  earth.object.scale.setScalar(15200);
+  earth.mesh.renderOrder = -4;
+  earth.setSun(sun);
+  const centre = new THREE.Vector3(-.46,-.864,-.19).setLength(19000);
+  scene.add(sky,earth.object);
+  return {
+    earth,
+    update(f,camera) {
+      sky.position.copy(camera.position);
+      earth.object.position.copy(camera.position).add(centre);
+      earth.spinner.rotation.y = 1.48 + f.elapsed*.0024 - f.position[2]/6371000;
+    },
+    dispose() {
+      earth.dispose();
+      sky.traverse(node => {
+        node.geometry?.dispose();
+        node.material?.dispose();
+      });
+    },
+  };
+}
+
+function stageDisplay(scene) {
+  const spent = new Set();
+  return {
+    separate(f,removed,health={}) {
+      for (const group of separatedStages(f,removed)) {
+        const { blueprint } = group;
+        const model = createShip(blueprint);
+        const status = Object.fromEntries(blueprint.parts.map(({id}) => [id,health[id] ?? 1]));
+        model.update({...f,blueprint,health:status,readings:null,chute:false});
+        model.object.traverse(node => { if (node.isLight) node.visible = false; });
+        scene.add(model.object);
+        spent.add({ model, place:group.place });
+      }
+    },
+    update(f,origin) {
+      for (const group of spent) {
+        if (group.place(group.model.object,f.elapsed,origin)) continue;
+        group.model.dispose();
+        spent.delete(group);
+      }
+    },
+    dispose() {
+      for (const group of spent) group.model.dispose();
+      spent.clear();
+    },
+  };
+}
+
+/** Host owns the shared canvas, renderer and simulation clock. Distances in metres. */
+export function createFlightScene(renderer,initial) {
+  const canvas = renderer.domElement;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44,1,.08,44000);
+  const ship = createShip(initial.blueprint), origin = new THREE.Vector3();
+  const visitors = new Map(), stages = stageDisplay(scene);
+  const aim = flightCamera(camera);
+  const sun = new THREE.DirectionalLight(0xffe4bd,3.25);
+  sun.position.set(-.68,.84,-.56);
+  const fill = new THREE.DirectionalLight(0x8ccfff,2.22);
+  fill.position.set(.55,.12,1);
+  const rim = new THREE.DirectionalLight(0xffac6f,1.4);
+  rim.position.set(1,-.36,-.74);
+  const light = new THREE.HemisphereLight(0xd9eaff,0x6893db,1.12);
+  scene.add(ship.object,sun,fill,rim,light);
+  const terrain = new Map();
+  function environment(key) {
+    if (!terrain.has(key)) {
+      const root = new THREE.Scene();
+      const world = key==='air' ? airspace(root) : orbitScene(root,renderer,sun.position);
+      terrain.set(key,{root,world});
+      scene.add(root);
+    }
+    for (const [name,{root}] of terrain) root.visible = name===key;
+    const {root,world} = terrain.get(key);
+    scene.fog = root.fog;
+    light.groundColor.setHex(key==='air' ? 0xafa38b : 0x6893db);
+    return world;
+  }
+  let world = environment(initial.environment);
+  const previousTouch = canvas.style.touchAction, previousCursor = canvas.style.cursor;
+  const manual = new THREE.PerspectiveCamera();
+  manual.position.set(1,.65,-1.12).normalize();
+  const controls = new OrbitControls(manual,canvas);
+  controls.enablePan = false;
+  controls.enabled = false;
+  controls.minDistance = .35;
+  controls.maxDistance = 6;
+  const ray = new THREE.Raycaster(), cursor = new THREE.Vector2();
+  let view = 'chase', suit, selected, closed = false;
+  const visible = new Set();
+  function company(nearby,f) {
+    visible.clear();
+    for (const entry of nearby) {
+      const {id,flight,mount} = entry;
+      if (flight===f || mount?.kind==='cargo') continue;
+      visible.add(id);
+      if (!visitors.has(id)) {
+        const model = createShip(flight.blueprint);
+        scene.add(model.object);
+        visitors.set(id,model);
+      }
+      const model = visitors.get(id);
+      model.update(flight,entry.controls);
+      model.object.position.sub(origin);
+    }
+    for (const [id,model] of visitors) {
+      if (visible.has(id)) continue;
+      model.dispose();
+      visitors.delete(id);
+    }
+  }
+  function draw(f=initial,input={},nearby=[],options={}) {
+    const { clientWidth:width, clientHeight:height } = canvas;
+    if (!width || !height || closed) return;
+    const ratio = Math.min(globalThis.devicePixelRatio ?? 1,1.65,Math.sqrt(1650000/(width*height)));
+    if (canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio)) {
+      renderer.setDrawingBufferSize(width,height,ratio);
+    }
+    origin.fromArray(f.position);
+    ship.update(f,input);
+    ship.object.position.setScalar(0);
+    company(nearby,f);
+    stages.update(f,origin);
+    aim(f,view,width,height,{...options,orbit:manual.position,nearby});
+    if (f.eva && !suit) {
+      suit = spacewalk();
+      scene.add(suit.rig);
+    }
+    if (suit) {
+      suit.rig.visible = !!f.eva;
+      if (f.eva) suit.update(f,input,ship,camera,selected);
+    }
+    world = environment(f.environment);
+    world.update(f,camera);
+    renderer.render(scene,camera);
+  }
+  function pick(x,y) {
+    const rect = canvas.getBoundingClientRect();
+    cursor.set(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
+    if (Math.abs(cursor.x)>1 || Math.abs(cursor.y)>1) return null;
+    ray.setFromCamera(cursor,camera);
+    const hits = [];
+    for (const group of ship.parts.values()) group.traverseVisible(node => {
+      if (node.isMesh && !node.userData.plume) ray.intersectObject(node,false,hits);
+    });
+    let block = hits[0]?.object;
+    while (block && !block.userData.partId) block = block.parent;
+    return block ? {id:block.userData.partId} : null;
+  }
+  function renderClean() {
+    const restore = ship.marker.visible;
+    ship.marker.visible = false;
+    try { renderer.render(scene,camera); }
+    finally { ship.marker.visible = restore; }
+  }
+  return {
+    scene, camera, renderer, controls, ship, visitors, origin, pick, draw, renderClean,
+    separate:stages.separate,
+    get view() { return view; },
+    get earth() { return world.earth; },
+    select(id) { selected=id; ship.select(id); },
+    setView(name) {
+      if (!VIEWS.includes(name)) throw new Error('Choose a flight camera.');
+      view = name;
+      controls.enabled = name==='orbit';
+    },
+    zoom(scale) {
+      manual.position.multiplyScalar(1/scale);
+      controls.update();
+    },
+    snapshot() {
+      renderClean();
+      return canvas.toDataURL('image/png');
+    },
+    dispose() {
+      if (closed) return;
+      closed = true;
+      controls.dispose();
+      canvas.style.touchAction = previousTouch;
+      canvas.style.cursor = previousCursor;
+      suit?.dispose();
+      stages.dispose();
+      for (const {world} of terrain.values()) world.dispose();
+      for (const model of visitors.values()) model.dispose();
+      ship.dispose();
+      scene.clear();
+    },
+  };
+}

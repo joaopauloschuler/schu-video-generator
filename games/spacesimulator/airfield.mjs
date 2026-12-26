@@ -18,7 +18,7 @@ export function texture(width, height, paint) {
   return map;
 }
 
-function runway() {
+export function runway({ terrain = true } = {}) {
   const ground = new THREE.Group();
   const random = rng(963);
   const surface = texture(512, 512, ctx => {
@@ -59,7 +59,7 @@ function runway() {
   function box(color, x, y, z, w, h, d, lit = false) {
     (lit ? lamps : solid).push({ color, matrix: new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z) });
   }
-  box(0x596c51, 0, -0.65, -2000, 7000, 1, 9000);
+  if (terrain) box(0x596c51, 0, -0.65, -2000, 7000, 1, 9000);
   for (let d = 80; d < RUNWAY; d += 35) box(0xfafbe8, 0, 0.03, -d, 0.65, 0.04, 19);
   for (const side of [-1, 1]) {
     box(0x333949, side * 29, -0.1, -960, 10, 0.16, 2080);
@@ -98,6 +98,7 @@ function runway() {
     ground.add(parts);
   }
 
+  if (!terrain) return ground;
   // Seeded mountain folds leave the runway and its extension clear.
   const hills = new THREE.PlaneGeometry(5800, 7500, 120, 140);
   hills.rotateX(-Math.PI / 2);
@@ -118,7 +119,7 @@ function runway() {
   return ground;
 }
 
-function atmosphere() {
+export function atmosphere() {
   // A low sun and blue zenith, fading into the orbital scene as the air thins.
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2350, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, depthWrite: false,
@@ -148,7 +149,7 @@ function atmosphere() {
   return sky;
 }
 
-function cloudDeck(environment) {
+export function cloudDeck(environment) {
   const random = rng(245);
   const map = texture(256, 100, ctx => {
     for (let i = 0; i < 100; i++) {

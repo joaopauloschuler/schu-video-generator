@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { edit, PITCH, starter } from './yard-blueprint.mjs';
+import { createFlight, stage, startEVA } from './yard-flight.mjs';
+import { bounds } from './yard-spatial.mjs';
+import { flightCamera } from './yard-camera.mjs';
+import { separatedStages } from './yard-separation.mjs';
+
+const phone = {width:390, height:844, top:134, bottom:260, left:8, right:8};
+const desktop = {width:1340, height:720, top:92, bottom:98, left:60, right:250};
+
+function visible(camera,layout,p) {
+  const {width,height,left,right,top,bottom} = layout;
+  const {x,y,z} = p.project(camera);
+  assert.ok(Math.abs(z)<1 && (x+1)*width/2>left && (1-x)*width/2>right &&
+    (1-y)*height/2>top && (1+y)*height/2>bottom);
+}
+
+function checkShip(camera,layout,f,origin) {
+  const q = new Quaternion(...f.quaternion);
+  for (const part of f.blueprint.parts) {
+    const {min,max} = bounds({parts:[part]});
+    for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) {
+      visible(camera,layout,new Vector3(x,y,z).applyQuaternion(q).add(origin));
+    }
+  }
+}
+
+test('rolling chase, orbit and cinematic cameras keep every starter clear of the instruments', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000);
+  const aim = flightCamera(camera);
+  for (const key of ['tug','station','carrier','explorer']) {
+    const f = createFlight(starter(key),{environment:key==='explorer' ? 'air' : 'orbit',
+      quaternion:new Quaternion(.14,.6,-.5,.43).normalize().toArray()});
+    for (const layout of [phone,desktop]) {
+      for (const view of ['chase','orbit','cinematic']) {
+        aim(f,view,layout.width,layout.height,{...layout,orbit:new Vector3(-1,.8,.15).normalize()});
+        checkShip(camera,layout,f,new Vector3());
+      }
+    }
+  }
+});
+
+test('camera keeps a sideways deployed canopy inside the phone viewport', () => {
+  const bp = edit(starter('tug'),{op:'add',type:'parachute',at:[3,0,1],rotation:[0,0,270]});
+  const f = createFlight(bp,{environment:'air'});
+  f.chute = true;
+  const camera = new PerspectiveCamera(), aim = flightCamera(camera);
+  aim(f,'orbit',phone.width,phone.height,{...phone,orbit:new Vector3(0,0,1)});
+  checkShip(camera,phone,f,new Vector3());
+  visible(camera,phone,new Vector3(3*PITCH+6.4,0,PITCH));
+});
+
+test('formation and EVA framing use the same floating origin even far from launch', () => {
+  const camera = new PerspectiveCamera(), aim = flightCamera(camera);
+  const position = [2e9,0,300];
+  const f = createFlight(starter('tug'),{position,quaternion:[0,1,0,0]});
+  const host = createFlight(starter('station'),{position:[2e9+10,10,318]});
+  for (const layout of [phone,desktop]) {
+    aim(f,'formation',layout.width,layout.height,{...layout,nearby:[{flight:host}]});
+    checkShip(camera,layout,f,new Vector3());
+    checkShip(camera,layout,host,new Vector3(10,10,18));
+  }
+  const eva = startEVA(f);
+  eva.position = [11,2,0];
+  aim(f,'chase',phone.width,phone.height,phone);
+  checkShip(camera,phone,f,new Vector3());
+  visible(camera,phone,new Vector3(-11,3,0));
+});
+
+test('pilot looks along the nose and ground clearance survives a banked landing', () => {
+  const camera = new PerspectiveCamera(), aim = flightCamera(camera);
+  const f = createFlight(starter('explorer'),{quaternion:[0,1,0,0]});
+  aim(f,'pilot',640,480);
+  assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(new Vector3(0,0,1))<1e-8);
+  f.environment = 'air';
+  f.position[1] = 1.45;
+  f.quaternion = [0,0,1,0];
+  aim(f,'chase',640,480);
+  assert.ok(camera.position.y+f.position[1]>=.29);
+});
+
+test('stage separation preserves rigid boosters and imparts opposite kicks while coasting', () => {
+  const f = createFlight(starter('carrier'),{position:[31000,100,127],velocity:[75,2,5]});
+  const groups = separatedStages(f,stage(f));
+  assert.equal(groups.length,2);
+  for (const {blueprint,place} of groups) {
+    assert.deepEqual(blueprint.parts.map(p => p.type),['decoupler','tank','chemical']);
+    const model = new Group(), origin = new Vector3(...f.position);
+    assert.ok(place(model,0,origin));
+    assert.ok(model.position.length()<1e-8);
+    const pivot = bounds(blueprint).getCenter(new Vector3());
+    origin.addScaledVector(new Vector3(...f.velocity),3);
+    assert.ok(place(model,3,origin));
+    assert.ok(Math.abs(model.localToWorld(pivot.clone()).x)>Math.abs(pivot.x)+1);
+    assert.ok(!place(model,30,origin));
+  }
+});
