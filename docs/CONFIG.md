@@ -20833,7 +20833,8 @@ for an unknown type and params the type does not accept, which stop every render
 
 **Files that cannot be read.** `vidgen validate` reads every picture, music, sound (`assets/sfx`) and
 narration file the project uses to its end; the same problems stop a render before it draws (narration,
-music and sounds even when their scene is not drawn). A message names what a file is when that is clear:
+music and sounds before its hooks run, even when their scene is not drawn or nothing plays the sound).
+A message names what a file is when that is clear:
 
 ```text
 scenes[0].params.path: cannot read the picture assets/lab.jpg: it is a web page, not the file itself (the download saved an HTML page): download it again

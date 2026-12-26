@@ -316,6 +316,7 @@ def test_readback_json(project_root: Path, monkeypatch: pytest.MonkeyPatch, caps
 @pytest.mark.slow
 def test_lint_runs_unclear_speech_only_when_asked(project_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stt = WordSTT()
+    monkeypatch.setattr("vidgen.media_check.audio_duration", lambda path: 1.0)   # write_audio stores texts as MP3s
     monkeypatch.setattr("vidgen.stt.get_stt_provider", lambda project: stt)
     project = Project.load(project_root)
     fake_render(project, "intro", [[], []])

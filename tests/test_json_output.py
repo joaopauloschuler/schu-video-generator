@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 
@@ -21,6 +22,7 @@ from vidgen.cli import check_project, main, project_problems
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
 from vidgen.render.pipeline import RenderResult
+from vidgen.sfx import RATE, write_wav
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_MD = (ROOT / "docs" / "CONFIG.md").read_text(encoding="utf-8")
@@ -90,7 +92,7 @@ def test_config_errors_carry_locations(make_project) -> None:
 def test_validate_json_ok(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(minimal_config(title="Ação ✓", variants={"vertical": {"format": {"width": 1080, "height": 1920}}}))
     (root / "audio").mkdir()
-    (root / "audio" / "intro_b1.mp3").write_bytes(b"x")  # no hash -> the author's own
+    write_wav(root / "audio" / "intro_b1.mp3", np.full(RATE, 0.1, dtype=np.float32))  # no hash -> the author's own
     (root / "audio" / "gone.mp3").write_bytes(b"x")  # no beat -> orphaned
     code, doc, _ = run_json(["validate", str(root), "--json"], capsys)
     assert code == 0 and doc["command"] == "validate" and "error" not in doc
@@ -98,9 +100,9 @@ def test_validate_json_ok(make_project, capsys: pytest.CaptureFixture[str]) -> N
     assert doc["project"] == str(root.resolve()) and doc["config_file"] == str((root / "video.yaml").resolve())
     assert (doc["scenes"], doc["beats"], doc["problems"]) == (2, 3, [])
     assert doc["estimated_duration"] == pytest.approx(Project.load(root).estimated_duration(), abs=0.01)
-    assert (doc["planned_duration"], doc["length"]) == (None, None)   # intro_b1.mp3 is no audio
+    assert doc["planned_duration"] > 1 and doc["length"] is None
     assert doc["variants"] == [{
-        "name": "vertical", "loaded": True, "estimated_duration": doc["estimated_duration"], "planned_duration": None, "length": None,
+        "name": "vertical", "loaded": True, "estimated_duration": doc["estimated_duration"], "planned_duration": doc["planned_duration"], "length": None,
         "problems": 0, "language": None, "translations": None,
     }]
     assert (doc["language"], doc["translations"]) == (None, None)

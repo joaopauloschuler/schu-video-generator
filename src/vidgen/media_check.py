@@ -18,7 +18,7 @@ from vidgen.speech import audio_duration
 #: How a Git LFS pointer file begins.
 _LFS_POINTER = b"version https://git-lfs.github.com/spec/"
 #: How a web page begins, after an XML declaration and comments. An SVG's first tag is ``<svg``.
-_WEB_PAGE = re.compile(rb"(?:\s|<\?xml[^>]*>|<!--.*?-->)*<(?:!doctype\s+html|html|head|body|script|meta|title)\b", re.IGNORECASE | re.DOTALL)
+_WEB_PAGE = re.compile(rb"(?:\s|<\?xml[^>]*>|<!--(?:(?!-->).)*-->)*<(?:!doctype\s+html|html|head|body|script|meta|title)\b", re.IGNORECASE | re.DOTALL)
 #: A JPEG is decoded at this fraction of its size: all its data is still read, in less time.
 _DRAFT_FRACTION = 8
 

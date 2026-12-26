@@ -1189,7 +1189,7 @@ def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, s
     for path in library.custom.values():
         _, problem = read_audio(path)
         if problem is not None:
-            found.append(((PROJECT_SFX_DIR / path.name).as_posix(), f"cannot read the sound: {problem}"))
+            found.append(((PROJECT_SFX_DIR / path.name).as_posix(), f"cannot read the sound: {problem} (or delete the file if nothing plays it)"))
     for i, scene in enumerate(config.scenes):
         for k, cue in enumerate(scene.sfx):
             for key, message in library.problems(cue.sound, cue.params.model_dump(exclude_none=True)):

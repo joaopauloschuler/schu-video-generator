@@ -49,6 +49,14 @@ def test_other_files_have_no_disguise(tmp_path: Path) -> None:
     svg.write_text("<?xml version='1.0'?><!-- <html> --><svg xmlns='http://www.w3.org/2000/svg'><title>t</title></svg>", encoding="utf-8")
     assert disguise(svg) is None and disguise(tmp_path / "gone.png") is None
     assert picture_problem(tmp_path / "gone.png") == "No such file or directory"
+    svg.write_bytes(b"<!---->" * 72)   # each comment read in one way only: else this takes 2 ** 72 steps
+    assert disguise(svg) is None
+
+
+def test_a_picture_is_no_sound(tmp_path: Path) -> None:
+    save_noise(tmp_path / "x.png")
+    (tmp_path / "x.png").rename(tmp_path / "x.mp3")
+    assert read_audio(tmp_path / "x.mp3") == (0.0, "it holds no sound")
 
 
 @pytest.mark.parametrize("suffix", [".jpg", ".png", ".webp", ".gif"])

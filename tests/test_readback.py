@@ -511,7 +511,8 @@ def test_cli_human_and_json(rb_project: Path, monkeypatch: pytest.MonkeyPatch, c
 
 
 @pytest.mark.slow
-def test_readback_rule_reads_only_cached_transcripts(make_project) -> None:
+def test_readback_rule_reads_only_cached_transcripts(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vidgen.media_check.audio_duration", lambda path: 1.0)   # write_audio stores texts as MP3s
     root = make_project(readback_config(preview={"width": 854, "height": 480, "fps": 15}))
     project = Project.load(root)
     write_audio(project, ["intro_b1", "intro_b2", "custom"])
