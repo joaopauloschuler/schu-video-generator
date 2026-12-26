@@ -4232,8 +4232,9 @@ Captions burned into the video stay in its language.
 
 When `vidgen render` joins that video again, it writes these files again, with the variant's texts of
 that moment. It never replaces a file you edited, and makes no deleted file again. When an edited file
-has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn and name
-the `vidgen subtitles` command, which replaces your edits. A variant that does not load or does not fit
+has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn: correct
+its cue times by hand (once any of them changed, vidgen takes them as right for the video joined last), or
+run the `vidgen subtitles` command they name, which replaces your edits. A variant that does not load or does not fit
 the video is a warning too. vidgen knows its files by the records in
 `build/<final|preview>/translated_files.json`, and leaves a file without a record alone.
 

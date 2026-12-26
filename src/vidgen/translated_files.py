@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,19 +34,24 @@ log = logging.getLogger("vidgen.render")
 RECORDS_FILE = "translated_files.json"
 #: What the join adds to the film that a dub track has too.
 _DUB_PARTS = ("music", "ambience", "sound effects", "audio settings")
+#: The start and the end of a cue in an SRT or WebVTT file.
+_CUE_TIMES = re.compile(rb"([\d:.,]+)[ \t]*-->[ \t]*([\d:.,]+)")
 
 
 @dataclass(frozen=True)
 class TranslatedFile:
     """How one file was made: from ``video`` and ``variant``, for a film with these ``times``
-    (:func:`_times`). A subtitle file has the ``sha256`` it was written with, a dub track the film's
-    ``sounds`` (:func:`_sounds`) and its options."""
+    (:func:`_times`). A subtitle file has the ``sha256`` it was written with and, to tell whether its
+    times were corrected by hand since the last join, its ``cue_times`` then (:func:`_cue_times`) and
+    that film's times (``joined_times``). A dub track has the film's ``sounds`` (:func:`_sounds`) and its options."""
 
     kind: Literal["subtitles", "dub track"]
     video: str
     variant: str
     times: str
     sha256: str | None = None
+    cue_times: str | None = None
+    joined_times: str | None = None
     sounds: str | None = None
     max_speed: float = 1.2
     audio_format: str = "m4a"
@@ -88,6 +94,26 @@ def _is_edited(path: Path, record: TranslatedFile) -> bool:
         return True
 
 
+def _cue_times(data: bytes) -> str | None:
+    """A digest of the times of all cues of a subtitle file; ``None`` when it has none that can be read."""
+    cues = [[start.decode(), end.decode()] for start, end in _CUE_TIMES.findall(data)]
+    return _short_digest(cues) if cues else None
+
+
+def _with_own_times(path: Path, record: TranslatedFile) -> TranslatedFile:
+    """``record`` with the times that ``path`` has now: an edited subtitle file whose cue times were
+    changed since the last join has those of that join's film."""
+    if record.kind != "subtitles" or record.joined_times is None or not _is_edited(path, record):
+        return record
+    try:
+        cue_times = _cue_times(path.read_bytes())
+    except OSError:
+        return record
+    if cue_times in (None, record.cue_times):
+        return record
+    return replace(record, times=record.joined_times, cue_times=cue_times)
+
+
 # ----- the records -------------------------------------------------------------------------------
 
 
@@ -110,12 +136,23 @@ def _key(project: Project, path: Path) -> str:
     return (Path(_recorded_path(project, path.parent)) / path.name).as_posix()
 
 
+def _record(project: Project, preview: bool, path: Path, record: TranslatedFile) -> None:
+    """Record the file ``path``. Records of the variant's files for the same film in another language are
+    dropped: the variant had that language before, and its commands write those files no more."""
+    dropped = {
+        key: None for key, old in _read_records(project, preview).items()
+        if (old.kind, old.video, old.variant) == (record.kind, record.video, record.variant) and Path(key).stem != path.stem
+    }
+    _update_records(project, preview, {**dropped, _key(project, path): record})
+
+
 def record_subtitles(project: Project, preview: bool, film: tuple[Path, Mapping[str, Any]], variant: str, path: Path, text: str) -> None:
     """Record that vidgen wrote ``text`` as the subtitle file ``path`` of ``variant`` for ``film``
     (the video and its combined timings)."""
     video, timings = film
-    record = TranslatedFile("subtitles", _recorded_path(project, video), variant, _times(timings), sha256=_sha256(text.encode("utf-8")))
-    _update_records(project, preview, {_key(project, path): record})
+    data, times = text.encode("utf-8"), _times(timings)
+    _record(project, preview, path, TranslatedFile("subtitles", _recorded_path(project, video), variant, times, sha256=_sha256(data),
+                                                   cue_times=_cue_times(data), joined_times=times))
 
 
 def record_dub_track(
@@ -123,9 +160,8 @@ def record_dub_track(
 ) -> None:
     """Record that vidgen wrote the dub track ``path`` of ``variant`` for ``film`` with these options."""
     video, timings = film
-    record = TranslatedFile("dub track", _recorded_path(project, video), variant, _times(timings), sounds=_sounds(timings),
-                            max_speed=max_speed, audio_format=audio_format)
-    _update_records(project, preview, {_key(project, path): record})
+    _record(project, preview, path, TranslatedFile("dub track", _recorded_path(project, video), variant, _times(timings), sounds=_sounds(timings),
+                                                   max_speed=max_speed, audio_format=audio_format))
 
 
 def _records_of(project: Project, preview: bool, video: Path) -> dict[str, TranslatedFile]:
@@ -140,7 +176,7 @@ def _records_of(project: Project, preview: bool, video: Path) -> dict[str, Trans
 
 def _outdated_message(project: Project, preview: bool, path: Path, record: TranslatedFile, timings: Mapping[str, Any]) -> str | None:
     """What to do about ``path`` when it does not fit the film with ``timings``; ``None`` when it does."""
-    sounds = _sounds(timings)
+    record, sounds = _with_own_times(path, record), _sounds(timings)
     has_other_sounds = None not in (record.sounds, sounds) and record.sounds != sounds
     if record.times == _times(timings) and not has_other_sounds:
         return None
@@ -155,7 +191,7 @@ def _outdated_message(project: Project, preview: bool, path: Path, record: Trans
         return f"{path.name} does not fit the film any more; {first}run {command}"
     command = subtitles_command(project.config_file, variant=record.variant, preview=preview, output_dir=project.output_dir_override)
     if _is_edited(path, record):
-        return f"{path.name} was edited and has the times of an earlier film; run {command} (it replaces your edits)"
+        return f"{path.name} was edited and has the times of an earlier film; correct its times by hand, or run {command} (it replaces your edits)"
     return f"{path.name} has the times of an earlier film; run {command}"
 
 
@@ -216,8 +252,17 @@ def _write_unedited_again(project: Project, preview: bool, film: tuple[Path, dic
 
 def follow_film(project: Project, preview: bool, video: Path, timings: dict[str, Any]) -> None:
     """After ``video`` was joined with the combined ``timings``: write its unedited translated subtitles
-    again and log a warning for each other file that does not fit it any more. Never raises for a
-    variant that cannot be used: that is a warning too."""
+    again and log a warning for each other file that does not fit it any more. What goes wrong is a
+    warning too: the film is made, so its render never fails for these files."""
+    try:
+        _follow_film(project, preview, video, timings)
+    except Exception as exc:  # noqa: BLE001 - see above
+        log.debug("the translated files cannot be followed", exc_info=True)
+        log.warning("the translated subtitles and dub tracks of %s were not checked: %s", video.name, exc)
+
+
+def _follow_film(project: Project, preview: bool, video: Path, timings: dict[str, Any]) -> None:
+    """:func:`follow_film`, which may raise when the records cannot be written."""
     records = _records_of(project, preview, video)
     deleted = {key: None for key in records if not (project.root / key).is_file()}
     if deleted:
@@ -229,8 +274,15 @@ def follow_film(project: Project, preview: bool, video: Path, timings: dict[str,
     for variant, files in unedited.items():
         try:
             _write_unedited_again(project, preview, (video, timings), variant, files)
-        except Exception as exc:  # noqa: BLE001 - the film is made: never fail its render for them
+        except Exception as exc:  # noqa: BLE001 - the other variants' files are still written
             log.debug("variant '%s' cannot be used", variant, exc_info=True)
             log.warning("the translated subtitles of variant '%s' were not written again for %s: %s", variant, video.name, exc)
+    times = _times(timings)
+    seen = {   # which film a later correction of their times is for
+        key: replace(_with_own_times(project.root / key, record), joined_times=times)
+        for key, record in _records_of(project, preview, video).items() if record.kind == "subtitles"
+    }
+    if seen:
+        _update_records(project, preview, seen)
     for message in outdated_file_warnings(project, preview, video, timings):
         log.warning("%s", message)

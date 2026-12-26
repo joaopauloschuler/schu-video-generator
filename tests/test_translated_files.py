@@ -15,7 +15,7 @@ import yaml
 from test_render_steps import Workers, workers  # noqa: F401 - a fixture
 from test_translated_subtitles import PT, config, write_translations
 
-from vidgen.cli import main
+from vidgen.cli import log_validate_warnings, main
 from vidgen.project import Project
 from vidgen.publish import write_publish
 from vidgen.render import pipeline
@@ -26,7 +26,7 @@ from vidgen.translated_subtitles import write_translated_subtitles
 Make = Callable[..., Path]
 SOUND = {"music": "m1", "ambience": "a1", "sound effects": "s1", "audio settings": "l1"}
 SRT, VTT, DUB = "out.pt-BR.srt", "out.pt-BR.vtt", "out.pt-BR.m4a"
-EARLIER = "and has the times of an earlier film; run vidgen subtitles --variant pt (it replaces your edits)"
+EARLIER = "and has the times of an earlier film; correct its times by hand, or run vidgen subtitles --variant pt (it replaces your edits)"
 
 
 def film_timings(later: float = 0.0, **keys: Any) -> dict[str, Any]:
@@ -123,6 +123,67 @@ def test_an_edited_file_is_kept_and_the_other_one_is_written_again(film: Path, c
     assert not caplog.records and vtt.read_bytes() == unedited
 
 
+def shift(path: Path, old: str, new: str) -> bytes:
+    """Correct a time by hand, in an editor that saves Windows line ends."""
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_bytes(text.replace(old, new).replace("\n", "\r\n").encode("utf-8"))
+    return path.read_bytes()
+
+
+def test_times_corrected_by_hand_are_those_of_the_film_joined_last(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    def warned(later: float | None = None) -> bool:
+        caplog.clear()
+        if later is None:
+            log_validate_warnings(Project.load(film), {})
+        else:
+            join(film, later)
+        return f"{SRT} was edited {EARLIER}" in caplog.messages
+
+    srt = film / "output" / SRT
+    shift(srt, "00:00:05,400", "00:00:05,300")   # for the first film
+    assert not warned() and not warned(0.0) and warned(1.0) and warned()
+    edit(srt)   # the words only
+    assert warned() and warned(1.0)
+    corrected = shift(srt, "00:00:05,300", "00:00:06,400")
+    assert not warned() and not warned(1.0) and not warned()
+    assert warned(2.0) and warned(2.0) and not warned(1.0)
+    assert srt.read_bytes() == corrected
+    warned(2.0)
+    srt.write_bytes(corrected.decode("utf-8").encode("utf-16"))   # no times to read: nothing says they are right
+    assert warned()
+
+
+def test_a_file_whose_variant_failed_can_be_corrected_by_hand_too(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    write_config(film, variants={"pt": {"language": "pt-br", "scenes": "none"}})
+    join(film, 1.0)
+    for name, old, new in ((SRT, "00:00:05,400", "00:00:06,400"), (VTT, "00:00:05.400", "00:00:06.400")):
+        shift(film / "output" / name, old, new)
+    caplog.clear()
+    join(film, 1.0)
+    assert not caplog.records
+
+
+def test_a_variant_in_another_language_is_followed_once_its_command_ran(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    dub(film, join(film))
+    write_config(film, variants={"pt": {"language": "es", "translations": "pt.yaml"}})
+    subtitles(film)   # writes out.es.srt; the files in Portuguese are nobody's now
+    before = (film / "output" / SRT).read_bytes()
+    join(film, 1.0)
+    assert "00:00:06,400" in (film / "output" / "out.es.srt").read_text(encoding="utf-8") and (film / "output" / SRT).read_bytes() == before
+    assert caplog.messages == [f"{DUB} does not fit the film any more; run vidgen dub-track --variant pt"]
+
+
+def test_records_that_cannot_be_written_do_not_fail_the_render(film: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    def locked(path: Path, data: Any) -> None:
+        raise PermissionError(f"{path.name} is locked")
+
+    monkeypatch.setattr("vidgen.translated_files.write_json", locked)
+    (film / "output" / VTT).unlink()
+    join(film, 1.0)
+    assert caplog.messages == [f"the translated subtitles and dub tracks of out.mp4 were not checked: {RECORDS_FILE} is locked"]
+
+
 def test_an_edit_made_while_the_files_are_prepared_is_kept(film: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from vidgen import translated_subtitles
 
@@ -180,7 +241,7 @@ def test_only_the_files_of_the_joined_film_are_followed(film: Path, tmp_path: Pa
     join(film, 2.0, output_dir=deliver)
     assert (deliver / SRT).read_bytes() == edited and "00:00:07.400" in (deliver / VTT).read_text(encoding="utf-8")
     assert caplog.messages == [f"{SRT} was edited and has the times of an earlier film; "
-                               f"run vidgen subtitles --variant pt --output-dir {deliver} (it replaces your edits)"]
+                               f"correct its times by hand, or run vidgen subtitles --variant pt --output-dir {deliver} (it replaces your edits)"]
     join(film, 1.0)
     assert "00:00:06,400" in (film / "output" / SRT).read_text(encoding="utf-8")
 
