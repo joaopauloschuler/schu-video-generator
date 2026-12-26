@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { starter } from './yard-blueprint.mjs';
+import { edit, PITCH, starter } from './yard-blueprint.mjs';
 import { createFlight, stage, startEVA } from './yard-flight.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { flightCamera } from './yard-camera.mjs';
@@ -40,6 +40,16 @@ test('rolling chase, orbit and cinematic cameras keep every starter clear of the
       }
     }
   }
+});
+
+test('camera keeps a sideways deployed canopy inside the phone viewport', () => {
+  const bp = edit(starter('tug'),{op:'add',type:'parachute',at:[3,0,1],rotation:[0,0,270]});
+  const f = createFlight(bp,{environment:'air'});
+  f.chute = true;
+  const camera = new PerspectiveCamera(), aim = flightCamera(camera);
+  aim(f,'orbit',phone.width,phone.height,{...phone,orbit:new Vector3(0,0,1)});
+  checkShip(camera,phone,f,new Vector3());
+  visible(camera,phone,new Vector3(3*PITCH+6.4,0,PITCH));
 });
 
 test('formation and EVA framing use the same floating origin even far from launch', () => {

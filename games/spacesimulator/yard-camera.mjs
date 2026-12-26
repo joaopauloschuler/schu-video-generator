@@ -1,5 +1,5 @@
-import { Box3, MathUtils, Matrix4, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { bounds, frameCamera } from './yard-spatial.mjs';
+import { Box3, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
 import { centre } from './yard-docking.mjs';
 
 export const VIEWS = Object.freeze(['chase','pilot','orbit','cinematic','formation']);
@@ -7,19 +7,21 @@ const hulls = new WeakMap();
 
 function hull(bp) {
   if (!hulls.has(bp)) {
+    // Deployed hardware follows the mounting block's rotation and scale.
+    const pose = new Object3D();
+    function mountedBox(part, min, max) {
+      placeBlock(pose,part).updateMatrix();
+      return new Box3(min,max).applyMatrix4(pose.matrix);
+    }
     const shapes = bp.parts.map(p => {
+      if (p.type==='gear') return mountedBox(p,new Vector3(-.8,-1.5,-.8),new Vector3(.8,.8,.8));
       const box = bounds({ parts:[p] });
-      if (p.type==='gear') box.min.y -= .7*p.scale;
       if (p.type==='dock') box.expandByScalar(.2);
       return box;
     });
-    const chutes = bp.parts.filter(p => p.type==='parachute').map(p => {
-      const at = centre(p);
-      return { id:p.id, box:new Box3(
-        new Vector3(-3,5,-3).multiplyScalar(p.scale).add(at),
-        new Vector3(3,6.5,3).multiplyScalar(p.scale).add(at),
-      ) };
-    });
+    const chutes = bp.parts.filter(p => p.type==='parachute').map(p => ({
+      id:p.id, box:mountedBox(p,new Vector3(-3,5,-3),new Vector3(3,6.5,3)),
+    }));
     const eye = centre(bp.parts.find(p => p.id===bp.root));
     // Periscope just above the command block, looking along the flight axis.
     for (const box of shapes) {
