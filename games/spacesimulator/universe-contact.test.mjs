@@ -101,6 +101,27 @@ test('legacy saves, impossible checkpoints, alarms and crossing locks',()=>{
   assert.throws(()=>act(w,'lock'),/arrival/);
 });
 
+test('an old voyage en route to Ember resumes unseated and can dock under guidance',()=>{
+  const legacy=ember('open');
+  act(legacy,'depart',{to:'proxima'});
+  act(legacy,'skip');
+  gen(legacy,'dismantle',{plot:4});
+  act(legacy,'leave');
+  act(legacy,'depart',{to:'ember'});
+  stepVoyage(legacy);
+  delete legacy.contact;
+  const v=reload(legacy);
+  assert.equal(v.contact.reply,'veil');
+  assert.equal(v.player.seated,false);
+  act(v,'skip');
+  assert.equal(objective(v).panel,'approach');
+  act(v,'approach');
+  const run={...approach(v.contact),running:true,guided:true};
+  for (let i=0;i<19/STEP && run.running;i++) steer(v.contact,run,0);
+  assert.equal(run.failure,null);
+  assert.equal(reload(v).contact.gate,DOCKED);
+});
+
 test('both replies change the approach. Missing shade trips protection and a retry can dock',()=>{
   const a=ember('open'), b=ember('veil');
   assert.ok(aperture(a.contact)>aperture(b.contact));

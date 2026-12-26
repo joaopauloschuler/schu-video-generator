@@ -18,6 +18,9 @@ function hud(app,leave) {
   title.append(node('h3','The Meridian · Ember'),status);
   top.append(title,control('leaveRing','Orbit',leave,'undo'));
   const foot=node('div','','ringConsole'), row=node('div','','ringKeys');
+  // The pads are rebuilt at each shutter and on manual takeover. Keep capture
+  // on their stable parent so a finger lifted after that still stops steering.
+  row.onpointerup=row.onpointercancel=row.onlostpointercapture=e=>app.controls.release(e.pointerId);
   const course=node('div','','ringLane'), target=node('span'),ship=node('i');
   course.append(target,ship);
   const meters=node('div','','ringMeters');
@@ -35,6 +38,7 @@ function hud(app,leave) {
     const docked=gate===DOCKED;
     function launch(guide) {
       if (app.blocked) return;
+      if (guide) app.controls.clear();
       if (run.failure) run=approach(signal);
       run.guided=guide;
       run.running=true;
@@ -45,10 +49,9 @@ function hud(app,leave) {
       b.dataset.steer=key;
       b.onpointerdown=e=>{
         if (e.button || app.blocked) return;
-        b.setPointerCapture(e.pointerId);
+        row.setPointerCapture(e.pointerId);
         app.controls.press(e.pointerId,key);
       };
-      b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>app.controls.release(e.pointerId);
       b.oncontextmenu=e=>e.preventDefault();
       b.onclick=e=>{if (!e.detail && !app.blocked) app.controls.press(null,key);};
       return b;
