@@ -150,7 +150,8 @@ so do not give a film the name of a recording that only one of its variants name
 `character-sheet` with `--output FILE`, `vidgen still` with `--out` or `--sheet`, and `vidgen character`
 with `--png FILE` stop before any work
 when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
-`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), a file the
+`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), a generated
+picture in `assets/sheets/` or `assets/frames/` (one with a `.json` of its name beside it), a file the
 config names in any variant, or a file that a render (final, preview or draft), `vidgen animatic` or
 `vidgen publish` writes for the config or any variant, such as `output/film.mp4`. A new name is always allowed.
 
@@ -674,8 +675,9 @@ storyboard. A page over 50 MB gets a warning.
 `--separate` lists the files it writes, with their SHA-1, in `<name>_files/.vidgen-slides.json`. The
 next run deletes the listed files it no longer needs and keeps every other file in the folder, also a
 listed one you changed. If a file it has to write exists there and is not listed, or was changed, it
-writes nothing and names that file. Only in the default folder, and only without that list, does it
-replace files of the same names.
+writes nothing and names that file. A default folder without that list, which an older vidgen wrote,
+is the exception: its files are replaced when a deck needs their names (unless you change them later),
+and never deleted.
 
 ### PDF deck (`--format pdf`)
 
@@ -2796,7 +2798,9 @@ already has its own copy of a recording keeps that copy after `--force` elsewher
 **Takes replaced with `--force`.** Before `vidgen tts --force` asks for a new take, it copies the old
 one, with its hash, timings and visemes, to `audio/.rejected/<beat>-<first 12 characters of its
 SHA-1>.*` and prints `kept a copy of b1.mp3: audio/.rejected/b1-….mp3` (`--dry-run`: `would keep a copy
-...`); if the copy fails, the beat stops before any request. No run uses these copies again or deletes
+...`). It does the same with takes of the line in `audio/.takes/`, which `--force` deletes: the text was
+voiced before, then changed, then changed back (`kept a copy of an earlier take of b1: ...`). If a copy
+fails, the beat stops before any request. No run uses these copies again or deletes
 them; the folder ignores itself in git. To go back to a take, copy each of its files over the beat's
 (`b1-….mp3` as `audio/b1.mp3`, `b1-….hash` as `audio/b1.hash`, and so on): no request.
 

@@ -351,7 +351,8 @@ def test_separate_files_refuses_a_name_that_is_not_vidgens(deck_project: Path, t
     before = contents(folder)
     with pytest.raises(VidgenError) as error:
         make_slides(project, separate=True, output=out, quality=30)
-    assert str(error.value) == "deck_files/slide-003.webp was not written by vidgen, or was changed since; move it or give --output another name"
+    why = "was not written by vidgen, or was changed since" if first_run else "is not in a list of files vidgen wrote (an older vidgen made no list)"
+    assert str(error.value) == f"deck_files/slide-003.webp {why}; move it or give --output another name"
     assert contents(folder) == before and out.exists() == first_run
 
 
@@ -363,8 +364,10 @@ def test_separate_files_at_the_default_path_without_a_manifest(deck_project: Pat
     (folder / MANIFEST_NAME).unlink()
     for name in ("slide-001.webp", "slide-099.webp"):
         (folder / name).write_bytes(b"old")
-    make_slides(project, separate=True)
+    for image_format in ("png", "png", "webp"):   # the second run too deletes nothing, and the third may replace the old names
+        make_slides(project, separate=True, image_format=image_format)
     assert contents(folder)["slide-001.webp"] != b"old" and contents(folder)["slide-099.webp"] == b"old"
+    assert not list(folder.glob("*.png"))
     (folder / "slide-001.webp").write_bytes(b"retouched")
     with pytest.raises(VidgenError, match="slide-001.webp was not written by vidgen, or was changed since"):
         make_slides(project, separate=True)

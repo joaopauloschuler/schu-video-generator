@@ -12,6 +12,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -47,7 +48,7 @@ TAKES_MAX_BYTES = 200 * 1024 * 1024
 #: recording kept with its marker, whose line was deleted, is used again (:func:`own_moves`).
 REPLACED_DIR = ".replaced"
 
-#: Folder in an audio folder that keeps each take of vidgen's that ``--force`` replaced
+#: Folder in an audio folder that keeps each take of vidgen's that ``--force`` replaced or dropped
 #: (``<beat>-<sha1[:12]>.mp3`` with its hash, timings and visemes). Never pruned, and never used
 #: again on its own (:func:`find_recordings`): the author copies a take back.
 REJECTED_DIR = ".rejected"
@@ -513,22 +514,50 @@ def keep_take(audio_dir: Path, beat_id: str) -> None:
         _copy_recording(mp3, git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
 
 
+@contextmanager
+def _keeping(mp3: Path) -> Iterator[None]:
+    """An error in the block says that ``mp3`` could not be kept."""
+    try:
+        yield
+    except (VidgenError, OSError) as exc:
+        raise VidgenError(f"cannot keep a copy of {mp3}, so it was not replaced: {exc}") from None
+
+
+def _keep_rejected(audio_dir: Path, beat_id: str, mp3: Path, stored_hash: str, dry_run: bool) -> Path:
+    """Copy vidgen's take ``mp3`` to :data:`REJECTED_DIR` as one of the beat's; returns the copy."""
+    audio = mp3.read_bytes()
+    name = f"{beat_id}-{audio_digest(audio)[:12]}"
+    if dry_run:
+        return mp3_path(audio_dir / REJECTED_DIR, name)
+    return _copy_recording(mp3, git_ignored_folder(audio_dir, REJECTED_DIR), name, audio, stored_hash)
+
+
 def keep_rejected_take(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
     """Copy the beat's recording, which ``--force`` is about to replace, to :data:`REJECTED_DIR`;
     returns the copy (``dry_run``: writes nothing), or ``None`` when :func:`keep_take` would not keep
     the recording. Call it before the request: a failed ``--force`` removes the hash."""
     mp3 = mp3_path(audio_dir, beat_id)
-    try:
+    with _keeping(mp3):
         stored_hash = _take_hash(audio_dir, beat_id)
-        if stored_hash is None:
-            return None
-        audio = mp3.read_bytes()
-        name = f"{beat_id}-{audio_digest(audio)[:12]}"
-        if dry_run:
-            return mp3_path(audio_dir / REJECTED_DIR, name)
-        return _copy_recording(mp3, git_ignored_folder(audio_dir, REJECTED_DIR), name, audio, stored_hash)
-    except (VidgenError, OSError) as exc:
-        raise VidgenError(f"cannot keep a copy of {mp3}, so it was not replaced: {exc}") from None
+        return None if stored_hash is None else _keep_rejected(audio_dir, beat_id, mp3, stored_hash, dry_run)
+
+
+def keep_dropped_takes(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str, *, dry_run: bool = False) -> list[Path]:
+    """Copy the takes that ``--force`` is about to drop (:func:`drop_takes`: ``text`` was voiced
+    before, then the beat said something else) to :data:`REJECTED_DIR`; returns the new copies
+    (``dry_run``: writes nothing). Call it after :func:`keep_rejected_take` and before the request."""
+    current = mp3_path(audio_dir, beat_id)
+    with _keeping(current):
+        kept = [current.read_bytes()] if _take_hash(audio_dir, beat_id) else []   # by keep_rejected_take
+    copies = []
+    for path, stored_hash in _takes_saying(provider, audio_dir, text):
+        take = path.with_suffix(".mp3")
+        with _keeping(take):
+            if not _has_audio(take) or (audio := take.read_bytes()) in kept:
+                continue
+            if not any((audio_dir / REJECTED_DIR).glob(f"*-{audio_digest(audio)[:12]}.hash")):
+                copies.append(_keep_rejected(audio_dir, beat_id, take, stored_hash, dry_run))
+    return copies
 
 
 def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
@@ -581,14 +610,18 @@ def write_received(audio_dir: Path, key: str, wav: bytes) -> None:
     atomic_write(received_path(audio_dir, key), wav)
 
 
+def _takes_saying(provider: TTSProvider, audio_dir: Path, text: str) -> list[tuple[Path, str]]:
+    """The hash file and hash of each take in :data:`TAKES_DIR` that says ``text`` in the provider's voice."""
+    hashes = [(path, read_hash(path)) for path in sorted((audio_dir / TAKES_DIR).glob("*.hash"))]
+    return [(path, stored_hash) for path, stored_hash in hashes if stored_hash and provider.matches(text, stored_hash)]
+
+
 def drop_takes(provider: TTSProvider, audio_dir: Path, text: str, keep: str | None = None) -> None:
     """Delete the kept takes that say ``text`` in the provider's voice (``--force`` rejected
     them), except the one with the hash ``keep``."""
-    folder = audio_dir / TAKES_DIR
-    for path in sorted(folder.glob("*.hash")):
-        stored_hash = read_hash(path)
-        if stored_hash and stored_hash != keep and provider.matches(text, stored_hash):
-            _remove_recording(folder, path.stem)
+    for path, stored_hash in _takes_saying(provider, audio_dir, text):
+        if stored_hash != keep:
+            _remove_recording(path.parent, path.stem)
 
 
 def prune_takes(audio_dir: Path) -> None:

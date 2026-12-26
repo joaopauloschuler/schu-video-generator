@@ -1334,6 +1334,19 @@ def test_a_take_copied_back_after_other_takes_of_its_text_went_is_current(make_p
     assert [status.state for status in tts.audio_status(Project.load(root))] == ["ok"]
 
 
+def test_force_keeps_the_takes_of_a_text_that_came_back(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    api.responses = [b"one", b"two", b"three"]
+    run(root)
+    say(root, "B.")
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="A."))
+    copy = f"copy of an earlier take of talk_b1: audio/.rejected/talk_b1-{hashlib.sha1(b'one').hexdigest()[:12]}.mp3\n"
+    capsys.readouterr()
+    assert run(root, "--force", "--dry-run") == 0 and f"would keep a {copy}" in capsys.readouterr().out and rejected(root) == []
+    assert run(root, "--force") == 0 and f"kept a {copy}" in capsys.readouterr().out
+    assert recorded(root) == [b"three"] and rejected(root) == [b"one", b"two"]
+
+
 def test_a_failed_force_and_a_plain_run_leave_the_copy(make_project, api: FakeAPI, lock) -> None:
     root = make_project(lines_config("A."))
     api.responses = [b"old", b"new"]

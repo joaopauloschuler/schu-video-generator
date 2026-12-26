@@ -46,6 +46,8 @@ _MIME = {"webp": "image/webp", "jpeg": "image/jpeg", "png": "image/png"}
 _SUFFIX = {"webp": ".webp", "jpeg": ".jpg", "png": ".png"}
 #: File in ``<name>_files/``: the name of each file vidgen wrote there -> the SHA-1s of what it wrote.
 MANIFEST_NAME = ".vidgen-slides.json"
+#: Before the SHA-1 of a file that was there before the first :data:`MANIFEST_NAME`: replaced, never deleted.
+_FOUND = "found:"
 _ASSETS = Path(__file__).resolve().parent / "data" / "slides"
 
 
@@ -296,28 +298,32 @@ def _write_manifest(folder: Path, record: Mapping[str, list[str]]) -> None:
 def _write_files(folder: Path, payloads: Mapping[str, bytes], keep_unlisted: bool) -> None:
     """Write ``payloads`` (file name -> content) into ``folder`` and delete what an earlier run wrote
     there and this one does not. A file vidgen did not write, or that was changed since, is never
-    deleted; one with a name in ``payloads`` raises :class:`VidgenError` before anything is written,
-    except in a folder without a manifest (an older vidgen wrote none) when ``keep_unlisted`` is false."""
+    deleted; one with a name in ``payloads`` raises :class:`VidgenError` before anything is written.
+    With ``keep_unlisted`` false, the files of a folder without a manifest (an older vidgen wrote none)
+    may be replaced, by this run or a later one, but are not deleted."""
     listed = _read_manifest(folder)
 
-    def is_vidgens(path: Path) -> bool:
-        return path.is_file() and audio_digest(path.read_bytes()) in listed.get(path.name, [])
+    def is_listed(path: Path, prefix: str = "") -> bool:
+        return path.is_file() and prefix + audio_digest(path.read_bytes()) in listed.get(path.name, [])
 
     if listed or keep_unlisted:
+        why = "was not written by vidgen, or was changed since" if listed else "is not in a list of files vidgen wrote (an older vidgen made no list)"
         for path in (folder / name for name in payloads):
-            if path.exists() and not is_vidgens(path):
-                raise VidgenError(f"{folder.name}/{path.name} was not written by vidgen, or was changed since; move it or give --output another name")
-    else:
-        listed = {name: [audio_digest((folder / name).read_bytes())] for name in payloads if (folder / name).is_file()}
+            if path.exists() and not is_listed(path) and not is_listed(path, _FOUND):
+                raise VidgenError(f"{folder.name}/{path.name} {why}; move it or give --output another name")
+    elif folder.is_dir():
+        found = [path for path in folder.iterdir() if path.is_file() and path.name != MANIFEST_NAME]
+        listed = {path.name: [_FOUND + audio_digest(path.read_bytes())] for path in found}
     written = {name: [audio_digest(data)] for name, data in payloads.items()}
     # both contents of a name: an interrupted run leaves some files old
     _write_manifest(folder, listed | {name: [*listed.get(name, []), *digests] for name, digests in written.items()})
     for name, data in payloads.items():
         write_bytes_atomic(folder / name, data)
     for path in (folder / name for name in listed if name not in payloads):
-        if is_vidgens(path):
+        if is_listed(path):
             remove_file(path)
-    _write_manifest(folder, written)
+    still_found = {name: listed[name] for name in listed if name not in payloads and is_listed(folder / name, _FOUND)}
+    _write_manifest(folder, still_found | written)
 
 
 def make_slides(

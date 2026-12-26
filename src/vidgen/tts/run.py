@@ -47,6 +47,7 @@ from vidgen.tts.cache import (
     is_foreign,
     is_own_recording,
     is_up_to_date,
+    keep_dropped_takes,
     keep_rejected_take,
     keep_take,
     keep_unknown_recording,
@@ -640,6 +641,8 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         elif beat.id not in moving and force and (kept := keep_rejected_take(plan.audio_dir, beat.id, dry_run=True)) is not None:
             plan.keeps[beat.id] = kept
             out(f"    would keep a copy of {beat.id}.mp3: {_relative(kept, project.root)}")
+        for copy in keep_dropped_takes(providers[beat.id], plan.audio_dir, beat.id, plan.say(beat), dry_run=True) if force else ():
+            out(f"    would keep a copy of an earlier take of {beat.id}: {_relative(copy, project.root)}")
         if plan.say(beat) != beat.text:
             out(f"    says: {plan.say(beat)}{_builtin_note(plan, beat.id, '  (built-in: {})')}")
     _say_own_recordings(plan, out)
@@ -1035,6 +1038,8 @@ def _voice_beats(
             elif force and (kept := keep_rejected_take(plan.audio_dir, beat.id)) is not None:
                 plan.keeps[beat.id] = kept
                 out(f"kept a copy of {beat.id}.mp3: {_relative(kept, project.root)}")
+            for copy in keep_dropped_takes(beat_provider, plan.audio_dir, beat.id, text) if force else ():
+                out(f"kept a copy of an earlier take of {beat.id}: {_relative(copy, project.root)}")
             if beat.id in plan.own_copies and is_own_recording(plan.reuse[beat.id].parent, plan.reuse[beat.id].stem):
                 recording = plan.reuse[beat.id]
                 said = own_recording_text(beat_provider, recording.parent, recording.stem, beat.text, text)

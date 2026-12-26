@@ -22,6 +22,8 @@ from vidgen.includes import project_relative, read_project_config
 from vidgen.project import ConfigString, Project, config_strings, deep_merge
 from vidgen.variables import Variables
 from vidgen.videogen import CLIPS_DIR
+from vidgen.videogen.frames import FRAMES_DIR
+from vidgen.videogen.sheets import SHEETS_DIR
 from vidgen.videogen.takes import TAKES_DIR
 
 #: Config keys whose strings are no files this render reads: a variant may show the base film.
@@ -30,7 +32,11 @@ _NOT_SOURCES = ("title", "output", "output_dir", "variants")
 #: Folders whose files the project finds by beat, shot or key, so no string of the config names them -> what they hold.
 _KEPT_FOLDERS = {
     Path("audio"): "narration", TAKES_DIR: "generated clips", CLIPS_DIR: "generated clips", GENERATED_DIR: "generated pictures",
+    SHEETS_DIR: "generated pictures", FRAMES_DIR: "generated pictures",
 }
+
+#: Those where authors also put pictures of their own: only a picture with its sidecar beside it counts.
+_SHARED_FOLDERS = (SHEETS_DIR, FRAMES_DIR)
 
 
 def _free_form_strings(data: Mapping[str, Any]) -> Iterator[ConfigString]:
@@ -192,8 +198,10 @@ def _reason_to_keep(project: Project, output: Path, included: Iterable[Path]) ->
         return "the project's config file"
     if any(output.samefile(path) for path in included):
         return "a file the config includes"
-    parents = output.resolve().parents
+    parents, has_sidecar = output.resolve().parents, output.resolve().with_suffix(".json").is_file()
     for name, kept in _KEPT_FOLDERS.items():
+        if name in _SHARED_FOLDERS and not has_sidecar:
+            continue
         folder = project.root / name
         # samefile: a linked folder, and another letter case on Windows and macOS
         if folder.is_dir() and any(parent.samefile(folder) for parent in parents):

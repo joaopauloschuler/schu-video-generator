@@ -121,7 +121,8 @@ def full_project(make_project: MakeProject) -> Project:
     variants = {"pt": {"translations": "translations/pt.yaml"}}
     root = make_project(config(clip("assets/demo.mp4"), include="shared/cast.yaml", variants=variants))
     files = {"shared/cast.yaml": "include: more.yaml\n", "shared/more.yaml": "voices: {}\n", "translations/pt.yaml": "language: pt-BR\n"}
-    media = ("audio/pt/b1.mp3", "takes/s/1.mp4", "assets/generated_video/ab.mp4", "assets/generated/ab.png", "assets/demo.mp4", "exports/old.mp4")
+    media = ("audio/pt/b1.mp3", "takes/s/1.mp4", "assets/generated_video/ab.mp4", "assets/generated/ab.png", "assets/demo.mp4", "exports/old.mp4",
+             "assets/sheets/ana_front_ab.png", "assets/sheets/ana_front_ab.json", "assets/frames/ab.png", "assets/frames/ab.json", "assets/frames/mine.png")
     write_files(root, {**files, **dict.fromkeys(media, SOURCE.decode())})
     return Project.load(root)
 
@@ -135,6 +136,8 @@ def full_project(make_project: MakeProject) -> Project:
     ("takes/s/1.mp4", "takes/s/1.mp4 is in takes/, where the project keeps its generated clips"),
     ("assets/generated_video/ab.mp4", "assets/generated_video/ab.mp4 is in assets/generated_video/, where the project keeps its generated clips"),
     ("assets/generated/ab.png", "assets/generated/ab.png is in assets/generated/, where the project keeps its generated pictures"),
+    ("assets/sheets/ana_front_ab.png", "assets/sheets/ana_front_ab.png is in assets/sheets/, where the project keeps its generated pictures"),
+    ("assets/frames/ab.png", "assets/frames/ab.png is in assets/frames/, where the project keeps its generated pictures"),
     ("assets/demo.mp4", "scenes[0].params.path: assets/demo.mp4 is a file this project uses"),
 ])
 def test_an_output_option_replaces_no_project_file(full_project: Project, name: str, reason: str) -> None:
@@ -146,7 +149,7 @@ def test_an_output_option_replaces_no_project_file(full_project: Project, name: 
     assert output.read_bytes() == before
 
 
-@pytest.mark.parametrize("name", ["new.mp4", "audio/new.mp3", "exports/old.mp4"])
+@pytest.mark.parametrize("name", ["new.mp4", "audio/new.mp3", "exports/old.mp4", "assets/frames/mine.png"])
 def test_an_output_option_may_name_a_new_file_or_an_old_export(full_project: Project, name: str) -> None:
     refuse_replacing_used_file(full_project, full_project.root / name)
 
