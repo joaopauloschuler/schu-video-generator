@@ -6365,7 +6365,7 @@ its params. Conventions shared by all built-ins:
   vertical 9:16 variant; long text is wrapped and shrunk to fit. In a vertical frame short
   content grows into the tall frame: headings and list text 1.3x (`bullets`, `icon_grid`
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
-  a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
+  a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
   `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `stats`, `levels` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
@@ -7607,7 +7607,7 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 
 A world map — the 177 countries of Natural Earth's 1:110m admin-0 map (public domain, bundled;
 see THIRD_PARTY_NOTICES.md) in the Equal Earth projection — with highlighted countries, a
-choropleth, pins and flight-path arcs. Borders are Natural Earth's *de facto* representation
+choropleth, pins, flight-path arcs and a route through several places. Borders are Natural Earth's *de facto* representation
 (e.g. Kosovo, N. Cyprus, Somaliland and W. Sahara are shapes of their own); schu-video-generator takes no
 position on disputed boundaries. Countries are named by ISO 3166
 alpha-2 or alpha-3 code (`DE`, `DEU`), English name or a common alias (`USA`, `UK`, `Holland`,
@@ -7619,12 +7619,12 @@ Beat 1 draws the map (a sweep from west to east; a choropleth's colours with it)
 the `countries` / `pins` / `arcs` given outside `steps`, and then step 1. **Per-beat data** is
 `steps` (aligned with the beats as in `screenshot` / `code_walkthrough`): step *i* highlights its
 countries (the fill fades to the colour, the label follows), drops its pins and grows its arcs
-at beat *i*. Earlier steps stay. A step with `focus` moves the camera in on its items (labels
+at beat *i*; leg *i* of a `route` is drawn with it. Earlier steps stay. A step with `focus` moves the camera in on its items (labels
 are built for the zoom so they read at their normal size; labels made for another view fade);
 the next step without `focus` moves back. More steps than beats are spread evenly; extra beats
 hold.
 
-- **View**: `auto` (default) fits the highlighted and valued countries, pins and arcs (with a
+- **View**: `auto` (default) fits the highlighted and valued countries, pins, arcs and the route (with a
   margin; the world when there are none or they span more than 200° of longitude); `world`
   (without Antarctica unless `antarctica: true`); a region — `europe`, `africa`, `asia`,
   `middle_east`, `north_america`, `south_america`, `oceania`; or a box `[lon_min, lat_min,
@@ -7632,7 +7632,7 @@ hold.
   -170, 0]`). The view is projected around its middle longitude and grown to the shape of the
   space (more of the map, not empty bands); a regional view is drawn as a framed panel with the
   sea in `surface`. In 9:16 the whole world is a narrow strip, so a `world` (or `auto` → world) view
-  keeps only the longitudes of the map's countries, pins and arcs (12 % added on each side, at
+  keeps only the longitudes of the map's countries, pins, arcs and route (12 % added on each side, at
   least 140°) and all latitudes; items spread round the whole world still give the strip.
 - **Highlights** fill countries with `highlight_color` (`accent`; `palette`: one theme palette
   colour per country, in order) or their own `color`, and write their name (`labels`; a
@@ -7648,12 +7648,21 @@ hold.
   label, a country or `[lon, lat]`. Arcs bend upwards (downwards near the top of the map), grow
   from `from` to an arrowhead at `to` and stop short of pins. Arcs are drawn on the flat map,
   not along great circles, and do not wrap round the date line.
+- **Route** `{through, icon, color}`, or only the list `through`: a journey as one smooth line
+  through its places in order. A name (a pin's label, else a country) is a stop; `[lon, lat]`
+  only bends the line (round a cape, say). The first and the last place are stops. A leg runs
+  from stop to stop; leg *i* is drawn with step *i* (legs beyond the last step get steps of their
+  own), and drawn legs stay. Between two places the line takes the shorter way round; where it
+  crosses the edge of the map (the date line on the `world` view) it goes on at the other side.
+  `icon` stands upright above the first stop and travels at the line's end. A step's `focus`
+  frames its leg too. Labels keep clear of the line and of the icon at the stops.
 - **Labels** sit on plates of the background colour (readable on any fill), at `label_size`
   (never below the readable minimum), placed clear of each other and of pins.
 
 [Action targets](#beat-actions): `title`, `map` (every country), `legend`, `country:<code>` (a
 highlighted or valued country: `country:DEU`, `country:DE` or `country:Germany`), `pin<N>`,
-`pin:<label>`, `arc<N>`, `step<N>` (a step's items).
+`pin:<label>`, `arc<N>`, `route` (all legs and the icon), `leg<N>`, `step<N>` (a step's items and its
+leg).
 
 | param | type | default | |
 |---|---|---|---|
@@ -7662,6 +7671,7 @@ highlighted or valued country: `country:DEU`, `country:DE` or `country:Germany`)
 | `pins` | list[{lon, lat, label, color} \| {country, label, color}] | `[]` | shown in beat 1 |
 | `arcs` | list[{from, to, label, color} \| "A -> B"] | `[]` | drawn in beat 1 |
 | `steps` | list[{countries, pins, arcs, focus} \| list of countries \| country] | `[]` | step *i* at beat *i* |
+| `route` | {through, icon, color} \| list of places | none | a journey: leg *i* (stop to stop) with step *i*; `color` defaults to `arc_color` |
 | `values` | {country: number} | `{}` | choropleth |
 | `labels` | bool | `true` | names on highlighted countries |
 | `highlight_color` | color \| `palette` | `accent` | highlight fill (outline on a choropleth) |
@@ -7701,6 +7711,21 @@ than 1, up to 4).
     - text: "We started in Germany and France."
     - text: "Then London and Berlin, linked by a weekly flight."
     - text: "Our new head office is in the Netherlands."
+```
+
+```yaml
+- id: voyage
+  type: map
+  params:
+    title: "To Rio and the Strait"
+    pins:
+      - {lon: -6.0, lat: 37.4, label: Seville}
+      - {lon: -43.2, lat: -22.9, label: Rio}
+      - {lon: -70.9, lat: -53.5, label: Strait of Magellan}
+    route: {through: [Seville, [-25, 5], Rio, [-55, -40], Strait of Magellan], icon: ship}
+  beats:
+    - text: "Five ships cross the Atlantic to Rio."                # leg 1
+    - text: "They follow the coast south to the Strait."           # leg 2
 ```
 
 ```yaml
@@ -18955,7 +18980,7 @@ a title card, a `transform` of a bar).
 | `pie` | `title`, `slice<N>`, `slice:<label>`, `center`, `legend` | reveal, dim, highlight, zoom | a slice is its wedge, label and leader line (a `box` frames the wedge); `slice:Other` after grouping; `center` with a donut, `legend` with the names in a legend (revealing it reveals every slice); `dim` and `highlight` recolour a label inside its slice so it stays readable on the slice's new look |
 | `icon_array` | `title`, `group<N>`, `group:<label>`, `panel<N>`, `rest` | reveal, dim, highlight, zoom | a group is its coloured icons, number and label (a `box` frames the number and label); revealing one brings its panel's icons and plays the count; `group:<label>` only for a label used once; `panel<N>` with `compare`; `rest` is the icons not coloured, when some stay outside every group |
 | `heatmap` | `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`, `col:<label>`, `cell<R>.<C>` | reveal, dim, highlight, zoom | a row / column is its cells and label (`box` and `fill` cover its cells edge to edge); `cell2.3` is row 2, column 3; `style: box` keeps the data colours (`color` paints the cells, `fill` tints them); values are recoloured to stay readable on dimmed, painted or tinted cells |
-| `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
+| `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `route`, `leg<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `leg2` is the route's second leg (revealing it draws leg 1 too), `route` all legs; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
 | `image` | `image`, `caption`, `label<N>`, `label:<text>` | reveal, dim, highlight, zoom | `dim` fades the picture, `highlight` tints it; a label is its text, line and dot |
 | `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
 | `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>`, `cursor` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |

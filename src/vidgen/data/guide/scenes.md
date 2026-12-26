@@ -53,7 +53,7 @@ project's own scene types, in its theme).
 | parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below` |
 | a risk or share people can count: "9 in 100 people", with and without a treatment | `icon_array` | `title`, `total` (1-1000), `groups` (1-4: count, label; whole numbers, no overlap; one per beat) or `compare` (2-3 panels: label, groups), `icon`, `rest_label` |
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
-| where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
+| where in the world, a journey through several places | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs`, `route` (through: pin labels and [lon, lat] bends, icon; leg i at beat i) |
 | a photo or illustration, the parts of a picture named one per beat | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact`, `labels` (up to 10: text, at: [x, y] in 0-1 of the picture, side: left / right; not with `fit: cover` or `ken_burns`) |
 | two to six photos with a label each: places, people, products, before and after | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
 | a user interface, a web page, how to use an app (a mouse cursor clicks, screens change, text is typed) | `screenshot` | `path`, `steps` (callouts; `click`: [x, y]; `path`: the next screen; `type` with `at`: the field), `frame`, `url`, `caption`, `redact` (hides areas in every picture), `pointer_sounds` |

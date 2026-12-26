@@ -1,6 +1,6 @@
 """``map``: a world map (Natural Earth 1:110m countries, Equal Earth projection) with highlighted
-countries, a choropleth with a colour-scale legend, pins and flight-path arcs, revealed step by
-step, with an optional camera move onto a step.
+countries, a choropleth with a colour-scale legend, pins, flight-path arcs and a route through
+several places, revealed step by step, with an optional camera move onto a step.
 
 Map data, lookups and the projection are the public helpers of ``vidgen.api`` (``MapView``,
 ``find_country``, ``world_countries``, ``view_box``, ``fit_view``).
@@ -15,6 +15,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
+from .map_route import clip_to, cut_at_edges, evenly_spaced, line_length, point_along, route_legs, unwrapped
 from .pie import window
 
 log = logging.getLogger("vidgen.scenes")
@@ -33,6 +34,15 @@ ARC_ANGLE = TAU / 5
 LEADER_Z = 3.5
 #: Land without a value on a choropleth: fainter than land on other maps, so it recedes.
 NO_DATA_MIX = 0.18
+#: Stroke width of a route.
+ROUTE_WIDTH = 4.0
+#: Distance (units) between the points of a drawn route.
+ROUTE_GAP = 0.04
+#: A route's icon: its text size in label sizes, its plate's distance above the line's end
+#: (units), and its z-index (over the labels it passes).
+ROUTE_ICON_SIZE = 1.3
+ROUTE_ICON_LIFT = 0.12
+ROUTE_ICON_Z = 5
 #: Gap between the title and the map.
 TITLE_GAP = 0.4
 
@@ -110,6 +120,16 @@ class MapPin(SceneParams):
 ArcEnd = TextRef | list[float]
 
 
+def _check_place(value: ArcEnd, what: str) -> ArcEnd:
+    """``value``, checked: a name, or ``[lon, lat]`` in range (``what``: its name in messages)."""
+    if isinstance(value, list):
+        if len(value) != 2 or not (-180 <= value[0] <= 180 and -90 <= value[1] <= 90):
+            raise ValueError(f"{what} as coordinates is [lon, lat] in degrees, got {value}")
+    elif not value.strip():
+        raise ValueError(f"{what} cannot be empty")
+    return value
+
+
 class MapArc(SceneParams):
     """An arc: ``{from, to, label, color}`` or ``"A -> B"``; an end is a pin label, a country or
     ``[lon, lat]``."""
@@ -143,12 +163,46 @@ class MapArc(SceneParams):
     @field_validator("start", "to")
     @classmethod
     def _point(cls, value: ArcEnd) -> ArcEnd:
-        if isinstance(value, list):
-            if len(value) != 2 or not (-180 <= value[0] <= 180 and -90 <= value[1] <= 90):
-                raise ValueError(f"an arc end as coordinates is [lon, lat] in degrees, got {value}")
-        elif not value.strip():
-            raise ValueError("an arc end cannot be empty")
+        return _check_place(value, "an arc end")
+
+
+class MapRoute(SceneParams):
+    """A route: ``{through, icon, color}``, or only the list of its places."""
+
+    also_accepts = (list,)
+    text_shorthand = {list: ("field", "through")}
+
+    through: list[ArcEnd] = Field(min_length=2)
+    """The places in order: a name (a pin's label, else a country) is a stop, [lon, lat] only bends the line. The first and the last are stops."""
+    icon: IconName | None = None
+    """An icon that travels at the line's end (e.g. ship; see `vidgen list-icons`)."""
+    color: ThemeColor | None = None
+    """Colour of the line and the icon; default: the scene's arc_color."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_list(cls, data: Any) -> Any:
+        return {"through": data} if isinstance(data, list) else data
+
+    @field_validator("through")
+    @classmethod
+    def _places(cls, value: list[ArcEnd]) -> list[ArcEnd]:
+        for place in value:
+            _check_place(place, "a place of a route")
+        for where, place in (("starts", value[0]), ("ends", value[-1])):
+            if isinstance(place, list):
+                raise ValueError(f"a route {where} at a stop (a pin's label or a country), got {place}; [lon, lat] only bends the line")
         return value
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema: Any, handler: Any) -> dict[str, Any]:
+        """The list of places alone is also a route (JSON Schema ``anyOf``)."""
+        full = handler(core_schema)
+        return {"anyOf": [full, handler.resolve_ref_schema(full)["properties"]["through"]]}
+
+    def stops(self) -> list[int]:
+        """The indices of the stops in ``through``."""
+        return [i for i, place in enumerate(self.through) if isinstance(place, str)]
 
 
 class MapStep(SceneParams):
@@ -163,7 +217,7 @@ class MapStep(SceneParams):
     arcs: list[MapArc] = []
     """Arcs drawn at this step."""
     focus: bool | float = False
-    """Move the camera in on this step's countries, pins and arcs (labels stay readable); a number is the magnification (more than 1, up to 4), true: as close as fits, up to focus_scale."""
+    """Move the camera in on this step's countries, pins, arcs and leg of the route (labels stay readable); a number is the magnification (more than 1, up to 4), true: as close as fits, up to focus_scale."""
 
     @model_validator(mode="before")
     @classmethod
@@ -212,6 +266,56 @@ def _segments_cross(a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray) 
     return d1 * d2 < -1e-12 and d3 * d4 < -1e-12
 
 
+class _RouteLeg(VGroup):
+    """A leg of the route as drawn: the lines of its ``paths`` (the pieces in view), and a dot at
+    each stop without a pin (``dots``: distance along the leg, dot)."""
+
+    def __init__(self, paths: list[np.ndarray], dots: list[tuple[float, np.ndarray]], color: str) -> None:
+        self.paths = paths
+        self.lines = [VMobject().set_points_as_corners(path) for path in paths]
+        self.dots = [(at, Dot(q, radius=0.05, color=color)) for at, q in dots]
+        super().__init__(*self.lines, *(dot for _, dot in self.dots))
+        self.set_z_index(2)
+        for line in self.lines:
+            line.set_stroke(color)
+        self.resize(1.0)
+
+    def resize(self, s: float) -> None:
+        """Set the line's width and the dots' size for the scale ``s`` (1 / magnification)."""
+        for line in self.lines:
+            line.set_stroke(width=ROUTE_WIDTH * s ** 0.5)
+        for _, dot in self.dots:
+            dot.scale_to_fit_width(0.1 * s)
+
+
+class _RouteIcon(VGroup):
+    """The icon at a route's end, upright on a round plate of the background colour."""
+
+    def __init__(self, picture: Icon, background: str) -> None:
+        self.picture = picture
+        self.plate = Circle(radius=picture.height / 2, stroke_width=0, fill_color=background, fill_opacity=PLATE_OPACITY)
+        super().__init__(self.plate, picture)
+        self.set_z_index(ROUTE_ICON_Z)
+        self.radius = self.plate.width / 2
+        self.size = 1.0
+        self.tip = np.zeros(3)
+
+    def box(self, tip: np.ndarray, s: float) -> Region:
+        """Where the icon stands with the line's end at ``tip``, at the scale ``s``."""
+        r = self.radius * s
+        x, y = float(tip[0]), float(tip[1]) + ROUTE_ICON_LIFT * s + r
+        return Region(x - r, y - r, x + r, y + r)
+
+    def put(self, tip: np.ndarray, s: float, grown: float = 1.0) -> None:
+        """Stand above ``tip`` at the scale ``s``, at the share ``grown`` of the full size."""
+        size = s * max(grown, 0.01)
+        for part in (self.plate, self.picture):
+            part.scale(size / self.size)
+        self.size = size
+        self.tip = tip
+        self.move_to(self.box(tip, s).center)
+
+
 def _shape(polygons: list[list[np.ndarray]]) -> VMobject:
     """A VMobject of polygons (rings of scene points; holes stay open with a non-zero fill
     because they run the other way), each ring a closed subpath of straight segments."""
@@ -231,24 +335,26 @@ def _shape(polygons: list[list[np.ndarray]]) -> VMobject:
 class WorldMap(NarratedScene):
     """Beat 1 draws the map (a sweep from west to east, a choropleth's colours with it), the
     legend, the countries / pins / arcs given outside ``steps`` and then step 1; step *i* (an
-    entry of ``steps``) highlights its countries, drops its pins and draws its arcs at beat *i*.
+    entry of ``steps``) highlights its countries, drops its pins and draws its arcs at beat *i*,
+    and leg *i* of the ``route`` (stop to stop) is drawn with it; drawn legs stay.
     A step with ``focus`` moves the camera in on its items (the next step without it moves back;
     labels built for another view fade). More steps than beats are spread evenly; extra beats
     hold.
 
     Action targets: ``title``, ``map`` (every country), ``legend``, ``country:<code>`` (a
     highlighted or valued country, by its alpha-3 code, alpha-2 code or name), ``pin<N>``,
-    ``pin:<label>``, ``arc<N>``, ``step<N>`` (a step's items).
+    ``pin:<label>``, ``arc<N>``, ``route`` (all legs), ``leg<N>`` (revealing it draws the legs
+    before it too), ``step<N>`` (a step's items and its leg).
     """
 
     outro = 0.5
-    target_patterns = ("title", "map", "legend", "country:<code>", "pin<N>", "pin:<label>", "arc<N>", "step<N>")
+    target_patterns = ("title", "map", "legend", "country:<code>", "pin<N>", "pin:<label>", "arc<N>", "route", "leg<N>", "step<N>")
 
     class Params(SceneParams):
         title: TranslatableStr = ""
         """Heading above the map."""
         view: str | list[float] = "auto"
-        """What the map shows: auto (fits the countries, pins and arcs; the world when there are none), world, europe, africa, asia, middle_east, north_america, south_america, oceania, or [lon_min, lat_min, lon_max, lat_max] (lon_max < lon_min crosses the date line)."""
+        """What the map shows: auto (fits the countries, pins, arcs and the route; the world when there are none), world, europe, africa, asia, middle_east, north_america, south_america, oceania, or [lon_min, lat_min, lon_max, lat_max] (lon_max < lon_min crosses the date line)."""
         countries: list[MapCountry] = []
         """Countries highlighted with the map in beat 1."""
         pins: list[MapPin] = []
@@ -257,6 +363,8 @@ class WorldMap(NarratedScene):
         """Arcs drawn with the map in beat 1."""
         steps: list[MapStep] = []
         """Step i at beat i: {countries, pins, arcs, focus}, a list of countries, or one country."""
+        route: MapRoute | None = None
+        """A journey through several places as one smooth line: {through, icon, color}, or only the list of places (a pin's label or a country is a stop, [lon, lat] bends the line); leg i (stop to stop) is drawn with step i."""
         values: dict[str, float] = {}
         """Choropleth: a value per country ({Germany: 83, FR: 68}); countries are coloured by a colour scale with a legend."""
         labels: bool = True
@@ -356,6 +464,11 @@ class WorldMap(NarratedScene):
             dupes = sorted({x for x in labels if labels.count(x) > 1})
             if dupes:
                 raise ValueError(f"pin labels must be unique: {', '.join(dupes)}")
+            if self.route is not None:
+                line = unwrapped(self.route_places())
+                for i in np.flatnonzero(np.all(np.isclose(line[1:], line[:-1]), axis=1)):
+                    a, b = self.route.through[i], self.route.through[i + 1]
+                    raise ValueError(f"route: {a!r} and {b!r} (places {i + 1} and {i + 2}) are the same point")
             for _, arc in self.all_arcs():
                 a, b = self.arc_end(arc.start), self.arc_end(arc.to)
                 if np.allclose(a, b):
@@ -369,13 +482,27 @@ class WorldMap(NarratedScene):
                     if not lo < self.center < hi:
                         raise ValueError(f"center {self.center:g} must lie between scale_min and scale_max")
             for k, step in enumerate(self.steps):
-                if step.focus and step.empty():
-                    raise ValueError(f"steps[{k}]: focus needs countries, pins or arcs to move in on")
+                if step.focus and step.empty() and k >= self.n_legs():
+                    raise ValueError(f"steps[{k}]: focus needs countries, pins, arcs or a leg of the route to move in on")
             return self
 
         def stages(self) -> list[MapStep]:
-            """The items shown with the map (stage 0), then ``steps`` (stage i = step i)."""
-            return [MapStep(countries=self.countries, pins=self.pins, arcs=self.arcs), *self.steps]
+            """The items shown with the map (stage 0), then ``steps`` (stage i = step i), with
+            empty ones for the legs of the route after the last step."""
+            more = [MapStep() for _ in range(self.n_legs() - len(self.steps))]
+            return [MapStep(countries=self.countries, pins=self.pins, arcs=self.arcs), *self.steps, *more]
+
+        def n_legs(self) -> int:
+            """The number of legs of the route (0 without one)."""
+            return len(self.route.stops()) - 1 if self.route is not None else 0
+
+        def route_places(self) -> list[tuple[float, float]]:
+            """``(lon, lat)`` of every place of the route."""
+            return [self.arc_end(place, "route place") for place in self.route.through] if self.route is not None else []
+
+        def route_lines(self) -> list[np.ndarray]:
+            """The route's legs as lon/lat samples (:func:`route_legs`)."""
+            return route_legs(self.route_places(), self.route.stops()) if self.route is not None else []
 
         def all_pins(self) -> list[tuple[int, MapPin]]:
             """Every pin with its stage, in order (``pin<N>`` numbering)."""
@@ -401,8 +528,9 @@ class WorldMap(NarratedScene):
                 out.setdefault(c.a3, c)
             return list(out.values())
 
-        def arc_end(self, end: ArcEnd) -> tuple[float, float]:
-            """``(lon, lat)`` of an arc end: a pin's label, else a country, else coordinates."""
+        def arc_end(self, end: ArcEnd, what: str = "arc end") -> tuple[float, float]:
+            """``(lon, lat)`` of an arc end or a route's place (``what``: its name in the error):
+            a pin's label, else a country, else coordinates."""
             if isinstance(end, list):
                 return float(end[0]), float(end[1])
             for _, pin in self.all_pins():
@@ -411,7 +539,7 @@ class WorldMap(NarratedScene):
             try:
                 return find_country(end).label
             except VidgenError:
-                raise ValueError(f"arc end {end!r} is neither a pin label nor a country") from None
+                raise ValueError(f"{what} {end!r} is neither a pin label nor a country") from None
 
         def kind(self) -> str:
             """The choropleth's ``sequential`` or ``diverging`` scale (``auto`` resolved)."""
@@ -422,7 +550,7 @@ class WorldMap(NarratedScene):
 
         def points(self) -> list[tuple[float, float]]:
             """Lon/lat points the ``auto`` view fits: the main box corners of highlighted and
-            valued countries, pins and arc ends."""
+            valued countries, pins, arc ends and the route."""
             pts: list[tuple[float, float]] = []
             for c in [c for _, _, c in self.highlighted()] + [find_country(n) for n in self.values]:
                 x0, y0, x1, y1 = c.main
@@ -430,20 +558,24 @@ class WorldMap(NarratedScene):
             pts += [p.where() for _, p in self.all_pins()]
             for _, a in self.all_arcs():
                 pts += [self.arc_end(a.start), self.arc_end(a.to)]
+            pts += [((float(lon) + 180.0) % 360.0 - 180.0, float(lat)) for leg in self.route_lines() for lon, lat in leg]
             return pts
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``title`` (if any), ``map``, ``legend`` (choropleth), ``country:<a3>`` /
         ``country:<a2>`` / ``country:<name>`` per highlighted or valued country, ``pin<N>`` (+
-        ``pin:<label>``), ``arc<N>``, ``step<N>`` per step with items."""
+        ``pin:<label>``), ``arc<N>``, ``route`` and ``leg<N>``, ``step<N>`` per step with items
+        or a leg."""
         names = (["title"] if params.title else []) + ["map"] + (["legend"] if params.values and params.legend else [])
         for c in params.target_countries():
             names += cls._country_names(c)
         for n, (_, pin) in enumerate(params.all_pins(), start=1):
             names += [f"pin{n}"] + ([f"pin:{pin.label}"] if pin.label.strip() else [])
         names += [f"arc{n}" for n in range(1, len(params.all_arcs()) + 1)]
-        return names + [f"step{k + 1}" for k, step in enumerate(params.steps) if not step.empty()]
+        legs = params.n_legs()
+        names += ["route"] * (legs > 0) + [f"leg{n}" for n in range(1, legs + 1)]
+        return names + [f"step{k}" for k, step in enumerate(params.stages()) if k > 0 and (k <= legs or not step.empty())]
 
     @staticmethod
     def _country_names(c: Country) -> list[str]:
@@ -481,6 +613,10 @@ class WorldMap(NarratedScene):
             r = self._view.region
             self._panel = Rectangle(width=r.width, height=r.height).move_to(r.center)
             self._panel.set_fill(self.theme.color("surface"), opacity=1).set_stroke(self.theme.color("dim"), width=1.5, opacity=0.6).set_z_index(-1)
+        self._legs = self._route_drawn()
+        self._route_icon = self._icon_drawn()
+        self._route_scale = 1.0
+        self._started_legs: set[int] = set()   # indices of legs drawn, or being drawn in this beat
         self._cameras = [self._camera(k) for k in range(len(p.stages()))]
         self._build_items()
         self._register(title, bar)
@@ -577,9 +713,55 @@ class WorldMap(NarratedScene):
             shapes[c.a3] = shape
         return shapes
 
-    def _item_regions(self, step: MapStep) -> list[Region]:
-        """Scene rectangles of a step's items (countries' main boxes, pins, arc ends)."""
+    def _route_drawn(self) -> list[_RouteLeg]:
+        """The route's legs, each clipped to the map, with a dot at every stop that is no pin."""
         p = self.params
+        view = self._view
+        color = self.theme.color(p.route.color or p.arc_color) if p.route is not None else ""
+        pins = [view.point(*pin.where()) for _, pin in p.all_pins()]
+        legs = []
+        for n, line in enumerate(p.route_lines(), start=1):
+            paths = []
+            for piece in cut_at_edges(line, view.lon0):
+                points = np.array([view.point(lon, lat, wrap=False) for lon, lat in piece])
+                paths += [evenly_spaced(path, ROUTE_GAP) for path in clip_to(points, view.region)]
+            if not paths:
+                log.warning("scene '%s': leg %d of the route is outside the map's view", self.spec.id, n)
+            length = sum(line_length(path) for path in paths)
+            ends = [(0.0, line[0])] * (n == 1) + [(length, line[-1])]
+            dots = [(at, view.point(*place)) for at, place in ends if view.contains(*place)]
+            dots = [(at, q) for at, q in dots if not any(np.allclose(q, r) for r in pins)]
+            legs.append(_RouteLeg(paths, dots, color))
+        return legs
+
+    def _icon_drawn(self) -> _RouteIcon | None:
+        p = self.params
+        if p.route is None or p.route.icon is None:
+            return None
+        size = self._size * ROUTE_ICON_SIZE
+        return _RouteIcon(icon(p.route.icon, size, p.route.color or p.arc_color), self.theme.background)
+
+    def _route_marks(self, s: float) -> list[Region]:
+        """What labels of a view at the scale ``s`` keep clear of: small boxes along the route
+        (none at its stops, where their labels stand) and the icon's places above the stops."""
+        paths = [path for leg in self._legs for path in leg.paths]
+        if not paths:
+            return []
+        rests = [paths[0][0]] + [leg.paths[-1][-1] for leg in self._legs if leg.paths]
+        marks = []
+        for path in paths:
+            for q in path[:: max(1, round(0.12 * s / ROUTE_GAP))]:
+                if min(float(np.linalg.norm(q - r)) for r in rests) > 0.15 * s:
+                    marks.append(Region(float(q[0]) - 0.05 * s, float(q[1]) - 0.05 * s, float(q[0]) + 0.05 * s, float(q[1]) + 0.05 * s))
+        if self._route_icon is not None:
+            marks += [self._route_icon.box(q, s).inset(0.04 * s) for q in rests]
+        return marks
+
+    def _item_regions(self, k: int) -> list[Region]:
+        """Scene rectangles of stage ``k``'s items (countries' main boxes, pins, arc ends, the
+        part of its leg in view)."""
+        p = self.params
+        step = p.stages()[k]
         view = self._view
         out = []
         for item in step.countries:
@@ -590,6 +772,10 @@ class WorldMap(NarratedScene):
         for arc in step.arcs:
             pts += [view.point(*p.arc_end(arc.start)), view.point(*p.arc_end(arc.to))]
         out += [Region(float(q[0]) - 0.05, float(q[1]) - 0.05, float(q[0]) + 0.05, float(q[1]) + 0.05) for q in pts]
+        if 0 < k <= len(self._legs):
+            for path in self._legs[k - 1].paths:
+                (x0, y0, _), (x1, y1, _) = path.min(axis=0), path.max(axis=0)
+                out.append(Region(float(x0), float(y0), float(x1), float(y1)))
         return out
 
     def _camera(self, k: int) -> tuple[float, tuple[float, float]] | None:
@@ -598,7 +784,9 @@ class WorldMap(NarratedScene):
         step = p.stages()[k]
         if not step.focus:
             return None
-        regions = self._item_regions(step)
+        regions = self._item_regions(k)
+        if not regions:  # only a leg, outside the view (warned about where it is drawn)
+            return None
         x0, x1 = min(r.x0 for r in regions), max(r.x1 for r in regions)
         y0, y1 = min(r.y0 for r in regions), max(r.y1 for r in regions)
         fw, fh = self.frame_width, self.frame_height
@@ -640,7 +828,7 @@ class WorldMap(NarratedScene):
 
     def _build_items(self) -> None:
         """Highlights, pins, arcs and labels of every stage (labels avoid each other, the pins
-        and the arcs' ends of the same view)."""
+        and the arcs' ends of the same view, and the route)."""
         p = self.params
         view = self._view
         bg = self.theme.background
@@ -648,7 +836,7 @@ class WorldMap(NarratedScene):
         self._labels: list[list[Mobject]] = []
         country_k = 0
         taken: list[Region] = []   # labels of this view
-        marks: list[Region] = []   # pins of this view
+        marks = self._route_marks(self._bounds(0)[1])   # pins and the route in this view
         self._segments: list[tuple[np.ndarray, np.ndarray]] = []   # leader lines of this view
         # every place a label belongs to (all steps): a label must not stand nearer another one
         self._places = [view.point(*find_country(item.country).label) for st in p.stages() for item in st.countries]
@@ -656,9 +844,9 @@ class WorldMap(NarratedScene):
         for k, step in enumerate(p.stages()):
             bounds, s = self._bounds(k)
             if k > 0 and self._cameras[k] != self._cameras[k - 1]:
-                taken, marks = [], []
+                taken, marks = [], self._route_marks(s)
                 self._segments = []
-            items: dict[str, list[tuple[Any, Mobject]]] = {"countries": [], "pins": [], "arcs": []}
+            items: dict[str, list[tuple[Any, Mobject]]] = {"countries": [], "pins": [], "arcs": [], "legs": []}
             labels: list[Mobject] = []
             pin_at = [view.point(*pin.where()) for pin in step.pins]
             mine = [Region(float(q[0]) - 0.1 * s, float(q[1]) - 0.1 * s, float(q[0]) + 0.1 * s, float(q[1]) + 0.1 * s) for q in pin_at]
@@ -690,6 +878,8 @@ class WorldMap(NarratedScene):
                         labels.append(lead)
                         parts.append(lead)
                 items["countries"].append((country, VGroup(*parts)))
+            if 0 < k <= len(self._legs):
+                items["legs"].append((k, self._legs[k - 1]))
             # arcs
             for arc in step.arcs:
                 color = self.theme.color(arc.color or p.arc_color)
@@ -717,7 +907,12 @@ class WorldMap(NarratedScene):
                 if pin.label.strip():
                     label = self._plate(pin.label.strip(), s)
                     anchor = Region(float(q[0]) - 0.09 * s, float(q[1]) - 0.09 * s, float(q[0]) + 0.09 * s, float(q[1]) + 0.09 * s)
-                    spot = self._place(label, anchor, bounds, taken + [m for m in marks if m is not own], (0.05 * s, 0.25 * s, 0.5 * s))
+                    others = taken + [m for m in marks if m is not own]
+                    spot = self._place(label, anchor, bounds, others, (0.05 * s, 0.25 * s, 0.5 * s))
+                    # only when text is hit: a plate has this much air around its text
+                    if self._legs and any(_hits(spot, m, -0.1 * s) for m in others):
+                        spot = self._clear_spot((label.width, label.height), q, bounds, others, s) or spot
+                        label.move_to(spot.center)
                     taken.append(spot)
                     labels.append(label)
                     parts.append(label)
@@ -875,12 +1070,25 @@ class WorldMap(NarratedScene):
             for _, group in items["arcs"]:
                 n_arc += 1
                 self.target(f"arc{n_arc}", group, entrance=lambda k=k, g=group: self._item_entrance(k, g))
-            if k > 0 and not p.steps[k - 1].empty():
+            for n, leg in items["legs"]:
+                self.target(f"leg{n}", leg, entrance=lambda k=k, g=leg: self._item_entrance(k, g))
+            if k > 0 and self._parts(k):
                 self.target(f"step{k}", Group(*self._parts(k)), entrance=lambda k=k: self._arrive(k))
+        if self._legs:
+            route = Group(*self._legs, *([self._route_icon] if self._route_icon is not None else []))
+            self.target("route", route, entrance=lambda: self._draw_route(len(self._legs), 0.0))
+
+    def entrance(self, target: Target | str) -> list[Animation]:
+        """The scene's entrance of a target; of ``route`` also when only some legs are drawn."""
+        anims = super().entrance(target)
+        found = self.find_targets(target) if isinstance(target, str) else [target]
+        if not anims and any("route" in t.names for t in found):
+            return self._draw_route(len(self._legs), 0.0)
+        return anims
 
     def _parts(self, k: int) -> list[Mobject]:
         items = self._items[k]
-        return [g for kind in ("countries", "arcs", "pins") for _, g in items[kind]]
+        return [g for kind in ("countries", "legs", "arcs", "pins") for _, g in items[kind]]
 
     # ----- animation ---------------------------------------------------------------------------
 
@@ -897,7 +1105,50 @@ class WorldMap(NarratedScene):
         """One item alone; one of a focus step comes with its step (the camera, then all)."""
         if self._cameras[k] != self._camera_at:
             return self._arrive(k)
+        if isinstance(group, _RouteLeg):
+            return self._draw_route(k, 0.0)
         return self._appear(group, 0.0)
+
+    def _draw_route(self, n_legs: int, start: float) -> list[Animation]:
+        """The route's first ``n_legs`` legs that are not on screen yet, drawn one after the other
+        with the icon at the line's end; what is on screen keeps its size as the camera moves."""
+        before = self._route_scale
+        after = 1.0 if self._camera_at is None else self._camera_at[0] / self.frame_width
+        self._route_scale = after
+
+        def scale_at(t: float) -> float:  # as MoveCamera changes the camera's width
+            return before + (after - before) * float(smooth(t))
+
+        anims: list[Animation] = []
+        if after != before:
+            shown = [leg for leg in self._legs if self.on_screen_parts(leg)]
+            anims += [UpdateFromAlphaFunc(leg, lambda m, t: m.resize(scale_at(t)), rate_func=linear) for leg in shown]
+        # a leg another entrance of this beat draws is not on screen yet: it must not start twice
+        ahead = [i for i, leg in enumerate(self._legs[:n_legs]) if leg.paths and i not in self._started_legs and not self.on_screen_parts(leg)]
+        self._started_legs.update(ahead)
+        new = [self._legs[i] for i in ahead]
+        sign = self._route_icon
+        appears = sign is not None and bool(new) and not self.on_screen_parts(sign)
+        grown = window(start, start + 0.25 * (1.0 - start))
+        paths = [path for leg in new for path in leg.paths]
+        total = sum(line_length(path) for path in paths)
+        progress = window(start + 0.25 * (1.0 - start) if appears else start, 1.0)
+        begin = 0.0
+        for leg in new:
+            leg.resize(after)
+            for at, dot in leg.dots:
+                near = 0.3 * after   # it fades in as the line comes this near
+                anims.append(FadeIn(dot, rate_func=lambda t, a=begin + at: min(grown(t), float(np.clip((progress(t) * total - a) / near + 1.0, 0.0, 1.0)))))
+            for line, path in zip(leg.lines, leg.paths):
+                length = line_length(path)
+                anims.append(Create(line, rate_func=lambda t, a=begin, d=length: float(np.clip((progress(t) * total - a) / d, 0.0, 1.0))))
+                begin += length
+        if sign is not None and paths:
+            anims.append(UpdateFromAlphaFunc(sign, lambda m, t: m.put(point_along(paths, progress(t) * total), scale_at(t), grown(t) if appears else 1.0), rate_func=linear))
+        elif sign is not None and after != before and self.on_screen_parts(sign):
+            tip = sign.tip
+            anims.append(UpdateFromAlphaFunc(sign, lambda m, t: m.put(tip, scale_at(t)), rate_func=linear))
+        return anims
 
     def _appear(self, group: Mobject, start: float) -> list[Animation]:
         """The animations of an item: a highlight fades in, an arc grows, a pin drops in; labels
@@ -937,6 +1188,8 @@ class WorldMap(NarratedScene):
             anims.append(MoveCamera(self, width, np.array([*center, 0.0])))
             self._camera_at = camera
             start = max(start, 0.45)
+        anims += self._draw_route(k, start)
         for group in self._parts(k):
-            anims += self._appear(group, start)
+            if not isinstance(group, _RouteLeg):
+                anims += self._appear(group, start)
         return anims

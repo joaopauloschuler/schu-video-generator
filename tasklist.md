@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 668** (the last completed step is 667). Each step raises this number in its commit.
+**Next step number: 669** (the last completed step is 668). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -741,6 +741,7 @@ Nice-to-have / performance
 - [ ] `map`: pins and arc ends outside a named or boxed `view` are drawn over the panel's edge or out of the frame, and `values` of countries outside it stretch the legend: `vidgen validate` should name them and suggest `view: auto`; cut an arc at the panel's edge
 - [ ] `map` with `view: world`: an arc whose short way crosses the date line (`Japan -> USA`) flies over Europe: draw it in two pieces, or add a Pacific view
 - [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut
+- [ ] `map`: a `focus` step fades the labels made for another view and keeps the pins' size, so a focused `route` leg starts at a large pin without its name: rebuild the visible pins and labels for the new view (`_arrive`, `world_map.py`)
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
 - [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
@@ -761,7 +762,6 @@ Nice-to-have / performance
 - [ ] `vars:` in a variant with a decimal comma: `${growth}` inside a sentence stays "12.5" in the narration, captions and SRT while the chart beside it shows "12,5" (`variables.py`; `${growth:g}` is right)
 - [ ] `vars: {on: true}` fails with "vars.True: ... put it in quotes": say that YAML reads `on`, `off`, `yes` and `no` as true and false
 - [ ] `vidgen render --variant vertical --variant square` renders only the last variant without a word: render each in turn, or refuse
-- [ ] Feature: `map` with `routes`: a journey through several places as one smooth line (`through:` names pins and bare `[lon, lat]` points), extended leg by leg with the beats, the travelled part kept, an optional icon at its end (`arcs` have two ends and a fixed bend)
 - [ ] Feature: `vidgen review --animatic`: the review page before any voice is paid for, with a "change the words" field per beat, and `--notes FILE --apply`, which writes only those `text:` values into the YAML
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
