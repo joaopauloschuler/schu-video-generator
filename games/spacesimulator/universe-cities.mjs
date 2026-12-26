@@ -3,6 +3,7 @@ import { calendar } from './universe-bearing.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
 import { cityPlan, DUSK_LENGTH } from './universe-city-plan.mjs';
 import { cityControls, cityView } from './universe-city-view.mjs';
+import { ENDINGS } from './universe-council.mjs';
 
 function cityHUD(app,visit,controls) {
   const hud=node('section'),title=node('div','','cityTitle'),head=node('div','','cityHead');
@@ -95,7 +96,8 @@ function cityHUD(app,visit,controls) {
     location.textContent=DESTINATIONS[world]+' · '+calendar(g.month);
     name.textContent=g.colonies[world].name;
     facts.textContent=number(r.population)+' residents · '+r.districts+(r.districts===1?' district':' districts');
-    climate.textContent=r.stage+' · '+Math.floor(100*growth)+'%';
+    const landmark=world==='proxima' && ENDINGS[g.accord];
+    climate.textContent=r.stage+' · '+Math.floor(100*growth)+'%'+(landmark?' · '+landmark.landmark:'');
     climate.title=r.blocked.length?'Climate needs '+r.blocked.join(' and '):'Terraforming progress';
     const selected=focus.value;
     focus.replaceChildren(new Option('Find a facility',''));
@@ -145,6 +147,7 @@ export function installCities(app) {
       ui.setView('skyline');
       ui.setLight('sunset');
       rebuild();
+      if (app.v.here==='proxima' && app.v.genesis.accord!=='none' && !app.v.archive.visited) app.act('homecoming');
     },
     clear:controls.clear,
     step(input,dt) {

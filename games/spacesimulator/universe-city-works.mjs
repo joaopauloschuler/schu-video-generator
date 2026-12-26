@@ -122,9 +122,49 @@ function quarry(art,x,z) {
   beacon(red,x+11,21,z);
 }
 
+// The landing hub remains in every city plan, even when all plots are full.
+// The agreement changes the silhouette above its aerials.
+function landmark({box,hoop,part,beacon,drum},accord) {
+  const x=-7,z=-4,y=48;
+  if (accord==='exchange') {
+    for (const r of [9.3,11,12]) hoop(r===11?gold:r>11?cyan:amber,x,y,z,r);
+    for (let i=0;i<16;i++) {
+      const a=i*tau/16,dx=Math.sin(a),dy=Math.cos(a);
+      box(ink,x+11*dx,y+11*dy,z,1.2,4.1,3.4,0,0,-a);
+      box(lamp,x+11*dx,y+11*dy,z+1.76,.49,3.72,.21,0,0,-a);
+      beacon(amber,x+10*dx,y+10*dy,z+2);
+    }
+  } else if (accord==='stewardship') {
+    for (const s of [-1,0,1]) {
+      const cx=x+10*s,cy=y-Math.abs(s)*6;
+      drum(gold,cx,cy,z,5.42,1.5);
+      part('dome',0x469b7b,cx,cy,z,5,7.81,5);
+      hoop(cyan,cx,cy+1,z,5.11,true);
+      for (let i=0;i<8;i++) {
+        const a=i*tau/8,px=cx+5*Math.sin(a),pz=z+5*Math.cos(a);
+        box(ink,px,cy-1,pz,.37,6,.37);
+        beacon(lamp,px,cy-4,pz);
+      }
+      for (const t of both) part('arch',gold,cx,cy,z,5.15,8.1,1.25,0,t*.68);
+    }
+  } else if (accord==='autonomy') {
+    for (const s of both) for (const t of both) {
+      box(gold,x+4*s,y+6*t,z,.91,15,1.87,0,0,s*t*.588);
+      box(lamp,x+4*s,y+6*t,z+1.01,.36,15,.14,0,0,s*t*.588);
+    }
+    for (let i=-3;i<=3;i++) {
+      const r=5-Math.abs(i);
+      drum(steel,x,y+i*1.7,z,r,1.32);
+      drum(cyan,x,y+i*1.7,z,r+.14,.23);
+      beacon(cyan,x,y+i*1.7,z+r);
+    }
+  }
+}
+
 export function facilities(scene,art,plan) {
   const {box,drum,hoop,beacon,kit}=art;
   const accent=({exchange:amber,stewardship:0x67ec94,autonomy:lamp})[plan.accord]??cyan;
+  if (plan.world==='proxima') landmark(art,plan.accord);
   let dish;
   for (const {type,x,z,name} of plan.sites) {
     box(blue,x,.16,z,31,.34,31);

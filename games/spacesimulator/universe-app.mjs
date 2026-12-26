@@ -8,6 +8,7 @@ import { installCrew } from './universe-crew.mjs';
 import { installColonies } from './universe-colonies.mjs';
 import { installCities } from './universe-cities.mjs';
 import { installContact } from './universe-contact.mjs';
+import { installArchive } from './universe-archive.mjs';
 import { installAboard } from './universe-aboard.mjs';
 
 function createBridge() {
@@ -169,6 +170,7 @@ try {
   installColonies(app);
   installCities(app);
   installContact(app);
+  installArchive(app);
 } catch (error) {
   el('loading').querySelector('span').textContent='Unable to open Universe. Check WebGL 2 and reload.';
   console.error(error);

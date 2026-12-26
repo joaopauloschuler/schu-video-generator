@@ -119,6 +119,9 @@ function help(app,body) {
     node('h3','Crew and EVA'),
     node('p','Use Crew to locate an officer, change duties or run a drill. Seal a leak to restore pressure elsewhere. Send Ana, reopen the doors and go to the fault yourself, or use a tethered suit.'),
     node('p','Walk to a hatch from Crew and cycle out. Select a module on the hull or in the list. Approach follows a route under suit power. WASD steers relative to the camera, R and F change height. Move within 2.4 m to repair. Reel in (T) returns you to the hatch.'),
+    node('h3','Meridian archive'),
+    node('p','Follow the lit strips with WASD or Move, or use Walk to follow a route. Drag or use arrows to look. Choose the glyphs on the drums with 1, 2 or 3. Face machine lines up your view. Ship or Esc returns to orbit.'),
+    node('p','Once you have the mirror drive, every crossing is faster and fuel free. Switch off autopilot and tap Mirror or press M for a forward pulse of 60 m/s.'),
     node('h3','Fuel and saves'),
     node('p','Refuel at Saturn or a settled world. With no working engine, a tender can tow you. Your voyage saves on this device. Time stops when you leave.'));
 }

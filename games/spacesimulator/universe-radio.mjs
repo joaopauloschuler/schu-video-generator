@@ -1,6 +1,8 @@
 import { button, node } from './yard-ui.mjs';
-import { CALLS, CHANNEL, GLYPHS, RHYTHM, coherence, listening, response } from './universe-signal.mjs';
+import { CALLS, CHANNEL, GLYPHS, GLYPH_PATHS, RHYTHM, coherence, listening, response } from './universe-signal.mjs';
 import { scope } from './universe-scope.mjs';
+import { MACHINES } from './universe-vault.mjs';
+import { record } from './universe-council.mjs';
 
 const format=n=>(1420+n/100).toFixed(2)+' MHz';
 
@@ -43,11 +45,7 @@ export function mark(n) {
   const path=document.createElementNS(svg.namespaceURI,'path');
   svg.setAttribute('viewBox','0 0 32 32');
   svg.setAttribute('aria-hidden','true');
-  path.setAttribute('d',[
-    '', 'M16 2L27 16 16 30 5 16Z M16 13V19',
-    'M12 4L2 16 12 28Z M20 4L30 16 20 28Z',
-    'M3 8L10 16 16 3 22 16 29 8 24 25H8Z M11 29H21',
-  ][n]);
+  path.setAttribute('d',GLYPH_PATHS[n]);
   svg.append(path);
   return svg;
 }
@@ -125,11 +123,18 @@ function radio(app,body) {
     const local=v.here==='ember';
     const plot=button(local?'Visit the ring':'Plot course to Ember',()=>local ?
       app.open('approach') : app.open('navigation',{to:'ember'}),'up');
-    plot.className='primary';
+    const signed=v.genesis.accord!=='none';
+    if (!signed) plot.className='primary';
     plot.id='plotEmber';
-    body.append(node('h3','Ember · Coordinates recovered'),strip('Reply',RHYTHM),
+    body.append(node('h3','Ember · Coordinates recovered'),strip('Reply',RHYTHM));
+    if (signed) record(body,v);
+    else if (v.archive.stage) {
+      body.append(node('strong',MACHINES[v.archive.stage-1].discovery),
+        node('p','Return to the Meridian · '+(MACHINES[v.archive.stage]?.name ?? 'Garden council')));
+    } else body.append(
       node('p','A broken ring circles a dying red giant. Its lights flash back our rhythm. The strongest pulse comes from a dock on the rim.'),
-      node('strong',c.reply==='open'?'Sky map shared · Wider shutters':'Location private · Extra cooling'),plot);
+      node('strong',c.reply==='open'?'Sky map shared · Wider shutters':'Location private · Extra cooling'));
+    body.append(plot);
   }
   if (hint) {
     const row=node('div','','radioHint');

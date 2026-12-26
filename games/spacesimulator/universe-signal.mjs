@@ -2,6 +2,11 @@ import { integer } from './universe-industry.mjs';
 
 export const CHANNEL = 54;
 export const GLYPHS = Object.freeze([null,'Seed','Mirror','Crown']);
+export const GLYPH_PATHS=Object.freeze([
+  '', 'M16 2L27 16 16 30 5 16Z M16 13V19',
+  'M12 4L2 16 12 28Z M20 4L30 16 20 28Z',
+  'M3 8L10 16 16 3 22 16 29 8 24 25H8Z M11 29H21',
+]);
 export const CALLS = [
   { call:[1,2,3], gap:1 },
   { call:[1,2,3,2], gap:1, reverse:true },

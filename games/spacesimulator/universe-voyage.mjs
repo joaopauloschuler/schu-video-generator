@@ -1,11 +1,12 @@
 import { starter, stats } from './yard-blueprint.mjs';
-import { STEP, createFlight, stepFlight } from './yard-flight.mjs';
+import { STEP, createFlight, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
-  BUILDINGS, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects,
+  BUILDINGS, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
 } from './universe-genesis.mjs';
 import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
 import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
 import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
+import { MACHINES, createArchive, requireCouncil, requireDock, strike } from './universe-vault.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
@@ -15,7 +16,8 @@ export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
 export function createVoyage(blueprint = starter('flagship')) {
   const flight = createFlight(blueprint);
   const v = {
-    version:1,flight,genesis:createGenesis(),contact:createContact(),here:'saturn',transit:null,autopilot:false,
+    version:1,flight,genesis:createGenesis(),contact:createContact(),archive:createArchive(),
+    here:'saturn',transit:null,autopilot:false,
     player:atRoom(flight.blueprint.root,true),incident:null,closed:[],
     events:{ breach:false,blackout:false },upgrades:{ ember:false,mirror:false },
   };
@@ -72,6 +74,35 @@ export function performVoyage(v, cmd) {
     case 'approach':
       local(v);
       return beginApproach(v);
+    case 'archive':
+      local(v);
+      requireDock(v);
+      return beginApproach(v);
+    case 'strike': case 'archiveHint': {
+      local(v);
+      const matched=strike(v,cmd);
+      if (matched && v.archive.stage===2 && !v.archive.stroke) installMirror(v);
+      return matched;
+    }
+    case 'accord':
+      local(v);
+      requireCouncil(v);
+      return setAccord(v.genesis,cmd.accord);
+    case 'homecoming':
+      local(v);
+      if (v.here!=='proxima' || v.genesis.accord==='none' || v.archive.stage!==MACHINES.length) {
+        throw new Error('Return to Proxima b with the agreement first.');
+      }
+      v.archive.visited=true;
+      return;
+    case 'mirrorPulse': {
+      local(v);
+      if (!v.upgrades.mirror) throw new Error('Decipher the Mirror first.');
+      if (v.autopilot || !v.player.seated || !shipStatus(v).helm) throw new Error('Switch to manual flight first.');
+      const dv=worldDirection(v.flight,[0,0,-60]);
+      v.flight.velocity=v.flight.velocity.map((n,i)=>n+dv[i]);
+      return;
+    }
     case 'refuel': return replenish(v);
     case 'depart': return depart(v,cmd.to);
     case 'skip': return stepTransit(v,true);
@@ -144,9 +175,15 @@ export function objective(v) {
     }
     return order('Advance one year for supplies',{ op:'advance',months:12 });
   }
-  if (v.upgrades.ember && !v.upgrades.mirror) {
+  if (v.upgrades.ember && g.accord==='none') {
     if (v.here !== 'ember') return travel('ember');
-    return { panel:'approach',title:v.contact.gate===DOCKED ? 'Return to the outer dock' : 'Approach the broken ring' };
+    if (v.contact.gate!==DOCKED) return { panel:'approach',title:'Approach the broken ring' };
+    return { panel:'approach',title:v.archive.stage===MACHINES.length ?
+      'Return to the council' : 'Explore the Meridian archive' };
+  }
+  if (v.archive.stage===MACHINES.length && g.accord!=='none' && !v.archive.visited) {
+    if (v.here!=='proxima') return travel('proxima');
+    return { panel:'surface',world:'proxima',title:'See the new skyline' };
   }
   if (!proxima.buildings.some(b => b.type === 'observatory')) return { ...order('Build a radio observatory on Proxima b'),world:'proxima' };
   if (!v.upgrades.ember && v.here==='proxima') return { panel:'radio',title:'Investigate the signal' };
