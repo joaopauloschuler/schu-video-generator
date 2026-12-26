@@ -119,15 +119,19 @@ def frame_size(width: int, height: int) -> tuple[float, float]:
     return FRAME_SHORT_SIDE, FRAME_SHORT_SIDE * height / width
 
 
+#: Raise it when vidgen draws the same text differently: cached drawings are then not reused.
+TEXT_DRAWING = 2
+
+
 def _text_cache_dir(texts: Path, scene_id: str, root: Path, missing: list[str]) -> Path:
     """The folder of a scene's cached Text SVGs. Manim names a cached text by its family name, not
     by the font that drew it, so the folder's name carries a digest of the font files of the
-    project at ``root`` and of the ``missing`` theme families: a changed file or a font installed
-    since starts an empty cache. The scene's other folders are removed."""
+    project at ``root``, of the ``missing`` theme families and of :data:`TEXT_DRAWING`: a changed
+    file or a font installed since starts an empty cache. The scene's other folders are removed."""
     from vidgen.fonts import project_font_files
 
     stats = [(path.relative_to(root).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in project_font_files(root)]
-    current = texts / f"{scene_id}.{hashlib.sha256(repr((stats, missing)).encode('utf-8')).hexdigest()[:12]}"
+    current = texts / f"{scene_id}.{hashlib.sha256(repr((TEXT_DRAWING, stats, missing)).encode('utf-8')).hexdigest()[:12]}"
     for other in (texts / scene_id, *texts.glob(f"{scene_id}.*")):
         if other != current:
             shutil.rmtree(other, ignore_errors=True)

@@ -17,6 +17,7 @@ from manim import DOWN, Paragraph, Text, VGroup, config
 from manim.mobject.text.text_mobject import START_X, START_Y, TEXT2SVG_ADJUSTMENT_FACTOR, TEXT_MOB_SCALE_FACTOR
 from manimpango import MarkupUtils
 
+from vidgen.text_canvas import text_canvas
 from vidgen.text_units import reads_right_to_left
 
 _LEFT_MARK = "\u200e"  # as a line's first letter: Pango aligns the line to the left
@@ -44,10 +45,11 @@ class RtlText(Text):
         svg_file = folder / f"{self._text2hash(color)}.svg"
         if not svg_file.exists():
             size = self._font_size / TEXT2SVG_ADJUSTMENT_FACTOR
-            MarkupUtils.text2svg(
-                self._markup(color), self.font, self.slant, self.weight, size, 0, False, str(svg_file.resolve()),
-                START_X, START_Y, config.pixel_width, config.pixel_height,
-            )
+            with text_canvas(self.text.split("\n"), self._font_size):
+                MarkupUtils.text2svg(
+                    self._markup(color), self.font, self.slant, self.weight, size, 0, False, str(svg_file.resolve()),
+                    START_X, START_Y, config.pixel_width, config.pixel_height,
+                )
         return str(svg_file.resolve())
 
     def _markup(self, color: Any) -> str:

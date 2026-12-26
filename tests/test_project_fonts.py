@@ -136,6 +136,14 @@ def test_activating_a_project_registers_its_fonts(make_project: Any) -> None:
     assert fonts.font_file("Vidgen Test Active") is None   # another project's file is not handed out
 
 
+def test_the_text_cache_follows_how_vidgen_draws_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen.render import worker
+
+    before = worker._text_cache_dir(tmp_path / "texts", "a", tmp_path, [])
+    monkeypatch.setattr(worker, "TEXT_DRAWING", worker.TEXT_DRAWING + 1)
+    assert worker._text_cache_dir(tmp_path / "texts", "a", tmp_path, []) != before
+
+
 def test_the_fingerprint_and_the_text_cache_follow_the_font_files(make_project: Any) -> None:
     from vidgen.render.fingerprint import fingerprint_digest, fingerprint_inputs
     from vidgen.render.worker import _text_cache_dir

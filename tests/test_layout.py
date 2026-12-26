@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from manim import UP, Paragraph, Square, Text, VGroup, tempconfig
+from manim import UP, Paragraph, Square, Text, VGroup, config, tempconfig
 
 from vidgen import layout
 from vidgen.errors import VidgenError
@@ -30,6 +30,7 @@ from vidgen.layout import (
 )
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.scenes.baselines import text_baseline
+from vidgen.text_canvas import text_canvas
 from vidgen.text_units import split_word
 from vidgen.theme import Theme
 
@@ -124,6 +125,15 @@ def test_cjk_label_stays_whole_in_a_box_as_wide_as_its_ink(monkeypatch: pytest.M
     assert measure_text("完了。", 2.3, size=layout._REF_SIZE, theme=Theme()).lines == ["完", "了。"]
 
 
+def test_a_cjk_unit_counts_as_too_wide_by_its_ink(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layout, "_ink_width", lambda text, *_: len(text) - 0.6 * text.endswith("。"))
+    monkeypatch.setattr(layout, "_line_metrics", lambda *_: (1.0, 1.5))
+    metrics = layout._Metrics("完了。", "font", "NORMAL", "NORMAL", 0.7)
+    assert metrics.widths["了。"] == 2
+    assert metrics.size_for_widest_unit(layout._REF_SIZE, 1.4) == layout._REF_SIZE
+    assert metrics.size_for_widest_unit(layout._REF_SIZE, 0.7) == pytest.approx(layout._REF_SIZE / 2 * 0.998)
+
+
 # ----- fitting (builds Text, no rendering) ---------------------------------------------------------
 
 
@@ -176,6 +186,50 @@ def test_fit_text_fits_height_by_shrinking(text_media: None) -> None:
 def test_fit_text_long_word_is_scaled_not_split(text_media: None) -> None:
     block = fit_text("https://example.com/a/very/long/path/without/spaces", 2.0, theme=Theme())
     assert block.width <= 2.0 + 1e-6 and len(block.submobjects) == 1
+
+
+@pytest.mark.parametrize("width", [6.8, 1.0])
+def test_a_word_wider_than_the_block_leaves_the_other_lines_full(text_media: None, width: float) -> None:
+    text = "Die Donaudampfschifffahrtsgesellschaft fährt heute mit der neuen Bahn an den See"
+    block, size = layout.fit_text_sized(text, width, size=48, theme=Theme())
+    lines = ["Die", "Donaudampfschifffahrtsgesellschaft", "fährt heute mit der neuen Bahn an", "den See"]
+    assert [row.line_style[1] for row in block] == lines
+    assert 0.99 * width < block.width <= width and size == pytest.approx(48 * width / 11.34, rel=0.01)
+
+
+@pytest.mark.parametrize(
+    ("height", "balance", "lines", "size"),
+    [
+        (None, False, ["The quick brown fox", "jumps over the lazy dog", "near the river bank"], 32.0),
+        (None, True, ["The quick brown fox", "jumps over the lazy", "dog near the river bank"], 32.0),
+        (1.2, False, ["The quick brown fox jumps over", "the lazy dog near the river bank"], 23.523),
+    ],
+)
+def test_a_text_whose_words_all_fit_keeps_its_size(text_media: None, height: float | None, balance: bool, lines: list[str], size: float) -> None:
+    text = "The quick brown fox jumps over the lazy dog near the river bank"
+    block, used = layout.fit_text_sized(text, 5.0, height, size=32, balance=balance, theme=Theme())
+    assert [row.line_style[1] for row in block] == lines and used == pytest.approx(size, abs=0.001)
+
+
+def test_a_tiny_output_draws_every_letter_of_a_long_line(tmp_path: Path) -> None:
+    font = (Theme().font, "NORMAL", "NORMAL")
+    texts = ["W" * 63, "אבגדהוזחטי" * 6]
+    drawn = []
+    for width, height in ((1920, 1080), (160, 90)):
+        layout._ink_width.cache_clear()
+        with tempconfig({"media_dir": str(tmp_path / str(width)), "pixel_width": width, "pixel_height": height}):
+            block = fit_text(texts[0], 99, size=48, theme=Theme())
+            drawn.append([layout._ink_width(text, *font) for text in texts] + [block.width, len(block[0])])
+    layout._ink_width.cache_clear()
+    assert drawn[1] == pytest.approx(drawn[0]) and drawn[0][-1] == 63
+
+
+def test_text_canvas_grows_and_is_restored_after_an_error() -> None:
+    with tempconfig({"pixel_width": 160, "pixel_height": 90}):
+        with pytest.raises(RuntimeError), text_canvas(["x" * 100] * 20, 48):
+            assert config.pixel_width > 1600 and config.pixel_height > 500
+            raise RuntimeError
+        assert (config.pixel_width, config.pixel_height) == (160, 90)
 
 
 def test_fit_text_squeeze_prefers_one_line(text_media: None) -> None:

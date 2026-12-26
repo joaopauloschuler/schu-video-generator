@@ -2,8 +2,7 @@
 
 import logging
 import re
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
 
@@ -109,21 +108,6 @@ def mono_metrics(font: str) -> tuple[float, float]:
         sample = Paragraph("M" * 10, "M" * 30, font=font, font_size=48, line_spacing=0.5, disable_ligatures=True)
     advance = (sample[1].width - sample[0].width) / 20 / 48
     return float(advance), float(abs(sample[0].get_y() - sample[1].get_y()) / 48)
-
-
-@contextmanager
-def text_canvas(lines: list[str], size: float) -> Iterator[None]:
-    """Manim draws text with Pango on a canvas of the output's pixel size and clips what does not
-    fit (its glyph check then fails: about 60 lines of 24 pt code at 854x480, 9 at 160x90). This
-    enlarges the canvas while a listing of ``lines`` at ``size`` points is built."""
-    width, height = config.pixel_width, config.pixel_height
-    longest = max((len(line) for line in lines), default=1)
-    config.pixel_width = max(width, int(60 + 0.15 * size * longest))
-    config.pixel_height = max(height, int(60 + 0.5 * size * (len(lines) + 2)))
-    try:
-        yield
-    finally:
-        config.pixel_width, config.pixel_height = width, height
 
 
 def size_for_columns(font: str, columns: int, width: float, digits: int = 0, padding: float = 0.0) -> float:

@@ -27,6 +27,7 @@ from vidgen.plotcore.numbers import MINUS, minus_first, sci_number
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
+from vidgen.text_canvas import text_canvas
 from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, reads_right_to_left, split_word
 from vidgen.theme import Theme
 
@@ -173,6 +174,8 @@ def fit_text(
     beside Chinese or Japanese characters (not before closing punctuation or after an opening
     bracket); if the block is taller than ``max_height`` the font size is reduced (re-wrapping each
     time) down to ``min_size`` (default: 60% of ``size``), after which the block is scaled down to fit.
+    A word wider than ``max_width`` is not split: the whole text gets the font size at which it fits,
+    even below ``min_size``.
     ``align`` is ``"center"``, ``"left"`` or ``"right"``. ``highlights`` maps substrings to
     colors (theme tokens or hex); every occurrence is colored, also across line breaks. Emoji are
     drawn as :func:`vidgen.drawable.prose_text` says.
@@ -252,6 +255,8 @@ def fit_text_sized(
     # Search the font size arithmetically (word widths and line pitch scale linearly with the
     # size), then build the Paragraph once; re-wrap narrower if the estimate was off.
     metrics = _Metrics(normalized, kwargs["font"], kwargs["weight"], kwargs["slant"], line_spacing)
+    font_size = metrics.size_for_widest_unit(font_size, max_width)
+    floor = min(floor, font_size)
     for _ in range(40):
         lines = metrics.wrap(font_size, max_width)
         if max_height is None or font_size <= floor or metrics.height(len(lines), font_size) <= max_height:
@@ -397,13 +402,14 @@ def _paragraph(lines: list[str], font_size: float, kwargs: dict[str, Any]) -> Pa
 
     if any(has_rtl(line) for line in lines):
         return line_by_line()
-    block = Paragraph(*lines, font_size=font_size, **kwargs)
     letters = sum(1 for line in lines for ch in line if not ch.isspace())
-    if len(lines) > 1 and len(block.lines_text.chars) != letters:
-        try:
-            block = Paragraph(*lines, font_size=font_size, disable_ligatures=True, **kwargs)
-        except ValueError:          # Manim refuses: still fewer glyphs than letters
-            return line_by_line()
+    with text_canvas(lines, font_size):
+        block = Paragraph(*lines, font_size=font_size, **kwargs)
+        if len(lines) > 1 and len(block.lines_text.chars) != letters:
+            try:
+                block = Paragraph(*lines, font_size=font_size, disable_ligatures=True, **kwargs)
+            except ValueError:          # Manim refuses: still fewer glyphs than letters
+                return line_by_line()
     return styled_lines(block)
 
 
@@ -421,7 +427,8 @@ _REF_SIZE = 48.0
 def _ink_width(word: str, font: str, weight: str, slant: str) -> float:
     """Width of ``word`` at the reference size (cached across scenes)."""
     cls = RtlText if has_rtl(word) else Text
-    return float(cls(word, font=font, font_size=_REF_SIZE, weight=weight, slant=slant).width)
+    with text_canvas([word], _REF_SIZE):
+        return float(cls(word, font=font, font_size=_REF_SIZE, weight=weight, slant=slant).width)
 
 
 def _unit_width(text: str, font: str, weight: str, slant: str) -> float:
@@ -446,6 +453,7 @@ class _Metrics:
     """Measured unit widths of one text, for wrapping at any font size without building it."""
 
     def __init__(self, normalized: str, font: str, weight: str, slant: str, line_spacing: float) -> None:
+        self.style = (font, weight, slant)
         self.texts = normalized.split("\n")
         self.paragraphs = [_split_units(p) for p in self.texts]
         self.unit_count = sum(len(p) for p in self.paragraphs)
@@ -455,6 +463,14 @@ class _Metrics:
         self.inks = {p: _ink_width(p, font, weight, slant) for p in self.texts if CJK_CHAR.search(p)}
         self.space = _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
         self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
+
+    def size_for_widest_unit(self, size: float, max_width: float) -> float:
+        """``size``, or the size at which the widest unit just fits ``max_width`` when it is wider."""
+        limit = max_width * _REF_SIZE / size * 1.001
+        # Ink decides, as for a built line: the advances of a CJK unit are wider
+        wide = (_ink_width(text, *self.style) for text, width in self.widths.items() if width > limit)
+        widest = max(wide, default=0.0)
+        return max_width * _REF_SIZE / widest * 0.998 if widest > limit > 0 else size
 
     def wrap(self, size: float, max_width: float) -> list[str]:
         """Greedy wrap at ``size`` points into lines at most ``max_width`` wide."""

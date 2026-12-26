@@ -510,7 +510,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `fit_text(text, max_width, max_height=None, size="body", color="text", weight=NORMAL,
   align="center", highlights={"77%": "highlight"}, squeeze=1.0, font=None, ...)` — wraps by
   measured width, lowers the font size (down to `min_size`) until the block fits `max_height`,
-  then scales down if still needed. Returns a Manim `Paragraph` (one submobject per line).
+  then scales down if still needed. A word wider than `max_width` lowers the size of the whole text
+  until the word fits, even below `min_size`. Returns a Manim `Paragraph` (one submobject per line).
   `font` defaults to the theme font; pass `role="heading"` (or any font role; the same as
   `font=self.theme.font_for("heading")`) so your scene follows the theme's font roles like the
   built-ins (docs/CONFIG.md "Fonts"). `self.text`, `self.markup`, `T`, `MT` and
@@ -531,6 +532,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   words and sentences). `whole_word_pattern(words)` is a regex
   that finds them; `reads_right_to_left(text)` tells the direction.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
+- `with text_canvas(lines, size):` — build a long `Text`, `Paragraph` or `Code` of your own in it:
+  Manim leaves out letters that do not fit the output's pixel size (`fit_text` does this by itself).
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
 - `prose_text(text)` — `text` with its [emoji](CONFIG.md#emoji-in-on-screen-text) as symbols or left out;
   `T`, `MT` and `fit_text` apply it, a direct `Text(...)` needs it. `drawable_text(text)` keeps one

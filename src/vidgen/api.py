@@ -138,6 +138,7 @@ from vidgen.studio import (  # noqa: E402
     render_music_score,
 )
 from vidgen.speech import WordTime, beat_word_times, estimate_word_times, map_word_times, speech_bounds, spoken_words, syllables  # noqa: E402
+from vidgen.text_canvas import text_canvas  # noqa: E402
 from vidgen.text_units import reads_right_to_left, timing_units, whole_word_pattern  # noqa: E402
 from vidgen.lyrics import SongLyrics  # noqa: E402
 from vidgen.word_anchors import WordAnchor, is_word_anchor, locate_word_anchor, parse_word_anchor  # noqa: E402
@@ -882,6 +883,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "normalize_text",
     "shrink_to_fit",
     "text_plate",
+    "text_canvas",
     "distribute",
     "nice_ticks",
     "auto_format",

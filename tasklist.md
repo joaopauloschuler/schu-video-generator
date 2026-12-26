@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 665** (the last completed step is 664). Each step raises this number in its commit.
+**Next step number: 666** (the last completed step is 665). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -618,7 +618,6 @@ Quality (what an agent's video looks like)
 - [ ] Captions: a beat of only an emoji shows an empty box (the font's missing-glyph sign)
 - [ ] `line_chart`: an end label with a letter below the line (`Groups`) stands about 5 px (1080p) above its value; use `text_baseline` (`scenes/baselines.py`)
 - [ ] `line_chart`, `scatter`: the first x label stands about 5 px (1080x1920) under the lowest y tick label and beside it, so "0" and "Jan" nearly touch (`chart_axes`, `charts.py`)
-- [ ] Very long words may be measured too narrow in low-resolution frames, so lines wrap wrongly (`_ink_width`, `layout.py`)
 - [ ] A generated shot's voice check (`videogen/freshness.py`) suggests `vidgen tts` for a beat whose WAV waits for `vidgen narration import`; that run pays nothing and names the import
 - [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
 - [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
@@ -770,7 +769,6 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen review --animatic`: the review page before any voice is paid for, with a "change the words" field per beat, and `--notes FILE --apply`, which writes only those `text:` values into the YAML
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
-- [ ] A word wider than its text block (a long German compound) puts every other word on a line of its own, and in 9:16 the word loses its last letters (`fit_text_sized`, `layout.py`: the re-wrap loop narrows the target width)
 - [ ] Sentence ends of `build: sentences` (`LanguageRules.sentence_places`): Portuguese "art. 5" splits, and German "Es kostet 3. Danach ..." stays one sentence
 - [ ] `vidgen script --apply` with a translation file that two variants share: the "out of date" line prints once per variant, and writing the translation does not say that the other variant changes too
 - [ ] `vidgen tts --force` that copies two takes of a beat to `audio/.rejected/` prints both, but the JSON `keeps` names only the replaced one
