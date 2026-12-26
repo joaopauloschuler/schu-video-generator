@@ -3,7 +3,7 @@
 # but the pad's random phases and some details differ, so it sounds very like the bed.
 # A soft rhythmic bed: a plucked arpeggio in eighths over a muted pad and a low thump on every beat
 # (stronger on 1 and 3) like a heartbeat.
-# Change one thing at a time and listen: vidgen music render pulse.yaml --out pulse.mp3
+# Change one thing at a time and listen: vidgen music render pulse.yaml --out pulse.wav
 version: 1
 title: Pulse (template)
 description: Soft rhythmic bed in A minor at 96 BPM - plucked eighth-note arpeggio, muted pad, heartbeat thump.

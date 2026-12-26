@@ -4,7 +4,7 @@ A project whose output folder also holds its sources (``output_dir: .``) may giv
 name of one of them. ``vidgen validate`` reports that (:func:`overwrite_problems` of
 :func:`possible_outputs`); every command that writes deliverables refuses it before any work
 (:func:`refuse_overwriting_sources`), also with ``--force`` and ``--output-dir``. An option that names
-one file (``--output``) replaces no file of the project (:func:`refuse_replacing_used_file`).
+one file (``--output``) replaces no file of the project, nor its film (:func:`refuse_replacing_used_file`).
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import os
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -143,8 +144,8 @@ def refuse_overwriting_sources(project: Project, outputs: Iterable[Path]) -> Non
 
 def refuse_replacing_used_file(project: Project, *outputs: Path, option: str = "--output") -> None:
     """Raise :class:`VidgenError` when one of ``outputs``, the files ``option`` names, exists and is the
-    config file, a file it includes, a file in one of :data:`_KEPT_FOLDERS`, or a file that any string of
-    the config names, whichever variant, set or scene it is in."""
+    config file, a file it includes, a file in one of :data:`_KEPT_FOLDERS`, a file that any string of
+    the config names, whichever variant, set or scene it is in, or a file of :func:`_written_files`."""
     existing = [output for output in outputs if output.is_file()]
     if not existing:
         return
@@ -159,6 +160,30 @@ def refuse_replacing_used_file(project: Project, *outputs: Path, option: str = "
             for output in existing if path is not None else ():
                 if path.samefile(output):
                     raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give {option} another name")
+    for path, command in _written_files(project):
+        for output in existing if path.is_file() else ():
+            if path.samefile(output):
+                raise VidgenError(f"{project_relative(output, project.root)} is a file vidgen {command} writes for this project; give {option} another name")
+
+
+def _written_files(project: Project) -> Iterator[tuple[Path, str]]:
+    """The :func:`possible_outputs` of ``project``, its base config and each variant that loads, with the
+    command that writes each; with ``--output-dir`` also those in the config's own output folder."""
+    def loaded() -> Iterator[Project]:
+        yield project
+        if project.variant is not None:
+            yield project.base_project
+        for variant in project.base_config.variants:
+            if variant != project.variant:
+                with suppress(VidgenError):   # `vidgen validate` reports a variant that does not load
+                    yield Project.load(project.config_file, variant)
+
+    for config in loaded():
+        for folder in {project.output_dir_override, None}:
+            placed = copy.copy(config)
+            placed.output_dir_override = folder
+            commands = {placed.animatic_path(): "animatic", placed.publish_path(): "publish"}
+            yield from ((path, commands.get(path, "render")) for path in possible_outputs(placed))
 
 
 def _reason_to_keep(project: Project, output: Path, included: Iterable[Path]) -> str | None:

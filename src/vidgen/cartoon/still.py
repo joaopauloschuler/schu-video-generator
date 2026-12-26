@@ -48,6 +48,8 @@ def write_character_png(
     """Draw the character ``entry`` of ``project`` in ``theme`` on the theme background, in the
     video's aspect ratio, and write it to ``path`` (default: :func:`default_png_path`; folders
     are created). Call it with the project's extensions active (``extensions.project_session``)."""
+    if path is not None:
+        refuse_replacing_used_file(project, path, option="--png")
     from manim import Camera, tempconfig
 
     from vidgen.cartoon.character import build_character

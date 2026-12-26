@@ -282,7 +282,7 @@ def run_frames(
             chosen = OpenRouterImageProvider(retries=0)   # a retry of a dropped paid request could pay twice
             chosen.key_via_proxy = project.config.videogen.key_via_proxy
         then = "LOOK at each picture before paying for a clip. A shot uses it with first_frame: painted, or first_frame: <its file>"
-        result.paid = pay_for_pictures(result.plan, result.budget, chosen, ledger, out, what="painted frame", then=then)
+        result.paid = pay_for_pictures(result.plan, result.budget, chosen, ledger, out, root=project.root, what="painted frame", then=then)
         return result
 
 

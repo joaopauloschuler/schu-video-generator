@@ -47,11 +47,16 @@ TAKES_MAX_BYTES = 200 * 1024 * 1024
 #: recording kept with its marker, whose line was deleted, is used again (:func:`own_moves`).
 REPLACED_DIR = ".replaced"
 
+#: Folder in an audio folder that keeps each take of vidgen's that ``--force`` replaced
+#: (``<beat>-<sha1[:12]>.mp3`` with its hash, timings and visemes). Never pruned, and never used
+#: again on its own (:func:`find_recordings`): the author copies a take back.
+REJECTED_DIR = ".rejected"
+
 #: File in :data:`REPLACED_DIR` with the moves :func:`apply_own_moves` has begun, until they are finished.
 MOVES_FILE = "moves.json"
 
 #: File in an audio folder: cache hash -> the sha1 of each MP3 vidgen wrote with that hash in the
-#: folder, its :data:`STAGING_DIR` or its :data:`TAKES_DIR`.
+#: folder, its :data:`STAGING_DIR`, its :data:`TAKES_DIR` or its :data:`REJECTED_DIR`.
 WRITTEN_FILE = ".written.json"
 
 
@@ -302,11 +307,11 @@ def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
 
 
 def drop_written(audio_dir: Path) -> None:
-    """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR` or its
-    :data:`TAKES_DIR` has any more, except those of an MP3 that lost its hash
+    """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR`, its
+    :data:`TAKES_DIR` or its :data:`REJECTED_DIR` has any more, except those of an MP3 that lost its hash
     (:func:`is_own_recording`); none while a hash file cannot be read (locked)."""
     record = read_written(audio_dir)
-    stored = {read_hash(path) for folder in own_folders(audio_dir) for path in folder.glob("*.hash")}
+    stored = {read_hash(path) for folder in (*own_folders(audio_dir), audio_dir / REJECTED_DIR) for path in folder.glob("*.hash")}
     unhashed = {audio_digest(mp3.read_bytes()) for mp3 in audio_dir.glob("*.mp3") if not _valid_hash(audio_dir, mp3.stem)}
     kept = {key: digests for key, digests in record.items() if key in stored or unhashed.intersection(digests)}
     if kept != record and None not in stored:
@@ -494,12 +499,36 @@ def own_sources(project: Project) -> dict[str, Path]:
     return found
 
 
+def _take_hash(audio_dir: Path, beat_id: str) -> str | None:
+    """The hash of the beat's recording when vidgen wrote it for that hash, else ``None``."""
+    stored_hash = _valid_hash(audio_dir, beat_id)
+    return stored_hash if stored_hash and _has_audio(mp3_path(audio_dir, beat_id)) and not is_foreign(audio_dir, beat_id) else None
+
+
 def keep_take(audio_dir: Path, beat_id: str) -> None:
     """Copy the beat's recording, about to be replaced, to :data:`TAKES_DIR` (one without a valid
     hash or not written by vidgen goes to :func:`keep_unknown_recording`: nothing says what it speaks)."""
-    mp3, stored_hash = mp3_path(audio_dir, beat_id), _valid_hash(audio_dir, beat_id)
-    if stored_hash and _has_audio(mp3) and not is_foreign(audio_dir, beat_id):
+    mp3, stored_hash = mp3_path(audio_dir, beat_id), _take_hash(audio_dir, beat_id)
+    if stored_hash is not None:
         _copy_recording(mp3, git_ignored_folder(audio_dir, TAKES_DIR), stored_hash, mp3.read_bytes(), stored_hash)
+
+
+def keep_rejected_take(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:
+    """Copy the beat's recording, which ``--force`` is about to replace, to :data:`REJECTED_DIR`;
+    returns the copy (``dry_run``: writes nothing), or ``None`` when :func:`keep_take` would not keep
+    the recording. Call it before the request: a failed ``--force`` removes the hash."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    try:
+        stored_hash = _take_hash(audio_dir, beat_id)
+        if stored_hash is None:
+            return None
+        audio = mp3.read_bytes()
+        name = f"{beat_id}-{audio_digest(audio)[:12]}"
+        if dry_run:
+            return mp3_path(audio_dir / REJECTED_DIR, name)
+        return _copy_recording(mp3, git_ignored_folder(audio_dir, REJECTED_DIR), name, audio, stored_hash)
+    except (VidgenError, OSError) as exc:
+        raise VidgenError(f"cannot keep a copy of {mp3}, so it was not replaced: {exc}") from None
 
 
 def keep_unknown_recording(audio_dir: Path, beat_id: str, *, dry_run: bool = False) -> Path | None:

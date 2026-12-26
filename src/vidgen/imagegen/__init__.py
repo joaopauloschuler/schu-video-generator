@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 IMAGEGEN_PROVIDERS: tuple[str, ...] = ("openai", "openrouter")
 #: Where generated pictures are stored, relative to the project.
 GENERATED_DIR = Path("assets") / "generated"
+#: The folder of the pictures a new one replaced (``<stem>-<sha1[:12]>``), in the folder of that picture.
+REPLACED_DIR = ".replaced"
 #: Version of the cache key's inputs (bumped if they change: every picture would be "missing").
 KEY_VERSION = 1
 

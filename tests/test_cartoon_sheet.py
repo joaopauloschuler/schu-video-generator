@@ -119,6 +119,16 @@ def test_sheet_output_is_checked_before_drawing(make_project, monkeypatch: pytes
     assert (root / "used.png").read_bytes() == b"mine"
 
 
+def test_a_still_replaces_no_picture_of_the_project(make_project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    picture = {"id": "still", "type": "image", "params": {"path": "used.png"}, "duration": 1}
+    root = make_project(minimal_config(scenes=[picture], characters=[{"name": "ana"}]))
+    (root / "used.png").write_bytes(b"mine")
+    monkeypatch.setattr("vidgen.cartoon.character.build_character", lambda *_args, **_options: pytest.fail("the still was drawn"))
+    assert main(["character", "ana", str(root), "--png", str(root / "used.png")]) == 1
+    assert "used.png is a file this project uses; give --png another name" in capsys.readouterr().err
+    assert (root / "used.png").read_bytes() == b"mine"
+
+
 # ----- drawing --------------------------------------------------------------------------------------
 
 

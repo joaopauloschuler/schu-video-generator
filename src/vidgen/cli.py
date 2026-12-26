@@ -2184,9 +2184,10 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
     score = None if found is None else load_music_score(found)
     if out.is_dir():
         raise VidgenError(f"music render: {out} is a folder; give another file name with --out")
-    if not args.out and not args.force and out.exists() and not is_own_render(out):
-        raise VidgenError(f"music render: {out} exists and is not an unchanged render of vidgen's (a render from an older vidgen has no mark "
-                          "to tell); give another name with --out, or --force to replace it")
+    if not args.force and out.exists() and not is_own_render(out):
+        why = ("exists, and an MP3 has no mark that tells vidgen's renders from other files" if out.suffix.lower() == ".mp3"
+               else "exists and is not an unchanged render of vidgen's (a render from an older vidgen has no mark to tell)")
+        raise VidgenError(f"music render: {out} {why}; give another name with --out, or --force to replace it")
     if found is None or score is None:  # a bed made by its own code: its loop as it plays
         bed = BUILTIN_BEDS[args.project]
         return _write_bed(bed, bed_loop(bed.name), out, args.json)
@@ -2283,7 +2284,7 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
     copy = out.with_name(f"{out.stem}_v1{out.suffix}")
     print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
           f"vidgen music check {out} --compare {copy}")
-    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.mp3')}")
+    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.wav')}")
     return 0
 
 
@@ -3180,7 +3181,7 @@ def build_parser() -> argparse.ArgumentParser:
                    "space-air: space scenes in the air and beside giant ships (a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")
     p.add_argument("--compare", metavar="OTHER", help="check: a second score or audio file (or a piece's or bed's name): a side-by-side table and a two-row spectrogram")
-    p.add_argument("--force", action="store_true", help="render: replace <score>.wav here even if it is not vidgen's own render (an explicit --out always replaces); "
+    p.add_argument("--force", action="store_true", help="render: replace the file even if it is not vidgen's own unchanged WAV (an existing .mp3 always needs --force); "
                    "template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
     p.add_argument("--no-composed", dest="composed", action="store_false", help="page: leave out the composed moods' clips")
     p.set_defaults(func=cmd_music)
@@ -3522,7 +3523,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--variant", metavar="NAME", help="apply a named variant")
     p.add_argument(
         "--png", nargs="?", const="", metavar="FILE",
-        help="write a still of the character to FILE (default: <project>/exports/character_<name>.png)",
+        help="write a still of the character to FILE (default: <project>/exports/character_<name>.png); never replaces a file the project uses",
     )
     p.add_argument("--facing", choices=["right", "left", "front"], default="right", help="which way the character faces in the still: right, left or front (its front view; default: right)")
     p.set_defaults(func=cmd_character)

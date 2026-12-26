@@ -3,7 +3,7 @@
 # levels, but the pad's random phases and some details differ, so it sounds very like the bed.
 # A dark, mysterious bed: a deep sub pulse on every beat, a soft felt kick on 1 and 3, a muffled
 # pad breathing with the pulse, a sparse piano motif with ping-pong echoes and a faint high bell.
-# Change one thing at a time and listen: vidgen music render enigma.yaml --out enigma.mp3
+# Change one thing at a time and listen: vidgen music render enigma.yaml --out enigma.wav
 version: 1
 title: Enigma (template)
 description: Dark, mysterious bed in B minor at 96 BPM - sub pulse, felt kick, muffled pad, echoing piano motif.

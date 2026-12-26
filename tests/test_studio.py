@@ -359,7 +359,7 @@ def test_a_changed_or_unreadable_file_is_not_vidgens_render(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("name", ["theme.yaml", "pulse"])
-def test_music_render_replaces_only_its_own_default_file(
+def test_music_render_replaces_only_its_own_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
     """A score file and a bed made by its own code; the synthesis is a stand-in."""
@@ -382,9 +382,15 @@ def test_music_render_replaces_only_its_own_default_file(
     assert cli.main(["music", "render", name]) == 1
     message = capsys.readouterr().err
     assert all(words in message for words in (str(out), "--out", "--force", "older vidgen")) and len(calls) == 2 and out.read_bytes() == authors
-    for options in (["--force"], ["--out", str(out)]):
-        out.write_bytes(authors)
-        assert cli.main(["music", "render", name, *options]) == 0 and is_own_render(out)
+    assert cli.main(["music", "render", name, "--out", str(out)]) == 1 and len(calls) == 2 and out.read_bytes() == authors
+    assert cli.main(["music", "render", name, "--out", str(out), "--force"]) == 0 and is_own_render(out)
+    assert cli.main(["music", "render", name, "--out", str(out)]) == 0 and is_own_render(out)
+    mp3 = Path("theirs.mp3")
+    mp3.write_bytes(b"mine")
+    capsys.readouterr()
+    assert cli.main(["music", "render", name, "--out", str(mp3)]) == 1 and mp3.read_bytes() == b"mine"
+    assert "theirs.mp3 exists, and an MP3 has no mark" in (message := capsys.readouterr().err) and "--force to replace it" in message
+    assert cli.main(["music", "render", name, "--out", str(mp3), "--force"]) == 0 and mp3.read_bytes() != b"mine"
     out.unlink()
     out.mkdir()
     calls.clear()

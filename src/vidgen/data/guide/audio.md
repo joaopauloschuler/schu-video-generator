@@ -96,7 +96,9 @@ voices:
 
 **Another take.** `vidgen tts --force --beat ID` voices a beat again. If a `--force` run fails
 part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
-pay for the finished beats again.
+pay for the finished beats again. The old take is copied first and its path printed
+(`kept a copy of b1.mp3: audio/.rejected/b1-….mp3`): if the user liked it better, copy every file of
+that name back over the beat's (`audio/b1.mp3`, `b1.hash`, ...); that is free.
 
 **The person's own voice.** `vidgen script --output script.md` writes the whole narration on one page to
 read from. They read the whole script in one recording, repeating a line that went wrong:
@@ -346,7 +348,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    with a scene, split it into two cues and start the second at the section:
    `[{source: my_theme, to: setup, fade_out: 0.5}, {source: my_theme, from: results, section: lift, fade_in: 0.3}]`.
 6. **Let a human choose**: offer the demo MP3s or `vidgen music render ... --out x.mp3` of two
-   versions and a bed; the numbers say whether it fits under a voice, not whether it is good.
+   versions and a bed (a new name each time: an existing MP3 is replaced only with `--force`, a WAV
+   that `music render` wrote always); the numbers say whether it fits under a voice, not whether it is good.
    (Both commands also take names: `vidgen music check my_theme --compare momentum` in the
    project's folder.)
 

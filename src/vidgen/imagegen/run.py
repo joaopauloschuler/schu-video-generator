@@ -19,9 +19,10 @@ from typing import Any
 
 from vidgen.errors import Interrupted, VidgenError
 from vidgen.filelock import LOCKS_DIR, folder_lock
-from vidgen.fileio import write_bytes_atomic, write_text_atomic
+from vidgen.fileio import git_ignored_folder, write_bytes_atomic, write_text_atomic
 from vidgen.imagegen import (
     GENERATED_DIR,
+    REPLACED_DIR,
     ImageProvider,
     ImageRequest,
     PriceQuote,
@@ -31,8 +32,10 @@ from vidgen.imagegen import (
     scene_images,
 )
 from vidgen.imagegen.received import Reply, check_can_keep, find_kept, request_reply
+from vidgen.includes import project_relative
 from vidgen.next_command import go_on_text, imagegen_command
 from vidgen.project import Project
+from vidgen.speech import audio_digest
 
 #: Where the prices in :data:`vidgen.imagegen.PRICES` come from (shown with estimates).
 PRICE_NOTE = "OpenAI list prices of 2025; check current pricing"
@@ -52,6 +55,8 @@ class ImagegenPlan:
     up_to_date: list[str] = field(default_factory=list)
     orphans: list[Path] = field(default_factory=list)
     kept: dict[str, Reply] = field(default_factory=dict)
+    #: Key -> the copy a run kept of the different picture the new one replaced.
+    kept_copies: dict[str, Path] = field(default_factory=dict)
     #: Prices looked up by :func:`price_plan` (key -> quote); else OpenAI's :data:`PRICES`.
     quotes: dict[str, PriceQuote] = field(default_factory=dict)
     #: Per key: options the model ignores or changes (OpenRouter), and what a real run refuses.
@@ -326,11 +331,14 @@ def _make_pictures(
         kept = plan.kept.get(request.key)
         try:
             reply = kept or request_reply(provider, request)
-            store_picture(request, reply, scenes, estimate, force)
+            copy = store_picture(request, reply, scenes, estimate, force)
         except (VidgenError, OSError) as exc:
             raise _stopped(project, plan, stored, exc, force, scenes[0]) from None
         stored.add(request.key)
         reply.discard()   # last: until the picture counts as stored, a run needs the kept reply
+        if copy is not None:
+            plan.kept_copies[request.key] = copy
+            out(kept_copy_text(request, copy, project.root))
         name = f"{request.path.name} for {', '.join(scenes)}"
         if kept is not None:
             out(f"[{n}/{len(plan.todo)}] stored {name} from the kept reply, no request")
@@ -352,18 +360,41 @@ def _make_pictures(
     out(f"done: {made} picture(s) generated ({spent}){from_kept}, {len(plan.up_to_date)} up to date, in {GENERATED_DIR.as_posix()}/")
 
 
-def store_picture(request: ImageRequest, reply: Reply, scenes: list[str], estimate: float | None, force: bool = False) -> None:
-    """Write the sidecar and then the picture of ``reply``. Raises :class:`VidgenError`, naming the
-    kept reply, when it was refused or cannot be written."""
+def _keep_replaced(request: ImageRequest, new: bytes) -> Path | None:
+    """Copy the picture and sidecar of ``request``, about to be replaced by the picture ``new``, to
+    :data:`~vidgen.imagegen.REPLACED_DIR` beside them; returns the copy, ``None`` without a different picture."""
+    if not request.path.is_file() or (old := request.path.read_bytes()) == new:
+        return None
+    name = f"{request.path.stem}-{audio_digest(old)[:12]}"
+    copy = request.path.parent / REPLACED_DIR / f"{name}{request.path.suffix}"
+    if not (copy.is_file() and copy.read_bytes() == old):   # else a run failed after the copy: the sidecar may be the new picture's
+        folder = git_ignored_folder(request.path.parent, REPLACED_DIR)
+        if request.sidecar.is_file():
+            write_bytes_atomic(folder / f"{name}{request.sidecar.suffix}", request.sidecar.read_bytes())
+        write_bytes_atomic(copy, old)
+    return copy
+
+
+def kept_copy_text(request: ImageRequest, copy: Path, root: Path) -> str:
+    """The line that names the ``copy`` :func:`store_picture` kept."""
+    return f"kept a copy of the old {request.path.name}: {project_relative(copy, root)}"
+
+
+def store_picture(request: ImageRequest, reply: Reply, scenes: list[str], estimate: float | None, force: bool = False) -> Path | None:
+    """Write the sidecar and then the picture of ``reply``; returns the copy kept of a different
+    picture it replaced. Raises :class:`VidgenError`, naming the kept reply, when it was refused or
+    cannot be written."""
     picture = reply.picture
     if picture is None:
         raise VidgenError(reply.refused_text(force))
     doc = sidecar_document(request, picture.revised_prompt, scenes, reply.cost, estimate=estimate, usage=picture.usage)
     try:
+        copy = _keep_replaced(request, picture.data)
         write_text_atomic(request.sidecar, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
         write_bytes_atomic(request.path, picture.data)
     except (VidgenError, OSError) as exc:
         raise VidgenError(reply.not_stored_text(exc, force)) from None
+    return copy
 
 
 def _stopped(

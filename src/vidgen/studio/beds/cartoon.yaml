@@ -4,7 +4,7 @@
 # A playful, bouncy bed: a staccato pizzicato melody on a motif that comes back varied, a plucked
 # bass bouncing root to fifth, "oom-pah" chords on 2 and 4, two woodblocks and soft ticks.
 # Six four-bar phrases (the sections), a chord per bar; each phrase's last bar is a woodblock fill.
-# Change one thing at a time and listen: vidgen music render cartoon.yaml --out cartoon.mp3
+# Change one thing at a time and listen: vidgen music render cartoon.yaml --out cartoon.wav
 version: 1
 title: Cartoon (template)
 description: Playful bed in G major at 128 BPM - pizzicato melody, bouncing bass, oom-pah chords, woodblocks.

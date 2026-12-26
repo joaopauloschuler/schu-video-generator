@@ -733,10 +733,11 @@ def build_server(root: Path) -> Any:
         score: Annotated[str, Field(description="the score file, relative to the root (e.g. assets/music/my_theme.yaml), or a project "
                                                 "piece's name (my_theme) or a built-in bed's (tidewater)")],
         out: Annotated[str | None, Field(description="the .mp3 or .wav to write, relative to the root (default build/mcp/music/<score>.mp3)")] = None,
+        force: Annotated[bool, Field(description="replace out even if it is not vidgen's own unchanged WAV (an existing .mp3 always needs it; the default file never does)")] = False,
     ) -> Any:
         path = piece(score, "score")
         target = where(out, "out") if out else policy.root / WORK_DIR / "music" / f"{Path(path).stem}.mp3"
-        return answer(await call(ctx, args_of(["music"], ["render", path], {"out": str(target)}), heavy=True))
+        return answer(await call(ctx, args_of(["music"], ["render", path], {"out": str(target), "force": force or not out}), heavy=True))
 
     @tool("How a piece will sit under narration, for agents that cannot listen: a score file or an audio file checked "
           "for loudness and steadiness, peaks, tempo, loop seam, voice-range level (300 Hz-3 kHz), bass, harsh highs, "

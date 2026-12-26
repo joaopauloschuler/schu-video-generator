@@ -4,7 +4,7 @@
 # Anthemic uplifting trance whose hook is a gated supersaw (chords chopped into sixteenths, accented
 # 3+3+2): a groove, a build (the bass rests, the gate opens, a long riser, sixteenth kicks), a lift
 # to F major (boom, the gate an octave up and bright over a soft saw pad) and a short settle.
-# Change one thing at a time and listen: vidgen music render horizon.yaml --out horizon.mp3
+# Change one thing at a time and listen: vidgen music render horizon.yaml --out horizon.wav
 version: 1
 title: Horizon (template)
 description: Anthemic trance at 132 BPM - a gated supersaw hook, a build, a lift from D minor to F major.

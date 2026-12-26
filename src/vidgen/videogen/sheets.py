@@ -33,7 +33,7 @@ from vidgen.errors import Interrupted, VidgenError
 from vidgen.httpapi import NotBilled
 from vidgen.imagegen import GenerateImage, ImageProvider, ImageRequest, get_image_provider, image_request, style_words
 from vidgen.imagegen.received import Reply, find_kept, request_reply
-from vidgen.imagegen.run import ImagegenPlan, check_before_paying, cost_words, price_plan, store_picture
+from vidgen.imagegen.run import ImagegenPlan, check_before_paying, cost_words, kept_copy_text, price_plan, store_picture
 from vidgen.project import Project
 from vidgen.videogen import MOCK_PROVIDER, did_you_mean
 from vidgen.videogen.ledger import BudgetState, Ledger, paid_run_lock, refusal
@@ -321,17 +321,17 @@ def run_sheets(
         plan = result.plan
         if project.config.videogen.key_via_proxy and hasattr(chosen, "key_via_proxy"):
             chosen.key_via_proxy = True   # the proxy adds the OpenRouter key for the sheets too
-        result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, what="sheet picture", then="look at them, then set approved: true")
+        result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, root=project.root, what="sheet picture", then="look at them, then set approved: true")
         return result
 
 
 def pay_for_pictures(
-    plan: ImagegenPlan, budget: BudgetState, chosen: ImageProvider, ledger: Ledger, out: Callable[[str], None], *, what: str, then: str,
+    plan: ImagegenPlan, budget: BudgetState, chosen: ImageProvider, ledger: Ledger, out: Callable[[str], None], *, root: Path, what: str, then: str,
 ) -> float:
     """Make every picture of ``plan.todo`` (one request each, recorded in the video ledger; none for
     a kept reply), written beside its sidecar; returns the US dollars counted (reported, else estimated).
     Refuses (:class:`VidgenError`) with a problem, with no budget, or with a price unknown or above
-    what ``budget`` has left. ``what`` names one picture in messages; ``then`` ends the last line."""
+    what ``budget`` has left. ``root``: the project's; ``what`` names one picture in messages; ``then`` ends the last line."""
     problems = [p for r in plan.todo for p in plan.problems.get(r.key, [])]
     if problems:
         raise VidgenError("cannot make these pictures:\n  " + "\n  ".join(problems))
@@ -348,11 +348,14 @@ def pay_for_pictures(
         kept = plan.kept.get(request.key)
         try:
             reply = kept or _pay(chosen, ledger, request, estimate)
-            store_picture(request, reply, plan.scenes[request.key], estimate)
+            copy = store_picture(request, reply, plan.scenes[request.key], estimate)
         except (VidgenError, OSError, KeyboardInterrupt) as exc:
             error_type, cause = (Interrupted, "interrupted") if isinstance(exc, KeyboardInterrupt) else (VidgenError, exc)
             raise error_type(f"{what} {request.path.name}: {cause}\n({n - 1} of {len(plan.todo)} made before the error; run again to continue)") from None
         reply.discard()
+        if copy is not None:
+            plan.kept_copies[request.key] = copy
+            out(kept_copy_text(request, copy, root))
         if kept is not None:
             out(f"[{n}/{len(plan.todo)}] stored {request.path.name} from the kept reply, no request")
             continue

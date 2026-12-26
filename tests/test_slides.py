@@ -25,10 +25,11 @@ from vidgen import storyboard
 from vidgen.cli import main
 from vidgen.deck import deck_frames, stills_alike
 from vidgen.errors import VidgenError
+from vidgen.fileio import write_bytes_atomic
 from vidgen.project import Project
 from vidgen.render import pipeline
 from vidgen.render.worker import scene_frames_dir, scene_timings_path
-from vidgen.slides import encode_still, make_slides, slides_path
+from vidgen.slides import MANIFEST_NAME, encode_still, make_slides, slides_path
 
 SIZE = (96, 54)
 
@@ -313,17 +314,86 @@ def test_page_structure(deck_project: Path) -> None:
 def test_separate_files(deck_project: Path, tmp_path: Path) -> None:
     project = Project.load(deck_project)
     out = tmp_path / "talk" / "deck.html"
-    stale = tmp_path / "talk" / "deck_files" / "slide-099.webp"
-    stale.parent.mkdir(parents=True)
-    stale.write_bytes(b"old")
     result = make_slides(project, separate=True, audio=True, output=out, image_format="png")
-    assert result.files_dir == tmp_path / "talk" / "deck_files" and not stale.exists()
+    assert result.files_dir == tmp_path / "talk" / "deck_files"
     names = sorted(p.name for p in result.files_dir.iterdir())
-    assert names == ["points_b1.mp3", "slide-001.png", "slide-002.png", "slide-003.png", "slide-004.png", "slide-005.png"]
+    assert names == [MANIFEST_NAME, "points_b1.mp3", "slide-001.png", "slide-002.png", "slide-003.png", "slide-004.png", "slide-005.png"]
     page = parse_page(out)
     assert [s["img"]["src"] for s in page.slides][:2] == ["deck_files/slide-001.png", "deck_files/slide-002.png"]
     assert page.audio[0]["src"] == "deck_files/points_b1.mp3"
     assert result.bytes < 60_000
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in folder.iterdir()}
+
+
+def test_separate_files_deletes_only_what_vidgen_wrote(deck_project: Path, tmp_path: Path) -> None:
+    project, out, folder = Project.load(deck_project), tmp_path / "deck.html", tmp_path / "deck_files"
+    make_slides(project, separate=True, audio=True, output=out)
+    (folder / "song.mp3").write_bytes(b"mine")
+    (folder / "slide-099.webp").write_bytes(b"mine")
+    (folder / "slide-005.webp").write_bytes(b"retouched")
+    make_slides(project, separate=True, output=out, mode="scene", overlays=True)   # four slides and no sound
+    left = contents(folder)
+    assert sorted(left) == [MANIFEST_NAME, "slide-001.webp", "slide-002.webp", "slide-003.webp", "slide-004.webp", "slide-005.webp", "slide-099.webp", "song.mp3"]
+    assert left["song.mp3"] == left["slide-099.webp"] == b"mine" and left["slide-005.webp"] == b"retouched"
+    assert sorted(json.loads(left[MANIFEST_NAME])) == [f"slide-00{k}.webp" for k in range(1, 5)]
+
+
+@pytest.mark.parametrize("first_run", [False, True], ids=["unlisted", "changed"])
+def test_separate_files_refuses_a_name_that_is_not_vidgens(deck_project: Path, tmp_path: Path, first_run: bool) -> None:
+    project, out, folder = Project.load(deck_project), tmp_path / "deck.html", tmp_path / "deck_files"
+    if first_run:
+        make_slides(project, separate=True, output=out)
+    folder.mkdir(exist_ok=True)
+    (folder / "slide-003.webp").write_bytes(b"mine")
+    before = contents(folder)
+    with pytest.raises(VidgenError) as error:
+        make_slides(project, separate=True, output=out, quality=30)
+    assert str(error.value) == "deck_files/slide-003.webp was not written by vidgen, or was changed since; move it or give --output another name"
+    assert contents(folder) == before and out.exists() == first_run
+
+
+def test_separate_files_at_the_default_path_without_a_manifest(deck_project: Path) -> None:
+    """The folder of an older vidgen: same names are replaced, nothing is deleted."""
+    project = Project.load(deck_project)
+    folder = make_slides(project, separate=True).files_dir
+    assert folder is not None
+    (folder / MANIFEST_NAME).unlink()
+    for name in ("slide-001.webp", "slide-099.webp"):
+        (folder / name).write_bytes(b"old")
+    make_slides(project, separate=True)
+    assert contents(folder)["slide-001.webp"] != b"old" and contents(folder)["slide-099.webp"] == b"old"
+    (folder / "slide-001.webp").write_bytes(b"retouched")
+    with pytest.raises(VidgenError, match="slide-001.webp was not written by vidgen, or was changed since"):
+        make_slides(project, separate=True)
+
+
+@pytest.mark.parametrize("old_vidgen", [False, True])
+def test_an_interrupted_run_of_separate_files_can_be_repeated(
+    deck_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_vidgen: bool,
+) -> None:
+    project, written = Project.load(deck_project), []
+    out = None if old_vidgen else tmp_path / "deck.html"
+    folder = make_slides(project, separate=True, output=out).files_dir
+    assert folder is not None
+    if old_vidgen:
+        (folder / MANIFEST_NAME).unlink()
+
+    def stopped(path: Path, data: bytes) -> None:
+        if len(written) == 2:
+            raise KeyboardInterrupt
+        written.append(path)
+        write_bytes_atomic(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.slides.write_bytes_atomic", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            make_slides(project, separate=True, output=out, quality=1)
+    make_slides(project, separate=True, output=out)   # some names have the old content, some the new
+    make_slides(project, separate=True, output=out, image_format="png")
+    assert sorted(contents(folder)) == [MANIFEST_NAME, *(f"slide-00{k}.png" for k in range(1, 6))]
 
 
 def test_cli_json(deck_project: Path, capsys: pytest.CaptureFixture[str]) -> None:

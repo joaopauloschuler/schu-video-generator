@@ -563,7 +563,7 @@ def imagegen_document(
     with its scenes, prompt sent, provider, model, size (OpenRouter: aspect ratio and
     resolution), estimated cost and what it is based on, notes and problems (OpenRouter: options
     the model ignores or refuses), the total estimate, the cost the provider reported in a run,
-    the kept reply a picture is stored from, the pictures generated (none in a dry run) and up to date, and the orphaned pictures."""
+    the kept reply a picture is stored from, the copy kept of the picture it replaced, the pictures generated (none in a dry run) and up to date, and the orphaned pictures."""
     total, unknown = plan.cost
     images = []
     for r in plan.todo:
@@ -586,6 +586,7 @@ def imagegen_document(
                 "estimated_cost": quote.cost if kept is None else 0.0,
                 "price_basis": quote.basis if kept is None else "paid already",
                 "kept_reply": _path(kept.path) if kept is not None else None,
+                "kept_copy": _path(plan.kept_copies[r.key]) if r.key in plan.kept_copies else None,
                 "notes": list(plan.notes.get(r.key, [])),
                 "problems": list(plan.problems.get(r.key, [])),
                 "path": _path(r.path),

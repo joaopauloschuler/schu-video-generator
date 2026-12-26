@@ -96,7 +96,8 @@ scenes:
 - **Slides**: `vidgen slides --final` writes a self-contained HTML deck to `exports/` (a slide
   per beat, the narration as speaker notes; `--audio` for a narrated deck); `--format pdf
   --notes` a PDF with notes pages. A video built with one reveal per beat
-  is a good deck for free; check `--mode scene` for a compact one.
+  is a good deck for free; check `--mode scene` for a compact one. `--separate` puts the pictures in
+  `<name>_files/`; it replaces and deletes only files it wrote there.
 - **Review page**: `vidgen review` writes `exports/<output>_review.html`, a page where the user
   watches the rendered video and pins notes to its beats (`--preview`; `--embed`: with the video
   inside, one file to send). They give you the copied text or the downloaded file; `vidgen review
@@ -104,6 +105,8 @@ scenes:
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.
+- **`--output FILE`** (`export`, `slides`, `review`, `script`, `still --out`, `character --png`) never
+  replaces a file the project uses or one its renders write, such as the film: give another name.
 - **Translations**: run `vidgen translate-template --lang pt-BR`: it writes
   `translations/pt.yaml` and prints the `variants:` entry to paste into `video.yaml`. Fill in every
   `text:` of the file (keep it short: translations run longer), then `vidgen validate` (lists what
@@ -140,7 +143,8 @@ scenes:
 - **Generated pictures** (`image` `generate:`): `vidgen imagegen --dry-run` shows prompts and
   cost; placeholders render until you run `vidgen imagegen`. Describe a scene, never text,
   charts or logos (schu-video-generator draws those better), and set one `imagegen: {style: ...}` for the
-  whole video.
+  whole video. When a new picture replaces a different one (`--force`, also one the user
+  retouched), the old one is copied to `assets/generated/.replaced/` and its path printed.
 - **Cartoon backgrounds** (`stage` `generate:`): see "The set" in `vidgen guide cartoons`.
 - **Choosing an image provider**: `openai` (the default; `OPENAI_API_KEY`, gpt-image-1) is one
   good model at a known price. `imagegen: {provider: openrouter, model: author/name}`

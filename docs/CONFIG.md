@@ -147,10 +147,12 @@ variant or another config may show the finished film: each is checked against it
 so do not give a film the name of a recording that only one of its variants names.
 
 **`--output` never replaces a file of the project.** `vidgen export`, `slides`, `review`, `script` and
-`character-sheet` with `--output FILE`, and `vidgen still` with `--out` or `--sheet`, stop before any work
+`character-sheet` with `--output FILE`, `vidgen still` with `--out` or `--sheet`, and `vidgen character`
+with `--png FILE` stop before any work
 when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
-`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), or a file the
-config names in any variant. A new name is always allowed.
+`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), a file the
+config names in any variant, or a file that a render (final, preview or draft), `vidgen animatic` or
+`vidgen publish` writes for the config or any variant, such as `output/film.mp4`. A new name is always allowed.
 
 `build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
 relative to the project folder when the video is inside it) and the config file it was made from
@@ -666,8 +668,14 @@ reduced-motion setting. Printing the page prints one slide per page.
 `--max-width PX` scales the pictures down; `--audio` embeds the beats' MP3s (`audio/`, or the
 variant's folder) for a narrated deck (a few MB per minute); `--separate` writes the pictures
 (and MP3s) into `<name>_files/` beside the page instead of embedding them (keep the folder with
-the page); `--output FILE` (`.html`) writes elsewhere; `--jobs`, `--force` as for the
+the page; see below); `--output FILE` (`.html`) writes elsewhere; `--jobs`, `--force` as for the
 storyboard. A page over 50 MB gets a warning.
+
+`--separate` lists the files it writes, with their SHA-1, in `<name>_files/.vidgen-slides.json`. The
+next run deletes the listed files it no longer needs and keeps every other file in the folder, also a
+listed one you changed. If a file it has to write exists there and is not listed, or was changed, it
+writes nothing and names that file. Only in the default folder, and only without that list, does it
+replace files of the same names.
 
 ### PDF deck (`--format pdf`)
 
@@ -2780,11 +2788,17 @@ the script stays). A new beat with the text and voice
 of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a separate take.
 
 **Replaced recordings.** `vidgen tts` keeps each recording it replaces in `audio/.takes/` (one per
-text and voice, the newest), so going back to an earlier text or voice needs no request. A
-recording replaced with `--force` is deleted once the new one is written and does not come back.
+text and voice, the newest), so going back to an earlier text or voice needs no request.
 The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
 first. Deleting it only means paying again for a text you go back to. A [variant](#variants) that
 already has its own copy of a recording keeps that copy after `--force` elsewhere.
+
+**Takes replaced with `--force`.** Before `vidgen tts --force` asks for a new take, it copies the old
+one, with its hash, timings and visemes, to `audio/.rejected/<beat>-<first 12 characters of its
+SHA-1>.*` and prints `kept a copy of b1.mp3: audio/.rejected/b1-….mp3` (`--dry-run`: `would keep a copy
+...`); if the copy fails, the beat stops before any request. No run uses these copies again or deletes
+them; the folder ignores itself in git. To go back to a take, copy each of its files over the beat's
+(`b1-….mp3` as `audio/b1.mp3`, `b1-….hash` as `audio/b1.hash`, and so on): no request.
 
 OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
 MP3. If the conversion fails, the error names that file and the same command (with `--force`: the
@@ -3288,7 +3302,7 @@ $ vidgen imagegen my_video
 | option | |
 |---|---|
 | `--dry-run` | list the pictures to generate with their prompts and an estimated cost, saying what it is based on (OpenAI: its list prices when this was written; OpenRouter: its prices of today, looked up online; no key needed) |
-| `--force` | generate again even when the picture exists (a new picture replaces it). If the run fails or you stop it with Ctrl+C, go on with the command it prints: it names the scenes left, and the same command would pay for the finished pictures again. A scene with several pictures is made again as a whole; the message says so |
+| `--force` | generate again even when the picture exists (a new picture replaces it; the old one is [kept](#replaced-pictures)). If the run fails or you stop it with Ctrl+C, go on with the command it prints: it names the scenes left, and the same command would pay for the finished pictures again. A scene with several pictures is made again as a whole; the message says so |
 | `--scene ID` | only this scene's pictures (repeatable) |
 | `--variant NAME` | a variant: its format, prompts and `imagegen` settings |
 
@@ -3310,6 +3324,14 @@ reply is stored.
 
 While one `vidgen imagegen` runs, a second one on the same project is refused; `--dry-run` always
 runs.
+
+### Replaced pictures
+
+When a new picture replaces a different one, also one you retouched,
+the old picture and its sidecar are first copied to `.replaced/<name>-<first 12 characters of its
+SHA-1>.*` in the same folder (`assets/generated/`, `assets/sheets/` or the painted frames' folder) and
+the path is printed. The folder ignores itself in git, nothing deletes from it, and it makes no render
+stale. To use the old picture again, copy it back.
 
 ### OpenRouter provider (`provider: openrouter`)
 
@@ -4858,9 +4880,9 @@ progression and tracks of step patterns, with effects. `vidgen music render SCOR
 FILE.wav|FILE.mp3] [--force] [--json]` writes it as a WAV or an MP3 (default `<score>.wav` in the current
 folder; 48 kHz stereo, −28 LUFS like a bed, a seamless loop unless `loop: false`; the MP3 needs an
 ffmpeg with libmp3lame) and prints the sections (start, bars, key, chords), the tracks and their
-effects, the loudness and the true peak. Without `--out` it replaces an existing `<score>.wav` only if
-that is an unchanged render of its own (every WAV it writes carries a mark with a checksum of the
-samples) or with `--force`; an explicit `--out` always replaces. Instead of a path it takes a name: a project piece in the
+effects, the loudness and the true peak. It replaces an existing file, also one `--out` names, only if
+that is an unchanged WAV of its own (every WAV it writes carries a mark with a checksum of the
+samples) or with `--force`; an MP3 carries no mark, so an existing one always needs `--force`. Instead of a path it takes a name: a project piece in the
 current folder's `assets/music` (`vidgen music render my_theme`), or a built-in bed (`tidewater`,
 `skyline` and `time_of_flight` are score files; another bed is written as it plays, its own code — its editable
 template is `vidgen music template BED`); a name that is both a bed and a project piece is
@@ -5245,7 +5267,7 @@ bed (tempo, key, loudness over time, spectrum), but the pads' random phases and 
 differ — with comments saying what each part does. Change one thing at a time and check it
 against the version before (`vidgen music check my_theme.yaml --compare my_theme_v1.yaml`; the
 command prints this hint after writing a template), or listen (`vidgen music render
-my_theme.yaml --out my_theme.mp3`). The chords are written out in the bed's key: to change the
+my_theme.yaml --out my_theme.wav`). The chords are written out in the bed's key: to change the
 key, write the `progression` again as Roman numerals. The beds themselves are unchanged.
 `tidewater`, `skyline` and `time_of_flight` are the exception: those beds are score files, so
 their templates are the beds themselves, sample for sample (their chords are Roman numerals
@@ -20959,7 +20981,7 @@ the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
 `out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
 list), `music_patches`, `music_render` (`score`: a path or a project piece's or bed's name, `out`
-default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` given the same way,
+default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not its own WAV), `music_check` (`source` and `compare` given the same way,
 `narration`, `out` default `build/mcp/music`, `images`: returns the spectrogram as a picture), `music_plan`
 (`vidgen music plan`: `score` given as for `music_render`, `out` the draft's folder (none: the plan only), `force`,
 `max_scene`, `min_scene`), `audio_check`
@@ -21778,7 +21800,7 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed; every provider: `problems` names the beats with nothing to say (`...`) |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs) (else `null`) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs), or with `force` the one in `audio/.rejected/` of the replaced take (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |
@@ -21829,7 +21851,7 @@ pictures are left. Without `--force`, run again to continue; with `--force`, run
 | `unknown_cost` | int | pictures to generate with no known price (model / size not in the price list, priced per token, or OpenRouter not reachable) |
 | `price_note` | str | where the prices come from (OpenAI's 2025 list, OpenRouter's prices of a date, or that they are unknown) |
 | `charged` | float \| null | US dollars the provider reported for this run (OpenRouter); `null` in a dry run or when not reported |
-| `images` | list | the pictures to generate, each distinct request once: `{key, scenes, prompt, sent_prompt, provider, model, size, aspect_ratio, resolution, format, quality, seed, estimated_cost, price_basis, kept_reply, notes, problems, path}` (`kept_reply` the file of a reply already paid for, which a run stores without a request (`estimated_cost` 0), else `null`; `sent_prompt` = prompt + style + negative as sent; `size` the nominal size when an `aspect_ratio` is sent; `format` `png` or `svg`; `price_basis` what `estimated_cost` is based on; `notes` options the model ignores or changes and `problems` what a run would refuse — OpenRouter, from its model records; `path` the PNG / SVG it is / will be stored as) |
+| `images` | list | the pictures to generate, each distinct request once: `{key, scenes, prompt, sent_prompt, provider, model, size, aspect_ratio, resolution, format, quality, seed, estimated_cost, price_basis, kept_reply, kept_copy, notes, problems, path}` (`kept_reply` the file of a reply already paid for, which a run stores without a request (`estimated_cost` 0), else `null`; `kept_copy` the [copy a run kept](#replaced-pictures) of the different picture the new one replaced, else `null`; `sent_prompt` = prompt + style + negative as sent; `size` the nominal size when an `aspect_ratio` is sent; `format` `png` or `svg`; `price_basis` what `estimated_cost` is based on; `notes` options the model ignores or changes and `problems` what a run would refuse — OpenRouter, from its model records; `path` the PNG / SVG it is / will be stored as) |
 | `generated` | list | keys generated by this run or stored from a kept reply (`[]` for a dry run) |
 | `up_to_date` | list | keys whose picture exists (skipped) |
 | `orphaned` | list | pictures in `assets/generated/` no config of the project uses (never deleted) |

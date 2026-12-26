@@ -47,6 +47,7 @@ from vidgen.tts.cache import (
     is_foreign,
     is_own_recording,
     is_up_to_date,
+    keep_rejected_take,
     keep_take,
     keep_unknown_recording,
     lines_in_folder,
@@ -110,8 +111,8 @@ class TTSPlan:
     recordings: dict[str, Path] = field(default_factory=dict)
     #: Cold-open copy -> the beat of this folder it is copied from once that one is current.
     cold_open: dict[str, str] = field(default_factory=dict)
-    #: Beat id -> the copy kept of the MP3 without a valid hash, or not written by vidgen,
-    #: that the new audio replaces.
+    #: Beat id -> the copy kept of the MP3 that the new audio replaces: one without a valid hash or
+    #: not written by vidgen, or with ``force`` a take of vidgen's.
     keeps: dict[str, Path] = field(default_factory=dict)
     #: Beats this run leaves alone because the author recorded them.
     own: list[str] = field(default_factory=list)
@@ -610,7 +611,7 @@ def _nothing_to_say(project: Project, plan: TTSPlan) -> list[str]:
     return [f"nothing to say in {', '.join(beat_ids)} (no letter, number or spoken sign): {NOTHING_TO_SAY_FIX}"]
 
 
-def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], out: Callable[[str], None]) -> None:
+def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvider], force: bool, out: Callable[[str], None]) -> None:
     plan.problems += _nothing_to_say(project, plan)
     named = bool(project.config.voices)
     routed = any(plan.engine(b).provider == "openrouter" for b in plan.todo)
@@ -636,6 +637,9 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         if beat.id not in moving and (kept := keep_unknown_recording(plan.audio_dir, beat.id, dry_run=True)) is not None:
             plan.keeps[beat.id] = kept
             out(f"    would keep {_kept_text(project, beat.id, kept)}")
+        elif beat.id not in moving and force and (kept := keep_rejected_take(plan.audio_dir, beat.id, dry_run=True)) is not None:
+            plan.keeps[beat.id] = kept
+            out(f"    would keep a copy of {beat.id}.mp3: {_relative(kept, project.root)}")
         if plan.say(beat) != beat.text:
             out(f"    says: {plan.say(beat)}{_builtin_note(plan, beat.id, '  (built-in: {})')}")
     _say_own_recordings(plan, out)
@@ -903,7 +907,7 @@ def _plan_and_voice(
 
     if dry_run:
         price_tts(plan, lookup=lookup)
-        _dry_run(project, plan, providers, out)
+        _dry_run(project, plan, providers, force, out)
         return plan
 
     _say_own_recordings(plan, out)
@@ -1028,6 +1032,9 @@ def _voice_beats(
             if (kept := keep_unknown_recording(plan.audio_dir, beat.id)) is not None:
                 plan.keeps[beat.id] = kept
                 out(f"kept {_kept_text(project, beat.id, kept)}")
+            elif force and (kept := keep_rejected_take(plan.audio_dir, beat.id)) is not None:
+                plan.keeps[beat.id] = kept
+                out(f"kept a copy of {beat.id}.mp3: {_relative(kept, project.root)}")
             if beat.id in plan.own_copies and is_own_recording(plan.reuse[beat.id].parent, plan.reuse[beat.id].stem):
                 recording = plan.reuse[beat.id]
                 said = own_recording_text(beat_provider, recording.parent, recording.stem, beat.text, text)

@@ -161,6 +161,44 @@ def test_an_output_option_reaches_a_recording_through_a_link(full_project: Proje
         refuse_replacing_used_file(full_project, link / "pt" / "b1.mp3")
 
 
+@pytest.mark.parametrize("variant", [None, "short"])
+@pytest.mark.parametrize(("name", "command"), [
+    ("output/interview.mp4", "render"), ("output/interview_preview.srt", "render"), ("output/interview_draft.mp4", "render"),
+    ("output/interview_short.mp4", "render"), ("output/interview_animatic.mp4", "animatic"), ("output/interview_short_publish.txt", "publish"),
+])
+def test_an_output_option_replaces_no_output_of_the_config_or_a_variant(make_project: MakeProject, variant: str | None, name: str, command: str) -> None:
+    variants = {"broken": {"scenes": "none"}, "short": {"title": "Short"}}
+    project = project_with(make_project, config(output_dir="output", variants=variants), name, variant=variant)
+    for folder in (None, project.root / "elsewhere"):   # --output-dir
+        project.output_dir_override = folder
+        with pytest.raises(VidgenError) as error:
+            refuse_replacing_used_file(project, project.root / name)
+        assert str(error.value) == f"{name} is a file vidgen {command} writes for this project; give --output another name"
+    assert (project.root / name).read_bytes() == SOURCE
+
+
+def test_an_output_option_loads_no_variant_for_a_new_file(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = project_with(make_project, config(variants={"short": {}}))
+    monkeypatch.setattr(Project, "load", lambda *_args, **_options: pytest.fail("a variant was loaded"))
+    refuse_replacing_used_file(project, project.root / "interview_short.mp4")
+
+
+@pytest.mark.parametrize("command", [
+    ["export", "clip", "--preview", "--output", "output/interview.mp4"], ["slides", "--output", "output/interview.html"],
+    ["script", "--output", "output/interview_chapters.txt"],
+])
+def test_the_commands_refuse_an_output_of_a_render(
+    make_project: MakeProject, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: list[str],
+) -> None:
+    name = command[-1]
+    project = project_with(make_project, config(output_dir="output"), name)
+    monkeypatch.chdir(project.root)
+    monkeypatch.setattr("vidgen.output_guard.possible_outputs", lambda config: [config.root / name])   # no render writes an .html
+    assert main(command) == 1
+    assert f"{name} is a file vidgen render writes for this project; give --output another name" in capsys.readouterr().err
+    assert (project.root / name).read_bytes() == SOURCE
+
+
 # ----- which files are outputs -------------------------------------------------------------------
 
 

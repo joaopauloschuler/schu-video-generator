@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 661** (the last completed step is 660). Each step raises this number in its commit.
+**Next step number: 662** (the last completed step is 661). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -390,7 +390,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Scene type `quadrant`: a 2 x 2 matrix (SWOT, urgent / important, effort / impact) with axis names, items per cell, one cell or item per beat, and a closing `highlight` (`scatter` needs invented coordinates, `table` has no axes or coloured cells)
 - [ ] Audio description for blind viewers: `describe:` on a beat, voiced by `vidgen tts --descriptions`; `vidgen describe` plays it in the pauses of the finished MP4, freezes the picture when the pause is too short, and writes a `_described.mp4` and a descriptions `.vtt`
 - [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
-- [ ] Keep the take that `--force` replaces, for narration (`drop_takes`) and generated pictures (`store_picture` overwrites the PNG, also one the author retouched), and a free command that restores it
+- [~] Keep the take that `--force` replaces (narration: `audio/.rejected/`, pictures: `.replaced/` beside them) — left: a free command that restores it
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
 - [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
@@ -748,10 +748,6 @@ Nice-to-have / performance
 - [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
-- [ ] `vidgen music render --out FILE` replaces any existing file without a check
-- [ ] `vidgen character NAME --png FILE` replaces an existing `.png` without a check, also a picture the config uses (`write_character_png`, `cartoon/still.py`)
-- [ ] `vidgen slides --separate --output X.html` deletes every `.mp3` and `slide-*` file in an existing `X_files/`, also files vidgen did not write (`_clear_files`, `slides.py`)
-- [ ] `vidgen export clip --preview --output output/<film>.mp4` replaces the final film: `_refuse_source` protects only the video the clip is made from
 - [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
 - [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
 - [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for

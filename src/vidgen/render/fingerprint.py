@@ -62,6 +62,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig, VideoConfig
 from vidgen.fonts import missing_families, project_font_files
+from vidgen.imagegen import REPLACED_DIR
 from vidgen.imagegen.received import RECEIVED_DIR
 from vidgen.includes import project_relative
 from vidgen.music import PROJECT_MUSIC_DIR
@@ -697,12 +698,12 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
     assets = project.root / "assets"
     # generated clips reach renders only as takes ("generated" below); music files are mixed at
     # the join, and count only for the scenes that name them ("named_files" below); no scene reads
-    # the kept replies of image providers
+    # the kept replies of image providers and the pictures new ones replaced
     untracked_assets = [assets / "generated_video"]
     if not _reads_music_files(extension_source):
         untracked_assets.append(project.root / PROJECT_MUSIC_DIR)
     asset_files = {path.relative_to(assets).as_posix(): path for path in _files(assets)
-                   if path.parent.name != RECEIVED_DIR and not any(path.is_relative_to(folder) for folder in untracked_assets)}
+                   if path.parent.name not in (RECEIVED_DIR, REPLACED_DIR) and not any(path.is_relative_to(folder) for folder in untracked_assets)}
     from vidgen.extensions import discover
     from vidgen.render.asset_use import unused_assets
 

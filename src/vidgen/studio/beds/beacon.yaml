@@ -4,7 +4,7 @@
 # A cosmic bed built on a ticking beacon like a radio pulsar: dispersed pulses on the 3+3+2
 # sixteenths (a strong one on 1 and 3 in the centre, weaker ones left and right), a deep kick,
 # off-beat sub bass, a low soft ostinato, a dark space pad, a high shimmer and faint radio static.
-# Change one thing at a time and listen: vidgen music render beacon.yaml --out beacon.mp3
+# Change one thing at a time and listen: vidgen music render beacon.yaml --out beacon.wav
 version: 1
 title: Beacon (template)
 description: Cosmic bed in E minor at 120 BPM - pulsar ticks on the 3+3+2 accents, deep kick, sub, space pad, shimmer, static.

@@ -1286,6 +1286,79 @@ def test_no_request_when_a_recording_cannot_be_kept(make_project, api: FakeAPI, 
     assert api.requests == [] and (root / "audio" / "talk_b1.mp3").read_bytes() == b"mine"
 
 
+# ----- a take that --force replaces is kept ---------------------------------------------------------
+
+
+def rejected(root: Path) -> list[bytes]:
+    """The takes in ``audio/.rejected/``, sorted; each has the name its content gives it."""
+    copies = sorted((root / "audio" / ".rejected").glob("*.mp3"))
+    assert all(copy.stem.endswith("-" + hashlib.sha1(copy.read_bytes()).hexdigest()[:12]) for copy in copies)
+    return sorted(copy.read_bytes() for copy in copies)
+
+
+def test_a_take_that_force_replaces_is_kept_and_can_be_copied_back(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", voice={"voice_id": "V", "timestamps": True}))
+    api.responses = [json.dumps({**json.loads(timed_reply("A.")), "audio_base64": base64.b64encode(audio).decode()}).encode() for audio in (b"one", b"two", b"three")]
+    run(root)
+    audio = root / "audio"
+    assert run(root, "--force", "--dry-run") == 0 and not (audio / ".rejected").exists()
+    name = f"talk_b1-{hashlib.sha1(b'one').hexdigest()[:12]}"
+    assert f"would keep a copy of talk_b1.mp3: audio/.rejected/{name}.mp3\n" in capsys.readouterr().out
+    assert run(root, "--force") == 0 and recorded(root) == [b"two"] and rejected(root) == [b"one"]
+    assert f"kept a copy of talk_b1.mp3: audio/.rejected/{name}.mp3\n" in capsys.readouterr().out
+    assert run(root, "--force", "--json") == 0 and rejected(root) == [b"one", b"two"]
+    (beat,) = json.loads(capsys.readouterr().out)["beats"]
+    assert Path(beat["keeps"]).read_bytes() == b"two"
+    assert (audio / ".rejected" / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    for path in audio.glob("talk_b1*"):   # also without any of its files, no run takes it back by itself
+        path.unlink()
+    assert run(root, "--dry-run") == 0 and "would generate talk_b1.mp3" in capsys.readouterr().out
+    for path in (audio / ".rejected").glob(f"{name}.*"):
+        shutil.copyfile(path, audio / path.name.replace(name, "talk_b1"))
+    assert [status.state for status in tts.audio_status(Project.load(root))] == ["ok"]
+    assert run(root) == 0 and recorded(root) == [b"one"] and len(api.requests) == 3
+
+
+def test_a_take_copied_back_after_other_takes_of_its_text_went_is_current(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    api.responses = [b"one", b"two"]
+    run(root)
+    run(root, "--force")
+    say(root, "B.")
+    shutil.rmtree(root / "audio" / ".takes")
+    say(root, "C.")
+    api.responses = [b"three"]
+    assert say(root, "A.") == [b"three"]
+    (copy,) = (path for path in (root / "audio" / ".rejected").glob("*.mp3") if path.read_bytes() == b"one")
+    shutil.copyfile(copy, root / "audio" / "talk_b1.mp3")
+    assert [status.state for status in tts.audio_status(Project.load(root))] == ["ok"]
+
+
+def test_a_failed_force_and_a_plain_run_leave_the_copy(make_project, api: FakeAPI, lock) -> None:
+    root = make_project(lines_config("A."))
+    api.responses = [b"old", b"new"]
+    run(root)
+    with lock("talk_b1.mp3"):
+        assert run(root, "--force") == 1
+    assert run(root) == 0 and recorded(root) == [b"new"] and rejected(root) == [b"old"]
+
+
+def test_a_plain_run_puts_nothing_beside_the_rejected_takes(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    say(root, "B.")
+    assert not (root / "audio" / ".rejected").exists()
+
+
+def test_no_request_when_a_take_cannot_be_kept(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    (root / "audio" / ".rejected").write_text("a file, not a folder", encoding="utf-8")
+    assert run(root, "--force") == 1
+    assert "beat 'talk_b1': cannot keep a copy of" in capsys.readouterr().err
+    assert len(api.requests) == 1 and recorded(root) == says("A.")
+
+
 # ----- an MP3 swapped in beside the old hash is kept ------------------------------------------------
 
 
@@ -1303,7 +1376,7 @@ def test_a_swapped_in_recording_survives_force(make_project, api: FakeAPI, capsy
     assert recorded(root) == says("A.") and kept.read_bytes() == b"mine"
     assert "kept the old talk_b1.mp3 (not the audio vidgen wrote:" in capsys.readouterr().out
     kept.unlink()
-    assert run(root, "--force") == 0 and not kept.exists()   # vidgen's own audio is not kept
+    assert run(root, "--force") == 0 and not kept.exists()   # vidgen's own audio goes to .rejected
 
 
 def test_a_swapped_in_recording_is_never_a_take(make_project, api: FakeAPI) -> None:

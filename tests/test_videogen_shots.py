@@ -251,6 +251,21 @@ def test_pay_makes_pictures_records_them_and_approval_freezes_them(make_project)
     assert "set approved: false" in character_sheet(Project.load(root), "ana").status()
 
 
+def test_a_picture_saved_while_a_sheet_is_made_is_kept(make_project) -> None:
+    root = make_project(shot_config(TALK))
+
+    class SavedMeanwhile(StubImages):
+        def generate(self, request: ImageRequest) -> GeneratedPicture:
+            request.path.write_bytes(b"mine")
+            return super().generate(request)
+
+    lines: list[str] = []
+    run_sheets(Project.load(root), ["ana"], pay=True, provider=SavedMeanwhile(), out=lines.append)
+    copies = sorted((root / "assets" / "sheets" / ".replaced").glob("*.png"))
+    assert [copy.read_bytes() for copy in copies] == [b"mine", b"mine"]
+    assert sum(line.startswith("kept a copy of the old ana_") and "assets/sheets/.replaced/" in line for line in lines) == 2
+
+
 @pytest.mark.parametrize("cause", [OSError("disk full"), KeyboardInterrupt()])
 def test_a_paid_sheet_picture_that_cannot_be_stored_counts_once(make_project, monkeypatch, cause: BaseException) -> None:
     from vidgen.imagegen import run as imagegen_run

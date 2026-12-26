@@ -3,7 +3,7 @@
 # but the pad's random phases and some details differ, so it sounds very like the bed.
 # A gentle waltz: a music-box melody over a softer music-box broken chord, a warm pad and a low
 # plucked bass note on each bar's first beat. Four four-bar phrases (the sections), a chord per bar.
-# Change one thing at a time and listen: vidgen music render lullaby.yaml --out lullaby.mp3
+# Change one thing at a time and listen: vidgen music render lullaby.yaml --out lullaby.wav
 version: 1
 title: Lullaby (template)
 description: Gentle waltz in F major at 64 BPM, 3/4 - music-box melody and broken chords, warm pad, soft bass.

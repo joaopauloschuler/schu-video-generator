@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import hashlib
 import io
 import json
 import logging
@@ -25,8 +26,10 @@ from test_run_locks import held_by_another_run
 from vidgen import extensions, registry
 from vidgen.cli import main
 from vidgen.errors import Interrupted, VidgenError
+from vidgen.fileio import write_text_atomic
 from vidgen.filelock import LOCKS_DIR
 from vidgen.imagegen import (
+    REPLACED_DIR,
     STYLE_PRESETS,
     GeneratedPicture,
     GenerateImage,
@@ -395,6 +398,36 @@ def test_generate_store_skip_force_and_scene_filter(api: FakeAPI, gen_project) -
     assert len(api.requests) == 3 and api.body()["prompt"] == "a red door."
     with pytest.raises(VidgenError, match="unknown scene"):
         plan_imagegen(project, ["nope"])
+
+
+def test_a_different_picture_that_a_new_one_replaces_is_kept(api: FakeAPI, gen_project, monkeypatch, capsys) -> None:
+    project = gen_project()
+    request = scene_images(project)[0].request
+    argv = ["imagegen", str(project.root), "--force"]
+    assert main(argv) == 0
+    sidecar = request.sidecar.read_bytes()
+    assert main(argv) == 0 and not (request.path.parent / REPLACED_DIR).exists()   # the same picture again
+    retouched = png_bytes(color=(1, 2, 3))
+    request.path.write_bytes(retouched)
+    copy = request.path.parent / REPLACED_DIR / f"{request.key}-{hashlib.sha1(retouched).hexdigest()[:12]}.png"
+    api.responses = [api_body(revised="another prompt")]
+    capsys.readouterr()
+
+    def disk_full(path: Path, text: str) -> None:
+        write_text_atomic(path, text)
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:   # after the new sidecar, before the new picture
+        patch.setattr(imagegen_run, "write_text_atomic", disk_full)
+        assert main(argv) == 1
+    assert main([*argv, "--json"]) == 0
+    (image,) = json.loads(capsys.readouterr().out)["images"]
+    assert Path(image["kept_copy"]) == copy and request.path.read_bytes() == png_bytes()
+    assert copy.read_bytes() == retouched and copy.with_suffix(".json").read_bytes() == sidecar != request.sidecar.read_bytes()
+    assert (copy.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    request.path.write_bytes(retouched)
+    assert main(argv) == 0
+    assert f"kept a copy of the old {request.path.name}: assets/generated/{REPLACED_DIR}/{copy.name}\n" in capsys.readouterr().out
 
 
 def test_scene_without_generate_and_orphans(gen_project, capsys: pytest.CaptureFixture[str]) -> None:
