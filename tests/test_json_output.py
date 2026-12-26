@@ -510,8 +510,10 @@ def test_render_document_marks_stale_scenes(make_project) -> None:
     result = RenderResult(out, out, out, 3.0, rendered=["c"], reused=["a", "b"], stale=["b"], changed_during_render=["c"], timings=timings)
     doc = jsonout.render_document(project, result, False, 1.0)
     assert [(s["status"], s.get("stale")) for s in doc["scenes"]] == [("reused", None), ("reused", True), ("rendered", None)]
-    assert "stale" not in doc["scenes"][0] and doc["changed_during_render"] == ["c"]
-    documented("stale", "changed_during_render")
+    assert "stale" not in doc["scenes"][0] and doc["changed_during_render"] == ["c"] and doc["encode"] is None
+    timings["encode"] = {"method": "crf", "crf": 25, "video_kbps": None, "bytes": 5, "max_mb": None}
+    assert jsonout.render_document(project, result, False, 1.0)["encode"] == timings["encode"]
+    documented("stale", "changed_during_render", "encode", *timings["encode"])
 
 
 @pytest.mark.render

@@ -10,6 +10,10 @@
   Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
   An SRT, chapter list or other text file you edited by hand stays while vidgen's text is the same;
   when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
+- **A smaller MP4**: `render: {crf: 25}` (23 good to 35 coarse) encodes the final film once more, for
+  pages with grain or halftone that make large files; `render: {max_mb: 16}` meets an upload limit
+  (MB of 1,000,000 bytes) and leaves a film that fits as it is. A limited film is encoded again at every
+  `vidgen render`, so set the key near the end; previews and drafts ignore it, and no scene is drawn again.
 - **Chapters**: with `chapter` cards or `chapter:` keys the MP4 gets chapter marks and
   `<output>_chapters.txt` the YouTube list (`0:00 Intro`...); `vidgen validate` warns when
   YouTube would ignore it (fewer than 3 chapters, one under 10 s). `metadata:` adds tags. The

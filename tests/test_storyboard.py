@@ -211,6 +211,7 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     ({"output_dir": "films"}, True),
     ({"preview": {"width": 320, "height": 180, "fps": 5}}, True),
     ({"render": {"keep_intermediates": False}}, True),
+    ({"render": {"crf": 25, "max_mb": 16}}, True),
     ({"render": {"intermediate": "compact"}}, False),
 ])
 def test_settings_no_scene_draws_keep_the_fingerprint(make_project: Any, change: dict[str, Any], same: bool) -> None:

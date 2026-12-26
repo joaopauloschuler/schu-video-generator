@@ -1,5 +1,5 @@
 """What the join of the scenes uses besides their renders: music, ambience, sound effects, loudness,
-chapters, MP4 tags and subtitle settings. A scene's fingerprint leaves these out, as they change no
+chapters, MP4 tags, subtitle settings and the final MP4's quality or size. A scene's fingerprint leaves these out, as they change no
 picture; a render records a short digest of each part (``join_inputs`` in ``timings.json``), so that
 the commands that read the film can name the parts that changed since."""
 
@@ -19,13 +19,14 @@ from vidgen.errors import VidgenError
 from vidgen.music import is_bed
 from vidgen.project import Project
 from vidgen.render.fingerprint import _short_digest
+from vidgen.render.size_limit import limits_film
 from vidgen.sfx import project_sounds
 from vidgen.sound_design import designs_ambience
 from vidgen.soundfont import file_sha256
 from vidgen.web.music import has_music
 
 #: The parts, in the order they are told.
-PARTS = ("music", "ambience", "sound effects", "audio settings", "chapters", "MP4 tags", "subtitles")
+PARTS = ("music", "ambience", "sound effects", "audio settings", "chapters", "MP4 tags", "subtitles", "quality or size")
 
 
 def _content(path: Path) -> str | None:
@@ -101,11 +102,14 @@ def _subtitles(project: Project, audio: bool) -> dict[str, Any]:
     return {"labels": labels, "sounds": subtitles.sound_names if audio and subtitles.sounds else None}
 
 
-def join_digests(project: Project, sounds: Collection[str], audio: bool) -> dict[str, str]:
+def join_digests(project: Project, sounds: Collection[str], audio: bool, preview: bool = False) -> dict[str, str]:
     """A short digest of each of :data:`PARTS` that a join of ``project`` has now. ``sounds``: the names
-    of the sound effects its scenes play; ``audio``: whether the film has sound."""
+    of the sound effects its scenes play; ``audio``: whether the film has sound; ``preview``: also of a
+    draft."""
     config = project.config
     parts: dict[str, Any] = {"chapters": _chapters(config), "MP4 tags": video_tags(config), "subtitles": _subtitles(project, audio)}
+    if limits_film(config.render, preview):
+        parts["quality or size"] = config.render.model_dump(mode="json", include={"crf", "max_mb"})
     if audio:
         own_sounds = project_sounds(project.root) if sounds else {}
         parts |= {
@@ -118,15 +122,17 @@ def join_digests(project: Project, sounds: Collection[str], audio: bool) -> dict
     return {part: _short_digest(parts[part]) for part in PARTS if parts.get(part) is not None}
 
 
-def join_record(project: Project, sounds: Collection[str], audio: bool, before_hooks: VideoConfig | None) -> dict[str, str | None]:
+def join_record(
+    project: Project, sounds: Collection[str], audio: bool, before_hooks: VideoConfig | None, preview: bool = False,
+) -> dict[str, str | None]:
     """:func:`join_digests` as ``timings.json`` keeps them. ``before_hooks``: the config before the project's
     hooks ran; a part they changed in memory is ``None``, as no later load of the project can be compared with it."""
-    now = join_digests(project, sounds, audio)
+    now = join_digests(project, sounds, audio, preview)
     if before_hooks is None:
         return dict(now)
     unhooked = copy.copy(project)
     unhooked.config = before_hooks
-    before = join_digests(unhooked, sounds, audio)
+    before = join_digests(unhooked, sounds, audio, preview)
     return {part: now.get(part) if now.get(part) == before.get(part) else None for part in PARTS if part in now or part in before}
 
 
@@ -147,7 +153,7 @@ def changed_join_inputs(project: Project, timings: Mapping[str, Any]) -> list[st
         return []
     recorded = timings["join_inputs"]
     try:
-        now = join_digests(project, played_sounds(timings["scenes"]), timings.get("audio") is not False)
+        now = join_digests(project, played_sounds(timings["scenes"]), timings.get("audio") is not False, bool(timings.get("preview")))
     except Exception:  # noqa: BLE001 - it only warns: never fail the command for it
         return []
     return [part for part in PARTS if recorded.get(part, "") is not None and recorded.get(part) != now.get(part)]

@@ -4408,12 +4408,16 @@ class LengthConfig(_Strict):
 
 
 class RenderConfig(_Strict):
-    """How `vidgen render` keeps what it makes on the way to the video."""
+    """How `vidgen render` keeps what it makes on the way to the video, and the quality or size of the final MP4."""
 
     intermediate: Literal["lossless", "compact"] = "lossless"
     """How the frames a web or 3d scene draws are kept until the scene plays them (build/.../web/, three_d/): lossless (FFV1, about 1 byte per pixel and frame for a detailed WebGL page: 26 MB per second at 720p30) or compact (H.264 4:4:4 at CRF 12 with a lossless alpha stream, about 4.6 times smaller; one more lossy step before the scene's own H.264, which loses far more); a lossless clip serves a compact render, not the other way round; `vidgen render --intermediate`."""
     keep_intermediates: bool = True
     """false: delete a web or 3d scene's frames clip once the scene's own clip is written, and every scene's after the join (the scene clips, records and the joined video stay); the next render of a changed scene draws its frames again; `vidgen render --clean-intermediates`."""
+    crf: int | None = Field(default=None, ge=23, le=35)
+    """Encode the pictures of the final MP4 once more when the scenes are joined, at this H.264 quality, 23 (good) to 35 (small, coarse): a smaller file whose size follows from the pictures. Try 25 when fine texture (grain, halftone) makes the file large; no scene is drawn again. Default: the scenes are copied as they are. Previews and drafts ignore it."""
+    max_mb: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    """The largest size of the final MP4 in MB (1,000,000 bytes), e.g. an upload limit: a film that fits is left as it is, else its pictures are encoded in two passes to fit (the sound stays). With crf: that quality, or less where the limit needs it. Previews and drafts ignore it."""
 
 
 def _case_clash(kind: str, first: str, second: str, first_place: str, second_place: str) -> str:
@@ -4457,7 +4461,7 @@ class VideoConfig(_Strict):
     draft: DraftConfig | None = None
     """Resolution and frame rate of `vidgen render --draft` (fast drafts without decoration); default: 240 pixels on the shorter side at the format's shape, 8 fps."""
     render: RenderConfig = Field(default_factory=RenderConfig)
-    """How a render keeps its intermediate files {intermediate: lossless | compact, keep_intermediates}."""
+    """How a render keeps its intermediate files, and the quality or largest size of the final MP4 {intermediate: lossless | compact, keep_intermediates, crf, max_mb}."""
     include: Annotated[str, Field(min_length=1)] | list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
     """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose vars, characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
     sets: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)

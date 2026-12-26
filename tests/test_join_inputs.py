@@ -85,6 +85,9 @@ def top(**keys: Any) -> Change:
     ({}, top(subtitles={"sounds": True}), ["subtitles"]),
     ({}, top(subtitles={"sound_names": {"rain": "it pours"}}), []),
     ({}, top(publish={"tags": ["moon"]}), []),
+    ({}, top(render={"crf": 25}), ["quality or size"]),
+    ({"render": {"crf": 25}}, top(render={"crf": 25, "max_mb": 16}), ["quality or size"]),
+    ({"render": {"max_mb": 16}}, top(render={"max_mb": 16, "keep_intermediates": False}), []),
     ({"music": "calm", "subtitles": {"speakers": "name"}}, lambda data: data["scenes"].insert(0, {**data["scenes"][0], "id": "new"}), []),
 ])
 def test_an_edit_is_named_by_its_part(make_project: MakeProject, settings: dict[str, Any], change: Change, parts: list[str]) -> None:
@@ -92,6 +95,12 @@ def test_an_edit_is_named_by_its_part(make_project: MakeProject, settings: dict[
     timings = recorded(Project.load(root))
     assert changed_join_inputs(Project.load(root), timings) == []
     assert changed_join_inputs(edit(root, film_data(change, **settings)), timings) == parts
+
+
+def test_a_preview_ignores_the_quality_and_size(make_project: MakeProject) -> None:
+    root = make_project(film_data())
+    timings = {**recorded(Project.load(root)), "preview": True}
+    assert changed_join_inputs(edit(root, film_data(top(render={"crf": 25, "max_mb": 16}))), timings) == []
 
 
 def test_a_theme_is_told_when_it_is_played(make_project: MakeProject) -> None:

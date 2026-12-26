@@ -1107,6 +1107,7 @@ def render_document(
         duration=result.duration,
         elapsed=round(elapsed, 3),
         mix=timings.get("mix"),
+        encode=timings.get("encode"),
         chapters=timings.get("chapters", []),
         scenes=scenes,
         changed_during_render=result.changed_during_render,

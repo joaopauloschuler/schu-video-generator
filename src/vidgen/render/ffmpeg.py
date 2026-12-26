@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -347,6 +349,8 @@ def join(
     metadata: Path | None = None,
     language: str | None = None,
     audio_bitrate: str = AUDIO_BITRATE,
+    crf: int | None = None,
+    keyframes: Sequence[int] = (),
 ) -> None:
     """Concatenate ``videos`` (stream copy, video only) and ``audios`` (PCM, encoded once to AAC
     at ``audio_bitrate``) into ``dst`` with the concat demuxer. ``language``: an ISO 639-2 code (``por``) written as
@@ -369,6 +373,9 @@ def join(
     (:func:`_common_matrix`). ``overlays``: RGBA clips ``(path, first output
     frame)`` drawn over the joined pictures (the overlays of frames a push / wipe moves).
 
+    ``crf``: encode the video once at this quality, also without crossfades (with ``frames`` and
+    ``fps``), with a keyframe at each of the frames ``keyframes`` (:func:`keyframe_options`).
+
     ``metadata``: an FFMETADATA file whose global tags and chapters become the output's
     (the MP4 muxer stores the chapters as a chapter track plus a Nero ``chpl``
     list); without it the output keeps FFmpeg's defaults.
@@ -385,10 +392,10 @@ def join(
     # each picture's own length: a scene's AAC can end after its picture, and the demuxer would wait for it
     seconds = [n / fps for n in frames] if frames is not None and fps is not None else None
     graph: list[str] = []
-    if (crossfades and any(crossfades)) or overlays:
+    if (crossfades and any(crossfades)) or overlays or crf is not None:
         crossfades = crossfades or [0] * (len(videos) - 1)
         if frames is None or fps is None or seconds is None or len(crossfades) != len(videos) - 1:
-            raise VidgenError("joining with crossfades needs every video's frame count and the frame rate")
+            raise VidgenError("joining with crossfades or a crf needs every video's frame count and the frame rate")
         matrix = matrix or BT601_MATRIX   # what the graph converts RGB with
         groups: list[list[int]] = [[0]]
         for i in range(1, len(videos)):
@@ -413,7 +420,8 @@ def join(
             inputs += ["-i", str(clip)]
         drawn, label = overlay_graph(label, [(video_inputs + k, start) for k, (_, start) in enumerate(overlays or [])], fps, matrix)
         graph += drawn
-        video_map, video_codec = f"[{label}]", ["-c:v", "libx264", "-crf", VIDEO_CRF, "-pix_fmt", "yuv420p", *color_tags(matrix)]
+        quality = ["-crf", VIDEO_CRF] if crf is None else ["-crf", str(crf), *keyframe_options(keyframes, fps)]
+        video_map, video_codec = f"[{label}]", ["-c:v", "libx264", *quality, "-pix_fmt", "yuv420p", *color_tags(matrix)]
         first_audio = video_inputs + len(overlays or [])
     else:
         video_list = work_dir / "video_concat.txt"
@@ -504,14 +512,23 @@ def _audio_inputs(audio_list: Path, first: int, sfx: Path | None, mix: Path | No
     )
 
 
-def _write_video(ffmpeg: str, args: list[str], dst: Path, what: str) -> None:
-    """Run ffmpeg with ``args`` writing ``<dst stem>.partial<suffix>`` and replace ``dst`` by it,
-    so a failure never leaves a truncated ``dst``; if ``dst`` cannot be replaced (open in a
+def keyframe_options(frames: Sequence[int], fps: int) -> list[str]:
+    """Output options that start a new group of pictures at each of the ``frames`` of an encoded
+    video: a copy can start there (``vidgen export clip --scene``). Half a frame early, so that
+    rounding cannot move one."""
+    times = ",".join(f"{(frame - 0.5) / fps:.6f}" for frame in frames if frame > 0)
+    return ["-force_key_frames", times] if times else []
+
+
+@contextmanager
+def replacing_video(dst: Path) -> Iterator[Path]:
+    """The file ``<dst stem>.partial<suffix>`` to write, which replaces ``dst`` at the end of the
+    block, so a failure never leaves a truncated ``dst``; if ``dst`` cannot be replaced (open in a
     player on Windows) the error names the partial file, which is kept."""
     tmp = dst.with_name(f"{dst.stem}.partial{dst.suffix}")
     remove_file(tmp)   # else the ffmpeg of a killed vidgen could still write into the new file
     try:
-        run_ffmpeg(ffmpeg, [*args, str(tmp)], what)
+        yield tmp
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -519,6 +536,12 @@ def _write_video(ffmpeg: str, args: list[str], dst: Path, what: str) -> None:
         replace_file(tmp, dst)
     except VidgenError as exc:
         raise VidgenError(f"{exc}\nthe new video was saved as {tmp}") from None
+
+
+def _write_video(ffmpeg: str, args: list[str], dst: Path, what: str) -> None:
+    """Run ffmpeg with ``args`` writing ``dst`` (:func:`replacing_video`)."""
+    with replacing_video(dst) as tmp:
+        run_ffmpeg(ffmpeg, [*args, str(tmp)], what)
 
 
 #: Encoding of an animatic's held stills: x264 tuned for still pictures.

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 677** (the last completed step is 676). Each step raises this number in its commit.
+**Next step number: 678** (the last completed step is 677). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -418,6 +418,7 @@ Bugs / correctness
 - [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), and a label already dimmed gets brighter. While a label counts up from 0, `format_value` shows a power of ten for a frame (`3.46 × 10⁻² min`); `become` in `_relabel` keeps the extra glyphs as transparent copies, and `set_opacity(0.4)` shows them on top of the others
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
+- [ ] `dim` or `highlight` on a target that has left the screen brings it back, for example the label of an `image_compare` side that has faded out: `_phases` (`actions.py`) plays the entrance of every target not on screen, meant for those not revealed yet
 - [ ] `vidgen split-sheet --out FILE` (a file, not a folder) ends in a `FileExistsError` traceback instead of a clear message
 - [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`, which also keeps 16-bit greys from turning white there
 - [ ] An SVG whose `<use>` repeats itself, or nests repeats to millions of shapes, passes `vidgen validate` and then ends the render in a `RecursionError` or never finishes (`svgclean.py` counts repeats only in files with `opacity` or `visibility`)
@@ -533,7 +534,6 @@ Quality (what an agent's video looks like)
 - [ ] A changed sound draws every `web` scene again: for page types (and in any project with extension code) `unused_assets` (`render/asset_use.py`) counts each file under `assets/` as a possible picture, so a new `assets/sfx/ping.wav` gives "files changed: assets/sfx/ping.wav" although the page never loads it. In a three.js Short whose sounds are tuned last, each change costs a full render (half an hour or more). The same happens with a Python helper in `assets/` that only makes or checks things (edit `assets/prove_green.py`, then `vidgen render --dry-run`: "files changed: assets/prove_green.py" for every `web` scene). The page server knows which files a page asked for: leave out `sfx/` files and `.py` files that the last render did not load
 - [ ] The Manim pass of a scene with `music_data` still repeats after a music edit elsewhere in the video (its browser clip is reused), because `_web_music` (`render/fingerprint.py`) hashes the whole video's music: hash the computed gain curve per scene
 - [ ] `vidgen lint --final` after an unchanged `vidgen render` draws every scene again, because `render` does not write the layout and stills that lint reads (a 34 s three.js Short: stopped after 9 minutes). Let `render` record them, or let lint draw only its stills
-- [ ] No key for the delivered picture's quality or size: pages with fine texture (newsprint halftone, grain) make large files (37 MB for 37 s at 1080x1920; `libx264 -preset slower -crf 25` gave 25 MB with hardly a difference), and the author has to re-encode by hand. A key such as `format: {crf: 25}`, or a size budget, would do
 - [ ] Charts that change (Step 162): no caption or title per change; bars cannot enter or leave a race (labels fixed), `x` cannot change; no guide line from a line chart's cursor to the axes; `pie` / `heatmap` / `scatter` do not change; no example re-sorts bars (`examples/gradient-descent` shows a line chart's changes and cursor); a rescaled axis' ticks keep the decimals of the unlabelled ticks (`5.0`, `10.0`)
 - [ ] `function_plot` (Step 160): a function of a parameter animated over beats (`a` in `a x^2`); parametric / polar curves; LaTeX labels; a dot's label plate does not avoid other curves; `trace` moves in x only
 - [ ] `terminal` (Step 159): no general split with another scene type (only the `code` pane); a long session does not scroll (`clear` starts a new page); one colour per output (`code_morph`'s `reveal` uses `entrance_time` since Step 164)

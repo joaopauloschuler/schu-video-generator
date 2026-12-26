@@ -61,6 +61,7 @@ from vidgen.render.worker import (
 from vidgen.languages import language_rules
 from vidgen.render.join_inputs import changed_join_inputs, has_join_record, join_record, played_sounds
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
+from vidgen.render.size_limit import limits_film, refuse_impossible_limit, write_film
 from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
@@ -724,25 +725,38 @@ class JoinParts:
 def join_scenes(project: Project, preview: bool, no_audio: bool, ffmpeg: str) -> tuple[Path, dict[str, Any]]:
     """Join every scene's render (config order) into the final video; returns it and the
     combined timings mapping (the tracks and timings come from :func:`prepare_join`, written
-    into ``<render_dir>/padded``)."""
+    into ``<render_dir>/padded``). A final render follows ``render.crf`` and ``render.max_mb``
+    (:func:`~vidgen.render.size_limit.write_film`); the timings then have ``encode``."""
     padded_dir = project.render_dir(preview) / "padded"
     parts = prepare_join(project, preview, no_audio, ffmpeg, padded_dir)
     fmt = project.render_format(preview)
     output = project.output_path(preview)
     output.parent.mkdir(parents=True, exist_ok=True)  # the SRT and chapter list go there too
-    ff.join(
-        ffmpeg, parts.videos, parts.audios, output, padded_dir,
-        sfx=parts.sfx,
-        mix=parts.mix,
-        crossfades=parts.overlaps[1:] if any(parts.overlaps) else None,
-        frames=parts.frames,
-        fps=fmt.fps,
-        kinds=parts.kinds[1:],
-        overlays=parts.clips or None,
-        metadata=parts.metadata,
-        language=audio_language(project),
-        audio_bitrate=project.config.audio.bitrate,
-    )
+    scene_starts = [round(scene["start"] * fmt.fps) for scene in parts.timings["scenes"][1:]]
+
+    def join(path: Path, crf: int | None = None) -> None:
+        ff.join(
+            ffmpeg, parts.videos, parts.audios, path, padded_dir,
+            sfx=parts.sfx,
+            mix=parts.mix,
+            crossfades=parts.overlaps[1:] if any(parts.overlaps) else None,
+            frames=parts.frames,
+            fps=fmt.fps,
+            kinds=parts.kinds[1:],
+            overlays=parts.clips or None,
+            metadata=parts.metadata,
+            language=audio_language(project),
+            audio_bitrate=project.config.audio.bitrate,
+            crf=crf,
+            keyframes=scene_starts,
+        )
+
+    settings = project.config.render
+    if limits_film(settings, preview):
+        frames = sum(parts.frames) - sum(parts.overlaps)
+        parts.timings["encode"] = write_film(join, output, padded_dir, settings, frames, fmt.fps, scene_starts)
+    else:
+        join(output)
     return output, parts.timings
 
 
@@ -1155,6 +1169,7 @@ def plan_render(
     _refuse_render(project, preview, frames, max_scenes)
     with extensions.project_session(project) as theme:
         selected = _checked_selection(project, preview, scenes)
+        refuse_impossible_limit(project, preview, no_audio)
         warn_audio(project)
         warn_takes(project)
         warn_images(project)
@@ -1609,6 +1624,7 @@ def _render_and_join(
             no_audio=no_audio,
             render_dir=project.render_dir(preview),
         )
+        refuse_impossible_limit(project, preview, no_audio)   # after the hooks: they may set the limit or write narration
         planned = [sid for sid in known if sid in ctx.data["scenes"]]
         to_render = _drawn_scenes(project, preview, planned, max_scenes)
         reasons = render_reasons(project, preview, to_render, selected, no_audio, frames, force, guide_passes)
@@ -1680,7 +1696,7 @@ def _render_and_join(
             log.warning("%s, so the video may mix two versions; run %s (it renders only what is out of date)", changes, next_command())
         print("joining scenes", flush=True)
         sounds = played_sounds([_recorded_timings(project, preview, sid) for sid in known])
-        join_inputs = join_record(project, sounds, not no_audio, config_before_hooks)   # before the join: an edit during it is a later one
+        join_inputs = join_record(project, sounds, not no_audio, config_before_hooks, preview)   # before the join: an edit during it is a later one
         output, timings = join_scenes(project, preview, no_audio, ffmpeg)
         timings["join_inputs"] = join_inputs
         timings_file = _record_join(project, preview, output, timings)

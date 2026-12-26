@@ -1103,6 +1103,7 @@ def _stills_per_beat(args: argparse.Namespace) -> int:
 
 def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen.render.pipeline import render_project
+    from vidgen.render.size_limit import encode_text
 
     started = time.monotonic()
     project = Project.load(args.project, variant=variant, output_dir=args.output_dir, draft=args.draft)
@@ -1132,6 +1133,8 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     reused = f", {len(result.reused)} reused" if result.reused else ""
     print(f"rendered {len(result.rendered)} scene(s){reused}")
     print(f"video:     {result.output}")
+    if "encode" in result.timings:
+        print(f"encoded:   {encode_text(result.timings['encode'])}")
     print(f"subtitles: {result.srt}")
     if result.chapters is not None:
         print(f"chapters:  {result.chapters}")

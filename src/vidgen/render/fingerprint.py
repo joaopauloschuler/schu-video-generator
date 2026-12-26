@@ -88,7 +88,7 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py", "storyboard_changes.py",
-        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/pipeline.py", "render/reasons.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
+        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
         "loudness.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
@@ -744,9 +744,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None) ->
         # (null) without a cut, so other projects' renders stay current.
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
-    # deleting the frames clips after a render changes no pixels (`render.intermediate` can)
+    # deleting the frames clips after a render, and encoding the joined film, change no scene (`render.intermediate` can)
     config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
-                                                             "render": {"keep_intermediates"}})
+                                                             "render": {"keep_intermediates", "crf", "max_mb"}})
     assets = project.root / "assets"
     # generated clips reach renders only as takes ("generated" below); music files are mixed at
     # the join, and count only for the scenes that name them ("named_files" below); no scene reads

@@ -37,7 +37,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `format` | `{width: 1920, height: 1080, fps: 30}` | final render (`vidgen render`) |
 | `preview` | `{width: 854, height: 480, fps: 15}` for 16:9 | `vidgen render --preview`; keys you leave out follow `format`'s shape and frame rate, see [format and preview](#format-and-preview) |
 | `draft` | 240 px on the shorter side, 8 fps | `vidgen render --draft`: `{width, height, fps}`, each optional; see [drafts](#drafts-vidgen-render---draft) |
-| `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render) |
+| `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render). `crf: 25` or `max_mb: 16` makes the final MP4 smaller; see [quality or size of the final video](#quality-or-size-of-the-final-video-crf-max_mb) |
 | `vars` | `{}` | values written once (`{city: Bern, price: 49}`) and used as `${city}` in any text, see [variables](#variables-vars) |
 | `variants` | `{}` | named overrides, see [variants](#variants) |
 | `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `vars`, `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
@@ -187,7 +187,8 @@ It also records whether the film has sound (`audio`: `false` with `--no-audio`) 
 render, `estimate` when it was timed from its word count and has no voice.
 
 `join_inputs` holds a digest of each part that the join adds to the scenes: `music`, `ambience`,
-`sound effects` (the project's own files), `audio settings`, `chapters`, `MP4 tags` and `subtitles`.
+`sound effects` (the project's own files), `audio settings`, `chapters`, `MP4 tags`, `subtitles` and,
+for a final render with `render.crf` or `render.max_mb`, `quality or size`.
 Files count by their content. A part that a `pre_render` hook changed in memory is `null` and never
 compared. After an edit to one of them, the commands above and `vidgen review` say
 `x.mp4 is out of date: music, chapters changed since it was joined`. The next `vidgen render` joins
@@ -1038,8 +1039,8 @@ A change in `cut.beats` re-renders only the scene it changes; a change of the `h
 over the whole video) re-renders every scene of the cut, so settle the hooks before the final
 renders. The hook is not checked by `lint` while it shows: look at a still at about 1 s (a hook
 of two lines covers less of a face near the top than one of three or four). Busy scenes (rain,
-many lights) make larger files: re-encode one over a size budget (`ffmpeg -c:v libx264 -crf 23
--c:a copy`).
+many lights) make larger files: for a size budget set [`render: {max_mb: 16}`
+or `{crf: 25}`](#quality-or-size-of-the-final-video-crf-max_mb).
 
 ### Length of the video (`length`)
 
@@ -6350,7 +6351,8 @@ and 8.1), and storyboards and stills show them.
   (H.264, CRF 18, visually lossless next to the scenes' own encoding) instead of copying the
   scenes' streams (the gallery's 3:49 preview: ~40 s on 2 CPUs, most of it the H.264 encode;
   much less than rendering its scenes); a video with only cuts and
-  colour fades is joined as before. Colour fades are drawn inside the scenes' renders, so
+  colour fades is joined as before. `render: {crf: 25}` replaces the CRF 18 in the final render
+  ([quality or size](#quality-or-size-of-the-final-video-crf-max_mb)). Colour fades are drawn inside the scenes' renders, so
   storyboards and stills show them; crossfades, pushes and wipes exist only in the joined video
   (`vidgen render --scene ID` alone shows the outgoing scene held still).
 - A transition changes the renders of the scenes on both sides of it (the storyboard re-renders
@@ -19990,6 +19992,40 @@ render:
 - **A stopped render** takes its scene workers with it, also when it is killed (`timeout`, a closed
   terminal); the scenes that were finished are kept.
 
+### Quality or size of the final video (`crf`, `max_mb`)
+
+Two more keys of `render:` make the final MP4 smaller. Without them the join copies the scenes as
+they are.
+
+```yaml
+render:
+  crf: 25        # 23 (good) to 35 (small, coarse)
+  max_mb: 16     # MB of 1,000,000 bytes
+```
+
+| key | what it does | choose it when |
+|---|---|---|
+| `crf` | The join encodes the pictures once (H.264) at this quality. The size follows from the pictures. | The file is larger than it needs to be (grain, halftone, rain) and no exact size is required. Start with 25 and look at the fine texture; a higher number is smaller and coarser. |
+| `max_mb` | A film that fits is not encoded. A larger one is encoded in two passes at the bit rate that fits. | An upload or mail limit must be met. The quality follows from the limit. |
+| both | The quality of `crf`; when that is over the limit, two passes. | You want the smaller file anyway and must not pass a limit. |
+
+- **Only the final render.** `--preview` and `--draft` ignore both keys, and so do animatics,
+  `vidgen export` and audio-only renders. A variant can set its own `render:`.
+- **Time.** Every `vidgen render` joins the scenes again, so it also encodes a limited film again,
+  also when nothing changed; two passes take longer than `crf`. Set the keys when the
+  film is nearly finished. Changing them draws no scene again; the film counts as out of date
+  (`quality or size changed`) until the next render.
+- **What stays.** The sound, chapters, tags, colours, resolution and number of frames. In an encoded film every
+  scene starts with a keyframe, so `vidgen export clip --scene ID` can copy it.
+- **A limit that is too small** stops the render with the size that the film needs. An impossible one
+  (the narration alone takes more) is refused before a scene is drawn, also by `--dry-run`; one that
+  three more tries of the second pass do not meet, after the join. The film from the last render
+  stays, and so do the scenes. A larger `max_mb`, a smaller `format:` or a lower `audio.bitrate`
+  helps; `max_mb` never lowers the resolution or the sound by itself.
+- **Report.** `vidgen render` prints one line, and `--json` and `timings.json` have `encode`:
+  `encoded:   two passes at 3400 kbit/s, 15.71 MB (limit 16 MB)`, `CRF 25, 24.90 MB` or
+  `15.20 MB, within the limit of 16 MB`.
+
 ## Baked maps (`vidgen cache`)
 
 Pages bake some pictures before their first frame: a world's surface maps (`vidgen/space-bodies`;
@@ -20738,7 +20774,7 @@ above). A scene is rendered again (with stills, in worker processes like `vidgen
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
 config sections except `scenes`/`variants`/`lint` (but [two of its settings](#lint-vidgen-lint)),
-the sound and output sections and `title`, `output`, `output_dir`, `preview` and `render.keep_intermediates`, its beats' MP3s and,
+the sound and output sections and `title`, `output`, `output_dir`, `preview`, `render.keep_intermediates`, `render.crf` and `render.max_mb`, its beats' MP3s and,
 where words time something in the scene (`at: "@word"`, a `[laugh]`, `interrupt`...), their stored
 word times, the room its sound effects play in (`audio.sfx_room`, `room: true`), the project's
 extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
@@ -21623,6 +21659,7 @@ difference between two palette colours).
 | `duration` | float | length of the video |
 | `elapsed` | float | wall time of the command |
 | `mix` | object \| null | the measured loudness of the video's audio (`null` with `--no-audio`): `{mixed, normalized, target_lufs, true_peak_limit, gain_db, integrated_lufs, true_peak_dbtp, limited_db, music}` — `mixed`: schu-video-generator wrote the mix (music or normalisation; else FFmpeg joined narration and effects as before), `normalized` / `target_lufs` / `gain_db` the normalisation, `integrated_lufs` (LUFS) and `true_peak_dbtp` (dBTP) measured on the final mix, `limited_db` the limiter's deepest gain reduction (0: never engaged), `music` the cues `{source, kind (bed\|score\|file\|composed), from, to, start, end, volume, duck}`; see [loudness](#loudness-of-the-final-mix-audio) |
+| `encode` | object \| null | how the final MP4 was encoded for `render.crf` / `render.max_mb` (`null` without them and with `--preview` / `--draft`): `{method, crf, video_kbps, bytes, max_mb}` — `method`: `crf`, `two_pass`, or `join` (not encoded: it was within the limit), `crf` the quality used (else `null`), `video_kbps` the bit rate asked for the pictures in two passes (else `null`), `bytes` the size of the MP4; see [quality or size](#quality-or-size-of-the-final-video-crf-max_mb) |
 | `chapters` | list | the chapters as written into the MP4 and the YouTube list (empty without chapters): `{title, number, scene, start, end, index, count, card, intro}` — `number` as written (`null`: none), `scene` the scene it starts at, `start` / `end` seconds in the video, `index` its position in this list (1-based) of `count`, `card` whether it starts with a `chapter` card, `intro` whether it is the chapter added at 0:00 before the first one; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `disk` | object | the build folder after the join, in bytes: `{build, frames_clips, free, removed}` (its size, of it in `web` / `3d` frames clips, free on its disk, frames clips deleted in this run; [intermediate files and disk](#intermediate-files-and-disk-render)) |
 | `changed_during_render` | list | the ids of the scenes changed, added or removed while this run drew scenes (`[]`: none; a warning says what changed, also when the config no longer loads or only the order changed) |
