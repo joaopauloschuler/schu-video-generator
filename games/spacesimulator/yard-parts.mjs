@@ -226,13 +226,15 @@ function atmosphere({ add, box, disk, ring, rod }, type) {
     box(ink,[span,.147,.16],[0,0,.706]);
     box(type==='wing'?orange:blue,[span,.15,.15],[0,0,.483]);
     for (const s of both) rod(trim,[0,0,-.719],[s*span*.495,0,-.05],.058);
-  } else if (type === 'gear') {
+  } else if (type === 'gear' || type === 'gear-down') {
+    // In air the tyre tread reaches the flight model's 1.45 m contact plane.
+    const axle = type === 'gear-down' ? -1.45 + .227 + .115 : -.444;
     box(shell,[1.25,.405,1.5],[0,.179,0]);
     for (const s of both) {
-      rod(ink,[s*.49,.159,-.42],[s*.37,-.43,0],.09);
-      rod(gold,[s*.49,.159,.46],[s*.37,-.43,0],.064);
-      add(ink,new THREE.TorusGeometry(.227,.115,10,24),[s*.37,-.444,0],[0,QUARTER,0]);
-      add(trim,new THREE.CylinderGeometry(.17,.17,.253,16),[s*.37,-.444,0],[0,0,QUARTER]);
+      rod(ink,[s*.49,.159,-.42],[s*.37,axle,0],.09);
+      rod(gold,[s*.49,.159,.46],[s*.37,axle,0],.064);
+      add(ink,new THREE.TorusGeometry(.227,.115,10,24),[s*.37,axle,0],[0,QUARTER,0]);
+      add(trim,new THREE.CylinderGeometry(.17,.17,.253,16),[s*.37,axle,0],[0,0,QUARTER]);
     }
   } else if (type === 'parachute') {
     box(ink,[1.41,.905,1.32]);
@@ -349,6 +351,7 @@ function build(b, type) {
     return;
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
+  if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {
     disk(trim,.59,-.434,.434,.59,8);
     ring(ice,.55,-.447,.028);

@@ -135,7 +135,7 @@ export function createShip(initial) {
   const light = new THREE.PointLight(0x79f2ff, .52, 2.6);
   const damaged = new THREE.MeshStandardMaterial({color:0x9c361d,emissive:0x3f0900,roughness:.86,vertexColors:true});
   object.add(structure,inspection,marker,light);
-  let blueprint, selected;
+  let blueprint, selected, gearDown = false;
 
   function select(id) {
     selected = id;
@@ -164,7 +164,7 @@ export function createShip(initial) {
     select(selected);
   }
 
-  function setBlueprint(bp) {
+  function setBlueprint(bp, deployGear = false) {
     blueprint = bp;
     structure.clear();
     parts.clear();
@@ -172,18 +172,19 @@ export function createShip(initial) {
     state.clear();
     for (const part of bp.parts) {
       let entry = previous.get(part.id);
-      if (entry?.part === part) previous.delete(part.id);
+      if (entry?.part === part && (part.type!=='gear' || deployGear===gearDown)) previous.delete(part.id);
       else {
         const group = placeBlock(new THREE.Group(),part);
         group.name = part.type;
         group.userData.partId = part.id;
-        group.add(kit.get(part.type).clone());
+        group.add(kit.get(deployGear && part.type==='gear' ? 'gear-down' : part.type).clone());
         entry = instrument(part,group,kit);
       }
       parts.set(part.id,entry.group);
       state.set(part.id,entry);
       structure.add(entry.group);
     }
+    gearDown = deployGear;
     for (const item of previous.values()) item.release();
     for (const [a,b] of links(bp)) structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
     inspect(null);
@@ -193,7 +194,8 @@ export function createShip(initial) {
   const force = new THREE.Vector3(), inverse = new THREE.Quaternion();
   const available = new Set();
   function update(f, controls = {}) {
-    if (blueprint!==f.blueprint) setBlueprint(f.blueprint);
+    const deployGear = f.environment==='air';
+    if (blueprint!==f.blueprint || gearDown!==deployGear) setBlueprint(f.blueprint,deployGear);
     object.position.fromArray(f.position);
     object.quaternion.fromArray(f.quaternion);
     if (controls.brake) force.fromArray(f.velocity).applyQuaternion(inverse.copy(object.quaternion).invert()).negate();
