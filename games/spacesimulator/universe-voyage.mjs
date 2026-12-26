@@ -1,0 +1,142 @@
+import { starter, stats } from './yard-blueprint.mjs';
+import { STEP, createFlight, stepFlight } from './yard-flight.mjs';
+import {
+  BUILDINGS, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects,
+} from './universe-genesis.mjs';
+import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
+import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
+
+export { STEP };
+export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
+export { DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
+export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
+
+export function createVoyage(blueprint = starter('flagship')) {
+  const flight = createFlight(blueprint);
+  const v = {
+    version:1,flight,genesis:createGenesis(),here:'saturn',transit:null,autopilot:false,
+    player:atRoom(flight.blueprint.root,true),incident:null,closed:[],
+    events:{ breach:false,blackout:false },upgrades:{ ember:false,mirror:false },
+  };
+  v.crew = muster(hullOf(v));
+  return v;
+}
+
+/** The caller runs one fixed-step accumulator. No calendar time elapses just by piloting. */
+export function stepVoyage(v, controls = {}) {
+  const f = v.flight;
+  const manual = !v.autopilot && v.player.seated && (!v.incident || shipStatus(v).helm);
+  const input = f.eva || manual ? controls : {};
+  stepFlight(f,input);
+  stepWatch(v);
+  if (v.transit) stepTransit(v);
+  return v;
+}
+
+function local(v) {
+  if (v.transit) throw new Error('Wait for arrival or skip the crossing.');
+  if (v.flight.eva) throw new Error('Board the ship first.');
+  if (v.incident) throw new Error('Resolve the alarm first.');
+}
+
+export function previewOrder(v, command) {
+  try {
+    local(v);
+    return previewGenesis(v.genesis,v.here,command);
+  } catch (error) { return { ok:false,reason:error.message }; }
+}
+
+function replenish(v) {
+  local(v);
+  if (v.here !== 'saturn' && !v.genesis.colonies[v.here]) throw new Error('Visit Saturn or a settled world.');
+  const f = v.flight;
+  const tanks = f.blueprint.parts.filter(p => f.health[p.id] && f.fuelKg[p.id] < stats(p).fuelKg);
+  if (!tanks.length) throw new Error('No working tanks need fuel.');
+  advanceGenesis(v.genesis,1);
+  for (const p of tanks) f.fuelKg[p.id] = stats(p).fuelKg;
+  return { months:1 };
+}
+
+/** Actions mutate one voyage and throw a player-facing error if unavailable. */
+export function performVoyage(v, cmd) {
+  switch (cmd.op) {
+    case 'genesis':
+      local(v);
+      return performGenesis(v.genesis,v.here,cmd.command);
+    case 'refuel': return replenish(v);
+    case 'depart': return depart(v,cmd.to);
+    case 'skip': return stepTransit(v,true);
+    case 'autopilot':
+      if (!v.player.seated || v.transit || !shipStatus(v).helm) throw new Error('Manual control unavailable.');
+      v.autopilot = !v.autopilot;
+      return v.autopilot;
+    default: return watchAction(v,cmd);
+  }
+}
+
+// Later radio investigation and archive outcomes can grant each permanent capability once.
+export function unlockEmber(v) {
+  if (!v.genesis.colonies.proxima) throw new Error('Establish the Proxima settlement first.');
+  v.upgrades.ember = true;
+}
+
+export function installMirror(v) {
+  if (v.here !== 'ember' || v.transit) throw new Error('Enter Ember orbit first.');
+  v.upgrades.mirror = true;
+}
+
+const order = (title,command) => ({ panel:'genesis',title,command });
+const travel = to => ({ panel:'navigation',title:'Fly to '+DESTINATIONS[to],to });
+
+// A large settlement can consume all of the hub's food or oxygen every month.
+function supplyObjective(v, mars) {
+  const { rates,freePower } = colonyReport(v.genesis,'mars');
+  for (const [key,building] of [['food','farm'],['oxygen','life']]) {
+    if (mars.stock[key]+v.genesis.hold[key] >= KIT[key] || rates[key] > 0) continue;
+    const type = freePower + BUILDINGS[building].power < 0 ? 'reactor' : building;
+    const free = PLOTS.filter(p => !p.orbit && !mars.buildings.some(b => b.plot === p.id));
+    const plot = free.find(p => p.bonus === type) ?? free[0];
+    if (!plot) return order('Free a surface plot on Mars for '+BUILDINGS[type].name);
+    const command = { op:'build',type,plot:plot.id };
+    if (previewOrder(v,command).ok) return order('Build '+BUILDINGS[type].name+' on Mars',command);
+  }
+}
+
+/** A suggestion, never a scripted lock. Follow actual cargo, construction and location. */
+export function objective(v) {
+  if (v.transit) return { panel:'navigation',title:'En route to '+DESTINATIONS[v.transit.to] };
+  if (v.incident) {
+    const { kind,id } = v.incident;
+    const job = kind === 'breach' ? 'Patch leak' : 'Restore power';
+    return { panel:'crew',title:job+' · '+hullOf(v).byId.get(id).name,id };
+  }
+  if (v.flight.eva) return { panel:'eva',title:'Reel in to return aboard' };
+  const g = v.genesis, { mars,proxima } = g.colonies;
+  if (!mars) {
+    if (g.hold.ore < KIT.ore) {
+      const rock = prospects(g,v.here).find(r => !r.seams || r.seams.some(s => s.remaining && s.yield.ore));
+      if (!rock) return travel('saturn');
+      if (!rock.seams) return order('Survey '+rock.name,{ op:'scan',rock:rock.id });
+      const seam = rock.seams.findIndex(s => s.remaining && s.yield.ore);
+      return order('Mine ore on '+rock.name,{ op:'mine',rock:rock.id,seam });
+    }
+    return v.here === 'mars' ? order('Found a colony on Mars',{ op:'found' }) : travel('mars');
+  }
+  if (!proxima) {
+    if (kitAboard(g)) return v.here === 'proxima' ? order('Settle Proxima b',{ op:'found' }) : travel('proxima');
+    if (v.here !== 'mars') return travel('mars');
+    const embark = { op:'embark' };
+    if (previewOrder(v,embark).ok) return order('Embark settlers for Proxima',embark);
+    const supply = supplyObjective(v,mars);
+    if (supply) return supply;
+    const factory = { op:'build',type:'factory',plot:25 };
+    if (!mars.buildings.some(b => b.type === 'factory') && previewOrder(v,factory).ok) {
+      return order('Build an orbital factory',factory);
+    }
+    return order('Advance one year for supplies',{ op:'advance',months:12 });
+  }
+  if (v.upgrades.ember && !v.upgrades.mirror && v.here !== 'ember') return travel('ember');
+  if (!proxima.buildings.some(b => b.type === 'observatory')) return order('Build a radio observatory on Proxima b');
+  if (!proxima.buildings.some(b => b.type === 'climate')) return order('Build a climate array on Proxima b');
+  return order('Manage the colonies');
+}
