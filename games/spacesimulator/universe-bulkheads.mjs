@@ -69,18 +69,30 @@ function portal(b,vertical) {
 }
 
 function hatch(b) {
-  const {box,hoop,sign,part,rod}=b;
-  box(blue,[2,2,.05],[0,0,-.973]);
-  part(ink,new THREE.CylinderGeometry(.547,.547,.095,32),[0,0,-.91],[Math.PI/2,0,0]);
-  for (const [color,r,t] of [[steel,.526,.043],[amber,.457,.015],[white,.359,.058],[gold,.159,.019]]) {
-    hoop(color,r,-.843,t);
-  }
+  const {box,hoop,sign,part}=b;
+  const panel=new THREE.Shape();
+  panel.moveTo(-1,-1).lineTo(1,-1).lineTo(1,1).lineTo(-1,1).closePath();
+  const hole=new THREE.Path();
+  hole.absarc(0,0,.424,0,Math.PI*2,true);
+  panel.holes.push(hole);
+  part(blue,new THREE.ShapeGeometry(panel),[0,0,-.94]);
+  hoop(steel,.526,-.843,.043);
+  hoop(amber,.457,-.843,.015);
+  sign('Outer hatch',.724,.111,[0,.708,-.914]);
   for (let i=0;i<8;i++) {
     const a=i*Math.PI/4;
     box(white,[.107,.069,.064],[.522*Math.cos(a),.522*Math.sin(a),-.802],[0,0,a]);
+  }
+}
+
+function cover({part,hoop,rod}) {
+  part(ink,new THREE.CylinderGeometry(.445,.445,.095,32),[0,0,-.91],[Math.PI/2,0,0]);
+  hoop(white,.359,-.843,.058);
+  hoop(gold,.159,-.843,.019);
+  for (let i=0;i<8;i++) {
+    const a=i*Math.PI/4;
     rod(steel,[0,0,-.813],[.151*Math.cos(a),.151*Math.sin(a),-.813]);
   }
-  sign('Outer hatch',.724,.111,[0,.708,-.914]);
 }
 
 function shutter({box,sign}) {
@@ -103,6 +115,7 @@ function turbine({hoop,box}) {
 
 export function makeCabin(art,hull,room) {
   const object=new THREE.Group(), doors=new Map(), spin=[];
+  let lock;
   object.position.fromArray(room.center);
   const {type,kind}=room;
   const command=type==='bridge'||type==='cockpit'||type==='computer';
@@ -128,7 +141,8 @@ export function makeCabin(art,hull,room) {
       plane.add(art.build(wide?'canopy':'porthole',b => frame(b,wide ? .89:.54,wide ? .688:.53,cyan)));
       if (command) plane.add(art.build('pilots',bridge));
     } else if (room.hatch && matches(room.hatch)) {
-      plane.add(art.build('hatch',hatch));
+      lock=art.build('cover',cover);
+      plane.add(art.build('hatch',hatch),lock);
     } else {
       plane.add(art.build(axis[1]<0?'deck':'wall',b => panels(b,axis[1]<0)));
       if (!axis[1]) plane.add(art.build('id '+type,b => b.sign(room.name,.782,.124,[0,.078,-.88])));
@@ -146,5 +160,5 @@ export function makeCabin(art,hull,room) {
       object.add(corner);
     }
   }
-  return {object,doors,spin};
+  return {object,doors,spin,lock};
 }

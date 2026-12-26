@@ -136,7 +136,7 @@ export function installAboard(app) {
     app.setMode('aboard');
     return true;
   }
-  function go(to,seat=false) {
+  function go(to,seat=false,arrived) {
     if (!enter()) return false;
     app.close();
     app.pause(false);
@@ -151,6 +151,7 @@ export function installAboard(app) {
       return true;
     }
     path.seat=seat;
+    path.arrived=arrived;
     trip=path;
     ascending=p.ring;
     if (!p.ring) p.velocity.fill(0);
@@ -159,7 +160,7 @@ export function installAboard(app) {
   const helm=() => go(hull.root,true);
   const ui=hud(app,{grip,brake,spin,helm});
   installDirectory(app);
-  app.aboard={enter,go,get view(){return view;}};
+  app.aboard={enter,go,brake,get guiding(){return !!trip;},get view(){return view;}};
   const station=app.action('aboard','Aboard',() => {
     if (app.mode==='aboard') app.open('rooms');
     else if (enter()) app.pause(false);
@@ -210,11 +211,12 @@ export function installAboard(app) {
         cancel();
         app.notice('Route sealed.',true);
       } else if (move.arrived) {
-        const seat=trip.seat;
+        const {seat,arrived}=trip;
         cancel();
         if (seat) sit();
         else {
           if (p.room===hull.root) throughWindow(app,hull.byId.get(p.room));
+          arrived?.();
           app.save();
         }
       } else if (move.to) crossDoor(v,move.to,p.offset);

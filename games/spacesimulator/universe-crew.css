@@ -1,0 +1,70 @@
+#stations [data-panel=crew].alert, #content .alarmReport { color:var(--danger) }
+#stations [data-panel=crew].alert { background:#671e17b0 }
+#content .officer {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px;
+  align-items:center; padding:12px 0 3px; border-top:var(--edge);
+}
+#content .officer strong small { margin-left:10px }
+#content .officer :is(p,small) { grid-column:1/-1 }
+#content .officer > small { color:var(--cyan); margin-bottom:6px }
+#content .officer select { max-width:100% }
+#content .lockLink { flex-wrap:wrap; color:var(--cyan) }
+#content .lockLink small { text-align:left; margin-left:auto }
+#aboardHUD .watchBar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end }
+#aboardHUD #alarm { color:var(--danger); border-color:#ff957aab }
+#aboardHUD #cycle { color:var(--cyan) }
+#universe[data-mode=eva] #dock { display:none }
+#universe[data-mode=eva] #vista { cursor:crosshair }
+#universe[data-mode=eva] #vista:active { cursor:grabbing }
+#modeHUD #evaHUD {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:12px var(--inset) calc(12px + env(safe-area-inset-bottom)); pointer-events:none;
+  background:linear-gradient(#000c2088,transparent 25%,transparent 65%,#010c21a8);
+}
+#evaHUD :is(button,select) { pointer-events:auto; min-height:44px }
+#evaHUD button:not(:hover):not(.primary) { background:#0c2037f5 }
+.suitTop,.suitFoot { display:flex; justify-content:space-between; gap:8px; align-items:start }
+.suitPanel {
+  display:grid; gap:4px; padding:8px;
+  background:#071829ee; border:var(--edge); border-radius:10px;
+  font:600 13px var(--mono); min-width:0; max-width:min(380px,100%);
+}
+.suitPanel span { padding:0 5px }
+.suitPanel span:last-child { color:var(--cyan) }
+.suitZoom,.suitTools { display:flex; gap:5px }
+.suitZoom button { width:44px; padding:0 }
+.suitFoot { align-items:end }
+.suitHint { font-size:13px; text-shadow:0 1px 5px #000; align-self:center }
+.suitPads { display:grid; grid-template-columns:repeat(3,52px); gap:4px }
+.suitPads button { font-size:13px; padding:0; touch-action:none; -webkit-touch-callout:none }
+.suitPads :is([data-suit=R],[data-suit=F]) { color:var(--cyan) }
+@media(max-width:1100px) {
+  .suitHint { display:none }
+}
+@media(max-width:760px) {
+  #aboardHUD .compass:has(.watchBar:not([hidden])) { flex-wrap:wrap; gap:6px }
+  #aboardHUD .watchBar { gap:5px }
+  #aboardHUD .watchBar button { font-size:13px; padding:4px 9px }
+  #aboardHUD .watchBar svg { display:none }
+  #aboardHUD .watchBar:has(#alarm:not([hidden])) { width:100%; justify-content:start }
+  #aboardHUD #alarm { flex:auto; text-align:left }
+  #aboardHUD #alarm span { max-width:154px }
+  .suitZoom { flex-direction:column }
+  .suitPanel { font-size:12px }
+  .suitPanel select { font-size:13px; padding:4px }
+  .suitFoot { flex-wrap:wrap }
+  .suitTools { width:100%; gap:4px }
+  .suitTools button { flex:auto; padding:5px; font-size:13px }
+}
+@media(max-height:550px) {
+  #modeHUD #evaHUD { padding-block:5px }
+  #evaHUD :is(button,select) { min-height:35px; font-size:12px; padding-block:3px }
+  .suitPanel { font-size:11px; padding:4px; gap:2px }
+  .suitPads { grid-template-columns:repeat(3,44px); gap:3px }
+  .suitTools { width:auto }
+  .suitZoom { flex-direction:row }
+  .suitZoom button { width:36px }
+  #aboardHUD .compass:has(.watchBar:not([hidden])) { flex-wrap:nowrap }
+  #aboardHUD .watchBar:has(#alarm:not([hidden])) { width:auto }
+}

@@ -73,6 +73,23 @@ export function viewport(renderer,output) {
   return {width,height};
 }
 
+export function shipPicker(canvas,camera,ship) {
+  const ray = new THREE.Raycaster(), cursor = new THREE.Vector2();
+  return function pick(x,y) {
+    const rect = canvas.getBoundingClientRect();
+    cursor.set(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
+    if (Math.abs(cursor.x)>1 || Math.abs(cursor.y)>1) return null;
+    ray.setFromCamera(cursor,camera);
+    const hits = [];
+    for (const group of ship.parts.values()) group.traverseVisible(node => {
+      if (node.isMesh && !node.userData.plume) ray.intersectObject(node,false,hits);
+    });
+    let block = hits[0]?.object;
+    while (block && !block.userData.partId) block = block.parent;
+    return block ? {id:block.userData.partId} : null;
+  };
+}
+
 /** Host owns the shared canvas, renderer and simulation clock. Distances in metres. */
 export function createFlightScene(renderer,initial) {
   const canvas = renderer.domElement;
@@ -111,7 +128,7 @@ export function createFlightScene(renderer,initial) {
   controls.enabled = false;
   controls.minDistance = .35;
   controls.maxDistance = 6;
-  const ray = new THREE.Raycaster(), cursor = new THREE.Vector2();
+  const pick = shipPicker(canvas,camera,ship);
   let view = 'chase', suit, selected, closed = false;
   const visible = new Set();
   function company(nearby,f) {
@@ -157,19 +174,6 @@ export function createFlightScene(renderer,initial) {
     world.update(f,camera);
     if (options.output) renderClean();
     else renderer.render(scene,camera);
-  }
-  function pick(x,y) {
-    const rect = canvas.getBoundingClientRect();
-    cursor.set(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
-    if (Math.abs(cursor.x)>1 || Math.abs(cursor.y)>1) return null;
-    ray.setFromCamera(cursor,camera);
-    const hits = [];
-    for (const group of ship.parts.values()) group.traverseVisible(node => {
-      if (node.isMesh && !node.userData.plume) ray.intersectObject(node,false,hits);
-    });
-    let block = hits[0]?.object;
-    while (block && !block.userData.partId) block = block.parent;
-    return block ? {id:block.userData.partId} : null;
   }
   function renderClean() {
     const restore = ship.marker.visible;

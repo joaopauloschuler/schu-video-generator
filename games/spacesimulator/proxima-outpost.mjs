@@ -32,7 +32,7 @@ function power(kit,glow) {
   } };
 }
 
-function shelter(kit,glow) {
+export function shelter(kit,glow) {
   const habitat = new THREE.Group();
   mount(habitat,kit.hull({ radius:6.1, length:2.8, windows:{ count:22,lit:1,size:[.92,.63] },
     stripe:.36, greebles:.7 }),0,1.46,0);

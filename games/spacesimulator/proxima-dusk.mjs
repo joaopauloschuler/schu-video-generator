@@ -82,7 +82,7 @@ const sky = `
   }`;
 
 /** A shared weather tile lights the star, atmospheric veil and ground. */
-export function proximaDusk(scene) {
+export function weatherTile() {
   const { data, size } = noiseTile();
   const field = new THREE.DataTexture(data,size,size);
   field.magFilter = THREE.LinearFilter;
@@ -90,6 +90,11 @@ export function proximaDusk(scene) {
   field.generateMipmaps = true;
   field.wrapS = field.wrapT = THREE.RepeatWrapping;
   field.needsUpdate = true;
+  return field;
+}
+
+export function proximaDusk(scene) {
+  const field = weatherTile();
   scene.fog = new THREE.FogExp2(0x764555,.00119);
   const uniforms = {
     field: { value: field }, haze: { value: scene.fog.color }, sun: { value: new THREE.Vector3() },

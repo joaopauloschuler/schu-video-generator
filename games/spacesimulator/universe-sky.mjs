@@ -4,6 +4,8 @@ import { star } from 'vidgen/space-light';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { bearings, crossing } from './universe-bearing.mjs';
+import { orbitalCity } from './universe-city-orbit.mjs';
+import { GREEN } from './universe-genesis.mjs';
 
 const saturn = {
   contrast:1, turbulence:.73, bands:21, storms:6,
@@ -15,12 +17,16 @@ const saturn = {
   rings:{gaps:17,opacity:.86,color:0xffdfbb,dust:.16},
 };
 
-function globe(renderer,key) {
+function globe(renderer,key,green) {
   const common = { quality:'fast', size:256 };
-  const body = key==='proxima'
+  const body = green
+    ? planet(renderer,{...common,type:'ocean',seed:key==='proxima'?424:672,clouds:.56,lights:0,
+      land:.48,ice:.74,wet:.54,air:{like:'earth',height:.009,density:1.6}})
+    : key==='proxima'
     ? planet(renderer,{ ...common,type:'ocean',seed:424,palette:'rust',clouds:.42,lights:0,
       ice:1.2,land:.54,wet:.22,air:{like:'earth',height:.005,density:1.65} })
     : planet(renderer,key,key==='saturn' ? {...common,...saturn} : common);
+  body.green=green;
   body.fill.color.setRGB(.023,.046,.10);
   if (body.rings) {
     // Cool outer ice, amber B ring, slate inner dust. The gas giant and
@@ -121,6 +127,7 @@ export function createSky(renderer) {
   const stars = spaceSky(renderer,{seed:157,look:'rich',size:256,limit:7.5,brightness:.76,
     center:[-1.65,-.58,-1],pole:[-.44,1,.13],milkyWay:.82});
   const ice = iceField();
+  const city = orbitalCity(scene,flare);
   scene.add(stars.object,ice.object);
   const worlds = new Map(), lights = new Map(), attitude = new THREE.Quaternion();
   const right = new THREE.Vector3(), up = new THREE.Vector3(), north = new THREE.Vector3();
@@ -157,8 +164,11 @@ export function createSky(renderer) {
       shine(red ? here : 'sol',paths.sun,(red ? here==='ember' ? .092 : .044 : solar)*scale,time);
       if (here==='proxima') shine('sol',paths.companion,.012*scale,time);
     }
-    if (!worlds.has(here)) {
-      const world = globe(renderer,here);
+    const colony=v.genesis.colonies[here], green=colony?.progress===GREEN;
+    if (worlds.get(here)?.green!==green) {
+      const prior=worlds.get(here);
+      if (prior) { scene.remove(prior.object); prior.dispose(); }
+      const world = globe(renderer,here,green);
       worlds.set(here,world);
       scene.add(world.object);
     }
@@ -171,7 +181,9 @@ export function createSky(renderer) {
     world.object.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,north);
     world.object.position.copy(paths.planet).addScaledVector(right,shift*.38).setLength(12500);
     world.object.scale.setScalar(12500*paths.angularSize*Math.max(.001,scale)*(here==='mars' ? 1.2 : 1));
-    world.spinner.rotation.y = 1.45+.0032*time-f.position[2]/6000000;
+    const spin=.0032*time-f.position[2]/6000000;
+    world.spinner.rotation.y = 1.45+(colony?.26*Math.sin(spin/.26):spin);
+    city(colony,world,right,up,toward,time);
     sun.copy(right).negate().addScaledVector(up,.49).addScaledVector(toward,.34);
     world.setSun(sun,{color:red ? [1,.53,.36] : [1,.94,.86],intensity:red ? 2.75 : 2.24});
     world.fill.direction.copy(right);
