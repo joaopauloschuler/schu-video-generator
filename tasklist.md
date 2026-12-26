@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 669** (the last completed step is 668). Each step raises this number in its commit.
+**Next step number: 670** (the last completed step is 669). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -762,7 +762,7 @@ Nice-to-have / performance
 - [ ] `vars:` in a variant with a decimal comma: `${growth}` inside a sentence stays "12.5" in the narration, captions and SRT while the chart beside it shows "12,5" (`variables.py`; `${growth:g}` is right)
 - [ ] `vars: {on: true}` fails with "vars.True: ... put it in quotes": say that YAML reads `on`, `off`, `yes` and `no` as true and false
 - [ ] `vidgen render --variant vertical --variant square` renders only the last variant without a word: render each in turn, or refuse
-- [ ] Feature: `vidgen review --animatic`: the review page before any voice is paid for, with a "change the words" field per beat, and `--notes FILE --apply`, which writes only those `text:` values into the YAML
+- [ ] `vidgen script --apply FILE --beat ID` fails with an `IndexError` when the page has no text for that beat and the project's text has a no-break space (`_with_special_spaces`, `narration_apply.py`)
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
 - [ ] Sentence ends of `build: sentences` (`LanguageRules.sentence_places`): Portuguese "art. 5" splits, and German "Es kostet 3. Danach ..." stays one sentence

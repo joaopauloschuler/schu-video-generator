@@ -47,6 +47,8 @@
    marks such as `[laugh]`, which the page leaves out. Ask about a `conflict` (the text also changed in the project;
    `--beat ID` writes the page's) and about each `ignored` line (a note of theirs, or an edit of a heading, a
    speaker or `The voice gets`).
+   To let them see the pictures with the words, give them the page of `vidgen review --animatic` instead (no voice
+   needed); step 12 says how to read their notes, and `--notes FILE --apply` writes the words they changed.
    Then **`vidgen tts --dry-run`**: what would be sent to the voice service, per beat, with the
    pronunciation applied (`says: ...`) and the character count (what is billed). Read it:
    numbers, acronyms and names are where voices go wrong.

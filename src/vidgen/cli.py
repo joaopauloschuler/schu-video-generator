@@ -1742,30 +1742,47 @@ def cmd_export(args: argparse.Namespace) -> CommandResult:
 
 
 def cmd_review(args: argparse.Namespace) -> CommandResult:
-    """Write the page a person watches the video in and pins notes to its beats, or with
-    ``--notes`` print what the notes of such a page are about."""
+    """Write the page a person watches the video (``--animatic``: its animatic) in and pins notes to its
+    beats, or with ``--notes`` print what the notes of such a page are about; ``--apply`` writes their new
+    words into the project's files (exit code 1 when a beat was not written)."""
+    from vidgen.narration_apply import applied_lines, apply_notes
     from vidgen.review import check_notes, make_review_page, notes_report, read_notes
 
+    if args.jobs is not None and not args.animatic:
+        raise VidgenError("--jobs: only with --animatic")
     if args.notes is None:
+        if args.apply:
+            raise VidgenError("--apply: only with --notes FILE")
         project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
-        page = make_review_page(project, args.preview, args.embed, Path(args.output).resolve() if args.output else None)
+        page = make_review_page(
+            project, args.preview, args.embed, Path(args.output).resolve() if args.output else None, animatic=args.animatic, jobs=args.jobs or 1,
+        )
         if args.json:
             return jsonout.review_document(project, page, args.preview)
         print(f"review: {page.path}  ({page.beats} beats in {page.scenes} scenes, {page.bytes / 1e6:.1f} MB)")
         print(f"video:  {page.video} ({'inside the page' if page.embedded else 'linked: do not move the page without it, or use --embed'})")
-        print("next: open the page in a browser, add notes and download them; then `vidgen review PROJECT --notes FILE` says what each is about")
+        apply_hint = ", and --apply writes the new words into the YAML" if page.animatic else ""
+        print(f"next: open the page in a browser, add notes and download them; then `vidgen review PROJECT --notes FILE` says what each is about{apply_hint}")
         return 0
-    wrong = [name for name, given in (("--embed", args.embed), ("--output", args.output)) if given]
+    wrong = [name for name, given in (("--animatic", args.animatic), ("--embed", args.embed), ("--output", args.output)) if given]
     if wrong:
         raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with --notes")
     notes = read_notes(Path(args.notes))
+    if notes.animatic and args.preview:
+        raise VidgenError("--preview: these notes are about the animatic; leave it out")
     project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
     preview = args.preview or notes.preview
     checked = check_notes(project, notes, preview)
+    applied = apply_notes(project, checked) if args.apply else None
     if args.json:
-        return jsonout.review_notes_document(project, Path(args.notes), checked, preview)
-    print(notes_report(checked))
-    return 0
+        return jsonout.review_notes_document(project, Path(args.notes), notes, checked, preview, applied)
+    lines = [notes_report(checked)]
+    if applied is not None:
+        lines += ["", *applied_lines(project, applied)]
+    elif any(entry.note.new_text is not None and not entry.is_applied for entry in checked):
+        lines += ["", "next: the same command with --apply writes the new words into the YAML"]
+    _print_any_language("\n".join(lines) + "\n")
+    return 1 if applied is not None and applied.not_written else 0
 
 
 def cmd_subtitles(args: argparse.Namespace) -> CommandResult:
@@ -3635,15 +3652,19 @@ def build_parser() -> argparse.ArgumentParser:
     output_dir_arg(p)
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("review", help="a page to watch the rendered video in and pin notes to its beats (exports/); --notes reads the notes back")
+    p = sub.add_parser("review", help="a page to watch the rendered video or its animatic in and pin notes to its beats (exports/); --notes reads the notes back")
     project_arg(p)
     p.add_argument("--notes", metavar="FILE", help="write no page: say which scene and beat each note of this file (saved by the page) is about, and whether its text changed")
+    p.add_argument("--apply", action="store_true", help="with --notes: write the notes' new words into the project's YAML, only those text: values")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant")
-    p.add_argument("--preview", action="store_true", help="the preview render (default: the final one; with --notes: the one the notes were made on)")
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--preview", action="store_true", help="the preview render (default: the final one; with --notes: the one the notes were made on)")
+    source.add_argument("--animatic", action="store_true", help="make the animatic (as `vidgen animatic`; no voice or render needed first) and review that; its page can also change the words")
+    jobs_arg(p, when=" for --animatic")
     p.add_argument("--embed", action="store_true", help="put the video into the page, one file to send, instead of linking to it")
-    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_review.html")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview|_animatic]_review.html")
     output_dir_arg(p)
-    p.set_defaults(func=cmd_review)
+    p.set_defaults(func=cmd_review, jobs=None)
 
     p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
     project_arg(p)

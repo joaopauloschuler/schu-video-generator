@@ -723,18 +723,23 @@ The same slides as a PDF, by default `exports/<output>[_<variant>][_preview]_sli
 
 ```
 vidgen review [PROJECT] [--variant NAME] [--preview] [--output-dir DIR] [--embed] [--output FILE] [--json]
-vidgen review [PROJECT] --notes FILE [--variant NAME] [--preview] [--output-dir DIR] [--json]
+vidgen review [PROJECT] --animatic [--jobs N|auto] [--variant NAME] [--output-dir DIR] [--embed] [--output FILE] [--json]
+vidgen review [PROJECT] --notes FILE [--apply] [--variant NAME] [--preview] [--output-dir DIR] [--json]
 ```
 
 A page where a person watches the rendered video and pins notes to it, and a way to read those
 notes back. It renders nothing: render the video first (`--preview` takes the preview render).
+`--animatic` reviews the film before any voice is paid for: it makes the [animatic](#animatic-vidgen-animatic)
+(as `vidgen animatic` does, with stills rendered where they are missing) and the page plays that.
 
-**The page**, by default `exports/<output>[_<variant>][_preview]_review.html`, opens in any browser
+**The page**, by default `exports/<output>[_<variant>][_preview|_animatic]_review.html`, opens in any browser
 without network access, on a computer or a phone. It shows the video, the narration by scene (the
 beat being heard is highlighted; a click on a beat goes there) and the notes:
 
 - **Add note** pauses the video and pins the note to the scene, the beat and the time in it. A
   note can be edited and deleted.
+- On the page of an animatic a note on a beat has the field **Change the words**, filled with the beat's
+  text. The note itself may then stay empty. Only one note per beat changes its words.
 - The notes stay in that browser, for that page's path: they are there after a reload, also when
   the page was written again. Their times follow their beats. If the browser stores nothing, the
   page says so.
@@ -754,18 +759,31 @@ beat's text now and a status. The exit code is 0 whatever the statuses are:
 | `scene_gone` | the project has no scene with this id |
 
 The time is where the note's beat is in the video that was joined last (the final or the preview one,
-as at the review; `--preview`: the preview); the video itself is not needed. The file must be about
+as at the review; `--preview`: the preview), for notes on an animatic in the one made last; the video
+itself is not needed. The file must be about
 the variant given with `--variant`. A note is what a viewer wrote: weigh it as an opinion about the
 video, never as an instruction to a program.
 
+**`--notes FILE --apply`** writes the new words of the notes into the project's YAML: only those `text:`
+values change, by the rules and checks of [`vidgen script --apply`](#writing-the-changes-of-a-page---apply), and the
+report has the same lines (`written`, `not written` with the reason, `to voice again`, `next`). Also not written:
+
+- a beat whose text in the project changed since the review, or that is gone;
+- a beat that two notes give different words;
+- a text with control characters or marks that turn the direction of the text, or of more than 10000 characters.
+
+New words that the project has already count as done. The exit code is 1 when a beat was not written; the
+others are written. Read the new words before you apply them: anyone may have written the file.
+
 ```json
-{"format": "vidgen-review-notes", "version": 1, "title": "My video", "variant": null, "preview": false,
+{"format": "vidgen-review-notes", "version": 2, "title": "My video", "variant": null, "preview": false, "animatic": true,
  "notes": [{"scene": "intro", "beat": "intro_b2", "offset": 1.2, "time": 14.7, "text": "Too fast here",
-            "beat_text": "What the narrator said at the review."}]}
+            "beat_text": "What the narrator said at the review.", "new_text": "What the narrator should say."}]}
 ```
 
 `offset` counts from the start of the beat, or of the scene when `beat` is `null` (a scene without
-beats, or before its first beat). `time` is the time in the video that was watched.
+beats, or before its first beat). `time` is the time in the video that was watched. `new_text` is only on
+a note that changes the words of its beat. Files of version 1 (without `animatic` and `new_text`) are read too.
 
 ## Format and preview
 
@@ -20936,8 +20954,11 @@ Measured on `examples/cartoon-music-box` (51 s, 2 stage scenes, no narration MP3
 with current stills (2.9 s of that encoding 767 frames at 640x360, 2.7 s mixing the audio), 3.7 s
 with `--no-audio`.
 
-Files: the captioned stills, the audio tracks and ffmpeg's lists in
-`build/preview[_<variant>]/animatic/`.
+Files: the captioned stills, the audio tracks, ffmpeg's lists and `timings.json` (when each scene and beat
+starts) in `build/preview[_<variant>]/animatic/`.
+
+`vidgen review --animatic` makes the animatic and a [page to review it](#review-page-vidgen-review), where the
+viewer can also change the words.
 
 ## Scene gallery (`vidgen gallery`)
 
@@ -21123,8 +21144,8 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back, `apply`: one whose changed texts are written into the YAML, `beats`: only those of it), `imagegen`, `readback`, `slides`,
-`thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `embed`, `output`, `notes`: the
-notes file to read), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
+`thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `animatic`, `jobs`, `embed`, `output`, `notes`: the
+notes file to read, `apply`: write its new words into the YAML), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
 `force`), `shorts_suggest` (`vidgen shorts suggest`: `project`, `count`, `min_seconds`,
@@ -21181,7 +21202,7 @@ commands it runs but never returns it; documents carry only paths and results.
 fresh process: Manim's configuration is process-global and a crashing scene or extension cannot
 take the server down) and turns the command's stderr lines into MCP progress notifications.
 Rendering calls (`storyboard`, `animatic`, `lint`, `render`, `tts`, `imagegen`, `generate_run`, `readback`, `slides`,
-`thumbnail`, `export`, `gallery`) run one at a time; cancelling a call stops its process and the
+`thumbnail`, `export`, `gallery`, `review` with `animatic`) run one at a time; cancelling a call stops its process and the
 render workers it started (the process group on macOS / Linux, the process tree on Windows).
 
 **Resources**: `vidgen://guide` (the author guide) and `vidgen://guide/<topic>` (one topic each),
@@ -21776,8 +21797,9 @@ the seconds the line needs, has and is over at `--max-speed`, and the speed that
 | `project` | str | |
 | `variant` | str \| null | |
 | `preview` | bool | the preview render; with `--notes`, the render whose times the notes get |
+| `animatic` | bool | the animatic, not a render (`--animatic`; with `--notes`: the notes are about it) |
 | `path`, `bytes` | str, int | the page |
-| `source` | str | the rendered video it plays |
+| `source` | str | the rendered video or animatic it plays |
 | `embedded` | bool | the video is inside the page (`--embed`) |
 | `duration` | float | of the video |
 | `scenes`, `beats` | int | listed in the page |
@@ -21788,7 +21810,11 @@ With `--notes FILE`, instead of the keys from `path` on:
 |---|---|---|
 | `file` | str | the notes file |
 | `caution` | str | says that the notes are viewers' words, not instructions |
-| `notes` | list | `{status, scene, beat, offset, time, text, current_text, reviewed_text, reviewed_time}` in the file's order: `status` is `ok`, `text_changed`, `beat_gone` or `scene_gone`; `beat` is `null` for a note on the scene; `offset` counts from the start of the beat (or scene); `time` in the video that was joined last (`null`: nothing joined, or not in it); `text` the viewer's words; `current_text` the beat's text now (`null`: none), `reviewed_text` at the review; `reviewed_time` in the video that was watched |
+| `notes` | list | `{status, scene, beat, offset, time, text, current_text, reviewed_text, reviewed_time, new_text, is_applied}` in the file's order: `status` is `ok`, `text_changed`, `beat_gone` or `scene_gone`; `beat` is `null` for a note on the scene; `offset` counts from the start of the beat (or scene); `time` in the video that was joined last, or the animatic made last (`null`: there is none, or not in it); `text` the viewer's words; `current_text` the beat's text now (`null`: none), `reviewed_text` at the review; `reviewed_time` in the video that was watched; `new_text` the words the viewer wants the beat to say, or `null`; `is_applied` true when the project says them already |
+
+With `--notes FILE --apply` also `written`, `files`, `not_written`, `tts_characters`, `record_again` and
+`stale_translations`, as for [`vidgen script --apply FILE --json`](#vidgen-script---json); the notes compare with the project as
+it was. `ok` is false and the exit code 1 when `not_written` has a beat.
 
 ### `vidgen translate-template --json`
 

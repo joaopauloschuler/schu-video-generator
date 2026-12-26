@@ -101,7 +101,9 @@ scenes:
 - **Review page**: `vidgen review` writes `exports/<output>_review.html`, a page where the user
   watches the rendered video and pins notes to its beats (`--preview`; `--embed`: with the video
   inside, one file to send). They give you the copied text or the downloaded file; `vidgen review
-  --notes FILE` says what each note is about.
+  --notes FILE` says what each note is about. **Before the voice is paid for**: `vidgen review --animatic`
+  makes the animatic and a page to review that, where they can also change the words of a beat;
+  `vidgen review --notes FILE --apply` writes those words into `video.yaml` (ask the user first).
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.
