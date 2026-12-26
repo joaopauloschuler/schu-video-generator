@@ -1,0 +1,68 @@
+#universe[data-mode=aboard] #dock { display:none }
+#universe[data-mode=aboard] #vista { cursor:grab }
+#universe[data-mode=aboard] #vista:active { cursor:grabbing }
+#modeHUD #aboardHUD {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  display:flex;
+  justify-content:space-between;
+  flex-direction:column;
+  padding:16px var(--inset) calc(16px + env(safe-area-inset-bottom));
+  background:linear-gradient(#04112677,transparent 20%,transparent 76%,#0311249c);
+}
+#aboardHUD button { pointer-events:auto; min-height:44px }
+#aboardHUD button:not(.primary):not(:hover) { background:#0c2037ed }
+#aboardHUD .compass, #aboardHUD .walkControls { display:flex; align-items:center; gap:10px; justify-content:space-between }
+#aboardHUD .walkControls { position:relative; align-items:end; flex-wrap:wrap }
+#aboardHUD .walkTools { display:flex; gap:6px; margin-left:auto }
+#aboardHUD .walkSystem { position:absolute; right:0; bottom:calc(100% + 9px) }
+#aboardHUD #spin, #aboardHUD #guided { color:var(--cyan); border-color:#62eae994 }
+#aboardHUD #module { text-align:left; gap:13px; padding:9px 15px }
+#aboardHUD #module svg { color:var(--cyan); width:26px; height:26px }
+#aboardHUD #module span span { font:600 12px var(--mono); color:var(--cyan); text-transform:uppercase }
+#aboardHUD #module strong { display:block; font-size:21px; letter-spacing:-.4px; margin-top:3px }
+#aboardHUD #passage { color:var(--amber) }
+.walkHint { font-size:14px; text-shadow:0 2px 5px #000,0 0 9px #000; line-height:42px }
+.walkPads { display:none; grid-template-columns:repeat(3,50px); gap:5px }
+.walkPads button { touch-action:none; -webkit-touch-callout:none; font-size:17px; padding:0 }
+.walkPads [data-walk=KeyR] { grid-column:1; grid-row:2 }
+.walkPads :is([data-walk=KeyR],[data-walk=KeyF]) { color:var(--cyan); font-size:13px }
+.spin .walkPads :is([data-walk=KeyR],[data-walk=KeyF]) { visibility:hidden; pointer-events:none }
+.toggleKeys .walkPads { display:grid }
+.toggleKeys .walkHint { display:none }
+.directory { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+#console .directory .option { padding:10px; font-size:14px; align-content:start }
+#console .directory small { font-size:12px }
+#console .directory [aria-current] { border-color:var(--cyan); color:var(--cyan) }
+@media(max-width:990px), (pointer:coarse) {
+  .walkHint { display:none }
+  .walkPads { display:grid }
+  .toggleKeys .walkPads { display:none }
+}
+@media(max-width:720px) {
+  #modeHUD #aboardHUD { padding:9px var(--inset) calc(9px + env(safe-area-inset-bottom)) }
+  #aboardHUD .walkTools { width:100%; gap:4px }
+  #aboardHUD .walkTools button { flex:1; font-size:13px; padding:4px }
+  #aboardHUD .walkTools svg { display:none }
+  #aboardHUD .walkSystem { bottom:54px; max-width:calc(100% - 152px) }
+  #aboardHUD .walkSystem button { font-size:13px; padding:5px 8px }
+  .walkPads { grid-template-columns:repeat(3,44px); gap:4px }
+  #aboardHUD #module { gap:8px; padding:6px 10px }
+  #aboardHUD #module strong { font-size:17px }
+  #aboardHUD #module span span { font-size:11px }
+  #aboardHUD #module svg { display:none }
+  #aboardHUD #passage { font-size:13px; padding:5px }
+}
+@media(max-height:550px) {
+  #modeHUD #aboardHUD { padding-block:6px }
+  #aboardHUD #module { padding:5px 8px }
+  #aboardHUD #module strong { font-size:15px }
+  #aboardHUD .walkHint { display:none }
+  #aboardHUD .walkPads { grid-template-columns:repeat(3,42px) }
+  #aboardHUD button { min-height:37px }
+}
+@media(min-width:510px) and (max-width:720px) and (max-height:550px) {
+  #aboardHUD .walkTools { width:calc(100% - 152px) }
+  #aboardHUD .walkSystem { bottom:44px }
+}

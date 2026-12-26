@@ -17,17 +17,7 @@ export function cabin({ box, ring, disk, rod, add }, type) {
     box(lamp,[.03,.035,1.356],[s*.715,-.337,0]);
     box(trim,[.082,1.1,.093],[s*.713,.025,-.642]);
   }
-  function seat(x,z,scale=1) {
-    const w = .385*scale;
-    box(trim,[w*.71,.235,.24],[x,-.36,z]);
-    box(dark,[w,.126,w],[x,-.197,z]);
-    box(dark,[w,.58,.114],[x,.055,z+.15],[.19,0,0]);
-    box(0x356477,[w*.91,.151,.155],[x,.344,z+.199]);
-    for (const s of [-1,1]) {
-      rod(gold,[x+s*w*.35,.26,z+.111],[x+s*w*.15,-.099,z+.034],.021);
-      box(trim,[.044,.094,.281],[x+s*w*.495,-.057,z]);
-    }
-  }
+  const seat = (x,z,scale) => pilotSeat({ box,rod },x,z,scale);
   function panel(x,y,z) {
     box(dark,[.366,.256,.061],[x,y,z]);
     box(0x133b52,[.321,.21,.067],[x,y,z]);
@@ -78,5 +68,18 @@ export function cabin({ box, ring, disk, rod, add }, type) {
         if (type==='science') panel(x,.279,-.251);
       }
     }
+  }
+}
+
+export function pilotSeat({ box,rod },x,z,scale=1) {
+  const trim = 0x758ca2, dark = 0x1f2c3c, gold = 0xffa126;
+  const w = .385*scale;
+  box(trim,[w*.71,.235,.24],[x,-.36,z]);
+  box(dark,[w,.126,w],[x,-.197,z]);
+  box(dark,[w,.58,.114],[x,.055,z+.15],[.19,0,0]);
+  box(0x356477,[w*.91,.151,.155],[x,.344,z+.199]);
+  for (const s of [-1,1]) {
+    rod(gold,[x+s*w*.35,.26,z+.111],[x+s*w*.15,-.099,z+.034],.021);
+    box(trim,[.044,.094,.281],[x+s*w*.495,-.057,z]);
   }
 }
