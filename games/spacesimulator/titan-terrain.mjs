@@ -5,7 +5,7 @@ const STRIDE = SIDE + 1;
 
 // Each finer square fills the hole in the previous one. Snap to four cells
 // so a moving boundary always falls on whole cells of the coarser mesh.
-function grid(step) {
+function grid(step, sample) {
   const count = STRIDE * STRIDE;
   const position = new Float32Array(count * 3);
   const coarse = new Float32Array(count * 2);
@@ -25,7 +25,7 @@ function grid(step) {
         const k = j * STRIDE + i;
         const x = step * (i + cx - SIDE / 2), z = step * (j + cz - SIDE / 2);
         const cached = seed === f.titanSeed && i + dx >= 0 && i + dx <= SIDE && j + dz >= 0 && j + dz <= SIDE;
-        const h = cached ? heights[k + dx + dz * STRIDE] : titanHeight(x, -z, f.titanSeed);
+        const h = cached ? heights[k + dx + dz * STRIDE] : sample(x, -z, f.titanSeed);
         scratch[k] = h;
         if (scratch[k] >= 0) land = true;
         position[3*k] = x;
@@ -71,6 +71,6 @@ function grid(step) {
 }
 
 /** Nested ground grids, from 2 m near the floats to a 20 km horizon. */
-export function titanTerrain() {
-  return Array.from({ length: 9 }, (_, i) => grid(2 << i));
+export function titanTerrain(sample = titanHeight, count = 9) {
+  return Array.from({ length: count }, (_, i) => grid(2 << i, sample));
 }
