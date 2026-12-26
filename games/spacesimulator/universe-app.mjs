@@ -4,6 +4,7 @@ import { createVoyage, createVoyageStore, performVoyage, stepVoyage, STEP, DESTI
 import { createView } from './universe-view.mjs';
 import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
+import { installAboard } from './universe-aboard.mjs';
 
 function createBridge() {
   const root=el('universe'), store=createVoyageStore();
@@ -157,6 +158,7 @@ function createBridge() {
 export let app;
 try {
   app=createBridge();
+  installAboard(app);
 } catch (error) {
   el('loading').querySelector('span').textContent='Unable to open Universe. Check WebGL 2 and reload.';
   console.error(error);

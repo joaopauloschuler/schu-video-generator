@@ -113,6 +113,9 @@ function help(app,body) {
     node('h3','Piloting'),
     node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap thrusters briefly, then coast. Hold Brake to spend thruster fuel slowing down.'),
     keys,node('p','Assist damps rotation when you release the controls. Autopilot cuts the engines, steadies the ship and takes over for crossings.'),
+    node('h3','Life aboard'),
+    node('p','Aboard engages autopilot. Drag to look and use Move or WASD to drift. Rise with R or descend with F. G pushes off or grabs a rail. B brakes.'),
+    node('p','Rooms (M) guides you to any connected module. Select its name (I) to inspect it. At a gravity ring, ride the lift to walk and use G to jump. Helm (H) guides you back to your seat.'),
     node('h3','Fuel and saves'),
     node('p','Refuel at Saturn or a settled world. With no working engine, a tender can tow you. Your voyage saves on this device. Time stops when you leave.'));
 }
