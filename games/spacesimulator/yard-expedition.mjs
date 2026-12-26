@@ -31,9 +31,9 @@ function power(f,acceleration,dt) {
   const throttle = Math.min(1,demand/Math.max(1,available));
   const zero = new Vector3();
   f.readings = runSystems(f,ship,{throttle},zero,zero,dt);
-  if (available*f.readings.allocation.drive*f.readings.allocation.control+1e-6 < demand) {
-    f.result = 'Insufficient thrust';
-  }
+  // The actual burn includes throttle, propellant limits and power sharing.
+  const delivered = ship.drives.reduce((n,d) => n-d.force.z,0);
+  if (delivered+1e-6 < demand) f.result = 'Insufficient thrust';
 }
 
 function titan(f,report) {

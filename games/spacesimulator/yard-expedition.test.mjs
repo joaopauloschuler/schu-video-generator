@@ -54,6 +54,14 @@ test('a mounted ice moon sub supplies the dive battery without a second payload'
   assert.ok(subVialDelivered(finish(run)));
 });
 
+test('Europa descent needs delivered thrust when the power bus is overloaded',() => {
+  const lander = edit(starter('tug'),{op:'add',type:'cargo',at:[0,1,0]});
+  const run = startExpedition(edit(lander,{op:'add',type:'laser',at:[0,1,1]}),'europa');
+  run.step({right:1});
+  assert.ok(run.flight.readings.allocation.drive < 1);
+  assert.equal(run.flight.result,'Insufficient thrust');
+});
+
 test('manual pilots can lose the beam or crash short of the ice ring',() => {
   const bp = starter('carrier');
   const run = startExpedition(bp,'proxima');

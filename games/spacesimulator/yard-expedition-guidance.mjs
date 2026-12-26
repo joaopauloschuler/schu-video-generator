@@ -45,7 +45,7 @@ export function expeditionPanel(f) {
   }
   if (f.success) data.message = 'Mission complete · '+f.result;
   else if (f.result) {
-    const tip = f.result==='Insufficient thrust' ? 'Fit more fuel or thrust.' : titan ?
+    const tip = f.result==='Insufficient thrust' ? 'Check fuel, power and forward thrust.' : titan ?
       'Stay over the sea at 1,400 m. Turn toward the gold fix.' :
       (!europa ? proximaTransferHelp : diving ? europaSubHelp : europaIceHelp)(f);
     data.message = f.result+' · '+tip;
