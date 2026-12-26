@@ -208,8 +208,9 @@ class BeatTiming(NamedTuple):
 class PlayRecord(NamedTuple):
     """One ``self.play(...)`` (``self.wait`` included) as the scene ran it: scene times
     ``start``/``end`` (s), the beat being narrated (``None`` outside ``narrate``), the
-    animations' names, whether it only waited, and ``requested``: the run time the caller
-    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat."""
+    animations' names, whether it only waited, ``requested``: the run time the caller
+    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat, and whether
+    it only took things away (fade-outs)."""
 
     start: float
     end: float
@@ -217,6 +218,13 @@ class PlayRecord(NamedTuple):
     animations: tuple[str, ...]
     wait: bool
     requested: float | None = None
+    removes: bool = False
+
+
+def _only_removes(item: Any) -> bool:
+    """Whether an animation (every part of a group) takes its mobject off the screen."""
+    inner = getattr(item, "animations", None)
+    return all(map(_only_removes, inner)) if inner else isinstance(item, Animation) and item.is_remover()
 
 
 def _animation_name(item: Any) -> str:
@@ -430,7 +438,8 @@ class NarratedScene(MovingCameraScene):
     def _build_overlays(self) -> tuple[list[Overlay], list[Overlay]]:
         """The overlays of the project drawn on this scene (none without an ``overlays:``) and,
         when a crossfade overlaps its end with the next scene, the next scene's (drawn from that
-        scene's start on, so both scenes show the same overlays while they blend). A push or
+        scene's start on, so both scenes show the same overlays while they blend) but for those
+        that cover the frame, which come in with that scene's picture. A push or
         wipe overlapping its end gets none there: the next scene's render draws them once over
         the moving pictures."""
         cfg = self.project.config
@@ -442,7 +451,7 @@ class NarratedScene(MovingCameraScene):
         out = self.transition_out
         if out is not None and out.overlap and out.type not in DIRECTED_TRANSITIONS:
             after = cfg.scenes[plan.index(self.spec.id) + 1]
-            following = scene_overlays(self.project, after, self.theme, plan)
+            following = [overlay for overlay in scene_overlays(self.project, after, self.theme, plan) if not overlay.covers_frame]
         return own, following
 
     #: Whether the video's ``host:`` is drawn on scenes of this type; ``stage`` and
@@ -598,6 +607,8 @@ class NarratedScene(MovingCameraScene):
             iris_out=self._iris_point(effective(self.project.config, i + 1), own=False) if frames_out and own is None else None,
         )
         fade.attach(self.renderer)  # outermost: overlays are drawn over the faded picture
+        if self.overlay_layer is not None:
+            self.overlay_layer.fade = fade
 
     def _iris_point(self, transition: TransitionConfig, *, own: bool) -> Callable[[int, int], IrisPoint] | None:
         """Where an iris into (``own``) or out of this scene opens / closes, as a callable of
@@ -1186,6 +1197,7 @@ class NarratedScene(MovingCameraScene):
                 tuple(_animation_name(a) for a in args),
                 waiting,
                 self._requested,
+                bool(args) and all(map(_only_removes, args)),
             )
         )
 

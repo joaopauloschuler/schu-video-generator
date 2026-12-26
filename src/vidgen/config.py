@@ -1300,6 +1300,7 @@ LINT_RULES: tuple[str, ...] = (
     "dead_air",
     "animation_overrun",
     "rushed_animation",
+    "cutaway_hides",
     "talked_over",
     "readback",
     "unclear_speech",
@@ -1389,6 +1390,7 @@ RuleName = Literal[
     "dead_air",
     "animation_overrun",
     "rushed_animation",
+    "cutaway_hides",
     "talked_over",
     "readback",
     "unclear_speech",
@@ -1979,6 +1981,10 @@ class RushedAnimationRule(RuleConfig):
     """Fastest acceptable speed-up of a walk or a jump on a platform level, or a walk on an iso place, squeezed into its beat (its own time over the time it got)."""
 
 
+class CutawayHidesRule(RuleConfig):
+    """``cutaway_hides``: a step of the scene plays while a ``cutaways`` overlay covers the frame."""
+
+
 class TalkedOverRule(RuleConfig):
     """``talked_over``: a beat's ``overlap`` starts so early that whole words of the line before are spoken under it,
     or its ``interrupt`` cuts that line before whole words."""
@@ -2110,6 +2116,8 @@ class LintRules(_Strict):
     """Animations running past the narration (default: warning)."""
     rushed_animation: RushedAnimationRule = Field(default_factory=RushedAnimationRule)
     """Animations shortened to fit a too short beat (default: warning)."""
+    cutaway_hides: CutawayHidesRule = Field(default_factory=CutawayHidesRule)
+    """A step of the scene that plays unseen behind a cutaway (default: warning)."""
     talked_over: TalkedOverRule = Field(default_factory=TalkedOverRule)
     """Whole words of a line spoken under the next beat's overlap (default: warning)."""
     readback: ReadbackRule = Field(default_factory=ReadbackRule)
@@ -2429,7 +2437,7 @@ class OverlayConfig(BaseModel):
     model_config = ConfigDict(extra="allow", use_attribute_docstrings=True, populate_by_name=True)
 
     type: Identifier
-    """Overlay type: lower_third, watermark, captions, lyrics, picture_in_picture, side_picture, side_notes..., or a project overlay (`vidgen list-scenes`)."""
+    """Overlay type: lower_third, watermark, captions, lyrics, picture_in_picture, side_picture, side_notes, cutaways..., or a project overlay (`vidgen list-scenes`)."""
     id: Identifier | None = None
     """Name for scene overrides (`overlays: {ID: false}` on a scene); default the type, or <type><n> when several entries share a type."""
     scenes: Literal["all"] | list[Identifier] = "all"
@@ -2441,7 +2449,7 @@ class OverlayConfig(BaseModel):
     to: OverlayTime | None = None
     """Where it ends: seconds in the video, or a scene id (that scene's end); default the video's end."""
     reserve: bool | None = None
-    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions and lyrics at the top or bottom, picture_in_picture, side_picture and side_notes: true)."""
+    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions and lyrics at the top or bottom, picture_in_picture, side_picture and side_notes: true; no effect on cutaways, which cover the frame)."""
 
     @property
     def options(self) -> dict[str, Any]:

@@ -8,10 +8,11 @@ from collections.abc import Hashable, Sequence
 from typing import Any, Literal
 
 from vidgen.api import *
+from vidgen.videoplan import VideoPlan
 
 from .image import check_image, load_picture
 
-#: In portrait the lower third sits this share of the safe height above the safe area's bottom
+#: In portrait a title (:func:`title_area`) sits this share of the safe height above the safe area's bottom
 #: (phone apps put their own controls over the bottom of a vertical video).
 PORTRAIT_LIFT = 0.12
 #: How far (units) a lower third slides while it comes in and goes.
@@ -21,23 +22,24 @@ Corner = Literal["top_left", "top_right", "bottom_left", "bottom_right"]
 Placement = Literal["bottom_left", "bottom", "bottom_right", "top_left", "top", "top_right"]
 
 
-def scene_at(value: float | str) -> float | str:
-    """An overlay's ``at`` in its scene, checked: seconds (not negative), a beat id or a spoken
-    word (``"@word"``); ``ValueError`` otherwise."""
+def scene_at(value: float | str, key: str = "at") -> float | str:
+    """An overlay's ``at`` (or the option ``key``) in its scene, checked: seconds (not negative), a
+    beat id or a spoken word (``"@word"``); ``ValueError`` otherwise."""
     if is_word_anchor(value):
         parse_word_anchor(str(value), beat_allowed=True)
         return str(value).strip()
     if isinstance(value, str):
         if not value or not all(ch.isalnum() or ch == "_" for ch in value):
-            raise ValueError(f"at: a number of seconds, a beat id or a spoken word (\"@word\"), got {value!r}")
+            raise ValueError(f"{key}: a number of seconds, a beat id or a spoken word (\"@word\"), got {value!r}")
     elif value < 0:
-        raise ValueError("at must not be negative")
+        raise ValueError(f"{key} must not be negative")
     return value
 
 
-def scene_at_problem(project: Any, scene_id: str, at: float | str) -> str | None:
-    """What is wrong with an overlay's ``at`` in scene ``scene_id`` (``"at: ..."``): a beat the scene
-    does not have, or a word none of its beats says; ``None`` when it is right."""
+def scene_at_problem(project: Any, scene_id: str, at: float | str, key: str = "at") -> str | None:
+    """What is wrong with an overlay's ``at`` (or the option ``key``) in scene ``scene_id``
+    (``"at: ..."``): a beat the scene does not have, or a word none of its beats says; ``None``
+    when it is right."""
     if not isinstance(at, str):
         return None
     beats = [b.id for b in project.scene(scene_id).beats]
@@ -45,24 +47,33 @@ def scene_at_problem(project: Any, scene_id: str, at: float | str) -> str | None
         try:
             locate_word_anchor(project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b, None) for b in beats])
         except ValueError as exc:
-            return str(exc)
+            return f"{key}: {str(exc).removeprefix('at: ')}"
     elif at not in beats:
-        return f"at: scene '{scene_id}' has no beat '{at}' (beats: {', '.join(beats) or 'none'})"
+        return f"{key}: scene '{scene_id}' has no beat '{at}' (beats: {', '.join(beats) or 'none'})"
     return None
 
 
-def start_in_scene(context: OverlayContext, scene_id: str, at: float | str) -> float:
+def moment_in_scene(plan: VideoPlan, scene_id: str, at: float | str) -> float:
     """Seconds from the start of scene ``scene_id`` to an overlay's ``at``: its number, its beat's
     start or its word's."""
     if not isinstance(at, str):
         return float(at)
-    slot = context.plan.scene(scene_id)
+    slot = plan.scene(scene_id)
     starts = {b.id: b.start for b in slot.beats}
     if not is_word_anchor(at):
         return starts.get(at, 0.0)
     beat_id, seconds = locate_word_anchor(
-        context.project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
+        plan.project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
     return starts[beat_id] + seconds
+
+
+def title_area(project: Any) -> Region:
+    """Where a title over the scene (a lower third, a cutaway's caption) may stand: the safe area,
+    in portrait without its lowest part, in a Short without what the app covers."""
+    if project.config.shorts_zones is not None:
+        return shorts_area(project)
+    safe = safe_area()
+    return Region(safe.x0, safe.y0 + PORTRAIT_LIFT * safe.height, safe.x1, safe.y1) if orientation() == "portrait" else safe
 
 
 @overlay("lower_third")
@@ -140,17 +151,14 @@ class LowerThird(Overlay):
         o = self.options
         anchor = o.scene or (self.scenes[0] if self.scenes else self.context.scene_id)
         slot = self.context.plan.scene(anchor)
-        start = slot.start + start_in_scene(self.context, anchor, o.at)
+        start = slot.start + moment_in_scene(self.context.plan, anchor, o.at)
         end = start + o.duration
         return start, end if o.across_cuts else min(end, slot.cut)
 
     def build(self) -> Mobject:
         o = self.options
-        safe = safe_area()
         portrait = orientation() == "portrait"
-        area = Region(safe.x0, safe.y0 + PORTRAIT_LIFT * safe.height, safe.x1, safe.y1) if portrait else safe
-        if self.context.project.config.shorts_zones is not None:   # a Short: out of the app's buttons
-            area = shorts_area(self.context.project)
+        area = title_area(self.context.project)
         pad_x, pad_y, bar_w, gap = 0.3, 0.2, 0.09, 0.25
         width = area.width * (1.0 if portrait else o.max_width) - 2 * pad_x - bar_w
         lines = [readable_text(o.name, Region(0, 0, width, 2.0), size=o.name_size, color=o.name_color, weight=BOLD, align="left", role="heading")]

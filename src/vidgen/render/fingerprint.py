@@ -434,7 +434,7 @@ def _scene_overlay_inputs(project: Project, spec: SceneConfig, video: Any, exten
     Else the scene itself (its alignments also time its actions and interruptions) and the next
     one when a transition joins them (its length limits the transition), and for the captions and
     watermarks drawn the voices, the genes and the drawn beats' ``tags``, the speaker labels (one
-    depends on who spoke before)."""
+    depends on who spoke before), and for its cutaways the source texts of its translated beats."""
     from vidgen.overlays import overlay_entries
     from vidgen.transitions import effective
 
@@ -452,6 +452,9 @@ def _scene_overlay_inputs(project: Project, spec: SceneConfig, video: Any, exten
         return part
     beats = {beat.id for scene in drawn for beat in scene.beats}
     part["tags"] = {beat_id: label for beat_id, label in project.speaker_tags("name").items() if beat_id in beats}
+    if any(entry.config.type == "cutaways" and entry.selects(spec) for entry in overlay_entries(project)[0]):
+        sources = {beat.id: video["sources"][beat.id] for beat in spec.beats if beat.id in video.get("sources", {})}
+        part |= {"sources": sources} if sources else {}
     return {**part, **{key: video[key] for key in ("voices", "voice_order", "genes") if key in video}}
 
 

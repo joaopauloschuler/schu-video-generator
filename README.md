@@ -989,7 +989,8 @@ remaining rendering tests. No test needs network or keys.
   intro, at: 1.5, name: Ada Lovelace}`), a watermark (logo, icon or text in a corner), a progress
   bar and a chapter indicator ("2 · Results") over the scenes, fixed to the screen through camera
   moves and fades and seamless across cuts, or a picture (`side_picture`) or short takeaways
-  appearing beat by beat (`side_notes`) beside a scene, which is laid out in the room left; per scene
+  appearing beat by beat (`side_notes`) beside a scene, which is laid out in the room left, or photos and
+  clips over the whole frame for a moment, on a spoken word (`cutaways`); per scene
   on/off or overridden
   ([reference](docs/CONFIG.md#overlays)). Chapters come from `chapter` cards or a scene's
   `chapter:` key ([chapters](docs/CONFIG.md#chapters)).

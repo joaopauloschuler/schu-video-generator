@@ -1317,8 +1317,8 @@ model) being the extra keys of the `overlays:` entry. The built-ins are in
 `src/vidgen/scenes/overlays.py` (`lower_third`, `watermark`), `src/vidgen/scenes/progress.py`
 (`progress_bar`, `chapter_indicator`), `src/vidgen/scenes/captions.py` (`captions`),
 `src/vidgen/scenes/lyrics.py` (`lyrics`), `src/vidgen/scenes/picture_in_picture.py`
-(`picture_in_picture`), `src/vidgen/scenes/side_picture.py` (`side_picture`) and
-`src/vidgen/scenes/side_notes.py` (`side_notes`).
+(`picture_in_picture`), `src/vidgen/scenes/side_picture.py` (`side_picture`),
+`src/vidgen/scenes/side_notes.py` (`side_notes`) and `src/vidgen/scenes/cutaways.py` (`cutaways`).
 
 ```python
 # extensions/badge.py
@@ -1387,7 +1387,9 @@ overlays:
   validate` runs (a file exists, a beat id exists), one `"option: message"` per problem (`"option[1]: message"`
   for an item of a list). `scenes` are all the scenes the overlay is drawn on; with the class attribute
   `checked_per_scene = True` a scene's own options are checked with that scene only, and the entry's with the others.
-- Class attributes: `layer` (drawing order between overlays, default 0), `lint_skip` (rules not
+- Class attributes: `layer` (drawing order between overlays, default 0; the built-in `side_picture` and `side_notes` have -2,
+  `cutaways` -1, `hud` 9, `captions` 10, `hook` 11), `covers_frame` (`True` for a picture over the whole frame:
+  transitions blend, move and fade it with the scene, and lint does not judge what is under it), `lint_skip` (rules not
   applied to its objects, e.g. `("contrast",)` for something faint on purpose), `yields`
   (default `False`; `True`: built after the scene's other overlays, with `self.clear_of` = the
   boxes of those that reserve room; in `build`, `free = self.clear_area(area, mobject)` gives the
@@ -1397,11 +1399,15 @@ overlays:
   (default `False`; the built-in `captions` and `lyrics` say `True` at the top or bottom, `picture_in_picture`,
   `side_picture` and `side_notes` always); `self.reserves` is
   the answer for this entry and scene.
+- `hidden_spans()`: when it hides the scene completely, `(start, end)` in seconds from the scene's start (default
+  none): lint `cutaway_hides` reports the scene's steps in them.
 - `close()`: releases what the overlay holds open (a clip file), after the scene's last frame.
 
 An overlay can draw a clip: `reader = ClipReader(path, (width, height), cover_crop(info.aspect,
 width / height))` (`info`: `probe_clip(path)`) fills a box of that many pixels, and
 `reader.frame(t)` is its RGBA array `t` seconds into the file. Call `reader.close()` in `close()`.
+A picture over the whole frame draws several times faster when `frame_pixels(piece, state)` returns its pixels (frame
+height x width x 4, RGBA, `uint8`; `piece` is 0 for an overlay without `pieces`); `pose` must show the same.
 
 Overlays are composited into each frame as the scene renders, so stills, the layout dump
 (objects with `overlay: <id>`) and `vidgen lint` (`overlay_overlap`) see them; a reserving

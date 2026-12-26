@@ -18,13 +18,17 @@ A push or wipe into the scene moves the pictures, so overlays must not be in
 them: :meth:`OverlayLayer.split_head` leaves the scene's first frames bare and writes the
 overlays of those frames into a separate RGBA clip, which the join draws over the moving
 pictures.
+
+An overlay that covers the whole frame (``covers_frame``: a cutaway) is part of the picture
+instead: transitions blend, move and fade it with the scene it belongs to.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +41,7 @@ if TYPE_CHECKING:
     from manim import Camera, Mobject
 
     from vidgen.scene import NarratedScene
+    from vidgen.transitions import ColorFade
 
 #: Distinct states kept drawn per overlay (a lower third's slide is ~15 frames per edge).
 CACHE_SIZE = 64
@@ -52,6 +57,13 @@ class _Patch:
     box: tuple[int, int, int, int] | None
     color: np.ndarray | None = None
     keep: np.ndarray | None = None
+
+
+def _frame_patch(pixels: np.ndarray) -> _Patch:
+    """The patch of an overlay that gives its own whole-frame RGBA ``pixels`` (straight alpha)."""
+    alpha = pixels[:, :, 3:].astype(np.uint16)
+    color = (pixels[:, :, :3] * alpha + 127) // 255
+    return _Patch((0, pixels.shape[0], 0, pixels.shape[1]), color, 255 - alpha)
 
 
 class RgbaClip:
@@ -97,6 +109,7 @@ class OverlayLayer:
     same overlays in every frame they share, so blending them leaves the overlays unchanged.
     Without ``following`` (a push or wipe out of the scene) nothing is drawn from
     ``cut`` on: the next scene's render provides those frames' overlays (:meth:`split_head`).
+    The scene's own ``covers_frame`` overlays stay after ``cut``: they leave with its picture.
     ``overlays`` / ``mobjects`` are the scene's own (what it reserves room for and avoids).
     """
 
@@ -130,6 +143,8 @@ class OverlayLayer:
         self.head = 0
         self.head_path: Path | None = None
         self._clip: RgbaClip | None = None
+        #: The fade of the scene's picture from / to a colour, which a ``covers_frame`` overlay takes part in.
+        self.fade: ColorFade | None = None
 
     @property
     def _all(self) -> list[Overlay]:
@@ -156,13 +171,15 @@ class OverlayLayer:
 
     def states(self, frame: int) -> tuple[Hashable | None, ...]:
         """Every overlay's state at the scene's frame ``frame`` (``None``: not shown): the scene's
-        own, then the ``following`` ones (each set only on its side of the cut)."""
+        own, then the ``following`` ones (each set only on its side of the cut, but for the
+        scene's own ``covers_frame`` ones)."""
         t = self.video_time(frame)
         after = t >= self.cut - 1e-9
         own = len(self.overlays)
         out: list[Hashable | None] = []
         for k, (overlay, mob, (start, end)) in enumerate(zip(self._all, self._all_mobjects, self._intervals)):
-            shown = mob is not None and start <= t + 1e-9 and t < end - 1e-9 and (k >= own) == after
+            turn = (k >= own) == after or (k < own and overlay.covers_frame)
+            shown = mob is not None and turn and start <= t + 1e-9 and t < end - 1e-9
             out.append(overlay.state(t) if shown else None)
         return tuple(out)
 
@@ -275,7 +292,11 @@ class OverlayLayer:
             mobject = self._all_mobjects[k]
             assert mobject is not None
             overlay = self._all[k]
-            patch = self._draw(overlay.pose(mobject, state) if piece is None else overlay.pose_piece(mobject, piece, state))
+            pixels = overlay.frame_pixels(piece or 0, state)
+            if pixels is not None:
+                patch = _frame_patch(pixels)
+            else:
+                patch = self._draw(overlay.pose(mobject, state) if piece is None else overlay.pose_piece(mobject, piece, state))
             if piece is not None and piece in overlay.redrawn_pieces:
                 return patch
             if len(self._cache) >= CACHE_SIZE * len(self._all):
@@ -300,6 +321,19 @@ class OverlayLayer:
                 out = self._blend(out, frame, patch)
         return out
 
+    def _split(self, states: tuple[Hashable | None, ...]) -> tuple[tuple[Hashable | None, ...], tuple[Hashable | None, ...]]:
+        """``states`` in two: what is part of the scene's picture (a shown ``covers_frame`` overlay
+        and those under it), and the overlays over it."""
+        top = max((k + 1 for k, (overlay, state) in enumerate(zip(self._all, states)) if overlay.covers_frame and state is not None), default=0)
+        return states[:top], (None,) * top + states[top:]
+
+    def _picture(self, frame: np.ndarray, states: tuple[Hashable | None, ...], k: int) -> np.ndarray:
+        """The scene's picture at its frame ``k``: ``frame`` (faded already) with the overlays that are part of it."""
+        if not any(state is not None for state in states):
+            return frame
+        covered = self.composite(frame, states)
+        return covered if self.fade is None else self.fade.apply(covered, k)
+
     @staticmethod
     def _blend(out: np.ndarray, frame: np.ndarray, patch: _Patch) -> np.ndarray:
         """``patch`` drawn over ``out`` (copied from ``frame`` first, when it is still the frame)."""
@@ -308,6 +342,9 @@ class OverlayLayer:
         if out is frame:
             out = np.array(frame, copy=True)
         y0, y1, x0, x1 = patch.box
+        if not patch.keep.any():   # opaque all over
+            out[y0:y1, x0:x1, :3] = patch.color
+            return out
         under = out[y0:y1, x0:x1, :3].astype(np.uint16)
         out[y0:y1, x0:x1, :3] = (patch.color + (under * patch.keep + 127) // 255).clip(0, 255).astype(np.uint8)
         return out
@@ -339,22 +376,16 @@ class OverlayLayer:
     # ----- a push / wipe into the scene ----------------------------------------
 
     def split_head(self, frames: int, path: Path) -> None:
-        """Write the scene's first ``frames`` frames without overlays and those frames' overlays
-        to the RGBA clip ``path`` (one frame each, plus a transparent end frame)."""
+        """Write the scene's first ``frames`` frames without the overlays over its picture, and
+        those overlays to the RGBA clip ``path`` (one frame each, plus a transparent end frame)."""
         self.head = max(0, frames)
         self.head_path = path
 
-    def _write_head(self, first: int, count: int, height: int, width: int) -> None:
-        if self.head_path is None:
-            return
-        if self._clip is None:
-            self._clip = RgbaClip(self.head_path, width, height, self.fps)
-        run_start, run_states = first, self.states(first)
-        for k in range(first + 1, first + count + 1):
-            states = self.states(k) if k < first + count else None
-            if states != run_states:
-                self._clip.write(self.rgba(run_states, height, width), k - run_start)
-                run_start, run_states = k, states  # type: ignore[assignment]
+    def _runs(self, first: int, count: int) -> Iterator[tuple[int, int, tuple[Hashable | None, ...]]]:
+        """The scene's ``count`` frames from ``first`` on, in runs of equal states: (first frame, frames, states)."""
+        for states, run in groupby(range(first, first + count), self.states):
+            frames = list(run)
+            yield frames[0], len(frames), states
 
     def close_head(self) -> None:
         """Finish the head clip (when the scene ended before the head did; idempotent)."""
@@ -380,23 +411,24 @@ class OverlayLayer:
             if getattr(renderer, "skip_animations", False) or num_frames <= 0:
                 original(frame, num_frames)
                 return
-            if self.written < self.head and self.head_path is not None:  # bare, overlays to the clip
+            if self.written < self.head and self.head_path is not None:  # overlays to the clip
                 bare = min(num_frames, self.head - self.written)
-                self._write_head(self.written, bare, frame.shape[0], frame.shape[1])
-                original(frame, bare)
+                height, width = frame.shape[:2]
+                if self._clip is None:
+                    self._clip = RgbaClip(self.head_path, width, height, self.fps)
+                for k, count, states in self._runs(self.written, bare):
+                    inside, over = self._split(states)
+                    self._clip.write(self.rgba(over, height, width), count)
+                    original(self._picture(frame, inside, k), count)
                 self.written += bare
                 num_frames -= bare
                 if self.written >= self.head:
                     self.close_head()
                 if num_frames <= 0:
                     return
-            start = self.written
-            run_start, run_states = 0, self.states(start)
-            for k in range(1, num_frames + 1):
-                states = self.states(start + k) if k < num_frames else None
-                if states != run_states:
-                    original(self.composite(frame, run_states), k - run_start)
-                    run_start, run_states = k, states  # type: ignore[assignment]
-            self.written = start + num_frames
+            for k, count, states in self._runs(self.written, num_frames):
+                inside, over = self._split(states)
+                original(self.composite(self._picture(frame, inside, k), over), count)
+            self.written += num_frames
 
         renderer.add_frame = add_frame

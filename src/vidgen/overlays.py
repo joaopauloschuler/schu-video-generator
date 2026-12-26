@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 RESERVE_GAP = 0.2
 
 #: Built-in overlay types that show the same on a scene wherever it is in the video.
-SCENE_OVERLAYS = frozenset({"captions", "watermark"})
+SCENE_OVERLAYS = frozenset({"captions", "watermark", "cutaways"})
 
 #: What a ``validate_project`` message names before its ``": "``: an option or an item of a list option.
 _OPTION_PATH = re.compile(r"[^\W\d]\w*(\[\d+\](\.[^\W\d]\w*)?)?")
@@ -151,6 +151,9 @@ class Overlay:
     #: The pieces whose state is new on nearly every frame (a clip's picture): drawn each time, not
     #: kept for reuse (the kept drawings of a whole clip would fill the memory).
     redrawn_pieces: ClassVar[tuple[int, ...]] = ()
+    #: Whether its picture covers the whole frame while it shows (a cutaway): transitions blend, move
+    #: and fade it with the scene's picture, and ``vidgen lint`` does not judge what is under it.
+    covers_frame: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -222,6 +225,13 @@ class Overlay:
         """With :attr:`pieces`: piece ``index`` drawn for its ``state`` (never ``None``)."""
         raise NotImplementedError
 
+    def frame_pixels(self, piece: int, state: Hashable) -> np.ndarray | None:
+        """Piece ``piece`` (0 without :attr:`pieces`) in ``state`` as the whole frame's pixels
+        (height x width x 4, uint8, straight alpha): drawn as they are, which is much faster for a
+        full-frame picture than through Manim's cameras. :meth:`pose` or :meth:`pose_piece` must
+        show the same, for the layout dump. Default ``None``: draw the posed mobject."""
+        return None
+
     def posed_whole(self, mobject: Mobject, state: Hashable) -> Mobject:
         """The whole overlay as drawn for ``state``: :meth:`pose`, or its pieces together."""
         if not self.pieces:
@@ -235,6 +245,11 @@ class Overlay:
         ``vidgen lint`` checks only settled overlays, as it checks only settled beat ends.
         Default: always."""
         return True
+
+    def hidden_spans(self) -> list[tuple[float, float]]:
+        """When it hides the scene completely, ``(start, end)`` in seconds from the scene's start:
+        ``vidgen lint`` reports the scene's steps that nobody sees (``cutaway_hides``). Default: never."""
+        return []
 
     def close(self) -> None:
         """Release what it holds open (a clip file), after the scene's last frame. Asked only when

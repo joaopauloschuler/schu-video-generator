@@ -236,7 +236,7 @@ def _holds(box: Region, area: Region) -> bool:
 def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None) -> list[Region]:
     """Boxes labels keep clear of: the text on screen, callouts on screen, the scene's other
     small targets on screen (not those holding ``area``, when one is given) and the overlays (drawn over the frame;
-    mapped into a zoomed view)."""
+    mapped into a zoomed view) but for those that cover the whole frame."""
     boxes: list[Region] = []
 
     def walk(m: Mobject) -> None:
@@ -265,8 +265,8 @@ def label_avoid(scene: NarratedScene, view: Region, scale: float, targets: list[
     layer = getattr(scene, "overlay_layer", None)
     if layer is not None:
         cx, cy = view.center[:2]
-        for mob in layer.mobjects:
-            if mob is not None:
+        for overlay, mob in zip(layer.overlays, layer.mobjects):
+            if mob is not None and not overlay.covers_frame:
                 r = callout_area(mob)
                 boxes.append(Region(cx + r.x0 * scale, cy + r.y0 * scale, cx + r.x1 * scale, cy + r.y1 * scale))
     return boxes
