@@ -2,7 +2,7 @@
 is paid for, or to read them aloud before ``vidgen narration import``.
 
 :func:`narration_script` collects the data, :func:`markdown_page` and :func:`text_page` write it
-out. Export only: nothing reads the page back.
+out; :mod:`vidgen.narration_edit` reads an edited page back.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transcripts import NARRATOR
+from vidgen.translation import source_hash
 from vidgen.tts.cache import AudioState, audio_status, import_sources
 from vidgen.videoplan import beat_seconds
 from vidgen.voices import DEFAULT_VOICE, beat_voice_names, speaker_label
@@ -33,6 +34,10 @@ _STATES: dict[AudioState, str] = {
     "stale": "recorded with an older text or voice",
     "missing": "not recorded yet",
 }
+_UNIMPORTED = "recorded by you but not imported yet"
+
+#: What a beat's line of facts can say about its audio.
+AUDIO_STATE_TEXTS = (*_STATES.values(), _UNIMPORTED)
 
 
 @dataclass(frozen=True)
@@ -127,7 +132,8 @@ def narration_script(project: Project) -> NarrationScript:
 # ----- the page ----------------------------------------------------------------------------------
 
 
-def _one_line(text: str) -> str:
+def one_line_text(text: str) -> str:
+    """``text`` as the page shows it: on one line, runs of whitespace one space."""
     return " ".join(text.split())
 
 
@@ -137,7 +143,7 @@ def _minutes(seconds: float) -> str:
 
 
 def _state_text(beat: ScriptBeat) -> str:
-    return "recorded by you but not imported yet" if beat.state == "missing" and beat.unimported else _STATES[beat.state]
+    return _UNIMPORTED if beat.state == "missing" and beat.unimported else _STATES[beat.state]
 
 
 def _summary(script: NarrationScript) -> list[str]:
@@ -158,17 +164,18 @@ def _summary(script: NarrationScript) -> list[str]:
 
 
 def _details(beat: ScriptBeat, speaker: str, as_id: Callable[[str], str]) -> str:
-    """The one line of facts above a beat's text."""
+    """The one line of facts above a beat's text; its last, the text's hash, tells an edit of the page from one of the project."""
     source = f"{'estimated, ' if beat.state == 'missing' else ''}{_state_text(beat)}{', says an older text' if beat.text_changed else ''}"
     parts = [speaker, as_id(beat.id), f"{beat.words} word{'' if beat.words == 1 else 's'}", f"{beat.seconds:.1f} s {source}"]
     if beat.copy_of is not None:
         parts.append(f"copy of {as_id(beat.copy_of)}")
+    parts.append(f"#{source_hash(one_line_text(beat.text))}")
     return " · ".join(parts)
 
 
 def markdown_text(text: str) -> str:
     """``text`` on one line, escaped so that Markdown shows its characters as they are."""
-    escaped = re.sub(r"([\\`*_#<\[~]|&(?=#?\w+;))", r"\\\1", _one_line(text))
+    escaped = re.sub(r"([\\`*_#<\[~]|&(?=#?\w+;))", r"\\\1", one_line_text(text))
     return re.sub(r"^(\d+(?=[.)](?: |$))|(?=[-+>]))", r"\1\\", escaped)   # a list or a quote at the start
 
 
@@ -194,7 +201,7 @@ def markdown_page(script: NarrationScript) -> str:
 
 def text_page(script: NarrationScript) -> str:
     """The script as plain text: each beat's text under its line of facts in square brackets."""
-    title = _one_line(script.title)
+    title = one_line_text(script.title)
     blocks = [f"{title}\n{'=' * len(title)}", "\n".join(_summary(script))]
     for scene in script.scenes if script.beats else ():
         if scene.chapter_heading is not None:
@@ -202,8 +209,8 @@ def text_page(script: NarrationScript) -> str:
         if scene.beats:
             blocks.append(f"Scene {scene.id} ({scene.type})")
         for beat in scene.beats:
-            spoken = [] if beat.spoken is None else [f"(The voice gets: {_one_line(beat.spoken)})"]
-            blocks.append("\n".join([f"[{_details(beat, _one_line(beat.speaker), str)}]", _one_line(beat.text), *spoken]))
+            spoken = [] if beat.spoken is None else [f"(The voice gets: {one_line_text(beat.spoken)})"]
+            blocks.append("\n".join([f"[{_details(beat, one_line_text(beat.speaker), str)}]", one_line_text(beat.text), *spoken]))
     return "\n\n".join(blocks) + "\n"
 
 

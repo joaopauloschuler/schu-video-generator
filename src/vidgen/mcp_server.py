@@ -66,7 +66,7 @@ Start with `guide` (no topic: the short entry page; then only the topics your vi
 an outline), `screenplay` (a cartoon from a screenplay; `cast` writes a well-contrasted cast for it), `story_draft` (a story \
 cartoon drafted from prose, with a report of what to refine) or `init` -> edit video.yaml (`shorts_suggest` proposes \
 Shorts cut from a finished video as variants) -> `validate` -> `storyboard` (look at the sheets it \
-returns) -> `lint` -> fix -> repeat; then `script` (the whole narration, for the user to approve), `tts` with dry_run=true (free), and only after the user \
+returns) -> `lint` -> fix -> repeat; then `script` (the whole narration, for the user to approve; compare=FILE reads the page they edited back), `tts` with dry_run=true (free), and only after the user \
 agreed to the cost `tts` with dry_run=false and confirm_cost=true (voice.provider kokoro is local and \
 free: no confirm_cost); then `render`. `schema` with \
 scene=TYPE gives one scene type's params as JSON Schema, `list_scenes` with search=WORDS finds a scene type for what you \
@@ -895,16 +895,21 @@ def build_server(root: Path) -> Any:
 
     @tool("The whole narration in video order, for the user to approve before tts or to read aloud: every beat's speaker, "
           "text, what the voice gets when that differs, words, seconds (recorded or estimated) and audio state (ok, "
-          "own, stale, missing). output also writes it as one readable page (Markdown or plain text). Free, no key "
-          "needed.", writes)
+          "own, stale, missing). output also writes it as one readable page (Markdown or plain text). compare reads such a "
+          "page back after the user edited it: each beat's state, old and new text, and the most characters to voice "
+          "again; nothing is written. Free, no key needed.", writes)
     async def script(
         ctx: Context,
         project: Project = ".",
         variant: Variant = None,
         format: Annotated[Literal["md", "txt"] | None, Field(description="format of the page (default: md, or txt for an output ending in .txt)")] = None,
         output: Annotated[str | None, Field(description="page to write, a .md or .txt file relative to the root, e.g. exports/script.md (default: none)")] = None,
+        compare: Annotated[str | None, Field(description="an edited page (.md or .txt), relative to the root, to compare with the project; not with format or output")] = None,
     ) -> Any:
-        options = {"variant": variant, "format": format, "output": str(where(output, "output")) if output else None}
+        options = {
+            "variant": variant, "format": format, "output": str(where(output, "output")) if output else None,
+            "compare": str(where(compare, "compare")) if compare else None,
+        }
         return answer(await call(ctx, args_of(["script"], [str(where(project))], options)))
 
     @tool("Pictures for the generate: params of image scenes (OpenAI Images, or OpenRouter with imagegen.provider: "

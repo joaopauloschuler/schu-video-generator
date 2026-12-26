@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
+    from vidgen.narration_edit import PageComparison
     from vidgen.narration_import import NarrationImport
     from vidgen.narration_script import NarrationScript
     from vidgen.readback import ReadbackResult
@@ -553,6 +554,22 @@ def script_document(project: Project, script: NarrationScript, output: Path | No
             }
             for scene in script.scenes if scene.beats
         ],
+    )
+
+
+def script_comparison_document(project: Project, page: Path, comparison: PageComparison) -> dict[str, Any]:
+    """The ``vidgen script --compare FILE --json`` document: every beat's text on the edited ``page``
+    against the project's, the most characters to voice again, and the text of no beat."""
+    return envelope(
+        "script",
+        True,
+        action="compare",
+        project=_path(project.root),
+        variant=project.variant,
+        file=_path(page),
+        beats=[dataclasses.asdict(edit) for edit in comparison.beats],
+        characters=comparison.characters,
+        ignored=[dataclasses.asdict(ignored) for ignored in comparison.ignored],
     )
 
 

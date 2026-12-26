@@ -917,10 +917,21 @@ def cmd_narration(args: argparse.Namespace) -> CommandResult:
     return 1 if result.not_found else 0
 
 
+def _print_any_language(text: str) -> None:
+    """Print ``text``, which may be in any language, also when stdout is redirected on Windows: a
+    redirected page gets a legacy code page there, which lacks most scripts."""
+    if not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    print(text, end="")
+
+
 def cmd_script(args: argparse.Namespace) -> CommandResult:
-    """Print the whole narration on one page, or write it to ``--output``."""
+    """Print the whole narration on one page, or write it to ``--output``; with ``--compare``
+    print what an edited page changes."""
     from vidgen.narration_script import narration_script, script_page, write_script_page
 
+    if args.compare is not None:
+        return _compare_script(args)
     project = Project.load(args.project, variant=args.variant)
     _log_untranslated(project)
     script = narration_script(project)
@@ -928,12 +939,29 @@ def cmd_script(args: argparse.Namespace) -> CommandResult:
     page = script_page(script, args.format, output)
     if output is not None:
         write_script_page(project, page, output)
-    elif not args.json and not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
-        # Windows gives a redirected page a legacy code page, which lacks most scripts
-        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     if args.json:
         return jsonout.script_document(project, script, output)
-    print(page if output is None else f"script: {output}\n", end="")
+    if output is None:
+        _print_any_language(page)
+    else:
+        print(f"script: {output}")
+    return 0
+
+
+def _compare_script(args: argparse.Namespace) -> CommandResult:
+    from vidgen.narration_edit import compare_page, comparison_report, load_page
+
+    wrong = [name for name, given in (("--output", args.output), ("--format", args.format)) if given]
+    if wrong:
+        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with --compare")
+    file = Path(args.compare)
+    page = load_page(file)
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    comparison = compare_page(project, page)
+    if args.json:
+        return jsonout.script_comparison_document(project, file, comparison)
+    _print_any_language(comparison_report(comparison) + "\n")
     return 0
 
 
@@ -3231,6 +3259,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (its texts, voices and audio folder)")
     p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
     p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it; never replaces a file the project uses")
+    p.add_argument("--compare", metavar="FILE", help="read an edited page (Markdown or plain text) back and list the beats it changes and the characters to voice again; writes nothing")
     p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")

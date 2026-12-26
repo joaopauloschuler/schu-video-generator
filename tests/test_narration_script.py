@@ -16,6 +16,7 @@ from vidgen.cli import main
 from vidgen.narration_script import markdown_page, markdown_text, narration_script, script_page, text_page
 from vidgen.project import Project
 from vidgen.render.fingerprint import NOT_RENDER_INPUTS
+from vidgen.translation import source_hash
 from vidgen.tts import beat_providers
 from vidgen.tts.cache import write_own_recording
 
@@ -56,10 +57,12 @@ def test_states_and_seconds_on_both_pages(four_states: Path) -> None:
         "talk_b4": "2 words · 3.0 s recorded with an older text or voice",
         "talk_b5": "3 words · 1.5 s estimated, not recorded yet",
     }
+    texts = {beat.id: beat.text for beat in script.beats}
     markdown, text = markdown_page(script).split("\n"), text_page(script).split("\n")
     for beat_id, fact in facts.items():
-        assert f"**Narrator** · `{beat_id}` · {fact}" in markdown
-        assert f"[Narrator · {beat_id} · {fact}]" in text
+        mark = f"#{source_hash(texts[beat_id])}"
+        assert f"**Narrator** · `{beat_id}` · {fact} · {mark}" in markdown
+        assert f"[Narrator · {beat_id} · {fact} · {mark}]" in text
     summary = "Beats: 5 (1 recorded, 2 recorded by you, 1 recorded with an older text or voice, 1 not recorded yet)"
     speech = "Speech: about 14 s, without the pauses between the beats; estimated from the words where not recorded"
     assert {f"- {summary}", f"- {speech}", "- Words: 11"} <= set(markdown) and {summary, speech, "Words: 11"} <= set(text)
@@ -98,10 +101,10 @@ def test_whole_markdown_and_text_page(make_project: MakeProject) -> None:
         "# T", "\n".join(f"- {line}" for line in summary),
         "## 1 · The start",
         "### Scene `talk` (`text_card`)",
-        "**Narrator** · `talk_b1` · 6 words · 3.0 s estimated, not recorded yet",
+        "**Narrator** · `talk_b1` · 6 words · 3.0 s estimated, not recorded yet · #2dfad4d8b1",
         "> The KV cache. It is fast.",
         "The voice gets: The kay vee cache. It is fast.",
-        "**Dr ana** · `talk_b2` · 1 word · 0.5 s estimated, not recorded yet",
+        "**Dr ana** · `talk_b2` · 1 word · 0.5 s estimated, not recorded yet · #0fd77a83d9",
         "> Oh?",
         "## Bye",
     ]) + "\n"
@@ -109,8 +112,8 @@ def test_whole_markdown_and_text_page(make_project: MakeProject) -> None:
         "T\n=", "\n".join(summary),
         "== 1 · The start ==",
         "Scene talk (text_card)",
-        "[Narrator · talk_b1 · 6 words · 3.0 s estimated, not recorded yet]\nThe KV cache. It is fast.\n(The voice gets: The kay vee cache. It is fast.)",
-        "[Dr ana · talk_b2 · 1 word · 0.5 s estimated, not recorded yet]\nOh?",
+        "[Narrator · talk_b1 · 6 words · 3.0 s estimated, not recorded yet · #2dfad4d8b1]\nThe KV cache. It is fast.\n(The voice gets: The kay vee cache. It is fast.)",
+        "[Dr ana · talk_b2 · 1 word · 0.5 s estimated, not recorded yet · #0fd77a83d9]\nOh?",
         "== Bye ==",
     ]) + "\n"
     assert [(s.id, s.chapter, len(s.beats)) for s in script.scenes] == [("card", "The start", 0), ("talk", "The start", 2), ("end", "Bye", 0)]
@@ -128,14 +131,17 @@ def test_variant_has_its_own_texts(make_project: MakeProject, capsys: pytest.Cap
 def test_cold_open_copy_is_named(make_project: MakeProject) -> None:
     script = narration_script(Project.load(make_project(config(scene("talk", "One.", "Two."), cold_open=["talk_b2"]))))
     assert [(beat.id, beat.copy_of) for beat in script.beats] == [("cold_open_talk_b2", "talk_b2"), ("talk_b1", None), ("talk_b2", None)]
-    assert "not recorded yet · copy of `talk_b2`\n\n> Two." in markdown_page(script)
+    assert "not recorded yet · copy of `talk_b2` · #55691f9051\n\n> Two." in markdown_page(script)
 
 
-@pytest.mark.parametrize("text, escaped", [
+ESCAPED_TEXTS = [
     ("a*b* _c_ `d` ~~e~~", r"a\*b\* \_c\_ \`d\` \~\~e\~\~"),
     ("# <b> [x](y) \\ R&D &amp; z", r"\# \<b> \[x](y) \\ R&D \&amp; z"),
     ("1. one", r"1\. one"), ("- one", r"\- one"), ("> one", r"\> one"), ("1.5 is 3 - 1.5.", "1.5 is 3 - 1.5."), ("One\n\n  two", "One two"),
-])
+]
+
+
+@pytest.mark.parametrize("text, escaped", ESCAPED_TEXTS)
 def test_markdown_shows_the_text_as_written(text: str, escaped: str) -> None:
     assert markdown_text(text) == escaped
 
@@ -202,4 +208,4 @@ def test_a_redirected_page_is_utf8(make_project: MakeProject, monkeypatch: pytes
 
 
 def test_an_edit_of_the_page_renders_nothing_again() -> None:
-    assert "narration_script.py" in NOT_RENDER_INPUTS
+    assert {"narration_script.py", "narration_edit.py"} <= NOT_RENDER_INPUTS

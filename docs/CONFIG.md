@@ -2865,6 +2865,7 @@ vidgen script                              # print the page (Markdown)
 vidgen script --output script.md           # write it, relative to the current folder
 vidgen script --output script.txt          # plain text (also: --format txt)
 vidgen script --variant pt --output pt.md  # a variant's texts and voices
+vidgen script --compare script.md          # what an edited page changes; writes nothing
 ```
 
 The page is for approving the words before `vidgen tts` is paid for, or for reading them aloud before
@@ -2873,7 +2874,7 @@ service. The top gives the words, the length of the speech and how many beats ar
 chapters and the scenes, each beat with one line of facts above its text:
 
 ```
-**Narrator** · `intro_b1` · 8 words · 3.1 s estimated, not recorded yet
+**Narrator** · `intro_b1` · 8 words · 3.1 s estimated, not recorded yet · #7b98d16373
 
 > With a learning rate of 0.5, w moves.
 
@@ -2888,10 +2889,40 @@ The voice gets: With a learning rate of zero point five, w moves.
   `not recorded yet`; `recorded by you but not imported yet` (import it: [your own recordings](#your-own-recordings-vidgen-narration-import)).
 - **The voice gets** appears when pronunciation, an emotion or voice sounds change what is sent to the voice.
 - `copy of` names the beat a cold open repeats.
+- `#` and ten characters: a mark of the text as written, for `--compare`. Leave it on the page.
 
 Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` takes a
 name ending in `.md` or `.txt` and replaces an existing file, but not a file of the project.
-vidgen does not read the page back: change the texts in `video.yaml`.
+
+**An edited page.** Change the texts on the page in any editor, save it as Markdown or plain text (not
+Word), and run `vidgen script --compare FILE` (with the page's `--variant`). It prints the old and new text of each
+changed beat and the most characters to voice again; make the changes in `video.yaml`.
+
+```
+intro_b1 (Narrator): changed; 57 characters
+  old: With a learning rate of 0.5, w moves.
+  new: With a learning rate of 0.5, w moves too far.
+line 20: ignored: Can we say this earlier?
+12 beats: 11 unchanged, 1 changed
+to voice again: at most 57 characters in 1 beat
+```
+
+| state | the beat's text on the page |
+|---|---|
+| `unchanged` | is the project's; other spaces, line breaks, quote styles and `…` for `...` do not count |
+| `changed` | was changed on the page |
+| `edited_in_project` | is the one the page was written with; the project's changed since |
+| `conflict` | was changed on the page, and the project's changed too |
+| `unmarked` | differs, but the page lost the beat's `#` mark, so either may have changed |
+| `copy` | is a cold-open copy and was changed differently from the beat it repeats: edit that beat |
+| `empty`, `missing` | is gone, or the whole beat is; the project keeps the beat |
+| `unknown` | belongs to a beat id the project does not have |
+
+- The characters are those of what the voice gets, for `changed`, `conflict` and `unmarked` beats. A cold-open copy gets the audio
+  of its source, and a beat of your own recording says `record again`: both count 0.
+- The page leaves out marks in a text (`[laugh]`, `*word*`); the report says which changed beats have some, so you can keep them.
+- Text that belongs to no beat is reported as `ignored`; headings, the summary and `The voice gets` are skipped.
+- A beat that is on the page twice, or a page of another variant, is an error.
 
 ### Your own recordings (`vidgen narration import`)
 
@@ -21022,7 +21053,7 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 `image_offset`: returns the contact strips as pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
-sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`), `imagegen`, `readback`, `slides`,
+sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back), `imagegen`, `readback`, `slides`,
 `thumbnail`, `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `embed`, `output`, `notes`: the
 notes file to read), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
@@ -21867,6 +21898,22 @@ A beat is `{beat, voice, speaker, text, spoken, words, seconds, seconds_from, st
 `voice` its name in `voices:` (`default` = the base voice), `spoken` what the voice gets (`null` when it is
 the text), `seconds_from` `recorded` or `estimated`, `state` and `text_changed` as in
 [`vidgen validate --json`](#vidgen-validate---json), `copy_of` the beat a cold open repeats, else `null`.
+
+With `--compare FILE`:
+
+| key | type | |
+|---|---|---|
+| `action` | str | `compare` |
+| `project`, `variant` | str \| null | |
+| `file` | str | the page read |
+| `beats` | list | every beat of the project in video order, then those only on the page: `{beat, state, speaker, old, new, characters, own_recording, copy_of, has_marks}` |
+| `characters` | int | the most characters to voice again: the sum over `beats` |
+| `ignored` | list | text of no beat: `{line, text}` |
+
+`state` is one of the [states above](#the-whole-narration-on-one-page-vidgen-script); `old` the text in the project (`null`
+for `unknown`), `new` the text on the page (`null` for `missing`); `characters` 0 when nothing is to be voiced for the
+new text; `own_recording` true when you have to record the beat again yourself; `has_marks` true when its text in the
+project has marks the page leaves out. The exit code is 0 whatever changed.
 
 ### `vidgen imagegen --json`
 

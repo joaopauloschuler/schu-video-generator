@@ -327,7 +327,7 @@ def test_storyboard_changes_option(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert len(ran) == 1 and "--changes" in ran[0]
 
 
-def test_script_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_script_reads_and_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("mcp")
     import anyio
 
@@ -346,10 +346,16 @@ def test_script_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.
         await server.call_tool("script", {"variant": "pt", "format": "txt", "output": "exports/pt.txt"})
         with pytest.raises(Exception, match="outside the folder"):
             await server.call_tool("script", {"output": "../script.md"})
+        await server.call_tool("script", {"compare": "exports/pt.txt"})
+        with pytest.raises(Exception, match="outside the folder"):
+            await server.call_tool("script", {"compare": "../script.md"})
 
     anyio.run(body)
     root = tmp_path.resolve()
-    assert ran == [["script", str(root), "--variant=pt", "--format=txt", f"--output={root / 'exports' / 'pt.txt'}", "--json"]]
+    page = root / "exports" / "pt.txt"
+    assert ran == [
+        ["script", str(root), "--variant=pt", "--format=txt", f"--output={page}", "--json"], ["script", str(root), f"--compare={page}", "--json"],
+    ]
 
 
 @pytest.mark.slow
