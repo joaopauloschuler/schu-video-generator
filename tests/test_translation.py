@@ -297,6 +297,12 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         }
     ],
     "image": [{"path": "x.png", "caption": "T:caption", "labels": [{"text": "T:part", "at": [0.5, 0.5]}]}],
+    "levels": [
+        {
+            "shape": "funnel", "heading": "T:heading", "highlight": "T:b", "unit": "T:unit",
+            "levels": [{"label": "T:a", "value": 12, "text": "T:text"}, {"label": "T:b", "value": 3}],
+        }
+    ],
     "line_chart": [
         {"x": ["T:jan", "T:feb", "T:mar"], "series": {"T:s1": [1, 2, 1]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
          "reference_lines": [{"value": 1, "label": "T:line"}], "events": [{"at": "T:feb", "label": "T:event"}],
@@ -453,6 +459,7 @@ REFS: dict[str, dict[str, str]] = {
     "pie": {"params.highlight": "params.labels[0]"},
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
+    "levels": {"params.highlight": "params.levels[1].label"},
     "stats": {"params.highlight": "params.items[1].label"},
     "table": {"params.highlight": "params.header[1]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},

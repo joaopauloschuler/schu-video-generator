@@ -366,6 +366,24 @@ scenes:
       - text: "And a minute of it renders in under three minutes."
       - text: "The short wait is what you notice."
 
+  - id: checks
+    type: levels          # a pyramid or a funnel, one level per beat
+    params:
+      shape: pyramid      # appears from the bottom up; a funnel from the top down
+      heading: "What to check before a render"
+      levels:             # top to bottom
+        - {label: "Final render", icon: clapperboard}
+        - {label: "Preview", text: "sound and motion"}
+        - {label: "Storyboard", text: "one picture per beat"}
+        - {label: "Validate and lint", text: "in seconds, as often as you like"}
+      highlight: "Storyboard"
+    beats:
+      - text: "Start with the checks that take seconds."
+      - text: "The storyboard shows every beat as a picture."
+      - text: "A preview adds sound and motion."
+      - text: "And the final render comes last."
+      - text: "Most mistakes show up in the storyboard."
+
   - id: formats
     type: table           # header + rows, fitted to the frame, one row per beat
     params:

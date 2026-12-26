@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 660** (the last completed step is 659). Each step raises this number in its commit.
+**Next step number: 661** (the last completed step is 660). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -676,7 +676,6 @@ Nice-to-have / performance
 - [ ] "Visit example.com/coffee" in narration gets no "voice may read literally" warning: `_FRAGMENT` (`narration_text.py`) knows only `http(s)://` and `www.`
 - [ ] Before there is audio, lint can report vidgen's own time estimate as too fast ("4.12 words/s") when a text has a number: the estimate counts "2020" as one word, lint as spoken words
 - [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
-- [ ] Feature: scene type `levels` (pyramid and funnel: ordered layers, one per beat, optional rates between them)
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
 - [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
 - [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
@@ -734,7 +733,7 @@ Nice-to-have / performance
 - [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
 - [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
 - [ ] `highlight` with a low-contrast custom colour (`highlight: comparison`, `color: "#101820"` on a `stat`) paints the change chip and its triangle one colour, so the triangle cannot be seen: marks that are not text or icons get no colour that reads on a painted plate (`Highlight._split_plates`, `scenes/actions.py`)
-- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit
+- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels` entry waits for that (`GALLERY_PENDING`)
 - [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: the module imports `needed_decimals` from `vidgen.layout`. Export it from `vidgen.api` (the owner's decision), as for `video_clip.py`
 - [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
 - [ ] `line_chart` in 9:16: two end labels can overlap when their lines end at different x with nearly equal values (`_place_notes`)

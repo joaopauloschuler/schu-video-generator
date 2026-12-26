@@ -20,7 +20,7 @@ from vidgen.render.worker import frame_size
 from vidgen.scenes.code import parse_line_spec
 from vidgen.theme import Theme
 
-BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
+BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 GALLERY = EXAMPLE.parent / "gallery"
 FPS = 5
@@ -90,6 +90,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
                                                    {"id": "app", "label": "App", "layers": ["ui", {"id": "api", "shape": "box", "height": 0.5}]}],
                     "groups": [{"id": "back", "label": "Back end", "blocks": ["db", "app"]}],
                     "edges": ["web -> db: SQL", {"from": "db", "to": "app", "style": "pipe"}, "app --> web"]},
+    "levels": {"shape": "funnel", "heading": "From visit to sale", "levels": [{"label": "Visitors", "value": 12000}, {"label": "Sign-ups", "value": 1800, "icon": "user"}, {"label": "Paying", "value": 240, "text": "after the trial"}], "rates": True, "highlight": "Paying"},
     "stats": {"heading": "Now", "items": [{"value": 4.2, "prefix": "$", "suffix": "M", "label": "Revenue", "comparison": {"value": 3.1, "delta": "percent"}}, {"value": 18400, "label": "Customers", "icon": "users"}, {"value": 2.1, "unit": "h", "label": "Reply"}], "highlight": "Revenue"},
     "stat": {"value": 1234.5, "prefix": "$", "unit": "k", "label": "Revenue", "context": "2025", "icon": "banknote", "comparison": {"value": 1000, "delta": "percent"}},
     "scatter": {"title": "Points", "series": {"a": [[1, 2], [2, 3.5, "two"], [3, 3]], "b": [[1.5, 1], [2.5, 2]]}, "trend": "each", "trend_label": "both", "highlight": ["two"], "x_label": "x"},

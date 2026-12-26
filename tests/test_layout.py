@@ -385,6 +385,7 @@ POINTS = [{"name": "ours", "points": [[1, 1], [2, 2], [3, 4]]}, {"name": "theirs
         ("chat", {"people": ["a", "b"], "messages": ["a: x", "b: y"]}, {"highlight": "message1"}, 2, 1),
         ("diagram", {"nodes": NODES, "edges": ["a -> b -> c"]}, {"highlight": ["a", "b"]}, 3, 1),
         ("icon_grid", {"items": [{"icon": "star", "label": label} for label in NODES]}, {"highlight": 0}, 3, 1),
+        ("levels", {"shape": "pyramid", "levels": [{"label": label} for label in NODES]}, {"highlight": 0}, 3, 1),
         ("timeline", {"events": [{"date": "1", "title": "a"}, {"date": "2", "title": "b"}]}, {"highlight": 0}, 2, 1),
         ("pie", {"labels": NODES, "values": [1, 2, 3], "reveal": "per_beat"}, {"highlight": 0}, 3, 1),
         ("bar_chart", {**BARS, "reveal": "per_beat"}, {"highlight": 0}, 3, 1),

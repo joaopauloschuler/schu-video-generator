@@ -82,6 +82,7 @@ from vidgen.scenes import (  # noqa: F401
     iso_diagram,
     keyframes_action,
     knock_action,
+    levels,
     light_action,
     line_chart,
     linkage_actions,

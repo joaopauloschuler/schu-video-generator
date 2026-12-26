@@ -41,6 +41,7 @@ project's own scene types, in its theme).
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
 | two to six key numbers together (a year in numbers, KPIs) | `stats` | `items` (value, label, prefix, suffix, unit, icon, comparison; one per beat), `heading`, `highlight` |
+| ordered layers or stages: a pyramid (needs, priorities, kinds of evidence) or a funnel (visits, sign-ups, sales) | `levels` | `shape` (pyramid, funnel), `levels` (label, value, text, icon, color; top to bottom, 2-7, one per beat), `heading`, `rates: true` (funnel: the share that reaches the next level, computed), `widths: values`, `reveal_from`, `highlight` |
 | categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
 | what each total is made of (revenue by product, energy mix) | `bar_chart` | `labels`, `series`, `stack: true` (values and totals) or `stack: percent` (every bar 100 %), `reveal: per_beat`, `highlight` (a series) |
 | change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x) |
@@ -100,7 +101,7 @@ scenes have a `duration` instead of beats (show each chapter card for about 3.5 
 and title). Every header-band type
 accepts `heading` and `title` alike.
 A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
-Chart, table, plot, `stat` and `stats` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
+Chart, table, plot, `stat`, `stats` and `levels` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
 Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.
@@ -805,6 +806,22 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "Almost all of them stay."
     - text: "And they get an answer in two hours."
     - text: "Revenue is up by a third."
+- id: sales
+  type: levels
+  params:
+    shape: funnel                # or pyramid (appears from the bottom up)
+    heading: "From visit to sale"
+    levels:                      # 2-7, top to bottom, one per beat; labels must differ
+      - {label: "Visitors", value: 12000}
+      - {label: "Sign-ups", value: 1800, icon: user}
+      - {label: "Paying", value: 240, text: "after the trial"}
+    rates: true                  # computed: 15%, 13.3%
+    highlight: "Paying"          # a last step: the others dim
+  beats:
+    - text: "Twelve thousand people visit in a month."
+    - text: "Fifteen percent of them sign up."
+    - text: "And about one in eight of those pays."
+    - text: "Those two hundred and forty pay for everything else."
 - id: speed
   type: bar_chart
   params: {title: "Render time per minute", labels: ["480p", "1080p", "4K"], values: [0.4, 2.6, 9.8], unit: " min", caption: "Measured on 2 CPUs"}

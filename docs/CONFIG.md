@@ -3990,7 +3990,7 @@ thumbnail are in its language when their texts are translated.
 
 #### Number marks (`number_marks`)
 
-The charts, `table`, `stat`, `stats`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+The charts, `table`, `stat`, `stats`, `levels`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
 legend of `map` and extensions that use `format_value` write their numbers with the marks of the
 video's `language`:
 
@@ -6268,7 +6268,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `stats` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `stats`, `levels` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -6280,7 +6280,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -6843,7 +6843,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
-  in the data (also of `stat`, `stats` and `icon_array`) is an error, because YAML reads another number (105, 8).
+  in the data (also of `stat`, `stats`, `levels` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### `scatter`
 
@@ -12885,6 +12885,61 @@ Separators are the video's [number marks](#number-marks-number_marks).
     - text: "Revenue is up by a third."
 ```
 
+### `levels`
+
+Two to seven stacked levels: a `pyramid` (pointed at the top) or a `funnel` (wide at the top). Steps:
+one per level (the heading comes with the first), a funnel from the top down, a pyramid from the
+bottom up (`reveal_from` changes it); a rate comes with the later of its two levels. With
+`highlight`, a last step dims the other levels and the rates and outlines the chosen level in
+`highlight_color`. With fewer beats than levels they are spread evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `level<N>` (1-based, always from the top),
+`level:<label>`, `rate<N>` (from level N to the one below it).
+
+A level's icon, label, value and text stand together: on the shape where they fit, else beside it
+with a leader line. Every level narrower than one whose texts stand beside the shape has them there
+too, in one column. All levels share one size, at most `label_size` and `text_size` (1.3x in a
+vertical frame). It is reduced to about three quarters before texts move beside the shape, and further, down to
+the readable size, where that leaves too little room. Texts that do not fit even so get smaller still
+(the render logs a warning).
+
+| param | type | default | |
+|---|---|---|---|
+| `shape` | `pyramid` \| `funnel` | required | |
+| `levels` | list (2–7) | required | from top to bottom, see below |
+| `heading` | str | `""` | |
+| `rates` | bool | `false` | `funnel`: the share of each level's value that reaches the next one, computed, with an arrow beside the shape; at most one decimal, more where it would read as 0% or 100%. Every level needs a `value` above 0 |
+| `widths` | `equal` \| `values` | `equal` | `equal`: the shape narrows evenly. `values` (`funnel`): the upper edge of each level is as wide as its value, but at least 12% of the widest, so very small values look alike. Every level needs a `value`, and none may be larger than the one above |
+| `reveal_from` | `top` \| `bottom` | `top`; `pyramid`: `bottom` | the end that appears first |
+| `highlight` | int \| str | none | level (0-based index from the top, or label) that stands out in a last step |
+| `unit`, `value_format` | str | `""`, the decimals the values need | as in [`pie`](#pie) |
+| `color` | color | `primary` | of the shape; each level is a little paler than the one above |
+| `highlight_color`, `rate_color`, `heading_color` | color | `highlight`, `text`, `text` | |
+| `label_color`, `text_color`, `icon_color` | color | `text`, `dim`, `primary` | beside the shape; on it, texts and icons take the color that reads there |
+| `label_size`, `text_size`, `heading_size` | size | `body`, `caption`, `heading` | `label_size`: labels and values; `text_size`: texts and rates |
+
+A level is `{label, value, text, icon, color}`: `label` is required and no two are the same; `value`
+is a number of 0 or more; `text` is a small line under them; `color` is this level's. Separators are
+the video's [number marks](#number-marks-number_marks).
+
+```yaml
+- id: sales
+  type: levels
+  params:
+    shape: funnel
+    heading: "From visit to sale"
+    levels:
+      - {label: Visitors, value: 12000}
+      - {label: Sign-ups, value: 1800, icon: user}
+      - {label: Paying, value: 240, text: "after the trial"}
+    rates: true          # 15%, 13.3%
+    highlight: Paying
+  beats:
+    - text: "Twelve thousand people visit in a month."
+    - text: "Fifteen percent of them sign up."
+    - text: "And about one in eight of those pays."
+    - text: "Those two hundred and forty pay for everything else."
+```
+
 ### `chapter`
 
 A section divider: an optional number, the chapter's `title`, an optional subtitle and icon.
@@ -18797,6 +18852,7 @@ a title card, a `transform` of a bar).
 | `card` | `text`, `subtitle`, `burst`, `frame` | reveal, dim, highlight, zoom | `subtitle` when given; `burst` or `frame` by `style` |
 | `stat` | `icon`, `value`, `label`, `comparison`, `context` | reveal, dim, highlight, zoom | `reveal: value` early runs the count; `comparison` is the change chip with its text |
 | `stats` | `heading`, `item<N>`, `item:<label>`, `value<N>` | reveal, dim, highlight, zoom | an item is its number, label and comparison; `{reveal: value2, at: "@word"}` counts that number on the word, its label comes at its own step |
+| `levels` | `heading`, `level<N>`, `level:<label>`, `rate<N>` | reveal, dim, highlight, zoom | a level is its slice of the shape with its texts (a `box` frames the slice); N counts from the top, also in a pyramid; `rate2` leads from level 2 to level 3 |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
