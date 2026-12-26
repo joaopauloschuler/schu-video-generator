@@ -11,9 +11,9 @@ from typing import Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.callouts import _distance
-from vidgen.scenes.actions import _alpha, _follow
-from vidgen.scenes.callout_action import (
+
+from .actions import _alpha, _follow
+from .callout_action import (
     LABEL_CLEARANCE, TEXT_TYPES, _overlaps, _region, label_avoid, label_bounds, view_region,
 )
 
@@ -117,6 +117,11 @@ def right_of(part: Mobject, near: Region, level: float, bounds: Region) -> list[
     return [Region(x, level - part.height / 2, x + part.width, level + part.height / 2)] if x - near.x1 >= SMALLEST_GAP else []
 
 
+def _gap(a: Region, b: Region) -> float:
+    """The gap between two rectangles (0 when they touch or overlap)."""
+    return float(np.hypot(max(0.0, a.x0 - b.x1, b.x0 - a.x1), max(0.0, a.y0 - b.y1, b.y0 - a.y1)))
+
+
 def reads_as_anothers(spot: Region, area: Region, avoid: list[Region]) -> bool:
     """Whether a mark at ``spot`` stands nearer other text of ``avoid`` than ``area`` (its own row's
     other words included). Level with ``area``, only text on that level counts."""
@@ -131,8 +136,8 @@ def reads_as_anothers(spot: Region, area: Region, avoid: list[Region]) -> bool:
             others += [Region(x0, box.y0, x1, box.y1) for x0, x1 in sides if x1 - x0 > SMALLEST_GAP]
         else:
             others.append(box)
-    own = _distance(spot, area)
-    return any(_distance(spot, other) < own - 1e-6 for other in others)
+    own = _gap(spot, area)
+    return any(_gap(spot, other) < own - 1e-6 for other in others)
 
 
 def beside(part: Mobject, area: Region, rows: list[Region], *, bounds: Region, avoid: list[Region], texts: list[Region]) -> Callout:

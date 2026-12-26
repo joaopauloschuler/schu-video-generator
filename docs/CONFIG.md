@@ -2783,7 +2783,7 @@ uses them.
 narration:
   pad: 0.35               # seconds of silence after each beat
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
-  max_paid_chars: 2000    # `vidgen tts` refuses a run that would bill more (default: no limit)
+  max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
