@@ -89,9 +89,12 @@ export function resumeEVA(f, { hatchId, hatchFace, hatch, position }) {
   const normal = hatch.map((n,i) => Math.sign(n - part.at[i] * PITCH) || 0);
   const enclosed = normal.every(n => !n);
   const saved = suit(f,hatchId,normal);
+  const { hatches } = hullOpenings(f.blueprint);
+  const installed = hatches.find(h => h.id === hatchId);
+  const matches = installed?.normal.every((n,i) => n === normal[i]);
   const legacyExit = part.id === f.blueprint.root || part.type === 'airlock';
   const occupied = f.blueprint.parts.some(p => p.at.every((n,i) => n === part.at[i] + normal[i]));
-  if ((!legacyExit && !hullOpenings(f.blueprint).hatches.some(h => h.id === hatchId)) ||
+  if ((!matches && (hatchFace || !legacyExit)) ||
       (hatchFace && !normal.every((n,i) => hatchFace[i] === n)) ||
       !saved.hatch.every((n,i) => n === hatch[i]) ||
       (!enclosed && (Math.hypot(...normal) !== 1 || occupied)) ||
@@ -99,14 +102,13 @@ export function resumeEVA(f, { hatchId, hatchFace, hatch, position }) {
     throw new Error('Invalid spacewalk tether.');
   }
   f.eva = { ...saved, position };
-  if (enclosed) {
-    // Early saves could start at the centre of a buried block. Re-anchor the winch
-    // outside, reeling in only any excess beyond the new cable length.
-    const exit = resolveHatch(f);
-    if (exit) {
-      f.eva = { ...suit(f,exit.id,exit.normal), position };
-      if (evaDistance(f) > f.eva.tetherM) moveSuit(f,new Vector3(),false,0);
-    }
+  if (!matches) {
+    // Legacy anchors could be buried, in a sealed void or in an engine clearance.
+    // Migrate to an installed hatch without discarding the suit's position.
+    const exit = installed ?? resolveHatch(f) ?? hatches[0];
+    if (!exit) throw new Error('Invalid spacewalk tether.');
+    f.eva = { ...suit(f,exit.id,exit.normal), position };
+    if (evaDistance(f) > f.eva.tetherM) moveSuit(f,new Vector3(),false,0);
   }
 }
 

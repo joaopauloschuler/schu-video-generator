@@ -109,6 +109,19 @@ test('airlocks honor rotation, avoid equipment clearances and may open beyond th
   assert.deepEqual(reload(f).eva,f.eva);
 });
 
+test('a legacy anchor in an exhaust cell migrates, and a modern save must match the installed face', () => {
+  let bp = add(newBlueprint(),'airlock',[0,0,1],[0,0,270]);
+  bp = add(bp,'chemical',[1,0,0]);
+  const f = createFlight(bp);
+  const safe = startEVA(f);
+  f.eva = { ...safe, hatchFace:[1,0,0], hatch:[1.65,0,2], position:[2,0,2] };
+  assert.throws(() => reload(f), /tether/);
+  delete f.eva.hatchFace;
+  const copy = reload(f);
+  assert.deepEqual(copy.eva,{ ...safe, position:f.eva.position });
+  assert.deepEqual(reload(copy).eva,copy.eva);
+});
+
 test('preferred airlock persists after failure, new exits skip destroyed locks and fall back to the bridge', () => {
   let bp = add(newBlueprint(),'airlock',[0,0,1]);
   bp = add(bp,'airlock',[0,0,2],[0,0,90]);
