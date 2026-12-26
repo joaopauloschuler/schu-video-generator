@@ -404,6 +404,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         },
         {"series": [{"name": "T:named", "points": [[1, 2], [2, 3, "T:pt"]]}]},
     ],
+    "image_compare": [{"before": {"path": "x.png", "label": "T:a"}, "after": {"path": "y.png", "label": "T:b"}, "heading": "T:heading"}],
     "photos": [{"items": [{"path": "x.png", "label": "T:a"}, {"path": "y.png", "label": "T:b"}], "heading": "T:heading", "highlight": "T:b"}],
     "screenshot": [
         {

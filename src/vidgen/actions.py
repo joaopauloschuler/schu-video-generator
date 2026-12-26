@@ -430,7 +430,8 @@ def plan_actions(scene_type: str, cls: type[NarratedScene], spec: SceneConfig, p
     """:func:`scene_actions`, raising one :class:`VidgenError` listing every problem."""
     uses, problems = scene_actions(scene_type, cls, spec, params, theme)
     if problems:
-        lines = [f"scene '{spec.id}': invalid actions", *(f"  {loc}: {msg}" for loc, msg in problems)]
+        subject = "params" if problems[0][0].startswith("params.") else "actions"   # steps that do not fit the beats
+        lines = [f"scene '{spec.id}': invalid {subject}", *(f"  {loc}: {msg}" for loc, msg in problems)]
         raise VidgenError("\n".join(lines))
     return uses
 

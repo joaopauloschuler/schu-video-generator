@@ -286,7 +286,7 @@ sentence `reveals: 0`, and each item comes with its own sentence:
 - In a [cut](#cuts-and-shorts-cut-shorts) the numbers of the left-out beats still count, and
   `cut.beats` can change those of the kept beats.
 - `3d`, `web`, `space`, `orbit`, `stage`, `quiz`, `calculation`, `text_card`, `video_clip`, `terminal`,
-  `terminal_compare`, `karyotype` and `linkage_map` decide themselves what each beat shows:
+  `terminal_compare`, `karyotype`, `linkage_map` and `image_compare` decide themselves what each beat shows:
   `vidgen validate` refuses `reveals` there.
 
 ### Emoji in on-screen text
@@ -6434,14 +6434,14 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `stats`, `levels` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
   `title` selects a `heading` and the reverse. Not in `title`, `chapter` and `end_card`, whose
   `title` is their main text.
 - **Per-beat content** is a `steps` list in `code_walkthrough`, `terminal`, `equation_derivation`,
-  `screenshot`, `video_clip` and `map` (`versions` in `code_morph`): step *i* plays at beat *i*. Elsewhere the scene splits
+  `screenshot`, `video_clip`, `image_compare` and `map` (`versions` in `code_morph`): step *i* plays at beat *i*. Elsewhere the scene splits
   its content into steps itself (`reveal`); `diagram`'s explicit `steps` are such reveal steps.
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
@@ -7932,6 +7932,52 @@ reduced when one of them needs the room; below the readable size the render logs
     - text: "Lisbon has the longest."
     - text: "Coimbra has the newest."
     - text: "We start in Porto."
+```
+
+### `image_compare`
+
+A before and an after picture in the same place, with a divider (a line with a round handle) that
+moves between them. `before` shows at the left of the divider, or above it with `direction:
+vertical`. Beat *i* moves the divider to `steps[i]` in at most 1.2 s, never longer than the beat;
+extra beats hold. The first beat shows the picture with the divider at `steps[0]`; at `before` and
+`after` there is no divider. A silent scene plays all steps within its `duration`.
+[Action targets](#beat-actions): `heading`, `picture`, `label:before`, `label:after`.
+
+The two pictures must show the same view: nothing is aligned. The scene's picture has the shape of
+`before`; `after` is cut to it around `focus`, and the render logs a warning when the shapes differ
+by more than 2 %. A phone photo is turned as its EXIF orientation says, and transparent parts show
+the theme's background.
+
+Labels stand on plates in the outer corners: `before` top left, `after` top right (bottom left with
+`direction: vertical`). A label fades out while its side is narrower than the label. Both labels
+have one size (1.3x in a vertical frame); a long one wraps to two lines, then both are reduced, and
+below the readable size the render logs a warning.
+
+`vidgen validate` reports a missing or unreadable file, an `.svg`, a step outside 0–1 and more
+`steps` than beats. The beats take no `reveals:`.
+
+| param | type | default | |
+|---|---|---|---|
+| `before` | map | required | `{path, label}`: `path` (relative to the project folder), `label` (str, `""`) |
+| `after` | map | required | `{path, label, focus}`: `focus` is the point kept when it is cut (`[x, y]` in 0–1, 0,0 = top left, `[0.5, 0.5]`) |
+| `direction` | `horizontal` \| `vertical` | `horizontal` | `vertical`: the divider moves up and down |
+| `steps` | list | `[before, after, 0.5]` | one per beat: `before`, `after` or the share (0–1) that still shows `before`; with fewer than three beats the default is `[before, 0.5]` |
+| `heading` | str | `""` | |
+| `color`, `heading_color` | color | `text`, `text` | `color`: of the labels |
+| `size`, `heading_size` | size | `body`, `heading` | `size`: of the labels |
+
+```yaml
+- id: lake
+  type: image_compare
+  params:
+    heading: "The lake in 24 years"
+    before: {path: assets/lake_2000.jpg, label: "2000"}
+    after: {path: assets/lake_2024.jpg, label: "2024", focus: [0.5, 0.4]}
+    steps: [before, after, 0.5]
+  beats:
+    - text: "In two thousand the lake was full."
+    - text: "Now its northern half is dry."
+    - text: "The old shore is still easy to see."
 ```
 
 ### `screenshot`
@@ -19052,6 +19098,7 @@ a title card, a `transform` of a bar).
 | `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `route`, `leg<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `leg2` is the route's second leg (revealing it draws leg 1 too), `route` all legs; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
 | `image` | `image`, `caption`, `label<N>`, `label:<text>` | reveal, dim, highlight, zoom | `dim` fades the picture, `highlight` tints it; a label is its text, line and dot |
 | `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
+| `image_compare` | `heading`, `picture`, `label:before`, `label:after` | reveal, dim, highlight, zoom | `picture` is both pictures with the divider; highlight it with `style: box` (a colour changes only the divider); a label is its plate and text |
 | `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>`, `cursor` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |
 | `3d` | `view`, `title` | dim, highlight, zoom, camera_orbit, camera_fly_to, object_walk, object_highlight | `view` is the whole 3D picture (as a `video_clip`'s `clip`); the objects are not Manim targets: the [camera actions](#3d-camera-actions) and [object actions](#3d-object-actions) name them by id |

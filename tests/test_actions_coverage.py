@@ -42,6 +42,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "bar_chart": {**BARS, "difference": {"from": "720p", "to": "4K", "show": "value"}},
     "line_chart": {"title": "Loss", "x": [1, 2, 3], "series": {"a": [3, 2, 1], "b": [2, 2.5, 1]}},
     "image": {"path": "assets/pic.png", "caption": "A picture", "labels": [{"text": "Part", "at": [0.3, 0.4]}]},
+    "image_compare": {"heading": "H", "before": {"path": "assets/pic.png", "label": "2000"}, "after": {"path": "assets/pic.png", "label": "2024"}, "steps": [1, 0.5]},
     "photos": {"heading": "H", "items": [{"path": "assets/pic.png", "label": "One"}, {"path": "assets/pic.png"}]},
     "screenshot": {"path": "assets/pic.png", "title": "T", "previous": "keep",
                    "steps": [{"box": [0.1, 0.1, 0.3, 0.3], "label": "Box"}, [{"arrow": [0.7, 0.7], "label": "Arrow"}, {"circle": [0.5, 0.5]}]]},
@@ -196,6 +197,8 @@ def test_target_names_of_every_builtin_type() -> None:
     assert "point:a@Q2" in names("line_chart", x=["Q1", "Q2", "Q3"])
     assert names("image") == ["image", "caption", "label1", "label:Part"]
     assert names("image", caption="", labels=[]) == ["image"]
+    assert names("image_compare") == ["heading", "picture", "label:before", "label:after"]
+    assert names("image_compare", heading="", after={"path": "a.png"}) == ["picture", "label:before"]
     assert names("photos") == ["heading", "item1", "item:One", "item2"]
     assert names("photos", heading="", layout="slideshow") == ["item1", "item:One", "item2"]
     assert names("screenshot") == ["title", "image", "callout1", "callout:Box", "callout2", "callout:Arrow", "callout3", "step1", "step2"]
@@ -351,7 +354,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
-     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card)
+     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card); image_compare: its divider still moves (test_image_compare)
 )
 @pytest.mark.slow
 def test_early_reveal_is_not_repeated_by_the_scene(kind: str, target: str | list[str], make_project, media: Path) -> None:

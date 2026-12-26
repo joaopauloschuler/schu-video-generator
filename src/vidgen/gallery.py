@@ -521,7 +521,7 @@ def scene_type_example(name: str, project: Project | None) -> str | None:
 
 def sample_asset(scene_type: str, rel: str) -> Path:
     """The shipped file standing in for a snippet's ``assets/...`` path: the landscape picture
-    for ``image`` and ``photos``, the app screenshot for other pictures, the screen recording for videos; for a
+    for ``image``, ``image_compare`` and ``photos``, the app screenshot for other pictures, the screen recording for videos; for a
     ``web`` snippet's page or script, the file of that name in ``data/gallery/web``."""
     suffix = Path(rel).suffix.lower()
     if suffix in WEB_SUFFIXES:
@@ -531,7 +531,7 @@ def sample_asset(scene_type: str, rel: str) -> Path:
     if suffix in (".mp4", ".webm", ".mov", ".mkv"):
         return SAMPLE_ASSETS_DIR / "clip.webm"
     if suffix in (".png", ".jpg", ".jpeg", ".webp"):
-        return SAMPLE_ASSETS_DIR / ("picture.png" if scene_type in ("image", "photos") else "app.png")
+        return SAMPLE_ASSETS_DIR / ("picture.png" if scene_type in ("image", "image_compare", "photos") else "app.png")
     raise VidgenError(f"the gallery has no sample file for {rel} (a {scene_type} snippet)")
 
 

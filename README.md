@@ -467,7 +467,7 @@ my_video/
   narration through OpenRouter with `--variant openrouter` (`vidgen tts examples/minimal
   --dry-run --variant openrouter` shows the model, voices and estimated cost).
 - [examples/gallery](examples/gallery) — every other built-in scene type once (stat, stats, levels, chapter,
-  comparison, table, timeline, diagram, process, sequence, chat, quiz, excerpt, photos, network, scatter, histogram, pie, icon array, heatmap, map,
+  comparison, table, timeline, diagram, process, sequence, chat, quiz, excerpt, photos, image compare, network, scatter, histogram, pie, icon array, heatmap, map,
   screenshot, video clip, equation derivation, code walkthrough), overlays (a watermark, a
   lower third, a progress bar, a chapter indicator), sound effects, a ducked music bed,
   transitions (crossfades, colour fades, a push, a wipe), two carried objects, four chapters
@@ -781,7 +781,7 @@ remaining rendering tests. No test needs network or keys.
     morph, the axis rescales, a cursor sweeps a line; reference lines mark a target or a limit), `scatter`, `histogram`, `pie` (and donut), `icon_array` ("9 in 100 people"
     as countable icons, two or three arrays side by side to compare), `heatmap` (colour scales from the theme), `stat` (a counting number with a comparison), `stats` (two to six key numbers together), `levels` (a pyramid or a funnel, level by level), `map` (countries step by
     step, choropleths, pins and flight-path arcs; Natural Earth data bundled);
-  - pictures and media: `image` (Ken Burns), `photos` (two to six labelled pictures in a grid or a slideshow), `screenshot` (callouts: boxes, arrows, magnified
+  - pictures and media: `image` (Ken Burns), `photos` (two to six labelled pictures in a grid or a slideshow), `image_compare` (before and after with a divider that slides between them), `screenshot` (callouts: boxes, arrows, magnified
     insets, a spotlight; a mouse cursor that clicks, screens that change, text typed into fields; in a browser, window or phone
     frame; a caption), `video_clip` (B-roll, screen
     recordings: trimmed, sped up, looped, full-bleed or framed, their sound under the narration),

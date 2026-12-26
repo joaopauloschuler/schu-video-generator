@@ -55,7 +55,8 @@ project's own scene types, in its theme).
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
 | where in the world, a journey through several places | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs`, `route` (through: pin labels and [lon, lat] bends, icon; leg i at beat i) |
 | a photo or illustration, the parts of a picture named one per beat | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact`, `labels` (up to 10: text, at: [x, y] in 0-1 of the picture, side: left / right; not with `fit: cover` or `ken_burns`) |
-| two to six photos with a label each: places, people, products, before and after | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
+| two to six photos with a label each: places, people, products | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
+| one view before and after, two pictures in the same place with a divider that slides between them | `image_compare` | `before` (path, label), `after` (path, label, focus: the point kept when cut to the shape of before), `direction` (horizontal, vertical), `steps` (one per beat: before, after, or the share 0-1 that still shows before), `heading` |
 | a user interface, a web page, how to use an app (a mouse cursor clicks, screens change, text is typed) | `screenshot` | `path`, `steps` (callouts; `click`: [x, y]; `path`: the next screen; `type` with `at`: the field), `frame`, `url`, `caption`, `redact` (hides areas in every picture), `pointer_sounds` |
 | footage, a screen recording | `video_clip` | `path`, `steps` (at: the second of the file a beat starts at; freeze), `pace` (hold, fit), `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
 | simple 3D: shapes, labels and character stand-ins seen by a camera that stands still or moves on words (orbit, push in, fly to an object), objects that move, turn, appear, glow and walk on words, groups that move together | `3d` | `title`, `objects` (id, shape: box, sphere, cylinder, cone, torus, plane, arrow, label, group, standin; size, color, position, rotation in degrees, spin in degrees per second, parent, text, to, visible, name, voice, screen_size), `floor`, `camera` (position, look_at: a point or an object id, fov), `light` (ambient, sun, sun_from, color), `background`, `guide_passes` (depth / outline / mask videos of the 3D picture beside its clip, off by default; true or all for all three, or one name, a comma list such as depth,mask or a list, read like the render option --guide-passes), `depth_range`; the actions camera_orbit, camera_dolly, camera_fly_to, camera_look_at, camera_move, object_move, object_path, object_rotate, object_spin, object_scale, object_show, object_hide, object_highlight, object_walk, object_face |
@@ -1497,6 +1498,17 @@ screenshot and recording for names, e-mail addresses, keys and faces, and hide t
     - text: "The peak stands in the west."
     - text: "The old road crosses the pass."
     - text: "In the evening the sun sets behind it."
+- id: lake
+  type: image_compare
+  params:
+    heading: "The lake in 24 years"
+    before: {path: assets/lake_2000.jpg, label: "2000"}   # two pictures of one shape and view
+    after: {path: assets/lake_2024.jpg, label: "2024"}
+    steps: [before, after, 0.5]                     # one per beat; a number: the share that still shows before
+  beats:
+    - text: "In two thousand the lake was full."
+    - text: "Now its northern half is dry."
+    - text: "The old shore is still easy to see."
 - id: app
   type: screenshot
   params:

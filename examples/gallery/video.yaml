@@ -292,6 +292,18 @@ scenes:
       - text: "On the right, the ones for today."
       - text: "Look there first."
 
+  - id: themes
+    type: image_compare   # before and after in one place; the divider moves to steps[i] in beat i
+    params:
+      heading: "Light or dark"
+      before: {path: assets/app.png, label: "Light"}
+      after: {path: assets/app_dark.png, label: "Dark"}
+      steps: [before, after, 0.5]   # a number: the share that still shows before
+    beats:
+      - text: "This is the app by day."
+      - text: "At night it turns dark."
+      - text: "The layout stays the same."
+
   - id: net
     type: network         # a layered neural network, built layer by layer; then a pulse runs forward
     params:

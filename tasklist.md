@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 676** (the last completed step is 675). Each step raises this number in its commit.
+**Next step number: 677** (the last completed step is 676). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -386,7 +386,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
-- [ ] Scene type `image_compare`: before and after pictures with a moving divider and labels
 - [ ] Scene type `quadrant`: a 2 x 2 matrix (SWOT, urgent / important, effort / impact) with axis names, items per cell, one cell or item per beat, and a closing `highlight` (`scatter` needs invented coordinates, `table` has no axes or coloured cells)
 - [ ] Audio description for blind viewers: `describe:` on a beat, voiced by `vidgen tts --descriptions`; `vidgen describe` plays it in the pauses of the finished MP4, freezes the picture when the pause is too short, and writes a `_described.mp4` and a descriptions `.vtt`
 - [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
@@ -457,6 +456,7 @@ Bugs / correctness
 - [ ] `build/<quality>/audio/timings.json` (`vidgen render --audio-only`) is shared by the configs of a folder: `vidgen audio check` can read another config's sound (`delivery.rendered_files`)
 - [ ] `vidgen audio check film.yaml` treats the config as a sound file: `cmd_audio` (`cli.py`) knows only the names in `CONFIG_NAMES`; `cmd_motion` uses `CONFIG_SUFFIXES`
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
+- [ ] `vidgen remote` (`place_file` in `remote.py`) replaces a text file in `output/` that was edited before the run started, without a copy or a warning
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
 - [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it; `&lt;` is shown literally by FFmpeg, while a word joiner (U+2060) after the `<` keeps the text
@@ -734,7 +734,7 @@ Nice-to-have / performance
 - [ ] A recording whose line another config still has at the same beat (a backup copy `video_old.yaml` too) stays there after an insert, and `vidgen tts` voices the moved line for money (`own_moves`): copy the recording to the new beat instead
 - [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
 - [ ] `highlight` with a low-contrast custom colour (`highlight: comparison`, `color: "#101820"` on a `stat`) paints the change chip and its triangle one colour, so the triangle cannot be seen: marks that are not text or icons get no colour that reads on a painted plate (`Highlight._split_plates`, `scenes/actions.py`)
-- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels` entry waits for that (`GALLERY_PENDING`)
+- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels` and `image_compare` entries wait for that (`GALLERY_PENDING`); `image_compare` also needs a second sample picture (`gallery.sample_asset` gives both sides `picture.png`)
 - [ ] `tests/test_builtin_scenes.py::test_builtins_use_only_the_public_api[bar_difference.py]` fails: the module imports `needed_decimals` from `vidgen.layout`. Export it from `vidgen.api` (the owner's decision), as for `video_clip.py`
 - [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
 - [ ] `line_chart` in 9:16: two end labels can overlap when their lines end at different x with nearly equal values (`_place_notes`)

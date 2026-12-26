@@ -28,7 +28,7 @@ from vidgen.render.reasons import input_changes
 
 LINES = {"title": "Lines", "series": [{"name": n, "x": [0, 1, 2], "y": [0, k, 2 * k]} for n, k in (("a", 1), ("b", 2))]}
 #: Types whose beats do not take ``reveals``, ``space`` as a subclass of ``web``.
-REFUSED = {"3d", "web", "space", "orbit", "quiz", "calculation", "text_card", "stage", "video_clip", "terminal", "terminal_compare", "karyotype", "linkage_map"}
+REFUSED = {"3d", "web", "space", "orbit", "quiz", "calculation", "text_card", "stage", "video_clip", "terminal", "terminal_compare", "karyotype", "linkage_map", "image_compare"}
 
 
 def with_reveals(config: dict[str, Any], *reveals: int | None) -> dict[str, Any]:

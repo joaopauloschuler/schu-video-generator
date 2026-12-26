@@ -74,6 +74,7 @@ from vidgen.scenes import (  # noqa: F401
     icon_array,
     icon_grid,
     image,
+    image_compare,
     karyotype,
     karyotype_actions,
     kinematics,

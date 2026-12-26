@@ -20,7 +20,7 @@ from vidgen.render.worker import frame_size
 from vidgen.scenes.code import parse_line_spec
 from vidgen.theme import Theme
 
-BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
+BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "image_compare", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 GALLERY = EXAMPLE.parent / "gallery"
 FPS = 5
@@ -32,6 +32,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "bar_chart": {"title": "Bars", "labels": ["a", "b", "c"], "values": [1, 2.5, -1], "highlight": "b", "unit": "%"},
     "line_chart": {"title": "Lines", "x": [1, 2, 3], "series": {"s1": [1, 2, 3], "s2": [3, 2, 2.5]}, "x_label": "x", "y_label": "y"},
     "image": {"path": "assets/pic.png", "caption": "Caption", "ken_burns": True},
+    "image_compare": {"heading": "The lake", "before": {"path": "assets/pic.png", "label": "2000"}, "after": {"path": "assets/pic.png", "label": "2024"}, "steps": ["before", 0.5]},
     "photos": {"heading": "Views", "items": [{"path": "assets/pic.png", "label": "One", "focus": [0.2, 0.5]}, {"path": "assets/pic.png", "label": "Two", "fit": "contain"}, {"path": "assets/pic.png"}], "highlight": "Two"},
     "screenshot": {"path": "assets/pic.png", "title": "Shot", "frame": "browser", "url": "example.org",
                    "steps": [{"box": [0.1, 0.1, 0.4, 0.3], "label": "Box"}, [{"arrow": [0.7, 0.6], "label": "Arrow", "curved": True}, {"circle": [0.5, 0.5]}],
