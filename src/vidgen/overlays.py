@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 RESERVE_GAP = 0.2
 
 #: Built-in overlay types that show the same on a scene wherever it is in the video.
-SCENE_OVERLAYS = frozenset({"captions", "watermark"})
+SCENE_OVERLAYS = frozenset({"captions", "watermark", "cutaways"})
 
 #: What a ``validate_project`` message names before its ``": "``: an option or an item of a list option.
 _OPTION_PATH = re.compile(r"[^\W\d]\w*(\[\d+\](\.[^\W\d]\w*)?)?")
@@ -151,8 +151,8 @@ class Overlay:
     #: The pieces whose state is new on nearly every frame (a clip's picture): drawn each time, not
     #: kept for reuse (the kept drawings of a whole clip would fill the memory).
     redrawn_pieces: ClassVar[tuple[int, ...]] = ()
-    #: Whether its picture covers the whole frame while it shows (a cutaway): ``vidgen lint`` then
-    #: does not judge what is under it.
+    #: Whether its picture covers the whole frame while it shows (a cutaway): transitions blend, move
+    #: and fade it with the scene's picture, and ``vidgen lint`` does not judge what is under it.
     covers_frame: ClassVar[bool] = False
 
     def __init__(

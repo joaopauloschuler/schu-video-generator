@@ -6341,7 +6341,8 @@ and 8.1), and storyboards and stills show them.
   those frames' overlays to a separate clip (`build/.../scenes/<id>.overlay.mov`, RGBA), and the
   join draws it over the moving pictures — the watermark, progress bar and captions stay where
   they are and appear once. (The overlays switch to the incoming scene's at the transition's
-  start, as in a crossfade.) Stills of a scene taken inside such a transition show no overlays;
+  start, as in a crossfade.) [`cutaways`](#cutaways) are no such overlay: they belong to the scene's picture and
+  blend, move or fade with it. Stills of a scene taken inside such a transition show no overlays;
   beat-end stills are never there.
 - **Sound**: in a crossfade the scenes' sound overlaps too: the earlier scene's silent tail fades
   out under the next scene's start (only a clip's sound can be there). Effects and music are
@@ -19928,13 +19929,14 @@ scenes:
 
 **One scene.** Write it under that scene's `overlays:`; drawn on several scenes it is a problem. The scene runs on
 unseen, and its narration goes on. An item that starts after the scene's end is a problem; one that ends after it goes
-at the scene's end. Two items may follow each other but not overlap. Without narration `vidgen validate` checks
+with the scene: a [transition](#transitions-transition) blends, moves or fades the cutaway like the scene's own picture. Two items may follow each other but not overlap. Without narration `vidgen validate` checks
 estimated times and says so.
 
 **Layers.** A cutaway covers the scene with its host and speech bubbles, a `side_picture` and `side_notes`. `captions`,
 `lyrics`, a `hook`, a `hud`, a `lower_third`, a `watermark`, a `progress_bar`, a `chapter_indicator` and a
 `picture_in_picture` stay on top. The item's own `caption` stands at the bottom left of the safe area, above bottom
-captions (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers).
+captions (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers); a `lower_third` there at the
+same time hides it.
 
 **Picture.** It fills the frame; what does not fit is cut, around `focus`. A photo grows to 1.08 times its size around
 `focus` while it shows (`motion: none`: it stays still). What is transparent in it shows the theme's background.
@@ -19943,7 +19945,8 @@ captions (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app cov
 lasts longer than that is a problem.
 
 **In a [cut](#cuts-and-shorts-cut-shorts)** that leaves out the beat an item's `at` or `until` names, the item is left out
-with a warning. `overlays: {broll: {drop: true}}` on the cut's scene drops them all.
+with a warning. An `at` in seconds counts from the start of the shortened scene, so name a beat or a word in a scene
+you cut. `overlays: {broll: {drop: true}}` on the cut's scene drops them all.
 
 **Stills.** A storyboard still taken while a cutaway shows is a picture of the cutaway, as in the video.
 [`vidgen lint`](#lint-vidgen-lint) checks what is seen, not the scene under it, and reports a step of the

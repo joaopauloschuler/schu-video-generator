@@ -205,7 +205,8 @@ class Cutaways(Overlay):
 
     @cached_property
     def _spans(self) -> list[Shown]:
-        """When each item is on screen, in order of time; without those a cut left no moment for."""
+        """When each item is on screen, in order of time; without those a cut left no moment for.
+        One that reaches the next scene's start stays while a transition takes the scene away."""
         project, slot = self.context.project, self.context.scene
         length = slot.cut - slot.start
         spans = []
@@ -216,7 +217,7 @@ class Cutaways(Overlay):
                 continue
             shown = _shown(self.context.plan, slot.id, index, item)
             if shown.start < min(shown.end, length):
-                spans.append(shown._replace(end=min(shown.end, length)))
+                spans.append(shown._replace(end=slot.duration) if shown.end >= length - SAME else shown)
         return sorted(spans, key=lambda shown: shown.start)
 
     def _fades(self, shown: Shown) -> tuple[float, float]:

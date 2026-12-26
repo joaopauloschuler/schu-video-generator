@@ -438,7 +438,8 @@ class NarratedScene(MovingCameraScene):
     def _build_overlays(self) -> tuple[list[Overlay], list[Overlay]]:
         """The overlays of the project drawn on this scene (none without an ``overlays:``) and,
         when a crossfade overlaps its end with the next scene, the next scene's (drawn from that
-        scene's start on, so both scenes show the same overlays while they blend). A push or
+        scene's start on, so both scenes show the same overlays while they blend) but for those
+        that cover the frame, which come in with that scene's picture. A push or
         wipe overlapping its end gets none there: the next scene's render draws them once over
         the moving pictures."""
         cfg = self.project.config
@@ -450,7 +451,7 @@ class NarratedScene(MovingCameraScene):
         out = self.transition_out
         if out is not None and out.overlap and out.type not in DIRECTED_TRANSITIONS:
             after = cfg.scenes[plan.index(self.spec.id) + 1]
-            following = scene_overlays(self.project, after, self.theme, plan)
+            following = [overlay for overlay in scene_overlays(self.project, after, self.theme, plan) if not overlay.covers_frame]
         return own, following
 
     #: Whether the video's ``host:`` is drawn on scenes of this type; ``stage`` and
@@ -606,6 +607,8 @@ class NarratedScene(MovingCameraScene):
             iris_out=self._iris_point(effective(self.project.config, i + 1), own=False) if frames_out and own is None else None,
         )
         fade.attach(self.renderer)  # outermost: overlays are drawn over the faded picture
+        if self.overlay_layer is not None:
+            self.overlay_layer.fade = fade
 
     def _iris_point(self, transition: TransitionConfig, *, own: bool) -> Callable[[int, int], IrisPoint] | None:
         """Where an iris into (``own``) or out of this scene opens / closes, as a callable of

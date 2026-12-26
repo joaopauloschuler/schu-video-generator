@@ -7,8 +7,10 @@ import json
 import logging
 from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import av
 import numpy as np
 import pytest
 from manim import tempconfig
@@ -19,15 +21,17 @@ from test_lint import fake_render, shape, text
 from test_overlays import BULLETS, FPS, NARRATION, objects_of, render
 from test_picture_in_picture import TALL, WIDE, Drawn, silent
 from test_timing_lint import activity, beat, play, run
-from vidgen import extensions
+from vidgen import extensions, registry
 from vidgen.activity import MotionTrack, activity_document
 from vidgen.cli import _clip_names, project_problems
 from vidgen.lint import lint_project
 from vidgen.overlays import RESERVE_GAP, mobject_region
 from vidgen.project import Project
+from vidgen.regions import safe_area
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.worker import scene_layout_path
 from vidgen.scenes.cutaways import PUSH, push_box
+from vidgen.videoplan import VideoPlan
 
 RED, GREEN, BLUE = (220, 30, 30), (30, 200, 60), (40, 60, 230)
 
@@ -239,20 +243,98 @@ def test_it_covers_side_pictures_and_not_the_others(make_project: Any) -> None:
     assert ids.index("broll") == 2 and set(ids[:2]) == {"side_picture", "side_notes"}
 
 
+# ----- transitions ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("transition", ["crossfade", "push", "fade_color"])
+def test_a_transition_takes_the_cutaway_with_the_picture(make_project: Any, tmp_path: Path, transition: str) -> None:
+    """``a`` ends and ``b`` starts with one: neither scene shows through, and only the watermark stays put."""
+    ending = {**silent("a"), "overlays": {"broll": {"type": "cutaways", "items": [photo(at=1, seconds=60)]}}}
+    project = cut_project(make_project, [photo(at=0)], [ending, silent("b")], overlays=[{"type": "watermark", "text": "ACME"}],
+                          transition={"type": transition, "duration": 0.6, **({"color": "#0000FF"} if transition == "fade_color" else {})})
+    centres = {}
+    with tempconfig({**Drawn(project, "a").settings, "media_dir": str(tmp_path)}):
+        theme, plan = extensions.activate(project), VideoPlan(project, FPS)
+        for spec in project.config.scenes:
+            scene = registry.get(spec.type).cls(spec, project, theme)
+            layer, seen = scene.overlay_layer, []
+            scene.renderer.file_writer = SimpleNamespace(write_frame=lambda frame, seen=seen, **kw: seen.extend([frame] * kw.get("repeat", kw.get("num_frames", 1))))
+            if scene.overlay_head:
+                layer.split_head(scene.overlay_head, tmp_path / "head.mov")
+            scene.renderer.add_frame(np.full((180, 320, 4), 128, dtype=np.uint8), round(plan.scene(spec.id).duration * FPS))
+            centres[spec.id] = np.array([frame[90, 160, :3] for frame in seen]).astype(int)
+    a, b = centres["a"], centres["b"]
+    assert (a[:FPS] == 128).all() and (b[2 * FPS:] == 128).all()
+    if transition == "fade_color":
+        assert list(a[-1]) == list(b[0]) == [0, 0, 255]
+        a, b = a[:-4], b[4:]
+    assert np.abs(a[FPS:] - GREEN).max() <= 3 and np.abs(b[:FPS // 2] - GREEN).max() <= 3
+    assert (tmp_path / "head.mov").is_file() == (transition == "push")
+    if transition == "push":
+        with av.open(str(tmp_path / "head.mov")) as clip:
+            alpha = next(clip.decode(video=0)).to_ndarray(format="rgba")[..., 3]
+        assert alpha[90, 160] == 0 and alpha.max() > 0
+
+
+def test_a_callout_label_ignores_it(make_project: Any) -> None:
+    """The whole frame is no place to keep clear of."""
+    from vidgen.scenes.callout_action import label_avoid
+
+    project = cut_project(make_project, [photo()], overlays=[{"type": "watermark", "text": "ACME"}])
+    with tempconfig(Drawn(project, "s").settings):
+        scene = registry.get("bullets").cls(project.scene("s"), project, extensions.activate(project))
+        (box,) = label_avoid(scene, safe_area(), 1.0, [], None)
+    assert box.width < 3
+
+
 # ----- fingerprints, files, translation --------------------------------------------------------------
 
 
+def fingerprints(project: Project) -> list[str]:
+    with extensions.project_session(project):
+        return [scene_fingerprint(project, spec.id) for spec in project.config.scenes]
+
+
 def test_a_changed_picture_makes_the_render_stale(make_project: Any) -> None:
-    """Also of the scene before: a crossfade draws the next scene's cutaway."""
+    """Of its own scene only: a crossfade into it does not draw it in the scene before."""
     project = cut_project(make_project, [photo(at=0)], [silent("a"), silent("b")], transition="crossfade")
-
-    def fingerprints() -> list[str]:
-        with extensions.project_session(project):
-            return [scene_fingerprint(project, sid) for sid in ("a", "b")]
-
-    before = fingerprints()
+    before = fingerprints(project)
     Image.new("RGB", (40, 40), GREEN).save(project.root / "pics" / "dry.png")
-    assert all(a != b for a, b in zip(before, fingerprints()))
+    after = fingerprints(project)
+    assert before[0] == after[0] and before[1] != after[1]
+
+
+def reworded(project: Project, old: str, new: str, *files: str) -> None:
+    """Replace ``old`` in the project's config and ``files``."""
+    for path in [project.config_file, *(project.root / name for name in files)]:
+        text = path.read_text(encoding="utf-8")
+        assert old in text
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def test_a_word_in_another_scene_leaves_the_render_current(make_project: Any) -> None:
+    other = {"id": "a", "type": "bullets", "params": BULLETS, "beats": [{"text": "Once upon a time."}, {"text": "More."}]}
+    project = cut_project(make_project, [photo(at="@drought")], [other, talk()])
+    before = fingerprints(project)
+    reworded(project, "Once upon a time.", "Once upon a much longer time.")
+    after = fingerprints(Project.load(project.root))
+    assert before[0] != after[0] and before[1] == after[1]
+
+
+def test_a_translated_scene_follows_the_source_word(make_project: Any) -> None:
+    """The word is looked up in the source text: moving it there makes the translated render stale."""
+    said = talk()["beats"][0]["text"]
+    project = cut_project(make_project, [photo(at="@drought")], variants={"de": {"language": "de", "translations": "de.yaml"}})
+    entries = {"scenes.s.beats.s_b1.text": {"source": said, "text": "eins zwei drei vier"}}
+    (project.root / "de.yaml").write_text(json.dumps({"version": 1, "language": "de", "entries": entries}), encoding="utf-8")
+
+    def drawn() -> list[str]:
+        return fingerprints(Project.load(project.root, variant="de"))
+
+    before = drawn()
+    assert before == drawn()
+    reworded(project, said, "drought one two three five six seven eight", "de.yaml")
+    assert before != drawn()
 
 
 def test_clips_are_looked_at_for_hdr(make_project: Any) -> None:

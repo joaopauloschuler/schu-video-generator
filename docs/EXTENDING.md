@@ -1388,8 +1388,8 @@ overlays:
   for an item of a list). `scenes` are all the scenes the overlay is drawn on; with the class attribute
   `checked_per_scene = True` a scene's own options are checked with that scene only, and the entry's with the others.
 - Class attributes: `layer` (drawing order between overlays, default 0; the built-in `side_picture` and `side_notes` have -2,
-  `cutaways` -1, `hud` 9, `captions` 10, `hook` 11), `covers_frame` (`True` for a picture over the whole frame: lint
-  does not judge what is under it), `lint_skip` (rules not
+  `cutaways` -1, `hud` 9, `captions` 10, `hook` 11), `covers_frame` (`True` for a picture over the whole frame:
+  transitions blend, move and fade it with the scene, and lint does not judge what is under it), `lint_skip` (rules not
   applied to its objects, e.g. `("contrast",)` for something faint on purpose), `yields`
   (default `False`; `True`: built after the scene's other overlays, with `self.clear_of` = the
   boxes of those that reserve room; in `build`, `free = self.clear_area(area, mobject)` gives the
