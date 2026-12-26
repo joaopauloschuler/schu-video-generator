@@ -773,3 +773,4 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more
 - [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
 - [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)
+- [ ] `vidgen validate` decodes a picture only for `redact`, `units: px` and a screenshot of several pictures: elsewhere (`image`, `photos`, `side_picture`, `backdrop`) a file that ends too early is found at render

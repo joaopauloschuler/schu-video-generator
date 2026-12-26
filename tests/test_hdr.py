@@ -79,6 +79,17 @@ def test_an_hdr_clip_is_read_in_standard_colours(hlg: Path) -> None:
     assert right.shape == (36, 16, 4) and np.abs(right[..., :3].astype(int) - 143).max() <= 1
 
 
+def test_a_matrix_the_file_does_not_state_is_that_of_bt2020(tmp_path: Path) -> None:
+    source = "color=c=black:s=16x16:r=5:d=0.2,format=yuv420p10le,geq=lum=376:cb=443:cr=644"
+    pixels = []
+    for name, tags in (("stated", ["-colorspace", "bt2020nc"]), ("unstated", [])):
+        path = tmp_path / f"{name}.mkv"
+        subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-c:v", "ffv1", "-color_trc", "arib-std-b67", *tags, str(path)],
+                       check=True, capture_output=True)
+        pixels.append(ClipReader(path, (16, 16)).frame(0.0))
+    assert np.ptp(pixels[0][0, 0, :3].astype(int)) > 100 and np.array_equal(*pixels)
+
+
 def test_a_ten_bit_clip_in_standard_colours_is_unchanged(tmp_path: Path) -> None:
     path = write_ten_bit(tmp_path / "plain.mkv", "-color_trc", "bt709")
     assert probe_clip(path).hdr is None

@@ -1,7 +1,7 @@
 """``image``: a picture from the project's assets (or a generated one) with an optional caption,
 Ken Burns move and names for its parts."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -74,6 +74,22 @@ def is_vector(path: Any) -> bool:
     return str(path).lower().endswith(".svg")
 
 
+def read_sizes(project: Any, files: Iterable[tuple[str, str]]) -> tuple[dict[str, tuple[int, int]], list[str]]:
+    """The upright size in pixels of each picture of ``files`` (its field, its path) by field, and the
+    problems of those that cannot be read to their end."""
+    from PIL import Image as PILImage
+
+    from vidgen.pictures import upright_size
+
+    sizes, problems = {}, []
+    for field, rel in files:
+        try:
+            sizes[field] = upright_size(project.root / rel, decode=True)
+        except (OSError, SyntaxError, PILImage.DecompressionBombError) as exc:   # a file that ends too early, for one
+            problems.append(f"{field}: cannot read the picture {rel}: {exc}")
+    return sizes, problems
+
+
 def check_picture(project: Any, params: Any) -> list[str]:
     """:func:`check_image` of a scene's ``path`` and what is wrong with its ``redact``."""
     problems = check_image(project, params.path, "path")
@@ -81,9 +97,8 @@ def check_picture(project: Any, params: Any) -> list[str]:
         return problems
     if is_vector(params.path):
         return ["redact: hides pixels, and an .svg has none; save the picture as a PNG"]
-    from vidgen.pictures import upright_size
-
-    return redact_problems(params.redact, params.units, upright_size(project.root / params.path))
+    sizes, problems = read_sizes(project, [("path", params.path)])
+    return problems or redact_problems(params.redact, params.units, sizes["path"])
 
 
 def load_image(path: Any, redact: Sequence[Redaction] = (), units: str = "fraction") -> ImageMobject:

@@ -33,7 +33,7 @@ from PIL import Image as PILImage
 
 from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
-from vidgen.hdr import HDR_TRANSFERS, standard_colours
+from vidgen.hdr import BT2020_MATRIX, HDR_TRANSFERS, UNSTATED, standard_colours
 from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
 
@@ -116,8 +116,10 @@ def _hdr_transfer(frame: Any, stream: Any) -> str | None:
 
 
 def _rgb48(frame: Any, width: int, height: int) -> np.ndarray:
-    """The frame scaled to ``width`` x ``height``, 16 bits per colour (rows, columns, RGB). Read from
-    its plane: ``to_ndarray`` of an older PyAV does not know this format."""
+    """The HDR frame scaled to ``width`` x ``height``, 16 bits per colour (rows, columns, RGB). Read
+    from its plane: ``to_ndarray`` of an older PyAV does not know this format."""
+    if frame.colorspace == UNSTATED:   # FFmpeg would take the matrix of standard-definition video
+        frame.colorspace = BT2020_MATRIX
     scaled = frame.reformat(width=width, height=height, format="rgb48le")
     plane = scaled.planes[0]
     lines = np.frombuffer(plane, dtype=np.uint8).reshape(height, plane.line_size)

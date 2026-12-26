@@ -210,6 +210,22 @@ def test_profiles_that_change_nothing(tmp_path: Path) -> None:
         assert opened.mode == picture.mode and opened.tobytes() == picture.tobytes(), k
 
 
+@pytest.mark.parametrize(("kind", "params"), [
+    ("image", {"redact": [{"area": [0, 0, 5, 5]}], "units": "px"}),
+    ("screenshot", {"steps": [{"callouts": [{"kind": "box", "area": [0, 0, 5, 5]}]}], "units": "px"}),
+])
+def test_validate_finds_a_picture_that_ends_too_early(make_project, kind: str, params: dict) -> None:
+    root = make_project(minimal_config())
+    save_photo(root / "assets" / "cut.jpg", 1)
+    whole = (root / "assets" / "cut.jpg").read_bytes()
+    cls = cls_of(kind)
+    checked = cls.Params.model_validate({"path": "assets/cut.jpg", **params})
+    assert cls.validate_project(checked, Project.load(root)) == []
+    (root / "assets" / "cut.jpg").write_bytes(whole[: len(whole) * 3 // 4])
+    [problem] = cls.validate_project(checked, Project.load(root))
+    assert problem.startswith("path: cannot read the picture assets/cut.jpg: ")
+
+
 def test_screenshot_pixel_areas_are_of_the_upright_picture(make_project) -> None:
     root = make_project(minimal_config())
     save_photo(root / "assets" / "photo.jpg", 6)

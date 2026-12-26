@@ -16,6 +16,8 @@ import numpy as np
 HDR_TRANSFERS = {16: "PQ", 18: "HLG"}
 #: The H.273 code of BT.709 colour primaries.
 BT709_PRIMARIES = 1
+#: The H.273 codes of the matrix HDR video is coded with, and of one the file does not state.
+BT2020_MATRIX, UNSTATED = 9, 2
 #: The brightness of diffuse white in HDR video, and of the display HLG is shown on (nits).
 WHITE_NITS, HLG_PEAK_NITS = 203.0, 1000.0
 #: From this light on (1: white) highlights are compressed instead of cut off.

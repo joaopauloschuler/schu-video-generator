@@ -17,7 +17,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .image import check_picture, check_pixel_picture, is_vector, load_image
+from .image import check_picture, check_pixel_picture, is_vector, load_image, read_sizes
 from .pie import window as during
 from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
 
@@ -225,14 +225,7 @@ def screenshot_problems(project: Any, params: Any) -> list[str]:
         problems += check_pixel_picture(project, path, field, "screenshot")
     if problems or not later:
         return problems
-    from vidgen.pictures import open_upright
-
-    sizes = {}
-    for field, path in [("path", params.path), *later]:
-        try:
-            sizes[field] = open_upright(project.root / path).size
-        except (OSError, SyntaxError) as exc:   # a file that ends too early, for one
-            problems.append(f"{field}: cannot read the picture {path}: {exc}")
+    sizes, problems = read_sizes(project, [("path", params.path), *later])
     if problems:
         return problems
     width, height = sizes["path"]
@@ -340,9 +333,8 @@ class Screenshot(NarratedScene):
         problems = super().validate_project(params, project) + screenshot_problems(project, params)
         if problems or params.units != "px":
             return problems
-        from vidgen.pictures import upright_size
-
-        return areas_outside(params.steps, upright_size(project.root / params.path), "image")
+        sizes, problems = read_sizes(project, [("path", params.path)])
+        return problems or areas_outside(params.steps, sizes["path"], "image")
 
     # ----- construct ---------------------------------------------------------------------------
 
