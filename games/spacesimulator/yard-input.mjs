@@ -8,7 +8,7 @@ export function bindPointers({ h, active, draft, begin, select, preview, commit,
   let drag, tap, ignoreClick = false;
   catalog.onpointerdown = event => {
     const tile = event.target.closest('[data-type]');
-    if (!tile || event.button !== 0 || !event.isPrimary) return;
+    if (!active() || !tile || event.button !== 0 || !event.isPrimary) return;
     ignoreClick = false;
     drag = { start:event, tile };
     tile.setPointerCapture(event.pointerId);
@@ -21,13 +21,13 @@ export function bindPointers({ h, active, draft, begin, select, preview, commit,
     ignoreClick = false;
   },true);
   catalog.onpointermove = event => {
-    if (!drag || drag.start.pointerId !== event.pointerId) return;
+    if (!active() || !drag || drag.start.pointerId !== event.pointerId) return;
     if (!drag.placing && moved(drag.start,event)) {
       drag.placing = true;
       begin(drag.tile.dataset.type,true);
       drag.tile.classList.add('dragging');
     }
-    if (drag.placing) preview(h.pick(event.clientX,event.clientY)?.at);
+    if (drag.placing && draft.placing === 'add') preview(h.pick(event.clientX,event.clientY)?.at);
   };
   function stop(event) {
     if (!drag || drag.start.pointerId !== event.pointerId) return;
@@ -36,6 +36,8 @@ export function bindPointers({ h, active, draft, begin, select, preview, commit,
     if (!placing) return;
     tile.classList.remove('dragging');
     ignoreClick = true;
+    // Escape or Undo can end placement while the tile still holds the pointer.
+    if (draft.placing !== 'add') return;
     if (event.type !== 'pointerup' || !active()) return cancel();
     const hit = h.pick(event.clientX,event.clientY);
     if (hit?.at) commit(hit.at);
@@ -70,9 +72,11 @@ export function bindPointers({ h, active, draft, begin, select, preview, commit,
 export function bindKeys({ active, draft, rotate, cancel, commit, target }) {
   document.addEventListener('keydown',event => {
     if (!active() || event.defaultPrevented || event.isComposing || event.altKey ||
-      document.querySelector('dialog[open]') || event.target.closest('input, textarea, select, [contenteditable]')) return;
+      document.querySelector('dialog[open]')) return;
     const key = event.key.toLowerCase();
     const modified = event.ctrlKey || event.metaKey;
+    if (!modified && event.target.closest('select')) return;
+    if (event.target.closest('input, textarea, [contenteditable]') && !(modified && key === 's')) return;
     if (key === 'enter' && !modified && draft.placing && target() && !event.target.closest('button,a')) {
       event.preventDefault();
       if (!event.repeat) commit(target());
@@ -85,7 +89,9 @@ export function bindKeys({ active, draft, rotate, cancel, commit, target }) {
     if (action) {
       if (['move','focus','remove'].includes(action) && (!draft.selected || draft.placing)) return;
       event.preventDefault();
-      if (!event.repeat) el(action).click();
+      if (event.repeat) return;
+      if (action === 'save' && event.target === el('name')) event.target.blur();
+      el(action).click();
     } else if (!modified && !event.repeat) {
       if (key === 'escape') cancel();
       if (draft.part && ['x','y','z'].includes(key)) rotate(key,event.shiftKey ? -1 : 1);
