@@ -14,7 +14,7 @@ from vidgen.api import *
 
 from .actions import dim_to
 from .baselines import text_baseline
-from .chart_numbers import UnchangedFloat
+from .chart_numbers import UnchangedNonNegativeFloat
 from .icon_grid import labelled_index
 
 log = logging.getLogger("vidgen.scenes")
@@ -67,7 +67,7 @@ class Level(SceneParams):
 
     label: TranslatableStr
     """The level's name; each level needs one of its own."""
-    value: UnchangedFloat | None = Field(default=None, ge=0)
+    value: UnchangedNonNegativeFloat | None = None
     """Optional number, written with value_format and unit."""
     text: TranslatableStr = ""
     """Optional small line under the label."""
