@@ -7,7 +7,7 @@ export const CAPTURE = Object.freeze({ rangeM: 0.36, offsetM: 0.2, speedMps: 0.5
 export const centre = part => new Vector3(...part.at).multiplyScalar(PITCH);
 export const rotation = part => new Quaternion().setFromEuler(new Euler(...part.rotation.map(MathUtils.degToRad)));
 const flip = new Quaternion(0,1,0,0);
-const face = part => centre(part).addScaledVector(new Vector3(...forward(part)), PITCH / 2);
+export const face = part => centre(part).addScaledVector(new Vector3(...forward(part)), PITCH / 2);
 
 /** The transforms of snapped grid origins are independent of both centres of mass. */
 export function joint(port, socket) {

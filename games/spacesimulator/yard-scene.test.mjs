@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { edit, PITCH, starter } from './yard-blueprint.mjs';
 import { createFlight, stage, startEVA } from './yard-flight.mjs';
 import { bounds } from './yard-spatial.mjs';
@@ -95,5 +95,18 @@ test('stage separation preserves rigid boosters and imparts opposite kicks while
     assert.ok(place(model,3,origin));
     assert.ok(Math.abs(model.localToWorld(pivot.clone()).x)>Math.abs(pivot.x)+1);
     assert.ok(!place(model,30,origin));
+  }
+});
+
+test('mission formation view keeps the next aperture and ship in frame', () => {
+  const camera = new PerspectiveCamera(), aim = flightCamera(camera);
+  const f = createFlight(starter('tug'),{position:[-3,-1.5,23]});
+  const targetBox = new Box3(new Vector3(-2,-2,-.2),new Vector3(2,2,.2));
+  for (const layout of [phone,desktop]) {
+    aim(f,'formation',layout.width,layout.height,{...layout,targetBox});
+    checkShip(camera,layout,f,new Vector3());
+    for (const x of [-2,2]) for (const y of [-2,2]) {
+      visible(camera,layout,new Vector3(x,y,0).sub(new Vector3(...f.position)));
+    }
   }
 });

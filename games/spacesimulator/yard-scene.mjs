@@ -69,7 +69,7 @@ export function createFlightScene(renderer,initial) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44,1,.08,44000);
   const ship = createShip(initial.blueprint), origin = new THREE.Vector3();
   const visitors = new Map(), stages = stageDisplay(scene);
-  const aim = flightCamera(camera);
+  const aim = flightCamera(camera), targetBox = new THREE.Box3();
   const sun = new THREE.DirectionalLight(0xffe4bd,3.25);
   sun.position.set(-.68,.84,-.56);
   const fill = new THREE.DirectionalLight(0x8ccfff,2.22);
@@ -137,7 +137,7 @@ export function createFlightScene(renderer,initial) {
     ship.object.position.setScalar(0);
     company(nearby,f);
     stages.update(f,origin);
-    aim(f,view,width,height,{...options,orbit:manual.position,nearby});
+    aim(f,view,width,height,{...options,orbit:manual.position,nearby,targetBox});
     if (f.eva && !suit) {
       suit = spacewalk();
       scene.add(suit.rig);
@@ -170,7 +170,7 @@ export function createFlightScene(renderer,initial) {
     finally { ship.marker.visible = restore; }
   }
   return {
-    scene, camera, renderer, controls, ship, visitors, origin, pick, draw, renderClean,
+    scene, camera, renderer, controls, ship, visitors, origin, targetBox, pick, draw, renderClean,
     separate:stages.separate,
     get view() { return view; },
     get earth() { return world.earth; },

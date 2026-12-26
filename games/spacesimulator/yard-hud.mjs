@@ -15,17 +15,17 @@ function write(id,text) {
   if (item.textContent!==text) item.textContent=text;
 }
 
-function measure(f) {
+function measure(f,approach) {
   const air = f.environment==='air';
   const {x,y,z} = new Euler().setFromQuaternion(new Quaternion(...f.quaternion),'YXZ');
   const nose = worldDirection(f,[0,0,-1]);
   const forward = f.velocity.reduce((n,v,i) => n + v*nose[i],0);
   write('flightTime',two(f.elapsed/60)+':'+two(f.elapsed%60));
   write('flightSpeed',velocity(Math.hypot(...f.velocity)));
-  write('flightRangeLabel',air ? 'Altitude' : 'Range');
-  write('flightRange',metres(air ? f.position[1] : Math.hypot(...f.position)));
-  write('flightRateLabel',air ? 'Climb' : 'Forward');
-  write('flightRate',velocity(air ? f.velocity[1] : forward));
+  write('flightRangeLabel',approach?.label ?? (air ? 'Altitude' : 'Range'));
+  write('flightRange',approach ? approach.range.toFixed(2)+' m' : metres(air ? f.position[1] : Math.hypot(...f.position)));
+  write('flightRateLabel',approach ? 'Closing' : air ? 'Climb' : 'Forward');
+  write('flightRate',velocity(approach?.closing ?? (air ? f.velocity[1] : forward)));
   write('flightPitch',degrees(x)+'°');
   write('flightHeading',((360-degrees(y))%360)+'°');
   write('flightBank',degrees(-z)+'°');
@@ -111,7 +111,7 @@ export function createHud(s) {
       el('flightSystemsToggle').classList.toggle('warn',!!damage);
     }
     const part = blueprint.parts.find(p => p.id===s.selected);
-    measure(f);
+    measure(f,s.approach);
     write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
     write('flightPercent',percent(s.throttle));
     el('flightThrottle').value = Math.round(100*s.throttle);

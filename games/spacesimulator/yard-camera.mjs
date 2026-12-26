@@ -42,7 +42,7 @@ export function flightCamera(camera) {
   const suit = new Box3(), extent = new Vector3(2.3,2.35,2.3);
   const shapes = [], visitors = [];
   return function aim(f, view, width, height, {
-    left=0, right=0, top=0, bottom=0, orbit, nearby=[], time=f.elapsed,
+    left=0, right=0, top=0, bottom=0, orbit, nearby=[], targetBox, time=f.elapsed,
   } = {}) {
     const air = f.environment==='air', pilot = view==='pilot' && !f.eva;
     const main = hull(f.blueprint);
@@ -72,7 +72,13 @@ export function flightCamera(camera) {
           const box = visitors[i++] ??= new Box3();
           shapes.push(box.copy(hull(flight.blueprint).box).applyMatrix4(transform));
         }
-        back.set(1,.53,.3);
+        if (targetBox && !targetBox.isEmpty()) {
+          // The mission target stays in the inertial frame as the pilot turns.
+          const box = visitors[i] ??= new Box3();
+          transform.makeRotationFromQuaternion(inverse);
+          shapes.push(box.copy(targetBox).translate(point.fromArray(f.position).negate()).applyMatrix4(transform));
+          back.set(.61,.36,1).applyQuaternion(inverse);
+        } else back.set(1,.53,.3);
       } else if (view==='orbit') {
         back.copy(orbit);
       } else if (view==='cinematic') {
