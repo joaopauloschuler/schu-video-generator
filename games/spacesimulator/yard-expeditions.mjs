@@ -1,0 +1,116 @@
+import { starter } from './yard-blueprint.mjs';
+import { EXPEDITIONS, startExpedition } from './yard-expedition.mjs';
+import { expeditionLabels, expeditionPanel, expeditionPilot } from './yard-expedition-guidance.mjs';
+import { createExpeditionView } from './yard-expedition-view.mjs';
+import { button, el, node } from './yard-ui.mjs';
+
+const two = t => String(Math.floor(t)).padStart(2,'0');
+
+function gauge() {
+  const box = node('div'), name = node('span'), reading = node('b'), target = node('small');
+  box.append(name,reading,target);
+  el('expeditionMetrics').append(box);
+  return ([label,value,unit,hint,warning]) => {
+    name.textContent = label;
+    reading.textContent = value+(unit?' '+unit:'');
+    reading.className = warning ? 'warn' : '';
+    target.textContent = hint;
+  };
+}
+
+function expeditionHud(s,mission,run,back) {
+  const f = s.flight, deck = el('flightDeck'), pads = el('expeditionControls');
+  deck.classList.add('expedition');
+  s.view.renderer.domElement.setAttribute('aria-label',mission.name+' expedition');
+  const assist = button('Auto-fly',() => {
+    s.auto = !s.auto;
+    s.pause(false);
+  });
+  assist.id = 'expeditionAuto';
+  const menu = button('Missions',back);
+  menu.id = 'expeditionBack';
+  el('flightTools').prepend(assist,menu);
+  el('flightState').hidden = true;
+  el('flightRetry').hidden = false;
+  el('flightTitle').textContent = mission.name+' · '+f.blueprint.name;
+  const meters = [gauge(),gauge(),gauge(),gauge()];
+  const hint = el('expeditionHint'), pause = el('flightPause');
+  const tag = node('small',run.equipment);
+  tag.id = 'expeditionEquipment';
+  el('flightName').append(tag);
+  let next = 0;
+  return function update(now) {
+    if (now && now<next) return;
+    next = (now??0)+80;
+    const {title,message,metrics,warning} = expeditionPanel(f);
+    el('flightLabel').textContent = title;
+    el('flightTime').textContent = two(f.elapsed/60)+':'+two(f.elapsed%60);
+    pause.textContent = s.paused ? 'Resume' : 'Pause';
+    pause.classList.toggle('primary',s.paused && !s.locked);
+    pause.disabled = s.locked;
+    menu.classList.toggle('primary',s.locked);
+    assist.hidden = s.locked;
+    assist.title = assist.textContent = s.auto ? 'Manual' : 'Auto-fly';
+    assist.setAttribute('aria-label',assist.title);
+    assist.setAttribute('aria-pressed',!!s.auto);
+    hint.textContent = (s.paused && !s.locked ? 'Resume to fly · ' : s.auto && !s.locked ? 'Auto-fly · ' : '')+message;
+    hint.className = f.success ? 'ready' : f.result ? 'error' : warning ? 'warn' : '';
+    metrics.forEach((metric,i) => meters[i](metric));
+    const labels = expeditionLabels(f);
+    pads.hidden = s.locked || !Object.keys(labels).length;
+    for (const pad of pads.children) {
+      const code = pad.dataset.command;
+      pad.hidden = !labels[code];
+      if (pad.hidden) continue;
+      if (pad.dataset.action!==labels[code]) {
+        const key = code==='Space' ? 'Space' : code.at(-1);
+        pad.dataset.action = labels[code];
+        pad.title = labels[code]+' ('+key+')';
+        pad.replaceChildren(node('kbd',key),labels[code]);
+      }
+      pad.disabled = s.paused;
+      pad.classList.toggle('firing',s.controls.active(code));
+    }
+  };
+}
+
+function launch(deck,mission,bp,options,open) {
+  const run = startExpedition(bp,mission.id,options);
+  const f = run.flight;
+  const commands = {
+    enabled:code => Object.hasOwn(expeditionLabels(f),code),
+    tap:run.tap,
+    read:held => ({
+      right:held('KeyD')-held('KeyA'),up:held('KeyW')-held('KeyS'),
+      forward:held('KeyE')-held('KeyQ'),brake:held('Space'),
+    }),
+  };
+  return deck.start(f,{
+    title:mission.name, paused:true, commands, createView:createExpeditionView,
+    createHud:s => expeditionHud(s,mission,run,() => { deck.exit(); open(); }),
+    step(s,input) {
+      if (input.right || input.up || input.forward || input.brake) s.auto = false;
+      const stage = f.stage;
+      s.input = s.auto ? expeditionPilot(f) : input;
+      run.step(s.input,input.tap ? 0 : undefined);
+      if (stage!==f.stage) s.controls.clear();
+    },
+    retry() { deck.exit(); launch(deck,mission,bp,options,open); },
+    exit() {
+      el('flightDeck').classList.remove('expedition');
+      el('expeditionMetrics').replaceChildren();
+      for (const id of ['expeditionEquipment','expeditionBack','expeditionAuto']) el(id).remove();
+    },
+  });
+}
+
+export function installExpeditions(trials) {
+  trials.addGroup('Expeditions','Fly your draft or borrow a starter for one attempt. Auto-fly can guide any leg.',
+    EXPEDITIONS.flatMap(mission => [
+      { ...mission, detail:'Your draft',
+        launch:(yard,deck,open) => launch(deck,mission,yard.bp,yard.options,open) },
+      { id:mission.id+'-starter',name:mission.name+' · '+mission.ship,detail:'Borrow',
+        objective:mission.briefing,
+        launch:(yard,deck,open) => launch(deck,mission,starter(mission.starter),yard.options,open) },
+    ]));
+}

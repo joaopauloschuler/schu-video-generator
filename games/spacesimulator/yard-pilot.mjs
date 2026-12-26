@@ -94,8 +94,8 @@ export function installFlight(yard) {
   function start(f,options={}) {
     if (active) throw new Error('Exit the current flight first.');
     const previousFocus=document.activeElement;
-    const view=createFlightScene(yard.h.renderer,f);
-    const controls=pilotControls(f,tick);
+    const view=(options.createView ?? createFlightScene)(yard.h.renderer,f);
+    const controls=pilotControls(f,tick,options.commands);
     const s={
       flight:f, view, controls, previousFocus, options, notice, panel:el('flightContext'),
       input:{}, selected:null, paused:!!options.paused,
@@ -169,7 +169,7 @@ export function installFlight(yard) {
     yard.main.classList.add('flying');
     yard.canvas.setAttribute('aria-label','Flight view. Tap a block to inspect.');
     el('flightDeck').hidden=false;
-    const update=createHud(s);
+    const update=(options.createHud ?? createHud)(s);
     const actions=serviceActions(s);
     s.action=name => {
       if (s.locked) return;

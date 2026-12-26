@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="yard-pilot.css">
   <link rel="stylesheet" href="yard-orbit.css">
   <link rel="stylesheet" href="yard-trials.css">
+  <link rel="stylesheet" href="yard-expedition.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
@@ -17,6 +18,11 @@
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
       "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
       "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-clouds": "../../src/vidgen/data/web/modules/space-clouds.js",
+      "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
+      "vidgen/space-sky": "../../src/vidgen/data/web/modules/space-sky.js",
+      "vidgen/space-light": "../../src/vidgen/data/web/modules/space-light.js",
+      "vidgen/space-sky-stars": "../../src/vidgen/data/web/modules/space-sky-stars.js",
       "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
       "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
       "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
@@ -171,6 +177,7 @@
         <div>Fuel<b id="flightFuel"></b></div>
         <div>Heat<b id="flightHeat"></b></div>
       </div>
+      <div id="expeditionMetrics"></div>
       <div id="flightWindow">
         <aside id="flightContext" class="flight-pane scroll" hidden></aside>
         <div id="flightStatus">
@@ -193,6 +200,15 @@
           <p id="flightWarning"></p>
         </aside>
       </div>
+      <footer id="expeditionBase">
+        <div id="expeditionHint" role="status"></div>
+        <div id="expeditionControls">
+          <button data-command="KeyA"></button><button data-command="KeyD"></button>
+          <button data-command="KeyW"></button><button data-command="KeyS"></button>
+          <button data-command="KeyQ"></button><button data-command="KeyE"></button>
+          <button data-command="Space"></button>
+        </div>
+      </footer>
       <footer id="flightBase">
         <div class="flight-pad" id="flightMove"></div>
         <div id="flightEngine">

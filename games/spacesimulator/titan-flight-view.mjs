@@ -46,14 +46,14 @@ function mothership(scene, glow, orbiter) {
 }
 
 /** A continuous chase view from the upper atmosphere down to the floats. */
-export function createTitanFlightView(renderer, orbitCanvas, saturn = createSaturnGlobe(renderer), orbiter = createTitanOrbiter) {
-  const scene = new THREE.Scene();
+export function createTitanFlightView(renderer, orbitCanvas, saturn = createSaturnGlobe(renderer), orbiter = createTitanOrbiter,
+  { scene = new THREE.Scene(), plane = createFloatplane } = {}) {
   const camera = new THREE.PerspectiveCamera(54, 1, .52, 58000);
   const glow = lampTexture();
   const sky = createTitanSky(scene, saturn);
   const radar = createTitanRadar(orbitCanvas);
   const landscape = createTitanLandscape(renderer, scene, sky.uniforms);
-  const aircraft = createFloatplane(scene, glow);
+  const aircraft = plane(scene, glow);
   const carrier = mothership(scene, glow, orbiter);
   return (f, view, width, height) => {
     renderer.shadowMap.enabled = false;
