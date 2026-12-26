@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 import yaml
-from manim import RIGHT, UP, ImageMobject, Square
+from manim import RIGHT, UP, ImageMobject, Square, tempconfig
 
 from conftest import minimal_config
 from test_actions import beats, laid_out, render
@@ -23,8 +23,10 @@ from vidgen.icon_mobject import Icon
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint.narration_rule import narration_picture
 from vidgen.project import Project
+from vidgen.regions import Region
+from vidgen.render.worker import frame_size
 from vidgen.scenes.actions import _follow
-from vidgen.scenes.mark_action import MarkAs, Strike
+from vidgen.scenes.mark_action import BADGE_HEIGHT, MarkAs, Strike, reads_as_anothers
 from vidgen.translation import extract_texts
 
 LONG = "Everyone needs eight hours of sleep every night, whatever their age or habits, and naps never count towards it"
@@ -50,6 +52,12 @@ def writer(root: Path) -> Any:
 def load(make_project: Any, scene_type: str, params: dict[str, Any], *actions: Any) -> Project:
     scene = {"id": "s", "type": scene_type, "params": params, "beats": beats(*(actions or [None]))}
     return Project.load(make_project(minimal_config(scenes=[scene], narration={"pad": 0.2, "words_per_second": 4.0})))
+
+
+def tiny_frame(size: tuple[int, int] = (160, 90)) -> Any:
+    """Manim's settings for a scene that plays its own entrance: tiny, and no file written."""
+    width, height = frame_size(*size)
+    return tempconfig({"pixel_width": size[0], "pixel_height": size[1], "frame_width": width, "frame_height": height, "frame_rate": 5, "dry_run": True})
 
 
 def marked(scene: Any, target: str, to: str, **options: Any) -> list[Any]:
@@ -105,20 +113,48 @@ def test_each_row_of_a_text_gets_a_line_through_its_middle(listing: Any) -> None
 
 
 @pytest.mark.parametrize(("scene_type", "params", "target", "level"), [
-    ("code", {"code": "a = 1\n    print(a)\nb = 2"}, "line2", True),   # bare glyphs of a listing
+    ("code", {"code": "a = 1\n    print(a)\nb = 2", "line_numbers": False}, "line2", True),   # bare glyphs of a listing
     ("text_card", {"text": "The moon makes light", "highlight": ["moon"]}, "mark1", True),
     ("equation", {"latex": ["a - b = c"], "terms": ["b"]}, "step1", False),   # a level line would hide its signs
     ("end_card", {"title": "Thanks", "icon": "rocket"}, "icon", False),
 ])
 def test_glyphs_formulas_and_pictures_are_struck_too(make_project: Any, scene_type: str, params: dict[str, Any], target: str, level: bool) -> None:
-    scene = laid_out(load(make_project, scene_type, params), "s")
-    (strike,) = marked(scene, target, "struck")
+    with tiny_frame():
+        scene = laid_out(load(make_project, scene_type, params), "s")
+        (strike,) = marked(scene, target, "struck")
     assert set(slopes(strike)) == {level}
     mine, whole = callout_area(strike), callout_area(scene.find_targets(target)[0].mobject)
     assert whole.y0 - 1e-6 <= mine.y0 and mine.y1 <= whole.y1 + 1e-6 and abs(mine.width - whole.width) < 0.5
 
 
+def test_a_line_number_is_not_struck(make_project: Any) -> None:
+    scene = laid_out(load(make_project, "code", {"code": "a = 1\n    print(a)\nb = 2"}), "s")
+    (strike,) = marked(scene, "line2", "struck")
+    code, number = scene.find_targets("line2")[0].mobject
+    assert len(strike) == 1 and number.get_right()[0] < strike.get_left()[0] < code.get_left()[0]
+
+
 # ----- marks and stamps -----------------------------------------------------------------------------
+
+
+def test_a_mark_without_room_stays_on_its_word() -> None:
+    def at(x: float, y: float) -> Region:
+        return Region(x - 0.2, y - 0.2, x + 0.2, y + 0.2)
+
+    word, row, below = Region(-1, 0, 0, 0.5), Region(-3, 0, 3, 0.5), Region(-2, -1, 2, -0.5)
+    assert not reads_as_anothers(at(-0.5, 0.9), word, [row, below])   # above it
+    assert reads_as_anothers(at(3.4, 0.25), word, [row, below])   # at the end of its row, past other words
+    assert reads_as_anothers(at(-2.4, -0.75), word, [row, below])   # beside the next row
+    assert not reads_as_anothers(at(3.4, 0.25), row, [row, below])   # the whole row's
+
+
+def test_a_word_in_a_full_row_is_marked_on_its_corner(make_project: Any) -> None:
+    params = {"text": "Everyone always needs eight hours of sleep each night but naps never count towards it", "highlight": ["needs"]}
+    with tiny_frame((90, 160)):
+        scene = laid_out(load(make_project, "text_card", params), "s")
+        (sign,) = marked(scene, "mark1", "wrong")
+    word = callout_area(scene.find_targets("mark1")[0].mobject)
+    assert np.allclose(sign.get_center()[:2], [word.x1, word.y1], atol=0.01) and sign.height == pytest.approx(BADGE_HEIGHT)
 
 
 @pytest.mark.parametrize("target", ["item1", "item2", "item3"])

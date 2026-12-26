@@ -11,6 +11,7 @@ from typing import Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.callouts import _distance
 from vidgen.scenes.actions import _alpha, _follow
 from vidgen.scenes.callout_action import (
     LABEL_CLEARANCE, TEXT_TYPES, _overlaps, _region, label_avoid, label_bounds, view_region,
@@ -27,6 +28,8 @@ ICON_SHARE, ICON_LIMITS = 1.5, (0.5, 1.0)
 #: Distances (units) tried between a target and its mark or stamp, shortest first, and the smallest
 #: at the end of a row that nearly fills the frame.
 GAPS, SMALLEST_GAP = (0.25, 0.45, 0.8), 0.06
+#: Height (units) of a cross or check mark on the corner of a word with no free room near it.
+BADGE_HEIGHT = 0.3
 #: Opacity of a stamp's words over that of its plate (at most 1), when it fades with its target.
 TEXT_FADE = 1.6
 #: How far a line runs past its text at each end, and the widest gap between two texts it joins
@@ -43,12 +46,15 @@ class Strike(VGroup):
 
 
 def outermost_texts(mobjects: list[Mobject]) -> list[Mobject]:
-    """The texts, formulas and numbers in ``mobjects``, none of them part of another."""
+    """The texts, formulas and numbers in ``mobjects``, none of them part of another, without the
+    line numbers of code listings."""
+    line_numbers = {id(getattr(m, "line_numbers", None)) for mob in mobjects for m in mob.get_family() if isinstance(m, Code)}
     found: dict[int, Mobject] = {}
 
     def walk(m: Mobject) -> None:
         if isinstance(m, (*TEXT_TYPES, DecimalNumber)):
-            found.setdefault(id(m), m)
+            if id(m) not in line_numbers:
+                found.setdefault(id(m), m)
             return
         for sub in m.submobjects:
             walk(sub)
@@ -111,11 +117,29 @@ def right_of(part: Mobject, near: Region, level: float, bounds: Region) -> list[
     return [Region(x, level - part.height / 2, x + part.width, level + part.height / 2)] if x - near.x1 >= SMALLEST_GAP else []
 
 
+def reads_as_anothers(spot: Region, area: Region, avoid: list[Region]) -> bool:
+    """Whether a mark at ``spot`` stands nearer other text of ``avoid`` than ``area`` (its own row's
+    other words included). Level with ``area``, only text on that level counts."""
+    y = spot.center[1]
+    level = area.y0 <= y <= area.y1
+    others: list[Region] = []
+    for box in avoid:
+        if level and not box.y0 <= y <= box.y1:
+            continue
+        if _overlaps(box, area):   # the words before and after a word
+            sides = ((box.x0, area.x0), (area.x1, box.x1))
+            others += [Region(x0, box.y0, x1, box.y1) for x0, x1 in sides if x1 - x0 > SMALLEST_GAP]
+        else:
+            others.append(box)
+    own = _distance(spot, area)
+    return any(_distance(spot, other) < own - 1e-6 for other in others)
+
+
 def beside(part: Mobject, area: Region, rows: list[Region], *, bounds: Region, avoid: list[Region], texts: list[Region]) -> Callout:
     """``part`` moved beside ``area``: level with it at its right (else, inside it, right of one of its
     text ``rows``) where that is clear of ``avoid``, else around it, beside the row and then the whole of
-    ``texts`` it is in, else where it covers the fewest boxes. (A :class:`Callout`, so later labels
-    keep clear of it.)"""
+    ``texts`` it is in, else where it covers the fewest boxes; not nearer another box than ``area``
+    where that can be. (A :class:`Callout`, so later labels keep clear of it.)"""
     level = float(area.center[1])
     spots = right_of(part, area, level, bounds)
     spots += [spot for row in rows for spot in right_of(part, row, float(row.center[1]), bounds) if _inside(spot, area)]
@@ -126,7 +150,7 @@ def beside(part: Mobject, area: Region, rows: list[Region], *, bounds: Region, a
         spots.append(label_spot(
             (part.width, part.height), near, bounds=bounds, avoid=others, gaps=GAPS, clearance=LABEL_CLEARANCE, rivals=rivals, straight=True,
         ))
-    part.move_to(min(spots, key=lambda spot: sum(_overlaps(spot, box) for box in avoid)).center)
+    part.move_to(min(spots, key=lambda spot: (sum(_overlaps(spot, box) for box in avoid), reads_as_anothers(spot, area, avoid))).center)
     return Callout("label", area, part)
 
 
@@ -173,6 +197,7 @@ class MarkAs(Action):
         # a target may be bare glyphs (a code line, a marked word) of a text that another target holds
         texts = outermost_texts([*scene.mobjects, *(t.mobject for t in (*scene.targets, *targets))])
         blocks = [callout_area(text) for text in texts if any(id(m) in shown for m in text.family_members_with_points())]
+        all_rows = [_region(row) for row in text_rows(texts, shown)]
         self.made: list[Mobject] = []
         taken: list[Region] = []   # by the marks and stamps made here
         anims: list[Animation] = []
@@ -205,10 +230,16 @@ class MarkAs(Action):
                 sign = icon(ICONS[o.to], height=float(np.clip(ICON_SHARE * height, *ICON_LIMITS)), color=color, theme=scene.theme)
                 sign.box.replace(VGroup(*sign.parts), stretch=True)   # placed by what it draws
                 mark = beside(sign, area, [_region(row) for row in rows], bounds=bounds, avoid=[*avoid, *taken], texts=blocks)
+                spot = callout_area(mark)
+                if rows and (any(_overlaps(spot, row) for row in all_rows) or reads_as_anothers(spot, area, avoid)):
+                    mark.scale_to_fit_height(BADGE_HEIGHT).move_to([area.x1, area.y1, 0])
                 draw(mark, target, Fade(mark))
             if o.stamp.strip():
                 marked = _union([area, callout_area(mark)])
-                stamp = beside(callout_label(o.stamp, color=color, theme=scene.theme), marked, [], bounds=bounds, avoid=[*avoid, *taken, *blocks], texts=blocks)
+                plate = callout_label(o.stamp, color=color, theme=scene.theme)
+                stamp = beside(plate, marked, [], bounds=bounds, avoid=[*avoid, *taken], texts=blocks)
+                if reads_as_anothers(callout_area(stamp), marked, avoid):   # then off the whole text
+                    stamp = beside(plate, marked, [], bounds=bounds, avoid=[*avoid, *taken, *blocks], texts=blocks)
                 draw(stamp, target, Fade(stamp, rate_func=lambda alpha: smooth(max(0.0, 2 * alpha - 1))))
                 keep_readable(stamp, color, scene.theme.background)
         return anims
