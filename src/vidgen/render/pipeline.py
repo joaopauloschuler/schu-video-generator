@@ -211,7 +211,8 @@ def warn_audio(project: Project) -> None:
         s.beat_id for s in statuses if s.state == "stale" and s.moved_from is None and s.beat_id not in other_lines and s.beat_id not in waiting
     ]
     missing = [s.beat_id for s in statuses if s.state == "missing" and s.beat_id not in waiting]
-    other_lines = [beat_id for beat_id in other_lines if beat_id not in waiting]
+    to_voice = {s.beat_id for s in statuses if s.moved_from is None} - waiting.keys()
+    other_lines = [beat_id for beat_id in other_lines if beat_id in to_voice]
     folder = project_relative(project.audio_dir, project.root)
     recordings = _few([f"{folder}/{beat_id}.mp3" for beat_id in other_lines])
     speaks = f"{recordings} speaks {owner}'s line" if len(other_lines) == 1 else f"{recordings} speak {owner}'s lines"

@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -1022,14 +1023,119 @@ def test_a_recording_saved_after_an_interrupted_move_stays(abc: Path, api: FakeA
     assert [copy.read_bytes() for copy in (abc / "audio" / ".replaced").glob("*.mp3")] == [b"b"]
 
 
-def test_a_recording_that_another_config_uses_stays(make_project, api: FakeAPI, capsys) -> None:   # noqa: F811
-    video, _ = two_films(make_project, lines_config("A."), lines_config("A."))
-    record_lines(video.parent, b"a")
-    rewrite(video.parent, "New.", "A.")
+@pytest.fixture
+def backed_up(make_project, api: FakeAPI) -> Callable[..., Path]:   # noqa: F811
+    """A function that makes ``video.yaml`` with ``texts`` and its copy ``video_old.yaml``, whose first
+    ``recorded`` lines the author recorded (as ``rec A.``) and vidgen voiced the others."""
+    def make(*texts: str, recorded: int = 3, **overrides: Any) -> Path:
+        root = make_project(lines_config(*texts, **overrides))
+        make_project(lines_config(*texts, output="old", **overrides), name="video_old.yaml")
+        record_lines(root, *(f"rec {text}".encode() for text in texts[:recorded]))
+        run(root)
+        api.requests.clear()
+        return root
+    return make
+
+
+def voiced(root: Path, api: FakeAPI, capsys, *options: str) -> list[str]:   # noqa: F811
+    """What a run bills, which is what its dry run said; the shared folder stays as it is."""
+    before = files_of(root / "audio")
     capsys.readouterr()
-    run(video)
-    assert audio_of(video.parent) == {"talk_b1": b"a", "talk_b2": b"MP3:A."}
-    assert "talk_b1: your recording says an older text" in capsys.readouterr().err
+    assert run(root, "--dry-run", "--json", *options) == 0
+    planned = json.loads(capsys.readouterr().out)["paid_characters"]
+    assert not (root / "audio" / "video.yaml").exists() and api.requests == []
+    assert run(root, *options) == 0
+    assert files_of(root / "audio") == before and planned == sum(map(len, api.texts()))
+    return api.texts()
+
+
+def says_each(*texts: str) -> dict[str, bytes]:
+    """The audio of beats that say ``texts``: the author's, or vidgen's for a line with ``!``."""
+    return {f"talk_b{n}": (b"MP3:" if "!" in text else b"rec ") + text.encode() for n, text in enumerate(texts, start=1)}
+
+
+@pytest.mark.parametrize("before, after", [
+    (("A.", "B.", "C."), ("A.", "New!", "B.", "C.")),
+    (("A.", "B.", "C."), ("A.", "C.")),
+    (("A.", "B.", "C."), ("New!", "C.", "A.")),
+    (("A.", "B.", "Voiced!"), ("New!", "A.", "B.", "Voiced!")),
+])
+def test_recordings_follow_their_lines_when_another_config_has_them(backed_up, api: FakeAPI, capsys, before, after) -> None:   # noqa: F811
+    root = backed_up(*before, recorded=sum("!" not in text for text in before))
+    rewrite(root, *after)
+    assert voiced(root, api, capsys) == [text for text in after if text == "New!"]
+    assert audio_of(root, "audio/video.yaml") == says_each(*after) and audio_of(root) == says_each(*before)
+    api.requests.clear()
+    assert run(root) == run(root / "video_old.yaml") == 0 and api.requests == []
+    assert audio_of(root) == says_each(*before) and not (root / "audio" / "video_old.yaml").exists()
+
+
+def test_validate_render_and_tts_say_where_shared_recordings_go(backed_up, monkeypatch, capsys, caplog) -> None:
+    from vidgen.render.pipeline import warn_audio
+
+    root = backed_up("A.", "B.", "C.")
+    monkeypatch.chdir(root)
+    rewrite(root, "A.", "C.")
+    caplog.clear()
+    warn_audio(Project.load(root))
+    assert len(caplog.messages) == 1 and "talk_b3.mp3 is now talk_b2" in caplog.messages[0]
+    rewrite(root, "A.", "New!", "B.", "C.")
+    moved = "your recordings moved with their lines (talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them for free"
+    capsys.readouterr()
+    assert main(["validate"]) == 0 and moved in capsys.readouterr().err
+    caplog.clear()
+    warn_audio(Project.load(root))
+    assert [message.split(" - ")[0] for message in caplog.messages[:-1]] == ["audio/talk_b2.mp3 speaks video_old.yaml's line, not this film's"]
+    assert moved in caplog.messages[-1]
+    assert main(["tts"]) == 0
+    assert "audio/talk_b2.mp3 is video_old.yaml's narration; video.yaml's goes to audio/video.yaml/ (lines already" in capsys.readouterr().out
+
+
+def test_an_own_line_that_changes_does_not_leave_the_shared_folder(backed_up, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", "C.")
+    rewrite(root, "A.", "B, reworded.", "C.")
+    capsys.readouterr()
+    assert run(root) == 0 and "talk_b2: your recording says an older text" in capsys.readouterr().err
+    assert api.requests == [] and not (root / "audio" / "video.yaml").exists()
+
+
+def test_a_new_take_of_a_cold_open_line_does_not_leave_the_shared_folder(backed_up, api: FakeAPI) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", recorded=2, cold_open=["talk_b2"])
+    (root / "audio" / "talk_b2.mp3").write_bytes(b"a new take")
+    assert run(root) == 0 and api.requests == []
+    assert audio_of(root)["cold_open_talk_b2"] == b"a new take" and not (root / "audio" / "video.yaml").exists()
+
+
+def test_variants_leave_the_shared_folder_together(backed_up, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", "C.", variants={"tall": {"format": {"width": 90, "height": 160}}})
+    rewrite(root, "A.", "New!", "B.", "C.")
+    assert voiced(root, api, capsys, "--variant", "tall") == ["New!"]
+    assert run(root) == 0 and api.texts() == ["New!"]
+    assert states(root) == states(root, variant="tall") == ["own", "ok", "own", "own"]
+
+
+def test_a_hook_that_adds_a_shared_recording_is_billed_as_planned(backed_up, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", "C.")
+    rewrite(root, "A.", "New!", "B.", "C.")
+    hook = "from vidgen.api import hook\n\n\n@hook('pre_tts')\ndef add(ctx):\n    ctx.data['beats'].append('talk_b3')\n"
+    write_files(root, {"extensions/add.py": hook})
+    assert voiced(root, api, capsys) == ["New!", "B."]
+
+
+@pytest.mark.parametrize("beat_id, text", [("talk_b2", "New!"), ("talk_b3", "B.")])
+def test_a_named_beat_of_a_config_that_leaves_the_shared_folder(backed_up, api: FakeAPI, capsys, beat_id: str, text: str) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", "C.")
+    rewrite(root, "A.", "New!", "B.", "C.")
+    assert voiced(root, api, capsys, "--beat", beat_id) == [text]
+    assert audio_of(root, "audio/video.yaml") == {"talk_b1": b"rec A.", "talk_b3": b"rec B.", "talk_b4": b"rec C.", beat_id: b"MP3:" + text.encode()}
+
+
+def test_the_limit_counts_what_a_config_that_leaves_the_shared_folder_bills(backed_up, api: FakeAPI, capsys) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", recorded=2, cold_open=["talk_b2"])
+    rewrite(root, "A.", "New!", "B.", cold_open=["talk_b3"])
+    assert run(root, "--max-chars", "3") == 1 and api.requests == [] and not (root / "audio" / "video.yaml").exists()
+    assert voiced(root, api, capsys, "--max-chars", "4") == ["New!"]
+    assert audio_of(root, "audio/video.yaml") == says_each("A.", "New!", "B.") | {"cold_open_talk_b3": b"rec B."}
 
 
 def test_a_variant_copies_the_right_line_before_the_base_has_moved_it(make_project, api: FakeAPI) -> None:   # noqa: F811
@@ -1121,7 +1227,7 @@ def test_recordings_follow_their_lines_to_the_configs_own_folder(make_project, a
     scenes = lines_config("Hi.", scene="intro")["scenes"] + lines_config("B.", "C.")["scenes"]   # intro_b1 is video.yaml's
     make_project(lines_config() | {"scenes": scenes}, name="tea.yaml")
     capsys.readouterr()
-    assert run(tea, "--dry-run") == 0 and "dry run: 3 beat(s) to generate, 3 characters" in capsys.readouterr().out
+    assert run(tea, "--dry-run") == 0 and "dry run: 1 beat(s) to generate, 3 characters" in capsys.readouterr().out
     assert run(tea) == 0 and api.texts() == ["Hello.", "Hi."]
     assert audio_of(root, "audio/tea.yaml") == {"intro_b1": b"MP3:Hi.", "talk_b1": b"b", "talk_b2": b"c"}
     assert audio_of(root) == {"intro_b1": b"MP3:Hello.", "talk_b1": b"a", "talk_b2": b"b", "talk_b3": b"c"}
