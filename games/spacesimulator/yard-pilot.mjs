@@ -1,0 +1,245 @@
+import { CATALOG } from './yard-blueprint.mjs';
+import { createFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
+import { createFlightScene, VIEWS } from './yard-scene.mjs';
+import { bindPilotControls, pilotControls } from './yard-controls.mjs';
+import { createHud, flightInsets } from './yard-hud.mjs';
+import { button, el } from './yard-ui.mjs';
+
+const title = word => word[0].toUpperCase()+word.slice(1);
+const label = p => CATALOG[p.type].name+' · '+p.id;
+
+function serviceActions(s) {
+  const f=s.flight;
+  return {
+    Stage() {
+      const health = {...f.health};
+      const removed = stage(f);
+      s.view.separate(f,removed,health);
+      s.notice('Stage released · '+removed.length+' blocks');
+    },
+    Chute() {
+      f.chute=true;
+      s.notice('Parachute deployed');
+    },
+    Drill() {
+      const hatch = f.blueprint.parts.find(p => p.type==='airlock')?.id ?? f.blueprint.root;
+      const id = s.selected || hatch;
+      impact(f,id,6);
+      s.select(id);
+      s.showSystems(false);
+      s.notice('Impact · '+label(f.blueprint.parts.find(p => p.id===id))+' damaged. '+(f.eva ? 'Move in to repair.' : 'Choose EVA to repair.'),true);
+    },
+    EVA() {
+      startEVA(f);
+      s.cut();
+      s.controls.clear();
+      const damaged = f.blueprint.parts.find(p => f.health[p.id]<1);
+      if (damaged && !(f.health[s.selected]<1)) s.select(damaged.id);
+      s.showSystems(false);
+      s.showContext(false);
+      s.notice('Use the thrusters to move. Hold Reel in to return.');
+    },
+    Repair() {
+      s.notice(repair(f,s.selected)+' · '+label(f.blueprint.parts.find(p => p.id===s.selected)));
+    },
+    Board() {
+      board(f);
+      s.controls.clear();
+      s.notice('Back on board');
+    },
+    Priority() { f.priority=el('flightPriority').value; },
+  };
+}
+
+function togglePanel(panel,toggle,open) {
+  el(panel).hidden=!open;
+  el(toggle).setAttribute('aria-expanded',open);
+  el(toggle).setAttribute('aria-pressed',open);
+}
+
+/** Reuse the workbench renderer for test flights or an existing mutable flight. */
+export function installFlight(yard) {
+  const deck = new EventTarget();
+  const canvasLabel = yard.canvas.getAttribute('aria-label');
+  let active = null, timer, animation;
+  function emit(type) { deck.dispatchEvent(new CustomEvent(type,{detail:active})); }
+  function notice(message,error=false,duration=3600) {
+    clearTimeout(timer);
+    const item = el('flightMessage');
+    item.textContent=message;
+    item.className=error ? 'error' : 'ready';
+    item.hidden=!message;
+    if (duration && message) timer=setTimeout(() => { item.hidden=true; },duration);
+  }
+  function exit() {
+    if (!active) return;
+    cancelAnimationFrame(animation);
+    const s=active;
+    s.controls.clear();
+    emit('exit');
+    try { s.options.exit?.(s); }
+    finally {
+      active=null;
+      notice('');
+      s.view.dispose();
+      s.panel.replaceChildren();
+      el('flightDeck').hidden=true;
+      yard.main.classList.remove('flying');
+      yard.canvas.setAttribute('aria-label',canvasLabel);
+      yard.setActive(true);
+      s.previousFocus?.focus();
+    }
+  }
+
+  function start(f,options={}) {
+    if (active) throw new Error('Exit the current flight first.');
+    const previousFocus=document.activeElement;
+    const view=createFlightScene(yard.h.renderer,f);
+    const controls=pilotControls(f,tick);
+    const s={
+      flight:f, view, controls, previousFocus, options, notice, panel:el('flightContext'),
+      input:{}, selected:null, paused:!!options.paused,
+      get throttle() { return controls.throttle; },
+      get locked() { return !!f.result || !!options.locked?.(s); },
+      setThrottle:controls.setThrottle,
+      cut() { controls.setThrottle(0); },
+      pause(value=true) {
+        if (!value && s.locked) return;
+        controls.clear();
+        s.paused=value;
+        update();
+      },
+      setView(name) {
+        view.setView(name);
+        el('flightView').value=name;
+        if (name==='orbit') notice('Drag to orbit · Pinch or scroll to zoom');
+      },
+      select(id) {
+        s.selected=id || null;
+        view.select(s.selected);
+        el('flightPart').value=el('flightTarget').value=id ?? '';
+        if (id && !f.eva) {
+          const part=f.blueprint.parts.find(p => p.id===id);
+          notice(label(part)+' · '+Math.floor(100*f.health[id])+'%');
+        }
+      },
+      showSystems(open=true) {
+        if (open) s.showContext(false);
+        togglePanel('flightSystems','flightSystemsToggle',open);
+        update();
+      },
+      showContext(open=true) {
+        if (open) togglePanel('flightSystems','flightSystemsToggle',false);
+        togglePanel('flightContext','flightContextToggle',open && !!options.context);
+      },
+    };
+
+    function tick(input) {
+      s.input=input;
+      const outside=!!f.eva;
+      if (options.step) options.step(s,input);
+      else stepFlight(f,input);
+      if (active!==s) return;
+      if (outside && !f.eva) {
+        controls.clear();
+        s.notice('Back on board');
+        options.action?.(s,'board');
+      }
+      if (s.locked) s.pause();
+    }
+    function frame(now) {
+      if (active!==s) return;
+      try {
+        if (!s.paused && !s.locked) controls.advance(now);
+        if (active!==s) return;
+        options.frame?.(s);
+        if (active!==s) return;
+        update(now);
+        view.draw(f,s.input,options.nearby?.(s) ?? [],flightInsets());
+        emit('frame');
+      } catch (error) {
+        s.pause();
+        notice(error.message,true,0);
+      }
+      if (active===s) animation=requestAnimationFrame(frame);
+    }
+
+    active=s;
+    yard.setActive(false);
+    yard.main.classList.add('flying');
+    yard.canvas.setAttribute('aria-label','Flight view. Tap a block to inspect.');
+    el('flightDeck').hidden=false;
+    const update=createHud(s);
+    const actions=serviceActions(s);
+    s.action=name => {
+      if (s.locked) return;
+      try {
+        actions[name]();
+        options.action?.(s,name.toLowerCase());
+      } catch (error) { notice(error.message,true); }
+      update();
+    };
+    try {
+      s.setThrottle(options.throttle ?? 0);
+      s.setView(options.view ?? 'chase');
+      s.showSystems(false);
+      s.showContext(!!options.context);
+      options.start?.(s);
+      emit('start');
+      el('flightDeck').focus();
+      animation=requestAnimationFrame(frame);
+      return s;
+    } catch (error) {
+      exit();
+      throw error;
+    }
+  }
+
+  function trial(bp,options) {
+    const flight=createFlight(bp,options);
+    const air=flight.environment==='air';
+    const winged=air && flight.blueprint.parts.some(p => p.type==='wing');
+    const s=start(flight,{
+      label:'Test flight', trial:true, throttle:winged ? .07 : 0,
+      retry() { exit(); trial(bp,options); },
+    });
+    s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
+      'Tap thrusters to move · Open Systems to practice repairs');
+  }
+  const launch=button('Test flight',() => {
+    try { trial(yard.bp,yard.options); }
+    catch (error) { yard.notice(error.message,true,7500); }
+  },'up');
+  launch.id='launch';
+  launch.className='primary';
+  el('yardActions').append(launch);
+  for (const key of VIEWS) el('flightView').add(new Option(title(key),key));
+  for (const key of PRIORITIES) el('flightPriority').add(new Option(title(key),key));
+  el('flightView').onchange=e => active.setView(e.target.value);
+  // Return pointer users to the flight keys after adjusting a native widget.
+  for (const field of el('flightDeck').querySelectorAll('select,input')) {
+    let pointer=false;
+    field.addEventListener('pointerdown',() => { pointer=true; });
+    field.addEventListener('keydown',() => { pointer=false; });
+    field.addEventListener('change',() => { if (pointer) field.blur(); });
+    field.addEventListener('blur',() => { pointer=false; });
+  }
+  el('flightContextToggle').onclick=() => active.showContext(active.panel.hidden);
+  el('flightSystemsToggle').onclick=() => active.showSystems(el('flightSystems').hidden);
+  el('flightSystemsClose').onclick=() => active.showSystems(false);
+  el('flightPause').onclick=() => active.pause(!active.paused);
+  el('flightRetry').onclick=() => active.options.retry(active);
+  el('flightExit').onclick=exit;
+  el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
+  el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
+  el('flightCut').onclick=() => active.cut();
+  el('flightAssist').onclick=() => { active.controls.assist=!active.controls.assist; };
+  el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);
+  el('flightPriority').onchange=() => active.action('Priority');
+  for (const name of ['Stage','Chute','Drill','EVA','Board','Repair']) {
+    el('flight'+name).onclick=() => active.action(name);
+  }
+  bindPilotControls(yard.canvas,() => active);
+  Object.defineProperty(deck,'active',{get:() => active});
+  return Object.assign(deck,{ start, exit });
+}
