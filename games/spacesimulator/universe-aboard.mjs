@@ -3,7 +3,7 @@ import { hullOf,crossDoor,DESTINATIONS } from './universe-voyage.mjs';
 import { bearings } from './universe-bearing.mjs';
 import { cabinView } from './universe-cabins.mjs';
 import { installDirectory } from './universe-directory.mjs';
-import { look,face,grab,drift,guide,follow,gravity,boardRing,walkRing } from './universe-walk.mjs';
+import { look,face,grab,drift,guide,follow,gravity,boardRing,walkRing,ridingLift } from './universe-walk.mjs';
 
 function throughWindow(app,room) {
   const p=app.v.player;
@@ -226,6 +226,7 @@ export function installAboard(app) {
   app.registerMode('aboard',{
     enter() {
       hull=hullOf(app.v);
+      ascending=ridingLift(app.v.player);
       view=cabinView(hull);
       canvas.setAttribute('aria-label','First person. Drag or use arrow keys to look. M opens the deck guide.');
       el('modeHUD').append(ui.box);

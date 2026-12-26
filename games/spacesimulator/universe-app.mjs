@@ -147,7 +147,9 @@ function createBridge() {
     });
     if (location.hash==='#voyage') {
       history.replaceState(null,'',location.pathname+location.search);
-      app.open('voyage');
+      // Restoring an unseated player switches modes and closes open panels.
+      // Show the Shipyard picker after all mode installers have run.
+      queueMicrotask(() => app.open('voyage'));
     }
     requestAnimationFrame(frame);
   }

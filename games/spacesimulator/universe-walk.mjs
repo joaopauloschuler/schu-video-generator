@@ -46,7 +46,9 @@ export function traverse(p,room,closed,dt) {
       v[i]=0;
     } else {
       q[i]=next;
-      if (Math.abs(next)>=1) {
+      // A stopped player exactly on the shared plane belongs to the last
+      // room entered. Cross only on motion out of that room.
+      if (Math.abs(next)>=1 && v[i]*side>0) {
         q[i]-=side*2;
         return door.to;
       }
@@ -110,7 +112,10 @@ export function follow(hull,p,trip,closed,dt) {
 // are span, height above the walkway, and arc length. +Z motion follows
 // the curve, independent of the hull's attitude or the player's heading.
 export const RADIUS=8.6, OMEGA=.62;
-const SPOKE=RADIUS*Math.PI/2, LIFT=RADIUS-.94;
+const SPOKE=RADIUS*Math.PI/2, LIFT=RADIUS-.94, LIFT_SPEED=3.6;
+// The powered lift is the only motion with this upward speed. A saved
+// jump still follows its normal arc when returning to the gravity deck.
+export const ridingLift=p => p.ring && p.velocity[1]===LIFT_SPEED;
 export const gravity=p => OMEGA**2*(RADIUS-p.offset[1]);
 export const spokeDistance=p => p.offset[2]-SPOKE*Math.round(p.offset[2]/SPOKE);
 export function boardRing(p) {
@@ -129,7 +134,7 @@ export function walkRing(p,input,dt,returning=false) {
     q[0]=0;
     q[2]-=away;
     v[0]=v[2]=0;
-    v[1]=3.6;
+    v[1]=LIFT_SPEED;
     p.pitch+=clamp(1-p.pitch,dt*2.6);
     q[1]+=dt*v[1];
     if (q[1]>=LIFT) {

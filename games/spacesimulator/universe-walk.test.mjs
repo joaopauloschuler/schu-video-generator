@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edit,newBlueprint,starter } from './yard-blueprint.mjs';
 import { createVoyage,performVoyage,restoreVoyage,hullOf,crossDoor,STEP } from './universe-voyage.mjs';
-import { WALK_LIMIT,face,grab,drift,guide,follow,gravity,boardRing,walkRing } from './universe-walk.mjs';
+import { WALK_LIMIT,face,grab,drift,guide,follow,gravity,boardRing,walkRing,ridingLift } from './universe-walk.mjs';
 
 function ship(bp) {
   const v=createVoyage(bp);
@@ -63,6 +63,20 @@ test('bulkheads stop a drifting player and an oblique approach slides against th
   assert.ok(p.offset[0]<WALK_LIMIT);
 });
 
+test('braking exactly at a doorway keeps the same room after reload',() => {
+  const v=ship(edit(newBlueprint(),{op:'add',type:'hull',at:[0,-1,0]}));
+  v.player.offset[1]=-1+STEP;
+  v.player.velocity[1]=-1;
+  coast(v);
+  const room=v.player.room;
+  assert.equal(v.player.offset[1],1);
+  const copy=save(v);
+  coast(copy,{brake:true});
+  assert.equal(copy.player.room,room);
+  coast(copy);
+  assert.equal(copy.player.room,room);
+});
+
 test('guide moves through real doors from off center to every starter deck',() => {
   for (const key of ['tug','carrier','explorer','station','flagship']) {
     const v=ship(starter(key)), p=v.player, hull=hullOf(v);
@@ -114,8 +128,21 @@ test('gravity rises on descent, walking and jumping persist, a spoke returns to 
   assert.ok(p.offset[1]>.21);
   const resume=save(v).player;
   assert.deepEqual(resume,p);
+  assert.ok(!ridingLift(resume));
   for (let i=0;i<700 && resume.ring;i++) walkRing(resume,{},STEP,true);
   assert.ok(!resume.ring);
   assert.deepEqual(resume.offset,[0,0,0]);
   assert.deepEqual(resume.velocity,[0,0,0]);
+});
+
+test('resuming a lift in mid-ascent carries the player back to the hub',() => {
+  const v=ship();
+  v.player.room=hullOf(v).rooms.find(r => r.type==='ring').id;
+  boardRing(v.player);
+  for (let i=0;i<420;i++) walkRing(v.player,{},STEP);
+  for (let i=0;i<90;i++) walkRing(v.player,{},STEP,true);
+  const p=save(v).player;
+  const ascending=ridingLift(p);
+  for (let i=0;i<250 && p.ring;i++) walkRing(p,{},STEP,ascending);
+  assert.ok(!p.ring);
 });
