@@ -1,5 +1,5 @@
 """Dubbing: per-language voices of the same kind, timings and lint per language,
-``--all-languages``. No rendering."""
+``--all-languages``; several variants in one command. No rendering."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 import yaml
 
-from vidgen import dubbing
-from vidgen.cli import main, validate_warnings
+from vidgen import cli, dubbing
+from vidgen.cli import build_parser, main, validate_warnings
 from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
@@ -198,8 +198,90 @@ def test_lint_per_language_sees_each_languages_timing(make_project, monkeypatch:
     out = capsys.readouterr().out
     assert "== base config (no language) ==\nfailed=True" in out and "== pt (pt-BR) ==\nfailed=False" in out
     assert [v for v, _ in seen] == [None, "pt"]
+    assert main(["lint", str(root), "--all-languages"]) == 1
+    assert "warning: not checked: wide (same language as the base); --all-variants checks them" in capsys.readouterr().err
     assert main(["lint", str(root), "--all-languages", "--variant", "pt"]) == 1
     assert "leave out --variant" in capsys.readouterr().err
+
+
+@pytest.fixture(params=["lint", "render", "storyboard", "thumbnail"])
+def ran(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> tuple[str, list[str | None]]:
+    """A command that takes several variants, and the variants it ran (its work replaced: ``wide`` fails)."""
+    variants: list[str | None] = []
+
+    def run(args: Any, variant: str | None) -> Any:
+        variants.append(variant)
+        return {"variant": variant, "ok": variant != "wide"} if args.json else int(variant == "wide")
+
+    monkeypatch.setattr(cli, f"_{request.param}", run)
+    return request.param, variants
+
+
+def test_several_variants_run_in_order(make_project, ran, capsys: pytest.CaptureFixture[str]) -> None:
+    command, variants = ran
+    root = str(dubbed_project(make_project))
+    assert main([command, root, "--variant", "wide", "--variant", "pt", "--variant", "wide"]) == 1
+    assert capsys.readouterr().out == "== wide (no language) ==\n== pt (pt-BR) ==\n" and variants == ["wide", "pt"]
+    variants.clear()
+    assert main([command, root, "--all-variants"]) == 1
+    assert capsys.readouterr().out.startswith("== base config (no language) ==\n== pt (pt-BR) ==\n== wide") and variants == [None, "pt", "wide"]
+    assert main([command, root, "--variant", "wide", "--variant", "pt", "--json"]) == 1
+    doc = json.loads(capsys.readouterr().out)
+    assert (doc["command"], doc["ok"]) == (command, False) and [d["variant"] for d in doc["variants"]] == ["wide", "pt"] and "languages" not in doc
+
+
+def test_one_variant_keeps_its_output(make_project, ran, capsys: pytest.CaptureFixture[str]) -> None:
+    command, variants = ran
+    root = str(dubbed_project(make_project))
+    for given in ([], ["--variant", "pt"], ["--variant", "pt", "--variant", "pt"]):
+        assert main([command, root, *given]) == 0
+    assert capsys.readouterr().out == "" and variants == [None, "pt", "pt"]
+    assert cli._run_json(lambda args: cli.each_variant(args, command, {"pt": None}, lambda v: {"variant": v, "ok": True, "warnings": []}),
+                         build_parser().parse_args([command, root, "--json"])) == 0
+    assert json.loads(capsys.readouterr().out) == {"variant": "pt", "ok": True, "warnings": []}
+
+
+def test_a_wrong_variant_or_scene_runs_nothing(make_project, ran, capsys: pytest.CaptureFixture[str]) -> None:
+    command, variants = ran
+    data = kokoro_cast(language=None)
+    data["scenes"].append({"id": "end", "type": "title", "params": {"title": "x"}, "duration": 1})
+    data["variants"] = {"short": {"scenes": data["scenes"][:1]}, "bad": {"title": ["x"]}}
+    root = str(make_project(data))
+    options = [["--scene", "end"], *([["--only", "end"]] if command == "render" else [])]
+    for given, message in (
+        (["--variant", "short", "--variant", "nope"], "unknown variant 'nope'; available variants: bad, short"),
+        (["--all-variants"], "variant 'bad'"),
+        *((["--variant", "short", "--variant", "short", "--variant", "bad", *option], "variant 'short': unknown scene 'end'; scenes: s") for option in options),
+        (["--all-variants", "--scene", "nope"], "base config: unknown scene 'nope'; scenes: s, end"),
+        (["--all-variants", "--variant", "short"], "--all-variants makes the base config and every variant: leave out --variant"),
+    ):
+        assert main([command, root, *given]) == 1
+        assert message in capsys.readouterr().err
+    if command in ("lint", "render"):
+        assert main([command, root, "--all-variants", "--all-languages", "--variant", "short"]) == 1
+        assert "leave out --variant and --all-languages" in capsys.readouterr().err
+    assert variants == []
+
+
+def test_all_variants_without_variants_is_the_base_config(make_project, ran, capsys: pytest.CaptureFixture[str]) -> None:
+    command, variants = ran
+    assert main([command, str(make_project(kokoro_cast(language=None))), "--all-variants", "--json"]) == 0
+    assert [d["variant"] for d in json.loads(capsys.readouterr().out)["variants"]] == [None] == variants
+
+
+def test_the_other_commands_refuse_a_second_variant(capsys: pytest.CaptureFixture[str]) -> None:
+    [commands] = [action.choices for action in build_parser()._actions if isinstance(action.choices, dict)]
+    several, one = [], []
+    for name, parser in commands.items():
+        for action in parser._actions:
+            if "--variant" in action.option_strings:
+                (several if action.dest == "variants" else one).append(name)
+    assert several == ["render", "storyboard", "thumbnail", "lint"] and len(one) == 20
+    needed = {"audio": ["check"], "motion": ["check"], "narration": ["import", "x"], "generate": ["run"], "export": ["gif"], "character": ["x"]}
+    for name in one:
+        assert main([name, *needed.get(name, []), "--variant", "a", "--variant", "b"]) == 2
+        every = ", or use --all-languages" if name == "tts" else ""
+        assert f"argument --variant: given twice (a, b); vidgen {name} takes one variant{every}\n" in capsys.readouterr().err
 
 
 def test_tts_dry_run_for_every_language_as_json(make_project, capsys: pytest.CaptureFixture[str]) -> None:

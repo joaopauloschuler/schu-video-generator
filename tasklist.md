@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 685** (the last completed step is 684). Each step raises this number in its commit.
+**Next step number: 686** (the last completed step is 685). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -759,7 +759,6 @@ Nice-to-have / performance
 - [ ] `line_chart` with `stops` and `events` or `periods`: each mark adds its own step after the curve, so the steps outnumber the beats and beat 1 draws two stops, ahead of the voice. Let a mark appear in the step whose stop reaches it (`reveal_steps` in the same way), and let `vidgen validate` warn when a chart with `stops` still has more steps than beats
 - [ ] `vars:` in a variant with a decimal comma: `${growth}` inside a sentence stays "12.5" in the narration, captions and SRT while the chart beside it shows "12,5" (`variables.py`; `${growth:g}` is right)
 - [ ] `vars: {on: true}` fails with "vars.True: ... put it in quotes": say that YAML reads `on`, `off`, `yes` and `no` as true and false
-- [ ] `vidgen render --variant vertical --variant square` renders only the last variant without a word: render each in turn, or refuse
 - [ ] `vidgen script --apply FILE --beat ID` fails with an `IndexError` when the page has no text for that beat and the project's text has a no-break space (`_with_special_spaces`, `narration_apply.py`)
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
@@ -775,7 +774,6 @@ Nice-to-have / performance
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
-- [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last
 - [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
 - [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
 - [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
@@ -789,3 +787,4 @@ Nice-to-have / performance
 - [ ] `map` and `heatmap` with `scale_min` or `scale_max`: a value beyond the end gets the end's colour and the legend ends at a plain number, so 1000 reads as 20: label that end "≥ 20" and let `vidgen validate` name the values (`ColorScale.fraction`, `charts.py`)
 - [ ] `timeline` with even spacing accepts dates out of order, and `now:` then draws a past event as planned: `vidgen validate` should warn when known dates decrease
 - [ ] Feature: lint rule `chart_numbers`: the voice says another number than the chart, `stat` or table beside it (`calc_numbers` does this for `calculation` only)
+- [ ] MCP `thumbnail` with more than 8 pictures names a `next_offset`, but the tool has no `image_offset` parameter (all paths are in the document)

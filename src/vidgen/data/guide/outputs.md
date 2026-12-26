@@ -10,6 +10,7 @@
   Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
   An SRT, chapter list or other text file you edited by hand stays while vidgen's text is the same;
   when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
+- **Every format at once**: `vidgen lint --all-variants` (also `storyboard`, `render`, `thumbnail`), or `--variant` once for each.
 - **One scene with sound**: `vidgen render --preview --only ID` (repeatable) writes
   `exports/<output>_preview_only_<id>.mp4` with the scene's picture, voice, music and captions. It draws only
   that scene and leaves the film as it is; the next `vidgen render` reuses the scene. Use it to check a

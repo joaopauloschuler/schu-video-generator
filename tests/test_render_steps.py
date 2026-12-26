@@ -254,16 +254,40 @@ def test_a_failed_scene_under_force_names_the_scenes_left(film: Path, workers: W
     assert "go on with" not in capsys.readouterr().err
 
 
-def test_steps_through_all_languages_end(tmp_path: Path, workers: Workers, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("given, first", [
+    (["--all-languages"], []), (["--all-variants"], []), (["--variant", "es", "--variant", "pt"], ["--variant", "es"]),
+])
+def test_steps_through_all_languages_end(tmp_path: Path, workers: Workers, capsys: pytest.CaptureFixture[str], given: list[str], first: list[str]) -> None:
     root = tmp_path / "p"
-    write_config(root, {"a": "A", "b": "B"}, language="en", variants={"pt": {"language": "pt-BR"}})
-    assert main(["render", str(root), "--no-audio", "--force", "--all-languages", "--max-scenes", "1", "--json"]) == 1
-    commands = json.loads(capsys.readouterr().out)["error"]["details"]["commands"]
+    names = ["es", "pt"] if first else ["pt"]
+    write_config(root, {"a": "A", "b": "B"}, language="en", variants={name: {"language": name} for name in names})
+    assert main(["render", str(root), "--no-audio", "--force", *given, "--max-scenes", "1", "--json"]) == 1
+    error = json.loads(capsys.readouterr().out)["error"]
+    commands = error["details"]["commands"]
+    assert "variants not rendered yet: 1; then go on with: " in error["message"]
     assert [shlex.split(c)[3:] for c in commands] == [
-        ["--no-audio", "--force", "--scene", "b", "--max-scenes", "1"], ["--no-audio", "--force", "--variant", "pt", "--max-scenes", "1"]]
+        ["--no-audio", "--force", *first, "--scene", "b", "--max-scenes", "1"], ["--no-audio", "--force", "--variant", "pt", "--max-scenes", "1"]]
     assert main(shlex.split(commands[0])[1:]) == 0
     assert main(shlex.split(commands[1])[1:]) == 1
     assert main(next_command(capsys.readouterr().err)) == 0 and workers.drawn == ["a", "b", "a", "b"]
+
+
+def test_steps_through_named_variants_without_force(tmp_path: Path, workers: Workers, capsys: pytest.CaptureFixture[str]) -> None:
+    """The same command goes on (it reuses what is rendered); the JSON's commands, one per variant, get as far."""
+    root = tmp_path / "p"
+    write_config(root, {"a": "A", "b": "B"}, variants={name: {"language": name} for name in ("es", "pt")})
+    command, codes = ["render", str(root), "--no-audio", "--variant", "es", "--variant", "pt", "--max-scenes", "1"], []
+    while not codes or codes[-1]:
+        codes.append(main(command))
+        assert "variants not rendered yet" not in capsys.readouterr().err
+    assert codes == [1, 1, 0] and workers.drawn == ["a", "b", "a", "b"]
+
+    write_config(root, {"a": "new", "b": "new"}, variants={name: {"language": name} for name in ("es", "pt")})
+    assert main([*command, "--json"]) == 1
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["message"].endswith("run the same command again to go on")
+    assert [shlex.split(c)[1:] for c in error["details"]["commands"]] == [
+        ["render", str(root), "--no-audio", "--variant", name, "--max-scenes", "1"] for name in ("es", "pt")]
 
 
 def test_a_session_inside_another_keeps_its_extension_modules(film: Path) -> None:
