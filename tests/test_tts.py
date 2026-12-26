@@ -28,7 +28,9 @@ from vidgen.config import VoiceConfig
 from vidgen.errors import Interrupted, VidgenError
 from vidgen.next_command import tts_command
 from vidgen.project import Project, find_config_file
+from vidgen.speech import write_alignment
 from vidgen.tts.elevenlabs import ElevenLabsProvider
+from vidgen.tts.run import TTSPlan
 
 KEY = "sk_test_SECRET_key_1234567890"
 KPHI3 = Path("/home/claude/work/kphi3_paper_video")
@@ -2037,3 +2039,181 @@ def test_hook_error_aborts(make_project, api: FakeAPI, capsys: pytest.CaptureFix
     assert run(root) == 1
     assert "pre_tts hook added unknown beat id(s): zzz" in capsys.readouterr().err
     assert api.requests == []
+
+
+# ----- why a beat is billed, and a limit ---------------------------------------------------------
+
+
+def dry_run(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, Any]:
+    """The document of a dry run."""
+    capsys.readouterr()
+    assert run(root, "--dry-run", "--json", *args) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def reasons(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, str]:
+    return {beat["beat"]: beat["reason"] for beat in dry_run(root, capsys, *args)["beats"]}
+
+
+def tree(root: Path) -> dict[str, bytes | None]:
+    """Every folder and file of the project."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+
+def refused(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> str:
+    """The error of a run that must send and write nothing."""
+    folder = root if root.is_dir() else root.parent
+    before = tree(folder)
+    capsys.readouterr()
+    assert run(root, *args) == 1
+    output = capsys.readouterr()
+    assert tree(folder) == before and output.out == ""
+    return output.err
+
+
+def test_each_reason_for_new_audio(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", "B.", "C."))
+    assert reasons(root, capsys) == dict.fromkeys(("talk_b1", "talk_b2", "talk_b3"), "no_recording")
+    run(root)
+    assert reasons(root, capsys, "--beat", "talk_b2", "--force") == {"talk_b2": "voiced_again"}
+    edit(root, lambda d: (d["scenes"][0]["beats"][0].update(text="New."), d.update(pronunciation={"B.": "Bee."})))
+    (root / "audio" / "talk_b3.mp3").write_bytes(b"")
+    assert reasons(root, capsys) == {"talk_b1": "text_changed", "talk_b2": "text_changed", "talk_b3": "no_recording"}
+    make_project(lines_config("A.", "B.", "C.", voice={"voice_id": "other"}))
+    assert reasons(root, capsys) == {"talk_b1": "voice_changed", "talk_b2": "voice_changed", "talk_b3": "no_recording"}
+    run(root, "--dry-run")
+    assert "would generate talk_b1.mp3 (2 chars): voice or settings changed, same words\n" in capsys.readouterr().out
+    (root / "audio" / "talk_b1.hash").unlink()
+    assert reasons(root, capsys)["talk_b1"] == "unknown"
+
+
+def test_own_recordings_and_copies_have_a_reason_too(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    swap_in(root)
+    assert reasons(root, capsys, "--beat", "talk_b1") == {"talk_b1": "voiced_again"}
+    make_project(lines_config("A.", "New.", "B."))
+    doc = dry_run(root, capsys)
+    assert [(b["beat"], b["action"], b["reason"]) for b in doc["beats"]] == [("talk_b2", "generate", "text_changed"), ("talk_b3", "copy", "no_recording")]
+
+
+@pytest.mark.parametrize("record", [None, "[", '{"x": 1}'])
+def test_reasons_without_a_record_of_the_spoken_texts(make_project, api: FakeAPI, capsys, record: str | None) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    path = root / "audio" / ".spoken.json"
+    path.unlink()
+    if record is not None:
+        path.write_text(record, encoding="utf-8")
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="New."))
+    assert reasons(root, capsys) == {"talk_b1": "unknown"}
+    write_alignment(root / "audio", "talk_b1", "A.", b"MP3:A.", {k: [] for k in ("characters", "character_start_times_seconds", "character_end_times_seconds")})
+    assert reasons(root, capsys) == {"talk_b1": "text_changed"}
+    assert run(root) == 0 and list(json.loads(path.read_text(encoding="utf-8")).values()) == [hashlib.sha1(b"New.").hexdigest()]
+    write_alignment(root / "audio", "talk_b2", "B.", b"another MP3", {k: [] for k in ("characters", "character_start_times_seconds", "character_end_times_seconds")})
+    edit(root, lambda d: d["scenes"][0]["beats"][1].update(text="New too."))
+    assert reasons(root, capsys) == {"talk_b2": "unknown"}
+
+
+def test_a_record_of_spoken_texts_that_cannot_be_used_stops_no_run(make_project, api: FakeAPI, monkeypatch) -> None:
+    root = make_project(lines_config("A.", "B."))
+    read_text = Path.read_text
+
+    def locked(path: Path, *args: Any, **kwargs: Any) -> str:
+        if path.name == ".spoken.json":
+            raise PermissionError(13, "Permission denied")
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert run(root) == 0 and recorded(root) == says("A.", "B.")
+    edit(root, lambda d: d["scenes"][0]["beats"][0].update(text="New."))
+    assert run(root) == 0 and recorded(root) == says("New.", "B.")
+
+
+def test_the_record_of_spoken_texts_forgets_what_no_recording_says(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A."))
+    run(root)
+    say(root, "B.")
+    path = root / "audio" / ".spoken.json"
+    assert len(json.loads(path.read_text(encoding="utf-8"))) == 2   # A. is a take
+    shutil.rmtree(root / "audio" / ".takes")
+    run(root)
+    assert list(json.loads(path.read_text(encoding="utf-8")).values()) == [hashlib.sha1(b"B.").hexdigest()]
+
+
+def test_a_run_over_the_limit_sends_and_writes_nothing(make_project, api: FakeAPI, capsys, monkeypatch) -> None:
+    root = make_project(lines_config("One.", "Two."))
+    monkeypatch.chdir(root)
+    assert refused(root, capsys, "--max-chars", "7") == (
+        "error: this run would bill 8 characters, more than the limit of 7 (--max-chars); none of them was sent. "
+        "`vidgen tts --dry-run` lists the beats and why each is billed\n")
+    doc = dry_run(root, capsys, "--max-chars", "7")
+    assert doc["ok"] and doc["paid_characters"] == 8 and doc["problems"] == ["this run would bill 8 characters, more than the limit of 7 (--max-chars)"]
+    run(root, "--dry-run", "--max-chars", "7")
+    assert "  problem: this run would bill 8 characters, more than the limit of 7 (--max-chars) (a real run refuses)\n" in capsys.readouterr().out
+    assert api.requests == []
+    assert run(root, "--max-chars", "8") == 0 and api.texts() == ["One.", "Two."]   # exactly at the limit
+    assert "`vidgen tts --dry-run --force --beat talk_b1`" in refused(root, capsys, "--force", "--beat", "talk_b1", "--max-chars", "3")
+    assert run(root, "--max-chars", "0") == 0 and len(api.requests) == 2
+
+
+def test_max_chars_wins_over_the_config(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("One.", "Two.", narration={"max_paid_chars": 5}))
+    assert "more than the limit of 5 (narration.max_paid_chars in video.yaml)" in refused(root, capsys)
+    assert "more than the limit of 0 (--max-chars)" in refused(root, capsys, "--max-chars", "0")
+    assert api.requests == [] and run(root, "--max-chars", "100") == 0 and len(api.requests) == 2
+
+
+@pytest.mark.parametrize("value", ["-1", "1.5", "many"])
+def test_max_chars_is_a_whole_number(make_project, api: FakeAPI, capsys, value: str) -> None:
+    assert run(make_project(lines_config("One.")), f"--max-chars={value}") == 2
+    assert "--max-chars: invalid value" in capsys.readouterr().err and api.requests == []
+
+
+def test_copies_and_stored_takes_are_within_any_limit(make_project, api: FakeAPI) -> None:
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    say(root, "C.")
+    make_project(lines_config("B.", "A.", "C."))
+    assert run(root, "--max-chars", "0") == 0 and recorded(root) == says("B.", "A.", "C.") and len(api.requests) == 3
+
+
+def test_free_voices_do_not_count(make_project) -> None:
+    beats = list(Project.load(make_project(lines_config("One.", "Two!!"))).beats())
+    voices = {"talk_b1": VoiceConfig(provider="kokoro", voice="af_heart"), "talk_b2": VoiceConfig()}
+    plan = TTSPlan(Path("audio"), todo=[beat for _, beat in beats], beat_voices=voices)
+    assert (plan.characters, plan.paid_characters) == (9, 5)
+
+
+def test_a_refused_config_does_not_leave_the_shared_folder(make_project, api: FakeAPI, capsys) -> None:
+    coffee, tea = two_films(make_project)
+    run(coffee)
+    assert reasons(tea, capsys) == {"talk_b1": "no_recording", "talk_b2": "no_recording"}
+    assert reasons(tea, capsys, "--force") == {"talk_b1": "no_recording", "talk_b2": "voiced_again"}   # as a real run, which copies Thanks.
+    assert "would bill 13 characters" in refused(tea, capsys, "--max-chars", "12")
+    assert run(tea, "--max-chars", "13") == 0 and api.texts() == [*COFFEE, TEA[0]]
+    assert (coffee.parent / "audio" / "tea.yaml").is_dir() and recorded(coffee) == says(*COFFEE) and recorded(tea) == says(*TEA)
+
+
+def test_a_refused_run_moves_no_recording_of_the_authors(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("A."))
+    write_files(root, {"audio/talk_b1.mp3": "mine"})
+    run(root)
+    make_project(lines_config("New.", "A."))
+    assert "would bill 4 characters" in refused(root, capsys, "--max-chars", "3")
+    assert reasons(root, capsys) == {"talk_b1": "no_recording"}
+    assert run(root, "--max-chars", "4") == 0 and (root / "audio" / "talk_b2.mp3").read_bytes() == b"mine" and api.texts() == ["New."]
+
+
+def test_a_hook_that_adds_beats_only_in_a_real_run_is_still_held_to_the_limit(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("One.", "Two."))
+    hook = "from vidgen.api import hook\n@hook('pre_tts')\ndef skip(ctx):\n    if ctx.data['dry_run']:\n        ctx.data['beats'].remove('talk_b2')\n"
+    write_files(root, {"extensions/skip.py": hook})
+    assert run(root, "--max-chars", "4") == 1 and "would bill 8 characters" in capsys.readouterr().err and api.requests == []
+
+
+def test_a_cold_open_copy_whose_source_a_hook_skips_counts_as_billed(make_project, api: FakeAPI, capsys) -> None:
+    root = make_project(lines_config("One.", "Two.", cold_open=["talk_b2"]))
+    write_files(root, {"extensions/skip.py": "from vidgen.api import hook\n@hook('pre_tts')\ndef skip(ctx):\n    ctx.data['beats'].remove('talk_b2')\n"})
+    assert run(root, "--max-chars", "7") == 1 and "would bill 8 characters" in capsys.readouterr().err and api.requests == []
+    assert run(root, "--max-chars", "8") == 0 and sorted(api.texts()) == ["One.", "Two."]

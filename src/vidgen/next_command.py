@@ -40,12 +40,13 @@ def _command_line(words: Sequence[str]) -> str:
 
 
 def tts_command(
-    config_file: Path, *, force: bool, variant: str | None = None, beat_ids: Sequence[str] = (), voices: Sequence[str] = (), dry_run: bool = False
+    config_file: Path, *, force: bool, variant: str | None = None, beat_ids: Sequence[str] = (), voices: Sequence[str] = (), dry_run: bool = False,
+    all_languages: bool = False,
 ) -> str:
     """The ``vidgen tts`` command with these options, quoted for this system's shell, to paste in
     the current folder."""
     words = ["vidgen", "tts", *_project_words(config_file)]
-    words += [flag for flag, given in (("--dry-run", dry_run), ("--force", force)) if given]
+    words += [flag for flag, given in (("--dry-run", dry_run), ("--force", force), ("--all-languages", all_languages)) if given]
     if variant is not None:
         words += ["--variant", variant]
     for option, values in (("--beat", beat_ids), ("--voice", voices)):

@@ -390,7 +390,7 @@ def tts_document(
 ) -> dict[str, Any]:
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
     ``generate`` (with a ``source`` and 0 characters: an effect or emotion applied to stored speech) or
-    ``copy`` of a stored recording, its voice, characters billed and the
+    ``copy`` of a stored recording, the ``reason`` it has no current audio, its voice, characters billed and the
     spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
     a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
@@ -430,6 +430,7 @@ def tts_document(
                 "voice": plan.voice_of(beat),
                 **engine(plan.engine(beat)),
                 "action": "copy" if beat.id in plan.reuse else "generate",
+                "reason": plan.reasons[beat.id],
                 "characters": 0 if source is not None else len(says),
                 "estimated_cost": None if cost is None else round(cost, 6),
                 "says": says if says != beat.text else None,
@@ -457,6 +458,7 @@ def tts_document(
         force=force,
         provider=project.voice().provider,
         characters=plan.characters,
+        paid_characters=plan.paid_characters,
         estimated_cost=round(total, 6),
         unknown_cost=unknown,
         price_note=plan.price_note,

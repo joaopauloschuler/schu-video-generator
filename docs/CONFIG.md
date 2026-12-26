@@ -2783,6 +2783,7 @@ uses them.
 narration:
   pad: 0.35               # seconds of silence after each beat
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
+  max_paid_chars: 2000    # `vidgen tts` refuses a run that would bill more (default: no limit)
 ```
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
@@ -2811,6 +2812,7 @@ vidgen tts                    # generate missing/stale beats only
 vidgen tts --beat s2_b1       # only these beats (still skipped if up to date), also ones you recorded
 vidgen tts --voice ana        # only the beats of this voice (voices:; default = the base voice)
 vidgen tts --force            # regenerate (combine with --beat to limit it)
+vidgen tts --max-chars 500    # refuse the run when it would bill more than 500 characters
 vidgen tts --variant spanish  # audio for a variant
 vidgen validate               # prints e.g. "audio: 18 ok, 2 stale, 1 missing"
 ```
@@ -2822,6 +2824,18 @@ scene's or its own from [`voices:`](#multiple-voices-voices), else `voice:`). Ed
 one beat regenerates only that beat: the neighbours' text is sent for intonation but is not part
 of the hash, and neither is `context`. Hash files written by the original kphi3 script are
 accepted while `output_format` and `settings` keep their defaults.
+
+**Why a beat is billed.** `vidgen tts --dry-run` ends the line of each beat it would voice with the
+reason: `no recording`, `voiced again as asked` (`--force`, `--beat`), `what the voice says changed`
+(the text or its pronunciation), `voice or settings changed, same words`, or `reason not recorded`: no
+`.hash`, or audio of an older version, which did not record what it says. `vidgen tts` records that in
+`audio/.spoken.json`; commit it with `audio/`.
+
+**A limit.** With `--max-chars N` or `narration: {max_paid_chars: N}` a run that would bill more than N
+characters is refused before anything is sent or written; `--dry-run` lists it as a `problem:`. The option
+wins over the config, also when it is higher; `0` allows only free work. Kokoro voices, copies and stored
+speech do not count. With `--all-languages` the limit of the base config (or `--max-chars`) holds for all
+languages together, and a variant's own `max_paid_chars` for that variant.
 
 **Nothing to say.** A beat whose spoken text has no letter, number or spoken sign (`...`, `—`, `♪`,
 an emoji) is never requested: `vidgen tts` names every such beat it would voice and stops before the
@@ -21500,7 +21514,9 @@ config too.
 **Every language.** `vidgen tts`, `render` and `lint` with `--all-languages`
 ([dubbing](#dubbing-dub---all-languages)) print one envelope whose only other key is
 `languages`: the documents of the base config and of each variant in another language, in that
-order, each as the command prints it for one variant; `ok` is true when every one is.
+order, each as the command prints it for one variant; `ok` is true when every one is. `vidgen tts
+--dry-run` adds `paid_characters`, the sum over the languages, and `problems`: that the sum is over the
+[limit](#narration-audio-elevenlabs) (else `[]`).
 
 ```json
 {"version": 1, "vidgen": "0.3.0", "command": "render", "ok": false, "warnings": [],
@@ -22198,14 +22214,15 @@ voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to con
 | `dry_run`, `force` | bool | the options |
 | `provider` | str | the video's TTS provider: `elevenlabs`, `openrouter` or `kokoro` (see [narration providers](#narration-providers)) |
 | `characters` | int | characters sent (or that a run would send) for synthesis: what ElevenLabs and most OpenRouter models bill |
+| `paid_characters` | int | `characters` without those of Kokoro voices: what [`--max-chars`](#narration-audio-elevenlabs) limits |
 | `estimated_cost` | float | US dollars of the beats to synthesise whose price is known (OpenRouter models priced per character; Kokoro: 0, it runs locally; ElevenLabs bills a plan's quota: never estimated) |
 | `unknown_cost` | int | beats to synthesise with no known price (ElevenLabs, OpenRouter models that bill the generated audio, OpenRouter not reachable) |
 | `price_note` | str \| null | what the estimate is based on (`OpenRouter prices of <date>`, that they could not be read, the ElevenLabs note, `free (local): ...` for Kokoro) |
 | `prices` | object | `{model: {per_character, basis}}` of the OpenRouter models used (`per_character` `null` when unknown; `basis` says why) |
-| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed; every provider: `problems` names the beats with nothing to say (`...`) |
+| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed; every provider: `problems` names the beats with nothing to say (`...`) and says when the run is over its limit |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs), or with `force` the one in `audio/.rejected/` of the replaced take (else `null`) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, reason, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `reason` [why it gets new audio](#narration-audio-elevenlabs) (also for a copy): `no_recording`, `voiced_again`, `text_changed`, `voice_changed` or `unknown`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs), or with `force` the one in `audio/.rejected/` of the replaced take (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
 | `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |

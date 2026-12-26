@@ -1054,6 +1054,8 @@ class NarrationConfig(_Strict):
     """Seconds of silence after each beat."""
     words_per_second: PositiveFloat = DEFAULT_WORDS_PER_SECOND
     """Speech rate used to estimate a beat's duration when it has no audio yet."""
+    max_paid_chars: int | None = Field(default=None, ge=0)
+    """`vidgen tts` refuses a run that would bill more characters than this, before it sends anything (Kokoro is free and does not count); --max-chars replaces it for one run; default: no limit."""
 
 
 class SttConfig(_Strict):

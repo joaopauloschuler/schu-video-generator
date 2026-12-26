@@ -473,3 +473,12 @@ def test_word_times_are_recorded_once(make_project: Any, config: dict[str, Any],
 
 def test_modules_that_only_write_files_or_sound_are_no_render_inputs() -> None:
     assert {"audio_only.py", "review.py", "transcripts.py"} <= NOT_RENDER_INPUTS
+
+
+def test_the_limit_of_a_tts_run_makes_nothing_stale(make_project: Any) -> None:
+    def fingerprints(**narration: Any) -> list[str]:
+        project = project_with(make_project, {}, narration=narration)
+        return [scene_fingerprint(project, scene.id) for scene in project.config.scenes]
+
+    assert fingerprints(max_paid_chars=100) == fingerprints(max_paid_chars=0) == fingerprints()
+    assert fingerprints(pad=1.0) != fingerprints()

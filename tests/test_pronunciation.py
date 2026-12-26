@@ -228,7 +228,7 @@ def test_tts_sends_the_spoken_text_and_hashes_it(make_project, api: FakeAPI, cap
     assert [s.state for s in tts.audio_status(Project.load(root))] == ["ok", "stale", "stale"]
     assert run(root, "--dry-run") == 0
     out = capsys.readouterr().out
-    assert "would generate a_b2.mp3 (17 chars)\n    says: plane words here." in out
+    assert "would generate a_b2.mp3 (17 chars): what the voice says changed\n    says: plane words here." in out
     assert "a_b1" not in out and "dry run: 2 beat(s) to generate, 36 characters; 1 up to date" in out
     assert run(root) == 0
     assert api.texts()[3:] == ["plane words here.", "Another plane beat."]

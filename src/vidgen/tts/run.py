@@ -29,6 +29,7 @@ from vidgen.tts import NOTHING_TO_SAY_FIX, TTSProvider, beat_providers, ignored_
 from vidgen.tts.cache import (
     REPLACED_DIR,
     TAKES_DIR,
+    VOICING_REASONS,
     BeatAudioStatus,
     apply_own_moves,
     atomic_write,
@@ -68,16 +69,18 @@ from vidgen.tts.cache import (
     read_own_marker,
     read_written,
     received_path,
+    record_spoken,
     record_written,
     recording_folders,
     stage_recording,
     unimported_recordings,
     unimported_warnings,
+    voicing_reason,
     write_own_marker,
     write_received,
     write_take,
 )
-from vidgen.next_command import commands_after_failed_force, go_on_text
+from vidgen.next_command import commands_after_failed_force, go_on_text, tts_command
 from vidgen.voices import DEFAULT_VOICE, unknown_voice_message, voice_names
 from vidgen.yaml_comments import yaml_comment_warnings
 
@@ -101,6 +104,8 @@ class TTSPlan:
 
     audio_dir: Path
     todo: list[BeatConfig] = field(default_factory=list)
+    #: Beat id -> why it gets new audio (a key of :data:`~vidgen.tts.cache.VOICING_REASONS`), for ``todo``.
+    reasons: dict[str, str] = field(default_factory=dict)
     reuse: dict[str, Path] = field(default_factory=dict)
     #: Beat id -> the stored dry speech its effect or emotion is applied to, without a request.
     dry: dict[str, Path] = field(default_factory=dict)
@@ -192,6 +197,11 @@ class TTSPlan:
         """Characters that will be sent for synthesis (what ElevenLabs bills; context excluded)."""
         return sum(len(self.say(beat)) for beat in self.synthesised())
 
+    @property
+    def paid_characters(self) -> int:
+        """:attr:`characters` without those of Kokoro voices, which are free: what a limit counts."""
+        return sum(len(self.say(beat)) for beat in self.synthesised() if self.engine(beat).provider != "kokoro")
+
     def characters_by_voice(self) -> dict[str, tuple[int, int]]:
         """Voice name -> (beats to synthesise, their characters), in order of first use."""
         out: dict[str, tuple[int, int]] = {}
@@ -199,6 +209,33 @@ class TTSPlan:
             beats, chars = out.get(self.voice_of(beat), (0, 0))
             out[self.voice_of(beat)] = (beats + 1, chars + len(self.say(beat)))
         return out
+
+
+@dataclass(frozen=True)
+class PaidLimit:
+    """The most characters a run may bill, and where that is set."""
+
+    characters: int
+    source: str
+
+    def problem(self, paid: int, who: str = "this run") -> str | None:
+        """What is wrong when ``who`` would bill ``paid`` characters; ``None`` within the limit."""
+        if paid <= self.characters:
+            return None
+        return f"{who} would bill {paid} characters, more than the limit of {self.characters} ({self.source})"
+
+
+def paid_limit(project: Project, max_chars: int | None, source: str = "--max-chars") -> PaidLimit | None:
+    """The limit of a run: ``max_chars`` (set by ``source``), else the config's ``narration.max_paid_chars``."""
+    if max_chars is not None:
+        return PaidLimit(max_chars, source)
+    configured = project.config.narration.max_paid_chars
+    return None if configured is None else PaidLimit(configured, f"narration.max_paid_chars in {project.config_file.name}")
+
+
+def over_limit_error(problem: str, dry_run_command: str) -> VidgenError:
+    """The refusal of a run with the ``problem`` of a :class:`PaidLimit`."""
+    return VidgenError(f"{problem}; none of them was sent. `{dry_run_command}` lists the beats and why each is billed")
 
 
 def _check_voices(project: Project, voices: Sequence[str]) -> None:
@@ -634,7 +671,8 @@ def _dry_run(project: Project, plan: TTSPlan, providers: Mapping[str, TTSProvide
         emotion = project.beat_emotion(beat.id)
         if emotion is not None:
             note += f", {emotion.name}"
-        out(f"would generate {beat.id}.mp3 ({note})")
+        reason = "" if plan.is_stored(beat) else f": {VOICING_REASONS[plan.reasons[beat.id]]}"
+        out(f"would generate {beat.id}.mp3 ({note}){reason}")
         if beat.id not in moving and (kept := keep_unknown_recording(plan.audio_dir, beat.id, dry_run=True)) is not None:
             plan.keeps[beat.id] = kept
             out(f"    would keep {_kept_text(project, beat.id, kept)}")
@@ -774,6 +812,8 @@ def run_tts(
     voices: Sequence[str] = (),
     out: Callable[[str], None] = print,
     lookup: Callable[[list[str]], dict[str, Any]] | None = None,
+    max_chars: int | None = None,
+    limit_source: str = "--max-chars",
 ) -> TTSPlan:
     """Generate missing/stale narration audio for ``project``; returns the executed plan.
 
@@ -786,11 +826,40 @@ def run_tts(
     another process that writes the same audio folder is refused (:class:`VidgenError`).
     When that folder has the lines of another config, ``project`` gets its own (:func:`_leave_shared_folder`).
     The author's recordings first move to the beats that say their lines (:func:`_move_own_recordings`).
+    A run that would bill more characters than ``max_chars`` (named by ``limit_source`` in the error;
+    default: ``narration.max_paid_chars``) is refused before it sends or writes anything; a dry run
+    adds that to ``problems``. With a limit, the ``pre_tts`` hooks first run once more, with ``dry_run``.
     """
+    limit = paid_limit(project, max_chars, limit_source)
+
+    def check_limit(plan: TTSPlan) -> None:
+        problem = None if limit is None else limit.problem(plan.paid_characters)
+        if problem is not None and dry_run:
+            plan.problems.append(problem)
+        elif problem is not None:
+            command = tts_command(project.config_file, force=force, variant=project.variant, beat_ids=beat_ids, voices=voices, dry_run=True)
+            raise over_limit_error(problem, command)
+
+    if limit is not None and not dry_run:
+        check_limit(plan_without_writing(project, beat_ids=beat_ids, force=force, provider=provider, voices=voices))
     with locked_audio_folder(project, dry_run, out, provider) as moves:   # before the plan: it says what to pay for
-        plan = _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup)
+        plan = _plan_and_voice(project, beat_ids, force, dry_run, provider, voices, out, lookup, check_limit)
         plan.moves = moves
         return plan
+
+
+def plan_without_writing(
+    project: Project, *, beat_ids: Sequence[str] = (), force: bool = False, provider: TTSProvider | None = None, voices: Sequence[str] = ()
+) -> TTSPlan:
+    """The plan of a :func:`run_tts` dry run with these arguments, without its messages and prices.
+    ``project`` stays as it is."""
+    separate_audio = project.separate_audio
+    try:
+        if audio_owner(project, provider, warn=False) is not None:   # as _leave_shared_folder in a dry run
+            project.separate_audio = True
+        return _make_plan(project, beat_ids, force, True, provider, voices)[0]
+    finally:
+        project.separate_audio = separate_audio
 
 
 @contextmanager
@@ -885,16 +954,55 @@ def _leave_shared_folder(project: Project, provider: TTSProvider | None, dry_run
     return True
 
 
-def _plan_and_voice(
-    project: Project, beat_ids: Sequence[str], force: bool, dry_run: bool, provider: TTSProvider | None, voices: Sequence[str],
-    out: Callable[[str], None], lookup: Callable[[list[str]], dict[str, Any]] | None,
-) -> TTSPlan:
-    """:func:`run_tts` with the audio folder locked."""
+def _make_plan(
+    project: Project, beat_ids: Sequence[str], force: bool, dry_run: bool, provider: TTSProvider | None, voices: Sequence[str]
+) -> tuple[TTSPlan, dict[str, TTSProvider]]:
+    """:func:`plan_tts` after the ``pre_tts`` hooks, with the reasons, and each beat's provider."""
     plan = plan_tts(project, provider, beat_ids, force, voices)
     _apply_pre_tts(project, plan, force, dry_run)
     _sources_first(plan)
     providers = beat_providers(project) if provider is None else {beat.id: provider for _, beat in project.beats()}
+    _voice_copies_of_skipped_beats(plan, providers)
     plan.received = _find_received(plan, providers)   # again: a hook may have changed the beats
+    plan.reasons = _voicing_reasons(plan, providers, set(beat_ids), force)
+    return plan, providers
+
+
+def _voice_copies_of_skipped_beats(plan: TTSPlan, providers: Mapping[str, TTSProvider]) -> None:
+    """Take a cold-open copy out of ``plan.reuse`` when a hook skipped the source beat it would be
+    copied from: the run requests it, so it must count as billed."""
+    todo = {beat.id for beat in plan.todo}
+    for copy_id, source_id in plan.cold_open.items():
+        if source_id not in todo and not is_up_to_date(providers[source_id], plan.audio_dir, source_id, plan.spoken[source_id]):
+            plan.reuse.pop(copy_id, None)
+
+
+def _voicing_reasons(plan: TTSPlan, providers: Mapping[str, TTSProvider], beat_ids: set[str], force: bool) -> dict[str, str]:
+    """:attr:`TTSPlan.reasons`. In a dry run also for the author's recordings that have yet to move,
+    and for the folder the config has yet to get: it starts with copies of what is current."""
+    shared = plan.shared_dir or plan.audio_dir
+    is_made = plan.audio_dir == shared or plan.audio_dir.is_dir()
+    folder = plan.audio_dir if is_made else shared
+    moving = {source.stem for source in plan.moves.values() if source.parent == folder}
+    reasons = {}
+    for beat in plan.todo:
+        if beat.id in plan.moves:
+            reasons[beat.id] = "voiced_again"
+        elif beat.id in moving:
+            reasons[beat.id] = "no_recording"
+        else:
+            reason = voicing_reason(providers[beat.id], folder, beat.id, beat.text, plan.say(beat), force or beat.id in beat_ids)
+            is_there = is_made or (reason == "voiced_again" and beat.id not in plan.reuse)
+            reasons[beat.id] = reason if is_there else "no_recording"
+    return reasons
+
+
+def _plan_and_voice(
+    project: Project, beat_ids: Sequence[str], force: bool, dry_run: bool, provider: TTSProvider | None, voices: Sequence[str],
+    out: Callable[[str], None], lookup: Callable[[list[str]], dict[str, Any]] | None, check_limit: Callable[[TTSPlan], None],
+) -> TTSPlan:
+    """:func:`run_tts` with the audio folder locked."""
+    plan, providers = _make_plan(project, beat_ids, force, dry_run, provider, voices)
     texts = narration_text_warnings(project, {beat.id for beat in plan.synthesised()})
     for message in yaml_comment_warnings(project) + ignored_key_warnings(project) + texts:
         log.warning(message)   # before anything is paid for
@@ -910,10 +1018,12 @@ def _plan_and_voice(
 
     if dry_run:
         price_tts(plan, lookup=lookup)
+        check_limit(plan)
         _dry_run(project, plan, providers, force, out)
         return plan
 
     _say_own_recordings(plan, out)
+    check_limit(plan)   # again: a hook may choose other beats than in its dry run
     _check_before_paying(project, plan, providers)
     _mark_own_recordings(project, plan, providers)
     if provider is None and any(plan.engine(b).provider == "openrouter" for b in plan.synthesised()):
@@ -1091,6 +1201,7 @@ def _voice_beats(
             atomic_write(hash_path(plan.audio_dir, beat.id), key.encode("utf-8"))
             unwritten = None
             new_speech_kept = force
+            record_spoken(plan.audio_dir, key, text)
             remove_file(own_marker_path(plan.audio_dir, beat.id))   # until here a failure leaves the author's recording with its marker
             if received is not None:
                 remove_file(received)

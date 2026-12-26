@@ -53,6 +53,7 @@
    pronunciation applied (`says: ...`) and the character count (what is billed). Read it:
    numbers, acronyms and names are where voices go wrong.
 8. **`vidgen tts`**: voices only new or changed beats (needs `ELEVENLABS_API_KEY`; costs money).
+   Pass the count the user agreed to as `--max-chars N`: a run that would bill more is refused.
    Beats inserted, reordered or in a renamed scene keep their recordings (copied, free).
 9. **`vidgen render`** (`--preview` first): now timed by the real audio. Beats change length,
    so run `vidgen storyboard` and `vidgen lint` again: `narration_speed` and `dead_air` now

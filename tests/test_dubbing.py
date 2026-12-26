@@ -214,6 +214,46 @@ def test_tts_dry_run_for_every_language_as_json(make_project, capsys: pytest.Cap
     assert untranslated.startswith("2 of 4 beats still have the source text (en) although this variant is in pt-BR")
 
 
+def three_languages(make_project, monkeypatch: pytest.MonkeyPatch, limit: int | None = None, variants_limit: int | None = None) -> tuple[Path, list[str]]:
+    """A project whose base config, ``es`` and ``pt`` each bill 4 characters, and the texts sent."""
+    from test_tts import FakeAPI
+
+    api, sent = FakeAPI(), []
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: (sent.append(json.loads(request.data)["text"]), api(request, timeout))[1])
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "key")
+    variants = {name: {"language": name, "voice": {"voice_id": name}, "narration": {"max_paid_chars": variants_limit}} for name in ("es", "pt")}
+    scenes = [{"id": "s", "type": "text_card", "params": {"text": "x"}, "beats": [{"text": "One."}]}]
+    return make_project({"title": "T", "language": "en", "scenes": scenes, "variants": variants, "narration": {"max_paid_chars": limit}}), sent
+
+
+def test_languages_over_the_limit_together_send_nothing(make_project, monkeypatch, capsys: pytest.CaptureFixture[str]) -> None:
+    root, sent = three_languages(make_project, monkeypatch)
+    before = sorted(root.rglob("*"))
+    monkeypatch.chdir(root)
+    problem = "all languages together (base config 4, es 4, pt 4) would bill 12 characters, more than the limit of 11 (--max-chars)"
+    assert main(["tts", "--all-languages", "--max-chars", "11"]) == 1
+    assert f"error: {problem}; none of them was sent. `vidgen tts --dry-run --all-languages` lists" in capsys.readouterr().err
+    assert sent == [] and sorted(root.rglob("*")) == before
+    assert main(["tts", "--all-languages", "--dry-run", "--max-chars", "11"]) == 0
+    assert f"dry run of all languages: 12 characters to bill\n  problem: {problem} (a real run refuses)\n" in capsys.readouterr().out
+    assert main(["tts", "--all-languages", "--dry-run", "--max-chars", "11", "--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["paid_characters"] == 12 and doc["problems"] == [problem] and [d["problems"] for d in doc["languages"]] == [[], [], []]
+    assert main(["tts", "--all-languages", "--max-chars", "12"]) == 0 and len(sent) == 3
+
+
+def test_the_limits_of_the_configs_hold_for_all_languages(make_project, monkeypatch, capsys: pytest.CaptureFixture[str]) -> None:
+    root, sent = three_languages(make_project, monkeypatch, limit=11, variants_limit=11)
+    assert main(["tts", str(root), "--all-languages"]) == 1 and "limit of 11 (narration.max_paid_chars in video.yaml)" in capsys.readouterr().err
+    assert sent == [] and main(["tts", str(root), "--all-languages", "--max-chars", "50"]) == 0 and len(sent) == 3
+
+
+def test_one_language_over_its_own_limit_stops_them_all(make_project, monkeypatch, capsys: pytest.CaptureFixture[str]) -> None:
+    root, sent = three_languages(make_project, monkeypatch, variants_limit=3)
+    assert main(["tts", str(root), "--all-languages"]) == 1
+    assert "error: es would bill 4 characters, more than the limit of 3" in capsys.readouterr().err and sent == []
+
+
 # ----- on-screen texts and the example ------------------------------------------------------------
 
 

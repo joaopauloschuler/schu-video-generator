@@ -15,7 +15,8 @@ models with one pay-as-you-go key, most of them far cheaper per character (e.g.
 word timings (captions use estimates) and no `language_code`: the language follows the text and
 the voice. Read `vidgen tts --dry-run`: it names provider, model and voice, prints the price per
 character and the estimated cost (or why it is unknown) and `note:` / `problem:` lines — fix them
-before a real run. Then listen to one beat (`vidgen tts --beat ID`, `vidgen readback`) before
+before a real run. Each beat's line ends with why it is billed; `vidgen tts --max-chars N` (or `narration:
+{max_paid_chars: N}`) refuses a run that would bill more, before anything is sent. Then listen to one beat (`vidgen tts --beat ID`, `vidgen readback`) before
 voicing the whole video. One provider per video: named `voices:` change `voice` / `instructions`
 / `speed`, not `provider`; try another provider in a variant (it gets its own `audio/<variant>/`).
 ElevenLabs takes `voice_id` and `model_id`, Kokoro `voice`, OpenRouter `voice` and `model`: another

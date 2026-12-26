@@ -1084,7 +1084,7 @@ Event data:
 
 | event         | `ctx.data` keys |
 |---------------|-----------------|
-| `pre_tts`     | `beats` (list of beat ids about to be generated; remove ids to skip them), `audio_dir`, `force`, `dry_run` |
+| `pre_tts`     | `beats` (list of beat ids about to be generated; remove ids to skip them), `audio_dir`, `force`, `dry_run`; before a real run with a limit of characters (`--max-chars`) also dispatched with `dry_run` true |
 | `post_tts`    | `generated` (beat ids written, in order), `audio_dir`; an MP3 the hook changes in place still counts as vidgen's, not as the author's recording |
 | `pre_render`  | `scenes` (scene ids about to be rendered, config order; remove ids to reuse their existing render), `preview`, `variant`, `no_audio`, `render_dir` |
 | `post_scene`  | `scene_id`, `video` (the scene's MP4, before audio padding), `timings` (the scene's timings dict), `frames` (folder of the scene's stills with `--frames`, else `None`), `preview`, `variant` |

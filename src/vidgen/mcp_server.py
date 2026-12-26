@@ -880,7 +880,8 @@ def build_server(root: Path) -> Any:
           "needed) lists the beats, provider, model, voice and the characters that would be billed (OpenRouter: the "
           "estimated cost with its basis; Kokoro: free (local)). A real run with ElevenLabs or OpenRouter COSTS MONEY: "
           "only with dry_run=false and confirm_cost=true, after the user agreed; Kokoro is free and needs no "
-          "confirm_cost (its first run downloads the ~330 MB model).", paid)
+          "confirm_cost (its first run downloads the ~330 MB model). Each beat has the reason it is voiced; max_chars refuses "
+          "a run that would bill more characters than the user agreed to, before anything is sent.", paid)
     async def tts(
         ctx: Context,
         project: Project = ".",
@@ -890,10 +891,12 @@ def build_server(root: Path) -> Any:
         voice: Annotated[list[str] | None, Field(description="only the beats of these voices")] = None,
         variant: Variant = None,
         force: Annotated[bool, Field(description="regenerate even if up to date or the user's own recording (costs money)")] = False,
+        max_chars: Annotated[int | None, Field(ge=0, description="refuse the run when it would bill more characters than this "
+                                               "(default: narration.max_paid_chars of the config)")] = None,
     ) -> Any:
         if not dry_run and not confirm_cost and tts_provider(where(project), variant) not in FREE_TTS:
             raise ToolError(cost_refusal("tts", "calls the paid text-to-speech API"))
-        options = {"dry-run": dry_run, "beat": beat, "voice": voice, "variant": variant, "force": force}
+        options = {"dry-run": dry_run, "beat": beat, "voice": voice, "variant": variant, "force": force, "max-chars": max_chars}
         return answer(await call(ctx, args_of(["tts"], [str(where(project))], options), heavy=True))
 
     @tool("The whole narration in video order, for the user to approve before tts or to read aloud: every beat's speaker, "

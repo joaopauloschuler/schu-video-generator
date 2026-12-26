@@ -791,8 +791,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
     # deleting the frames clips after a render, and encoding the joined film, change no scene (`render.intermediate` can)
+    # the limit of a `vidgen tts` run changes no audio
     config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
-                                                             "render": {"keep_intermediates", "crf", "max_mb"}})
+                                                             "render": {"keep_intermediates", "crf", "max_mb"}, "narration": {"max_paid_chars"}})
     assets = project.root / "assets"
     # generated clips reach renders only as takes ("generated" below); music files are mixed at
     # the join, and count only for the scenes that name them ("named_files" below); no scene reads

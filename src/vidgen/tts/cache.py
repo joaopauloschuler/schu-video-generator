@@ -12,7 +12,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -59,6 +59,19 @@ MOVES_FILE = "moves.json"
 #: File in an audio folder: cache hash -> the sha1 of each MP3 vidgen wrote with that hash in the
 #: folder, its :data:`STAGING_DIR`, its :data:`TAKES_DIR` or its :data:`REJECTED_DIR`.
 WRITTEN_FILE = ".written.json"
+
+#: File in an audio folder: cache hash -> the sha1 of the spoken text of the audio with that hash. It
+#: only tells why a beat is voiced again (:func:`voicing_reason`).
+SPOKEN_FILE = ".spoken.json"
+
+#: Why a beat gets new audio: the code in ``vidgen tts --json`` -> how the dry run says it.
+VOICING_REASONS = {
+    "no_recording": "no recording",
+    "voiced_again": "voiced again as asked",
+    "text_changed": "what the voice says changed",
+    "voice_changed": "voice or settings changed, same words",
+    "unknown": "reason not recorded",
+}
 
 
 @dataclass(frozen=True)
@@ -277,8 +290,8 @@ def read_written(audio_dir: Path) -> dict[str, list[str]]:
     return {key: digests for key, digests in record.items() if isinstance(digests, list) and all(isinstance(d, str) for d in digests)}
 
 
-def _write_written(audio_dir: Path, record: Mapping[str, list[str]]) -> None:
-    write_text_atomic(audio_dir / WRITTEN_FILE, json.dumps(record, indent=1, sort_keys=True) + "\n")
+def _write_record(path: Path, record: Mapping[str, Any]) -> None:
+    write_text_atomic(path, json.dumps(record, indent=1, sort_keys=True) + "\n")
 
 
 def _add_written(audio_dir: Path, stored_hash: str, digests: Iterable[str]) -> None:
@@ -291,7 +304,7 @@ def _add_written(audio_dir: Path, stored_hash: str, digests: Iterable[str]) -> N
         beats = [mp3 for mp3 in sorted(audio_dir.glob("*.mp3")) if read_hash(hash_path(audio_dir, mp3.stem)) == stored_hash and _has_audio(mp3)]
         new = list(dict.fromkeys([*(audio_digest(mp3.read_bytes()) for mp3 in beats), *new]))
     if new:
-        _write_written(audio_dir, record | {stored_hash: known + new})
+        _write_record(audio_dir / WRITTEN_FILE, record | {stored_hash: known + new})
 
 
 def record_written(audio_dir: Path, stored_hash: str, audio: bytes) -> None:
@@ -307,16 +320,69 @@ def carry_written(source: Path, audio_dir: Path, stored_hash: str) -> None:
     _add_written(audio_dir, stored_hash, read_written(_recording_folder(source.parent)).get(source_hash, []))
 
 
+def _text_digest(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def record_spoken(audio_dir: Path, stored_hash: str, text: str) -> None:
+    """Record in :data:`SPOKEN_FILE` that the audio with ``stored_hash`` says the spoken ``text``. A
+    file that cannot be read or written is left as it is: no run stops for it."""
+    path = audio_dir / SPOKEN_FILE
+    with suppress(VidgenError, OSError):
+        record = _read_record(path)
+        if record.get(stored_hash) != _text_digest(text):
+            _write_record(path, record | {stored_hash: _text_digest(text)})
+
+
+def _recorded_text_digest(audio_dir: Path, beat_id: str, stored_hash: str) -> str | None:
+    """The sha1 of the spoken text of the beat's MP3, by :data:`SPOKEN_FILE` or the MP3's own
+    alignment file; ``None`` when neither tells it."""
+    with suppress(VidgenError):
+        if isinstance(digest := _read_record(audio_dir / SPOKEN_FILE).get(stored_hash), str):
+            return digest
+    if not _is_sidecar_of(alignment_path(audio_dir, beat_id), audio_digest(mp3_path(audio_dir, beat_id).read_bytes())):
+        return None
+    text = stored_alignment_text(audio_dir, beat_id)
+    return None if text is None else _text_digest(text)
+
+
+def voicing_reason(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str, spoken: str, asked: bool) -> str:
+    """Why the beat with ``text``, said as ``spoken``, gets new audio in ``audio_dir``: a key of
+    :data:`VOICING_REASONS`. ``asked``: ``--force`` or ``--beat`` names it."""
+    if not _has_audio(mp3_path(audio_dir, beat_id)):
+        return "no_recording"
+    if is_own_recording(audio_dir, beat_id):
+        if asked:
+            return "voiced_again"
+        marker = read_own_marker(audio_dir, beat_id, mp3_path(audio_dir, beat_id).read_bytes())
+        return "text_changed" if marker is not None and marker.text != _written_text(text) else "unknown"
+    if is_up_to_date(provider, audio_dir, beat_id, spoken):
+        return "voiced_again"
+    stored_hash = _valid_hash(audio_dir, beat_id)
+    if stored_hash is None or is_foreign(audio_dir, beat_id):
+        return "unknown"
+    recorded = _recorded_text_digest(audio_dir, beat_id, stored_hash)
+    if recorded is None:
+        return "unknown"
+    return "voice_changed" if recorded == _text_digest(spoken) else "text_changed"
+
+
 def drop_written(audio_dir: Path) -> None:
-    """Forget the hashes that no recording in ``audio_dir``, its :data:`STAGING_DIR`, its
+    """Forget the hashes (also in :data:`SPOKEN_FILE`) that no recording in ``audio_dir``, its :data:`STAGING_DIR`, its
     :data:`TAKES_DIR` or its :data:`REJECTED_DIR` has any more, except those of an MP3 that lost its hash
     (:func:`is_own_recording`); none while a hash file cannot be read (locked)."""
     record = read_written(audio_dir)
     stored = {read_hash(path) for folder in (*own_folders(audio_dir), audio_dir / REJECTED_DIR) for path in folder.glob("*.hash")}
     unhashed = {audio_digest(mp3.read_bytes()) for mp3 in audio_dir.glob("*.mp3") if not _valid_hash(audio_dir, mp3.stem)}
     kept = {key: digests for key, digests in record.items() if key in stored or unhashed.intersection(digests)}
-    if kept != record and None not in stored:
-        _write_written(audio_dir, kept)
+    if None in stored:
+        return
+    if kept != record:
+        _write_record(audio_dir / WRITTEN_FILE, kept)
+    spoken = _read_record(audio_dir / SPOKEN_FILE)
+    kept_spoken = {key: digest for key, digest in spoken.items() if key in stored or key in kept}
+    if kept_spoken != spoken:
+        _write_record(audio_dir / SPOKEN_FILE, kept_spoken)
 
 
 def is_foreign(audio_dir: Path, beat_id: str, written: Mapping[str, list[str]] | None = None) -> bool:
@@ -903,18 +969,18 @@ def _warn_unchecked(config: str, exc: Exception) -> None:
     log.warning("%s does not load, so its narration is not told apart from this config's: %s", config, reason)
 
 
-def audio_owner(project: Project, provider: TTSProvider | None = None) -> tuple[str, list[str]] | None:
+def audio_owner(project: Project, provider: TTSProvider | None = None, warn: bool = True) -> tuple[str, list[str]] | None:
     """Another config of the project folder whose lines are in ``project.audio_dir``: its file name
     and the beats, in both configs, whose MP3 there is current for it and not for ``project``.
     ``None`` when there is no such config or ``project`` has its own folder. ``provider``: as in
-    :func:`audio_status`."""
+    :func:`audio_status`; ``warn``: log each config that does not load."""
     folder = project.audio_dir
     if folder != project.shared_audio_dir:
         return None
     outdated = [status.beat_id for status in audio_status(project, provider) if status.state == "stale"]
     if not outdated:   # no other config is read
         return None
-    for name, sharing in _siblings_using(folder, project, warn=True):
+    for name, sharing in _siblings_using(folder, project, warn=warn):
         spoken: set[str] = set()
         for sibling in sharing:
             providers, texts = _providers(sibling, provider), sibling.spoken_texts()
@@ -1158,6 +1224,7 @@ def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None
             elif stored_hash is not None and is_up_to_date(providers[beat_id], shared, beat_id, text):
                 carry_written(mp3, own, stored_hash)
                 _copy_recording(mp3, own, beat_id, mp3.read_bytes(), stored_hash)
+                record_spoken(own, stored_hash, text)
         for beat_id, file in unimported_recordings(user, shared).items():   # with the file times, by which it waits
             shutil.copy2(file, own / file.name)
             if mp3_path(own, beat_id).is_file():

@@ -92,6 +92,11 @@ def test_tts_json_dry_run_and_run(make_project, monkeypatch: pytest.MonkeyPatch,
     assert code == 0 and doc["beats"] == [] and doc["up_to_date"] == ["intro_b1", "intro_b2", "custom"] and len(calls) == 3
 
 
+def test_tts_json_says_why_each_beat_is_billed(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    code, doc, _ = run_json(["tts", str(make_project()), "--dry-run", "--json"], capsys)
+    assert code == 0 and [b["reason"] for b in doc["beats"]] == ["no_recording"] * 3 and doc["paid_characters"] == doc["characters"]
+
+
 def test_imagegen_json_dry_run_and_run(make_project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     scene = {"id": "pic", "type": "image", "params": {"generate": PROMPT}, "beats": [{"text": "A picture."}]}
     root = make_project(minimal_config(scenes=[scene]))
@@ -360,6 +365,32 @@ def test_script_reads_and_writes_inside_the_root_only(tmp_path: Path, monkeypatc
         ["script", str(root), "--variant=pt", "--format=txt", f"--output={page}", "--json"], ["script", str(root), f"--compare={page}", "--json"],
         ["script", str(root), f"--apply={page}", "--beat=a_b1", "--json"],
     ]
+
+
+def test_the_tts_tool_passes_its_limit_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("tts", {"dry_run": False, "confirm_cost": True, "max_chars": 0})
+        await server.call_tool("tts", {})
+        with pytest.raises(Exception, match="max_chars"):
+            await server.call_tool("tts", {"max_chars": -1})
+
+    anyio.run(body)
+    root = str(tmp_path.resolve())
+    assert ran == [["tts", root, "--max-chars=0", "--json"], ["tts", root, "--dry-run", "--json"]]
 
 
 @pytest.mark.slow

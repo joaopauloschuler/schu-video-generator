@@ -13,7 +13,7 @@ import sys
 import time
 import traceback
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout
 from functools import partial
 from pathlib import Path
@@ -890,11 +890,15 @@ def each_language(args: argparse.Namespace, command: str, run: Callable[[str | N
 
 def cmd_tts(args: argparse.Namespace) -> CommandResult:
     """Generate narration audio for beats whose MP3 is missing or stale (``--all-languages``: for
-    every language, :func:`each_language`)."""
+    every language, :func:`each_language`, when all together are within the limit)."""
+    every_language = args.all_languages and not args.variant
+    planned = _paid_by_language(args) if every_language and not args.dry_run else {}
+    billed: dict[str | None, int] = {}
 
     def run(variant: str | None) -> CommandResult:
         try:
-            return _tts(args, variant)
+            result, billed[variant] = _tts(args, variant, planned.get(variant))
+            return result
         except (VidgenError, KeyboardInterrupt) as exc:
             if args.all_languages and args.force and not args.dry_run:
                 error = exc if isinstance(exc, VidgenError) else Interrupted()
@@ -902,7 +906,50 @@ def cmd_tts(args: argparse.Namespace) -> CommandResult:
                 raise _with_languages_left(args, variant, error, "voiced", command) from None
             raise
 
-    return each_language(args, "tts", run)
+    result = each_language(args, "tts", run)
+    if every_language and args.dry_run:
+        from vidgen.tts.run import paid_limit
+
+        limit = paid_limit(Project.load(args.project), args.max_chars)
+        problem = None if limit is None else limit.problem(sum(billed.values()), _all_languages(billed))
+        print(f"dry run of all languages: {sum(billed.values())} characters to bill")
+        if problem is not None:
+            print(f"  problem: {problem} (a real run refuses)")
+        if isinstance(result, dict):
+            result |= {"paid_characters": sum(billed.values()), "problems": [problem] if problem is not None else []}
+    return result
+
+
+def _all_languages(billed: Mapping[str | None, int]) -> str:
+    """``all languages together (base config 400, pt 450)``."""
+    parts = [f"{variant or 'base config'} {paid}" for variant, paid in billed.items()]
+    return f"all languages together ({', '.join(parts)})"
+
+
+def _paid_by_language(args: argparse.Namespace) -> dict[str | None, int]:
+    """The characters ``vidgen tts --all-languages`` would bill for each variant (``None``: the base
+    config); refused when all together are over ``--max-chars`` or the base config's limit, or one is
+    over its own. Empty when no limit is set."""
+    from vidgen import extensions
+    from vidgen.dubbing import language_variants
+    from vidgen.tts.run import over_limit_error, paid_limit, plan_without_writing
+
+    base = Project.load(args.project)
+    projects = [base, *(Project.load(args.project, variant=name) for name, _ in language_variants(base))]
+    limits = {project.variant: paid_limit(project, args.max_chars) for project in projects}
+    if not any(limits.values()):
+        return {}
+    billed: dict[str | None, int] = {}
+    for project in projects:
+        with extensions.project_session(project):
+            billed[project.variant] = plan_without_writing(project, beat_ids=args.beat, force=args.force, voices=args.voice).paid_characters
+    command = partial(tts_command, base.config_file, force=args.force, beat_ids=args.beat, voices=args.voice, dry_run=True)
+    if (total := limits[None]) is not None and (problem := total.problem(sum(billed.values()), _all_languages(billed))) is not None:
+        raise over_limit_error(problem, command(all_languages=True))
+    for variant, limit in limits.items():
+        if limit is not None and (problem := limit.problem(billed[variant], variant or "the base config")) is not None:
+            raise over_limit_error(problem, command(variant=variant))
+    return billed
 
 
 def _with_languages_left(
@@ -936,7 +983,9 @@ def _log_untranslated(project: Project) -> None:
         logging.getLogger("vidgen").warning(message)
 
 
-def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
+def _tts(args: argparse.Namespace, variant: str | None, planned: int | None) -> tuple[CommandResult, int]:
+    """``vidgen tts`` of one variant, and the characters it bills. ``planned``: what the check of all
+    languages counted for it; it may not bill more."""
     from vidgen import extensions
     from vidgen.tts.run import run_tts
 
@@ -944,10 +993,14 @@ def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
     project = Project.load(args.project, variant=variant)
     _log_untranslated(project)
     with extensions.project_session(project):
-        plan = run_tts(project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice)
+        plan = run_tts(
+            project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice,
+            max_chars=args.max_chars if planned is None else planned,
+            limit_source="--max-chars" if planned is None else "what the check of all languages counted",
+        )
     if args.json:
-        return jsonout.tts_document(project, plan, args.dry_run, args.force, time.monotonic() - started)
-    return 0
+        return jsonout.tts_document(project, plan, args.dry_run, args.force, time.monotonic() - started), plan.paid_characters
+    return 0, plan.paid_characters
 
 
 def cmd_narration(args: argparse.Namespace) -> CommandResult:
@@ -3349,6 +3402,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat, also when you recorded it (repeatable)")
     p.add_argument("--voice", action="append", default=[], metavar="NAME", help="only the beats of this voice (a voices: name or default; repeatable)")
     p.add_argument("--variant", metavar="NAME", help="apply a named variant (may have its own voice)")
+    p.add_argument("--max-chars", type=_character_limit, metavar="N", help="refuse a run that would bill more characters than N, before anything is sent "
+                   "(0: only free work; with --all-languages: all together; default: narration.max_paid_chars)")
     all_languages_arg(p)
     p.set_defaults(func=cmd_tts)
 
@@ -3872,6 +3927,17 @@ def _cli_logging(collect: list[dict[str, Any]] | None = None) -> Iterator[None]:
             logger.removeHandler(h)
         logger.setLevel(saved[0])
         logger.propagate = saved[1]
+
+
+def _character_limit(text: str) -> int:
+    """A ``--max-chars`` value: a whole number from 0."""
+    try:
+        limit = int(text)
+    except ValueError:
+        limit = -1
+    if limit < 0:
+        raise argparse.ArgumentTypeError(f"invalid value: {text!r} (a whole number, 0 or more)")
+    return limit
 
 
 def _jobs_value(text: str) -> int | str:

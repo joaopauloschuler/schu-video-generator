@@ -299,7 +299,7 @@ def test_dry_run_shows_voices_and_characters_per_voice(make_project, capsys: pyt
     plain = make_project(minimal_config(voice={"voice_id": "nPczCjzI2devNBz1zQrb", "model_id": "eleven_v3"}), folder="plain")
     run(plain, "--dry-run")
     out = capsys.readouterr().out
-    assert "would generate intro_b1.mp3 (12 chars)\n" in out
+    assert "would generate intro_b1.mp3 (12 chars): no recording\n" in out
     assert "  voice default (elevenlabs eleven_v3, voice nPczCjzI2devNBz1zQrb): 3 beat(s), 43 characters\n" in out
 
 
