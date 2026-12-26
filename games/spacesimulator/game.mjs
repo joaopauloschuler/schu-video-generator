@@ -313,6 +313,8 @@ function instruments(flight, orbit, touchdown) {
     }
     if (flight.stage === 'titanClimb') cue.message = 'Tap E to resume the guided climb';
     if (flight.stage === 'titanCanopy') cue.message = 'Press A or D to steer and resume descent';
+    if (flight.stage === 'proximaFlight') cue.message = 'Tap Q to resume the survey flight';
+    if (flight.stage === 'proximaRover' && flight.shutters) cue.message = 'Tap Q to resume the flare countdown';
   }
   const { message, warning = false } = recorder.frame && flight.result
     ? { message: flight.result, warning: !completed(flight) }

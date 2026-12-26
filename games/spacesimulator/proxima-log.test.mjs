@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { debrief, rewindCue } from './guidance.mjs';
+import { flightInput } from './input.mjs';
 import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
 import { journeyDeck, showOdysseyLeg, updateOdysseyHud } from './odyssey-view.mjs';
 import { proximaTransferFields, PROXIMA_TRANSFER_STAGES } from './proxima-transfer.mjs';
@@ -24,6 +25,22 @@ test('Kestrel and every Proxima stage route to the correct help and instruments'
   const burn = { ...crossing, stage: 'proximaBrake', brakeRange: 0.8 };
   assert.match(rewindCue(burn, {}).message, /Space to resume/);
   assert.match(odysseyDetail(burn), /automatically/);
+});
+
+test('Q restarts a restored survey clock without changing course or opening shutters', () => {
+  const plane = { ...dusk, stage: 'proximaFlight', base: 5, altitude: 90, heading: 180, speed: 42, climb: 0 };
+  const rover = { ...dusk, stage: 'proximaRover', base: 4, shutters: true, flareTime: 20 };
+  for (const f of [plane, rover]) {
+    Object.assign(f, { surfaceTime: 120, propellant: 8600, condition: 100 });
+    const input = flightInput(f);
+    assert.ok(!input.advance(100));
+    assert.ok(input.press('KeyQ', 'KeyQ', 100));
+    input.release('KeyQ', 100);
+    assert.ok(input.advance(300) && f.surfaceTime > 120);
+  }
+  assert.equal(plane.heading, 180);
+  assert.equal(plane.altitude, 90);
+  assert.ok(rover.shutters && rover.flareTime > 20 && !rover.exposure);
 });
 
 test('failure reports distinguish the two runways and the Dusk descent limits', () => {
