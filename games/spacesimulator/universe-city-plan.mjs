@@ -3,6 +3,18 @@ import { PLOTS, GREEN, colonyReport } from './universe-genesis.mjs';
 
 const {clamp,smoothstep}=MathUtils;
 export const BLOCK=40;
+// The overlook faces across the landing hub towards the low mountain pass.
+export const OVERLOOK={x:54,y:34,z:94,yaw:.36,pitch:-.053};
+
+export function deckLens(aspect) {
+  const narrow=smoothstep(1.35-aspect,0,.95);
+  // The second sun drifts further right as it sets. Allow enough horizontal
+  // field even on tall phones to follow both discs to the mountain pass.
+  const fov=Math.min(98,Math.max(55+24*narrow,Math.atan(.46/aspect)*360/Math.PI));
+  // Keep the pressure frame in view from a portrait phone to a widescreen.
+  const slope=Math.tan(fov*Math.PI/360);
+  return {fov,width:clamp(aspect*slope/.84,.46,1.8),height:1+.25*narrow};
+}
 
 // Permanent industrial sites have first claim on the grid. Fill the gaps
 // outwards from the hub, four small residential courts per free block.
@@ -54,6 +66,7 @@ export function daylight(world,light,seconds=0) {
 }
 
 export function cityCamera(view='skyline',target={x:0,z:0}) {
+  if (view==='deck') return {view,...OVERLOOK,zoom:1};
   const {x,z}=target;
   if (view==='street') return {view,x:x+6,z:z+20,yaw:.31,pitch:.26,zoom:1};
   if (view==='aerial') return {view,x,z,yaw:.48,pitch:-.8,zoom:1};
@@ -63,14 +76,19 @@ export function cityCamera(view='skyline',target={x:0,z:0}) {
 export function aimCity(c,camera,aspect) {
   const narrow=smoothstep(1.24-aspect,0,.84);
   const {x,z,yaw,pitch,zoom,view}=c;
-  const skyline=view==='skyline', street=view==='street';
-  const distance=skyline?110+narrow*28:street?0:215*zoom;
-  const bearing=skyline?yaw+.125:yaw;
-  const range=distance*(skyline?1:Math.cos(pitch));
-  const y=street?2.08:skyline?31:8-distance*Math.sin(pitch);
-  camera.fov=street?70+19*narrow:skyline?(54+28*narrow)*zoom:54+28*narrow;
+  if (view==='deck'||view==='street') {
+    camera.position.set(x,view==='deck'?OVERLOOK.y:2.08,z);
+    camera.fov=view==='deck'?deckLens(aspect).fov*zoom:70+19*narrow;
+  } else {
+    const skyline=view==='skyline';
+    const distance=skyline?110+narrow*28:215*zoom;
+    const bearing=skyline?yaw+.125:yaw;
+    const range=distance*(skyline?1:Math.cos(pitch));
+    const y=skyline?31:8-distance*Math.sin(pitch);
+    camera.fov=(54+28*narrow)*(skyline?zoom:1);
+    camera.position.set(x+range*Math.sin(bearing),y,z+range*Math.cos(bearing));
+  }
   camera.aspect=aspect;
-  camera.position.set(x+range*Math.sin(bearing),y,z+range*Math.cos(bearing));
   camera.rotation.set(pitch,yaw,0,'YXZ');
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();

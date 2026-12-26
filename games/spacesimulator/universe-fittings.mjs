@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pilotSeat } from './yard-rooms.mjs';
 import { ink,seam,steel,white,blue,gold,cyan,amber,lamp,both } from './universe-cabin-art.mjs';
 
-function consoleBay({box,sign},label,x,y,z) {
+export function consoleBay({box,sign},label,x,y,z) {
   const tilt=[-.57,0,0];
   box(seam,[.39,.216,.054],[x,y,z],tilt);
   box(steel,[.40,.226,.023],[x,y-.015,z-.027],tilt);

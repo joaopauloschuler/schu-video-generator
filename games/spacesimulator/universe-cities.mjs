@@ -15,8 +15,18 @@ function cityHUD(app,visit,controls) {
   const focus=node('select');
   focus.id='cityFocus';
   focus.setAttribute('aria-label','Look at a facility');
-  const tools=node('div','','cityTools');
-  tools.append(leave,focus);
+  const tools=node('div','','cityTools'),actions=node('div','','cityActions');
+  const frame=button('',()=>setFrame(!hud.hasAttribute('data-frame')),'frame');
+  frame.id='cityFrame';
+  function setFrame(on) {
+    hud.toggleAttribute('data-frame',on);
+    frame.title=on?'Show controls (F)':'Hide controls (F)';
+    frame.setAttribute('aria-label',frame.title);
+    frame.setAttribute('aria-pressed',String(on));
+  }
+  visit.frame=()=>frame.click();
+  actions.append(frame,leave);
+  tools.append(actions,focus);
   head.append(title,tools);
   const foot=node('div','','cityFoot');
   const modes=node('div','','cityGroup'), lights=node('div','','cityGroup');
@@ -25,10 +35,14 @@ function cityHUD(app,visit,controls) {
   const hint=node('span','','cityHint');
   function setView(view,site) {
     controls.focus(view,site);
+    const deck=view==='deck';
+    frame.hidden=!deck;
+    setFrame(false);
     pad.hidden=view!=='street';
-    if (view==='skyline') focus.value='';
+    if (view==='skyline'||deck) focus.value='';
     for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
-    hint.textContent=pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'Drag to look · Walk the streets with WASD';
+    hint.textContent=deck?'Drag or use arrows · Ship model behind you':
+      pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'Drag to look · Walk the streets with WASD';
   }
   function setLight(light,play=false) {
     visit.light=light;
@@ -45,8 +59,8 @@ function cityHUD(app,visit,controls) {
     setView(visit.pose.view==='street'?'street':'aerial',target());
     focus.blur();
   };
-  for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street']]) {
-    const key=button(label,()=>setView(view,target()));
+  for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street'],['deck','Deck']]) {
+    const key=button(label,()=>setView(view,target()),view==='deck'?'eye':null,view==='deck'?'Observation deck':label);
     key.dataset.cityView=view;
     modes.append(key);
   }
@@ -61,7 +75,7 @@ function cityHUD(app,visit,controls) {
           key.setAttribute('aria-label',key.title);
           return;
         }
-        setView('skyline');
+        setView(visit.pose.view==='deck'?'deck':'skyline');
       }
       setLight(light,light==='sunset');
     });
@@ -120,7 +134,7 @@ export function installCities(app) {
   function rebuild() {
     view?.dispose();
     visit.plan=cityPlan(app.v.genesis,app.v.here);
-    view=cityView(visit.plan);
+    view=cityView(visit.plan,app.view.ship,app.v.flight.blueprint);
     ui.refresh();
     dirty=false;
   }
@@ -144,10 +158,11 @@ export function installCities(app) {
       label=canvas.getAttribute('aria-label');
       canvas.setAttribute('aria-label','Settlement. Drag or use arrows to look. WASD moves in Street view.');
       el('modeHUD').append(ui.hud);
-      ui.setView('skyline');
+      const homecoming=app.v.here==='proxima' && app.v.genesis.accord!=='none' && !app.v.archive.visited;
+      ui.setView(homecoming?'deck':'skyline');
       ui.setLight('sunset');
       rebuild();
-      if (app.v.here==='proxima' && app.v.genesis.accord!=='none' && !app.v.archive.visited) app.act('homecoming');
+      if (homecoming) app.act('homecoming');
     },
     clear:controls.clear,
     step(input,dt) {

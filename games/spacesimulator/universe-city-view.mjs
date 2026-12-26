@@ -5,14 +5,16 @@ import { cityLand } from './universe-city-land.mjs';
 import { cityArt } from './universe-city-art.mjs';
 import { facilities } from './universe-city-works.mjs';
 import { neighborhoods } from './universe-city-streets.mjs';
+import { observationDeck } from './universe-observation.mjs';
 
-export function cityView(plan) {
+export function cityView(plan,ship,blueprint) {
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(54,1,.17,3800);
   const sky=citySky(scene,plan),art=cityArt(scene);
   cityLand(scene,plan,sky.uniforms,art);
   const works=facilities(scene,art,plan);
   const traffic=neighborhoods(scene,art,plan);
   const illuminate=art.finish();
+  let deck;
   scene.traverse(o=>{
     if (o.isMesh && o.material.isMeshStandardMaterial) o.receiveShadow=o.castShadow=true;
   });
@@ -21,12 +23,14 @@ export function cityView(plan) {
     draw(renderer,pose,aspect,light,elapsed,t) {
       aimCity(pose,camera,aspect);
       const day=sky.update(camera,light,elapsed,t);
+      if (pose.view==='deck') deck??=observationDeck(scene,ship,blueprint);
+      deck?.update(pose,aspect,day,t);
       illuminate(day);
       traffic(t);
       works(t);
       renderer.render(scene,camera);
     },
-    dispose() { sky.dispose(); art.dispose(); },
+    dispose() { deck?.dispose(); sky.dispose(); art.dispose(); },
   };
 }
 
@@ -37,13 +41,14 @@ export function cityControls(app,visit) {
   function turn(dx,dy) {
     const c=visit.pose;
     c.yaw+=dx;
-    if (c.view==='street') c.pitch=clamp(c.pitch+dy,-1.18,1.38);
+    if (c.view==='street'||c.view==='deck') c.pitch=clamp(c.pitch+dy,-1.18,1.38);
     else if (c.view==='aerial') c.pitch=clamp(c.pitch-dy,-1.54,-.35);
     else c.pitch=clamp(c.pitch-dy,-.68,.28);
   }
   function zoom(factor) {
     const c=visit.pose;
     if (c.view==='aerial') c.zoom=clamp(c.zoom*factor,.31,2.36);
+    else if (c.view==='deck') c.zoom=clamp(c.zoom*factor,.5,1.2);
     else if (c.view==='skyline') c.zoom=clamp(c.zoom*factor,.48,1.29);
   }
   function span() {
@@ -83,6 +88,7 @@ export function cityControls(app,visit) {
       e.preventDefault();
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
+    if (e.code==='KeyF' && visit.pose.view==='deck' && !e.repeat) visit.frame();
     if (e.code==='Escape') visit.leave();
   });
   return {

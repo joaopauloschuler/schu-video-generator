@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { createGenesis, performGenesis, restoreGenesis, GREEN } from './universe-genesis.mjs';
-import { aimCity, cityCamera, cityPlan, daylight, DUSK_LENGTH, walkCity } from './universe-city-plan.mjs';
+import { aimCity, cityCamera, cityPlan, daylight, deckLens, DUSK_LENGTH, walkCity } from './universe-city-plan.mjs';
 
 function settle() {
   const g=createGenesis();
@@ -71,4 +71,41 @@ test('walking slides along a curb, crosses at a corner and stays on the road net
   assert.ok(c.z<5);
   for (let n=0;n<7;n++) move(1,0);
   assert.equal(c.z,plan.north-3);
+});
+
+test('observation deck frames the whole gate, landing pad and both suns through the glass',()=>{
+  const camera=new PerspectiveCamera();
+  const pose=cityCamera('deck',{x:-80,z:-80});
+  for (const aspect of [360/812,390/752,1024/768,1200/730,844/390]) {
+    aimCity(pose,camera,aspect);
+    const {width,height}=deckLens(aspect);
+    const through=(x,y)=>new Vector3(x*width,y*height,-2.55).applyAxisAngle(new Vector3(0,1,0),pose.yaw)
+      .add(camera.position).project(camera);
+    const top=through(0,.84),base=through(0,-1.04),left=through(-1.87,0),right=through(1.87,0);
+    assert.ok(left.x> -1 && right.x<1 && base.y> -1 && top.y<1);
+    for (const [x,y,z] of [[-20,48,-4],[-7,61,-4],[7,0,6]]) {
+      const pt=new Vector3(x,y,z).project(camera);
+      assert.ok(left.x<pt.x && pt.x<right.x && base.y<pt.y && pt.y<top.y);
+    }
+    for (const t of [0,4,8,12]) {
+      const {primary,companion}=daylight('proxima','sunset',t);
+      const sky=d=>new Vector3(...d).multiplyScalar(1900).add(camera.position).project(camera);
+      const a=sky(primary),b=sky(companion);
+      const unit=1/Math.tan(camera.fov*Math.PI/360);
+      assert.ok(a.x>0 && a.x<b.x && b.x+.037*unit/aspect<right.x);
+      assert.ok(a.y+.09*unit<top.y && b.y+.037*unit<top.y);
+    }
+  }
+});
+
+test('turning and zooming inside the deck keep the same eye point',()=>{
+  const camera=new PerspectiveCamera(),pose=cityCamera('deck');
+  aimCity(pose,camera,1.6);
+  const eye=camera.position.clone(),fov=camera.fov,forward=camera.getWorldDirection(new Vector3());
+  pose.yaw+=Math.PI;
+  pose.zoom=.5;
+  aimCity(pose,camera,1.6);
+  assert.deepEqual(camera.position,eye);
+  assert.ok(camera.fov<fov);
+  assert.ok(camera.getWorldDirection(new Vector3()).dot(forward)<-.98);
 });

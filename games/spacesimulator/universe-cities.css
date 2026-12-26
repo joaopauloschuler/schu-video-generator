@@ -31,6 +31,14 @@
 }
 .cityTitle span { font-size:15px; font-weight:600 }
 .cityTools { display:grid; justify-items:end; gap:7px }
+.cityActions { display:flex; gap:6px }
+#cityFrame { width:40px; padding:0 }
+#universe:has(#cityHUD[data-frame]) #mast,
+#cityHUD[data-frame] :is(.cityTitle,.cityFoot,.cityHint,#cityFocus,#leaveCity) { display:none }
+#modeHUD #cityHUD[data-frame] { background:none }
+#cityHUD[data-frame] .cityHead { justify-content:flex-end; padding-top:calc(10px + env(safe-area-inset-top)) }
+#cityHUD[data-frame] #cityFrame { background:#07142494; color:white; border:var(--edge) }
+#cityHUD[data-frame] #cityFrame:not(:hover,:focus-visible) { opacity:.46 }
 #cityFocus { max-width:clamp(128px,24vw,248px); background:#0c2034e6 }
 #leaveCity { color:var(--cyan) }
 .cityFoot { padding-bottom:calc(16px + env(safe-area-inset-bottom)) }

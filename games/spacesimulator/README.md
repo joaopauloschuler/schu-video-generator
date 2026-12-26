@@ -4,6 +4,17 @@ Fly **Runway to Kestrel** from a standing start to Port 03, or open **Missions**
 
 From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser. The game loads the repository’s Three.js and vidgen modules locally.
 
+## Universe
+
+Choose **Missions → Universe** or [launch Universe](universe.html). Start at Saturn aboard Solstice or use **Voyage** to choose your Shipyard draft or a saved design. One voyage autosaves in this browser when storage is available. **Replace voyage** starts over and leaves Shipyard designs, fleet and missions intact. Time stops when you leave.
+
+- **Fly and explore.** Follow the amber objective. Use **Steer** or **WASD** and **R/F** for thrusters, arrows to turn and **B** to brake. **P** pauses and **?** opens the guide. **Aboard** engages autopilot. Drag to look, push off with **G** or use **Rooms** to reach a gravity ring or hatch. **Crew** handles alarms, repairs and spacewalks.
+- **Settle Mars.** In **Genesis**, scan Cinder and mine Iron spine. Fly to Mars via **Navigation**, found a settlement and build an orbital factory. Advance a year, then embark 12 settlers and their landing kit for Proxima b.
+- **Grow and listen.** Settle Proxima b, build another factory and advance three years for supplies. Build a radio observatory and check **Radio** for a pattern. Your reply matters. Use **Freight** for recurring shipments. A fission plant and climate array can turn decades of fuel and components into a new landscape.
+- **Watch the sunset.** In local orbit choose **Genesis → Visit city → Deck**. Drag or use arrows to look around. **Sunset** replays the evening and **Hold** freezes the light. The frame icon or **F** hides or shows controls. Year buttons advance all settlements. **Ship** or **Esc** returns you to orbit.
+
+Crossings compress travel time. **Skip crossing** still advances the calendar. A tender carries settlers and supplies even for tiny ships. Terraforming, alien technology and the twin sunset at Proxima b are fictional.
+
 ## The Shipyard
 
 Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
