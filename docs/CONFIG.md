@@ -4167,7 +4167,7 @@ chapter titles, MP4 tags and the thumbnail all follow. After an edit of the conf
 |---|---|
 | the text moved within its scene (a beat or list item was inserted or deleted before it) | the entry follows it: its `hash` (without one, its `source`) finds the text |
 | a small change at the same key (a typo, a few words) | the translation is used, with a warning that shows the change and says when the numbers differ |
-| a larger change, or a change to a text that also moved | *stale*: the source text is shown and spoken, with a warning |
+| a larger change, a change to a text that also moved, or a text that another entry or place fits better | *stale*: the source text is shown and spoken, with a warning |
 
 A change is small when at least 60 % of the characters or words stay. A text of one or two words must
 keep 87 % of its characters, and its numbers.

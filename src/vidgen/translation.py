@@ -510,8 +510,8 @@ class TranslationReport:
     """What applying a translation file did, by the key of the text's place in the config:
     ``applied`` key -> (source, translation); ``moved`` key -> the key its entry has in the file;
     ``reworded`` the applied ones whose source changed a little; ``stale`` ones not used because it
-    changed more. File keys: ``unknown`` (nothing at that place, or a text that another entry
-    translates; obsolete ones not included), still ``untranslated``. ``references`` followed (place ->
+    changed more; still ``untranslated``. ``unknown`` file keys: nothing at that place, or a text that another
+    entry translates (obsolete ones not included). ``references`` followed (place ->
     key), ``broken`` ones (no place names the text) and ``clashing`` places: mapping keys (chart
     series names) that keep the source name because two of a mapping would become the same."""
 
@@ -531,24 +531,35 @@ class TranslationReport:
 
 
 class _SiblingTexts:
-    """The texts of the raw config ``data`` whose keys differ from a given one only in list indexes and the beat id."""
+    """The texts of the raw config ``data``, or those of ``items``, whose keys differ from a given one only
+    in list indexes and the id of the beat or top-level overlay (both may come from its position)."""
 
-    def __init__(self, data: Any) -> None:
+    def __init__(self, data: Any, items: Sequence[TextItem] = ()) -> None:
         self._data = data
         self._texts: dict[tuple[Seg, ...], dict[str, str]] = {}
         self._places: dict[tuple[Seg, ...], dict[str, list[str]]] = {}
+        for item in items:
+            self._texts.setdefault(self.pattern(item.key), {})[item.key] = item.source
 
     @staticmethod
-    def _is_beat(segs: Sequence[Seg], depth: int) -> bool:
+    def _is_item_id(segs: Sequence[Seg], depth: int) -> bool:
+        if depth == 1:
+            return segs[0].value == "overlays"
         return depth == 3 and segs[0].value == "scenes" and segs[2].value == "beats"
 
-    def _pattern(self, key: str) -> tuple[Seg, ...]:
+    def pattern(self, key: str) -> tuple[Seg, ...]:
+        """``key`` without its list indexes and item ids: the same for all siblings."""
         segs = parse_key(key)
-        return tuple(Seg(seg.kind, None) if seg.kind == "index" or self._is_beat(segs, depth) else seg for depth, seg in enumerate(segs))
+        return tuple(Seg(seg.kind, None) if seg.kind == "index" or self._is_item_id(segs, depth) else seg for depth, seg in enumerate(segs))
+
+    def at(self, key: str) -> str | None:
+        """The text at ``key`` as written, or ``None``."""
+        text = self.of(key).get(key)
+        return as_written(read_text(self._data, key) if text is None else text)
 
     def of(self, key: str) -> dict[str, str]:
         """Key -> text, in config order (the text at ``key`` too)."""
-        pattern = self._pattern(key)
+        pattern = self.pattern(key)
         if pattern not in self._texts:
             cursors = {format_key(segs): _Cursor(self._data, segs) for segs in self._keys(pattern)}
             self._texts[pattern] = {place: text for place, cursor in cursors.items() if cursor.ok and (text := cursor.get()) is not None}
@@ -556,7 +567,7 @@ class _SiblingTexts:
 
     def with_hash(self, key: str, digest: str) -> list[str]:
         """The keys of :meth:`of` whose text as written has the hash ``digest``."""
-        pattern = self._pattern(key)
+        pattern = self.pattern(key)
         if pattern not in self._places:
             places = self._places[pattern] = {}
             for place, text in self.of(key).items():
@@ -597,15 +608,22 @@ def _numbers(text: str) -> list[str]:
     return re.findall(r"\d+", text)
 
 
+def _likeness(old: str, new: str, above: float = 0.0) -> float:
+    """How alike two texts are, by their characters or their words (the higher ratio, 0 to 1); 0 when not over ``above``."""
+    old, new = old.casefold(), new.casefold()
+    best = 0.0
+    for a, b in ((old, new), (old.split(), new.split())):
+        matcher = SequenceMatcher(None, a, b, autojunk=False)
+        if min(matcher.real_quick_ratio(), matcher.quick_ratio()) > max(above, best):
+            best = max(best, matcher.ratio())
+    return best if best > above else 0.0
+
+
 def _is_alike(old: str, new: str) -> bool:
     """Whether ``new`` is ``old`` with a small change, so that its translation is still worth using."""
-    def ratio(a: Sequence[str], b: Sequence[str]) -> float:
-        return SequenceMatcher(None, a, b, autojunk=False).ratio()
-
-    old, new = old.casefold(), new.casefold()
     if min(reading_words(old), reading_words(new)) <= _SHORT_WORDS:
-        return _numbers(old) == _numbers(new) and ratio(old, new) >= _ALIKE_SHORT
-    return ratio(old.split(), new.split()) >= _ALIKE or ratio(old, new) >= _ALIKE
+        return _numbers(old) == _numbers(new) and SequenceMatcher(None, old.casefold(), new.casefold(), autojunk=False).ratio() >= _ALIKE_SHORT
+    return _likeness(old, new) >= _ALIKE
 
 
 def _made_from(entry: TranslationEntry) -> str | None:
@@ -613,36 +631,76 @@ def _made_from(entry: TranslationEntry) -> str | None:
     return entry.old_source if entry.stale else entry.source
 
 
-def _entry_places(data: Any, entries: Mapping[str, TranslationEntry], siblings: _SiblingTexts) -> dict[str, str]:
-    """The key of each translated entry whose source text is in the config -> where: at that key, else
-    the first text with its hash in the same scene that no other entry has."""
-    places = {}
-    for key, entry in entries.items():
-        text = as_written(read_text(data, key)) if entry.translated else None
-        if text is not None and (_entry_hash(entry) in (None, source_hash(text)) or _made_from(entry) == text):
-            places[key] = key
-    taken = set(places)
-    for key, entry in entries.items():
-        digest = _entry_hash(entry)
-        if entry.translated and key not in places and digest is not None:
-            place = next((place for place in siblings.with_hash(key, digest) if place not in taken), None)
-            if place is not None:
-                places[key] = place
-                taken.add(place)
+def _entry_places(entries: Mapping[str, TranslationEntry], siblings: _SiblingTexts) -> dict[str, str]:
+    """The key of each entry whose source text is in the config -> where: at that key, else at a
+    text with its hash in the same scene that no other entry has (translated entries choose first). As many
+    entries as there are places of one text keep their order, so an insertion does not swap their translations."""
+    places: dict[str, str] = {}
+    taken: set[str] = set()
+
+    def settle(key: str, place: str) -> None:
+        places[key] = place
+        taken.add(place)
+
+    for is_translated in (True, False):
+        same_source: dict[tuple[tuple[Seg, ...], str], list[str]] = {}
+        for key, entry in entries.items():
+            if entry.translated is not is_translated:
+                continue
+            text, digest = siblings.at(key), _entry_hash(entry)
+            is_own = text is not None and (digest is None or _made_from(entry) == text or digest == source_hash(text))
+            if is_own and key not in taken and (digest is None or key not in siblings.with_hash(key, digest)):
+                settle(key, key)
+            elif digest is not None:
+                same_source.setdefault((siblings.pattern(key), digest), []).append(key)
+        for (_, digest), keys in same_source.items():
+            free = [place for place in siblings.with_hash(keys[0], digest) if place not in taken]
+            if len(keys) != len(free) or set(keys) == set(free):
+                for key in [key for key in keys if key in free]:
+                    settle(key, key)
+                    keys.remove(key)
+                    free.remove(key)
+            for key, place in zip(keys, free):
+                settle(key, place)
     return places
+
+
+class _Rivals:
+    """Tells whether a changed text at the key of an entry is more likely the text of another entry: beats
+    and list items without an id get another key when one before them is inserted or deleted."""
+
+    def __init__(self, doc: TranslationFile, places: Mapping[str, str], siblings: _SiblingTexts) -> None:
+        self._siblings = siblings
+        self._sources: dict[tuple[Seg, ...], list[tuple[str, str]]] = {}   # of the entries whose source text is not in the config
+        self._settled: set[str] = set()   # the places of the others
+        for key, entry in [*doc.entries.items(), *((removed.key, removed) for removed in doc.removed)]:
+            source, place = _made_from(entry), places.get(key) if doc.entries.get(key) is entry else None
+            if place is not None and source in (None, siblings.at(place)):
+                self._settled.add(place)
+            elif source is not None:
+                self._sources.setdefault(siblings.pattern(key), []).append((key, source))
+
+    def fit_better(self, key: str, place: str, old_source: str, source: str) -> bool:
+        """Whether ``source``, the text at ``place``, is more like the source of another entry than like
+        ``old_source``, that of the entry at ``key``, or a text that no entry has is more like ``old_source``."""
+        likeness = _likeness(old_source, source)
+        others = (text for other, text in self._sources.get(self._siblings.pattern(key), []) if other != key)
+        texts = (as_written(text) for other, text in self._siblings.of(place).items() if other != place and other not in self._settled)
+        return any(_likeness(other, source, likeness) for other in others) or any(_likeness(old_source, text, likeness) for text in texts)
 
 
 def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = "") -> tuple[dict[str, Any], TranslationReport]:
     """``data`` (a raw config mapping, not modified) with the translations of ``doc`` in place,
     and a :class:`TranslationReport`. An entry whose source moved within its scene follows it; one whose
-    source changed a little (:func:`_is_alike`) is still used. Texts first, then references, then all
+    source changed a little (:func:`_is_alike`) is still used, unless another one fits better (:class:`_Rivals`). Texts first, then references, then all
     mapping keys at once (every key and reference is a path in the source config)."""
     out = unshared_copy(data)
     report = TranslationReport(rel, doc.language)
     renames = _KeyRenames()
     siblings = _SiblingTexts(data)
-    places = _entry_places(data, doc.entries, siblings)
+    places = _entry_places(doc.entries, siblings)
     taken = set(places.values())
+    rivals = _Rivals(doc, places, siblings)
     ordered = sorted(doc.entries.items(), key=lambda kv: names_key(kv[0]))
     for key, entry in ordered:
         place = places.get(key, key)
@@ -651,14 +709,14 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
             if not entry.obsolete and (current is None or entry.translated):
                 report.unknown.append(key)
             continue
-        if not entry.translated:
-            report.untranslated.append(key)
-            continue
         if place != key:
             report.moved[place] = key
+        if not entry.translated:
+            report.untranslated.append(place)
+            continue
         source, old_source = as_written(current), _made_from(entry)
         if old_source != source and (entry.stale or key not in places):
-            if old_source is None or not _is_alike(old_source, source):
+            if old_source is None or not _is_alike(old_source, source) or rivals.fit_better(key, place, old_source, source):
                 report.stale.append(place)
                 continue
             report.reworded[place] = Reworded(old_source, source, _numbers(old_source) != _numbers(source))
@@ -1093,10 +1151,12 @@ def merge_template(
     source_language: str | None,
 ) -> tuple[TranslationFile, MergeStats]:
     """The translation file listing ``items`` (in order), keeping what ``existing`` holds. In
-    order: a translation under the same key with the same source is kept; one whose source now
-    sits under another key of the same scene moves there (an item inserted before it); one of the
+    order: a translation under the same key with the same source is kept, and one whose source moved
+    among its siblings follows it, as when the project loads (:func:`_entry_places`); one whose source now
+    sits under any other key of the same scene moves there; one of the
     ``removed`` list whose source is in its scene again returns; one whose key remains but whose
-    source changed is kept with ``stale: true`` and ``old_source``. A translated entry used by none
+    source changed is kept with ``stale: true`` and ``old_source``, unless another entry fits the text
+    better (:class:`_Rivals`). A translated entry used by none
     of these is kept as ``obsolete``, or in ``removed`` when its key now holds another text; an
     untranslated one is dropped.
     A hand-written entry without ``source`` / ``hash`` is kept as it is."""
@@ -1105,11 +1165,12 @@ def merge_template(
     digests = {item.key: source_hash(item.source) for item in items}
     used: set[str] = set()
     found: dict[str, tuple[str, TranslationEntry]] = {}   # item key -> (how, entry)
-    for item in items:   # 1. same key, same source (or nothing to compare with)
-        previous = old.get(item.key)
-        if previous is not None and previous.translated and _entry_hash(previous) in (None, digests[item.key]):
-            found[item.key] = ("stale" if previous.stale else "kept", previous)
-            used.add(item.key)
+    siblings = _SiblingTexts({}, items)
+    places = _entry_places(old, siblings)
+    for key, place in places.items():   # 1. the same source under the same key, or where it moved among its siblings
+        if old[key].translated:
+            found[place] = ("stale" if old[key].stale else "kept" if place == key else "moved", old[key])
+            used.add(key)
     pool: dict[tuple[str, str], list[str]] = {}
     for key, entry in old.items():
         digest = _entry_hash(entry)
@@ -1134,9 +1195,14 @@ def merge_template(
                     found[item.key] = ("stale" if entry.stale else "moved", TranslationEntry(**entry.model_dump(exclude={"key"})))
                     del removed[index]
                     break
+    rivals = _Rivals(existing or TranslationFile(), places, siblings)
+    taken = set(places.values())
     for item in items:   # 4. the key remains, its source changed
         previous = old.get(item.key)
-        if item.key not in found and item.key not in used and previous is not None and previous.translated:
+        if item.key not in found and item.key not in taken and item.key not in used and previous is not None and previous.translated:
+            made_from = _made_from(previous)
+            if made_from is not None and _is_alike(made_from, item.source) and rivals.fit_better(item.key, item.key, made_from, item.source):
+                continue
             found[item.key] = ("changed", previous)
             used.add(item.key)
     entries: dict[str, TranslationEntry] = {}
@@ -1148,7 +1214,7 @@ def merge_template(
             stats.untranslated.append(item.key)
         elif how == "changed":
             entries[item.key] = TranslationEntry(
-                source=item.source, hash=digest, text=previous.text, stale=True, old_source=previous.old_source or previous.source
+                source=item.source, hash=digest, text=previous.text, stale=True, old_source=_made_from(previous) or previous.source
             )
             stats.stale.append(item.key)
         else:
@@ -1523,8 +1589,8 @@ def translation_warnings(project: Project) -> list[str]:
             f"{_few(report.stale)}; run `vidgen translate-template` (it marks them), "
             "then check those and delete their `stale: true`"
         )
-    replaced = [key for key in report.unknown if key in report.applied]   # another text moved to the place of a deleted one
-    nowhere = [key for key in report.unknown if key not in report.applied]
+    nowhere = [key for key in report.unknown if read_text(project.source_data, key) is None]
+    replaced = [key for key in report.unknown if key not in nowhere]   # another text moved to the place of a deleted one
     if nowhere:
         out.append(
             f"{where}: {len(nowhere)} entries name nothing in the config: {_few(nowhere)}; "

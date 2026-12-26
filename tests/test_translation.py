@@ -980,8 +980,62 @@ def test_a_marked_translation_is_compared_with_its_old_source() -> None:
 def test_a_text_takes_one_entry_and_stays_in_its_scene() -> None:
     entries = {beat_key(1): translated("Yes.", "Sim."), beat_key(2): translated("Yes.", "É."), "scenes.b.beats.b_b1.text": translated("No.", "Não.")}
     texts, report = applied_to(["No.", "Yes.", "Yes."], entries)
-    assert texts == ["No.", "É.", "Sim."]   # beat 2 keeps its own entry
-    assert report.moved == {beat_key(3): beat_key(1)} and report.unknown == ["scenes.b.beats.b_b1.text"]
+    assert texts == ["No.", "Sim.", "É."]   # in their order, not swapped
+    assert report.moved == {beat_key(2): beat_key(1), beat_key(3): beat_key(2)} and report.unknown == ["scenes.b.beats.b_b1.text"]
+    assert applied_to(["Yes.", "Yes.", "Yes."], entries)[0] == ["Sim.", "É.", "Yes."]
+    assert applied_to(["Yes."], entries)[0] == ["Sim."]
+
+
+STEPS = ["First, the encoder reads the text.", "Then, the decoder reads the text.", "Finally, the model writes the text."]
+
+
+@pytest.mark.parametrize(
+    ("beats", "untranslated", "kept"),
+    [
+        ([STEPS[0], STEPS[2].replace("writes", "writs")], None, ["T1", None]),   # beat 2 deleted, a typo in beat 3
+        ([STEPS[0], STEPS[2]], 3, ["T1", None]),   # beat 2 deleted, beat 3 never translated
+        ([STEPS[0], STEPS[2].replace("writes", "writs")], 3, ["T1", None]),
+        (["Now, the embedder reads the text.", STEPS[0].replace("reads", "reds"), *STEPS[1:]], None, [None, None, "T2", "T3"]),   # a similar beat inserted
+        ([STEPS[0].replace("reads", "reds"), STEPS[1].replace("reads", "reds"), STEPS[2]], None, ["T1", "T2", "T3"]),
+    ],
+)
+def test_a_translation_is_not_used_for_a_similar_other_beat(beats: list[str], untranslated: int | None, kept: list[str | None]) -> None:
+    entries = {beat_key(n): translated(source, "" if n == untranslated else f"T{n}") for n, source in enumerate(STEPS, start=1)}
+    expected = [text or source for text, source in zip(kept, beats)]
+    assert applied_to(beats, entries)[0] == expected
+    items = [TextItem(beat_key(n), text) for n, text in enumerate(beats, start=1)]
+    doc = TranslationFile(entries=entries)
+    for _ in range(2):   # translate-template files them in the same way and loses none
+        doc, _ = merge_template(items, {}, doc, "pt", "en")
+        assert applied_to(beats, doc.entries)[0] == expected
+        texts = [entry.text for entry in [*doc.entries.values(), *doc.removed] if entry.translated]
+        assert sorted(texts) == sorted(entry.text for entry in entries.values() if entry.translated)
+
+
+def test_a_similar_other_beat_in_a_file_marked_before() -> None:
+    fixed = STEPS[2].replace("writes", "writs")   # beat 2 was deleted: its translation was filed under the text of beat 3
+    entries = {beat_key(2): translated(fixed, "T2", stale=True, old_source=STEPS[1]), beat_key(3): translated(STEPS[2], "T3", obsolete=True)}
+    texts, report = applied_to([STEPS[0], fixed], entries)
+    assert texts == [STEPS[0], fixed] and report.stale == [beat_key(2)]
+
+
+def test_an_untranslated_text_that_moved_is_untranslated_at_its_place() -> None:
+    texts, report = applied_to(["Hello.", STEPS[0]], {beat_key(1): translated(STEPS[0], "")})
+    assert texts == ["Hello.", STEPS[0]] and report.untranslated == [beat_key(2)] and not report.stale and not report.unknown
+
+
+def test_top_level_overlays_without_an_id_move() -> None:
+    lines = ["Watch the red line here", "Watch the blue line here"]
+    data = {"scenes": [], "overlays": [{"type": "note", "text": text} for text in ["New", *lines]]}
+    out, report = apply_translations(data, TranslationFile(entries={f"overlays.note{n}.text": translated(text, f"T{n}") for n, text in enumerate(lines, start=1)}))
+    assert [overlay["text"] for overlay in out["overlays"]] == ["New", "T1", "T2"] and not report.reworded
+
+
+def test_a_checked_translation_is_marked_with_the_source_it_was_checked_against() -> None:
+    checked = translated(STEPS[0], "T1", old_source="Quite another text, long ago.")   # only the `stale` line was deleted
+    fixed = STEPS[0].replace("reads", "reds")
+    doc, _ = merge_template([TextItem(beat_key(1), fixed)], {}, TranslationFile(entries={beat_key(1): checked}), "pt", "en")
+    assert doc.entries[beat_key(1)].old_source == STEPS[0] and applied_to([fixed], doc.entries)[0] == ["T1"]
 
 
 def test_moved_items_of_every_key_form() -> None:
