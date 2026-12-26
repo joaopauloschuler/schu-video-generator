@@ -685,7 +685,7 @@ Nice-to-have / performance
 - [ ] A zero-byte narration MP3 with a valid hash is "ok" in `validate` and "up to date" in `tts`; only `render` fails
 - [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
 - [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
-- [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16)
+- [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16). Lint's `dead_air` must accept the final hold such a scene needs: it flags an `end_card` with `pause: 8` today
 - [ ] Two configs in one folder: a backup copy (`video_old.yaml`) counts as another film, so editing a line moves `video.yaml` to its own audio folder; `tts --force` on a line both configs share in `audio/` replaces it for both; the author's own recording of a beat id serves both configs, and importing one for a config replaces the other's (a copy stays in `audio/.replaced/`) (`audio_owner`, `tts/cache.py`)
 - [ ] A heading in 9:16 can leave its last word alone ("Where buyers drop / out"): when the drawn line is wider than estimated, `fit_text` (`layout.py`) wraps again without `balance`
 - [ ] `carry: ["item:Two"]` by a label fails validation in a variant that translates the label ("unknown target"), in every scene type with label targets; actions map such names, `carry` does not (`translation.py`)
@@ -772,7 +772,12 @@ Nice-to-have / performance
 - [ ] `vidgen script --apply` with a translation file that two variants share: the "out of date" line prints once per variant, and writing the translation does not say that the other variant changes too
 - [ ] `vidgen tts --force` that copies two takes of a beat to `audio/.rejected/` prints both, but the JSON `keeps` names only the replaced one
 - [ ] `examples/gps-time-of-flight/README.md` renders its music to an `.mp3`, so repeating the command needs `--force`: use a `.wav`, or name `--force`
-- [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more
+- [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more; the same limit as `narration: {max_paid_chars: N}` protects whoever forgets the flag
 - [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
 - [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)
 - [ ] `vidgen validate` decodes a picture only for `redact`, `units: px` and a screenshot of several pictures: elsewhere (`image`, `photos`, `side_picture`, `backdrop`) a file that ends too early is found at render
+- [ ] Feature: `vidgen readback --store-times`: word times for voices and recordings that have none (OpenRouter, an import by beat id, an edited MP3): write `<beat>.align.json` from the transcript `readback` already makes (`narration_cut.character_times`), never over a provider's times, not for a beat heard with too many other words
+- [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
+- [ ] `vidgen render` replaces an `<output>.srt` the author edited by hand without a word (translated subtitles are protected, `translated_subtitles.py`)
+- [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak
+- [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
