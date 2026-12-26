@@ -7,8 +7,10 @@ pictures. Only a final render does this, never a preview or a draft.
 
 from __future__ import annotations
 
+import logging
 import math
 import os
+import re
 import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -25,19 +27,26 @@ from vidgen.render.encode_colors import BT601_MATRIX
 from vidgen.video_length import planned_length
 from vidgen.videoplan import beat_seconds
 
+log = logging.getLogger("vidgen.render")
+
 #: Bytes of a megabyte, as upload limits count them.
 MEGABYTE = 1_000_000
 #: The least a film can take, for the refusal before a render: bits per pixel and frame (a still
-#: picture of one colour takes about 0.00028), and the part of the sound's bit rate that a narration
-#: needs (AAC takes nearly nothing for silence).
+#: picture of one colour takes about 0.00025), and the part of the sound's bit rate that a narration
+#: needs (AAC takes nearly nothing for silence, and no more than 128k for a quiet telephone voice).
 LEAST_BITS_PER_PIXEL = 0.0002
 LEAST_AUDIO_SHARE = 0.5
+FULL_VOICE_KBPS = 192
 #: The part of the pictures' bytes that the first try asks for: the encoder can miss its rate.
 FIRST_SHARE = 0.97
 #: The same for each try after a file over the limit.
 RETRY_SHARE = 0.98
 #: How often the second pass is repeated when the file is over the limit.
 RETRIES = 3
+#: How x264 refuses a second pass whose bit rate is below what its coarsest pictures take.
+RATE_TOO_LOW = re.compile(r"bitrate is too low\. estimated minimum is (\d+) kbps")
+#: What a size from that estimate is multiplied by: a limit at which the first try is not refused again.
+ESTIMATE_MARGIN = 1.05
 
 
 def limits_film(settings: RenderConfig, preview: bool) -> bool:
@@ -62,7 +71,7 @@ def least_bytes(project: Project, no_audio: bool = False) -> float:
     least = _least_picture_bytes(config.format.width, config.format.height, config.format.fps * seconds)
     if seconds and not no_audio:
         spoken = sum(beat_seconds(project, beat.id, beat.text) for _, beat in project.beats() if (project.audio_dir / f"{beat.id}.mp3").is_file())
-        least += LEAST_AUDIO_SHARE * int(config.audio.bitrate.removesuffix("k")) * 1000 / 8 * min(spoken, seconds)
+        least += LEAST_AUDIO_SHARE * min(int(config.audio.bitrate.removesuffix("k")), FULL_VOICE_KBPS) * 1000 / 8 * min(spoken, seconds)
     return least
 
 
@@ -143,17 +152,34 @@ def _encode_two_passes(
             ff.run_ffmpeg(ffmpeg, [*encode, "-b:v", f"{kbps}k", "-pass", "1", "-an", "-f", "null", os.devnull], f"measuring {output.name} for its size limit")
             sizes: list[int] = []
             while True:
-                ff.run_ffmpeg(ffmpeg, [*encode, "-b:v", f"{kbps}k", "-pass", "2", *rest_as_is, str(partial)], f"encoding {output.name} for its size limit")
+                try:
+                    ff.run_ffmpeg(ffmpeg, [*encode, "-b:v", f"{kbps}k", "-pass", "2", *rest_as_is, str(partial)], f"encoding {output.name} for its size limit")
+                except VidgenError as exc:
+                    too_low = RATE_TOO_LOW.search(str(exc))
+                    if too_low is None:
+                        raise
+                    sizes = sizes or [math.ceil((rest + int(too_low[1]) * 1000 / 8 * frames / fps) * ESTIMATE_MARGIN)]
+                    break
                 sizes.append(partial.stat().st_size)
                 if sizes[-1] <= limit:
                     return sizes[-1], kbps
                 if len(sizes) > RETRIES or kbps == 1:
-                    smallest = min(sizes)
-                    raise _too_small(settings.max_mb, f"the smallest file made has {_rounded_up(smallest, 2)} MB; set max_mb: {_rounded_up(smallest, 1)} or more")
+                    break
                 kbps = max(min(int(kbps * room / (sizes[-1] - rest) * RETRY_SHARE), kbps - 1), 1)
+            smallest = min(sizes)
+            raise _too_small(settings.max_mb, f"the smallest file possible has about {_rounded_up(smallest, 2)} MB; set max_mb: {_rounded_up(smallest, 1)} or more")
     finally:
         for file in work_dir.glob(f"{statistics.name}*"):
             file.unlink(missing_ok=True)
+
+
+def film_changed(encode: dict[str, Any], film: Path) -> None:
+    """Correct the record of :func:`write_film` for a ``film`` that a ``post_render`` hook has rewritten,
+    and warn when it is over the limit now."""
+    encode["bytes"], max_mb = film.stat().st_size, encode["max_mb"]
+    if max_mb is not None and encode["bytes"] > max_mb * MEGABYTE:
+        size = _rounded_up(encode["bytes"], 2)
+        log.warning("a post_render hook made %s larger than render.max_mb: %s MB, the limit is %g MB", film.name, size, max_mb)
 
 
 def encode_text(encode: dict[str, Any]) -> str:

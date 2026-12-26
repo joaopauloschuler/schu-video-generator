@@ -20021,7 +20021,8 @@ render:
   (the narration alone takes more) is refused before a scene is drawn, also by `--dry-run`; one that
   three more tries of the second pass do not meet, after the join. The film from the last render
   stays, and so do the scenes. A larger `max_mb`, a smaller `format:` or a lower `audio.bitrate`
-  helps; `max_mb` never lowers the resolution or the sound by itself.
+  helps; `max_mb` never lowers the resolution or the sound by itself. A film that a `post_render`
+  hook makes larger than the limit gives a warning.
 - **Report.** `vidgen render` prints one line, and `--json` and `timings.json` have `encode`:
   `encoded:   two passes at 3400 kbit/s, 15.71 MB (limit 16 MB)`, `CRF 25, 24.90 MB` or
   `15.20 MB, within the limit of 16 MB`.

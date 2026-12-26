@@ -61,7 +61,7 @@ from vidgen.render.worker import (
 from vidgen.languages import language_rules
 from vidgen.render.join_inputs import changed_join_inputs, has_join_record, join_record, played_sounds
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
-from vidgen.render.size_limit import limits_film, refuse_impossible_limit, write_film
+from vidgen.render.size_limit import film_changed, limits_film, refuse_impossible_limit, write_film
 from vidgen.sound_cues import heard_sounds, with_sounds
 from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
@@ -1459,8 +1459,12 @@ def _update_video_record(project: Project, video: Path, timings_file: Path, timi
     record = _video_record(project, video)
     if record == timings.get("video"):
         return
-    timings["video"] = record
-    write_json(timings_file, {**json.loads(timings_file.read_text(encoding="utf-8")), "video": record})
+    changed: dict[str, Any] = {"video": record}
+    if "encode" in timings:
+        film_changed(timings["encode"], video)
+        changed["encode"] = timings["encode"]
+    timings.update(changed)
+    write_json(timings_file, {**json.loads(timings_file.read_text(encoding="utf-8")), **changed})
 
 
 def joined_video(project: Project, preview: bool, timings: dict[str, Any]) -> tuple[Path, str | None]:

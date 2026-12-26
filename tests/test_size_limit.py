@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -21,7 +22,7 @@ from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
 from vidgen.render import pipeline, size_limit
 from vidgen.render.encode_colors import BT709_MATRIX
-from vidgen.render.pipeline import JoinParts, join_scenes, plan_render, render_project
+from vidgen.render.pipeline import JoinParts, _update_video_record, join_scenes, plan_render, render_project
 from vidgen.render.size_limit import MEGABYTE, encode_text, least_bytes, write_film
 from vidgen.video_length import planned_length
 
@@ -55,6 +56,9 @@ def test_the_least_size_counts_the_narration_there_is(make_project: MakeProject)
     assert least_bytes(silent) == pytest.approx(0.0002 * fmt.width * fmt.height * fmt.fps * seconds / 8)
     project = narrated(make_project)
     assert least_bytes(project) - least_bytes(project, no_audio=True) == pytest.approx(0.5 * 192_000 / 8 * 4.0, rel=0.03)
+    at_192k = least_bytes(project)
+    project.config.audio.bitrate = "320k"   # a quiet telephone voice takes 127 kbit/s of it
+    assert least_bytes(project) == at_192k
 
 
 def test_an_impossible_limit_is_refused_before_a_scene_is_drawn(make_project: MakeProject, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,12 +95,15 @@ class Encoder:
         path.write_bytes(bytes(SOUND + self.joins[crf]))
 
     def run(self, _exe: str, args: list[str], _what: str) -> None:
+        """A size of 0 stands for x264's refusal of the rate."""
         assert self.output.read_bytes() == b"old film"
         self.passes.append(args)
         if args[args.index("-pass") + 1] == "1":
             (self.work / "two_pass-0.log").write_text("statistics", encoding="utf-8")
+        elif size := self.sizes.pop(0):
+            Path(args[-1]).write_bytes(bytes(SOUND + size))
         else:
-            Path(args[-1]).write_bytes(bytes(SOUND + self.sizes.pop(0)))
+            raise VidgenError("[libx264] requested bitrate is too low. estimated minimum is 700 kbps")
 
     def rates(self) -> list[int]:
         return [int(args[args.index("-b:v") + 1].removesuffix("k")) for args in self.passes]
@@ -138,7 +145,9 @@ def test_two_passes_start_from_the_plain_join_and_go_down_to_the_limit(tmp_path:
 
 
 @pytest.mark.parametrize(("max_mb", "sizes", "message"), [
-    (0.24, (240_000, 230_000, 215_000, 220_000), r"the smallest file made has 0\.26 MB; set max_mb: 0\.3 or more, or make the film smaller"),
+    (0.24, (240_000, 230_000, 215_000, 220_000), r"the smallest file possible has about 0\.26 MB; set max_mb: 0\.3 or more, or make the film smaller"),
+    (0.24, (0,), r"the smallest file possible has about 0\.41 MB; set max_mb: 0\.5 or more"),   # 700 kbit/s for 4 seconds, 5 % more
+    (0.24, (240_000, 0), r"the smallest file possible has about 0\.28 MB; set max_mb: 0\.3 or more"),
     (0.03, (), r"the sound and tables of this film alone take 0\.04 MB; raise it"),
 ])
 def test_a_film_that_never_fits_leaves_the_old_one(
@@ -155,6 +164,19 @@ def test_a_failed_encode_leaves_the_old_film(tmp_path: Path, monkeypatch: pytest
     with pytest.raises(IndexError):   # no size left: the second pass fails
         encoder.write(max_mb=0.24)
     assert encoder.output.read_bytes() == b"old film" and encoder.files() == ["film.mp4"]
+
+
+def test_a_film_that_a_hook_makes_too_large_is_told(make_project: MakeProject, caplog: pytest.LogCaptureFixture) -> None:
+    project = Project.load(make_project(minimal_config(render={"max_mb": 0.5})))
+    film, timings_file = project.output_path(False), project.root / "timings.json"
+    film.parent.mkdir(parents=True)
+    timings: dict[str, Any] = {"encode": {"method": "join", "crf": None, "video_kbps": None, "bytes": 400_000, "max_mb": 0.5}}
+    timings_file.write_text(json.dumps(timings), encoding="utf-8")
+    for size, warned in ((450_000, False), (600_000, True)):
+        film.write_bytes(bytes(size))
+        _update_video_record(project, film, timings_file, timings)
+        assert timings == json.loads(timings_file.read_text(encoding="utf-8")) and timings["encode"]["bytes"] == size
+        assert (f"a post_render hook made {film.name} larger than render.max_mb: 0.60 MB, the limit is 0.5 MB" in caplog.text) == warned
 
 
 # ----- the join ----------------------------------------------------------------------------------
