@@ -284,20 +284,25 @@ def fit_marked_text(
     theme: Theme | None = None,
     font: str | None = None,
     role: str | None = None,
+    glyphs: bool = False,
     **kwargs: Any,
 ) -> tuple[Paragraph, float, list[VGroup]]:
     """:func:`fit_text` (same arguments) with the places of the ``spans`` of ``text``: the block,
     the font size it ends up at, and per span the invisible rectangles round its letters, one per
     line in reading order (more where text in the other direction parts them). ``spans`` are
     ``(start, end)`` in ``normalize_text(prose_text(text))`` and must not overlap. All rectangles
-    have one height, the tallest letters'. They are not part of the block: move them with it."""
+    have one height, the tallest letters'. They are not part of the block: move them with it.
+
+    With ``glyphs`` the groups hold the glyphs of the spans instead, which may then overlap. They are
+    the block's own: recolour or fade them, but do not add them to a scene apart from it."""
     theme = theme or current_theme()
     family = font or (theme.font_for(role) if role else theme.font)
-    block, size, owners = _probed_text(
-        text, spans, max_width, max_height, color=color, weight=weight, slant=slant, line_spacing=line_spacing, theme=theme, font=family, **kwargs,
-    )
+    kwargs |= {"color": color, "weight": weight, "slant": slant, "line_spacing": line_spacing, "theme": theme, "font": family}
+    if glyphs:
+        return _fit_span_glyphs(text, spans, max_width, max_height, **kwargs)
+    block, size, owners = _probed_text(text, spans, max_width, max_height, **kwargs)
     pitch = _line_metrics(family, weight, slant, line_spacing)[1] * size / _REF_SIZE
-    lines = [VGroup(*glyphs) for glyphs in _visible_glyphs(block)]
+    lines = [VGroup(*line) for line in _visible_glyphs(block)]
     drawn = [(-i * pitch, line) for i, line in enumerate(lines) if len(line)]
     top = max(line.get_top()[1] - baseline for baseline, line in drawn)
     bottom = min(line.get_bottom()[1] - baseline for baseline, line in drawn)
@@ -314,19 +319,18 @@ def fit_marked_text(
     return block, size, boxes
 
 
-def fit_text_spans(
-    text: str, spans: Sequence[tuple[int, int]], max_width: float, max_height: float | None = None, **kwargs: Any
-) -> tuple[Paragraph, list[VGroup]]:
-    """:func:`fit_text` (same arguments) and the glyphs of each of the ``spans`` of ``text``, which
-    are ``(start, end)`` in ``normalize_text(prose_text(text))`` and may overlap. The groups hold
-    glyphs of the block itself: recolour or fade them, but do not add them to a scene apart from it."""
-    block = fit_text(text, max_width, max_height, **kwargs)
+def _fit_span_glyphs(
+    text: str, spans: Sequence[tuple[int, int]], max_width: float, max_height: float | None, **kwargs: Any
+) -> tuple[Paragraph, float, list[VGroup]]:
+    """:func:`fit_marked_text` with ``glyphs``: the block as :func:`fit_text` draws it, unless a span
+    cuts a ligature or a joined letter (then built with the spans apart)."""
+    block, size = fit_text_sized(text, max_width, max_height, **kwargs)
     edges = sorted({edge for span in spans for edge in span})
     pieces = [piece for piece in zip(edges, edges[1:]) if any(start <= piece[0] and piece[1] <= end for start, end in spans)]
-    probed, _, owners = _probed_text(text, pieces, max_width, max_height, **kwargs)
+    probed, probed_size, owners = _probed_text(text, pieces, max_width, max_height, **kwargs)
     lines, probed_lines = _visible_glyphs(block), _visible_glyphs(probed)
     if [len(line) for line in lines] != [len(line) for line in probed_lines]:   # a ligature or a joined letter across an edge
-        block, lines = probed, probed_lines
+        block, size, lines = probed, probed_size, probed_lines
     groups = [VGroup() for _ in spans]
     for glyph, probe in zip(chain(*lines), chain(*probed_lines)):
         owner = owners.get(id(probe))
@@ -334,7 +338,7 @@ def fit_text_spans(
             for group, (start, end) in zip(groups, spans):
                 if start <= pieces[owner][0] and pieces[owner][1] <= end:
                     group.add(glyph)
-    return block, groups
+    return block, size, groups
 
 
 def _probed_text(

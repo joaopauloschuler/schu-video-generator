@@ -73,6 +73,8 @@ def language_matches(entry: str, video: str | None) -> bool:
 #: A run of marks that may end a sentence, with the quotes and brackets that close after it.
 _SENTENCE_END = re.compile(r"(?P<marks>[.!?…؟۔।॥。！？]+)[\"'”’»)\]」』）】〉》〕］｝]*")
 _LIST_NUMBER = re.compile(r"\d+\.")
+#: German: an ordinal ("3. Oktober") or a letter of an abbreviation written with spaces ("z. B.").
+_GERMAN_INNER_PERIOD = re.compile(r"\W*(?:\d{1,3}|[a-zäöü])\.")
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,7 @@ class LanguageRules:
         """Where each sentence of a text on screen, in any script, starts and ends in ``text``.
 
         A sentence ends at ``. ! ? … ؟ ۔ ।`` before a space and a word without a small first letter (not at an
-        abbreviation's period: :func:`period_role`), and at ``。！？`` without a space.
+        abbreviation's period: :func:`period_role`; nor at a German ordinal's), and at ``。！？`` without a space.
         A line break ends one only where these marks find a single sentence: then each line is one."""
         cuts = [0]
         for end in _SENTENCE_END.finditer(text):
@@ -122,6 +124,8 @@ class LanguageRules:
                 if not rest[0].isspace() or first is None or first[0].islower() or starts_list:
                     continue
                 if ends_in_period(word) and period_role(word, following, self.code) != "end":
+                    continue
+                if self.code == "de" and _GERMAN_INNER_PERIOD.fullmatch(word) and not _opens_sentence(following, self):
                     continue
             cuts.append(end.end())
         if len(cuts) == 1:

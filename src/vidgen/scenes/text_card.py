@@ -9,7 +9,7 @@ import numpy as np
 
 from vidgen.api import *
 
-from .actions import Repaint, dim_to
+from .actions import OPACITY, Repaint, dim_to, keep_when_undone
 from .marked_words import MarkedWords, marked_spans
 
 #: Seconds the text, or a sentence of it, takes to fade in.
@@ -23,7 +23,7 @@ class CardWords(MarkedWords):
     """Color they turn (default: highlight; accent on a card in the highlight color)."""
 
 
-def _fully_shown(target: Target, part: Mobject, dimmed: float = 0.0) -> Animation:
+def _fully_shown(target: Target, part: Mobject, dimmed: float = 0.0) -> Repaint:
     """``part`` of ``target`` at its full opacity, its colours kept; what is fainter than the factor
     ``dimmed`` of it (a ``dim`` action still holds it) stays."""
 
@@ -109,7 +109,7 @@ class TextCard(NarratedScene):
         sentence_spans, mark_spans = p.sentence_spans(), p.mark_spans()
         glyphs: list[VGroup] = []
         if sentence_spans or mark_spans:
-            card, glyphs = fit_text_spans(p.text, [*sentence_spans, *mark_spans], width, height, size=p.size, color=p.color)
+            card, _, glyphs = fit_marked_text(p.text, [*sentence_spans, *mark_spans], width, height, size=p.size, color=p.color, glyphs=True)
         else:
             card = fit_text(p.text, width, height, size=p.size, color=p.color)
         card.move_to(self.safe_area.center)   # not the frame's: reserved room (a host, captions) moves it
@@ -189,16 +189,21 @@ class TextCard(NarratedScene):
 
         def enter(k: int) -> list[Animation]:
             # not a sentence that fades in together with this one (a very short beat): it is still transparent
-            before = [(t, part) for t in targets if t is not targets[k] for part in self.on_screen_parts(t) if part.get_fill_opacity() > 0]
-            self._waiting -= {id(glyph) for glyph in sentences[k]}
-            return [_fully_shown(targets[k], part) for part in self.on_screen_parts(targets[k])] + [dim_to(t, part, self.dimmed_opacity) for t, part in before]
+            before = [(t, part) for t in targets[:k] for part in self.on_screen_parts(t) if part.get_fill_opacity() > 0]
+            hidden = self._waiting & {id(glyph) for glyph in sentences[k]}   # none: a beat action showed it early
+            self._waiting -= hidden
+            shown = [_fully_shown(targets[k], part) for part in self.on_screen_parts(targets[k])] if hidden else []
+            return shown + [dim_to(t, part, self.dimmed_opacity) for t, part in before]
 
         def close() -> list[Animation]:
             dimmed = [t for t in targets if t.scene_dim is not None]
             for t in dimmed:
                 t.scene_dim = None
                 t.scene_dimmed_parts.clear()
-            return [_fully_shown(t, part, self.dimmed_opacity) for t in dimmed for part in self.on_screen_parts(t)]
+            shown = [_fully_shown(t, part, self.dimmed_opacity) for t in dimmed for part in self.on_screen_parts(t)]
+            for change in shown:
+                keep_when_undone(self, change, OPACITY)
+            return shown
 
         self.target("text", card, entrance=lambda: [a for t in targets for a in self.entrance(t)])
         targets += [self.target(f"sentence{k + 1}", s, entrance=lambda k=k: enter(k)) for k, s in enumerate(sentences)]
@@ -208,7 +213,7 @@ class TextCard(NarratedScene):
         for s in sentences:
             s.set_opacity(0)
         self.add(card)
-        self.reveal([*(lambda t=t: self.entrance(t) for t in targets), close], cap=FADE_IN, closing=1)
+        self.reveal([*(lambda k=k: enter(k) for k in range(len(targets))), close], cap=FADE_IN, closing=1)
 
     def on_screen_parts(self, target: Target | Mobject) -> list[Mobject]:
         """As for every scene, but only the glyphs of the sentences that have appeared: undoing an

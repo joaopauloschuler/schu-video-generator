@@ -34,7 +34,7 @@ def active(make_project) -> Project:
 
 def highlight(target: Target, **options: Any) -> tuple[Any, Any]:
     """A ``highlight`` of ``target`` on a stub scene where all of it is on screen, and that scene."""
-    scene = SimpleNamespace(theme=runtime.current_theme(), mobjects=[target.mobject], on_screen_parts=lambda t: [getattr(t, "mobject", t)])
+    scene = SimpleNamespace(theme=runtime.current_theme(), mobjects=[target.mobject], on_screen_parts=lambda t: [getattr(t, "mobject", t)], action_uses=lambda name: [])
     options = {"color": YELLOW, **options}
     cls = registry.find_action("highlight").cls
     return cls(cls.Options(**options), ActionConfig.model_validate({"highlight": "x"})), scene

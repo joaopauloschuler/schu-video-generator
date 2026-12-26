@@ -17,7 +17,7 @@ from test_quiz import WIDE, frame
 from vidgen import extensions, registry
 from vidgen.actions import ActionRunner
 from vidgen.languages import language_rules
-from vidgen.layout import fit_text, fit_text_spans
+from vidgen.layout import fit_marked_text, fit_text
 from vidgen.project import Project
 from vidgen.runtime import use_context
 from vidgen.theme import Theme
@@ -53,6 +53,8 @@ def built(project: Project, media: Path) -> Any:
         ("Dr. Lee paid 3.5 dollars. He left.", "en", ["Dr. Lee paid 3.5 dollars.", "He left."]),
         ('He said "Stop." Then he left... and came. OK', "en", ['He said "Stop."', "Then he left... and came.", "OK"]),
         ("1. Read it. 2. Do it.", "en", ["1. Read it.", "2. Do it."]),
+        ("Am 3. Oktober war Ruhe, z. B. Autos. Es waren 12. Das reicht.", "de", ["Am 3. Oktober war Ruhe, z. B. Autos.", "Es waren 12.", "Das reicht."]),
+        ("It grew by 3. October was calm.", "en", ["It grew by 3.", "October was calm."]),
         ("你好。世界很大！？好", "zh", ["你好。", "世界很大！？", "好"]),
         ("「はい。」そう言った。", "ja", ["「はい。」", "そう言った。"]),
         ("Он пришёл. Она ушла! в чём дело? Да.", "ru", ["Он пришёл.", "Она ушла! в чём дело?", "Да."]),
@@ -168,7 +170,7 @@ def test_glyphs_of_spans_with_a_ligature_across_an_edge(tmp_path: Path) -> None:
     """Source Serif draws "ffi" as one glyph: cut after its first "f", the block that draws "f" and "fi" is taken."""
     with tempconfig({"media_dir": str(tmp_path)}):
         for font, spans, glyphs in (("Inter", [(0, 6), (3, 6), (7, 10)], [6, 3, 3]), ("Source Serif 4", [(0, 2), (2, 6), (7, 10)], [2, 3, 3])):
-            block, groups = fit_text_spans("office air", spans, 50, size=30, font=font, theme=Theme())
+            block, _, groups = fit_marked_text("office air", spans, 50, size=30, font=font, theme=Theme(), glyphs=True)
             assert [len(g) for g in groups] == glyphs
             assert {rgb(glyph) for glyph in block.chars[0] if glyph.width > 1e-6} == {color_of(Theme(), "text")}
             assert all(any(glyph is own for own in block.get_family()) for group in groups for glyph in group)
@@ -205,3 +207,27 @@ def test_a_plain_card_and_a_built_one(make_project, tmp_path: Path, monkeypatch:
     assert {rgb(g) for g in scene.find_targets("mark2")[0].mobject} == {color_of(scene.theme, "highlight")}
     assert [round(float(g.get_fill_opacity()), 3) for g in drawn(scene.targets[0].mobject)] == [1] * len(points)
     assert float(scene.renderer.time) == pytest.approx(float(plain.renderer.time))
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_undoing_an_action_keeps_what_the_card_did_since(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key word stays turned and the closing step's full opacity stays, whatever ``until`` undoes later;
+    a sentence shown early is not dimmed before its beat."""
+    beats = [
+        {"text": "Weights are never used.", "actions": [{"highlight": "sentence1", "color": "tertiary", "at": 0, "until": "s_b2"}, {"reveal": "sentence3", "at": 0.8}]},
+        {"text": "He took a lot of them.", "actions": [{"highlight": "sentence1", "at": 0.5, "until": "s_b4"}]},
+        {"text": "It works, it still works.", "actions": [{"dim": "sentence2", "at": 0.5, "until": "s_b4"}]},
+        "Yes.",
+    ]
+    states: list[list[float]] = []
+    end_beat = ActionRunner.end_beat
+
+    def recorded(runner: ActionRunner) -> None:
+        states.append([round(float(t.mobject[-1].get_fill_opacity()), 2) for t in runner.scene.targets[1:4]])
+        end_beat(runner)
+
+    monkeypatch.setattr(ActionRunner, "end_beat", recorded)
+    scene = render(load(make_project, *beats, highlight=[{"text": "never", "color": "secondary"}], build="sentences"), "s", tmp_path)
+    assert states == [[0.5, 0, 1], [1, 1, 1], [0.5, 0.45, 1], [1, 1, 1]]
+    assert {rgb(g) for g in scene.find_targets("mark1")[0].mobject} == {color_of(scene.theme, "secondary")}

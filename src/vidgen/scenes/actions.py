@@ -123,6 +123,26 @@ class _Memory:
 
         return [Repaint(part, paint, paint_image) for part in self.parts]
 
+    def include(self, change: Repaint, channels: slice) -> None:
+        """Put ``change`` into the saved look: these ``channels`` (of RGBA) of its vectorized members."""
+        for m in change.mobject.get_family():
+            if id(m) in self.saved:
+                saved = self.saved[id(m)]
+                for old, new in zip(saved, change.paint(m, *(rgbas.copy() for rgbas in saved))):
+                    old[:, channels] = new[:, channels]
+
+
+COLORS, OPACITY = slice(0, 3), slice(3, 4)
+
+
+def keep_when_undone(scene: NarratedScene, change: Repaint, channels: slice) -> None:
+    """Make ``change`` (its :data:`COLORS` or its :data:`OPACITY`) last: a ``dim`` or ``highlight``
+    applied before it and undone after it (``until``) would bring back the look from before both."""
+    for act in (*scene.action_uses("dim"), *scene.action_uses("highlight")):
+        memory = getattr(act, "memory", None)
+        if isinstance(memory, _Memory):
+            memory.include(change, channels)
+
 
 def _parts(scene: NarratedScene, targets: list[Target]) -> list[tuple[Target, Mobject]]:
     """Every on-screen part of the targets, with its target."""
@@ -412,7 +432,10 @@ class Highlight(Action):
                 def look(shape: Mobject, _fill: str, opacity: float) -> str:
                     return mix_colors(color, scene.theme.background, target.rest_opacity(shape)[0] if undim else opacity)
 
-                anims.append(self._repaint(target, part, color, undim=undim, rate=rate, inks=_inks(target, part, look, painted), kept=kept))
+                repaint = self._repaint(target, part, color, undim=undim, rate=rate, inks=_inks(target, part, look, painted), kept=kept)
+                anims.append(repaint)
+                if "color" in styles and self.config.until is None:
+                    keep_when_undone(scene, repaint, COLORS)
         elif "fill" in styles:
             # the plate tints the shapes under text: recolour that text for the tinted shape
             for target, part in pairs:
@@ -471,7 +494,7 @@ class Highlight(Action):
 
     def _repaint(
         self, target: Target, part: Mobject, color: str, undim: bool, rate: Callable[[float], float], inks: dict[int, np.ndarray], kept: set[int]
-    ) -> Animation:
+    ) -> Repaint:
         rgb = np.array(ManimColor(color).to_rgb())
         tint = self.image_tint
         solid = target.recolor(lambda _old: color) if target.recolor is not None else {}   # iso blocks keep their shading

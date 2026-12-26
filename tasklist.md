@@ -771,3 +771,4 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen review --animatic`: the review page before any voice is paid for, with a "change the words" field per beat, and `--notes FILE --apply`, which writes only those `text:` values into the YAML
 - [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
 - [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
+- [ ] A word wider than its text block (a long German compound) puts every other word on a line of its own, and in 9:16 the word loses its last letters (`fit_text_sized`, `layout.py`: the re-wrap loop narrows the target width)
