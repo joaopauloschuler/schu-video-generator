@@ -21818,8 +21818,8 @@ renders them once the failure is fixed). With `--max-scenes N`, a run that leave
 to render is not joined: it fails with `error.details` `{rendered, remaining, render_seconds,
 commands, changed_during_render}` (finished scenes' renders are kept, as after an interrupted run).
 Run `commands` to go on: the same command again, or with `--force` or `--scene` one that names the
-`remaining` scenes, because the same command would start over. With several variants or languages and `--force`
-or `--scene`, `commands` also has a command for each one not rendered yet.
+`remaining` scenes, because the same command would start over. With several variants or languages, `commands`
+also has a command for each one not rendered yet (after a failed scene only with `--force` or `--scene`).
 
 With `--only` ([some scenes with their sound](#some-scenes-with-their-sound-vidgen-render---only)): `project`,
 `variant`, `preview`, `draft`, `audio`, `format`, `duration`, `elapsed`, `mix`, `scenes` and

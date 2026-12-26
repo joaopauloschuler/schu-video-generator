@@ -987,7 +987,8 @@ def _with_variants_left(
 ) -> VidgenError:
     """``error`` of a run of several ``variants`` in the variant ``failed``, with the commands
     (``command(config_file, variant=...)``) for those that are ``not_done`` ("variants not rendered"):
-    the same command would make the finished ones again."""
+    with ``--force`` or ``--scene`` the same command would make the finished ones again. Without, the
+    text keeps saying to run it again, and only the details' ``commands`` name each variant."""
     left = list(variants[variants.index(failed):])
     started = error.details.get("commands", [])   # the beats or scenes left in the failed variant
     if "remaining" in error.details:   # these commands, or none when only a later step failed, finish it
@@ -995,7 +996,9 @@ def _with_variants_left(
     if not left or len(left) == len(variants):   # the error says how to go on, or nothing was made
         return error
     commands = [command(find_config_file(args.project), variant=name) for name in left]
-    text = f"{error}\n{not_done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
+    text = str(error)
+    if args.force or vars(args).get("scene"):
+        text += f"\n{not_done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
     error_type = Interrupted if isinstance(error, Interrupted) else VidgenError
     return error_type(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
 
@@ -1177,7 +1180,8 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
         try:
             return _render(args, variant)
         except VidgenError as exc:
-            if len(variants) > 1 and (args.force or args.scene) and not args.audio_only and not args.dry_run:
+            more_to_name = args.force or args.scene or "remaining" in exc.details   # the last: --max-scenes, whose details name commands
+            if len(variants) > 1 and more_to_name and not args.audio_only and not args.dry_run:
                 command = partial(
                     render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
                     force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
