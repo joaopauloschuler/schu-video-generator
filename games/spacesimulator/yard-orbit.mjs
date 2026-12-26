@@ -1,6 +1,6 @@
 import { createFleet } from './yard-fleet.mjs';
 import { inspectFlight } from './yard-flight.mjs';
-import { convoy, incoming, quickStart } from './yard-convoy.mjs';
+import { approachPilot, convoy, incoming, quickStart } from './yard-convoy.mjs';
 import { approachPanel } from './yard-approach.mjs';
 import { outfit } from './yard-outfit.mjs';
 import { button, el, node, number } from './yard-ui.mjs';
@@ -64,7 +64,8 @@ export function installOrbit(yard,deck) {
 
   function fly(ship,carrier=null) {
     if (ship.mount?.kind==='cargo') throw new Error('Launch the craft from its carrier first.');
-    if (incoming(fleet,ship)) throw new Error('End the incoming approach before taking control.');
+    const pilot = approachPilot(fleet,ship);
+    if (pilot && pilot!==ship) throw new Error('End the approach before taking control.');
     modal.close();
     details.replaceChildren();
     deck.exit();
@@ -148,13 +149,16 @@ export function installOrbit(yard,deck) {
     const { id,flight } = ship;
     const summary = node('section','','vessel-summary');
     const tools = node('section','','vessel-operations');
-    const arrival = incoming(fleet,ship);
+    const pilot = approachPilot(fleet,ship);
     summary.append(node('strong',ship.name),node('p',ship.location+' · '+flight.mode),
       node('p',state(ship,fleet),'ready'),instruments(ship));
-    if (arrival) {
-      tools.append(node('h3','Incoming'),node('strong',arrival.name),
-        action('flyArrival','Pilot visitor',() => fly(arrival),'focus'),
-        action('stopArrival','End approach',() => show(fleet.cancel(id))));
+    if (pilot && pilot!==ship) {
+      tools.append(node('h3',ship.mount ? 'Approach in progress' : 'Incoming'),node('strong',pilot.name),
+        action('flyArrival','Pilot visitor',() => fly(pilot),'focus'),
+        action('stopArrival','End approach',() => {
+          fleet.cancel(pilot.id);
+          show(ship);
+        }));
     } else {
       if (!ship.mount) {
         const resume = action('resumeFleet',flight.result ? 'Inspect' : ship.target ? 'Resume approach' : 'Fly vessel',() => fly(ship),'up');
@@ -164,7 +168,7 @@ export function installOrbit(yard,deck) {
       outfit(tools,ship,controls);
     }
     const clear = !ship.mount && !fleet.children(id).length;
-    if (clear && !arrival && !ship.target && !flight.eva && flight.environment==='orbit') {
+    if (clear && !pilot && !flight.eva && flight.environment==='orbit') {
       if (ship===refitting && yard.bp.id===flight.blueprint.id) {
         const apply = action('applyRefit','Apply refit',() => {
           fleet.refit(id,yard.bp);

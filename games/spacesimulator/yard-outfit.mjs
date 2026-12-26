@@ -106,6 +106,10 @@ export function outfit(panel,ship,{ fleet,yard,action,fly,refresh }) {
     panel.append(weld);
     return;
   }
+  if (ship.target) {
+    panel.append(action('cancelApproach','End approach',() => refresh(fleet.cancel(id))));
+    return;
+  }
   for (const child of fleet.children(id)) {
     const cargo = child.mount.kind==='cargo';
     const launch = action('',cargo ? 'Launch craft' : 'Inspect visitor',() =>
@@ -113,10 +117,6 @@ export function outfit(panel,ship,{ fleet,yard,action,fly,refresh }) {
     launch.dataset.mount = child.id;
     if (cargo) launch.className = 'primary';
     panel.append(node('h3',cargo ? 'Stowed craft' : 'Docked visitor'),node('strong',child.name),launch);
-  }
-  if (ship.target) {
-    panel.append(action('cancelApproach','End approach',() => refresh(fleet.cancel(id))));
-    return;
   }
   approach(fleet,ship,panel,action,fly);
   cargo(fleet,ship,panel,action,refresh,yard);

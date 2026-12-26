@@ -22,6 +22,12 @@ export function incoming(fleet,ship) {
   return fleet.list.find(other => other.target?.targetId===ship.id);
 }
 
+/** A rendezvous involves both assemblies, including docked visitors and their cargo. */
+export function approachPilot(fleet,ship) {
+  while (ship.mount) ship = fleet.get(ship.mount.hostId);
+  return ship.target ? ship : incoming(fleet,ship);
+}
+
 const visitors = (fleet,id) => fleet.children(id).filter(other => other.mount.kind==='dock');
 
 /** Leave ongoing approaches intact until the pilot explicitly ends them. */

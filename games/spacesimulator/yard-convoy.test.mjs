@@ -3,7 +3,7 @@ import test from 'node:test';
 import { starter } from './yard-blueprint.mjs';
 import { createFleet } from './yard-fleet.mjs';
 import { STEP, stage } from './yard-flight.mjs';
-import { convoy, destinations, incoming, quickStart } from './yard-convoy.mjs';
+import { approachPilot, convoy, destinations, incoming, quickStart } from './yard-convoy.mjs';
 import { portDirection } from './yard-approach.mjs';
 
 function memory() {
@@ -79,6 +79,22 @@ test('the rendezvous picker protects active encounters and excludes atmospheric 
   assert.deepEqual(destinations(fleet,extra),[]);
   fleet.cancel(tug.id);
   assert.deepEqual(destinations(fleet,extra),[host,tug]);
+});
+
+test('an active approach reserves both assemblies, including a docked carrier and its cargo', () => {
+  const fleet = createFleet(memory());
+  const carrier = quickStart(fleet,'carrier','creative');
+  const [cargo] = fleet.children(carrier.id);
+  const station = fleet.launch(starter('station'));
+  fleet.rendezvous(carrier.id,station.id,{ rangeM:.1 });
+  assert.equal(approachPilot(fleet,cargo),carrier);
+  assert.equal(fleet.step(carrier.id).type,'docked');
+  assert.equal(approachPilot(fleet,cargo),undefined);
+  const visitor = fleet.launch(starter('tug'));
+  fleet.rendezvous(visitor.id,station.id);
+  for (const ship of [station,carrier,cargo,visitor]) assert.equal(approachPilot(fleet,ship),visitor);
+  fleet.cancel(visitor.id);
+  assert.equal(approachPilot(fleet,carrier),undefined);
 });
 
 test('quick start leaves no stray vessel if only one berth remains', () => {
