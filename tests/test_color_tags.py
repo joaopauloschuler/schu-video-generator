@@ -153,6 +153,18 @@ def test_old_and_new_scenes_join_into_one_bt709_film(tmp_path: Path, crossfades:
 
 
 @needs_ffmpeg
+def test_a_converted_scene_has_the_stream_parameters_of_a_new_one(tmp_path: Path) -> None:
+    """A stream-copied film keeps those of its first scene, with which some players decode them all."""
+    old, new, converted = _red(tmp_path / "old.mp4", BT601_MATRIX), _red(tmp_path / "new.mp4", BT709_MATRIX), tmp_path / "converted.mp4"
+    ff._convert_scene(ff.find_ffmpeg(), old, converted)
+    headers = []
+    for path in (converted, new):
+        with av.open(str(path)) as container:
+            headers.append(bytes(container.streams.video[0].codec_context.extradata or b""))
+    assert headers[0] and headers[0] == headers[1]
+
+
+@needs_ffmpeg
 @pytest.mark.parametrize("matrix", [BT601_MATRIX, BT709_MATRIX])
 def test_an_overlay_keeps_its_colour_in_a_film_of_either_matrix(tmp_path: Path, matrix: int) -> None:
     clip = RgbaClip(tmp_path / "red.mov", W, H, FPS)

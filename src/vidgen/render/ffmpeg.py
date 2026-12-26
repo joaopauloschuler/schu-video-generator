@@ -28,9 +28,11 @@ AUDIO_BITRATE = "192k"
 #: Quality of the video when the join has to encode it (crossfades): visually
 #: lossless next to the scenes' own encoding (Manim: CRF 23).
 VIDEO_CRF = "18"
-#: Quality of a scene converted to BT.709 for a join (:func:`_common_matrix`): its loss does not show
-#: after the final encode.
-CONVERTED_CRF = "12"
+#: Quality of a scene converted to BT.709 for a join (:func:`_common_matrix`), as good as CRF 12: its
+#: loss does not show after the final encode. The CRF is Manim's own (23), because H.264 writes it into
+#: the parameters of the stream, and a stream-copied film has those of its first scene: some players
+#: decode every scene with them.
+CONVERTED_QUALITY: tuple[str, ...] = ("-crf", "23", "-qmax", "18")
 #: Oldest ffmpeg schu-video-generator supports: 4.3 has no ``amix=normalize``, 4.2 no ``xfade`` (tested with
 #: 4.4, 5.1, 6.1, 7.0, 7.1 and 8.1; README "Install").
 MIN_VERSION = (4, 4)
@@ -236,7 +238,7 @@ def _convert_scene(ffmpeg: str, video: Path, dst: Path) -> None:
         ["-i", str(video), "-an", "-vf",
          # the flags: without them a colour is up to two levels off, next to a scene that is not
          f"setpts=N/({fps})/TB,scale=in_color_matrix=bt601:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p",
-         "-r", str(fps), "-c:v", "libx264", "-crf", CONVERTED_CRF, *color_tags(BT709_MATRIX),
+         "-r", str(fps), "-c:v", "libx264", *CONVERTED_QUALITY, *color_tags(BT709_MATRIX),
          "-video_track_timescale", str(time_base.denominator), str(dst)],
         f"converting the colours of {video.name}",
     )
