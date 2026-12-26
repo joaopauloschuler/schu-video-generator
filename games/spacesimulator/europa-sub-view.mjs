@@ -131,8 +131,7 @@ export function frameSub(camera, pose, width, height) {
 }
 
 /** Lazily built underwater view, shared by piloting, sampling and recorder playback. */
-export function createEuropaSubView(renderer, orbitCanvas) {
-  const scene = new THREE.Scene();
+export function createEuropaSubView(renderer, orbitCanvas, scene = new THREE.Scene()) {
   scene.background = new THREE.Color(0x021124);
   scene.fog = new THREE.FogExp2(0x041e32, 0.025);
   const camera = new THREE.PerspectiveCamera(61, 1, 0.04, 850);

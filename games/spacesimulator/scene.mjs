@@ -5,7 +5,8 @@ import { createSignalView } from './signal-view.mjs';
 import { storm } from './storm.mjs';
 import { createStormView } from './storm-view.mjs';
 import * as THREE from 'three';
-import { craftKit } from 'vidgen/space-craft';
+import { assembly, dockingCollar, gateDisplay, station } from './kestrel.mjs';
+export { station };
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { rescuing } from './rescue.mjs';
@@ -63,53 +64,6 @@ function starfield() {
   }));
 }
 
-function dockingCollar(kit) {
-  const collar = new THREE.Group();
-  const hatch = kit.dockingPort({ radius: 1.35 });
-  hatch.rotation.x = Math.PI / 2;
-  hatch.position.z = -0.9;
-  collar.add(hatch);
-
-  const metal = new THREE.MeshStandardMaterial({ color: 0x424c5b, metalness: 0.4 });
-  const lamp = new THREE.MeshBasicMaterial({ color: 0x70ffec });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.67, 0.23, 12, 64), metal);
-  rim.position.z = -0.65;
-  collar.add(rim);
-  const arc = new THREE.RingGeometry(1.62, 1.72, 20, 1, 0.08, Math.PI / 4 - 0.16);
-  const mount = new THREE.BoxGeometry(0.67, 0.24, 0.32);
-  for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI / 4;
-    const guide = new THREE.Mesh(arc, lamp);
-    guide.rotation.z = angle;
-    guide.position.z = -0.4;
-    const clamp = new THREE.Mesh(mount, metal);
-    clamp.position.set(1.81 * Math.cos(angle), 1.81 * Math.sin(angle), -0.64);
-    clamp.rotation.z = angle;
-    collar.add(guide, clamp);
-  }
-  collar.add(new THREE.PointLight(0x46ffe0, 4, 4));
-  return collar;
-}
-
-/** Docking targets share a collar at z = 0 and the same lighting model. */
-function assembly(options, roll) {
-  const kit = craftKit(options);
-  // The interactive scene uses direct light instead of a reflection probe.
-  kit.materials.aluminium.metalness = 0.42;
-  kit.materials.steel.metalness = 0.62;
-  kit.materials.cells.emissive.setHex(0x0d1f44);
-  const structure = new THREE.Group();
-  structure.rotation.z = roll;
-  function place(part, x, y, z, roll = 0, pitch = 0) {
-    part.position.set(x, y, z);
-    part.rotation.set(pitch, 0, roll, 'ZXY');
-    structure.add(part);
-  }
-
-  place(dockingCollar(kit), 0, 0, 0);
-  return { kit, structure, place };
-}
-
 function disabledShip() {
   const { kit, structure, place } = assembly({ seed: 56, accent: 0xe63220, wear: 2, lit: 0 }, -0.32);
   place(kit.hull({ shape: 'taper', radius: 3.8, radius2: 2, length: 3.2,
@@ -135,91 +89,6 @@ function disabledShip() {
     alert.intensity = lit ? 65 : 0;
     beacon.userData.light.glow.visible = lit;
   } };
-}
-
-export function station() {
-  const { kit, structure, place } = assembly({ seed: 37, accent: 0xef7026, lit: 0.9 }, 0.18);
-  place(kit.hull({ shape: 'taper', radius: 3, radius2: 2.15, length: 1.6, rails: 8,
-    bands: 2, stripe: 0.55 }), 0, 0, -1.7, 0, Math.PI / 2);
-  place(kit.hull({ radius: 3, length: 7, bands: 3, greebles: 1 }), 0, 0, -6, 0, Math.PI / 2);
-  place(kit.truss({ length: 40, width: 1.3 }), 0, 0, -8.4, Math.PI / 2);
-  const windows = { count: 8, rows: 2, from: 0.32, to: 0.7 };
-  for (const side of [-1, 1]) {
-    place(kit.hull({ radius: 1.52, length: 7, windows, bands: 3, stripe: 0.83,
-      rails: 6, greebles: 1 }), side * 6, 0, -5.6, -side * Math.PI / 2);
-    place(kit.hull({ radius: 1.18, length: 5, bands: 2, windows, rails: 4,
-      greebles: 0.8 }), side * 8.5, 0, -6, 0, Math.PI / 2);
-    place(kit.cupola({ radius: 0.95 }), side * 8.5, 0, -3.5, 0, Math.PI / 2);
-    place(kit.hull({ radius: 1.3, length: 3, bands: 2, greebles: 1, stripe: 0.2 }),
-      0, side * 4, -6);
-    for (const direction of [-1, 1]) {
-      for (const x of [12.4, 17.1]) {
-        place(kit.solarWing({ panels: 3, size: [3.6, 4.2], yoke: 1.25, track: false }),
-          side * x, 0, -8.4, direction * Math.PI / 2, direction * 0.32);
-      }
-    }
-  }
-  place(kit.dish({ diameter: 3.7 }), 0, 5.45, -6, -0.46, 0.62);
-  place(kit.airlock({ radius: 1, length: 2 }), 0, -5.45, -6, Math.PI);
-  return structure;
-}
-
-/** A unit aperture in the flight frame. Scale the entire hoop by its clear radius. */
-function gateModel() {
-  const hoop = new THREE.Group();
-  const shell = new THREE.MeshStandardMaterial({ color: 0x384459, metalness: 0.4 });
-  const alloy = new THREE.MeshStandardMaterial({ color: 0xdbe7ed, metalness: 0.25 });
-  const lights = new THREE.MeshBasicMaterial({ color: 0x62ffe0 });
-  const accent = new THREE.MeshBasicMaterial({ color: 0xffaa4b });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.09, 0.085, 10, 96), shell);
-  const cable = new THREE.Mesh(new THREE.TorusGeometry(1.19, 0.015, 6, 96), alloy);
-  hoop.add(rim, cable);
-
-  // Repeated panels and clamps each cost one draw call, regardless of segment count.
-  function repeat(count, geometry, material, radius, depth) {
-    const parts = new THREE.InstancedMesh(geometry, material, count);
-    const transform = new THREE.Matrix4();
-    for (let i = 0; i < count; i++) {
-      const angle = 2 * Math.PI * i / count;
-      transform.makeRotationZ(angle).setPosition(radius * Math.cos(angle), radius * Math.sin(angle), depth);
-      parts.setMatrixAt(i, transform);
-    }
-    hoop.add(parts);
-  }
-  repeat(12, new THREE.RingGeometry(1, 1.06, 10, 1, 0.05, Math.PI / 6 - 0.1), lights, 0, 0.087);
-  repeat(12, new THREE.RingGeometry(1.1, 1.14, 10, 1, 0.1, Math.PI / 6 - 0.2), alloy, 0, 0.086);
-  repeat(12, new THREE.BoxGeometry(0.19, 0.07, 0.18), shell, 1.12, 0.01);
-  repeat(4, new THREE.BoxGeometry(0.23, 0.17, 0.22), alloy, 1.17, 0.02);
-  repeat(4, new THREE.BoxGeometry(0.16, 0.14, 0.025), shell, 1.17, 0.138);
-  repeat(4, new THREE.BoxGeometry(0.12, 0.05, 0.027), accent, 1.17, 0.154);
-  return { hoop, lights, accent };
-}
-
-function gateDisplay(scene) {
-  const rings = [];
-  let active;
-  const standby = new THREE.MeshBasicMaterial({ color: 0x5480c7 });
-  return ({ gates, gateIndex }) => {
-    const count = gates ? gates.length - gateIndex : 0;
-    while (rings.length < count) {
-      active ??= gateModel();
-      const ring = rings.length ? active.hoop.clone() : active.hoop;
-      if (rings.length) {
-        for (const part of ring.children) {
-          if (part.material === active.lights || part.material === active.accent) part.material = standby;
-        }
-      }
-      rings.push(ring);
-      scene.add(ring);
-    }
-    rings.forEach((ring, i) => {
-      ring.visible = i < count;
-      if (!ring.visible) return;
-      const gate = gates[gateIndex + i];
-      ring.position.set(gate.x, gate.y, gate.range);
-      ring.scale.setScalar(gate.radius);
-    });
-  };
 }
 
 /** Reuse the transfer ship at full scale, with its nose against the standard collar. */

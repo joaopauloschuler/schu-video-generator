@@ -12,7 +12,7 @@ const turn = [
 const codes = new Set([...move,...turn].map(([code]) => code).concat('KeyB','KeyT','Equal','Minus'));
 
 /** Sample key and pointer holds at the fixed simulation rate. A quick tap gets a short pulse. */
-export function pilotControls(f, step) {
+export function pilotControls(f, step, commands) {
   const held = new Map(), pulses = new Map();
   let remainder = 0, previous, throttle = 0;
   const active = code => pulses.has(code) || [...held.values()].includes(code);
@@ -26,7 +26,7 @@ export function pilotControls(f, step) {
     previous = undefined;
     remainder = 0;
   }
-  function tick() {
+  function shipInput() {
     const rate = f.environment==='air' ? .3 : .75;
     const input = {
       right:axis('KeyD','KeyA'), forward:axis('KeyW','KeyS'), up:axis('KeyR','KeyF'),
@@ -40,6 +40,10 @@ export function pilotControls(f, step) {
         roll:rate * axis('KeyE','KeyQ'), throttle, assist:controls.assist,
       });
     }
+    return input;
+  }
+  function tick() {
+    const input = commands ? commands.read(active) : shipInput();
     for (const [code,seconds] of pulses) {
       if (seconds <= STEP) pulses.delete(code);
       else pulses.set(code, seconds - STEP);
@@ -56,7 +60,13 @@ export function pilotControls(f, step) {
       for (const [source,code] of held) if (code==='Equal') held.delete(source);
     },
     press(source,code) {
-      if (!codes.has(code)) return;
+      if (commands) {
+        if (!commands.enabled(code)) return;
+        if (commands.tap(code)) {
+          step({...commands.read(key => key===code),tap:true});
+          return;
+        }
+      } else if (!codes.has(code)) return;
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
     },
@@ -91,20 +101,28 @@ export function bindPilotControls(canvas, current) {
     if (s && !s.paused && !s.locked) s.controls.press(source,code);
   }
   const release = source => current()?.controls.release(source);
-  for (const pad of el('flightDeck').querySelectorAll('[data-hold]')) {
+  for (const pad of el('flightDeck').querySelectorAll('[data-hold],[data-command]')) {
+    const code = pad.dataset.hold ?? pad.dataset.command;
     pad.onpointerdown = e => {
       if (e.button !== 0) return;
       pad.setPointerCapture(e.pointerId);
-      press(e.pointerId,pad.dataset.hold);
+      press(e.pointerId,code);
     };
     pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = e => release(e.pointerId);
     pad.oncontextmenu = e => e.preventDefault();
-    pad.onclick = e => { if (!e.detail) press(null,pad.dataset.hold); };
+    pad.onclick = e => { if (!e.detail) press(null,code); };
   }
   document.addEventListener('keydown',e => {
     const s = current();
     if (!s || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
         document.querySelector('dialog[open]') || e.target.closest('textarea, [contenteditable], select, input')) return;
+    if (s.options.commands && e.code!=='KeyP') {
+      if (s.options.commands.enabled(e.code) || e.code==='Space') {
+        e.preventDefault();
+        if (!e.repeat) press(e.code,e.code);
+      }
+      return;
+    }
     const action = { KeyP:'flightPause', KeyX:'flightCut' }[e.code];
     if (!codes.has(e.code) && !action && e.code!=='KeyV') return;
     e.preventDefault();

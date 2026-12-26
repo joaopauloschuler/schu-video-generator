@@ -87,9 +87,10 @@ function proximaSystem(renderer) {
 }
 
 /** Shared renderer, transparent instrument canvas and the Kestrel camera's Earth. */
-export function createProximaTransferView(renderer, overlay, earth) {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, .1, 5000);
-  const sky = crossingSky(renderer), ship = crossingShip();
+export function createProximaTransferView(renderer, overlay, earth,
+  { scene = new THREE.Scene(), ship = crossingShip() } = {}) {
+  const camera = new THREE.PerspectiveCamera(45, 1, .1, 5000);
+  const sky = crossingSky(renderer);
   const key = new THREE.DirectionalLight(0xffe6ca, 3.7);
   const rim = new THREE.DirectionalLight(0x68aaff, 3.2);
   rim.position.set(1, .2, -.72);

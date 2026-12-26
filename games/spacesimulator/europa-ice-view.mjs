@@ -142,8 +142,7 @@ function descentCamera(camera, body, marker, view, focal) {
   camera.rotation.set(-pitch, 0, 0);
 }
 
-function createLanderView(renderer, jupiter, europa, ship) {
-  const scene = new THREE.Scene();
+export function createLanderView(renderer, jupiter, europa, ship, scene = new THREE.Scene()) {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5200);
   const sky = spaceSky(renderer, { seed: 214, look: 'rich', size: 128, limit: 7.5,
     center: [-0.05, 0.35, -1], pole: [-0.42, 1, 0], milkyWay: 0.8 });
@@ -178,7 +177,7 @@ function createLanderView(renderer, jupiter, europa, ship) {
     jupiter.object.visible = true;
     jupiter.setSun([-1.2, 0.86, 0.62]);
     jupiter.spinner.rotation.y = 1.1 + elapsed * 0.023;
-    if (europa.object.parent === scene) europa.object.visible = orbit;
+    if (europa?.object.parent === scene) europa.object.visible = orbit;
     sun.target.position.set(x, 0, -y);
     sun.position.copy(sun.target.position).add(new THREE.Vector3(-86, 51, 37));
     glow.intensity = !orbit && altitude < 12 ? throttle * 140 : 0;
