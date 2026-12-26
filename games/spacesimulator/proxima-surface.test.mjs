@@ -115,6 +115,9 @@ test('survey coverage, station range and task order protect the construction che
   assert.ok(!safeProximaSurface({ ...saves.find(s => s.base === 5), surveyY: 22 }));
   assert.ok(!safeProximaSurface({ ...saves.find(s => s.base === 3), samples: 2 }));
   const rover = saves.find(s => s.samples === 7);
+  assert.ok(!safeProximaSurface({ ...rover, landings: 0 }));
+  assert.ok(!safeProximaSurface({ ...rover, reports: rover.landings }));
+  assert.ok(!safeProximaSurface({ ...rover, flareTime: 0 }));
   run(rover, 2, { brake: true });
   assert.equal(rover.reports, 0);
 });
@@ -187,6 +190,27 @@ test('both directions permit a flare and touchdown across the runway midpoint', 
   }
 });
 
+test('the assisted landing works at the boundaries of the approach cone', () => {
+  const { saves } = visit();
+  const plane = saves.find(s => s.stage === 'proximaFlight');
+  for (const heading of [138, 180, 222]) for (const altitude of [48, 117]) for (const climb of [-14, 0, 14]) {
+    const f = { ...plane, x: 260, y: 650, heading, altitude, climb, flareTime: 26 };
+    run(f, 24, { forward: 1 });
+    assert.equal(f.stage, 'proximaStrip', JSON.stringify([heading, altitude, climb, f]));
+  }
+});
+
+test('a flare on short final prompts the pilot to keep holding E while shielding', () => {
+  const { saves } = visit();
+  const f = saves.find(s => s.stage === 'proximaFlight');
+  Object.assign(f, { x: 0, y: 800, heading: 180, flareTime: 3 });
+  run(f, 3, { forward: 1 });
+  assert.match(proximaSurfaceInstruments(f).message, /Hold E.*Tap Q/);
+  run(f, 0, { fireQ: true, fireE: true });
+  run(f, 15, { forward: 1 });
+  assert.equal(f.landings, 1);
+});
+
 test('following the landing and construction cues in short holds reaches the aircraft', () => {
   const f = start();
   for (let i = 0; i < 360 && !f.result && f.base < 5; i++) {
@@ -198,5 +222,20 @@ test('following the landing and construction cues in short holds reaches the air
   }
   assert.equal(f.result, null);
   assert.equal(f.base, 5, JSON.stringify(f));
+  assert.ok(safeProximaSurface(f));
+});
+
+test('rover and flight cues lead to the lab on successive surveys', () => {
+  const { saves } = visit();
+  const f = saves.find(s => s.stage === 'proximaStrip' && s.landings === 1);
+  for (let i = 0; i < 1000 && !f.result && f.reports < 2; i++) {
+    const { message } = proximaSurfaceInstruments(f);
+    const key = message.match(/(?:Hold|Turn) (Space|[ADWEQS])/)?.[1];
+    if (message.includes('Tap Q')) run(f, 0, { forward: -1 });
+    else if (message.includes('Tap Space')) run(f, 0, { brake: true });
+    else if (message.includes('Tap E')) run(f, 0, { forward: 1 });
+    else run(f, 0.25, controls(key === 'Space' ? ' ' : key));
+  }
+  assert.equal(f.reports, 2, proximaSurfaceInstruments(f).message);
   assert.ok(safeProximaSurface(f));
 });

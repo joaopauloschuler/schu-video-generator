@@ -186,11 +186,14 @@ export function safeProximaSurface(f) {
       f.missionTime !== surfaceEpoch + surfaceTime || flareTime > surfaceTime || f.elapsed < surfaceTime / 3 ||
       (f.crossingEpoch !== undefined && surfaceEpoch !== f.crossingEpoch + f.earthYears * YEAR)) return false;
   if (stage === 'proximaDescent') return matches(f, proximaSurfaceFields(f));
+  const surveySeconds = Math.max(0, surveyY + halfLength - REACH * 2) / DRIVE;
   if (!(range(PROXIMA_PAD, { x: f.landerX, y: f.landerY }) <= PROXIMA_PAD.radius) ||
       !count(base) || base > 5 || !count(samples) || samples > 7 || !count(reports) || !count(landings) ||
       !(surveyY >= -halfLength && surveyY <= halfLength) || (base < 4 && surveyY !== -halfLength) ||
       (base === 5 && surveyY !== halfLength) || (base < 2 && flareTime) || reports > landings ||
-      surfaceTime < 46 / 5 + BUILD_TIME * base + Math.max(0, surveyY + halfLength - REACH * 2) / DRIVE + landings * 3 ||
+      (stage !== 'proximaFlight' && (samples & 3) && reports === landings) ||
+      flareTime < (base - 2) * BUILD_TIME + surveySeconds + landings ||
+      surfaceTime < 46 / 5 + BUILD_TIME * base + surveySeconds + landings * 3 ||
       f.work !== 0 || f.final !== false || f.exposure !== 0 ||
       !(f.heading >= 0 && f.heading < 360) || typeof f.shutters !== 'boolean') return false;
   const { active, warning, sheltered } = proximaFlare(f);

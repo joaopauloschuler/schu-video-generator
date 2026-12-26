@@ -31,14 +31,14 @@ export function proximaSurfaceHelp(f) {
     return report + 'Hold Space at Dusk spring to sample brine. Tap E on the runway to fly. Compare both aerial scans with the brine at the lab.' + stormHelp;
   }
   if (f.stage === 'proximaStrip') return 'Hold W for takeoff. Release after liftoff to level at survey height. Tap E while parked to drive the rover.' + stormHelp;
-  return 'A/D turn, W climbs and S descends. Tap Space within 230 m of a site at 35–130 m clearance. Approach either runway end from 1.2 km out. Face the strip below 180 m and hold E through landing.' + stormHelp;
+  return 'A/D turn, W climbs and S descends. Tap Space within 230 m of a site at 35–130 m clearance. From 1.2 km north or south, face the strip at 65–130 m clearance. Hold E through landing, even when tapping Q.' + stormHelp;
 }
 
 const metres = n => Math.round(n);
 const axis = (x, y) => Math.abs(x) > Math.abs(y) ? (x > 0 ? 'D' : 'A') : (y > 0 ? 'W' : 'S');
 const distance = p => [p.name, metres(p.distance), 'm', 'reach ' + p.radius + ' m'];
 const science = f => ['Evidence', PROXIMA_SITES.filter(s => f.samples & s.bit).length, '/3',
-  f.reports ? f.reports + ' reports' : 'to compare'];
+  f.reports ? f.reports + (f.reports === 1 ? ' report' : ' reports') : 'to compare'];
 
 function landing(f, p) {
   const aligned = Math.hypot(p.dx, p.dy) < 3;
@@ -52,7 +52,7 @@ function landing(f, p) {
 }
 
 function roverCue(f, p) {
-  if (f.reports && !f.samples && Math.hypot(f.x - PROXIMA_BUILD[2].x, f.y - PROXIMA_BUILD[2].y) <= 10) return 'Possible signs of life · Repeat at Dusk spring';
+  if (f.reports && !f.samples && Math.hypot(f.x - PROXIMA_BUILD[2].x, f.y - PROXIMA_BUILD[2].y) <= 10) return 'Possible signs of life · Hold W to repeat';
   if (p.ready && p.action) return 'Hold Space to ' + p.action;
   if (p.board && !p.action) return 'Airfield open · Tap E to board';
   if (Math.hypot(p.dx, p.dy) < p.radius - 3 || (p.inside && f.speed)) return 'Release to stop at ' + p.name;
@@ -98,15 +98,18 @@ export function proximaSurfaceInstruments(f) {
       f.base === 4 && f.surveyY < 120 ? ['Survey', metres(f.surveyY + 120), 'm', 'of 240 m'] :
         ['Work', metres(f.work * 100), '%', 'hold Space'], sky];
   } else if (f.stage === 'proximaStrip') {
-    message = f.landings ? 'Tap E for rover · Hold W to fly again' : 'Runway 18 · Hold W through takeoff';
+    message = f.speed || (f.samples & 3) !== 3 ? 'Runway 18 · Hold W through takeoff' :
+      f.samples === 7 ? 'Tap E for rover · Return to the lab' : 'Tap E for rover · Sample Dusk spring';
     metrics = [['Speed', metres(f.speed), 'm/s', 'lift at 27'], ['Landings', f.landings, '', 'Runway 18'], science(f), sky];
   } else {
     message = aircraftCue(f, p, height);
-    metrics = [[p.name, metres(p.distance), 'm', p.bit ? 'scan ≤230 m' : 'hold E to land'],
-      ['Height', metres(height), 'm', 'scan 35–130 m'], ['Course', metres(f.heading) % 360, '°', 'A/D to turn'], sky];
+    const course = f.final || proximaApproach(f).capture ? 'hold E to land' : 'A/D to turn';
+    metrics = [[p.name, metres(p.distance), 'm', p.bit ? 'scan ≤230 m' : p.name === 'Approach' ? 'face runway' : 'hold E'],
+      ['Height', metres(height), 'm', 'scan 35–130 m'], ['Course', metres(f.heading) % 360, '°', course], sky];
   }
   const sample = PROXIMA_SITES.find(s => (f.samples & s.bit) && Math.hypot(f.x - s.x, f.y - s.y) <= s.radius);
   if (sample && !alert) metrics[3] = ['Finding', sample.name, '', sample.finding];
-  if (risk) message = flare.active ? 'Flare · Tap Q now · ' + (5 - f.exposure).toFixed(1) + ' s left' : 'Flare incoming · Tap Q to shield';
+  if (risk) message = (f.final ? 'Hold E · ' : '') + (flare.active ?
+    'Flare · Tap Q now · ' + (5 - f.exposure).toFixed(1) + ' s left' : 'Flare incoming · Tap Q to shield');
   return { message, warning: risk || (f.stage === 'proximaFlight' && height < 30 && !f.final && f.climb <= 0), metrics };
 }
