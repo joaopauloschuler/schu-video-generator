@@ -787,3 +787,5 @@ Nice-to-have / performance
 - [ ] `timeline` with even spacing accepts dates out of order, and `now:` then draws a past event as planned: `vidgen validate` should warn when known dates decrease
 - [ ] Feature: lint rule `chart_numbers`: the voice says another number than the chart, `stat` or table beside it (`calc_numbers` does this for `calculation` only)
 - [ ] MCP `thumbnail` with more than 8 pictures names a `next_offset`, but the tool has no `image_offset` parameter (all paths are in the document)
+- [ ] `vidgen plan` with a table over 8 columns or 30 rows writes a draft that `vidgen validate` refuses: split the table or shorten it with a TODO
+- [ ] `vidgen plan deck.pptx`: speaker notes go to a slide's first block only, so a picture before the list takes them all; on a first slide that also has a list they become separate scenes
