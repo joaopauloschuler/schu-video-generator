@@ -889,7 +889,7 @@ def test_recordings_follow_an_inserted_a_deleted_and_a_restored_line(abc: Path, 
     rewrite(abc, "New.", "A.", "B.", "C.")
     monkeypatch.chdir(abc)
     before = files_of(abc / "audio")
-    warning = "your recordings moved with their lines (talk_b1.mp3 is now talk_b2, talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them for free, and voices only lines without a recording"
+    warning = "your recordings moved with their lines (talk_b1.mp3 is now talk_b2, talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` puts them there for free, and voices only lines without a recording"
     assert main(["validate"]) == 0 and warning in (err := capsys.readouterr().err) and "older text" not in err
     caplog.clear()
     warn_audio(Project.load(abc))
@@ -1070,6 +1070,14 @@ def test_recordings_follow_their_lines_when_another_config_has_them(backed_up, a
     assert audio_of(root) == says_each(*before) and not (root / "audio" / "video_old.yaml").exists()
 
 
+def test_a_deleted_line_that_returns_in_the_configs_own_folder_is_free(backed_up, api: FakeAPI) -> None:   # noqa: F811
+    root = backed_up("A.", "B.", "C.")
+    for texts in (("A.", "C."), ("A.",), ("A.", "B.", "C.")):
+        rewrite(root, *texts)
+        assert run(root) == 0 and api.requests == []
+    assert audio_of(root, "audio/video.yaml") == says_each("A.", "B.", "C.") == audio_of(root)
+
+
 def test_validate_render_and_tts_say_where_shared_recordings_go(backed_up, monkeypatch, capsys, caplog) -> None:
     from vidgen.render.pipeline import warn_audio
 
@@ -1080,7 +1088,7 @@ def test_validate_render_and_tts_say_where_shared_recordings_go(backed_up, monke
     warn_audio(Project.load(root))
     assert len(caplog.messages) == 1 and "talk_b3.mp3 is now talk_b2" in caplog.messages[0]
     rewrite(root, "A.", "New!", "B.", "C.")
-    moved = "your recordings moved with their lines (talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` renames them for free"
+    moved = "your recordings moved with their lines (talk_b2.mp3 is now talk_b3, talk_b3.mp3 is now talk_b4); `vidgen tts` puts them there for free"
     capsys.readouterr()
     assert main(["validate"]) == 0 and moved in capsys.readouterr().err
     caplog.clear()

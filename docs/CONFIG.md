@@ -3098,7 +3098,8 @@ renames.
   there too when its beat gets no other recording.
 - The recordings of a line that several beats say keep their order. When there are more or fewer of them
   than such beats, they stay where they are, and so does a recording that would replace one of them.
-- A recording also stays when another config or variant that uses the folder still has its line at that beat.
+- A recording also stays when a variant that uses the folder still has its line at that beat. When another
+  config has it, the edited one gets [its own folder](#output-folder-output_dir---output-dir) with copies instead.
 - Beats with an `id:` that does not end like `_b2` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
 - After an interruption, the next run goes on; nothing is lost.
 - Importing a folder leaves out a file whose recording is in use for another line already, such as one

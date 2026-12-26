@@ -813,7 +813,7 @@ def move_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list
         return []
     shown = [f"{moved_name(beat_id, source)} is now {beat_id}" for beat_id, source in list(moved.items())[:3]] + (["…"] if len(moved) > 3 else [])
     command = tts_command(project.config_file, force=False, variant=_variant_of(project, moved))
-    return [f"your recordings moved with their lines ({', '.join(shown)}); `{command}` renames them for free, and voices only lines without a recording"]
+    return [f"your recordings moved with their lines ({', '.join(shown)}); `{command}` puts them there for free, and voices only lines without a recording"]
 
 
 def foreign_warnings(project: Project, statuses: Iterable[BeatAudioStatus]) -> list[str]:
@@ -1217,7 +1217,8 @@ def move_to_own_folder(project: Project, provider: TTSProvider | None = None) ->
 
 def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None, shared: Path, own: Path) -> None:
     """The copies of :func:`move_to_own_folder` for ``users``, from ``shared`` to ``own``; the author's
-    recordings go to the beats that say their lines (:func:`own_moves`)."""
+    recordings go to the beats that say their lines (:func:`own_moves`), those of deleted lines to
+    :data:`REPLACED_DIR`."""
     for user in users:
         providers, moves = _providers(user, provider), own_moves(user, provider, shared)
         texts = user.spoken_texts()
@@ -1242,6 +1243,20 @@ def _copy_used_recordings(users: Iterable[Project], provider: TTSProvider | None
             shutil.copy2(file, own / file.name)
             if mp3_path(own, beat_id).is_file():
                 shutil.copystat(mp3_path(shared, beat_id), mp3_path(own, beat_id))
+    _keep_deleted_lines(shared, own)
+
+
+def _keep_deleted_lines(shared: Path, own: Path) -> None:
+    """Copy the author's recordings in ``shared`` whose lines no beat in ``own`` says to its
+    :data:`REPLACED_DIR`: each comes back when its line does (:func:`own_moves`)."""
+    said = {marker.text for marker in _own_markers(own).values()}
+    for folder in (shared, shared / REPLACED_DIR):   # a line's current recording goes before an earlier one
+        kept = {name: marker for name, marker in _own_markers(folder).items() if not marker.is_copy and marker.text not in said}
+        for name, marker in kept.items():
+            mp3 = mp3_path(folder, name)
+            copy = name if folder != shared else f"{name}-{audio_digest(mp3.read_bytes())[:12]}"
+            copy_own_recording(mp3, git_ignored_folder(own, REPLACED_DIR), copy, marker.text, is_copy=False)
+        said |= {marker.text for marker in kept.values()}
 
 
 def orphaned_audio(project: Project) -> list[Path]:
