@@ -21398,18 +21398,20 @@ their order, without the hidden ones, and drafts them as above. PowerPoint is no
 |---|---|
 | the first slide's title and subtitle | the `title` scene |
 | another slide's title | the heading of its scenes; a deck gets no chapter cards |
-| speaker notes | the narration of the slide's first list, table or picture (as an intro scene before a list whose items are sentences), or of the slide when it has nothing else |
+| speaker notes | the narration of the slide's first list, table or picture, or of the slide when it has nothing else. The items of the list are then only shown (a TODO names those cut short that no beat says), and its unlabelled lists become one |
 | the text of a shape | a list (numbered when the slide numbers it); neighbouring shapes of one paragraph each make one list; indented paragraphs are nested items; the only paragraph of a slide without notes is spoken |
-| the two columns of the layout "Comparison" | two lists with their headings, so `Pros` and `Cons` give a `comparison` |
+| two or more lists, each under a short line (the layout "Comparison") | lists with these headings, so `Pros` and `Cons` give a `comparison` |
 | a table | `table` or `bar_chart` |
-| a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file |
+| a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file. A shape filled with a picture counts too |
+| a picture on more than half of the slides, and on at least 4 (a logo) | no scene, one TODO |
 
 A TODO at the top names the slide of everything left out: charts, SmartArt, equations, videos, sounds,
 embedded objects, ink, linked pictures (never downloaded), pictures of a type `image` cannot show
 (EMF, WMF), and slides with only a title. Slide numbers, dates, headers, footers, hidden shapes and
 the pictures of the slide master are skipped without one. `.ppt` files and password-protected decks are
 refused: save them as an unprotected `.pptx`. So are decks with over 20,000 files, 20 MB in one XML
-part, 100 MB in one picture or 500 MB in all.
+part, 100 MB in one picture or 500 MB in all, and those with over 2,000 slides, 100,000 characters
+of text on one slide or 5 million in all.
 
 ## MCP server (`vidgen mcp`)
 

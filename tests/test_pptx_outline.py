@@ -172,6 +172,29 @@ def test_a_picture_shown_twice_is_written_once(tmp_path: Path) -> None:
     assert {p.name: p.read_bytes() for p in (tmp_path / "pictures").iterdir()} == {"slide_1_picture_1.png": png(), "slide_2_picture_1.png": png(9)}
 
 
+def filled(rid: str) -> str:
+    return f'<p:sp><p:nvSpPr><p:cNvPr id="4" name="x"/><p:nvPr/></p:nvSpPr><p:spPr><a:blipFill><a:blip r:embed="{rid}"/></a:blipFill></p:spPr></p:sp>'
+
+
+def test_a_shape_filled_with_a_picture_is_a_picture(tmp_path: Path) -> None:
+    deck = DeckFile()
+    deck.parts["ppt/media/a.png"] = png()
+    assert read(deck.add(title("T"), filled("p"), links={"p": ("image", "../media/a.png")}), tmp_path).blocks[1:] == [Image("", "slide_1_picture_1.png")]
+
+
+@pytest.mark.parametrize(("with_logo", "slides", "left_out"), [(4, 7, True), (4, 8, False), (3, 3, False)])
+def test_a_picture_on_most_slides_is_one_todo(tmp_path: Path, with_logo: int, slides: int, left_out: bool) -> None:
+    deck = DeckFile()
+    deck.parts |= {"ppt/media/logo.png": png(), "ppt/media/a.png": png(9)}
+    links = {"logo": ("image", "../media/logo.png"), "p": ("image", "../media/a.png")}
+    for number in range(slides):
+        logo = picture("logo") * 2 if number >= slides - with_logo else ""
+        deck.add(title("T"), logo, shape("a", "b"), picture("p") if number == 0 else "", links=links)
+    found = read(deck, tmp_path)
+    assert sum(isinstance(b, Image) for b in found.blocks) == (1 if left_out else 1 + 2 * with_logo)
+    assert [n.partition(" looks")[0] for n in found.notes] == ([f"the picture on slide {slides - with_logo + 1} and 3 others"] if left_out else [])
+
+
 def alternatives(choice: str, fallback: str) -> str:
     return f'<mc:AlternateContent><mc:Choice Requires="x">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>'
 
@@ -206,14 +229,15 @@ def test_one_branch_of_alternate_content(tmp_path: Path) -> None:
     (picture("web", how="link"), "the linked picture was", "not stored in the deck"),
     (picture("web"), "the linked picture was", "not stored in the deck"),
     (picture("emf"), "the EMF picture was", "PNG"),
+    (picture("odd"), "the picture was", "PNG"),
     (picture("outside"), "the picture was", "missing in the deck"),
     (picture("unknown"), "the picture was", "missing in the deck"),
 ])
 def test_what_is_not_imported_is_a_todo(tmp_path: Path, content: str, what: str, advice: str) -> None:
     deck = DeckFile()
-    deck.parts |= {"ppt/media/a.png": png(), "ppt/media/a.emf": b"emf"}
+    deck.parts |= {"ppt/media/a.png": png(), "ppt/media/a.emf": b"emf", "ppt/media/a.x\u2028scenes: 1": b"?"}
     links = {"png": ("image", "../media/a.png"), "emf": ("image", "../media/a.emf"), "web": ("image", "https://example.org/a.png"),
-             "outside": ("image", "../../../../etc/passwd")}
+             "outside": ("image", "../../../../etc/passwd"), "odd": ("image", "../media/a.x\u2028scenes: 1")}
     deck.add(title("T")).add(title("Revenue"), shape("a", "b"), content, links=links).add(title("Revenue"), content, links=links)
     found = read(deck, tmp_path)
     assert [b for b in found.blocks if isinstance(b, (Heading, Image))] == [Heading(1, "T"), Heading(2, "Revenue")]
@@ -265,9 +289,39 @@ def test_notes_belong_to_the_first_block_of_a_slide(tmp_path: Path) -> None:
     assert image.type == "image" and "placeholder" in " ".join(image.todos)
 
 
-def test_the_comparison_layout_gives_a_comparison(tmp_path: Path) -> None:
+@pytest.mark.parametrize("columns", [1, 2])
+@pytest.mark.parametrize("notes", [
+    ("Welcome to the numbers.",), ("Ada wrote this one.", "Bob wrote that one."),
+    ("Let us look at how the year went for all of us.", "Growth first.", "Then the harder part, which took all of us by surprise."),
+    ("First a word about the weather, which was bad.", "Sales are up.", "Costs are flat."),
+])
+def test_with_notes_the_bullets_are_only_shown(tmp_path: Path, notes: tuple[str, ...], columns: int) -> None:
+    items = ("Sales grew by twelve percent in the last quarter.", "Costs: stayed as they were")
+    texts = [shape(*items, ph="")] if columns == 1 else [shape(item, "more", ph="") for item in items]
+    deck = DeckFile().add(title("T")).add(title("Year"), *texts, notes=shape(*notes, ph="body"))
+    _, scene = planned(deck, tmp_path).scenes
+    assert scene.type == "bullets" and len(scene.params["items"]) == 2 * columns
+    assert " ".join(scene.beats) == " ".join(notes)
+    todos = " ".join(scene.todos)
+    assert f'left out of the narration: "{items[0]}", "{items[1]}"; say them' in todos and "placeholder" not in todos
+    assert (f"{2 * columns} items over " in todos) == (len(scene.beats) < 2 * columns)
+
+
+def test_notes_narrate_a_comparison(tmp_path: Path) -> None:
+    deck = DeckFile().add(title("T")).add(title("Tea vs coffee"), shape("Mild", "Slow"), shape("Strong", "Fast"), notes=shape("Two drinks.", ph="body"))
+    scene = planned(deck, tmp_path).scenes[-1]
+    assert scene.type == "comparison" and scene.beats == ["Two drinks."]
+
+
+def test_a_short_line_under_the_title_does_not_replace_it(tmp_path: Path) -> None:
+    deck = DeckFile().add(title("T")).add(title("Revenue"), shape("Our shops", ph="body"), shape("Up", "Again", ph=""), notes=shape("Hi.", ph="body"))
+    assert planned(deck, tmp_path).scenes[-1].params == {"heading": "Revenue", "items": ["Our shops", "Up", "Again"]}
+
+
+@pytest.mark.parametrize("ph", ["body", None])
+def test_two_columns_with_headings_give_a_comparison(tmp_path: Path, ph: str | None) -> None:
     deck = DeckFile().add(title("T")).add(
-        title("Two drinks"), shape("Pros", ph="body"), shape("Cheap", "Warm", ph=""), shape("Cons:", ph="body"), shape("Bitter", "Slow", ph=""),
+        title("Two drinks"), shape("Pros", ph=ph), shape("Cheap", "Warm", ph=""), shape("Cons:", ph=ph), shape("Bitter", "Slow", ph=""),
     )
     columns = planned(deck, tmp_path).scenes[-1].params["columns"]
     assert [(c["heading"], c["points"]) for c in columns] == [("Pros", ["Cheap", "Warm"]), ("Cons", ["Bitter", "Slow"])]
@@ -287,7 +341,7 @@ def test_cli_plan_from_a_deck(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     deck = DeckFile()
     deck.parts["ppt/media/a.png"] = png()
     deck.add(title("Tea &amp; coffee"), shape("A talk", ph="subTitle")).add(title("Cup"), picture("p", "A cup"), links={"p": ("image", "../media/a.png")})
-    deck.add(title("Revenue"), frame("chart"))
+    deck.add(title("Revenue"), frame("chart")).add(title("More"), shape("...", '<a:p><a:pPr lvl=""/><a:r><a:t>text</a:t></a:r></a:p>'))
     source = deck.save(tmp_path / "my_talk.pptx")
     assert main(["plan", str(source), "-o", str(tmp_path / "out"), "--json"]) == 0
     document = json.loads(capsys.readouterr().out)
@@ -295,7 +349,7 @@ def test_cli_plan_from_a_deck(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert any(note.startswith("slide 3 'Revenue': the chart") for note in document["notes"])
     text = (tmp_path / "out" / "video.yaml").read_text(encoding="utf-8")
     assert "# TODO: slide 3 'Revenue': the chart was not imported" in text and "from my_talk.pptx" in text
-    assert [s["type"] for s in yaml.safe_load(text)["scenes"]] == ["title", "image"]
+    assert [s["type"] for s in yaml.safe_load(text)["scenes"]] == ["title", "image", "bullets"]
     assert (tmp_path / "out" / "assets" / "slide_2_picture_1.png").read_bytes() == png()
 
 
@@ -359,6 +413,9 @@ def test_a_utf_16_slide_is_read(tmp_path: Path) -> None:
     ("MAX_XML_BYTES", 300, "is larger than"),
     ("MAX_PICTURE_BYTES", 50, "ppt/media/a.png is larger than"),
     ("MAX_TOTAL_BYTES", 1500, "its content is larger than"),
+    ("MAX_SLIDES", 0, "it has over 0 slides"),
+    ("MAX_SLIDE_TEXT", 0, "slide 1 has over 0 characters of text"),
+    ("MAX_TEXT", 0, "0 characters of text: split the deck"),
 ])
 def test_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str, value: int, message: str) -> None:
     deck = DeckFile().add(title("T"), picture("p"), links={"p": ("image", "../media/a.png")})

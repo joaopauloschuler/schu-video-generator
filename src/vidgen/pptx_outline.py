@@ -36,9 +36,15 @@ MAX_PICTURE_BYTES = 100_000_000
 MAX_TOTAL_BYTES = 500_000_000
 #: Groups (and compatibility alternatives) inside each other.
 MAX_NESTING = 32
+#: Slides, and characters of text on one slide (notes included) and in all: planning more takes minutes.
+MAX_SLIDES = 2_000
+MAX_SLIDE_TEXT = 100_000
+MAX_TEXT = 5_000_000
+#: A picture on at least this many slides, and on more than half of them, is a logo or a decoration.
+LOGO_SLIDES = 4
 #: Longest slide title quoted in a TODO, in characters.
 QUOTED_TITLE = 60
-#: A column heading of the layout "Comparison" (a label of the planner) has at most this many words.
+#: The heading of a column of text (a label of the planner) has at most this many words.
 LABEL_WORDS = 4
 
 _OLE_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")  # an old .ppt, or an encrypted .pptx
@@ -46,10 +52,12 @@ _ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, Ru
 _MARKDOWN = str.maketrans({c: f"&#{ord(c)};" for c in "&<>`*_~[]!#|\\$()"})
 #: Control characters, also as PowerPoint writes them in text (``_x000B_`` is a line break).
 _CONTROL = re.compile(r"_x00[01][0-9A-Fa-f]_|[\x00-\x1f\x7f-\x9f]")
+_LEVELS = frozenset("012345678")
 _NOT_CONTENT = frozenset({"sldNum", "dt", "ftr", "hdr", "sldImg"})
 _SOUND = frozenset({"audioFile", "audioCd", "wavAudioFile"})
 _MEDIA = _SOUND | {"videoFile", "quickTimeFile", "media"}
 _AS_PICTURE = "save it as a PNG in PowerPoint (right-click, Save as Picture) and show it in an `image` scene"
+_AS_LOGO = "to show it, save it as a PNG in PowerPoint and use it in a `watermark` overlay or an `image` scene"
 #: Last part of a graphic frame's type -> what it is and what to do instead.
 _GRAPHICS = {
     "chart": ("chart", "add a `bar_chart`, `line_chart` or `pie` scene with its numbers"),
@@ -125,9 +133,9 @@ def _read_slides(package: _Package, folder: Path) -> Deck:
     if _tag(presentation) != "presentation":
         raise VidgenError("not a PowerPoint deck (another kind of Office file?)")
     targets = package.relationships(main)
-    deck = Deck()
     extracted: dict[str, str] = {}
-    first = True
+    slides: list[_Slide] = []
+    text_length = 0
     for number, entry in enumerate(_children(_child(presentation, "sldIdLst")), start=1):
         target = targets.get(_relation_id(entry, "id"))
         if target is None or target.part is None:
@@ -137,11 +145,23 @@ def _read_slides(package: _Package, folder: Path) -> Deck:
             continue
         slide = _Slide(package, target.part, number, folder, extracted)
         slide.read(root)
-        deck.blocks.extend(slide.blocks(opens=first))
-        deck.notes.extend(slide.todos(opens=first))
-        first = False
-    if first:
+        slides.append(slide)
+        text_length += slide.text_length
+        if len(slides) > MAX_SLIDES or text_length > MAX_TEXT:
+            raise VidgenError(f"it has over {MAX_SLIDES} slides or {MAX_TEXT} characters of text: split the deck")
+    if not slides:
         raise VidgenError("the deck has no visible slides")
+    deck = Deck()
+    shown_on = Counter(name for slide in slides for name in slide.pictures())
+    for name, count in shown_on.items():
+        if count >= LOGO_SLIDES and count > len(slides) / 2:
+            first = next(slide.number for slide in slides if name in slide.pictures())
+            deck.notes.append(f"the picture on slide {first} and {count - 1} others looks like a logo and got no scene; {_AS_LOGO}")
+            for slide in slides:
+                slide.leave_out(name)
+    for slide in slides:
+        deck.blocks.extend(slide.blocks(opens=slide is slides[0]))
+        deck.notes.extend(slide.todos(opens=slide is slides[0]))
     return deck
 
 
@@ -217,8 +237,10 @@ class _Slide:
     def __init__(self, package: _Package, part: str, number: int, folder: Path, extracted: dict[str, str]) -> None:
         self._package = package
         self._links = package.relationships(part)
-        self._number = number
+        self.number = number
         self._folder = folder
+        #: Characters of text, notes included.
+        self.text_length = 0
         #: Media part -> file in ``folder``, shared by all slides.
         self._extracted = extracted
         self._pictures = 0
@@ -232,9 +254,12 @@ class _Slide:
         for shape in _shapes(root):
             kind = _tag(shape)
             if kind == "sp":
+                fill = _child(shape, "spPr", "blipFill", "blip")
+                if fill is not None:
+                    self._read_picture(shape, fill)
                 self._read_text(shape)
             elif kind == "pic":
-                self._read_picture(shape)
+                self._read_picture(shape, _child(shape, "blipFill", "blip"))
             elif kind == "graphicFrame":
                 self._read_graphic(shape)
             elif kind == "contentPart":
@@ -244,6 +269,14 @@ class _Slide:
                 for shape in _shapes(self._package.xml(link.part)):
                     if _tag(shape) == "sp" and _placeholder(shape) not in _NOT_CONTENT:
                         self._spoken.extend(line.text for line in self._lines(shape))
+
+    def pictures(self) -> dict[str, None]:
+        """The files of the slide's pictures, each once and in order."""
+        return dict.fromkeys(item.path for item in self._content if isinstance(item, Image))
+
+    def leave_out(self, picture: str) -> None:
+        """Drop the picture with this file."""
+        self._content = [item for item in self._content if not (isinstance(item, Image) and item.path == picture)]
 
     def blocks(self, opens: bool) -> list[Block]:
         """The slide as a heading and its blocks, the notes first; nothing for a slide that has
@@ -256,10 +289,11 @@ class _Slide:
             blocks.extend(Paragraph(_escaped(_joined(s.lines))) for s in subtitles)
         content = _merged(content)
         lone = not self._spoken and sum(len(c.lines) for c in content if isinstance(c, _Text)) == 1
-        for item, following in zip(content, [*content[1:], None]):
+        column_headings = [item for item, following in zip(content, content[1:]) if _is_column_heading(item, following)]
+        for item in content:
             if not isinstance(item, _Text):
                 blocks.append(item)
-            elif _is_column_heading(item, following):
+            elif len(column_headings) > 1 and item in column_headings:  # one alone is a line under the title
                 blocks.append(Paragraph(f"{_escaped(item.lines[0].text.rstrip(' :'))}:"))
             elif lone and not item.lines[0].text.endswith(":"):  # a text with ":" would label what follows
                 blocks.append(Paragraph(_escaped(item.lines[0].text)))
@@ -274,11 +308,11 @@ class _Slide:
         quoted = f" '{textwrap.shorten(self._title, QUOTED_TITLE, placeholder='...')}'" if self._title else ""
         without_scene = not self.blocks(opens)
         if without_scene and self._title and not self._skipped:
-            return [f"slide {self._number}{quoted}: it has only a title and got no scene; add what to show and say, or leave it out"]
+            return [f"slide {self.number}{quoted}: it has only a title and got no scene; add what to show and say, or leave it out"]
         todos = []
         for (what, advice), count in self._skipped.items():
             missing = f"the {what} was" if count == 1 else f"{count} {what}s were"
-            todos.append(f"slide {self._number}{quoted}: {missing} not imported{', and the slide has no scene' if without_scene else ''}; {advice}")
+            todos.append(f"slide {self.number}{quoted}: {missing} not imported{', and the slide has no scene' if without_scene else ''}; {advice}")
         return todos
 
     def _read_text(self, shape: ET.Element) -> None:
@@ -300,8 +334,11 @@ class _Slide:
             text = _CONTROL.sub(" ", self._text(paragraph))
             if text.strip():
                 style = _child(paragraph, "pPr")
-                level = style.get("lvl", "0") if style is not None else "0"
-                lines.append(_Line(" ".join(text.split()), int(level) if level in "012345678" else 0, _child(style, "buAutoNum") is not None))
+                level = style.get("lvl", "") if style is not None else ""
+                lines.append(_Line(" ".join(text.split()), int(level) if level in _LEVELS else 0, _child(style, "buAutoNum") is not None))
+            self.text_length += len(text)
+        if self.text_length > MAX_SLIDE_TEXT:
+            raise VidgenError(f"slide {self.number} has over {MAX_SLIDE_TEXT} characters of text: split it")
         return lines
 
     def _text(self, paragraph: ET.Element) -> str:
@@ -335,7 +372,8 @@ class _Slide:
         else:
             self._content.append(Table(("",) * max(map(len, rows)), tuple(rows)))
 
-    def _read_picture(self, picture: ET.Element) -> None:
+    def _read_picture(self, picture: ET.Element, blip: ET.Element | None) -> None:
+        """Read a picture, or a shape filled with one; ``blip`` names its file."""
         from vidgen.scenes.image import IMAGE_SUFFIXES  # imports manim
 
         own = _own_properties(picture)
@@ -345,7 +383,6 @@ class _Slide:
             advice = "use it as `music:` or a sound effect of a beat" if sound else "put its file in assets/ and show it in a `video_clip` scene"
             self._skipped["sound" if sound else "video", advice] += 1
             return
-        blip = _child(picture, "blipFill", "blip")
         embedded = self._links.get(_relation_id(blip, "embed"))
         if embedded is None and _relation_id(blip, "link") or embedded is not None and embedded.part is None:
             self._skipped["linked picture", "it is not stored in the deck: put its file in assets/ and show it in an `image` scene"] += 1
@@ -356,11 +393,12 @@ class _Slide:
             return
         suffix = PurePosixPath(part).suffix.lower()
         if suffix not in IMAGE_SUFFIXES:
-            self._skipped[f"{suffix[1:].upper()} picture".strip(), _AS_PICTURE] += 1
+            kind = suffix[1:].upper() if suffix[1:].isalnum() else ""  # a name in the zip can hold anything
+            self._skipped[f"{kind} picture".strip(), _AS_PICTURE] += 1
             return
         if part not in self._extracted:
             self._pictures += 1
-            name = f"slide_{self._number}_picture_{self._pictures}{suffix}"
+            name = f"slide_{self.number}_picture_{self._pictures}{suffix}"
             (self._folder / name).write_bytes(self._package.read(part, MAX_PICTURE_BYTES))
             self._extracted[part] = name
         self._content.append(Image(_escaped(_alt_text(picture, IMAGE_SUFFIXES)), self._extracted[part]))
@@ -469,10 +507,9 @@ def _merged(content: Sequence[_Text | Table | Image]) -> list[_Text | Table | Im
     return merged
 
 
-def _is_column_heading(item: _Text, following: _Text | Table | Image | None) -> bool:
-    """Whether ``item`` is the heading of a column in the layout "Comparison"."""
-    one_short_line = len(item.lines) == 1 and len(item.lines[0].text.split()) <= LABEL_WORDS
-    return one_short_line and item.placeholder == "body" and isinstance(following, _Text)
+def _is_column_heading(item: _Text | Table | Image, following: _Text | Table | Image) -> bool:
+    """Whether ``item`` can be the heading of a column: one short line before a list."""
+    return isinstance(item, _Text) and len(item.lines) == 1 and len(item.lines[0].text.split()) <= LABEL_WORDS and isinstance(following, _Text)
 
 
 def _list(lines: Sequence[_Line]) -> ListBlock:
