@@ -779,3 +779,9 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
+- [ ] An extension's Python scene that reads a data file (`extensions/data.json`, a CSV) or a module outside `extensions/` keeps its old picture after that file changes: `render`, `storyboard` and `publish` call it current (`_extension_source` in `render/fingerprint.py` reads only `.py` files of extension folders). Record the project files the worker opens (`sys.addaudithook`), as `web` scenes do
+- [ ] With a second config in the folder that uses the same own recordings, a beat inserted without `id:` puts the author's recordings on the wrong lines and `vidgen tts` pays for a line already recorded (`own_moves` and `is_taken_away` in `tts/cache.py`): give the edited config its own audio folder with copies, as `audio_owner` does for synthetic lines
+- [ ] Feature: beat action `mark_as` (`to: struck`, `wrong` or `right`, optional `stamp: "MYTH"`): cross out or tick a target on a word
+- [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
+- [ ] Feature: `vidgen plan deck.pptx`: a draft project from a PowerPoint deck (titles, bullets, tables, pictures; speaker notes become the narration)
+- [ ] Feature: `--all-variants` and a repeatable `--variant` for `lint`, `storyboard`, `render` and `thumbnail`; `lint --all-languages` skips `vertical` and `square` without a word, and `lint` with two `--variant` checks only the last
