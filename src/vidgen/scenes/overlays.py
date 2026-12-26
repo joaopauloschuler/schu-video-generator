@@ -8,7 +8,6 @@ from collections.abc import Hashable, Sequence
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.videoplan import VideoPlan
 
 from .image import check_image, load_picture
 
@@ -51,20 +50,6 @@ def scene_at_problem(project: Any, scene_id: str, at: float | str, key: str = "a
     elif at not in beats:
         return f"{key}: scene '{scene_id}' has no beat '{at}' (beats: {', '.join(beats) or 'none'})"
     return None
-
-
-def moment_in_scene(plan: VideoPlan, scene_id: str, at: float | str) -> float:
-    """Seconds from the start of scene ``scene_id`` to an overlay's ``at``: its number, its beat's
-    start or its word's."""
-    if not isinstance(at, str):
-        return float(at)
-    slot = plan.scene(scene_id)
-    starts = {b.id: b.start for b in slot.beats}
-    if not is_word_anchor(at):
-        return starts.get(at, 0.0)
-    beat_id, seconds = locate_word_anchor(
-        plan.project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
-    return starts[beat_id] + seconds
 
 
 def title_area(project: Any) -> Region:
@@ -151,7 +136,7 @@ class LowerThird(Overlay):
         o = self.options
         anchor = o.scene or (self.scenes[0] if self.scenes else self.context.scene_id)
         slot = self.context.plan.scene(anchor)
-        start = slot.start + moment_in_scene(self.context.plan, anchor, o.at)
+        start = slot.start + self.context.plan.moment(anchor, o.at)
         end = start + o.duration
         return start, end if o.across_cuts else min(end, slot.cut)
 

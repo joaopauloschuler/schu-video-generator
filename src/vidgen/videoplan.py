@@ -41,6 +41,7 @@ from vidgen.overlap import beat_lines, beat_windows
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
+from vidgen.word_anchors import is_word_anchor, locate_word_anchor, parse_word_anchor
 
 
 @dataclass(frozen=True)
@@ -296,6 +297,19 @@ class VideoPlan:
             self.transition(i).overlap / self.fps,
             overlap_out / self.fps,
         )
+
+    def moment(self, scene_id: str, at: float | str) -> float:
+        """Seconds from the start of scene ``scene_id`` to ``at``: a number as it is, a beat id's
+        start or a spoken word's (``"@word"``, :func:`vidgen.word_anchors.locate_word_anchor`)."""
+        if not isinstance(at, str):
+            return float(at)
+        beats = self._scene_beats(self._index[scene_id])
+        starts = {beat.id: beat.start for beat in beats}
+        if not is_word_anchor(at):
+            return starts.get(at, 0.0)
+        anchor = parse_word_anchor(at, beat_allowed=True)
+        beat_id, seconds = locate_word_anchor(self.project, scene_id, anchor, [(beat.id, beat.end - beat.start) for beat in beats])
+        return starts[beat_id] + seconds
 
     @property
     def scenes(self) -> tuple[SceneSlot, ...]:

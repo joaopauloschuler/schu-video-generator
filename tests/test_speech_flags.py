@@ -342,6 +342,10 @@ def test_lint_runs_unclear_speech_only_when_asked(project_root: Path, monkeypatc
 
 
 def test_lint_readback_cli(project_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def accept_texts_as_mp3s() -> None:   # write_audio stores texts
+        monkeypatch.setattr("vidgen.media_check.audio_duration", lambda path: 1.0)
+
+    accept_texts_as_mp3s()
     monkeypatch.setattr("vidgen.stt.get_stt_provider", lambda project: WordSTT())
     project = Project.load(project_root)
     fake_render(project, "intro", [[], []])
@@ -351,6 +355,7 @@ def test_lint_readback_cli(project_root: Path, monkeypatch: pytest.MonkeyPatch, 
     assert [f["rule"] for f in doc["findings"]].count("unclear_speech") == 2 and "unclear_speech" in doc["rules"]
 
     monkeypatch.undo()  # the configured provider, without its package: everything is cached
+    accept_texts_as_mp3s()
     monkeypatch.setitem(sys.modules, "faster_whisper", None)
     assert main(["lint", str(project_root), "--readback", "--rule", "dead_air", "--fail-on", "never"]) == 0
 

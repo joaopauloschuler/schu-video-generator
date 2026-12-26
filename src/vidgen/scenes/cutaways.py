@@ -11,10 +11,9 @@ import numpy as np
 from PIL import Image as PILImage
 
 from vidgen.api import *
-from vidgen.videoplan import VideoPlan
 
 from .image import check_pixel_picture
-from .overlays import moment_in_scene, scene_at, scene_at_problem, title_area
+from .overlays import scene_at, scene_at_problem, title_area
 from .pixel_pictures import stretch_over
 from .video_clip import check_clip
 
@@ -113,17 +112,17 @@ def _anchor_problems(project: Any, scene_id: str, item: Cutaway) -> list[str]:
     return [problem for problem in found if problem is not None]
 
 
-def _shown(plan: VideoPlan, scene_id: str, index: int, item: Cutaway) -> Shown:
+def _shown(plan: Any, scene_id: str, index: int, item: Cutaway) -> Shown:
     """When the item is planned to be on screen, its end not cut to the scene's."""
-    start = moment_in_scene(plan, scene_id, item.at)
-    return Shown(index, start, start + item.seconds if item.seconds is not None else moment_in_scene(plan, scene_id, item.until or 0.0))
+    start = plan.moment(scene_id, item.at)
+    return Shown(index, start, start + item.seconds if item.seconds is not None else plan.moment(scene_id, item.until))
 
 
 def _time_problems(project: Any, scene_id: str, items: Sequence[tuple[int, Cutaway]]) -> list[str]:
     """What is wrong with the planned times of ``items`` (each with its place in the list): outside
     the scene, longer than the clip, two at once."""
     try:
-        plan = VideoPlan(project, project.render_format(False).fps)
+        plan = project.video_plan()
         slot = plan.scene(scene_id)
     except VidgenError:   # an unreadable MP3 (say) is a problem of its own
         return []

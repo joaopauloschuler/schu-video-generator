@@ -8,7 +8,7 @@ import os
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -39,6 +39,9 @@ from vidgen.word_anchors import pin_translated_anchors, retime_project_anchors
 from vidgen.voices import audio_fields, beat_voice_names, ignored_voice_keys, output_format_problems, resolve_voice, speaker_tags
 from vidgen.voicesounds import is_tagged_voice, voiced_spoken
 from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
+
+if TYPE_CHECKING:
+    from vidgen.videoplan import VideoPlan
 
 CONFIG_NAMES: tuple[str, ...] = ("video.yaml", "video.yml", "video.json")
 CONFIG_SUFFIXES: tuple[str, ...] = (".yaml", ".yml", ".json")
@@ -710,6 +713,12 @@ class Project:
         if self.draft:
             return draft_format(self.config.format, self.config.draft)
         return self.config.preview if preview else self.config.format
+
+    def video_plan(self) -> VideoPlan:
+        """The planned timeline of the video at the final format's frame rate (a draft's in a draft)."""
+        from vidgen.videoplan import VideoPlan
+
+        return VideoPlan(self, self.render_format(False).fps)
 
     def _output_stem(self, preview: bool) -> str:
         stem = self.output_name
