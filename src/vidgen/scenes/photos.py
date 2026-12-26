@@ -175,7 +175,7 @@ class Photos(NarratedScene):
         pictures largest (its last row centred), or all in the same place (slideshow)."""
         p = self.params
         paths = [self.project.asset(item.path) for item in p.items]
-        aspects = [self._read(_aspect, path) for path in paths]
+        aspects = [_aspect(path) for path in paths]
         n = len(p.items)
         grid = p.layout == "grid"
         shapes = [(math.ceil(n / cols), cols) for cols in range(1, n + 1)] if grid else [(1, 1)]
@@ -199,7 +199,7 @@ class Photos(NarratedScene):
             # a row's pictures stand on one line above their labels; without labels, and in a slideshow, their centres line up
             x = body.center[0] + (col - (in_row - 1) / 2) * pitch
             bottom = top - row * row_pitch - picture_h + (0.0 if grid and shown else (picture_h - height) / 2)
-            picture = self._read(rounded_picture, path, width, height, CORNER_RADIUS, item.focus).move_to([x, bottom + height / 2, 0])
+            picture = rounded_picture(path, width, height, CORNER_RADIUS, item.focus).move_to([x, bottom + height / 2, 0])
             shift_to_whole_pixels(picture)
             cell = Group(picture)
             if label is not None:   # by baselines, so that the labels of a row line up whatever letters they have
@@ -240,13 +240,6 @@ class Photos(NarratedScene):
                 return size, min(tallest, room)
             size = max(size * 0.93, floor) if size > floor else size * 0.93
         return size, 0.0
-
-    def _read(self, reader: Callable[..., Any], path: Path, *args: Any) -> Any:
-        """``reader(path, *args)``; a file cut short, which only decoding finds, is a :class:`VidgenError`."""
-        try:
-            return reader(path, *args)
-        except OSError as exc:
-            raise VidgenError(f"scene '{self.spec.id}': cannot read the picture {path.name}: {exc}") from None
 
     # ----- animation -----------------------------------------------------------------------------
 

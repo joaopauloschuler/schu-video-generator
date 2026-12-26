@@ -1061,8 +1061,8 @@ length: the video is planned 104.0 s long, 5.0 s over its 99 s (target 90 s ± 9
 - The **planned length** is that of the final render: each beat's narration MP3 (the word count at
   `narration.words_per_second` while it has none), the pauses, silent scenes, fade-outs and
   transitions; with `audio_only: true` the length of the sound (`pacing`). *Outdated* recordings
-  are of an older text or voice. When an MP3 cannot be read, `vidgen validate` names it and prints
-  the estimate from the word count.
+  are of an older text or voice. An MP3 that cannot be read is a problem of `vidgen validate`, which then
+  prints the estimate from the word count.
 - The words (Chinese and Japanese: characters) to cut or add are counted at the speed this video's
   narration is spoken.
 - A variant's `length` replaces the whole value; `length: null` removes it. A variant with a `cut:`
@@ -20831,6 +20831,16 @@ A render checks after its `pre_render` hooks, which may make the files, and incl
 for an unknown type and params the type does not accept, which stop every render before its hooks:
 `vidgen validate` checks the whole project.
 
+**Files that cannot be read.** `vidgen validate` reads every picture, music, sound (`assets/sfx`) and
+narration file the project uses to its end; the same problems stop a render before it draws (narration,
+music and sounds before its hooks run, even when their scene is not drawn or nothing plays the sound).
+A message names what a file is when that is clear:
+
+```text
+scenes[0].params.path: cannot read the picture assets/lab.jpg: it is a web page, not the file itself (the download saved an HTML page): download it again
+music.source: cannot read the music file assets/theme.mp3: it is a Git LFS pointer, not the file itself: run `git lfs pull`
+```
+
 **Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
 per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
 `--all-languages`, `--draft`...) count as in the render itself:
@@ -21416,7 +21426,7 @@ and the other variants are still checked (the human output does the same since S
 | `translations` | object \| null | the base config's translation file: `{file, language, applied, moved, reworded, stale, unknown, clashing, untranslated}` (`applied` a count; `moved` an object, the key of a text that moved → its entry's key in the file; `reworded` a list of `{key, old_source, source, numbers_differ}`, translations used although their source changed; the others key lists; `unknown`: entries that name nothing or whose text is gone; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
-| `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is named in `warnings`) |
+| `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is also in `problems`) |
 | `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside, or at most 0.05 s outside); `null` without `length:` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
 | `problems` | list | `{location, message, variant, file, line, scene}` (as in `error.problems`); empty when the project is valid |

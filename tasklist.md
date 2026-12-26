@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 678** (the last completed step is 677). Each step raises this number in its commit.
+**Next step number: 679** (the last completed step is 678). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -499,7 +499,6 @@ Bugs / correctness
 - [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
 - [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`
 - [ ] `vidgen validate` does not say that a designed thumbnail's font lacks a symbol of its text (⇒ in Source Serif 4); only `vidgen thumbnail` and `vidgen render` do
-- [ ] `vidgen validate` does not open the picture of a designed thumbnail (`image`): a damaged file fails only when the card is drawn, after the render, and beside the title (`layout: beside`) with a Pillow traceback
 - [ ] A designed thumbnail draws letters its heading font lacks (Hebrew, Chinese with Inter) as empty boxes without a `glyphs` check, which covers only emoji and symbols
 - [ ] `vidgen translate-template` writes YAML into a new `translations: x.json` file, which vidgen then refuses as invalid JSON
 - [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
@@ -638,7 +637,6 @@ Quality (what an agent's video looks like)
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
 - [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
 - [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
-- [ ] A broken or empty picture in an `image` scene passes `vidgen validate` (`check_image` never opens the file); `check_pixel_picture` does it for `side_picture` and `backdrop`
 - [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
 - [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
@@ -774,7 +772,6 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen tts --dry-run` says why each beat is voiced (text, voice or settings changed, no recording), and `--max-chars N` (MCP: `max_chars`) stops before the first request when the run would bill more; the same limit as `narration: {max_paid_chars: N}` protects whoever forgets the flag
 - [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
 - [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)
-- [ ] `vidgen validate` decodes a picture only for `redact`, `units: px` and a screenshot of several pictures: elsewhere (`image`, `photos`, `side_picture`, `backdrop`) a file that ends too early is found at render
 - [ ] Feature: `vidgen readback --store-times`: word times for voices and recordings that have none (OpenRouter, an import by beat id, an edited MP3): write `<beat>.align.json` from the transcript `readback` already makes (`narration_cut.character_times`), never over a provider's times, not for a beat heard with too many other words
 - [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak

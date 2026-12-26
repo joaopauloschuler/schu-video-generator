@@ -21,7 +21,6 @@ from test_quiz import SQUARE, TALL, WIDE, frame
 from vidgen import extensions, registry
 from vidgen.cartoon.host_directing import RevealStep
 from vidgen.cli import project_problems
-from vidgen.errors import VidgenError
 from vidgen.pictures import open_upright, upright_size
 from vidgen.project import Project
 from vidgen.regions import Region
@@ -221,13 +220,13 @@ def test_file_problems_name_the_item(make_project: Any, tmp_path: Path) -> None:
     assert [part in message for part, message in zip(("not found", ".svg", "cannot read"), found.values())] == [True] * 3
 
 
-def test_a_picture_cut_short_is_an_error_without_a_traceback(make_project: Any, tmp_path: Path) -> None:
+def test_a_picture_cut_short_is_a_problem(make_project: Any) -> None:
     project = load(make_project, items=items(2))
     path = project.root / "assets" / "tall.png"
     Image.fromarray(np.random.default_rng(1).integers(0, 255, (200, 90, 3), dtype=np.uint8)).save(path)
     path.write_bytes(path.read_bytes()[:20_000])
-    with frame((160, 90), tmp_path), pytest.raises(VidgenError, match="scene 's': cannot read the picture tall.png"):
-        cells_of(project)
+    [problem] = project_problems(project)
+    assert problem.location == "scenes[0].params.items[1].path" and problem.message.startswith("cannot read the picture assets/tall.png: ")
 
 
 def test_a_changed_picture_makes_the_render_stale(make_project: Any) -> None:

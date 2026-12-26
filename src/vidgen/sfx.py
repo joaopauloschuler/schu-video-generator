@@ -1180,9 +1180,16 @@ def unknown_sound_message(name: str, names: Sequence[str]) -> str:
 
 def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, str]]:
     """``(location, message)`` problems of the scenes' ``sfx:`` lists (unknown sounds, params
-    that do not fit; the cues' structure is checked by the config model)."""
+    that do not fit; the cues' structure is checked by the config model) and of the project's sound
+    files that cannot be read, whatever plays them (a cue, a sting, an action)."""
+    from vidgen.media_check import read_audio
+
     library = SoundLibrary(root)
     found: list[tuple[str, str]] = []
+    for path in library.custom.values():
+        _, problem = read_audio(path)
+        if problem is not None:
+            found.append(((PROJECT_SFX_DIR / path.name).as_posix(), f"cannot read the sound: {problem} (or delete the file if nothing plays it)"))
     for i, scene in enumerate(config.scenes):
         for k, cue in enumerate(scene.sfx):
             for key, message in library.problems(cue.sound, cue.params.model_dump(exclude_none=True)):

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 
@@ -22,6 +23,7 @@ from vidgen.project import Project
 from vidgen.render import pipeline
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import RenderResult, render_project
+from vidgen.sfx import RATE, write_wav
 
 EDITED = "the project changed during this render"
 CARDS = ("a", "b", "c", "d")
@@ -183,7 +185,8 @@ def test_reused_scenes_edited_during_a_render_are_reported_once(film: Path, work
         write_config(film, {}, scenes=[{**scene, "params": {"text": params.get(sid, sid)}} for sid, scene in scenes.items()])
 
     def voice(scene_id: str) -> None:   # `vidgen tts` finishes meanwhile
-        write_files(film, {f"audio/{scene_id}_b1.mp3": "speech"})
+        (film / "audio").mkdir(exist_ok=True)
+        write_wav(film / "audio" / f"{scene_id}_b1.mp3", np.full(RATE // 2, 0.1, dtype=np.float32))
 
     write()
     render(film, caplog)

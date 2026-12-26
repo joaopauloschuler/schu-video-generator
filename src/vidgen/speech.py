@@ -171,6 +171,8 @@ def audio_duration(path: Path) -> float:
     """
     try:
         with av.open(str(path)) as container:
+            if not container.streams.audio:   # a picture or a silent clip under a sound's name
+                raise ValueError("it holds no sound")
             stream = container.streams.audio[0]
             samples = 0
             rate = stream.rate or 0

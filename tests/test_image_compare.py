@@ -117,7 +117,7 @@ def test_a_picture_cut_short_is_an_error_that_names_it(make_project: Any, tmp_pa
     path = project.root / "assets" / "blue.png"
     Image.fromarray(np.random.default_rng(1).integers(0, 255, (100, 150, 3), dtype=np.uint8)).save(path)
     path.write_bytes(path.read_bytes()[:20_000])
-    with frame((160, 90), tmp_path), pytest.raises(VidgenError, match="scene 's': cannot read the picture assets/blue.png"):
+    with frame((160, 90), tmp_path), pytest.raises(VidgenError, match="scene 's': after.path: cannot read the picture assets/blue.png"):
         played(project)
 
 

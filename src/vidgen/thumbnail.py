@@ -198,7 +198,8 @@ def _missing_highlights(project: Project, spec: ThumbnailConfig, theme: Theme) -
 
 
 def _image_problem(project: Project, spec: ThumbnailConfig) -> Problem | None:
-    """Why a designed thumbnail cannot draw its ``image`` (an SVG, a missing file), if so."""
+    """Why a designed thumbnail cannot draw its ``image`` (an SVG, a missing or unreadable file), if so."""
+    from vidgen.media_check import picture_problem
     from vidgen.scenes.image import is_vector
 
     if spec.image is None:
@@ -207,7 +208,8 @@ def _image_problem(project: Project, spec: ThumbnailConfig) -> Problem | None:
         return Problem("thumbnail.image", f"{spec.image} is an .svg, and the designed thumbnail draws pixels; save it as a PNG")
     if not (project.root / spec.image).is_file():
         return Problem("thumbnail.image", f"file not found: {spec.image} (looked for {project.root / spec.image})")
-    return None
+    problem = picture_problem(project.root / spec.image)
+    return None if problem is None else Problem("thumbnail.image", f"cannot read the picture {spec.image}: {problem}")
 
 
 # ----- the thumbnail -----------------------------------------------------------------------------

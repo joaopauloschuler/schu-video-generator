@@ -16,6 +16,7 @@ from vidgen.chapter_export import ffmetadata
 from vidgen.config import PLAYER_FORMATS, AudioOutputConfig
 from vidgen.errors import Problem
 from vidgen.fileio import remove_file, replace_file, write_text_atomic
+from vidgen.media_check import picture_problem
 from vidgen.project import Project
 from vidgen.videoplan import Chapter
 
@@ -48,13 +49,11 @@ def cover_problems(project: Project) -> list[Problem]:
     where = "audio_output.cover"
     if not path.is_file():
         return [Problem(where, f"file not found: {cover} (looked for {path})")]
-    try:
-        with Image.open(path) as picture:
-            kind = picture.format
-            if kind in COVER_DEMUXERS:
-                picture.load()   # a file cut short opens without an error
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:   # what Pillow raises for broken files
-        return [Problem(where, f"cannot read the picture {cover}: {exc}; save it as JPEG or PNG")]
+    problem = picture_problem(path)
+    if problem is not None:
+        return [Problem(where, f"cannot read the picture {cover}: {problem}; save it as JPEG or PNG")]
+    with Image.open(path) as picture:
+        kind = picture.format
     if kind not in COVER_DEMUXERS:
         return [Problem(where, f"{cover} is a {kind} picture; save it as JPEG or PNG")]
     return []

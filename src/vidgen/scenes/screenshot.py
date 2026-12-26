@@ -17,7 +17,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .image import check_picture, check_pixel_picture, is_vector, load_image, read_sizes
+from .image import check_picture, check_pixel_picture, is_vector, load_image
 from .pie import window as during
 from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
 
@@ -219,18 +219,17 @@ def screenshot_problems(project: Any, params: Any) -> list[str]:
     with the pictures of its steps (their areas are those of the first picture)."""
     if is_vector(params.path):
         return [f"path: {params.path} is an .svg, and screenshot marks areas of pixels; save it as a PNG (or show it with an image scene)"]
+    from vidgen.pictures import upright_size
+
     problems = check_picture(project, params)
     later = [(f"steps[{k}].path", step.path) for k, step in enumerate(params.steps) if step.path is not None]
-    for field, path in [("path", params.path), *later] if later and not problems else []:
+    for field, path in later if not problems else []:
         problems += check_pixel_picture(project, path, field, "screenshot")
     if problems or not later:
         return problems
-    sizes, problems = read_sizes(project, [("path", params.path), *later])
-    if problems:
-        return problems
-    width, height = sizes["path"]
+    width, height = upright_size(project.root / params.path)
     for field, path in later:
-        w, h = sizes[field]
+        w, h = upright_size(project.root / path)
         if params.units == "px" and (w, h) != (width, height):
             problems.append(f"{field}: {path} is {w} x {h} px and the first picture {width} x {height} px; with units: px they must have the same size")
         elif abs((w / h) / (width / height) - 1) > ASPECT_TOLERANCE:
@@ -330,11 +329,12 @@ class Screenshot(NarratedScene):
 
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
+        from vidgen.pictures import upright_size
+
         problems = super().validate_project(params, project) + screenshot_problems(project, params)
         if problems or params.units != "px":
             return problems
-        sizes, problems = read_sizes(project, [("path", params.path)])
-        return problems or areas_outside(params.steps, sizes["path"], "image")
+        return areas_outside(params.steps, upright_size(project.root / params.path), "image")
 
     # ----- construct ---------------------------------------------------------------------------
 

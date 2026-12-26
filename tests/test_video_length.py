@@ -234,7 +234,7 @@ def test_a_failing_outro_seconds_does_not_stop_validate(make_project: Any, capsy
 # ----- validate --------------------------------------------------------------------------------------
 
 
-def test_an_unreadable_mp3_does_not_stop_validate(make_project: Any, capsys: pytest.CaptureFixture[str]) -> None:
+def test_an_unreadable_mp3_is_a_problem_and_leaves_the_estimate(make_project: Any, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_project(narrated(length=60, shorts=True, transition="fade_color"))
     record(root, "demo_b1", 1)
     (root / "audio" / "intro_b1.mp3").write_bytes(b"no audio")
@@ -243,8 +243,10 @@ def test_an_unreadable_mp3_does_not_stop_validate(make_project: Any, capsys: pyt
     assert "cannot read audio file" in warning and "intro_b1.mp3" in warning
     assert duration_summary(project) == "~0:22 (estimated from word count)"
     capsys.readouterr()
-    assert main(["validate", str(root), "--json"]) == 0
+    assert main(["validate", str(root), "--json"]) == 1
     doc = json.loads(capsys.readouterr().out)
+    [problem] = doc["problems"]
+    assert problem["location"] == "scenes[0].beats[0]" and problem["message"].startswith("audio/intro_b1.mp3 cannot be read: ")
     assert doc["planned_duration"] is None and doc["estimated_duration"] == 22
     assert doc["length"] == {"target": 60, "min": 54, "max": 66, "planned": None, "over": None}
     assert any("intro_b1.mp3" in w["message"] for w in doc["warnings"])

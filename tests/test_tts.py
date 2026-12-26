@@ -88,6 +88,8 @@ def api(monkeypatch: pytest.MonkeyPatch) -> FakeAPI:
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
     monkeypatch.setenv("ELEVENLABS_API_KEY", KEY)
+    # the texts these tests store as MP3s stand for sound; tests/test_media_check.py tests real files
+    monkeypatch.setattr("vidgen.media_check.audio_duration", lambda path: 1.0)
     return fake
 
 
