@@ -21295,8 +21295,8 @@ or a guide snippet, look at the stills, and commit `docs/gallery`.
 
 ## Drafting from an outline (`vidgen plan`)
 
-`vidgen plan INPUT` turns a Markdown outline (`.md`) or a plain-text script (`.txt`: short lines
-standing alone are headings) into a **draft project**: a folder scaffolded like `vidgen init`
+`vidgen plan INPUT` turns a Markdown outline (`.md`), a plain-text script (`.txt`: short lines
+standing alone are headings) or a [PowerPoint deck](#drafting-from-a-powerpoint-deck) (`.pptx`) into a **draft project**: a folder scaffolded like `vidgen init`
 (default: named after `INPUT`; `--output DIR`) or just a config file (`--output video.yaml`),
 with the pictures the outline shows copied into `assets/`. Nothing is sent anywhere and no AI is
 involved: the same input and options always give the same draft. It is a starting point for an
@@ -21379,7 +21379,7 @@ maths, and more beats than a scene has steps (dead air).
 | option | |
 |---|---|
 | `--output DIR\|FILE`, `-o` | the project folder to create (default: `INPUT`'s name without the suffix, in the current folder), or a `.yaml` / `.yml` file to write (its folder gets the `assets/`) |
-| `--title TEXT` | the video's title (default: the outline's top heading, else the file name) |
+| `--title TEXT` | the video's title (default: the outline's top heading or the first slide's title, else the file name) |
 | `--format 16:9\|9:16` | landscape 1920x1080 (preview 854x480, the default) or vertical 1080x1920 (preview 480x854) |
 | `--preset NAME` | the theme preset (default `dark_tech`; `vidgen list-themes`) |
 | `--language TAG` | the language of the text (BCP-47, e.g. `pt-BR`): sentence, phrase and compression rules, and `language:` in the config (which also sets the [number marks](#number-marks-number_marks)) |
@@ -21388,6 +21388,28 @@ maths, and more beats than a scene has steps (dead air).
 
 Then refine the draft like any project: read the comments, rewrite the narration for the ear,
 `vidgen validate`, `vidgen storyboard`, `vidgen lint` (`vidgen guide workflow`).
+
+### Drafting from a PowerPoint deck
+
+`vidgen plan deck.pptx -o my_video` reads the slides of a deck (also `.pptm`, `.ppsx`, `.potx`) in
+their order, without the hidden ones, and drafts them as above. PowerPoint is not needed.
+
+| in the deck | in the draft |
+|---|---|
+| the first slide's title and subtitle | the `title` scene |
+| another slide's title | the heading of its scenes; a deck gets no chapter cards |
+| speaker notes | the narration of the slide's first list, table or picture (as an intro scene before a list whose items are sentences), or of the slide when it has nothing else |
+| the text of a shape | a list (numbered when the slide numbers it); neighbouring shapes of one paragraph each make one list; indented paragraphs are nested items; the only paragraph of a slide without notes is spoken |
+| the two columns of the layout "Comparison" | two lists with their headings, so `Pros` and `Cons` give a `comparison` |
+| a table | `table` or `bar_chart` |
+| a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file |
+
+A TODO at the top names the slide of everything left out: charts, SmartArt, equations, videos, sounds,
+embedded objects, ink, linked pictures (never downloaded), pictures of a type `image` cannot show
+(EMF, WMF), and slides with only a title. Slide numbers, dates, headers, footers, hidden shapes and
+the pictures of the slide master are skipped without one. `.ppt` files and password-protected decks are
+refused: save them as an unprotected `.pptx`. So are decks with over 20,000 files, 20 MB in one XML
+part, 100 MB in one picture or 500 MB in all.
 
 ## MCP server (`vidgen mcp`)
 

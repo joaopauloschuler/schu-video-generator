@@ -1,6 +1,7 @@
 """``vidgen plan``: a draft video from an outline or script, with no AI involved.
 
-:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` into scenes:
+:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` (or of a slide deck,
+:func:`vidgen.pptx_outline.read_deck`) into scenes:
 
 - **Structure.** A single H1 at the top is the title (a short first paragraph its subtitle, the
   rest of the opening prose the hook). The highest remaining heading level makes *sections*, the
@@ -167,14 +168,15 @@ class Plan:
 class PlanOptions:
     """What the planner needs besides the blocks: a ``title`` overriding the document's (and the
     ``default_title`` when it has none), the ``language`` (BCP-47; ``None``: English rules), the
-    folder images are relative to (``base``) and the icons to choose from (default: the built-in
-    set)."""
+    folder images are relative to (``base``), the icons to choose from (default: the built-in
+    set) and whether a long video gets ``chapters`` (cards and a progress bar)."""
 
     title: str | None = None
     default_title: str = "Untitled"
     language: str | None = None
     base: Path | None = None
     icons: dict[str, IconInfo] | None = None
+    chapters: bool = True
 
 
 @dataclass
@@ -858,7 +860,9 @@ class _Planner:
                 continue
             if isinstance(block, Paragraph):
                 text = plain(block.text).text
-                if _arrow_lines(block.text):
+                if block.spoken:
+                    pending.append(block.text)
+                elif _arrow_lines(block.text):
                     cues.append(_Cue(block, label, self.sentences(pending)))
                     pending, label = [], ""
                 elif _is_label(text):
@@ -924,19 +928,19 @@ class _Planner:
     def opening_scenes(self, title: str, doc_title: str, intro: list[Block]) -> list[PlannedScene]:
         """The ``title`` scene (a short first paragraph is its subtitle; the first beat of the
         opening prose its narration) and scenes for the rest of the opening blocks."""
-        paragraphs = [b for b in intro if isinstance(b, Paragraph) and not _arrow_lines(b.text)]
+        paragraphs = [b for b in intro if isinstance(b, Paragraph) and (b.spoken or not _arrow_lines(b.text))]
         others = [b for b in intro if b not in paragraphs]
         params: dict[str, Any] = {"title": title}
         todos: list[str] = []
         if words(title) > TITLE_WORDS:
             todos.append(f"the title has {words(title)} words: titles read best with at most {TITLE_WORDS}")
-        texts = [b.text for b in paragraphs]
-        if texts:
-            first = plain(texts[0]).text
+        shown = next((b for b in paragraphs if not b.spoken), None)
+        if shown is not None:
+            first = plain(shown.text).text
             if words(first) <= 14 and len(split_sentences(first, self.language)) == 1 and _stat_params(first, self.language) is None:
                 params["subtitle"] = first.rstrip(".")
-                texts = texts[1:]
-        beats = self.beats(texts)
+                paragraphs.remove(shown)
+        beats = self.beats([b.text for b in paragraphs])
         hook: list[PlannedScene] = []
         opening = _stat_params(beats[0], self.language) if beats else None
         if opening is not None:  # open on the number: the guide's hook
@@ -1002,7 +1006,7 @@ def make_plan(blocks: Sequence[Block], options: PlanOptions | None = None) -> Pl
     if not any(s.type == "end_card" for s in scenes):
         notes.append("no closing section (Summary / Conclusion): end with a recap scene and an `end_card` with a call to action")
     plan = Plan(title, scenes, options.language, False, planner.assets, notes)
-    if plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
+    if options.chapters and plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
         plan.chapters = True
         cards = []
         for number, (index, position) in enumerate(sorted(starts.items(), key=lambda kv: kv[1]), start=1):

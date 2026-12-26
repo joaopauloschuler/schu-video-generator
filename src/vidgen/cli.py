@@ -10,6 +10,7 @@ import math
 import os
 import shutil
 import sys
+import tempfile
 import time
 import traceback
 from collections import Counter
@@ -90,18 +91,20 @@ def scaffold_project(target: Path, example: str = "minimal") -> None:
 
 
 def cmd_plan(args: argparse.Namespace) -> CommandResult:
-    """Write a draft project from a Markdown outline or a plain-text script."""
+    """Write a draft project from a Markdown outline, a plain-text script or a PowerPoint deck."""
     from vidgen.languages import normalize_language
     from vidgen.outline import parse_outline
     from vidgen.plan import PlanOptions, make_plan
     from vidgen.plan_yaml import write_plan
+    from vidgen.pptx_outline import DECK_SUFFIXES, Deck, read_deck
     from vidgen.presets import BUILTIN_PRESETS
 
     source = Path(args.input)
     if not source.is_file():
-        raise VidgenError(f"{source}: no such file (give a Markdown outline or a plain-text script)")
+        raise VidgenError(f"{source}: no such file (give a Markdown outline, a plain-text script or a PowerPoint deck)")
+    is_deck = source.suffix.lower() in DECK_SUFFIXES
     try:
-        text = source.read_text(encoding="utf-8-sig")
+        text = "" if is_deck else source.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         raise VidgenError(f"{source}: cannot read it as UTF-8 text: {exc}") from None
     try:
@@ -112,18 +115,24 @@ def cmd_plan(args: argparse.Namespace) -> CommandResult:
         close = difflib.get_close_matches(args.preset, list(BUILTIN_PRESETS), n=1)
         hint = f"; did you mean '{close[0]}'?" if close else ""
         raise VidgenError(f"unknown theme preset '{args.preset}'{hint} (presets: {', '.join(BUILTIN_PRESETS)})")
-    blocks = parse_outline(text, plain=source.suffix.lower() in (".txt", ".text"))
-    if not blocks:
-        raise VidgenError(f"{source}: no text to plan from")
-    options = PlanOptions(
-        title=args.title,
-        default_title=source.stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Untitled",
-        language=language,
-        base=source.resolve().parent,
-    )
-    plan = make_plan(blocks, options)
-    output = Path(args.output) if args.output else Path(source.stem)
-    result = write_plan(plan, output, fmt=args.format, preset=args.preset, source=source.name, force=args.force)
+    with tempfile.TemporaryDirectory(prefix="vidgen-plan-") as pictures:  # those inside a deck
+        if is_deck:
+            deck = read_deck(source, Path(pictures))
+        else:
+            deck = Deck(parse_outline(text, plain=source.suffix.lower() in (".txt", ".text")))
+        if not deck.blocks:
+            raise VidgenError(f"{source}: no text to plan from")
+        options = PlanOptions(
+            title=args.title,
+            default_title=source.stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Untitled",
+            language=language,
+            base=Path(pictures) if is_deck else source.resolve().parent,
+            chapters=not is_deck,  # every slide would get a card
+        )
+        plan = make_plan(deck.blocks, options)
+        plan.notes.extend(deck.notes)
+        output = Path(args.output) if args.output else Path(source.stem)
+        result = write_plan(plan, output, fmt=args.format, preset=args.preset, source=source.name, force=args.force)
     project = Project.load(result.config)
     problems, _ = validate_all(project, keep_going=True)
     if args.json:
@@ -3289,10 +3298,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal)")
     p.set_defaults(func=cmd_init)
 
-    p = sub.add_parser("plan", help="draft a project from a Markdown outline or a plain-text script (scenes, beats, TODOs; no AI)")
-    p.add_argument("input", help="the outline (.md) or script (.txt)")
+    p = sub.add_parser("plan", help="draft a project from a Markdown outline, a plain-text script or a PowerPoint deck (scenes, beats, TODOs; no AI)")
+    p.add_argument("input", help="the outline (.md), script (.txt) or deck (.pptx: its slides, pictures and speaker notes)")
     p.add_argument("--output", "-o", metavar="DIR|FILE", help="project folder to create, or a .yaml file to write (default: a folder named after INPUT)")
-    p.add_argument("--title", help="the video's title (default: the outline's top heading, else the file name)")
+    p.add_argument("--title", help="the video's title (default: the outline's top heading or the first slide's title, else the file name)")
     p.add_argument("--format", choices=["16:9", "9:16"], default="16:9", help="frame: 16:9 (default) or 9:16 (vertical)")
     p.add_argument("--preset", default="dark_tech", metavar="NAME", help="theme preset (default: dark_tech; `vidgen list-themes`)")
     p.add_argument("--language", metavar="TAG", help="language of the text (BCP-47, e.g. pt-BR): sentence and phrase rules, written as language:")

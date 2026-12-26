@@ -367,7 +367,7 @@ def build_server(root: Path) -> Any:
           "plain-text script, without AI. Give input_path (a file under the root) or the text itself.", writes)
     async def plan(
         ctx: Context,
-        input_path: Annotated[str | None, Field(description="outline (.md) or script (.txt) under the root")] = None,
+        input_path: Annotated[str | None, Field(description="outline (.md), script (.txt) or PowerPoint deck (.pptx) under the root")] = None,
         markdown_text: Annotated[str | None, Field(description="the outline itself (instead of input_path); pictures it names are not copied")] = None,
         text_format: Annotated[Literal["markdown", "text"], Field(description="markdown_text is a Markdown outline or a plain-text script")] = "markdown",
         output: Annotated[str | None, Field(description="project folder to create, or a .yaml file (default: named after the input; 'outline' for markdown_text)")] = None,

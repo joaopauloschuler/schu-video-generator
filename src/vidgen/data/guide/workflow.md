@@ -10,7 +10,9 @@
    the prose cut into beats of 6–15 words (text after a list is spoken after it), compressed
    on-screen texts, chapters for long videos, a `# plan:` comment on every scene (why that type) and `# TODO:`s (what to check). It is a
    draft, not a video: work through every TODO, rewrite the narration for the ear (placeholder
-   beats repeat their labels), make on-screen texts keywords, then go on with step 3.
+   beats repeat their labels), make on-screen texts keywords, then go on with step 3. `vidgen plan
+   deck.pptx` does the same with a PowerPoint deck: each slide's lists, tables and pictures become
+   scenes, its speaker notes the narration, and a TODO names every chart, SmartArt or video to add by hand.
 2. **Write `video.yaml`**: narration as beats, content as params. Keep beat `id`s stable once
    audio exists (an edited beat keeps its id; only that beat is re-voiced). Write a value used in
    several places once: `vars: {city: Bern, price: 49}`, then `text: In ${city} you pay ${price} francs.`
