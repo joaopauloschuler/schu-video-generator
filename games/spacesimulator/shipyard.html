@@ -6,6 +6,7 @@
   <title>Shipyard · SCHU Space Simulator</title>
   <link rel="stylesheet" href="yard-editor.css">
   <link rel="stylesheet" href="yard-pilot.css">
+  <link rel="stylesheet" href="yard-orbit.css">
   <link rel="icon" href="data:,">
   <script type="importmap">
   {
@@ -224,6 +225,27 @@
       </footer>
     </section>
   </main>
+  <dialog id="fleetDialog" aria-labelledby="fleetTitle">
+    <div class="row">
+      <h2 id="fleetTitle" data-icon="folder">Fleet</h2>
+      <button data-close data-icon="close" aria-label="Close fleet"></button>
+    </div>
+    <p id="fleetSaved"></p>
+    <div id="commissionRow">
+      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small></div>
+    </div>
+    <h3>Quick starts · Earth orbit</h3>
+    <div id="fleetStarts"></div>
+    <div id="fleetRoster">
+      <nav aria-labelledby="fleetCount">
+        <h3 id="fleetCount"></h3>
+        <div id="vesselList"></div>
+        <select id="vesselPicker" aria-label="Choose a fleet vessel"></select>
+      </nav>
+      <div id="vesselDetails"></div>
+    </div>
+    <p id="fleetStatus" role="status"></p>
+  </dialog>
   <dialog id="pilotGuide" aria-labelledby="pilotGuideTitle">
     <div class="row">
       <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
@@ -240,6 +262,7 @@
       <dt>Camera · pause</dt><dd>V · P</dd>
     </dl>
     <p>In orbit, start with short thruster taps. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
@@ -264,7 +287,7 @@
     <form>
       <h2 id="question"></h2>
       <p id="explanation"></p>
-      <input id="newName" aria-label="New blueprint name" maxlength="64" required>
+      <input id="newName" aria-label="New name" maxlength="64" required>
       <div class="row">
         <button type="button" data-close>Cancel</button>
         <button type="submit" id="accept"></button>

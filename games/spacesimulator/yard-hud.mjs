@@ -80,7 +80,9 @@ export function flightInsets() {
   const rect = window.getBoundingClientRect();
   const {height,top} = el('flightDeck').getBoundingClientRect();
   const side = id => getComputedStyle(el(id)).position==='absolute' ? 0 : el(id).offsetWidth;
-  return { top:rect.top-top, bottom:height-rect.bottom+top, left:side('flightContext'), right:side('flightSystems') };
+  const context = el('flightContext');
+  const overlay = getComputedStyle(context).getPropertyValue('--inset-top') ? context.offsetHeight : 0;
+  return { top:rect.top-top+overlay, bottom:height-rect.bottom+top, left:side('flightContext'), right:side('flightSystems') };
 }
 
 export function createHud(s) {
