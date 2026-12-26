@@ -20,6 +20,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.publish import PublishResult, tags_length, write_publish
 from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.translation import source_hash
 from vidgen.tts import beat_providers
 
 MakeProject = Callable[..., Path]
@@ -339,6 +340,65 @@ def test_a_variant_whose_recording_the_base_config_has_to_import(make_project: M
     write_voiced_join(project, "ea")
     steps = "run `vidgen narration import audio/a_b1.wav`, then `vidgen tts --variant pt`, then `vidgen render --variant pt`"
     assert steps in message(write_publish(project), "voice")
+
+
+# ----- the language of a variant -----------------------------------------------------------------
+
+TIDES = {"title": "Tides", "scenes.a.params.text": "Sea", "scenes.a.beats.a_b1.text": "The moon pulls 2 seas.", "scenes.a.beats.a_b2.text": "The sea rises twice."}
+MARES = dict(zip(TIDES, ("Marés", "Mar", "A lua puxa 2 mares.", "O mar sobe duas vezes.")))
+
+
+def translated(make_project: MakeProject, texts: dict[str, str], was: dict[str, str] | None = None, **settings: Any) -> PublishResult:
+    """The result for the variant ``pt`` whose file has ``texts``, made from ``TIDES`` or, by key, from the text in ``was``."""
+    _, card, *beats = TIDES.values()
+    scene = {"id": "a", "type": "text_card", "params": {"text": card}, "beats": [{"text": text} for text in beats]}
+    pt = {"language": "pt-BR", "translations": "pt.yaml"}
+    root = make_project(config({}, **{"title": TIDES["title"], "scenes": [scene], "variants": {"pt": pt}, **settings}))
+    sources = TIDES | (was or {})
+    entries = {key: {"source": sources[key], "hash": source_hash(sources[key]), "text": text} for key, text in texts.items()}
+    (root / "pt.yaml").write_text(yaml.safe_dump({"language": "pt-BR", "entries": entries}, allow_unicode=True), encoding="utf-8")
+    return write_publish(Project.load(root, variant="pt"))
+
+
+@pytest.mark.parametrize(("texts", "was", "status", "said"), [
+    (MARES, {}, "ok", ["all 4 texts are translated"]),
+    (MARES | {"title": "Tides"}, {}, "ok", ["all 4 texts"]),   # a translation equal to its source
+    ({key: MARES[key] for key in list(MARES)[:3]}, {}, "error", ["1 of 2 beats still have the source text (en)", "pt-BR: a_b2; ", "a translation equal to its source"]),
+    (MARES, {"scenes.a.beats.a_b2.text": "Nothing like it at all."}, "error", ["pt-BR: a_b2; "]),   # stale
+    (MARES, {"scenes.a.beats.a_b1.text": "The moon pulls 3 seas."}, "error", ["other numbers", ": scenes.a.beats.a_b1.text; "]),
+    (MARES, {"scenes.a.beats.a_b2.text": "The sea rises twise."}, "warning", ["changed a little", ": scenes.a.beats.a_b2.text; "]),
+    ({key: MARES[key] for key in list(MARES)[2:]}, {}, "warning", ["2 of 4 texts are still in the source language (en): title, scenes.a.params.text; "]),
+])
+def test_the_translation_of_a_variant(
+    make_project: MakeProject, texts: dict[str, str], was: dict[str, str], status: str, said: list[str]
+) -> None:
+    result = translated(make_project, texts, was)
+    assert statuses(result, "translation") == [status]
+    shown = message(result, "translation")
+    assert all(part in shown for part in said), shown
+    for command in ("vidgen tts", "vidgen render"):
+        assert (command in shown) == (status == "error")
+
+
+def test_the_translation_of_a_film_without_a_voice_names_no_tts(make_project: MakeProject) -> None:
+    shown = message(translated(make_project, {}, publish={"no_voice": True}), "translation")
+    assert "after translating, run `vidgen render" in shown and "vidgen tts" not in shown
+
+
+def test_texts_a_variant_writes_itself_are_translated(make_project: MakeProject) -> None:
+    scenes = [{"id": "a", "type": "text_card", "params": {"text": "Mar"}, "beats": [{"text": "O mar."}]}]
+    pt = {"language": "pt", "title": "Marés ${year}", "scenes": scenes}
+    result = translated(make_project, {}, vars={"year": 2026}, title="Tides ${year}", variants={"pt": pt})
+    assert (statuses(result, "translation"), message(result, "translation")) == (["ok"], "all 3 texts are translated")
+    pt = {"language": "pt", "vars": {"year": 2027}, "scenes": scenes}   # the source text with the variant's value
+    result = translated(make_project, {}, vars={"year": 2026}, title="Tides ${year}", variants={"pt": pt})
+    assert statuses(result, "translation") == ["warning"] and ": title; " in message(result, "translation")
+
+
+def test_no_translation_line_in_the_source_language(make_project: MakeProject) -> None:
+    root = make_project(config(TEXTS, language="en", variants={"gb": {"language": "en-GB"}, "wide": {"format": {"width": 1280, "height": 720}}}))
+    for variant in (None, "gb", "wide"):
+        assert statuses(write_publish(Project.load(root, variant=variant)), "translation") == [], variant
 
 
 # ----- the command -------------------------------------------------------------------------------

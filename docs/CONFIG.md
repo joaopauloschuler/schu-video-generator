@@ -435,16 +435,20 @@ publish:               # optional, as is every key
   video; the film has beats without a voice (they had no MP3 in `audio/` when it was rendered, or it
   was rendered with `--no-audio`) and `no_voice` is not set; the title is over 100 characters, the
   description over 5,000 or the tags over 500 together (commas count, a tag with a space counts 2
-  more); `<` or `>` in the title or description; the thumbnail is over 50 MB; the film shows the
-  mock provider's test clips (`videogen: {provider: mock}`).
+  more); `<` or `>` in the title or description; in a variant in another language than the base
+  config, beats in the source language, or a translation whose source now has other numbers; the
+  thumbnail is over 50 MB; the film shows the mock provider's test clips (`videogen: {provider: mock}`).
 - **A warning**: a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
   changed since the video was joined (an update of vidgen counts as a change of every scene); a
   beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
   not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no
   description or tags; the chapter list was left out, or its times are planned ones because there is
-  no render; more than 60 hashtags; no subtitle file; a [translated subtitle file or dub
-  track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
+  no render; more than 60 hashtags; in a variant in another language, on-screen texts, titles and
+  descriptions still in the source language, and other translations whose source changed a little; no
+  subtitle file; a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
+- **The `translation` line** checks the variant's texts as they are now, not the film. A text that
+  stays the same, such as a name, counts as translated when its translation equals its source.
 - A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
   [translation file](#languages-and-translations) translates `publish.title` and
   `publish.description`. Changing `publish:` re-renders no scene.
@@ -21723,7 +21727,7 @@ on a failed scene are as for `vidgen render --json`.
 | `variant` | str \| null | |
 | `file` | str | the text file written |
 | `title`, `description`, `tags` | str, str, list | the texts to upload |
-| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `translation` (only for a variant in another language than the base config), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 

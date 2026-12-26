@@ -1522,14 +1522,39 @@ def source_text_beats(base: Project, variant: Project) -> tuple[list[str], list[
     return untranslated, stale
 
 
+def source_language_texts(base: Project, variant: Project) -> tuple[list[str], int]:
+    """The keys of the variant's texts other than beats (:func:`source_text_beats`) that ``base`` shows
+    too and the variant's own translation file does not translate, and how many texts, with beats, the
+    variant has. A text without letters does not count (call inside a project session)."""
+    items = [item for item in project_texts(variant)[0] if has_letter(item.shown)]
+    applied, is_own = variant.translation.applied if variant.translation is not None else {}, has_own_translations(variant)
+    in_base, base_texts = Variables.of(base.source_data), {item.shown for item in project_texts(base)[0]}
+    keys = []
+    for item in items:
+        if BEAT_TEXT_KEY.fullmatch(item.key) or (is_own and item.key in applied):
+            continue
+        written = applied[item.key][1] if item.key in applied else item.source
+        # the same text with the variant's values is not translated either
+        if item.shown in base_texts or str(in_base.value(written)) in base_texts:
+            keys.append(item.key)
+    return keys, len(items)
+
+
+def is_in_other_language(project: Project) -> bool:
+    """Whether ``project`` is a variant in another language than the base config (``en-GB`` is not another one than ``en``)."""
+    from vidgen.languages import primary_language
+
+    return project.variant is not None and primary_language(project.config.language) != primary_language(project.base_config.language)
+
+
 def untranslated_warnings(project: Project) -> list[str]:
     """A variant in another language than the base config whose beats still have the source text:
     they are spoken as they are."""
     from vidgen.languages import primary_language
 
-    language, source_language = project.config.language, project.base_config.language or "en"
-    if project.variant is None or primary_language(language) == primary_language(source_language):
+    if not is_in_other_language(project):
         return []
+    language, source_language = project.config.language, project.base_config.language or "en"
     untranslated, stale = source_text_beats(project.base_project, project)
     beats = [beat.id for _, beat in project.beats()]
     in_source = [beat_id for beat_id in beats if beat_id in {*untranslated, *stale}]
@@ -1629,11 +1654,9 @@ def language_warnings(project: Project) -> list[str]:
     from vidgen.languages import primary_language
     from vidgen.pronunciation import applies_to
 
-    if project.variant is None:
+    if not is_in_other_language(project):
         return []
     lang, base_lang = project.config.language, project.base_config.language
-    if primary_language(lang) == primary_language(base_lang):
-        return []
     texts = [beat.text for scene in project.config.scenes for beat in scene.beats]
     inherited = [
         term

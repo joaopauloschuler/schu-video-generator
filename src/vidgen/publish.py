@@ -9,18 +9,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from vidgen import extensions
 from vidgen.chapter_export import chapter_from_json, clean_title, video_tags, youtube_list, youtube_problems, youtube_time
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.imagegen import scene_images
-from vidgen.next_command import render_command, thumbnail_command
+from vidgen.next_command import render_command, thumbnail_command, translate_template_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.join_inputs import changed_join_inputs
 from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
 from vidgen.text_units import estimated_words
 from vidgen.translated_files import outdated_file_warnings
-from vidgen.translation import _few
+from vidgen.translation import _few, has_own_translations, is_in_other_language, source_language_texts, untranslated_warnings
 from vidgen.tts.cache import BeatAudioStatus, audio_status, mp3_path, recording_warnings, voicing_commands
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.videogen.compose import mock_takes, mock_takes_text
@@ -208,6 +209,38 @@ def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
     return [PublishCheck("voice", "ok", f"{f'{voiced} of {len(beats)} beats' if voiced else 'none'}, as publish.no_voice says")]
 
 
+def _translation_checks(project: Project) -> list[PublishCheck]:
+    """Whether the texts of a variant in another language than the base config are translated from the source
+    texts of now; none for another project."""
+    if not is_in_other_language(project):
+        return []
+    with extensions.project_session(project):
+        in_source, total = source_language_texts(project.base_project, project)
+    reworded = project.translation.reworded if project.translation is not None and has_own_translations(project) else {}
+    other_numbers = [key for key, change in reworded.items() if change.numbers_differ]
+    reworded_only = [key for key in reworded if key not in other_numbers]
+    template = translate_template_command(project.config_file, variant=project.variant)
+    voicing = [] if project.config.publish.no_voice else [tts_command(project.config_file, force=False, variant=project.variant)]
+    remake = ", then ".join(f"`{command}`" for command in [*voicing, _final_render_command(project)])
+    checks = [
+        PublishCheck("translation", "error", f"{message}; a beat that stays the same needs a translation equal to its source; after translating, run {remake}")
+        for message in untranslated_warnings(project)
+    ]
+    if other_numbers:
+        message = f"the source now has other numbers than when it was translated: {_few(other_numbers)}; correct the translation, run `{template}`, delete its `stale: true`, then run {remake}"
+        checks.append(PublishCheck("translation", "error", message))
+    if reworded_only:
+        message = f"the source changed a little since it was translated: {_few(reworded_only)}; check the translation (`vidgen validate` shows the change), run `{template}`, then delete its `stale: true`"
+        checks.append(PublishCheck("translation", "warning", message))
+    if in_source:
+        message = (
+            f"on screen, in titles or in descriptions, {len(in_source)} of {total} texts are still in the source language ({project.base_config.language or 'en'}): {_few(in_source)}; "
+            f"translate them (`{template}`), then render again; a text that stays the same, such as a name, needs a translation equal to its source"
+        )
+        checks.append(PublishCheck("translation", "warning", message))
+    return checks or [PublishCheck("translation", "ok", f"all {total} texts are translated")]
+
+
 def _chapters(project: Project, film: _Film) -> tuple[list[Chapter], list[PublishCheck]]:
     """The chapters for the description (none when YouTube would ignore the list) and their checks."""
     if not project.config.chapters.youtube:
@@ -319,7 +352,7 @@ def write_publish(project: Project) -> PublishResult:
     texts = publish_texts(project, chapters)
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
     checks = [
-        *film.checks, *_voice_checks(project, film), *_text_checks(texts, has_own_text), *chapter_checks,
+        *film.checks, *_voice_checks(project, film), *_translation_checks(project), *_text_checks(texts, has_own_text), *chapter_checks,
         _subtitles_check(film), *_translated_file_checks(project, film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
     ]
     write_text_atomic(path, texts.file_text())

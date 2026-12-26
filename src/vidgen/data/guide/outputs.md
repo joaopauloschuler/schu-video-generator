@@ -117,6 +117,8 @@ scenes:
   a translation and its recording stay when the text only moved in its scene or changed a little (a
   typo): check the lines `keeps its translation, but its source changed`, run `translate-template`
   again and delete each `stale: true`. After a larger change the source text is spoken: translate it.
+  `vidgen publish --variant pt` reports beats still in the source language as an error, and other
+  texts as a warning; give a name that stays the same a translation equal to its source.
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
   `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
   Captions burned into the video stay in the source language. A later render of the base writes both
