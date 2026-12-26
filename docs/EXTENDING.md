@@ -1094,7 +1094,8 @@ What a `post_render` hook changes in `srt` and `<output>_chapters.txt` counts as
 an edit by hand. When the author edited one of them and it stays, the hook can read it, but what the
 hook changes in it is undone.
 `vidgen storyboard` dispatches `post_scene` for the scenes it renders, but not `pre_render` or
-`post_render` (it does not make a video).
+`post_render` (it does not make a video). `vidgen render --only` dispatches `pre_render` and
+`post_scene`, but not `post_render` (it does not make the film).
 
 ```python
 @hook("pre_tts")

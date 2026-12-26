@@ -70,7 +70,7 @@ vidgen lint --final                # lint on the real frames (slow)
 
 - Storyboard before TTS while you iterate on layout. Voice before the final storyboard, because
   beat durations drive the animation timing.
-- `vidgen render --preview --scene X` gives a fast, low-resolution MP4 of one scene.
+- `vidgen render --preview --only X` gives a fast, low-resolution MP4 of one scene, with sound.
 - Long renders: run them in the background and follow the log, e.g.
   `nohup vidgen render --jobs auto > render.log 2>&1 &`. Re-running `vidgen render` after an
   interruption reuses every finished scene and only re-joins.

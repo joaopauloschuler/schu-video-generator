@@ -106,7 +106,7 @@ output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
 The intermediate files stay in `build/` and the GIFs, clips, review pages and slide decks of `vidgen export`,
-`vidgen review` and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
+`vidgen review` and `vidgen slides`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
@@ -20195,8 +20195,8 @@ layout file relative to `frames/` (`../layout/<scene>.json`, see below) and `act
 activity file (`../activity/<scene>.json`, see below). The beat texts are in
 `build/.../timings.json`.
 
-Every scene render deletes the scene's old stills, and every `vidgen render` deletes
-`frames/index.json` (it is rewritten when stills are requested), so stills never belong to an
+Every scene render deletes the scene's old stills, and every `vidgen render` (with `--only`:
+one that draws a scene) deletes `frames/index.json` (it is rewritten when stills are requested), so stills never belong to an
 older render. With `--scene ID --frames`, scenes that would be reused but have no stills at
 this count are rendered again.
 
@@ -20877,7 +20877,8 @@ is stale, and joins them with the current renders of the others (`render --json`
 scene's `status`: `rendered` or `reused`). So `vidgen render --preview` after a storyboard or a
 lint of the preview only joins the video, and keeps their stills. `--force` renders every scene
 again; `--scene ID` renders those scenes whatever their state and joins the existing renders of the
-others, also out-of-date ones: a warning then names them. When the project changes while its scenes
+others, also out-of-date ones: a warning then names them; `--only ID`
+[joins those scenes alone](#some-scenes-with-their-sound-vidgen-render---only). When the project changes while its scenes
 are drawn (an edit, `vidgen tts` in another window, a `post_scene` hook that writes a tracked file),
 the video is still joined, and a warning names the scenes that changed and the command that renders
 them again.
@@ -20927,6 +20928,30 @@ scene's last render at this quality (of a `web` or `3d` scene: the last that dre
 the median per second of video of the scenes of its type, else of all scenes. `pre_render` hooks do
 not run; a warning names them, because they may change the list. A problem of the scenes to draw is an
 error here too (exit code 1), but only a warning when the project has `pre_render` hooks. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+
+### Some scenes with their sound: `vidgen render --only`
+
+`vidgen render --preview --only demo --only results` writes a video of these scenes, in the film's order
+and with sound and captions: `exports/<output>[_<variant>][_preview|_draft]_only_demo-results.mp4`
+(more than four scenes: `_only_demo-and-4-more`; in the `--output-dir` folder when given). It draws only
+those of the scenes that are out of date (`--force`: all of them), and before a scene that carries objects
+the scene before it when needed. The renders are the film's own, so the next `vidgen render` reuses them.
+The film, its SRT, its chapter list and `timings.json` are not touched.
+
+What differs from the film:
+
+- A scene whose predecessor is not shown starts with a cut, and one whose successor is not shown ends where
+  a crossfade, push or wipe into that one would begin. Half of a `fade_color` or an iris is drawn in the
+  scene itself and stays.
+- Music plays as in a [`cut:`](#cuts-and-shorts-cut-shorts): each cue, and a theme that began earlier, from its own beginning.
+  A scene timed to its song (lyrics, a page that follows the music) is therefore heard against the wrong part of it:
+  render the film and use `vidgen export clip --scene ID --with-audio`. Music composed to fit the film (`compose:`
+  without `bars`) is left out unless all of its scenes are shown; a warning says so.
+- The loudness is normalised over these scenes when the film's is.
+- `render.max_mb` does not apply; there are no chapter marks and no SRT.
+
+`pre_render` and `post_scene` hooks run, `post_render` hooks do not. Not with `--scene`, `--max-scenes`,
+`--audio-only`, `--frames`, `--frames-per-beat`, `--guide-passes`, `--keep-going` or `--dry-run`.
 
 ## Motion check (`vidgen motion check`)
 
@@ -21753,6 +21778,11 @@ commands, changed_during_render}` (finished scenes' renders are kept, as after a
 Run `commands` to go on: the same command again, or with `--force` or `--scene` one that names the
 `remaining` scenes, because the same command would start over. With `--all-languages` and `--force`
 or `--scene`, `commands` also has a command for each language not rendered yet.
+
+With `--only` ([some scenes with their sound](#some-scenes-with-their-sound-vidgen-render---only)): `project`,
+`variant`, `preview`, `draft`, `audio`, `format`, `duration`, `elapsed`, `mix`, `scenes` and
+`changed_during_render` as above, for the scenes shown and in seconds of their video, `only` (the ids of these scenes) and
+`outputs` `{video}`.
 
 With `--dry-run` nothing is rendered ([which scenes, and why](#storyboard-vidgen-storyboard)): `project`,
 `variant`, `preview`, `draft`, `audio`, `format` and `elapsed` as above, `dry_run: true`,

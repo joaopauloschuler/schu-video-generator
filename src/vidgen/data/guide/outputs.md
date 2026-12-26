@@ -10,6 +10,11 @@
   Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
   An SRT, chapter list or other text file you edited by hand stays while vidgen's text is the same;
   when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
+- **One scene with sound**: `vidgen render --preview --only ID` (repeatable) writes
+  `exports/<output>_preview_only_<id>.mp4` with the scene's picture, voice, music and captions. It draws only
+  that scene and leaves the film as it is; the next `vidgen render` reuses the scene. Use it to check a
+  scene you edited in a long film. Music starts from its own beginning there, and music composed for the
+  whole film is left out.
 - **A smaller MP4**: `render: {crf: 25}` (23 good to 35 coarse) encodes the final film once more, for
   pages with grain or halftone that make large files; `render: {max_mb: 16}` meets an upload limit
   (MB of 1,000,000 bytes) and leaves a film that fits as it is. A limited film is encoded again at every

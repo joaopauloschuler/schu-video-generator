@@ -84,6 +84,7 @@ def render_command(
     config_file: Path, *, variant: str | None = None, preview: bool = False, draft: bool = False, output_dir: Path | None = None,
     force: bool = False, scene_ids: Sequence[str] = (), max_scenes: int | None = None, no_audio: bool = False, keep_going: bool = False,
     jobs: int = 1, frames: int = 0, guide_passes: Sequence[str] = (), intermediate: str | None = None, clean_intermediates: bool = False,
+    only: Sequence[str] = (),
 ) -> str:
     """The ``vidgen render`` command with these options (``frames``: stills per beat), quoted for
     this system's shell, to paste in the current folder."""
@@ -97,7 +98,7 @@ def render_command(
         "--variant": variant, "--output-dir": output_dir, "--jobs": jobs if jobs != 1 else None, "--frames-per-beat": frames if frames > 1 else None,
         "--guide-passes": ",".join(guide_passes) or None, "--intermediate": intermediate,
     }
-    for option, value in [*values.items(), *(("--scene", scene_id) for scene_id in scene_ids), ("--max-scenes", max_scenes)]:
+    for option, value in [*values.items(), *(("--scene", scene_id) for scene_id in scene_ids), *(("--only", scene_id) for scene_id in only), ("--max-scenes", max_scenes)]:
         if value is not None:
             words += [option, str(value)]
     return _command_line(words)

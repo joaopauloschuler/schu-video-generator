@@ -146,7 +146,7 @@ install; `vidgen validate` warns when it is missing.
   scene with no render yet at that quality and variant (`--preview`, `--draft` and each
   `--variant` keep their own renders), or only another config's, is rendered too; a line
   `--scene ID: also rendering ...` names them. The next `--scene ID` renders only that scene. To
-  look at one scene without the others, use `vidgen storyboard --scene ID`.
+  watch one scene without the others, use `vidgen render --preview --only ID`; for stills, `vidgen storyboard --scene ID`.
 - *`output/film.mp4 was made from video.yaml, which writes the same file`*: two configs in the folder
   have the same output name. Give one its own `output:`, or delete that video to replace it.
 - *`interview.mp4 is a file this project uses; rendering would overwrite it`*: the film (or its SRT,

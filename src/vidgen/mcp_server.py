@@ -836,7 +836,8 @@ def build_server(root: Path) -> Any:
           "draft=true is faster still (about 8 fps, 240p, no idle, wind, shadows, particles or light grade; same "
           "timings) for checking timing and staging; the final render can take minutes. Scenes unchanged since "
           "their last render (e.g. by storyboard or lint) are reused. dry_run=true renders nothing: which scenes these "
-          "options would render, why, and roughly how long each takes. Reports progress.", writes)
+          "options would render, why, and roughly how long each takes. only makes a separate video of some scenes, with "
+          "sound, and leaves the film as it is. Reports progress.", writes)
     async def render(
         ctx: Context,
         project: Project = ".",
@@ -844,6 +845,8 @@ def build_server(root: Path) -> Any:
         draft: Annotated[bool, Field(description="a draft instead (wins over preview): ..._draft.mp4 from build/draft")] = False,
         variant: Variant = None,
         scene: Annotated[list[str] | None, Field(description="only re-render these scenes, then join")] = None,
+        only: Annotated[list[str] | None, Field(description="a video of just these scenes, in the film's order, in exports/ (not with "
+                                                "scene, max_scenes, audio_only, frames, guide_passes, keep_going or dry_run)")] = None,
         no_audio: Annotated[bool, Field(description="render without narration")] = False,
         audio_only: Annotated[bool, Field(description="only the sound (no scene rendered; audio_output chooses format, "
                                                       "loudness preset, transcripts): an audiobook / podcast of the project")] = False,
@@ -865,7 +868,7 @@ def build_server(root: Path) -> Any:
         all_languages: AllLanguages = False,
     ) -> Any:
         options = {
-            "preview": preview and not draft, "draft": draft, "scene": scene, "variant": variant, "no-audio": no_audio,
+            "preview": preview and not draft, "draft": draft, "scene": scene, "only": only, "variant": variant, "no-audio": no_audio,
             "audio-only": audio_only, "keep-going": keep_going, "jobs": jobs, "frames": frames, "force": force, "dry-run": dry_run, "max-scenes": max_scenes,
             "guide-passes": guide_passes, "intermediate": intermediate, "clean-intermediates": clean_intermediates,
             "all-languages": all_languages,

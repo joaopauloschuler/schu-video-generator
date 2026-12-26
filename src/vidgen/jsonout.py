@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from vidgen.thumbnail import ThumbnailResult
     from vidgen.translated_subtitles import SubtitlesResult
     from vidgen.translation import TemplateResult
+    from vidgen.render.only import OnlyResult
     from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
@@ -1061,6 +1062,46 @@ def listen_page_document(result: Any, warnings: Iterable[Mapping[str, Any]] = ()
 # ----- render ------------------------------------------------------------------------------------
 
 
+def _joined_scenes(result: RenderResult | OnlyResult) -> list[dict[str, Any]]:
+    """The ``scenes`` of a render's document: each scene of the video it joined."""
+    return [
+        {
+            "id": scene["id"],
+            "type": scene["type"],
+            "status": "rendered" if scene["id"] in result.rendered else "reused",
+            **({"stale": True} if scene["id"] in result.stale else {}),
+            "start": scene["start"],
+            "duration": scene["duration"],
+            "render_seconds": result.render_seconds.get(scene["id"]),
+            "beats": [{"id": b["id"], "start": b["start"], "end": b["end"]} for b in scene["beats"]],
+        }
+        for scene in result.timings["scenes"]
+    ]
+
+
+def render_only_document(project: Project, result: OnlyResult, preview: bool, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen render --only --json`` document: the video of the scenes asked for."""
+    timings = result.timings
+    return envelope(
+        "render",
+        True,
+        [warning(message, scene) for scene, message in result.warnings],
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        draft=project.draft,
+        audio=timings["audio"],
+        format=timings["format"],
+        only=[scene["id"] for scene in timings["scenes"]],
+        outputs={"video": _path(result.output)},
+        duration=result.duration,
+        elapsed=round(elapsed, 3),
+        mix=timings.get("mix"),
+        scenes=_joined_scenes(result),
+        changed_during_render=result.changed_during_render,
+    )
+
+
 def render_document(
     project: Project,
     result: RenderResult,
@@ -1072,19 +1113,6 @@ def render_document(
     clips, free on its disk and deleted in this run)."""
     timings = result.timings
     worker_warnings = [warning(message, scene) for scene, message in result.warnings]
-    scenes = [
-        {
-            "id": scene["id"],
-            "type": scene["type"],
-            "status": "rendered" if scene["id"] in result.rendered else "reused",
-            **({"stale": True} if scene["id"] in result.stale else {}),
-            "start": scene["start"],
-            "duration": scene["duration"],
-            "render_seconds": result.render_seconds.get(scene["id"]),
-            "beats": [{"id": b["id"], "start": b["start"], "end": b["end"]} for b in scene["beats"]],
-        }
-        for scene in timings["scenes"]
-    ]
     return envelope(
         "render",
         True,
@@ -1109,7 +1137,7 @@ def render_document(
         mix=timings.get("mix"),
         encode=timings.get("encode"),
         chapters=timings.get("chapters", []),
-        scenes=scenes,
+        scenes=_joined_scenes(result),
         changed_during_render=result.changed_during_render,
         disk=None if result.disk is None else {
             "build": result.disk.total, "frames_clips": result.disk.frames_clips, "free": result.disk.free, "removed": result.removed,

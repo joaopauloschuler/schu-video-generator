@@ -1086,6 +1086,12 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
         raise VidgenError("--jobs must be at least 1")
     if args.frames_per_beat is not None and args.frames_per_beat < 1:
         raise VidgenError("--frames-per-beat must be at least 1")
+    whole_film = [name for name, given in (
+        ("--scene", args.scene), ("--max-scenes", args.max_scenes), ("--audio-only", args.audio_only), ("--frames", args.frames),
+        ("--frames-per-beat", args.frames_per_beat), ("--guide-passes", args.guide_passes), ("--keep-going", args.keep_going), ("--dry-run", args.dry_run),
+    ) if given]
+    if args.only and whole_film:
+        raise VidgenError(f"--only: not with {', '.join(whole_film)}")
 
     def run(variant: str | None) -> CommandResult:
         try:
@@ -1096,7 +1102,7 @@ def cmd_render(args: argparse.Namespace) -> CommandResult:
                     render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
                     force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
                     jobs=args.jobs, frames=_stills_per_beat(args), guide_passes=_guide_passes(args), intermediate=args.intermediate,
-                    clean_intermediates=args.clean_intermediates,
+                    clean_intermediates=args.clean_intermediates, only=args.only,
                 )
                 raise _with_languages_left(args, variant, exc, "rendered", command) from None
             raise
@@ -1116,12 +1122,14 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     started = time.monotonic()
     project = Project.load(args.project, variant=variant, output_dir=args.output_dir, draft=args.draft)
     _log_untranslated(project)
-    if args.audio_only or project.config.audio_only:
+    if args.audio_only or (project.config.audio_only and not args.only):
         return _render_audio(args, project, started)
     if args.intermediate is not None:   # the command line wins over render: in the config
         project.config.render.intermediate = args.intermediate
     if args.clean_intermediates:
         project.config.render.keep_intermediates = False
+    if args.only:
+        return _render_only(args, project, started)
     if args.dry_run:
         return _render_dry_run(args, project, started)
     result = render_project(
@@ -1158,6 +1166,26 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
         print(f"loudness:  {_loudness_line(mix)}")
     if result.disk is not None:
         print(f"build:     {_build_line(project, args.preview or args.draft, result)}")
+    return 0
+
+
+def _render_only(args: argparse.Namespace, project: Project, started: float) -> CommandResult:
+    """``vidgen render --only``: the scenes asked for with their sound, in a file of their own."""
+    from vidgen.render.only import render_only
+
+    preview = args.preview or args.draft
+    result = render_only(project, preview, args.only, no_audio=args.no_audio, jobs=args.jobs, force=args.force)
+    if args.json:
+        return jsonout.render_only_document(project, result, preview, time.monotonic() - started)
+    scenes = result.timings["scenes"]
+    reused = len(scenes) - sum(scene["id"] in result.rendered for scene in scenes)
+    print(f"rendered {len(result.rendered)} scene(s)" + (f", {reused} reused" if reused else ""))
+    print(f"video:     {result.output}")
+    for scene in scenes:
+        print(f"  {_format_seconds(scene['start'])}  {scene['id']} ({scene['duration']:.2f} s)")
+    print(f"duration:  {_format_seconds(result.duration)} ({result.duration:.2f} s)")
+    if "mix" in result.timings:
+        print(f"loudness:  {_loudness_line(result.timings['mix'])}")
     return 0
 
 
@@ -3448,6 +3476,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--scene", action="append", default=[], metavar="ID",
         help="render only this scene (repeatable) and join the video again from it and the other scenes' existing renders, "
              "as they are; a scene with no render at this quality and variant yet is rendered too (a line says which)",
+    )
+    p.add_argument(
+        "--only", action="append", default=[], metavar="ID",
+        help="make a video of this scene alone (repeatable: of these scenes, in the film's order), with sound and captions, in "
+             "exports/<output>_only_<id>-<id>.mp4: only these scenes are rendered, where they changed, and the film is left as it is",
     )
     p.add_argument("--variant", metavar="NAME", help="apply a named variant")
     p.add_argument("--no-audio", action="store_true", help="render without narration audio")

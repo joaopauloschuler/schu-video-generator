@@ -466,6 +466,14 @@ BLEND_BATCH = 8
 LOSSLESS_CODEC: tuple[str, ...] = ("-c:v", "libx264", "-qp", "0", "-preset", "ultrafast", "-pix_fmt", "yuv420p")
 
 
+def copy_first_frames(ffmpeg: str, src: Path, dst: Path, frames: int) -> None:
+    """Write ``dst``: the first ``frames`` pictures of the video ``src``, lossless and without sound."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    matrix = color_matrix(src)
+    tags = color_tags(matrix) if matrix is not None else ()
+    run_ffmpeg(ffmpeg, ["-i", str(src), "-an", "-frames:v", str(frames), *LOSSLESS_CODEC, *tags, str(dst)], f"cutting the end of {src.name}")
+
+
 def _blend_batches(
     ffmpeg: str, inputs: list[str], runs: list[int], blends: list[int], kinds: list[str] | None, fps: int, work_dir: Path, matrix: int,
 ) -> tuple[list[str], list[int], list[int], list[str] | None]:

@@ -578,10 +578,10 @@ def _carry_from_current(project: Project, preview: bool, scene_id: str, before: 
     return _recorded_render(project, preview, scene_id).get("carry_from") == scene_fingerprint(project, before)
 
 
-def with_carried(project: Project, preview: bool, scene_ids: list[str]) -> list[str]:
+def with_carried(project: Project, preview: bool, scene_ids: list[str], followers: Collection[str] | None = None) -> list[str]:
     """``scene_ids`` (in config order) plus what continuity needs rendered with them: the scene before a scene that carries objects, when its record of them is missing or
     was made from other inputs; and a scene carrying objects from a scene in the list, when its
-    render did not start from that scene's current end."""
+    render did not start from that scene's current end (with ``followers``: only one of these)."""
     deps = carry.carried_from(project.config)
     ids = set(scene_ids)
     changed = bool(deps)
@@ -591,7 +591,8 @@ def with_carried(project: Project, preview: bool, scene_ids: list[str]) -> list[
             if after in ids and before not in ids and not carry.record_current(project, preview, before):
                 ids.add(before)
                 changed = True
-            if before in ids and after not in ids and not _carry_from_current(project, preview, after, before):
+            is_wanted = followers is None or after in followers
+            if before in ids and after not in ids and is_wanted and not _carry_from_current(project, preview, after, before):
                 ids.add(after)
                 changed = True
     return [s.id for s in project.config.scenes if s.id in ids]
@@ -727,15 +728,27 @@ class JoinParts:
     metadata: Path
 
 
-def join_scenes(project: Project, preview: bool, no_audio: bool, ffmpeg: str) -> tuple[Path, dict[str, Any]]:
-    """Join every scene's render (config order) into the final video; returns it and the
+@dataclass(frozen=True)
+class Excerpt:
+    """A join of some of the film's scenes (:mod:`vidgen.render.only`): the file ``output``, the folder
+    ``work_dir`` for its tracks, and by scene id the frames cut from the end of a scene, over which the
+    film would already show the next scene, which the excerpt leaves out (``tails``)."""
+
+    output: Path
+    work_dir: Path
+    tails: Mapping[str, int] = field(default_factory=dict)
+
+
+def join_scenes(project: Project, preview: bool, no_audio: bool, ffmpeg: str, excerpt: Excerpt | None = None) -> tuple[Path, dict[str, Any]]:
+    """Join every scene's render (config order) into the final video, or into an ``excerpt`` when the config
+    of ``project`` has only some of the film's scenes; returns it and the
     combined timings mapping (the tracks and timings come from :func:`prepare_join`, written
     into ``<render_dir>/padded``). A final render follows ``render.crf`` and ``render.max_mb``
     (:func:`~vidgen.render.size_limit.write_film`); the timings then have ``encode``."""
-    padded_dir = project.render_dir(preview) / "padded"
-    parts = prepare_join(project, preview, no_audio, ffmpeg, padded_dir)
+    padded_dir = project.render_dir(preview) / "padded" if excerpt is None else excerpt.work_dir
+    parts = prepare_join(project, preview, no_audio, ffmpeg, padded_dir, excerpt)
     fmt = project.render_format(preview)
-    output = project.output_path(preview)
+    output = project.output_path(preview) if excerpt is None else excerpt.output
     output.parent.mkdir(parents=True, exist_ok=True)  # the SRT and chapter list go there too
     scene_starts = [round(scene["start"] * fmt.fps) for scene in parts.timings["scenes"][1:]]
 
@@ -761,7 +774,8 @@ def join_scenes(project: Project, preview: bool, no_audio: bool, ffmpeg: str) ->
         frames = sum(parts.frames) - sum(parts.overlaps)
         parts.timings["encode"] = write_film(join, output, padded_dir, settings, frames, fmt.fps, scene_starts)
     else:
-        join(output)
+        has_cut_scenes = excerpt is not None and bool(excerpt.tails)   # those are lossless: no stream to deliver
+        join(output, int(ff.VIDEO_CRF) if has_cut_scenes else None)
     return output, parts.timings
 
 
@@ -770,7 +784,9 @@ def audio_language(project: Project) -> str | None:
     return language_rules(project.config.language).iso639_2 if project.config.language else None
 
 
-def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, padded_dir: Path) -> JoinParts:
+def prepare_join(
+    project: Project, preview: bool, no_audio: bool, ffmpeg: str, padded_dir: Path, excerpt: Excerpt | None = None
+) -> JoinParts:
     """Everything the join of the scenes' renders (config order) needs but the pictures: the
     combined timings and the audio tracks, written into ``padded_dir``.
 
@@ -799,6 +815,9 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
     Each scene's ``fingerprint`` (as its render recorded it) and ``intermediate`` (the setting it
     depends on, also from the command line) go into the combined timings for
     :func:`outdated_video_note`.
+
+    With an ``excerpt``, a scene whose overlays wait beside its first frames for a push or wipe gets
+    them back also where that transition is left out.
     """
     fmt = project.render_format(preview)
     videos: list[Path] = []
@@ -807,6 +826,8 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
     shifted: list[str] = []
     events: list[sfx.SfxEvent] = []
     renders = _scene_renders(project, preview)
+    if excerpt is not None:
+        renders = _without_tails(project, renders, excerpt, fmt.fps, ffmpeg)
     overlaps = _overlaps(project, fmt.fps, renders)
     sample_overlaps: list[int] = []
     offset = 0.0
@@ -854,7 +875,7 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
                 entry["transition"]["direction"] = way
         kinds.append(transitions.xfade_name(transition, portrait))
         clip = scene_overlay_path(project, preview, spec.id)
-        if transitions.moves_pictures(transition) and clip.is_file():  # its moving frames' overlays
+        if (excerpt is not None or transitions.moves_pictures(transition)) and clip.is_file():  # its moving frames' overlays
             clips.append((clip, start_frame))
         start_frame += round(duration * fmt.fps) - (overlaps[i + 1] if i + 1 < len(overlaps) else 0)
         scenes.append(entry)
@@ -862,7 +883,7 @@ def prepare_join(project: Project, preview: bool, no_audio: bool, ffmpeg: str, p
         audios.append(audio)
         offset += duration
         end_sample = round(offset * ff.AUDIO_RATE)
-    if shifted:
+    if shifted and excerpt is None:   # an excerpt's scenes keep the film's times on purpose
         log.warning(
             "overlays timed in the video are off where a scene does not start where it was planned "
             "(an earlier scene ran longer or shorter than its narration): %s", "; ".join(shifted)
@@ -948,6 +969,24 @@ def _scene_renders(project: Project, preview: bool) -> list[tuple[Path, dict[str
         if not (video.is_file() and timings_file.is_file()):
             raise VidgenError(f"scene '{spec.id}' has no render in {render_dir}; render it first")
         out.append((video, json.loads(timings_file.read_text(encoding="utf-8")), ff.probe(video).duration))
+    return out
+
+
+def _without_tails(
+    project: Project, renders: list[tuple[Path, dict[str, Any], float]], excerpt: Excerpt, fps: int, ffmpeg: str
+) -> list[tuple[Path, dict[str, Any], float]]:
+    """``renders`` (config order) without the ``excerpt.tails`` at their ends, but never without narration:
+    a shortened scene is a lossless copy in ``excerpt.work_dir``."""
+    out = []
+    for spec, (video, timings, duration) in zip(project.config.scenes, renders):
+        frames = round(duration * fps)
+        speech_end = max((beat["end"] for beat in timings["beats"]), default=None)
+        tail = min(excerpt.tails.get(spec.id, 0), transitions.silent_tail(frames, speech_end, 1, fps))
+        if tail > 0:
+            shortened = excerpt.work_dir / "scenes" / f"{spec.id}.mp4"   # as the padded sound: apart from the join's own files
+            ff.copy_first_frames(ffmpeg, video, shortened, frames - tail)
+            video, duration = shortened, (frames - tail) / fps
+        out.append((video, timings, duration))
     return out
 
 
@@ -1601,6 +1640,41 @@ def render_project(
         return _render_and_join(project, preview, scenes, no_audio, keep_going, jobs, frames, force, max_scenes, guide_passes)
 
 
+def _start_render(project: Project, preview: bool, scenes: list[str] | None) -> tuple[list[str], str]:
+    """The checks and warnings at the start of a render that is joined (inside the project's session): the
+    ``scenes`` asked for (:func:`_checked_selection`) and the ffmpeg found."""
+    selected = _checked_selection(project, preview, scenes)
+    ffmpeg = ff.find_ffmpeg()
+    warn_audio(project)
+    warn_takes(project)
+    mark_new_recordings(project)
+    warn_images(project)
+    warn_fonts(project)
+    return selected, ffmpeg
+
+
+def _planned_by_hooks(project: Project, preview: bool, scene_ids: list[str], no_audio: bool) -> list[str]:
+    """The scenes to render, in config order, once the ``pre_render`` hooks have changed ``scene_ids``."""
+    ctx = hooks.dispatch(
+        "pre_render",
+        project,
+        scenes=list(scene_ids),   # the hooks' own: they remove ids from it
+        preview=preview,
+        variant=project.variant,
+        no_audio=no_audio,
+        render_dir=project.render_dir(preview),
+    )
+    return [spec.id for spec in project.config.scenes if spec.id in ctx.data["scenes"]]
+
+
+def _forget_web_frames(project: Project, preview: bool, scene_ids: list[str]) -> None:
+    """Make the web scenes among ``scene_ids`` draw their frames again (``--force``): their clip is otherwise reused."""
+    from vidgen.web.clip import forget_web_clips
+    from vidgen.web.entry import is_web_type
+
+    forget_web_clips(project.render_dir(preview) / "web", [sid for sid in scene_ids if is_web_type(project.scene(sid).type)])
+
+
 def _render_and_join(
     project: Project, preview: bool, scenes: list[str] | None, no_audio: bool, keep_going: bool, jobs: int, frames: int, force: bool,
     max_scenes: int | None, guide_passes: tuple[str, ...],
@@ -1610,13 +1684,7 @@ def _render_and_join(
     from vidgen.render.fingerprint import _extension_source
 
     with extensions.project_session(project):
-        selected = _checked_selection(project, preview, scenes)
-        ffmpeg = ff.find_ffmpeg()
-        warn_audio(project)
-        warn_takes(project)
-        mark_new_recordings(project)
-        warn_images(project)
-        warn_fonts(project)
+        selected, ffmpeg = _start_render(project, preview, scenes)
         to_render = scenes_to_render(project, preview, selected, no_audio, frames, force, guide_passes)
         known = [s.id for s in project.config.scenes]
         note = also_rendered_note(project, preview, selected, to_render)
@@ -1624,17 +1692,8 @@ def _render_and_join(
             print(note, flush=True)
         extensions_before_hooks = _extension_source(project)
         config_before_hooks = project.config.model_copy(deep=True) if hooks.registered("pre_render") else None
-        ctx = hooks.dispatch(
-            "pre_render",
-            project,
-            scenes=list(to_render),   # the hooks' own: they remove ids from it
-            preview=preview,
-            variant=project.variant,
-            no_audio=no_audio,
-            render_dir=project.render_dir(preview),
-        )
+        planned = _planned_by_hooks(project, preview, to_render, no_audio)
         refuse_impossible_limit(project, preview, no_audio)   # after the hooks: they may set the limit or write narration
-        planned = [sid for sid in known if sid in ctx.data["scenes"]]
         to_render = _drawn_scenes(project, preview, planned, max_scenes)
         reasons = render_reasons(project, preview, to_render, selected, no_audio, frames, force, guide_passes)
         # what the workers draw from, loaded after the hooks: they may write project files
@@ -1662,11 +1721,8 @@ def _render_and_join(
 
         frames_index = project.render_dir(preview) / "frames" / "index.json"
         remove_file(frames_index)  # rewritten below when stills are requested; never stale
-        if force:  # a web scene's frames are drawn again too (its clip is otherwise reused)
-            from vidgen.web.clip import forget_web_clips
-            from vidgen.web.entry import is_web_type
-
-            forget_web_clips(project.render_dir(preview) / "web", [sid for sid in planned[:max_scenes] if is_web_type(project.scene(sid).type)])
+        if force:
+            _forget_web_frames(project, preview, planned[:max_scenes])
         from vidgen.web.music import prepare_music_data
 
         prepare_music_data(project, preview, to_render)   # once, before the workers
