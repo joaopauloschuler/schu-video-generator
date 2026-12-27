@@ -5,6 +5,7 @@ import {
 } from './universe-industry.mjs';
 import { colonyGrid, removeSpoke, startPort } from './universe-ports.mjs';
 import { fleetCommand, launchFreighter, reservations, stepFreight } from './universe-freight.mjs';
+import { directWorks } from './universe-stellar.mjs';
 import { restoreGenesis } from './universe-genesis-save.mjs';
 
 export { BERTHS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS };
@@ -12,6 +13,7 @@ export { ACCORDS, BUILDINGS, DEPOT_LIMIT, GREEN, HUB_PLOT, KIT, PHASES, PLOTS, R
 export { plotOutput } from './universe-industry.mjs';
 export { MAX_FREIGHTERS, freighterReport, freighterStats } from './universe-freight.mjs';
 export { restoreGenesis };
+export { WORKS, BEAMS, TARGETS, stellarQuote, stellarReport, stellarHeat } from './universe-stellar.mjs';
 export { SPOKES, AXLE, ANCHOR, PORT_MODULES, portFuel, portReport } from './universe-ports.mjs';
 
 /** The landing tender travels with the flagship, even with a single-capsule design. */
@@ -188,6 +190,7 @@ function command(g, here, cmd) {
   if (local) return transfer(g,here,cmd);
   const colony = g.colonies[world], grid = colonyGrid(colony,world,g);
   switch (cmd.op) {
+    case 'stellar': case 'retune': return directWorks(colony,grid.port.core,g.month,cmd);
     case 'port': return startPort(colony,g.month,cmd);
     case 'removeSpoke': return removeSpoke(g,world,cmd.slot);
     case 'build': return build(colony,grid,cmd);

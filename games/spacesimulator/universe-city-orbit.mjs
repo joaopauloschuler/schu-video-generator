@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { distantPort } from './universe-tether.mjs';
 import { cityPlan,BLOCK } from './universe-city-plan.mjs';
 
 // Project at the scale of the planet pass. The landing beacons and orbital
@@ -97,8 +98,8 @@ export function orbitalCity(scene,flare) {
   scene.add(frame);
   const basis=new THREE.Matrix4(),untwist=new THREE.Quaternion();
   const axis=new THREE.Vector3(-.32,1,.36).normalize();
-  let last,colonyKey;
-  return (colony,world,right,up,toward,t,genesis,here)=>{
+  let last,colonyKey,port;
+  return (colony,world,right,up,toward,t,genesis,here,showPort=true)=>{
     frame.visible=!!colony && world.object.visible;
     if (!frame.visible) return;
     frame.position.copy(world.object.position);
@@ -108,11 +109,18 @@ export function orbitalCity(scene,flare) {
     const offset=world.spinner.rotation.y-1.45;
     spot.rotation.set(['borealis','dawn'].includes(colony.site)?.08:.24,.48,0);
     spot.quaternion.premultiply(untwist.setFromAxisAngle(axis,offset));
-    const key=colony.population+' '+colony.buildings.map(b=>b.plot).join();
+    const key=genesis.month+' '+colony.port.map(j=>j.type+j.slot).join()+' '+colony.population+' '+colony.buildings.map(b=>b.plot).join();
     if (last!==colony || key!==colonyKey) {
       last=colony;
       colonyKey=key;
-      mapLights(lights,cityPlan(genesis,here));
+      const plan=cityPlan(genesis,here);
+      mapLights(lights,plan);
+      port?.dispose();
+      port=distantPort(spot,plan.report.port,true);
+    }
+    if (port) {
+      port.frame.visible=showPort;
+      if (showPort) port.update(t);
     }
     beacon.scale.setScalar(.24+.13*Math.sin(t*2.61)**12);
     factories.forEach((mesh,i)=>{

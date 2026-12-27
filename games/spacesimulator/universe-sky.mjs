@@ -18,7 +18,7 @@ const saturn = {
   rings:{gaps:17,opacity:.86,color:0xffdfbb,dust:.16},
 };
 
-function globe(renderer,key,green) {
+export function globe(renderer,key,green) {
   const common = { quality:'fast', size:256 };
   const body = green
     ? planet(renderer,{...common,type:'ocean',seed:key==='proxima'?424:672,clouds:.56,lights:0,
@@ -66,7 +66,7 @@ function lightSource(renderer,kind) {
   return source;
 }
 
-function flare() {
+export function flare() {
   const canvas = document.createElement('canvas');
   canvas.width=canvas.height=512;
   const g = canvas.getContext('2d');
@@ -139,7 +139,12 @@ export function createSky(renderer) {
   const right = new THREE.Vector3(), up = new THREE.Vector3(), north = new THREE.Vector3();
   const sun = new THREE.Vector3(), toward = new THREE.Vector3();
   const dockSun = new THREE.Vector3(.24,.11,-1).normalize();
-  let paths, aspect, ring;
+  const berth={
+    planet:new THREE.Vector3(.11,-.91,-1).normalize(), angularSize:.65,
+    sun:new THREE.Vector3(-.58,.05,-1).normalize(),
+    companion:new THREE.Vector3(-.44,.13,-1).normalize(),
+  };
+  let orbit, aspect, ring;
   function shine(key,dir,radius,time) {
     if (!lights.has(key)) {
       const source = lightSource(renderer,key);
@@ -152,12 +157,13 @@ export function createSky(renderer) {
     source.object.scale.setScalar(36000*radius);
     source.update(time);
   }
-  function draw(v,camera,local=false,approach=false,rise=1) {
+  function draw(v,camera,local=false,approach=false,rise=1,view) {
     const f = v.flight, {here,scale,shift,stream} = crossing(v);
     if (aspect!==camera.aspect) {
       aspect=camera.aspect;
-      paths=bearings(aspect);
+      orbit=bearings(aspect);
     }
+    const elevator=view==='elevator',paths=elevator?berth:orbit;
     eye.copy(camera,false);
     camera.getWorldQuaternion(eye.quaternion);
     if (local) eye.quaternion.premultiply(attitude.fromArray(f.quaternion));
@@ -205,12 +211,12 @@ export function createSky(renderer) {
     north.copy(up).addScaledVector(right,-.32).addScaledVector(toward,.36).normalize();
     world.object.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,north);
     world.object.position.copy(paths.planet).addScaledVector(right,shift*.38).setLength(12500);
-    const angular=paths.angularSize*Math.max(.001,scale)*(here==='mars' ? 1.2 : 1);
+    const angular=paths.angularSize*Math.max(.001,scale)*(here==='mars' && !elevator ? 1.2 : 1);
     world.object.scale.setScalar(12500*THREE.MathUtils.lerp(.82,angular,rise));
     const spin=.0032*time-f.position[2]/6000000;
     world.spinner.rotation.y = 1.45+(colony?.26*Math.sin(spin/.26):spin);
-    const site=city(colony,world,right,up,toward,time,v.genesis,here);
-    if (rise<1 && site) {
+    const site=city(colony,world,right,up,toward,time,v.genesis,here,!view && rise>.27);
+    if (!elevator && rise<1 && site) {
       // Keep the real surface beacon in frame while pulling back to orbital scale.
       const toSite=site.getWorldPosition(sun).normalize();
       const rotate=new THREE.Matrix4().lookAt(eye.position,toSite,up);
@@ -223,5 +229,5 @@ export function createSky(renderer) {
     world.fill.direction.copy(right);
     renderer.render(scene,eye);
   }
-  return { draw, scene, worlds };
+  return { draw, scene, worlds, stars };
 }

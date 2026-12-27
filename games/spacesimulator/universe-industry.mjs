@@ -78,7 +78,7 @@ export const ACCORDS = {
   autonomy: { name:'Autonomy', effect:'Each hub produces two extra ship components per month.' },
 };
 
-function freezeCatalog(value) {
+export function freezeCatalog(value) {
   for (const entry of Object.values(value)) {
     if (entry && typeof entry === 'object') freezeCatalog(entry);
   }
@@ -112,7 +112,7 @@ export function settlement(site, name, month) {
   const stock = { ...KIT };
   pay(stock,BUILDINGS.hub.cost);
   return {
-    site, name, founded:month, stock, population:SETTLERS, progress:0, port:[],
+    site, name, founded:month, stock, population:SETTLERS, progress:0, port:[], stellar:[],
     buildings:[{ type:'hub',plot:HUB_PLOT,name:BUILDINGS.hub.name }],
   };
 }
@@ -195,13 +195,14 @@ export function production(colony, grid, reserved, accord) {
   const wantsClimate = grid.counts.climate && colony.progress < GREEN;
   const input = BUILDINGS.climate.input;
   const blocked = wantsClimate ? Object.keys(input).filter(key => stock[key] < input[key]) : [];
-  let climate = 0;
+  let climate = grid.stellar?.climate ?? 0;
   if (wantsClimate && !blocked.length) {
     stock.fuel -= input.fuel;
     stock.parts -= input.parts;
-    climate = Math.min(GREEN-colony.progress, grid.counts.observatory ? 3 : 2);
+    climate += grid.counts.observatory ? 3 : 2;
   }
 
+  climate = Math.min(GREEN-colony.progress,climate);
   const beds = grid.beds + stage.beds;
   const residents = colony.population, need = Math.ceil(residents/12);
   const shortages = [];

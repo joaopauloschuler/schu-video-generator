@@ -1,5 +1,6 @@
 import { button,node } from './yard-ui.mjs';
 import { CONCOURSE, doorway } from './universe-city-life.mjs';
+import { atElevator } from './universe-elevator.mjs';
 import { garage,range } from './universe-surface.mjs';
 import { colonyReport } from './universe-genesis.mjs';
 
@@ -55,7 +56,8 @@ export function cityDoors(app,visit,focus,setView) {
   const action=button('',()=>{
     if (app.blocked) return;
     const c=visit.pose,place=doorway(c);
-    if (atGate(c)) setView('rover');
+    if (atElevator(c,visit.plan)) setView('elevator');
+    else if (atGate(c)) setView('rover');
     else if (place) {
       Object.assign(c,{room:place.id,x:place.x,z:14.89,yaw:0,pitch:place.id==='hangar'?.136:0});
       focus.value=place.id;
@@ -76,7 +78,7 @@ export function cityDoors(app,visit,focus,setView) {
   }
   function update() {
     const c=visit.pose,d=doorway(c);
-    const text=atGate(c)?'Drive rover':d?'Enter '+d.title:c.room==='lab'?'Study sightings':c.room==='cafe'?'Join the grower':
+    const text=atElevator(c,visit.plan)?'Ride elevator':atGate(c)?'Drive rover':d?'Enter '+d.title:c.room==='lab'?'Study sightings':c.room==='cafe'?'Join the grower':
       c.room==='hangar'?'Board ship':'';
     if (text!==action.textContent) {
       action.textContent=text;
@@ -87,6 +89,7 @@ export function cityDoors(app,visit,focus,setView) {
     exit.hidden=!c.room;
     action.hidden=!text;
     row.hidden=lift.hidden && action.hidden && exit.hidden;
+    if (focus.value==='elevator' && !atElevator(c,visit.plan)) focus.value='';
     if (!c.room && focus.value && CONCOURSE.some(p=>p.id===focus.value) && d?.id!==focus.value) focus.value='';
   }
   visit.interact=()=>{

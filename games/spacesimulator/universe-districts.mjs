@@ -109,8 +109,8 @@ function biosphere(r) {
   bar.setAttribute('aria-label','Terraforming');
   track.prepend(bar);
   const message=!r.nextStage?'Terraforming complete · +360 beds':
-    !r.counts.climate?'Build a climate array to terraform.':
-    r.blocked.length?'Climate paused · Needs '+r.blocked.join(' and '):
+    !r.counts.climate && !r.climate?'Terraform with a climate array, mirrors or a Dyson beam.':
+    r.blocked.length?'Array needs '+r.blocked.join(' and ')+' · +'+r.climate+' / mo':
     r.nextStage+' in ~'+duration(r.monthsToStage)+' at this rate';
   return block('g-climate',node('strong',r.stage+' · '+percent+'%'),track,hint(message,r.blocked.length>0));
 }
@@ -154,7 +154,10 @@ export function settlement(ui,world) {
   const works=block('g-works');
   const port=button('Station & elevator',()=>app.open('port',{world}),'balance');
   port.dataset.port=world;
-  works.append(port);
+  const stellar=button('Comets, mirrors & swarm',()=>app.open('stellar',{world}),'focus');
+  stellar.dataset.stellar=world;
+  works.append(port,stellar);
+  if (r.stellar.next) works.append(hint('Engineering milestone in '+duration(r.stellar.next-g.month)));
   if (r.port.next) works.append(hint('Next module in '+duration(r.port.next-g.month)));
   else if (r.port.core) works.append(hint(r.port.modules.length+' online · +'+r.port.beds+' beds · +'+r.port.power+' power'));
   const panel=stack(head,works,stock(g,r));

@@ -54,7 +54,7 @@ export function cityArt(scene) {
     part('pine',hue,x,y+s*.515,z,s*.289,s*.75,s*.262,0,x);
     part('pine',variant===1?0x3a835b:0x629445,x,y+s*.77,z,s*.226,s*.625,s*.208,0,z);
   }
-  function sign(text,x,y,z,width=7) {
+  function sign(text,x,y,z,width=7,yaw=0) {
     const map=texture(512,96,c=>{
       c.fillStyle='#0b1d32'; c.fillRect(0,0,512,96);
       c.fillStyle='#74fff8'; c.fillRect(4,5,12,86);
@@ -66,6 +66,7 @@ export function cityArt(scene) {
     textures.push(map);
     const placard=new THREE.Mesh(new THREE.PlaneGeometry(width,width*96/512),new THREE.MeshBasicMaterial({map}));
     placard.position.set(x,y,z);
+    placard.rotation.y=yaw;
     scene.add(placard);
   }
   function finish() {

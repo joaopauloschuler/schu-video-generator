@@ -84,23 +84,14 @@ function liftingField() {
 /** Keep the craft sharp while dissolving just the scenery through the cloud deck.
  * Its camera stays in metres at the grid origin, like the Universe exterior pass. */
 export function ascentView(app,city) {
-  const {renderer,canvas}=app.view;
-  const {camera,scene,sky}=city;
+  const {canvas}=app.view;
+  const {camera}=city;
   // Copying the flight camera back to the city must keep its sky dome in range.
   const eye=camera.clone(false),frame=flightCamera(eye);
-  const near=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffc183,4.4);
-  sun.position.set(-.75,1,-.14);
-  const rim=new THREE.DirectionalLight(0x91dfff,2.6);
-  rim.position.set(.74,.47,1);
-  const glow=liftingField();
-  near.add(sun,rim,new THREE.HemisphereLight(0xc5e1ff,0x7289b6,1.43),...glow.pulses);
-  const {clouds,atlas}=cloudDeck(scene,sky);
-  const film=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({
-    transparent:true,depthTest:false,depthWrite:false,
-  }));
-  const flat=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
-  flat.position.z=1;
-  let ship,blueprint,target;
+  const layers=ascentLayers(app,city,eye),glow=liftingField();
+  const {near}=layers;
+  near.add(...glow.pulses);
+  let ship,blueprint;
   const center=new THREE.Vector3(),extent=new THREE.Vector3(),direction=new THREE.Vector3();
   const q=new THREE.Quaternion(),attitude=new THREE.Quaternion(),rotation=new THREE.Euler();
   function aim(c) {
@@ -114,7 +105,6 @@ export function ascentView(app,city) {
       box.getCenter(center);
       box.getSize(extent);
     }
-    clouds.visible=c.y>54;
     const width=canvas.clientWidth,height=canvas.clientHeight;
     const space=smoothstep(c.y,670,ORBIT);
     const climb=smoothstep(c.y,40,260);
@@ -146,12 +136,36 @@ export function ascentView(app,city) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
+  return {aim,draw:layers.draw,dispose() {
+    ship?.dispose();
+    layers.dispose();
+    glow.dispose();
+  }};
+}
+
+/** City and cloud deck give way to the orbital sky behind a shared foreground pass. */
+export function ascentLayers(app,city,eye,view) {
+  const {renderer,canvas}=app.view;
+  const {camera,scene,sky}=city;
+  const near=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffc183,4.4);
+  sun.position.set(-.75,1,-.14);
+  const rim=new THREE.DirectionalLight(0x91dfff,2.6);
+  rim.position.set(.74,.47,1);
+  near.add(sun,rim,new THREE.HemisphereLight(0xc5e1ff,0x7289b6,1.43));
+  const {clouds,atlas}=cloudDeck(scene,sky);
+  const film=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({
+    transparent:true,depthTest:false,depthWrite:false,
+  }));
+  const flat=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
+  flat.position.z=1;
+  let target;
   function draw(c) {
+    clouds.visible=c.y>54;
     const blend=smoothstep(c.y,429,1020);
     const clear=renderer.autoClear;
     try {
       if (blend>0) {
-        app.view.sky.draw(app.v,eye,false,false,smoothstep(c.y,620,ORBIT));
+        app.view.sky.draw(app.v,eye,false,false,smoothstep(c.y,620,ORBIT),view);
         if (blend<1) {
           const ratio=Math.min(1,1120/canvas.width);
           const w=Math.round(canvas.width*ratio),h=Math.round(canvas.height*ratio);
@@ -181,8 +195,7 @@ export function ascentView(app,city) {
       renderer.autoClear=clear;
     }
   }
-  return {aim,draw,dispose() {
-    ship?.dispose();
+  return {near,draw,dispose() {
     clouds.removeFromParent();
     clouds.dispose();
     clouds.geometry.dispose();
@@ -191,6 +204,5 @@ export function ascentView(app,city) {
     film.material.dispose();
     film.geometry.dispose();
     target?.dispose();
-    glow.dispose();
   }};
 }

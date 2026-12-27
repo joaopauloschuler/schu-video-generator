@@ -5,7 +5,9 @@ import { AXLE,ANCHOR,PORT_MODULES,SPOKES,colonyReport } from './universe-genesis
 import { block,hint,order,picker,stack,toggle } from './universe-colony-ui.mjs';
 import { duration,goods } from './universe-colony-plans.mjs';
 import { linkedSolar } from './universe-ports.mjs';
+import { cameraTools } from './universe-project-orbit.mjs';
 import { portView } from './universe-port-view.mjs';
+import { elevatorEntry } from './universe-elevator-controls.mjs';
 
 const spokes=Array.from({length:SPOKES},(_,i)=>i);
 const anchors=Array.from({length:4},(_,i)=>ANCHOR+i);
@@ -22,15 +24,6 @@ function effect(spec,linked) {
   }
   if (spec.fuel) benefits.push('Save '+spec.fuel+' fuel per home freight run (minimum 1)');
   return hint(benefits.join(' · '));
-}
-
-function cameraTools(view) {
-  const spin=toggle('Spin',view.spinning,()=>spin.setAttribute('aria-pressed',String(view.spin())));
-  spin.title='Toggle station rotation in this view';
-  return block('port-camera',spin,
-    button('',()=>view.magnify(1.23),'plus','Zoom in'),
-    button('',()=>view.magnify(1/1.23),'minus','Zoom out'),
-    button('',view.home,'focus','Reset view (Home)'));
 }
 
 function panel(app,body,{world}={}) {
@@ -145,7 +138,7 @@ function panel(app,body,{world}={}) {
       skip.className='primary';
       detail.append(progress,hint('Opens '+calendar(job.end)+' · All settlements advance.'),skip);
     } else if (slot>=ANCHOR && world===v.here) {
-      detail.append(button('Visit city',()=>app.open('surface',{world}),'eye'));
+      detail.append(elevatorEntry(app,world));
     }
     if (type==='core') detail.append(hint(job?.online?
       'Select a + on the ring or choose a module. Build multiple spokes at once.':

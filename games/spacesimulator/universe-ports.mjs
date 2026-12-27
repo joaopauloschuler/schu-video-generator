@@ -1,3 +1,4 @@
+import { stellarReport } from './universe-stellar.mjs';
 import { MAX_MONTH, check, infrastructure, integer, known, pay, production, emptyStock } from './universe-industry.mjs';
 
 export const SPOKES=8, AXLE=SPOKES, ANCHOR=AXLE+1;
@@ -81,7 +82,9 @@ export function linkedSolar(colony,slot,month) {
 /** Recompute the cached production grid at the first completion in each time jump. */
 export function colonyGrid(colony,world,g) {
   const grid=infrastructure(colony,world,g.accord),port=portReport(colony,g.month);
-  grid.power+=port.power;
+  const stellar=stellarReport(colony,g.month);
+  grid.power+=port.power+stellar.power;
+  for (const key in stellar.output) grid.output[key]+=stellar.output[key];
   grid.beds+=port.beds;
   for (const job of port.modules) {
     if (!job.online) continue;
@@ -90,7 +93,8 @@ export function colonyGrid(colony,world,g) {
     const multiplier=linkedSolar(colony,job.slot,g.month)?2:1;
     for (const key in output) grid.output[key]+=output[key]*multiplier;
   }
-  return {...grid,port,nextProject:port.next};
+  const nextProject=port.next && stellar.next?Math.min(port.next,stellar.next):port.next??stellar.next;
+  return {...grid,port,stellar,nextProject};
 }
 
 export function startPort(colony,month,{type,slot}) {

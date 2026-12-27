@@ -71,6 +71,16 @@ function glazing() {
   return pane;
 }
 
+export function pressureWindow(art) {
+  const bay=new THREE.Group(),pane=glazing();
+  bay.add(pane,art.build('Observation window',windowBay));
+  return {bay,dispose() {
+    pane.material.map.dispose();
+    pane.material.dispose();
+    pane.geometry.dispose();
+  }};
+}
+
 function lounge({part,rod,box}) {
   for (const side of both) {
     box(ink,[4.5,.08,5.1],[0,side*1.57-.1,0]);
@@ -122,7 +132,7 @@ export function shipDisplay(ship,blueprint,diameter,maxHeight=Infinity) {
 
 export function observationDeck(scene,ship,blueprint) {
   const art=cabinArt(),room=new THREE.Group(),bay=new THREE.Group();
-  const pane=glazing(),name=blueprint.name.split(' • ')[0];
+  const window=pressureWindow(art),name=blueprint.name.split(' • ')[0];
   const model=shipDisplay(ship,blueprint,1.36);
   model.position.set(0,0,1.65);
   const fill=new THREE.PointLight(0xb5e9ff,2,4);
@@ -131,7 +141,7 @@ export function observationDeck(scene,ship,blueprint) {
   room.rotation.y=OVERLOOK.yaw;
   room.add(bay,fill,model);
   scene.add(room);
-  bay.add(pane,art.build('Observation window',windowBay),art.build('Gallery',lounge));
+  bay.add(window.bay,art.build('Gallery',lounge));
   const plate=art.build('Nameplate',({box,sign})=>{
     box(blue,[.83,.176,.083],[0,-.828,-1.945]);
     sign(name,.753,.126,[0,-.823,-1.90]);
@@ -177,9 +187,7 @@ export function observationDeck(scene,ship,blueprint) {
     },
     dispose() {
       room.removeFromParent();
-      pane.material.map.dispose();
-      pane.material.dispose();
-      pane.geometry.dispose();
+      window.dispose();
       art.dispose();
     },
   };

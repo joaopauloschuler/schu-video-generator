@@ -42,6 +42,26 @@ test('Proxima construction objectives target its Genesis tab from Mars orbit',()
   }
 });
 
+test('bridge and Genesis stop recommending a climate array once mirrors complete terraforming',()=>{
+  const {v,g,order}=prepareMars();
+  order({op:'advance',months:36});
+  order({op:'embark'});
+  const act=command=>performGenesis(g,'proxima',command);
+  act({op:'found'});
+  act({op:'build',type:'factory',plot:25});
+  act({op:'advance',months:24});
+  act({op:'build',type:'observatory',plot:0});
+  act({op:'stellar',type:'mirror',target:'lake'});
+  act({op:'advance',months:1858});
+  assert.equal(g.colonies.proxima.progress,GREEN-2);
+  assert.match(objective(v).title,/climate array/);
+  assert.equal(project(g,'proxima').type,'reactor');
+  act({op:'advance',months:1});
+  assert.equal(g.colonies.proxima.progress,GREEN);
+  assert.equal(objective(v).panel,'radio');
+  assert.equal(project(g,'proxima').type,'farm');
+});
+
 test('Proxima suggestions use terrain, preserve power, and reach forests',()=>{
   const {g,order}=prepareMars();
   order({op:'build',...project(g,'mars')});
