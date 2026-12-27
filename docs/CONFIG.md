@@ -13539,7 +13539,8 @@ sum may be negative. A bar is never too thin to see, so very small changes look 
 | `heading` | str | `""` | |
 | `highlight` | str | none | label of the bar that stands out in a last step |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
-| `unit`, `value_format` | str | `""`, the decimals the numbers need | as in [`pie`](#pie), the same for every number; changes get a sign |
+| `unit`, `value_format` | str | `""`, the decimals the numbers need to add up | as in [`pie`](#pie), the same for every number; changes get a sign. `vidgen validate` warns when a `value_format` rounds so that the numbers on screen do not add up |
+| `points_unit` | str | `pp` | takes the place of `%` in the changes: from 40% by −5 to 35% is `−5 pp`, percentage points (translate it in a language variant). `"%"` keeps the `%`, e.g. where every number is a share of the revenue |
 | `color` | color | `primary` | of start, subtotals and total |
 | `up_color`, `down_color` | color | `tertiary`, `accent` | of the changes that add and take away |
 | `highlight_color` | color | `highlight` | |

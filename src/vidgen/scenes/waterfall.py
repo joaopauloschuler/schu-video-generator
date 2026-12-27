@@ -2,6 +2,7 @@
 
 import logging
 import math
+import re
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from functools import cached_property
@@ -13,7 +14,7 @@ from vidgen.api import *
 
 from .actions import dim_to
 from .baselines import text_baseline
-from .chart_numbers import UnchangedFloat, signed_value
+from .chart_numbers import MOST_DECIMALS, UnchangedFloat, signed_value
 from .grouped_bars import MAX_BAR_WIDTH
 from .icon_grid import labelled_index
 from .key_number import MINUS
@@ -37,6 +38,10 @@ INDENT = 0.15
 LINE_GAP, SHORTEST_LINE = 0.05, 0.03
 #: No bar is shorter than this (units): a small change beside a large total stays visible.
 SHORTEST_BAR = 0.06
+
+
+#: The decimals of a number format, and whether it multiplies by 100.
+FIXED_DECIMALS = re.compile(r"\.(\d+)([f%])\}")
 
 
 class WaterfallStart(SceneParams):
@@ -97,6 +102,25 @@ def running_totals(start: float, changes: Sequence[float | None]) -> list[Decima
     return totals
 
 
+def wrong_sum(bars: Sequence[WaterfallBar], pattern: str) -> WaterfallBar | None:
+    """The first subtotal or total that the numbers before it do not add up to as ``pattern`` rounds
+    them (1.4 + 1.4 = 2.8 written as 1, 1 and 3)."""
+    fixed = FIXED_DECIMALS.search(pattern)
+    if fixed is None:
+        return None
+    decimals = int(fixed[1]) + (2 if fixed[2] == "%" else 0)
+    shown = Decimal(0)
+    for i, bar in enumerate(bars):
+        number = Decimal(f"{bar.end if bar.change is None else bar.change:.{decimals}f}")
+        if bar.change is not None:
+            shown += number
+        elif i > 0 and number != shown:
+            return bar
+        else:
+            shown = number
+    return None
+
+
 class _Plan(NamedTuple):
     """One candidate layout."""
 
@@ -144,6 +168,15 @@ class Waterfall(NarratedScene):
         chosen = params.highlighted()
         return steps if chosen is None else [*steps, RevealStep(names[chosen], closing=True)]
 
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns when the numbers as written do not add up."""
+        pattern = params.number_format()
+        if (wrong := wrong_sum(params.bars(), pattern)) is not None:
+            scene = f"waterfall '{params.heading}'" if params.heading else "waterfall"
+            log.warning(f"{scene}: rounded by the format '{pattern}', the numbers on screen do not add up to {wrong.label!r}; set a value_format with more decimals")
+        return super().validate_project(params, project)
+
     class Params(SceneParams):
         start: WaterfallStart
         """The first bar, {label, value}: the number everything starts from."""
@@ -158,9 +191,11 @@ class Waterfall(NarratedScene):
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: one bar per beat; all: every bar in beat 1."""
         value_format: str | None = None
-        """Python format for every number, e.g. '{:,.1f}'; default: the decimals they need."""
+        """Python format for every number, e.g. '{:,.1f}'; default: the decimals they need to add up."""
         unit: TranslatableStr = ""
         """Appended to every number, e.g. ' €'."""
+        points_unit: TranslatableStr = Field(default="pp", min_length=1)
+        """Unit of the changes between percentages (percentage points), after a space, in place of the %; '%' keeps the %."""
         color: ThemeColor = "primary"
         """Color of start, subtotals and total."""
         up_color: ThemeColor = "tertiary"
@@ -224,12 +259,28 @@ class Waterfall(NarratedScene):
             ]
             return [WaterfallBar(self.start.label, 0.0, sums[0], None), *changes, WaterfallBar(self.total.label, 0.0, sums[-1], None)]
 
-        def value_texts(self) -> list[str]:
-            """The number of each bar as written, a change with its sign."""
+        def number_format(self) -> str:
+            """``value_format``, or the format with the decimals the numbers need to be told apart and to
+            add up as written."""
+            if self.value_format is not None:
+                return self.value_format
             bars = self.bars()
-            pattern = self.value_format or honest_format([bar.end if bar.change is None else bar.change for bar in bars])
-            texts = [format_value(bar.end, pattern) if bar.change is None else signed_value(bar.change, pattern) for bar in bars]
-            return [text.replace("-", MINUS) + self.unit for text in texts]
+            pattern = honest_format([bar.end if bar.change is None else bar.change for bar in bars])
+            longer = [f"{{:,.{decimals}f}}" for decimals in range(int(pattern[4:-2]) + 1, MOST_DECIMALS + 1)]
+            return next((candidate for candidate in (pattern, *longer) if wrong_sum(bars, candidate) is None), pattern)
+
+        def value_texts(self) -> list[str]:
+            """The number of each bar as written, a change with its sign; between percentages it is in
+            percentage points."""
+            pattern = self.number_format()
+
+            def written(bar: WaterfallBar) -> str:
+                if bar.change is None:
+                    return format_value(bar.end, pattern).replace("-", MINUS) + self.unit
+                text = signed_value(bar.change, pattern).replace("-", MINUS) + self.unit
+                return text if self.points_unit == "%" else re.sub(r"\s*[%％]", lambda _: f" {self.points_unit}", text, count=1)
+
+            return [written(bar) for bar in self.bars()]
 
     #: Opacity of the other bars when one is highlighted (as ``icon_grid``'s).
     dimmed_opacity = 0.55

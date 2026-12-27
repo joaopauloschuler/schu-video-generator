@@ -317,7 +317,7 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     "waterfall": [
         {
             "heading": "T:heading", "start": {"label": "T:a", "value": 3}, "steps": [{"label": "T:b", "change": -1}, {"label": "T:c", "subtotal": True}],
-            "total": {"label": "T:d"}, "highlight": "T:b", "unit": "T:unit",
+            "total": {"label": "T:d"}, "highlight": "T:b", "unit": "T:unit", "points_unit": "T:points",
         }
     ],
     "line_chart": [

@@ -108,6 +108,25 @@ def test_value_texts() -> None:
     assert params_of(**debt, value_format="${:,.0f}").value_texts()[0] == "−$500"
 
 
+def test_changes_between_percentages_are_in_points() -> None:
+    rate = {"start": {"label": "a", "value": 40}, "steps": [change("b", -5)], "total": {"label": "c"}}
+    assert params_of(**rate, unit="%").value_texts() == ["40%", "−5 pp", "35%"]
+    assert params_of(**rate, unit=" % of GDP", points_unit="p.p.").value_texts()[1] == "−5 p.p. of GDP"
+    assert params_of(**rate, unit="%", points_unit="%").value_texts()[1] == "−5%"
+    shares = {"start": {"label": "a", "value": 0.4}, "steps": [change("b", -0.05)], "total": {"label": "c"}}
+    assert params_of(**shares, value_format="{:.0%}").value_texts() == ["40%", "−5 pp", "35%"]
+
+
+def test_written_numbers_add_up_or_are_warned_about(caplog: pytest.LogCaptureFixture) -> None:
+    def validated(**params: Any) -> list[str]:
+        shown = params_of(start={"label": "a", "value": 10.126}, steps=[change("b", 1.126), subtotal("so far")], total={"label": "c"}, **params)
+        cls_of("waterfall").validate_project(shown, None)
+        return shown.value_texts()
+
+    assert validated() == ["10.126", "+1.126", "11.252", "11.252"]   # with 2 decimals 10.13 + 1.13 = 11.25
+    assert validated(value_format="{:.1f}") == ["10.1", "+1.1", "11.3", "11.3"] and "do not add up to 'so far'" in caplog.text
+
+
 def test_targets_and_reveal_steps() -> None:
     cls = cls_of("waterfall")
     params = params_of(**{**PAY, "steps": [*TAXES, subtotal("Paid out")], "highlight": "Child benefit"})
