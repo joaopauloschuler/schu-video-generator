@@ -1,4 +1,4 @@
-import { BERTHS, BUILDINGS, HOLD_LIMIT, KIT, PLOTS, SETTLERS, WORLDS, colonyReport, forecastGenesis, freighterReport } from './universe-genesis.mjs';
+import { BERTHS, BUILDINGS, HOLD_LIMIT, KIT, PLOTS, SETTLERS, WORLDS, WORKS, colonyReport, forecastGenesis, freighterReport } from './universe-genesis.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
 import { number } from './yard-ui.mjs';
 
@@ -53,6 +53,10 @@ export function elapsed(before,g) {
     const c=after.colonies.find(({world})=>world===prior.world), changes=[];
     const opened=c.port.modules.filter(m=>m.online && m.end>before.month).length;
     if (opened) changes.push(opened+(opened===1?' station module online':' station modules online'));
+    for (const job of c.stellar.jobs) {
+      if (job.online && job.end>before.month) changes.push(WORKS[job.type].name+' online');
+      else if (job.type==='swarm' && c.stellar.bands>prior.stellar.bands) changes.push(c.stellar.bands+' / 3 Dyson bands online');
+    }
     if (c.phase!==prior.phase) changes.push(c.stage);
     if (c.population!==prior.population) changes.push(signed(c.population-prior.population)+' residents');
     if (c.shortages.length) changes.push('Short on '+c.shortages.join(' and '));

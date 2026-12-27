@@ -18,7 +18,7 @@ const saturn = {
   rings:{gaps:17,opacity:.86,color:0xffdfbb,dust:.16},
 };
 
-function globe(renderer,key,green) {
+export function globe(renderer,key,green) {
   const common = { quality:'fast', size:256 };
   const body = green
     ? planet(renderer,{...common,type:'ocean',seed:key==='proxima'?424:672,clouds:.56,lights:0,
@@ -66,7 +66,7 @@ function lightSource(renderer,kind) {
   return source;
 }
 
-function flare() {
+export function flare() {
   const canvas = document.createElement('canvas');
   canvas.width=canvas.height=512;
   const g = canvas.getContext('2d');
@@ -229,5 +229,5 @@ export function createSky(renderer) {
     world.fill.direction.copy(right);
     renderer.render(scene,eye);
   }
-  return { draw, scene, worlds };
+  return { draw, scene, worlds, stars };
 }

@@ -3,24 +3,24 @@
 }
 .g-works { justify-content:flex-start; flex-wrap:wrap }
 .g-works > button { color:var(--ready) }
-#universe:has(> #console[data-panel-name=port][open]) > :not(#console,#vista,#alerts) { visibility:hidden }
-#console[data-panel-name=port] {
+#universe:has(> #console:is([data-panel-name=port],[data-panel-name=stellar])[open]) > :not(#console,#vista,#alerts) { visibility:hidden }
+#console:is([data-panel-name=port],[data-panel-name=stellar]) {
   width:100vw; height:100dvh; max-width:none; max-height:none;
   margin:0; padding:0; border:none; border-radius:0; overflow:hidden;
   background:transparent;
 }
-#console[data-panel-name=port][open] { display:flex; flex-direction:column }
-#console[data-panel-name=port]::backdrop { background:transparent }
-#console[data-panel-name=port] > header {
+#console:is([data-panel-name=port],[data-panel-name=stellar])[open] { display:flex; flex-direction:column }
+#console:is([data-panel-name=port],[data-panel-name=stellar])::backdrop { background:transparent }
+#console:is([data-panel-name=port],[data-panel-name=stellar]) > header {
   padding:calc(8px + env(safe-area-inset-top)) var(--inset) 8px;
   background:#071424; box-shadow:0 5px 22px #020b1959;
 }
-#console[data-panel-name=port] #content {
+#console:is([data-panel-name=port],[data-panel-name=stellar]) #content {
   flex:1; padding:0; gap:0; min-height:0;
   grid-template-columns:minmax(0,1fr) clamp(340px,32vw,420px);
   grid-template-rows:minmax(0,1fr);
 }
-#console[data-panel-name=port] #response {
+#console:is([data-panel-name=port],[data-panel-name=stellar]) #response {
   position:absolute; bottom:10px; left:10px; max-width:min(85%,420px);
 }
 .port-viewport {
@@ -74,7 +74,7 @@
   .port-catalog button { min-height:36px }
 }
 @media (max-width:735px) and (orientation:portrait), (max-width:560px) {
-  #console[data-panel-name=port] #content {
+  #console:is([data-panel-name=port],[data-panel-name=stellar]) #content {
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:42% minmax(0,1fr);
   }
@@ -92,3 +92,14 @@
   .port-board select { font-size:16px }
   .port-summary strong { font-size:17px }
 }
+
+.stellar-tabs { display:grid; gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.stellar-switch { display:flex; gap:4px }
+.stellar-switch button { flex:1 1 auto }
+.stellar-tabs button,.stellar-switch button { padding-inline:5px; font-size:13px }
+.stellar-tabs [data-state=online]::before,.stellar-tabs [data-state=building]::before {
+  content:''; flex:none; width:6px; height:6px; border-radius:50%; background:var(--cyan);
+}
+.stellar-tabs [data-state=building]::before { background:var(--amber) }
+.stellar-band { color:var(--muted); font:600 12px var(--mono); border-left:3px solid; padding-left:8px }
+.stellar-band select { display:block; margin-top:4px; color:#f4faff; padding-inline:6px }

@@ -6,6 +6,7 @@ import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
 import { installCrew } from './universe-crew.mjs';
 import { installColonies } from './universe-colonies.mjs';
+import { installStellar } from './universe-stellar-panel.mjs';
 import { installPorts } from './universe-port-panel.mjs';
 import { installCities } from './universe-cities.mjs';
 import { installContact } from './universe-contact.mjs';
@@ -174,6 +175,7 @@ try {
   installCrew(app);
   installColonies(app);
   installPorts(app);
+  installStellar(app);
   installCities(app);
   installContact(app);
   installArchive(app);

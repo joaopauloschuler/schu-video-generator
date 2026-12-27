@@ -2,7 +2,8 @@ import {
   ACCORDS, BERTHS, BUILDINGS, DEPOT_LIMIT, GREEN, HOLD_LIMIT, HUB_PLOT, KIT, MAX_MONTH, PLOTS, RESOURCES,
   ROCKS, SETTLERS, SITES, WORLDS, check, checkPlot, emptyStock, integer, known, plainName, production,
 } from './universe-industry.mjs';
-import { colonyGrid, restorePort } from './universe-ports.mjs';
+import { restoreStellar } from './universe-stellar.mjs';
+import { colonyGrid, portReport, restorePort } from './universe-ports.mjs';
 import { reservations, restoreFreighters } from './universe-freight.mjs';
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -44,7 +45,7 @@ function restoreColony(raw, world, g) {
   if (raw === null) return null;
   check(record(raw) && known(SITES[world],raw.site));
   const { site,founded,progress,population } = raw;
-  check(integer(founded,0,g.month) && integer(progress,0,Math.min(GREEN,3*(g.month-founded))));
+  check(integer(founded,0,g.month));
   check(Array.isArray(raw.buildings) && raw.buildings.length <= PLOTS.length);
   const used = new Set();
   const buildings = Array.from(raw.buildings,b => {
@@ -58,7 +59,9 @@ function restoreColony(raw, world, g) {
   check(used.has(HUB_PLOT));
   const stock = restoreStock(raw.stock,DEPOT_LIMIT);
   const port=restorePort(raw.port,founded,g.month);
-  const colony = { port,site,name:plainName(raw.name),founded,stock,population,progress,buildings };
+  const {stellar,maxProgress}=restoreStellar(raw.stellar,portReport({port},g.month).core,founded,g.month);
+  check(integer(progress,0,Math.min(GREEN,maxProgress)));
+  const colony = { port,stellar,site,name:plainName(raw.name),founded,stock,population,progress,buildings };
   const grid = colonyGrid(colony,world,g);
   check(grid.power >= grid.demand);
   for (const type of Object.keys(grid.counts)) {
