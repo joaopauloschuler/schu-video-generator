@@ -1,4 +1,5 @@
 import { MathUtils } from '../../src/vidgen/data/three/three.core.js';
+import { stellarHeat } from './universe-stellar.mjs';
 
 const {smoothstep,lerp,clamp}=MathUtils;
 export const WATER=-1.65;
@@ -95,19 +96,25 @@ export function surfaceField(plan,at) {
   const phase=(month+(world==='proxima'?5:0))%12;
   const season=['Winter','Spring','Summer','Autumn'][Math.floor(phase/3)];
   const warming=plan.warming??0;
-  const temp=(world==='mars'?-7:-3)+growth*13+warming-18*Math.cos((phase-1)*Math.PI/6);
-  const frozen=temp<=0;
+  const seasonal=(world==='mars'?-7:-3)+growth*13+warming-18*Math.cos((phase-1)*Math.PI/6);
+  const {stellar}=plan.report;
+  const reservoir=!!stellar?.reservoir?.online;
+  const temperature=(x,z)=>seasonal+stellarHeat(stellar,x,z);
+  const ambient=seasonal+(stellar?stellar.warming-stellar.shade:0);
+  const frozenAt=(x,z)=>temperature(x,z)<=0;
+  const temp=temperature(INLET.x,INLET.z),frozen=temp<=0;
   const ocean=plan.report.phase>=2;
   const wet=(x,z)=>(ocean || Math.hypot(x-INLET.x,z-INLET.z)<81) && grid.bed(x,z)<WATER;
   const height=(x,z)=>wet(x,z)?WATER:grid.bed(x,z);
   function air(x,y,z) {
     const altitude=Math.max(y,0);
     const plume=Math.exp(-Math.hypot(x-VENT.x,z-VENT.z)/23-altitude/81);
-    const temperatureK=Math.max(150,273.15+temp+plume*126-altitude*.084);
+    const temperatureK=Math.max(150,273.15+temperature(x,z)+plume*126-altitude*.084);
     const densityKgM3=((world==='mars'?.31:.51)+.8*growth+plume*.24)*Math.exp(-altitude/1880);
-    const dry=phase%3===2 || altitude>1800;
-    const weather=dry?'Clear':temperatureK<273.15?'Snow':phase%3?'Storm':'Rain';
+    const irrigated=reservoir && altitude<140 && Math.hypot(x-INLET.x,z-INLET.z)<100;
+    const dry=(phase%3===2 && !irrigated) || altitude>1800;
+    const weather=dry?'Clear':temperatureK<=273.15?'Snow':phase%3===1?'Storm':'Rain';
     return {temperatureK,densityKgM3,weather,season};
   }
-  return {...grid,height,wet,air,ocean,frozen,temp};
+  return {...grid,height,wet,air,ocean,frozen,temp,ambient,frozenAt,reservoir};
 }

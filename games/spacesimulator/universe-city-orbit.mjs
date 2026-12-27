@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { distantPort } from './universe-tether.mjs';
+import { planetWorks } from './universe-heavens.mjs';
 import { cityPlan,BLOCK } from './universe-city-plan.mjs';
 
 // Project at the scale of the planet pass. The landing beacons and orbital
@@ -98,8 +99,8 @@ export function orbitalCity(scene,flare) {
   scene.add(frame);
   const basis=new THREE.Matrix4(),untwist=new THREE.Quaternion();
   const axis=new THREE.Vector3(-.32,1,.36).normalize();
-  let last,colonyKey,port;
-  return (colony,world,right,up,toward,t,genesis,here,showPort=true)=>{
+  let last,colonyKey,port,projects,contract;
+  return (colony,world,right,up,toward,t,genesis,here,showPort=true,stellar)=>{
     frame.visible=!!colony && world.object.visible;
     if (!frame.visible) return;
     frame.position.copy(world.object.position);
@@ -118,6 +119,12 @@ export function orbitalCity(scene,flare) {
       port?.dispose();
       port=distantPort(spot,plan.report.port,true);
     }
+    if (stellar!==contract) {
+      contract=stellar;
+      projects?.dispose();
+      projects=planetWorks(spot,stellar,beacon.material.map,true);
+    }
+    projects?.turn(t);
     if (port) {
       port.frame.visible=showPort;
       if (showPort) port.update(t);

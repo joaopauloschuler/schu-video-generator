@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { ringProfile } from 'vidgen/space-bodies';
+import { ICE_BELT,solarWorks } from './universe-heavens.mjs';
 import { weatherTile } from './proxima-dusk.mjs';
 import { daylight } from './universe-city-plan.mjs';
 
@@ -6,6 +8,18 @@ const sky = `
   varying vec3 ray;
   uniform sampler2D field;
   uniform float t, day, noon, air, cloud, twin, storm, flash;
+  #ifdef ICE_RING
+    uniform sampler2D belt;
+    vec3 ring(vec3 c,vec3 d,float gap) {
+      float plane=dot(d,vec3(-.45,1.,.39));
+      float u=.5+plane/.117;
+      vec4 ice=texture2D(belt,vec2(u,.5));
+      float tau=ice.a*smoothstep(0.,.13,d.y);
+      vec3 scatter=ice.rgb*(.71+.39*day);
+      scatter+=vec3(1.,.47,.17)*exp(-gap*5.)*day;
+      return mix(c,scatter,tau);
+    }
+  #endif
   uniform vec3 primary, companion, haze;
 
   vec3 star(vec3 d,vec3 center,float radius,vec3 tint) {
@@ -34,6 +48,9 @@ const sky = `
     vec4 cirrus=texture2D(field,.53*skyUV+.18*mass.ra);
     float density=smoothstep(.39,.78,mass.g*.61+cirrus.a*.32+cirrus.b*.14);
     c+=vec3(.013,.033,.089)*mass.r;
+    #ifdef ICE_RING
+      c=ring(c,d,gap);
+    #endif
     c+=star(d,primary,mix(.043,.087,twin),vec3(1.,.21,.044));
     if (twin>.5) c+=star(d,companion,.034,vec3(1.,.9,.59));
     // Two cloud decks pick up the illuminated undersides of distant banks.
@@ -53,6 +70,20 @@ const sky = `
     #include <colorspace_fragment>
   }`;
 
+// Sample the same gaps and ice optical depths the planet shader uses in orbit.
+function beltTexture() {
+  const rows=ringProfile(ICE_BELT.seed,ICE_BELT);
+  const data=new Uint8Array(rows.length*4);
+  rows.forEach(([r,g,b,depth],i)=>{
+    data.set([r,g,b,1-Math.exp(-depth*1.61)].map(v=>Math.min(255,v*255)),4*i);
+  });
+  const map=new THREE.DataTexture(data,rows.length,1);
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.generateMipmaps=map.needsUpdate=true;
+  return map;
+}
+
 // The terrain, water and sky all sample the same Proxima weather field.
 export function citySky(scene,plan) {
   scene.fog=new THREE.FogExp2(0x975368,.00192);
@@ -63,8 +94,11 @@ export function citySky(scene,plan) {
     air:{value:Math.min(1,plan.growth*1.3)},twin:{value:plan.world==='proxima'?1:0},
     storm:{value:0},flash:{value:0},cloud:{value:plan.report.phase>=1?.57+plan.growth*.32:.22},
   };
+  const {stellar}=plan.report;
+  const collectors=solarWorks(scene,stellar?.swarm,true);
+  if (stellar?.ring?.online) uniforms.belt={value:beltTexture()};
   const dome=new THREE.Mesh(new THREE.SphereGeometry(3200,32,20),new THREE.ShaderMaterial({
-    uniforms,side:THREE.BackSide,depthWrite:false,fragmentShader:sky,
+    defines:uniforms.belt?{ICE_RING:1}:{},uniforms,side:THREE.BackSide,depthWrite:false,fragmentShader:sky,
     vertexShader:`
       varying vec3 ray;
       void main(){
@@ -97,6 +131,7 @@ export function citySky(scene,plan) {
     uniforms.noon.value=noon;
     uniforms.primary.value.fromArray(primary).normalize();
     uniforms.companion.value.fromArray(companion).normalize();
+    collectors?.update(uniforms.primary.value,uniforms.twin.value?.087:.043,t,camera.position);
     scene.fog.color.copy(night).lerp(evening,day).lerp(dust,noon).lerp(blue,noon*uniforms.air.value);
     const altitude=noon>.5?.85:.37;
     if (previous!==altitude) {
@@ -110,6 +145,7 @@ export function citySky(scene,plan) {
     fill.intensity=.61+day*1.04;
     return day;
   }, dispose() {
+    uniforms.belt?.value.dispose();
     field.dispose();
     key.shadow.dispose();
   }};

@@ -25,7 +25,7 @@ function halt(c,message='') {
 function barrier(x,z,field,plan,radius) {
   if (z>plan.north-5) return 'North gate · Return to city';
   if (Math.max(Math.abs(x),Math.abs(z))>815) return 'Radio limit · Turn back';
-  if (!field.frozen && field.wet(x,z)) return 'Open water · Wait for winter';
+  if (field.wet(x,z) && !field.frozenAt(x,z)) return 'Open water · Turn back';
   if (field.blocked?.(x,z,radius)) return 'Obstacle · Turn away';
   return '';
 }

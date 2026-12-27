@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { amber,cyan,ink,steel,gold,white,both } from './universe-cabin-art.mjs';
-import { FORK,STOPS,VENT,garage,nearTrail,range } from './universe-surface.mjs';
+import { FORK,STOPS,VENT,INLET,WATER,garage,nearTrail,range } from './universe-surface.mjs';
 
 function wayposts(art,plan,field) {
   const dock=garage(plan);
@@ -48,6 +48,27 @@ function grove(art,field,random) {
   }
 }
 
+// Cyan collection basins float clear of the rover approach on the south shore.
+function reservoir(art,field) {
+  for (let i=0;i<9;i++) {
+    const a=(i-4)*.56;
+    const x=INLET.x+35*Math.sin(a),z=INLET.z-35*Math.cos(a);
+    const y=WATER,r=i===4?6:3.65;
+    field.obstacle(x,z,r);
+    art.drum(steel,x,y+.4,z,r,1.35);
+    art.drum(white,x,y+1.16,z,r*.92,.33);
+    art.drum(ink,x,y+1.36,z,r*.8,.13);
+    art.hoop(cyan,x,y+1.48,z,r*.68,true);
+    art.drum(gold,x,y+1.79,z,r*.29,1.4);
+    art.part('dome',white,x,y+2.45,z,r*.29,r*.25,r*.29);
+    const h=i===4?14:4.5;
+    art.drum(steel,x,y+h*.5,z,.19,h);
+    art.drum(cyan,x,y+h,z,.36,1.73);
+    art.beacon(cyan,x,y+h,z);
+    art.pool(cyan,x,y+.1,z,r*5);
+  }
+}
+
 function steam(scene,art,field,random) {
   const {x,z}=VENT,y=field.height(x,z);
   field.obstacle(x,z,3.32);
@@ -86,6 +107,7 @@ export function trailLandmarks(scene,art,plan,field) {
   field.blocked=(x,z,r)=>bins.get(key(x,z))?.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.r)**2);
   const random=rng(plan.world==='mars'?641:571);
   wayposts(art,plan,field);
+  if (field.reservoir) reservoir(art,field);
   grove(art,field,random);
   return steam(scene,art,field,random);
 }

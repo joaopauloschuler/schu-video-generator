@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cityCamera, aimCity, walkCity } from './universe-city-plan.mjs';
+import { planetWorks } from './universe-heavens.mjs';
 import { citySky } from './universe-city-sky.mjs';
 import { cityWeather } from './universe-city-weather.mjs';
 import { aimRover,roverPose,stepRover } from './universe-rover.mjs';
@@ -24,6 +25,7 @@ export function cityView(plan,ship,blueprint) {
   scene.traverse(o=>{
     if (o.isMesh && !o.isInstancedMesh && o.material.isMeshStandardMaterial) o.receiveShadow=o.castShadow=true;
   });
+  const projects=planetWorks(scene,plan.report.stellar,art.glow);
   const rooms=concourse(scene,art,plan,ship,blueprint);
   const rover=roverView(scene,art,plan,field,sky.uniforms);
   const {port}=plan.report;
@@ -41,6 +43,7 @@ export function cityView(plan,ship,blueprint) {
         station.frame.visible=pose.view!=='elevator' && !(pose.view==='flight' && pose.y>150);
         if (station.frame.visible) station.update(t);
       }
+      projects?.turn(t);
       if (flight) flight.aim(pose,aspect);
       else if (pose.view==='rover'||pose.view==='hike') aimRover(pose,camera,aspect,field);
       else aimCity(pose,camera,aspect);
