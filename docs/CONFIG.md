@@ -19408,7 +19408,9 @@ in the scene. A magnifier on a target without a still picture is an error when t
 - The view shows the area with `padding`, at most 8x; `scale` sets the magnification instead, and a
   point `[x, y]` needs it.
 - An area that covers the whole target, or one too large to look at closer, moves the camera to the
-  full view, and it stays there.
+  full view, and it stays there (an earlier zoom's way back is dropped).
+- A warning says when the area lies in a part of the picture that `fit: cover` cuts off: the view never
+  leaves the frame, so it does not show it.
 - Give every stop `hold: true`. A last stop without it goes back to the stop before, not to the full view.
 - A warning says when the picture has too few pixels: when each covers more than 2 pixels of the
   video's `format` (in previews too).

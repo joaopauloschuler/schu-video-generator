@@ -426,6 +426,10 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame(caplog: pytest.LogCaptu
             frame_width, frame_height = 8 * 16 / 9, 8.0
             spec = type("Spec", (), {"id": "s"})()
             project = SimpleNamespace(config=SimpleNamespace(format=SimpleNamespace(width=1920)))
+            zooms: list[Any] = []
+
+            def action_uses(self, name: str) -> list[Any]:
+                return self.zooms
 
             def __init__(self) -> None:
                 self.camera = camera
@@ -479,12 +483,24 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame(caplog: pytest.LogCaptu
             act, _ = tour(area=[0.5, 0.25, 0.25, 0.1])
             assert tour(area=[0.1, 0, 0.85, 0.9])[1] == pytest.approx((full, 0, 0))   # too large to look closer
             assert act.revert(FakeScene(), []) == []                         # the camera is where it was before
+            first_stop, _ = tour(area=[0.5, 0.25, 0.25, 0.1])
+            second_stop, _ = tour(area=[0.1, 0.1, 0.1, 0.1])
+            FakeScene.zooms = [first_stop, second_stop]
+            tour(area=[0, 0, 1, 1])
+            assert second_stop.revert(FakeScene(), []) == []                 # not back to the first stop
             assert "already shows the full view" not in caplog.text
             tour(area=[0, 0, 1, 1])
             assert "already shows the full view" in caplog.text
 
         with pytest.raises(VidgenError, match=r"not inside the picture \(5000 x 2500 pixels\)"):
             tour(area=[4900, 0, 200, 100], units="px")
+        picture.scale_to_fit_height(16)   # fit: cover, twice as high as the frame
+        assert "outside the frame" not in caplog.text
+        with caplog.at_level(logging.WARNING, logger="vidgen"):
+            tour(area=[0.5, 0.3, 0.05, 0.05])
+            assert "outside the frame" not in caplog.text
+            tour(area=[0.5, 0.1, 0.05, 0.05])
+            assert "zoom on t: the area lies outside the frame" in caplog.text
         picture = Square(2)
         assert tour(area=[0, 0, 0.5, 0.5])[1][1:] == pytest.approx((-0.5, 0.5))   # a part of the target's box
         with pytest.raises(VidgenError, match="needs a target with a picture made of pixels"):

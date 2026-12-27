@@ -690,9 +690,15 @@ class Zoom(Action):
         if full_view and not move_camera_back(scene, (width, np.array([*center, 0.0]))):
             log.warning("scene '%s': zoom on %s: the camera already shows the full view (the area covers it)", scene.spec.id, names)
             return []
-        if picture is not None and not full_view:
-            self._warn_soft(scene, picture, width, names)
-        self.before = None if full_view else camera_view(scene)   # nothing takes the camera back from the full view
+        if full_view:   # it stays there: nothing takes the camera back, nor on to a view of an earlier zoom
+            for zoom in scene.action_uses("zoom"):
+                zoom.before = None
+        else:
+            if self.options.area is not None and (abs((left + right) / 2 - center[0]) > width / 2 or abs((bottom + top) / 2 - center[1]) > height / 2):
+                log.warning("scene '%s': zoom on %s: the area lies outside the frame (the picture is cropped), so the view does not show it", scene.spec.id, names)
+            if picture is not None:
+                self._warn_soft(scene, picture, width, names)
+            self.before = camera_view(scene)
         self.shot = getattr(scene, "camera_shot", None)
         if self.options.cut:   # a cut: the view is there at once
             scene.camera.frame.set_width(width).move_to(np.array([*center, 0.0]))
@@ -741,8 +747,6 @@ class Zoom(Action):
         zoom lasts)."""
         if getattr(self, "region", False):
             return scene.zoom_back()  # type: ignore[attr-defined]
-        if self.options.hold:   # stays zoomed in
-            return []
         before, shot = getattr(self, "before", None), getattr(scene, "camera_shot", None)
         if before is not None and shot is not None and shot is not getattr(self, "shot", None):
             if getattr(self, "shot", None) is None and scene.shot_home is not None:

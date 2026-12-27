@@ -796,5 +796,5 @@ Nice-to-have / performance
 - [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
-- [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first
+- [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first. A later `zoom` with `hold` in that beat is left too
 - [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip
