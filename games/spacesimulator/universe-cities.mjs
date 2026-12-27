@@ -25,7 +25,8 @@ function cityHUD(app,visit,controls) {
   leave.id='leaveCity';
   const focus=node('select');
   focus.id='cityFocus';
-  focus.setAttribute('aria-label','Look at a facility');
+  const placeLabel='Find a place';
+  focus.setAttribute('aria-label',placeLabel);
   const tools=node('div','','cityTools'),actions=node('div','','cityActions');
   const frame=button('',()=>setFrame(!hud.hasAttribute('data-frame')),'frame');
   frame.id='cityFrame';
@@ -186,7 +187,7 @@ function cityHUD(app,visit,controls) {
     climate.textContent=r.stage+' · '+Math.floor(100*growth)+'%'+(landmark?' · '+landmark.landmark:'');
     climate.title=r.blocked.length?'Climate needs '+r.blocked.join(' and '):'Terraforming progress';
     const selected=focus.value;
-    focus.replaceChildren(new Option('Find a facility',''));
+    focus.replaceChildren(new Option(placeLabel,''));
     for (const place of CONCOURSE) focus.add(new Option('Street · '+place.title,place.id));
     focus.add(new Option('North gate · Rover','rover'));
     focus.add(new Option('Wildlife · Lantern grove','grove'));

@@ -6,18 +6,40 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` and 
 
 ## Universe
 
-Choose **Missions → Universe** or [launch Universe](universe.html). Start at Saturn aboard Solstice or use **Voyage** to choose your Shipyard draft or a saved design. One voyage autosaves in this browser when storage is available. **Replace voyage** starts over and leaves Shipyard designs, fleet and missions intact. Time stops when you leave.
+Choose **Missions → Universe** or [launch Universe](universe.html). You start at Saturn aboard Solstice or resume your saved voyage. From [Shipyard](shipyard.html), choose **Universe → Continue** to keep your progress. You can borrow Cirrus with any ship.
+
+### First field trip
+
+1. In Saturn orbit choose **Expedition → Follow** (**G**) to fly the Cirrus skiff. Leave the jets off as the grazers feed. Use **Photo** (**C**) when the brackets turn turquoise. Name the species in **Journal**. Download the full PNG before your next shot or reload.
+2. **Resume survey** and use **Next** (**N**) to photograph a calf. Choose **Return to ship** and analyze the pair at the bridge or a science lab. Two different behaviors also count.
+3. In safe orbit, advance **+500 yr** twice in **Journal** and revisit the herd. Compare markings across a millennium. Calendar jumps affect every settlement and freight route.
+
+### Exploring a settlement
+
+At Saturn, open **Genesis**, scan Cinder and mine Iron spine. Fly to Mars via **Navigation**, then choose **Genesis → Found settlement**. In orbit above a settlement on Mars or Proxima b, clear any crew alarms and choose **Genesis → Visit city**. **Journal** offers shortcuts to Lantern grove and Glass Lake.
+
+- **Deck → Lift to street** (**E**). Walk with **WASD** or the arrow pad and drag to look. Use **Find a place** for the field lab, café or hangar. Press **E** to enter and again to interact. **F** hides the deck controls. **Ship** or **Esc** returns you to orbit.
+- **Rover**. Select Summit pass and tap **Guide** or drive with **WASD**. Park with **E** to hike. Use **+1 mo** to follow weather and ice through the seasons. At Lantern grove, try **Night → Wildlife** (**N**) to frame a photo. Stop at Glass Lake to **Dive** (**B**) even in winter. Watch for patterns in the lights.
+- **Fly** or board at the hangar. Launch your ship with **Orbit** (**O**) and choose **Land** to return. On the pad choose **Try Cirrus → Hot vent** to see how warm air powers lift.
+
+### Engineering a world
+
+Select a settlement in **Genesis**. Under **Station & elevator**, build the **Spin ring** and advance to opening. Add spokes or build a **Space elevator** and ride it from the city. In **Comets, mirrors & swarm**, divert comets into a reservoir or ice ring, focus mirrors on the lake and route Dyson swarm power. Watch construction from the deck as you advance years, then revisit local wildlife.
+
+### Flight and settlement controls
 
 - **Fly and explore.** Follow the amber objective. Use **Steer** or **WASD** and **R/F** for thrusters, arrows to turn and **B** to brake. **P** pauses and **?** opens the guide. **Aboard** engages autopilot. Drag to look, push off with **G** or use **Rooms** to reach a gravity ring or hatch. **Crew** handles alarms, repairs and spacewalks.
-- **Settle Mars.** In **Genesis**, scan Cinder and mine Iron spine. Fly to Mars via **Navigation**, found a settlement and build an orbital factory. Advance a year, then embark 12 settlers and their landing kit for Proxima b.
-- **Grow and listen.** Settle Proxima b, build another factory and advance three years for supplies. Build a radio observatory and check **Radio** for a pattern. Your reply matters. Use **Freight** for recurring shipments. A fission plant and climate array can turn decades of fuel and components into a new landscape.
-- **Watch the sunset.** In local orbit choose **Genesis → Visit city → Deck**. Drag or use arrows to look around. **Sunset** replays the evening and **Hold** freezes the light. The frame icon or **F** hides or shows controls. Year buttons advance all settlements. **Ship** or **Esc** returns you to orbit.
+- **Settle Proxima b.** Build an orbital factory on Mars. Advance a year, then embark 12 settlers and their landing kit. At Proxima b, found a settlement, build another factory and advance three years for supplies. Build a radio observatory and check **Radio** for a pattern. Use **Freight** for recurring shipments. A fission plant and climate array can turn decades of fuel and components into a new landscape.
 
-Crossings compress travel time. **Skip crossing** still advances the calendar. A tender carries settlers and supplies even for tiny ships. Terraforming, alien technology and the twin sunset at Proxima b are fictional.
+**Voyage** lets you start with a Shipyard draft or saved design. One voyage autosaves in this browser when storage is available. **Replace voyage** clears its colonies and journal but keeps Shipyard designs, fleet and missions. Time stops when you leave.
+
+The game compresses altitude and travel time. **Skip crossing** still advances the calendar. A tender assists launches and carries settlers and supplies. Terraforming, alien life and technology, and the twin sunset at Proxima b are fictional.
 
 ## The Shipyard
 
 Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
+
+**Try antigravity.** Choose **Library → Cirrus → Test flight** for an air trial or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring another power source and an engine.
 
 Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 

@@ -76,7 +76,8 @@ function voyage(app,body) {
     app.pause(false);
   });
   resume.id='continue';
-  body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason));
+  body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason),
+    node('p','Keep your ship and colonies with Continue. You can borrow Cirrus on a Saturn expedition or at a city launch pad.'));
   const links = node('div','','row');
   links.append(link('Mission board','index.html#missions'),link('Shipyard','shipyard.html'));
   body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs and other missions stay intact.'));
@@ -110,15 +111,17 @@ function help(app,body) {
     ['Change view · Reset','V · Home'],['Pause · Close','P · Esc'],
   ]) keys.append(node('dt',action),node('dd',key));
   body.append(node('h3','Getting started'),
-    node('p','Follow the amber objective or choose Navigation to change orbits. Voyage lets you start with a ship you designed.'),
+    node('p','Follow the amber objective or use Navigation to change orbits. Try Expedition at Saturn or Genesis → Visit city above a settlement. Clear any crew alarms first. Scroll the top bar for more stations.'),
     node('h3','Piloting'),
     node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap thrusters briefly, then coast. Hold Brake to spend thruster fuel slowing down.'),
     keys,node('p','Assist damps rotation when you release the controls. Autopilot cuts the engines, steadies the ship and takes over for crossings.'),
     node('h3','Saturn expedition'),
     node('p','Choose Expedition in Saturn orbit to borrow a Cirrus skiff. Watch an adult and a calf feed within 43 m of you. Their combs open in the rising spore streams.'),
     node('p','Tap a grazer or use Follow (G) and Next (N). V switches to the skiff view. Drag or use arrows to steer, WASD to fly, R and F to rise and dive. Esc returns to orbit.'),
-    node('p','The Contraentropic Devices turn ambient heat into power and silent lift. Cold air can force a descent. Jets (J) burn the skiff’s fuel and scatter nearby grazers.'),
-    node('p','Use Photo (C) when the turquoise brackets appear. Download the full image before the next photo or reload. Open Journal at the bridge or a science lab and compare two sightings to locate feeding grounds. Advance time to find descendants.'),
+    node('p','The fictional Contraentropic Devices turn heat from the air into electricity and silent lift. Cold air weakens the field. Jets (J) burn fuel and scatter nearby grazers.'),
+    node('h3','Field journal'),
+    node('p','Use Photo (C) when the brackets turn turquoise. Name the species and download the full image before another shot or reload. Photograph two life stages or behaviors, then analyze the pair in Journal at the bridge or a lab.'),
+    node('p','In safe orbit use Journal to advance centuries and revisit descendants. All calendar jumps affect every settlement and freight route.'),
     node('h3','Life aboard'),
     node('p','Aboard engages autopilot. Drag to look and use Move or WASD to drift. Rise with R or descend with F. G pushes off or grabs a rail. B brakes.'),
     node('p','Rooms (M) guides you to any connected module. Select its name (I) to inspect it. At a gravity ring, ride the lift to walk and use G to jump. Helm (H) guides you back to your seat.'),
@@ -127,7 +130,13 @@ function help(app,body) {
     node('p','Walk to a hatch from Crew and cycle out. Select a module on the hull or in the list. Approach follows a route under suit power. WASD steers relative to the camera, R and F change height. Move within 2.4 m to repair. Reel in (T) returns you to the hatch.'),
     node('h3','Genesis and first contact'),
     node('p','Scan Cinder and mine Iron spine. Fly to Mars, found a settlement and build an orbital factory. Advance one year and embark settlers for Proxima b. Build a radio observatory there and listen in Radio.'),
-    node('p','In local orbit choose Genesis → Visit city. Walk in Street with WASD. Choose Deck for the observation lounge. Drag to look, pinch or scroll to zoom and tap the frame icon (F) to hide or show controls. Sunset replays the evening. Only the year buttons advance the city calendar here.'),
+    node('h3','Visit city'),
+    node('p','On Deck, drag to look, pinch or scroll to zoom and tap the frame icon (F) to hide controls. Sunset replays the evening. Take Lift to street (E). Walk with WASD or the arrow pad. Use Find a place to reach the lab, café or hangar. Press E to enter and again to interact.'),
+    node('p','Choose Rover, select a trail and tap Guide. E lets you hike. Use +1 mo to follow the seasons. At Lantern grove use Wildlife (N) to frame a photo. Stop at Glass Lake to Dive (B). Ship or Esc returns to orbit.'),
+    node('p','Choose Fly or board in the hangar. On the pad choose Try Cirrus → Hot vent. Adjust Field with [ and ] to change lift. Use Hover (G), Orbit (O) or Land (L) for assisted flight.'),
+    node('h3','Planetary engineering'),
+    node('p','In Genesis → Station & elevator, complete the Spin ring to unlock spokes and a space elevator. Watch construction from Deck as you advance years. Ride the elevator from the city when it opens.'),
+    node('p','In Comets, mirrors & swarm, steer a comet into a reservoir or ice ring. Aim mirrors at Glass Lake to warm it or route Dyson swarm power to your settlement.'),
     node('h3','Meridian archive'),
     node('p','Follow the lit strips with WASD or Move, or use Walk to follow a route. Drag or use arrows to look. Choose the glyphs on the drums with 1, 2 or 3. Face machine lines up your view. Ship or Esc returns to orbit.'),
     node('p','Once you have the mirror drive, every crossing is faster and fuel free. Switch off autopilot and tap Mirror or press M for a forward pulse of 60 m/s.'),
