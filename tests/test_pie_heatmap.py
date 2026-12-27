@@ -132,6 +132,54 @@ def test_color_bar_ticks_inside_the_scale(make_project) -> None:
         runtime.clear_context()
 
 
+@pytest.mark.parametrize(
+    ("values", "options", "ends", "clamps"),
+    [
+        ([0, 20], {"hi": 20}, (0, 20), (False, False)),                        # at the end is not beyond it
+        ([0, 1000], {"hi": 20}, (0, 20), (False, True)),
+        ([2, 10], {"lo": 5}, (5, 10), (True, False)),
+        ([30, 40], {"hi": 20}, (0, 20), (False, True)),                        # every value beyond a fixed end
+        ([20, 1000], {"hi": 20}, (0, 20), (False, True)),
+        ([20, 20], {"hi": 20}, (20, 21), (False, False)),
+        ([-3, -1], {"hi": -5}, (-10, -5), (False, True)),
+        ([1, 2], {"lo": 5}, (5, 10), (True, False)),
+        ([-2, -1], {"lo": 0}, (0, 1), (True, False)),
+        ([-50, 30], {"kind": "diverging", "hi": 20}, (-50, 20), (False, True)),
+        ([-0.3, 0.1], {"kind": "diverging", "center": 0.1, "hi": 1}, (-0.8, 1), (False, False)),
+    ],
+)
+def test_color_scale_says_which_ends_clamp_values(values: list[float], options: dict[str, Any], ends: tuple[float, float], clamps: tuple[bool, bool]) -> None:
+    scale = color_scale(values, theme=Theme(), **options)
+    assert (scale.lo, scale.hi) == pytest.approx(ends) and (scale.clamps_low, scale.clamps_high) == clamps
+
+
+@pytest.mark.parametrize(
+    ("values", "ends", "look", "texts"),
+    [
+        ([0, 1000], (None, 20), {}, ["0", "5", "10", "15", "≥ 20"]),
+        ([0, 1000], (None, 18), {}, ["0", "5", "10", "15", "≥ 18"]),
+        ([0, 1000], (None, 17.6), {}, ["0", "5", "10", "15", "≥ 17.6"]),       # no decimals for the others
+        ([0, 1000], (None, 15.3), {}, ["0", "5", "10", "≥ 15.3"]),             # touches 15
+        ([1.234, 2], (None, 1.2349), {}, ["1.23400", "1.23425", "1.23450", "1.23475", "≥ 1.23490"]),   # not 1.23
+        ([2, 20], (5, None), {}, ["≤ 5", "10", "15", "20"]),
+        ([-9, 1000], (0, 20), {"unit": "%"}, ["≤ 0%", "5%", "10%", "15%", "≥ 20%"]),
+        ([-9, 1000], (0, 20), {"length": 0.8}, ["≤ 0", "10", "≥ 20"]),
+        ([0, 1000], (None, 20), {"length": 3.0, "vertical": False, "unit": " people per km²"}, ["≥ 20 people per km²"]),
+        ([-9, 1000], (0, 20), {"length": 3.0, "vertical": False, "unit": " people per km²"}, ["≤ 0 people per km²", "≥ 20 people per km²"]),
+    ],
+)
+def test_color_bar_marks_the_ends_that_clamp(make_project, values: list[float], ends: tuple[Any, Any], look: dict[str, Any], texts: list[str]) -> None:
+    runtime.set_context(Project.load(make_project(minimal_config())))
+    try:
+        bar, ticks, labels = color_bar(color_scale(values, lo=ends[0], hi=ends[1]), **{"length": 4.0, **look})
+        assert [t.text for t in labels] == [t.replace(" ", "") for t in texts] and len(ticks) == len(texts)
+        assert not any(overlaps(a, b) for a, b in zip(labels, labels[1:]))
+        if "people" in look.get("unit", ""):   # one label per line: under the bar, not beside it
+            assert labels.width < 1.1 * bar.width
+    finally:
+        runtime.clear_context()
+
+
 def test_api_exports_the_colour_helpers() -> None:
     import vidgen.api as api
 
@@ -331,6 +379,26 @@ def test_heatmap_drops_powers_of_ten_before_it_hides_values(
         cell_format, fitting = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
     assert (None if fitting is None else format_value(0.00003, cell_format)) == text
     assert ("some values are rounded" in caplog.text) == (text == "0.0")
+
+
+@pytest.mark.parametrize(
+    ("params", "warnings"),
+    [
+        ({"scale_max": 20}, ["heatmap: cell2.2 (1,000) lies beyond scale_max 20 and has its colour"]),
+        ({"scale_min": 5, "scale_max": 1000, "legend": False}, ["heatmap: cell1.1 (0) lies beyond scale_min 5 and has its colour"]),
+        ({"scale_max": 9.5, "title": "Load", "rows": ["Mon", "Tue"], "columns": ["9h", "12h"]},
+         ["heatmap 'Load': cell1.2 Mon/12h (10), cell2.1 Tue/9h (15), cell2.2 Tue/12h (1,000) lie beyond scale_max 9.5 and have its colour"]),
+        ({"values": [[1, 2, 3, None, 4, 5, 6, 7]], "scale_max": 0},
+         ["heatmap: cell1.1 (1), cell1.2 (2), cell1.3 (3), cell1.5 (4), cell1.6 (5) and 2 more lie beyond scale_max 0 and have its colour"]),
+        ({"scale_max": 1000}, []),
+        ({}, []),
+    ],
+)
+def test_validate_names_heatmap_values_beyond_the_scale(make_project, params: dict[str, Any], warnings: list[str], caplog: pytest.LogCaptureFixture) -> None:
+    project = load(make_project, [{"id": "a", "type": "heatmap", "params": {"values": [[0, 10], [15, 1000]], **params}, "beats": n_beats(1)}])
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        assert project_problems(project) == []
+    assert [r.getMessage() for r in caplog.records if r.name == "vidgen.scenes"] == warnings
 
 
 def _measuring_scene(p: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, float]:

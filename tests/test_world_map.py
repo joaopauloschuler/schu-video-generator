@@ -5,6 +5,7 @@ choropleth + legend, pins, arcs, steps, focus, labels, targets)."""
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import time
@@ -257,6 +258,15 @@ def test_validate_reports_map_errors_and_targets(make_project) -> None:
     problems = check_project(project)
     assert "scenes[0].params.countries[0].country: unknown country 'Atlantis' (use an ISO code such as 'DE' or 'DEU', or an English name)" in problems
     assert any("unknown target 'country:DEU' for scene type 'map'" in p and "country:FRA" in p for p in problems)
+
+
+def test_validate_names_countries_beyond_the_scale(make_project, caplog: pytest.LogCaptureFixture) -> None:
+    values = {"Germany": 1000, "FR": 2, "Spain": 20}
+    project = load(make_project, [map_scene({"values": values, "scale_min": 5, "scale_max": 20}), map_scene({"countries": ["France"], "scale_max": 1}, scene_id="b")])
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        assert check_project(project) == []
+    assert [r.getMessage() for r in caplog.records if r.name == "vidgen.scenes"] == [
+        "map: FR (2) lies beyond scale_min 5 and has its colour", "map: Germany (1,000) lies beyond scale_max 20 and has its colour"]
 
 
 def test_schema_has_from_and_shorthands() -> None:
