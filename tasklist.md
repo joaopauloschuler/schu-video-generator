@@ -831,4 +831,3 @@ Nice-to-have / performance
 - [ ] A diverging colour scale (`map`, `heatmap`) whose values all lie beyond one fixed end is lopsided (30 and 40 with `scale_max: 20` give -30 to 20; `color_scale`, `charts.py`)
 - [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
 - [ ] `ranges`: the `highlight` action (`style: color`) paints the unseen edge of a row's label and values too, so the texts look smeared; give the row target a `recolor` as `box_plot` does
-- [ ] `scenes/quiz.py` imports `SceneConfig` from `vidgen.config`, so `test_builtins_use_only_the_public_api[quiz.py]` fails: take it from a relative import or drop the annotation

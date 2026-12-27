@@ -110,18 +110,17 @@ def quiz_issues(project: Project, scene_id: str) -> list[ScienceIssue]:
     spec = project.scene(scene_id)
     if spec.type != "quiz":
         return []
-    from vidgen.scenes.quiz import Quiz, answer_beat   # loads Manim
+    from vidgen.scenes.quiz import Quiz   # loads Manim
 
-    params, beat_id = _params(spec), answer_beat(spec)
-    if beat_id is None or not isinstance(params, Quiz.Params):
+    params, answer = _params(spec), spec.last_full_beat
+    if answer is None or not isinstance(params, Quiz.Params):
         return []
-    line = next(beat.text for beat in spec.beats if beat.id == beat_id)
     options, right = [plain_text(option).strip() for option in params.options], params.answer_index()
-    said = said_option(line, plain_text(params.question), options, right, project.config.language)
+    said = said_option(answer.text, plain_text(params.question), options, right, project.config.language)
     if said is None:
         return []
     wrong_name, right_name = (f"option{i + 1} ({ascii_uppercase[i]}, \"{options[i]}\")" for i in (said, right))
-    return [ScienceIssue("quiz_answer", beat_id, f"the answer line gives {wrong_name}, but answer: is {right_name}; correct the line or answer:")]
+    return [ScienceIssue("quiz_answer", answer.id, f"the answer line gives {wrong_name}, but answer: is {right_name}; correct the line or answer:")]
 
 
 @rule("quiz_answer", scope="scene")

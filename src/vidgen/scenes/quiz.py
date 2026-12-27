@@ -9,7 +9,6 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from vidgen.api import *
-from vidgen.config import SceneConfig
 
 from .actions import Repaint, dim_to
 from .baselines import text_baseline
@@ -40,13 +39,6 @@ def _drawn(text: str, width: float, color: str, align: str = "center", **font: A
         if len(drawn) <= len(measured.lines):
             break
     return shrink_to_fit(drawn, width)
-
-
-def answer_beat(spec: SceneConfig) -> str | None:
-    """The id of the beat of a ``quiz`` scene that gives the answer: the last one of the full video;
-    ``None`` when a cut leaves it out."""
-    kept = range(len(spec.beats)) if spec.cut_places is None else spec.cut_places.kept
-    return next((beat.id for beat, place in zip(spec.beats, kept) if place == spec.full_beats - 1), None)
 
 
 class _Plan(NamedTuple):

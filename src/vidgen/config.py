@@ -4359,6 +4359,13 @@ class SceneConfig(_Strict):
         return len(self.beats) if self._cut_places is None else self._cut_places.of
 
     @property
+    def last_full_beat(self) -> BeatConfig | None:
+        """The beat that is the scene's last in the full video (a ``quiz`` answers in it); ``None``
+        when a cut leaves it out."""
+        kept = range(len(self.beats)) if self._cut_places is None else self._cut_places.kept
+        return next((beat for beat, place in zip(self.beats, kept) if place == self.full_beats - 1), None)
+
+    @property
     def full_reveals(self) -> tuple[int | None, ...] | None:
         """The ``reveals:`` of each of the :attr:`full_beats` (a kept beat's as the cut gives it);
         ``None`` when no beat has one."""

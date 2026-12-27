@@ -75,7 +75,7 @@ def player_quizzes(project: Project, timings: dict[str, Any]) -> list[PlayerQuiz
     specs = {spec.id: spec for spec in project.config.scenes if spec.type == "quiz"}
     if not specs:
         return []
-    from vidgen.scenes.quiz import Quiz, answer_beat   # loads Manim
+    from vidgen.scenes.quiz import Quiz   # loads Manim
 
     frame = 1 / float(timings["format"]["fps"])
     quizzes = []
@@ -83,8 +83,8 @@ def player_quizzes(project: Project, timings: dict[str, Any]) -> list[PlayerQuiz
         spec = specs.get(scene["id"])
         if spec is None:
             continue
-        answer_id, beats = answer_beat(spec), scene["beats"]
-        place = next((i for i, beat in enumerate(beats) if beat["id"] == answer_id), 0)
+        answer, beats = spec.last_full_beat, scene["beats"]
+        place = next((i for i, beat in enumerate(beats) if answer is not None and beat["id"] == answer.id), 0)
         if place == 0:   # not in the video, or without a question before it
             continue
         params: Any = Quiz.parse_params(spec.params, spec.id)
