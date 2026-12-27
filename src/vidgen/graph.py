@@ -18,6 +18,9 @@ outlines. The phases are the classic ones:
    not cross at a node), clipped to the node's shape (box, ellipse, diamond, stadium);
    ``straight`` polylines through the dummy positions, or ``orthogonal`` runs with a channel per
    edge in each gap.
+6. **Labels**: each in the middle of the gap next to its source; one that would cover another
+   slides along its own route, and where no place is free the gap grows and the labels in it
+   stand side by side along the main direction.
 
 Everything is deterministic (no randomness, ties broken by input order) and manim-free. Units
 are whatever the node sizes are in (Manim units in scenes); the result is centred on the origin
@@ -29,6 +32,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from math import ceil, dist
 from typing import Literal
 
 from vidgen.errors import VidgenError
@@ -37,10 +41,17 @@ Direction = Literal["LR", "TB"]
 Routing = Literal["straight", "orthogonal"]
 NodeShape = Literal["box", "ellipse", "diamond", "stadium"]
 Point = tuple[float, float]
+#: A route in the making: its ``(main, cross)`` points and where its label goes.
+_Route = tuple[list[Point], Point | None]
+#: A box in the making: main and cross coordinate of its centre, depth (along) and breadth (across).
+_Box = tuple[float, float, float, float]
 
 DIRECTIONS: tuple[str, ...] = ("LR", "TB")
 ROUTINGS: tuple[str, ...] = ("straight", "orthogonal")
 SHAPES: tuple[str, ...] = ("box", "ellipse", "diamond", "stadium")
+
+#: How often gaps grow for labels that find no free place (each time by one column of labels).
+LABEL_ROUNDS = 2
 
 
 @dataclass(frozen=True)
@@ -81,7 +92,8 @@ class EdgeRoute:
     """The route of an input edge from its source's outline to its target's (``points`` has at
     least two points, in the edge's own direction). ``reversed``: the edge closes a cycle and
     runs against the layer direction. ``label_at``: where to centre its label (on the route,
-    in the middle of the gap next to the source), or ``None`` without a label."""
+    in the middle of the gap next to the source, or further along where other labels are in the
+    way), or ``None`` without a label."""
 
     source: str
     target: str
@@ -104,6 +116,26 @@ class GraphLayout:
     direction: Direction
     crossings: int
     reversed_edges: list[int] = field(default_factory=list)
+
+    def curve_controls(self, a: Point, b: Point) -> tuple[Point, Point]:
+        """The two Bezier control points of the smooth curve between neighbouring points of a
+        route, which ``layered_layout(curved=True)`` slides labels along."""
+        if self.direction == "LR":
+            return _curve_controls(a, b)
+        (y0, x0), (y1, x1) = _curve_controls((a[1], a[0]), (b[1], b[0]))
+        return (x0, y0), (x1, y1)
+
+
+@dataclass(frozen=True)
+class _Label:
+    """An edge's label: the edge, its size along and across the main direction, the gap next to
+    the edge's real source (after this layer) and the number of layers the edge spans."""
+
+    edge: int
+    depth: float
+    breadth: float
+    gap: int
+    span: int
 
 
 @dataclass
@@ -140,6 +172,7 @@ def layered_layout(
     port_spread: float = 0.6,
     label_margin: float = 0.15,
     sweeps: int = 12,
+    curved: bool = False,
 ) -> GraphLayout:
     """Lay out a directed graph in layers (see the module docs for the phases).
 
@@ -149,6 +182,8 @@ def layered_layout(
     ``node_gap``: between neighbouring nodes of a layer (half of it next to an edge passing
     through). Edges into or out of one side of a node get ports ``port_spacing`` apart, within
     ``port_spread`` of that side. ``routing``: ``straight`` (polylines) or ``orthogonal``.
+    ``curved``: the caller draws the ``straight`` routes as the curves of
+    :meth:`GraphLayout.curve_controls`, so labels are moved along these.
 
     Unknown ids, duplicate node ids and self-loops raise :class:`~vidgen.errors.VidgenError`.
     """
@@ -179,28 +214,32 @@ def layered_layout(
         for a, b in zip(chain, chain[1:]):
             items[a].succs.append(b)
             items[b].preds.append(a)
-    gaps = _gaps(items, order, chains, graph_edges, flipped, direction, layer_gap, label_margin)
-    mains = _mains(items, order, direction, gaps)
+    labels = _edge_labels(items, chains, graph_edges, flipped, direction)
     _cross_positions(items, order, direction, node_gap)
-
-    places: dict[str, tuple[float, float]] = {}
-    routes_mc: list[tuple[list[tuple[float, float]], tuple[float, float] | None]] = []
     ports = _ports(items, chains, direction, port_spacing, port_spread)
     depths = [max((items[key].depth(direction) for key in row), default=0.0) for row in order]
-    for k, chain in enumerate(chains):
-        points = _route(items, chain, k, ports, mains, direction)
-        anchor = None
-        if graph_edges[k].label is not None:
-            lay = items[chain[-1]].layer - 1 if k in flipped else items[chain[0]].layer  # gap after layer `lay`
-            middle = (mains[lay] + depths[lay] / 2 + mains[lay + 1] - depths[lay + 1] / 2) / 2
-            anchor = _label_anchor(points, k in flipped, middle)
-        routes_mc.append((points, anchor))
-    if routing == "orthogonal":
-        routes_mc = _channels(routes_mc, items, chains, mains, depths)
+
+    columns = {label.edge: 0 for label in labels}
+    crowded = False
+    best: tuple[int, list[float], list[_Route]] | None = None
+    for column in range(1, LABEL_ROUNDS + 2):
+        mains = _mains(depths, _gaps(len(order), labels, columns, layer_gap, label_margin))
+        routes_mc = _routes(items, chains, ports, labels, flipped, mains, depths, direction, routing)
+        nodes_mc = [(mains[it.layer], it.pos, it.depth(direction), it.breadth(direction)) for it in items[:n]]
+        anchors, stuck = _place_labels(labels, columns, routes_mc, nodes_mc, mains, depths, label_margin, curved and routing == "straight")
+        crowded = crowded or any(anchors[label.edge] != routes_mc[label.edge][1] for label in labels) or bool(stuck)
+        if best is None or len(stuck) < best[0]:
+            best = (len(stuck), mains, [(points, anchors.get(k)) for k, (points, _) in enumerate(routes_mc)])
+        if not stuck:
+            break
+        columns.update(dict.fromkeys(stuck, column))
+    assert best is not None
+    _, mains, routes_mc = best
 
     def to_xy(main: float, cross: float) -> tuple[float, float]:
         return (main, -cross) if direction == "LR" else (cross, -main)
 
+    places: dict[str, tuple[float, float]] = {}
     xs: list[float] = []
     ys: list[float] = []
     for item in items[:n]:
@@ -215,6 +254,13 @@ def layered_layout(
             x, y = to_xy(main, cross)
             xs.append(x)
             ys.append(y)
+    if crowded:  # a moved label may reach beyond the nodes
+        for label in labels:
+            main, cross = routes_mc[label.edge][1] or (0.0, 0.0)
+            for side in (-0.5, 0.5):
+                x, y = to_xy(main + side * label.depth, cross + side * label.breadth)
+                xs.append(x)
+                ys.append(y)
     cx = (min(xs) + max(xs)) / 2 if xs else 0.0
     cy = (min(ys) + max(ys)) / 2 if ys else 0.0
 
@@ -441,34 +487,38 @@ def _transpose(items: list[_Item], order: list[list[int]]) -> None:
 # ----- phase 4: coordinates ------------------------------------------------------------------------
 
 
-def _gaps(
-    items: list[_Item],
-    order: list[list[int]],
-    chains: list[list[int]],
-    edges: list[GraphEdge],
-    flipped: frozenset[int],
-    direction: str,
-    layer_gap: float,
-    label_margin: float,
-) -> list[float]:
-    """Free space after each layer: ``layer_gap``, or more where a label must fit."""
-    gaps = [layer_gap] * max(len(order) - 1, 0)
+def _edge_labels(
+    items: list[_Item], chains: list[list[int]], edges: list[GraphEdge], flipped: frozenset[int], direction: str
+) -> list[_Label]:
+    """The labels of the edges, those of short edges first (a long edge has more room to move)."""
+    labels = []
     for k, chain in enumerate(chains):
-        label = edges[k].label
-        if label is None:
-            continue
-        extent = label[0] if direction == "LR" else label[1]
-        # the label sits in the gap next to the edge's real source
-        source_layer = items[chain[-1]].layer if k in flipped else items[chain[0]].layer
-        gap = source_layer - 1 if k in flipped else source_layer
-        if 0 <= gap < len(gaps):
-            gaps[gap] = max(gaps[gap], extent + 2 * label_margin)
+        size = edges[k].label
+        if size is not None:
+            depth, breadth = size if direction == "LR" else size[::-1]
+            gap = items[chain[-1]].layer - 1 if k in flipped else items[chain[0]].layer
+            labels.append(_Label(k, depth, breadth, gap, len(chain) - 1))
+    return sorted(labels, key=lambda label: label.span)
+
+
+def _label_columns(labels: list[_Label], columns: dict[int, int], gap: int) -> tuple[int, float]:
+    """How many columns of labels stand side by side in a gap, and how deep each is (as deep as
+    the gap's deepest label, so that every label fits in every column)."""
+    inside = [label for label in labels if label.gap == gap]
+    return max((columns[label.edge] + 1 for label in inside), default=0), max((label.depth for label in inside), default=0.0)
+
+
+def _gaps(layers: int, labels: list[_Label], columns: dict[int, int], layer_gap: float, label_margin: float) -> list[float]:
+    """Free space after each layer: ``layer_gap``, or more where its columns of labels need it."""
+    gaps = []
+    for gap in range(layers - 1):
+        count, depth = _label_columns(labels, columns, gap)
+        gaps.append(max(layer_gap, count * depth + (count + 1) * label_margin) if count else layer_gap)
     return gaps
 
 
-def _mains(items: list[_Item], order: list[list[int]], direction: str, gaps: list[float]) -> list[float]:
+def _mains(depths: list[float], gaps: list[float]) -> list[float]:
     """Main-axis coordinate of each layer's centre line."""
-    depths = [max((items[k].depth(direction) for k in row), default=0.0) for row in order]
     mains: list[float] = []
     at = 0.0
     for i, d in enumerate(depths):
@@ -579,6 +629,36 @@ def _boundary(node: GraphNode, direction: str, offset: float) -> float:
     return depth
 
 
+def _routes(
+    items: list[_Item],
+    chains: list[list[int]],
+    ports: dict[tuple[int, int], float],
+    labels: list[_Label],
+    flipped: frozenset[int],
+    mains: list[float],
+    depths: list[float],
+    direction: str,
+    routing: str,
+) -> list[_Route]:
+    """Every edge's route (forward, in the layers' direction) with its label in the middle of
+    the gap next to its real source."""
+    gap_of = {label.edge: label.gap for label in labels}
+    routes: list[_Route] = []
+    for k, chain in enumerate(chains):
+        points = _route(items, chain, k, ports, mains, direction)
+        anchor = None
+        if k in gap_of:
+            begin, end = _gap_ends(gap_of[k], mains, depths)
+            anchor = _label_anchor(points, k in flipped, (begin + end) / 2)
+        routes.append((points, anchor))
+    return _channels(routes, items, chains, mains, depths) if routing == "orthogonal" else routes
+
+
+def _gap_ends(gap: int, mains: list[float], depths: list[float]) -> tuple[float, float]:
+    """Main coordinates between which the gap after layer ``gap`` is free of nodes."""
+    return mains[gap] + depths[gap] / 2, mains[gap + 1] - depths[gap + 1] / 2
+
+
 def _route(
     items: list[_Item], chain: list[int], k: int, ports: dict[tuple[int, int], float], mains: list[float], direction: str
 ) -> list[tuple[float, float]]:
@@ -608,12 +688,12 @@ def _point_at(a: tuple[float, float], b: tuple[float, float], main: float) -> tu
 
 
 def _channels(
-    routes: list[tuple[list[tuple[float, float]], tuple[float, float] | None]],
+    routes: list[_Route],
     items: list[_Item],
     chains: list[list[int]],
     mains: list[float],
     depths: list[float],
-) -> list[tuple[list[tuple[float, float]], tuple[float, float] | None]]:
+) -> list[_Route]:
     """Turn straight polylines into orthogonal ones: each step between two layers that changes
     the cross position gets a run across the gap in a channel of its own (edges whose runs
     overlap use different channels, ordered so that they do not cross needlessly)."""
@@ -641,8 +721,7 @@ def _channels(
             else:
                 lanes.append([(lo, hi)])
                 lane_of[(k, i)] = len(lanes) - 1
-        begin = mains[gap] + depths[gap] / 2
-        end = mains[gap + 1] - depths[gap + 1] / 2
+        begin, end = _gap_ends(gap, mains, depths)
         width = end - begin
         count = len(lanes)
         for key, lane in lane_of.items():
@@ -698,3 +777,107 @@ def _simplify(path: list[tuple[float, float]]) -> list[tuple[float, float]]:
         out.append(p)
     return out
 
+
+# ----- phase 6: labels -----------------------------------------------------------------------------
+
+
+def _place_labels(
+    labels: list[_Label],
+    columns: dict[int, int],
+    routes: list[_Route],
+    nodes: list[_Box],
+    mains: list[float],
+    depths: list[float],
+    margin: float,
+    curved: bool,
+) -> tuple[dict[int, Point], list[int]]:
+    """Where each edge's label goes, and the edges whose label found no free place. A label
+    stays where it is unless it covers a node or a label that stays; it then takes the nearest free place on
+    its own route, inside its gap if there is one."""
+    tracks = {label.edge: _track(routes[label.edge][0], margin / 4, curved) for label in labels}
+    anchors = {label.edge: _anchor(label, labels, columns, routes, tracks, _gap_ends(label.gap, mains, depths)) for label in labels}
+    placed: list[_Box] = []
+
+    def free(box: _Box, obstacles: list[_Box], space: float) -> bool:
+        return all(
+            abs(box[0] - other[0]) >= (box[2] + other[2]) / 2 + space - 1e-9
+            or abs(box[1] - other[1]) >= (box[3] + other[3]) / 2 + space - 1e-9
+            for other in obstacles
+        )
+
+    moving = []
+    for label in labels:
+        box = (*anchors[label.edge], label.depth, label.breadth)
+        if free(box, placed, margin / 2) and free(box, nodes, 0.0):
+            placed.append(box)
+        else:
+            moving.append(label)
+    stuck = []
+    for label in moving:
+        begin, end = _gap_ends(label.gap, mains, depths)
+        home = anchors[label.edge]
+        for at in sorted(tracks[label.edge], key=lambda p: (not begin <= p[0] <= end, dist(p, home))):
+            box = (*at, label.depth, label.breadth)
+            if free(box, placed, margin / 2) and free(box, nodes, margin):
+                placed.append(box)
+                anchors[label.edge] = at
+                break
+        else:
+            stuck.append(label.edge)
+    return anchors, stuck
+
+
+def _anchor(
+    label: _Label,
+    labels: list[_Label],
+    columns: dict[int, int],
+    routes: list[_Route],
+    tracks: dict[int, list[Point]],
+    ends: tuple[float, float],
+) -> Point:
+    """Where a label would go without the others: the middle of its gap, or of its column in a
+    gap with several. The first column is on the side where the routes are further apart."""
+    begin, end = ends
+    count, depth = _label_columns(labels, columns, label.gap)
+    if count == 1:
+        anchor = routes[label.edge][1]
+        assert anchor is not None
+        return anchor
+
+    def in_gap(edge: int) -> list[Point]:
+        return [p for p in tracks[edge] if begin <= p[0] <= end] or tracks[edge]
+
+    def spread(crosses: list[float]) -> float:
+        return max(crosses) - min(crosses)
+
+    steps = [in_gap(other.edge) for other in labels if other.gap == label.gap]
+    spare = (end - begin - count * depth) / (count + 1)
+    offset = (columns[label.edge] + 1) * (spare + depth) - depth / 2
+    opening = spread([max(step)[1] for step in steps]) >= spread([min(step)[1] for step in steps])
+    target = end - offset if opening else begin + offset
+    return min(in_gap(label.edge), key=lambda p: abs(p[0] - target))
+
+
+def _track(points: list[Point], step: float, curved: bool) -> list[Point]:
+    """Places for a label along a route (polyline or curve), about ``step`` apart."""
+    length = sum(dist(a, b) for a, b in zip(points, points[1:]))
+    step = max(step, length / 200, 1e-6)
+    track = [points[0]]
+    for a, b in zip(points, points[1:]):
+        count = max(ceil(dist(a, b) / step), 1)
+        c, d = _curve_controls(a, b)
+        for i in range(1, count + 1):
+            t = i / count
+            if curved:
+                w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t**3)
+                track.append((w[0] * a[0] + w[1] * c[0] + w[2] * d[0] + w[3] * b[0], w[0] * a[1] + w[1] * c[1] + w[2] * d[1] + w[3] * b[1]))
+            else:
+                track.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return track
+
+
+def _curve_controls(a: Point, b: Point) -> tuple[Point, Point]:
+    """Bezier control points between two ``(main, cross)`` points: it leaves and arrives along
+    the main direction, the controls half the main distance away."""
+    middle = (a[0] + b[0]) / 2
+    return (middle, a[1]), (middle, b[1])

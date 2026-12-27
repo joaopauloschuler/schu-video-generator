@@ -561,12 +561,14 @@ routing="straight")` places a directed graph in layers (what the `diagram` scene
 `nodes` are ids or `GraphNode(id, width, height, shape)` (`shape` `box`, `ellipse`,
 `diamond` or `stadium`: the outline edges are clipped to), `edges` are `(source, target)` pairs
 or `GraphEdge(source, target, label=(w, h))` (room for a label is kept in the gap next to the
-source). It returns a `GraphLayout`: `nodes[id]` → `NodePlace(x, y, width, height, layer,
-order)` centred on the origin (y up), `edges` → `EdgeRoute(source, target, points, reversed,
+source; labels that would cover each other move along their routes). It returns a
+`GraphLayout`: `nodes[id]` → `NodePlace(x, y, width, height, layer, order)` centred on the origin (y up), `edges` → `EdgeRoute(source, target, points, reversed,
 label_at)` in input order (`points` run from the source's outline to the target's; `reversed`
 marks an edge that closes a cycle and runs backwards), `layers`, `width`, `height` and
 `crossings`. `direction="TB"` stacks the layers top to bottom; `routing="orthogonal"` gives
-right-angled routes. Pure Python and deterministic; unknown ids and self-loops raise
+right-angled routes. If you draw the straight routes as smooth curves, pass `curved=True` and use
+the Bézier control points `layout.curve_controls(a, b)` between neighbouring points of a route: the
+labels then lie on these curves. Pure Python and deterministic; unknown ids and self-loops raise
 `VidgenError`. Draw the routes however your scene likes:
 
 ```python

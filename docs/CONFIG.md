@@ -13659,6 +13659,8 @@ icon; default `node_color`).
 arrow). The long form is `{from, to, label, style: solid | dashed, color}`. Each edge may be
 listed once, a node may not point to itself, and every id must be a node: `vidgen validate`
 reports e.g. `edges[2] (start -> shp): unknown node 'shp'; did you mean 'ship'? (nodes: ...)`.
+A label that would cover another one moves along its own edge; where there is no room, the gap
+between the layers grows.
 
 **Fitting.** Labels share one size: up to 1.3x the requested `size` when the diagram has room,
 else reduced (with the edge labels) down to the readable minimum (lint's `min_font`); per

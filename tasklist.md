@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 699** (the last completed step is 698). Each step raises this number in its commit.
+**Next step number: 700** (the last completed step is 699). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -712,7 +712,6 @@ Nice-to-have / performance
 - [ ] `vidgen tts --dry-run` counts the placeholder beats of a `vidgen plan` draft without naming its open `# TODO`s, and `vidgen validate` says `ok`
 - [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
 - [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers
-- [ ] `diagram`: the labels of edges that leave one node print over each other in 9:16 and 1:1 (edges that enter one node too), and in 16:9 with captions already with labels of 2-3 words; without captions they stack into a block that hides the arrows, where lint finds nothing: `layered_layout` (`graph.py`) puts each label in the middle of the gap and never compares labels. Slide them along their edges, else widen the node spacing
 - [ ] `callout` on a `line_chart` covers the curves although free space exists, and lint is silent: `label_avoid` (`scenes/callout_action.py`) does not know the curves. Let a scene offer thin obstacles, and prefer a place that crosses none
 - [ ] `translate-template` leaves out `terms:`, so a translated variant loses its concept colours without a warning
 - [ ] `vidgen validate --variant pt` answers only "unrecognized arguments" (`lint`, `storyboard` and `tts` take it): say that `validate` checks every variant

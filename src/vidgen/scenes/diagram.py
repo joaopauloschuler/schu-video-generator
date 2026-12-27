@@ -404,6 +404,7 @@ class Diagram(NarratedScene):
             routing="orthogonal" if p.routing == "orthogonal" else "straight",
             port_spacing=0.22 * u,
             label_margin=0.22 * u,
+            curved=p.routing == "curved",
         )
         return _Plan(layout, direction, wrap, size, edge_size, factor, False, 0.0)
 
@@ -532,7 +533,7 @@ class Diagram(NarratedScene):
         points = [np.array([x, y, 0.0]) for x, y in route.points]
         tip_length = float(np.clip(0.2 * u, 0.13, 0.26))
         main = RIGHT if plan.direction == "LR" else DOWN
-        path, end, tangent = self._path(points, main, tip_length)
+        path, end, tangent = self._path(points, main, tip_length, plan.layout)
         path.set_stroke(color, width=self.edge_stroke).set_fill(opacity=0)
         line: VMobject = path
         if edge.style == "dashed":
@@ -554,7 +555,7 @@ class Diagram(NarratedScene):
             parts.append(text)
         return _EdgeParts(VGroup(*parts), line, tip, pill)
 
-    def _path(self, points: list[np.ndarray], main: np.ndarray, tip: float) -> tuple[VMobject, np.ndarray, np.ndarray]:
+    def _path(self, points: list[np.ndarray], main: np.ndarray, tip: float, layout: GraphLayout) -> tuple[VMobject, np.ndarray, np.ndarray]:
         """The edge's line through ``points``, ending ``tip`` short of the last point (under the
         arrowhead); also that last point and the direction there (unit)."""
         end = points[-1]
@@ -569,7 +570,8 @@ class Diagram(NarratedScene):
                 if abs(d) < 1e-6:
                     path.add_line_to(b)
                 else:
-                    path.add_cubic_bezier_curve_to(a + main * d / 2, b - main * d / 2, b)
+                    c0, c1 = layout.curve_controls((a[0], a[1]), (b[0], b[1]))
+                    path.add_cubic_bezier_curve_to(np.array([*c0, 0.0]), np.array([*c1, 0.0]), b)
             return path, end, tangent
         tangent = _unit(points[-1] - points[-2])
         path.set_points_as_corners([*points[:-1], end - tangent * tip * 0.9])
