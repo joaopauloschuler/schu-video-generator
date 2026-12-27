@@ -4,7 +4,7 @@ import { PerspectiveCamera,Scene } from '../../src/vidgen/data/three/three.core.
 import { footfall,forestStudy,habitat,lanternPath,meadow,reply,walkerMotion } from './universe-forest.mjs';
 import { forestView,watchSubject } from './universe-forest-view.mjs';
 import { STOPS,surfaceField } from './universe-surface.mjs';
-import { aimRover,guideRover,roverPose,stepRover,switchSeat } from './universe-rover.mjs';
+import { aimRover,checkGround,guideRover,roverPose,stepRover,switchSeat } from './universe-rover.mjs';
 import { catalog,comparison,restoreJournal,study } from './universe-journal.mjs';
 import { scan } from './universe-survey.mjs';
 
@@ -40,6 +40,17 @@ test('tripod gait alternates support, pauses to browse and changes pace in a sto
   assert.equal(walkerMotion(s,0).feed,1);
   assert.equal(walkerMotion(s,7).feed,0);
   assert.ok(walkerMotion({...s,weather:'Storm'},1).distance>walkerMotion(s,1).distance);
+});
+
+test('a thaw releases the wildlife camera when the rover recovers to the gate',()=>{
+  const watch=grove.subjects.find(s=>s.site==='lake');
+  const c={...roverPose(plan),x:watch.x,z:watch.z-20,watch};
+  assert.ok(field.wet(c.x,c.z) && field.frozenAt(c.x,c.z));
+  checkGround(c,field,plan);
+  assert.equal(c.watch,watch);
+  checkGround(c,{...field,frozenAt:()=>false},plan);
+  assert.equal(c.watch,undefined);
+  assert.equal(c.message,'Recovered to north gate');
 });
 
 test('the guide parks with adult and calf in shutter range from the roof and trail',()=>{

@@ -56,6 +56,7 @@ export function checkGround(c,field,plan) {
   if (barrier(c.x,c.z,field,plan,c.parked ? .4 : 1.55) ||
     c.parked && barrier(c.parked.x,c.parked.z,field,plan,1.55)) {
     delete c.parked;
+    delete c.watch;
     Object.assign(c,roverPose(plan),{stop:c.stop,message:'Recovered to north gate'});
   }
 }
