@@ -21,16 +21,17 @@ import pytest
 import yaml
 
 from conftest import minimal_config, write_files
+from test_json_output import run_json
 from vidgen import extensions, tts
 from vidgen.cli import main
 from vidgen.config import VoiceConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
-from vidgen.render import pipeline
+from vidgen.render import pipeline, worker
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import render_project
-from vidgen.render.worker import frame_size
+from vidgen.render.worker import frame_size, keep_warnings
 from vidgen.subtitles import format_time
 
 FPS = 10
@@ -274,6 +275,12 @@ def fake_render(project: Project, preview: bool, scene_id: str, audio: bool = Tr
     timings.write_text(json.dumps({"render": meta}), encoding="utf-8")
 
 
+def store_warnings(project: Project, preview: bool, scene_id: str, stored: Any) -> None:
+    """Put ``warnings`` into the timings of a scene's render."""
+    path = pipeline.scene_timings_path(project, preview, scene_id)
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "warnings": stored}), encoding="utf-8")
+
+
 def test_scene_option_renders_that_scene_and_the_scenes_never_rendered(tmp_path: Path) -> None:
     root = four_scenes(tmp_path / "p")
     final, small = Project.load(root), Project.load(root, variant="small")
@@ -435,6 +442,83 @@ def test_render_with_scene_plans_only_that_scene_and_says_what_else(tmp_path: Pa
         render_project(Project.load(root), scenes=["lines"], force=True)
     assert planned[1] == ["one", "lines", "three", "four"]
     assert "--scene lines: also rendering 3 other scene(s) (one, three, four)" in capsys.readouterr().out
+
+
+# ----- the warnings of reused renders ---------------------------------------------------------------
+
+
+def test_reused_renders_give_the_warnings_kept_with_them(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    project = Project.load(four_scenes(tmp_path / "p"))
+    for sid in ("one", "lines", "three"):   # four has no render
+        fake_render(project, True, sid)
+        store_warnings(project, True, sid, [f"{sid} 1", f"{sid} 2"])
+    runs = pipeline.SceneRuns(rendered=["three"], warnings=[("three", "drawn now")])
+    pipeline.add_reused_warnings(project, True, runs, ["four", "three", "lines", "one"])
+    assert runs.warnings == [("one", "one 1"), ("one", "one 2"), ("lines", "lines 1"), ("lines", "lines 2"), ("three", "drawn now")]
+    assert capsys.readouterr().err == "warning: one 1\nwarning: one 2\nwarning: lines 1\nwarning: lines 2\n"
+    for damaged in ("text", ["text", 1], {"a": 1}, None):
+        store_warnings(project, True, "one", damaged)
+        runs = pipeline.SceneRuns()
+        pipeline.add_reused_warnings(project, True, runs, ["one"])
+        assert runs.warnings == [], damaged
+
+
+def test_the_worker_keeps_what_was_logged_about_the_scene() -> None:
+    logger = logging.getLogger("vidgen.test")
+    logger.warning("before")
+    with keep_warnings() as kept:
+        assert kept == []
+        for message in ("the page asked", "first line\nsecond", "the page asked"):
+            logger.warning(message)
+        logger.warning("cannot lock", extra={"machine": True})
+        logger.error("an error")
+    logger.warning("after")
+    assert kept == ["the page asked", "first line"]
+
+
+def test_the_worker_shows_a_message_once(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    logger, progress = logging.getLogger("vidgen"), logging.getLogger("vidgen.progress")
+    for each in (logger, progress):   # main() sets them up for a process of its own
+        monkeypatch.setattr(each, "handlers", [])
+        monkeypatch.setattr(each, "level", each.level)
+        monkeypatch.setattr(each, "propagate", True)
+
+    def draw(*_args: Any) -> None:
+        for message in ("twice", "once", "twice"):
+            logging.getLogger("vidgen.web").warning(message)
+            progress.info("web frames 1/1")
+
+    monkeypatch.setattr(worker, "render_scene", draw)
+    assert worker.main(["project", "scene"]) == 0
+    lines = capsys.readouterr().err.splitlines()
+    assert [line for line in lines if line.startswith("warning")] == ["warning: twice", "warning: once"]
+    assert lines.count("progress: web frames 1/1") == 3
+
+
+WARNS_EXT = """
+import logging
+from vidgen.api import *
+
+@scene("warns")
+class WarnsScene(NarratedScene):
+    def construct(self):
+        for _ in range(2):
+            logging.getLogger("vidgen.scenes").warning("the labels do not fit")
+        self.add(Dot())
+        self.wait(0.4)
+"""
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_a_warning_is_listed_once_whether_the_scene_was_drawn_or_reused(small: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
+    root = small([{"id": "w", "type": "warns", "params": {}, "duration": 0.4}], {"extensions/warns.py": WARNS_EXT})
+    expected = {"scene": "w", "message": "the labels do not fit"}
+    for status in ("rendered", "reused"):
+        code, doc, err = run_json(["render", str(root), "--preview", "--json"], capsys)
+        assert code == 0 and doc["scenes"][0]["status"] == status
+        assert doc["warnings"] == [expected] and err.count("warning: the labels do not fit\n") == 1, status
+    assert combined_timings(root, "preview")["scenes"][0]["warnings"] == [expected["message"]]
 
 
 # ----- single-scene projects ----------------------------------------------------------------------

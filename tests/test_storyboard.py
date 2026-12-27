@@ -16,7 +16,7 @@ from PIL import Image
 
 from conftest import minimal_config, write_files
 from test_json_output import documented, run_json
-from test_render import make_tone, write_project
+from test_render import make_tone, store_warnings, write_project
 from vidgen import sheets
 from vidgen.cli import main
 from vidgen.errors import VidgenError
@@ -432,8 +432,10 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
 
     # a changed scene is rendered again, the others are reused
     edit_config(root, lambda d: d["scenes"][2]["params"].update(text="Hello"))
+    store_warnings(Project.load(root), True, "q", ["kept with its render"])
     code, doc, _ = run_json(["storyboard", str(root), "--json", "--changes"], capsys)
     assert doc["rendered"] == ["t"] and doc["reused"] == ["m", "q"]
+    assert [entry for entry in doc["warnings"] if entry["scene"]] == [{"scene": "q", "message": "kept with its render"}]
     # --changes: only its still, against the one of the last storyboard
     assert doc["changes"]["compared"] == 4 and [(c["scene"], c["beat"]) for c in doc["changes"]["changed"]] == [("t", "t_b1")]
     assert [s["kind"] for s in doc["sheets"]] == ["changes"] and Path(doc["sheets"][0]["path"]).name == "changes-1.png"

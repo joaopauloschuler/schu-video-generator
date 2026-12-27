@@ -61,7 +61,7 @@ class StoryboardResult:
     """What :func:`make_storyboard` did: the sheets (video pages first, then scenes in config
     order; when it compared with kept stills, only the ``changes`` pages, then the sheets of the
     scenes that had none), the scenes rendered for it and those whose stills were reused, the
-    ``(scene_id, message)`` warnings of the workers and what changed (``None``: not asked)."""
+    ``(scene_id, message)`` warnings of all these renders and what changed (``None``: not asked)."""
 
     folder: Path
     format: FormatConfig
@@ -254,7 +254,7 @@ def make_storyboard(
     selected scenes even if their stills are current; ``changes``: also compare with the stills of
     the last storyboard at this ``per_beat`` and write before/after sheets.
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
 
     if per_beat < 1:
         raise VidgenError("--per-beat must be at least 1")
@@ -270,6 +270,7 @@ def make_storyboard(
 
     to_render = [sid for sid in selected if force or not stills_current(project, preview, sid, per_beat)]
     runs = render_scenes(project, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(project, preview, runs, selected)
     fmt = project.render_format(preview)
     folder = storyboard_dir(project, preview)
     result = StoryboardResult(

@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from test_json_output import documented, run_json
-from test_render import make_tone, streams, write_project
+from test_render import make_tone, store_warnings, streams, write_project
 from vidgen import cli
 from vidgen.animatic import AnimaticStill, Hold, captions_default, draw_captions, hold_plan, last_animatic_timings, with_captions
 from vidgen.project import Project
@@ -156,7 +156,9 @@ def test_tiny_animatic(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     # the stills are current: nothing is rendered, only ffmpeg runs; without captions the
     # frame in a hold is its still
     stamp = (root / "build" / "preview" / "scenes" / "m.mp4").stat().st_mtime_ns
+    store_warnings(Project.load(root), True, "q", ["kept with its render"])
     code, doc, _ = run_json(["animatic", str(root), "--json", "--no-captions", "--no-audio"], capsys)
+    assert doc["warnings"][-1] == {"scene": "q", "message": "kept with its render"}
     assert doc["rendered"] == [] and doc["reused"] == ["m", "q"] and doc["mix"] is None
     assert (root / "build" / "preview" / "scenes" / "m.mp4").stat().st_mtime_ns == stamp
     last = stills[-1]

@@ -89,7 +89,8 @@ def _acquire(path: Path, what: str) -> int | None:
     except OSError as exc:
         if fd is not None:
             os.close(fd)
-        log.warning("cannot lock %s (%s): do not start a second run of vidgen that writes %s", path, exc.strerror or exc, what)
+        log.warning("cannot lock %s (%s): do not start a second run of vidgen that writes %s", path, exc.strerror or exc, what,
+                    extra={"machine": True})
         return None
     if is_free:
         _write_owner(fd)

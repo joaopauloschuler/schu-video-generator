@@ -44,7 +44,8 @@ class OnlyResult:
     """What :func:`render_only` made: the file ``output`` of ``duration`` seconds, its ``timings`` (the combined
     timings of the scenes shown, in seconds of the excerpt), the scenes ``rendered`` in this run with their wall
     ``render_seconds``, those shown although out of date (``stale``) or changed meanwhile
-    (``changed_during_render``), and the workers' ``warnings`` ``(scene_id, message)``."""
+    (``changed_during_render``), and the ``warnings`` ``(scene_id, message)`` of the renders,
+    drawn in this run or reused."""
 
     output: Path
     duration: float
@@ -186,6 +187,7 @@ def render_only(
             log.warning("%s", stale_note)
         if changes is not None:
             log.warning("%s, so the video may mix two versions; run the same command again", changes)
+        pipeline.add_reused_warnings(project, preview, runs, shown)
         print("joining scenes", flush=True)
         excerpt = pipeline.Excerpt(output, project.render_dir(preview) / "only", _tails(project, preview, shown))
         try:

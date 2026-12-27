@@ -203,8 +203,9 @@ def theme_css(theme: Mapping[str, Any]) -> str:
 def page_head(theme: Mapping[str, Any] | None, shape: Mapping[str, Any] | None = None) -> str:
     """What vidgen inserts at the start of the page's ``<head>``: the theme's style sheet (when
     there is a theme), the script setting the shape attributes (when there is a ``shape``,
-    :func:`shape_script`) and the import map."""
-    style = f'<style id="{THEME_STYLE_ID}">\n{theme_css(theme)}\n</style>' if theme is not None else ""
+    :func:`shape_script`) and the import map. On one line, so that a line number Chromium names is
+    the line of the page's file."""
+    style = f'<style id="{THEME_STYLE_ID}">{theme_css(theme)}</style>'.replace("\n", " ") if theme is not None else ""
     script = shape_script(shape) if shape is not None else ""
     return f'{style}{script}<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
 

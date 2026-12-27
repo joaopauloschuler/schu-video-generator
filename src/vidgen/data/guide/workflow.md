@@ -21,7 +21,8 @@
 3. **`vidgen validate --json`**: fix every entry of `problems` (`location` is a config path such
    as `scenes[2].params.items`, `line` the line of the config it is written on, `message` says
    what is wrong and usually the fix: did-you-mean names, known values). Read `warnings` too (unused pronunciations, missing pictures,
-   chapters YouTube would ignore). Repeat until `ok` is true.
+   chapters YouTube would ignore). Repeat until `ok` is true. The commands that render list a scene's
+   `warnings` in every run, also when its render is reused, until the cause is fixed.
 4. **`vidgen storyboard`**: renders the preview (timed from word counts until audio exists) and
    writes contact sheets to `build/preview/storyboard/` (`video-1.png`, ...; one per scene in
    `scenes/<id>-1.png`; `--json` lists the paths). **Open the PNGs and look.** Each still is the

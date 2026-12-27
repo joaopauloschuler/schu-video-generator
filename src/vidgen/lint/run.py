@@ -382,7 +382,7 @@ def lint_project(
     ``readback`` (or when ``rules`` names it): the selected scenes' beats are then transcribed
     as ``vidgen readback`` does (cached transcripts reused; progress lines to ``log``).
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
     from vidgen.storyboard import scene_starts
 
     known = [s.id for s in project.config.scenes]
@@ -408,6 +408,7 @@ def lint_project(
     per_beat = SHORTS_STILLS if project.config.shorts_zones is not None else 1   # a Short: mid-beat stills too
     to_render = [sid for sid in selected if force or not _stills_current(project, preview, sid, per_beat)]
     runs = render_scenes(project, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(project, preview, runs, selected)
     result = LintResult(
         format=project.render_format(preview),
         preview=preview,

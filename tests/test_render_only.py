@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from conftest import write_files
+from test_render import store_warnings
 from test_render_steps import Workers, workers  # noqa: F401 - a fixture
 from vidgen import extensions
 from vidgen.cli import main
@@ -115,9 +116,12 @@ def test_only_the_scenes_asked_for_and_what_they_carry_are_drawn(
     assert drawn("--only", "d", "--only", "d") == ["d"]
     assert drawn("--only", "d") == []
     assert drawn("--only", "d", "--force") == ["d"]
+    for scene_id in ("a", "b"):
+        store_warnings(Project.load(root), True, scene_id, ["kept with its render"])
     capsys.readouterr()
     assert drawn("--only", "d", "--only", "a", "--json") == []
     document = json.loads(capsys.readouterr().out)
+    assert [entry for entry in document["warnings"] if entry["scene"]] == [{"scene": "a", "message": "kept with its render"}]
     assert document["command"] == "render" and document["only"] == ["a", "d"]
     assert document["outputs"] == {"video": (root / "exports" / "film_preview_only_a-d.mp4").as_posix()}
     assert [(scene["id"], scene["status"]) for scene in document["scenes"]] == [("a", "reused"), ("d", "reused")]

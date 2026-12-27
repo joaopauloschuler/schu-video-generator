@@ -15,7 +15,7 @@ from PIL import Image
 
 from conftest import minimal_config
 from test_json_output import documented, run_json
-from test_render import write_project
+from test_render import store_warnings, write_project
 from vidgen import config as config_module
 from vidgen.cli import main
 from vidgen.config import LINT_RULES, FormatConfig, LintConfig, LintRules, parse_config
@@ -397,7 +397,10 @@ def test_findings_merge_group_and_sort(faked: Path) -> None:
 
 def test_rules_scenes_and_fail_on(faked: Path) -> None:
     project = Project.load(faked)
+    for scene_id in ("intro", "main"):
+        store_warnings(project, True, scene_id, ["kept with its render"])
     only = lint_project(project, rules=["contrast"], scenes=["main"])
+    assert only.warnings == [("main", "kept with its render")]
     assert [f.rule for f in only.findings] == ["contrast"] and only.scenes == ["main"] and only.rules == ["contrast"]
     assert not only.failed and lint_project(project, rules=["contrast"], fail_on="warning").failed
     assert not lint_project(project, fail_on="never").failed

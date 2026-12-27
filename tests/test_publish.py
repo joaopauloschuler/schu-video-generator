@@ -430,6 +430,24 @@ def test_no_translation_line_in_the_source_language(make_project: MakeProject) -
         assert statuses(write_publish(Project.load(root, variant=variant)), "translation") == [], variant
 
 
+# ----- the warnings of the scenes -----------------------------------------------------------------
+
+
+def test_the_warnings_of_the_films_scenes_are_listed(make_project: MakeProject) -> None:
+    project = Project.load(make_project(film()))
+    write_recorded_join(project, "film")
+    assert statuses(write_publish(project), "scenes") == []
+    timings_file = project.render_dir(False) / "timings.json"
+    timings = json.loads(timings_file.read_text(encoding="utf-8"))
+    timings["scenes"][0]["warnings"] = ["scene 'a': the page asked for x.png"]
+    timings["scenes"][1]["warnings"] = "damaged"
+    timings["scenes"][2]["warnings"] = ["press: too many keys", "captions: too long"]
+    timings_file.write_text(json.dumps(timings), encoding="utf-8")
+    result = write_publish(project)
+    assert statuses(result, "scenes") == ["warning"] * 3 and result.failed == write_publish(project).failed
+    assert message(result, "scenes") == "scene 'a': the page asked for x.png | scene 'c': press: too many keys | scene 'c': captions: too long"
+
+
 # ----- the command -------------------------------------------------------------------------------
 
 

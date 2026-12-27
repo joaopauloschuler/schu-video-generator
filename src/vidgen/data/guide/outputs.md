@@ -34,7 +34,7 @@
   them with it.
 - **Upload texts**: after the final render, `vidgen publish` writes `<output>_publish.txt` (title,
   description with links, chapters, credits and references, tags, to paste into YouTube) and lists
-  what is missing or over YouTube's limits. Beats without a voice in the film are an error: run the
+  what is missing or over YouTube's limits and the warnings of the film's scenes. Beats without a voice in the film are an error: run the
   commands it names, or set `no_voice: true` in `publish:` for a film meant without one. The person
   who uploads answers YouTube's question about synthetic content. `credits:` here are written; the
   top-level `credits:` are spoken.

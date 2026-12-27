@@ -20,7 +20,7 @@ import pytest
 from PIL import Image
 
 from test_json_output import documented, run_json
-from test_render import make_tone, write_project
+from test_render import make_tone, store_warnings, write_project
 from vidgen import storyboard
 from vidgen.cli import main
 from vidgen.deck import deck_frames, stills_alike
@@ -130,7 +130,9 @@ def test_beat_mode_dedupes_alike_stills(deck_project: Path) -> None:
 
 def test_scene_mode_and_no_dedupe(deck_project: Path) -> None:
     project = Project.load(deck_project)
+    store_warnings(project, True, "points", ["kept with its render"])
     deck = deck_frames(project, mode="scene")
+    assert deck.warnings == [("points", "kept with its render")]
     assert [(s.scene, len(s.beats), s.still.name) for s in deck.slides] == [
         ("intro", 1, "intro_b1-1.png"), ("points", 3, "points_b3-1.png"), ("pause", 0, "pause-1.png"), ("end", 1, "end_b1-1.png")]
     assert [(s.at, s.until) for s in deck.slides] == [(0.0, 1.9), (1.9, 6.8), (6.8, 8.3), (8.3, 10.2)]

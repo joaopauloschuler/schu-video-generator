@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 687** (the last completed step is 686). Each step raises this number in its commit.
+**Next step number: 688** (the last completed step is 687). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -281,7 +281,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [ ] Looks seen as approximations: the real Milky Way is the algorithm's band on the real plane; dust does not dim point stars; the desert's canyon is one trough and a giant's bands painterly close up; no rotating black hole, jets or thick disc; hole and wormhole bend only the sky; the wormhole's skies are cube pictures (soft stars); the automatic exposure meters bodies and the sun only — each a design step's worth
 - [ ] Thin struts shimmer a little at middle distances (no FXAA); no ground for a lander; a moon beside a fly-by at its true distance is a point at best — choices of a shot more than faults
 - [ ] The contact sheet has no tiles of space-scale's modes or the craft views (no orbit data or `SpaceView` on the sheet's shared renderer)
-- [ ] `music:` track names are checked against `music_data.tracks`, not the score file; page warnings print only when a clip is drawn (not when a stored clip is reused)
+- [ ] `music:` track names are checked against `music_data.tracks`, not the score file
 - [ ] Outbound was never rendered at full size and nobody has listened to its score; no space film has run on Windows or macOS or a real GPU
 
 ## Phase AO — Air, planes and giant ships (owner's request, 2026-11-17)

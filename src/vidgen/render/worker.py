@@ -9,6 +9,7 @@ Writes ``<render_dir>/scenes/<scene_id>.mp4`` and ``<render_dir>/timings/<scene_
 per beat and an index in ``<render_dir>/frames/<scene_id>/`` (see :mod:`vidgen.capture`), the
 layout of those frames in ``<render_dir>/layout/<scene_id>.json`` (:mod:`vidgen.introspect`) and
 the scene's timing activity in ``<render_dir>/activity/<scene_id>.json`` (:mod:`vidgen.activity`).
+The timings keep the warnings logged while the scene was drawn (``warnings``), for runs that reuse the render.
 Exit code 0 on success, 1 for a
 :class:`VidgenError` (message on stderr as ``error: ...``), 2 for any other exception (full
 traceback on stderr, so extension authors see where their scene code failed).
@@ -29,15 +30,20 @@ import sys
 import tempfile
 import threading
 import traceback
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__
 from vidgen.errors import VidgenError
 from vidgen.fileio import locked_message, remove_file, write_text_atomic
 from vidgen.project import Project
+
+if TYPE_CHECKING:
+    from vidgen.render.opened_files import OpenedFiles
+    from vidgen.theme import Theme
 
 #: Manim's units on the shorter side of the frame (Manim's default frame height).
 FRAME_SHORT_SIDE = 8.0
@@ -204,6 +210,34 @@ def write_json(path: Path, data: Any) -> None:
     write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
+class _WarningKeeper(logging.Handler):
+    """Keeps in ``messages`` each warning once, its first line only (what the parent reads), without those
+    about this computer (``extra={"machine": True}``), which say nothing about the scene."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.levelno != logging.WARNING or getattr(record, "machine", False):
+            return
+        message = next(iter(record.getMessage().splitlines()), "")
+        if message not in self.messages:
+            self.messages.append(message)
+
+
+@contextmanager
+def keep_warnings() -> Iterator[list[str]]:
+    """Inside the block, the list fills with the warnings vidgen's loggers get (:class:`_WarningKeeper`)."""
+    keeper = _WarningKeeper()
+    logger = logging.getLogger("vidgen")
+    logger.addHandler(keeper)
+    try:
+        yield keeper.messages
+    finally:
+        logger.removeHandler(keeper)
+
+
 def _carried_in(project: Project, preview: bool, scene_id: str) -> tuple[dict[str, Any] | None, str | None]:
     """The objects ``scene_id`` carries from the scene before (its ``carry:``)
     as that scene's render recorded them, and the fingerprint of that render; ``(None, None)``
@@ -253,14 +287,8 @@ def render_scene(
     config's ``render.intermediate`` (``vidgen render --intermediate``).
     Call it only in a fresh process: this is the body of the worker.
     """
-    from vidgen import carry, extensions, registry
-    from vidgen.activity import MotionTrack, activity_document
-    from vidgen.capture import FrameCapture, StillWriter
+    from vidgen import extensions
     from vidgen.fonts import register_bundled_fonts
-    from vidgen.introspect import LayoutRecorder
-    from vidgen.render.encode_colors import bt709_frames
-    from vidgen.render.ffmpeg import tag_scene
-    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests, overlays_follow_video
     from vidgen.render.opened_files import OpenedFiles, recording
 
     if frames < 0:
@@ -279,6 +307,26 @@ def render_scene(
     opened_files = OpenedFiles(project) if extensions.has_extension_code(project) else None
     with recording(opened_files):
         theme = extensions.activate(project)
+    # not before: the parent activates the project too and prints those warnings itself
+    with keep_warnings() as warnings:
+        return _draw_scene(project, scene_id, preview, theme, audio, progress, frames, guide_passes, opened_files, warnings)
+
+
+def _draw_scene(
+    project: Project, scene_id: str, preview: bool, theme: Theme, audio: bool, progress: bool, frames: int,
+    guide_passes: tuple[str, ...], opened_files: OpenedFiles | None, warnings: list[str],
+) -> Path:
+    """:func:`render_scene` once ``project`` is active, with its ``theme``: draw the scene and write its files.
+    ``warnings``: those logged so far, read when the timings are written."""
+    from vidgen import carry, registry
+    from vidgen.activity import MotionTrack, activity_document
+    from vidgen.capture import FrameCapture, StillWriter
+    from vidgen.introspect import LayoutRecorder
+    from vidgen.render.encode_colors import bt709_frames
+    from vidgen.render.ffmpeg import tag_scene
+    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, input_digests, overlays_follow_video
+    from vidgen.render.opened_files import recording
+
     spec = project.scene(scene_id)
     cls = registry.get(spec.type).cls
     inputs = fingerprint_inputs(project, scene_id)  # the inputs as they are when rendering starts
@@ -371,6 +419,8 @@ def render_scene(
         write_json(frames_dir / "index.json", writer.index(scene_id, frames, fmt.width, fmt.height, fmt.fps))
         write_json(layout_path, recorder.document(scene, frames))
         write_json(activity_path, activity_document(scene, motion, fmt.fps))
+    if warnings:
+        timings["warnings"] = warnings
     write_json(scene_timings_path(project, preview, scene_id), timings)
     return target
 
@@ -380,6 +430,20 @@ class _LevelFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return f"{record.levelname.lower()}: {record.getMessage()}"
+
+
+class _EachMessageOnce(logging.Filter):
+    """Drops a message this process has shown: a page is opened again for its depth pass and its text."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown: set[tuple[int, str]] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = (record.levelno, record.getMessage())
+        is_new = message not in self.shown
+        self.shown.add(message)
+        return is_new
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -444,6 +508,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(_LevelFormatter())
+    handler.addFilter(_EachMessageOnce())
     logger = logging.getLogger("vidgen")
     logger.addHandler(handler)
     logger.setLevel(logging.WARNING)

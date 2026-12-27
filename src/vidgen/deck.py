@@ -245,7 +245,7 @@ def deck_frames(
     near-identical slides of a scene; ``jobs``: scenes rendered in parallel; ``force``: render
     every scene again.
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
     from vidgen.storyboard import scene_starts, stills_current
 
     if mode not in DECK_MODES:
@@ -260,6 +260,7 @@ def deck_frames(
     ids = [s.id for s in source.config.scenes]
     to_render = [sid for sid in ids if force or not stills_current(source, preview, sid, per_beat)]
     runs = render_scenes(source, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(source, preview, runs, ids)
     deck = Deck(
         project=project,
         format=source.render_format(preview),

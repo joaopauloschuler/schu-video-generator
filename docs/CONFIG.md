@@ -452,7 +452,8 @@ publish:               # optional, as is every key
   more); `<` or `>` in the title or description; in a variant in another language than the base
   config, beats in the source language, or a translation whose source now has other numbers; the
   thumbnail is over 50 MB; the film shows the mock provider's test clips (`videogen: {provider: mock}`).
-- **A warning**: a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
+- **A warning**: a warning the render of one of the film's scenes gave (the `scenes` lines, such as a file a page
+  asked for and did not find); a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
   changed since the video was joined (an update of vidgen counts as a change of every scene); a
   beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
   not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no
@@ -9039,7 +9040,7 @@ does not return within 90 s (a space scene bakes its worlds' maps there: a 2048 
 within 10 s (the page's first frame: 90 s), stops the render with `scene '<id>': frame(t=0.500) in <file> did not return within
 10 s: a loop that never ends or a promise that never settles …`; vidgen ends the page's process.
 
-**Warnings from the page** (Step 376). A page may leave sentences for vidgen's log in the array `globalThis.__vidgenNotes` during `load`; vidgen prints each as a warning (`scene 'x': ...`) once the page has loaded, in `vidgen still` and when the clip is drawn (not when a stored clip is reused). The [`space`](#space) scene's page reports its camera's and bodies' checks this way; `pageNote(text)` of `vidgen/space-scene` adds one. Nothing about the clip or its key changes.
+**Warnings from the page.** A page may leave sentences for vidgen's log in the array `globalThis.__vidgenNotes` during `load`; vidgen prints each as a warning (`scene 'x': ...`) once the page has loaded, in `vidgen still` and when the clip is drawn, and again in each run that reuses the clip. The [`space`](#space) scene's page reports its camera's and bodies' checks this way; `pageNote(text)` of `vidgen/space-scene` adds one. Nothing about the clip or its key changes.
 
 **Cache**. The screenshots, with their transparency, are written to a lossless clip
 `build/<quality>/web/<scene>.mkv` with `<scene>.json` beside it: what it was drawn from (the size,
@@ -21524,7 +21525,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 | `vidgen` | str | vidgen package version |
 | `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
-| `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
+| `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
 | `jobs` | object | only with [`--jobs auto`](#parallel-renders---jobs): `{requested: "auto", jobs, cores, per_job_bytes, available_bytes, memory_source, reason}` (`available_bytes` / `memory_source` `null` when the memory could not be read) |
 
@@ -21832,8 +21833,8 @@ difference between two palette colours).
 | `changed_during_render` | list | the ids of the scenes changed, added or removed while this run drew scenes (`[]`: none; a warning says what changed, also when the config no longer loads or only the order changed) |
 | `scenes` | list | config order: `{id, type, status, start, duration, render_seconds, beats}`; `status` is `rendered` or `reused` (an existing render was joined, see `--scene`), `stale: true` is added to a reused scene whose render is out of date (absent otherwise), `render_seconds` the worker's wall time (`null` when reused), `start`/`duration` in the video, `beats` lists `{id, start, end}` (absolute; `end` excludes `narration.pad`) |
 
-`warnings` includes those printed by scene code during rendering (e.g. beats a scene never
-narrated), with their `scene`, and YouTube's chapter rules the list breaks (`chapters: ...`). On failure, `error.details` is `{failed, rendered}`: `failed`
+`warnings` includes those of scene code (e.g. beats a scene never narrated), with their `scene`, for
+scenes drawn in this run and reused ones, and YouTube's chapter rules the list breaks (`chapters: ...`). On failure, `error.details` is `{failed, rendered}`: `failed`
 lists `{scene, exit_code, output_tail}` (the last 60 lines of the worker's output; exit code 1
 for a vidgen error, 2 for an exception in scene code), `rendered` the scene ids rendered before
 (or, with `--keep-going`, besides) the failures. With `--force` or `--scene`, once a scene was
@@ -22014,7 +22015,7 @@ on a failed scene are as for `vidgen render --json`.
 | `variant` | str \| null | |
 | `file` | str | the text file written |
 | `title`, `description`, `tags` | str, str, list | the texts to upload |
-| `checks` | list | `{name, status, message}`: `name` is `video`, `voice` (absent without narrated beats or a record of the render), `translation` (only for a variant in another language than the base config), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `scenes` (only when the film's scenes were drawn with warnings), `voice` (absent without narrated beats or a record of the render), `translation` (only for a variant in another language than the base config), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 

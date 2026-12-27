@@ -91,8 +91,8 @@ class RenderResult:
     ``changed_during_render``: the scenes edited, added or removed while this run drew scenes
     (:func:`changes_during_render`).
     ``timings`` is the content of ``timings_file``; ``render_seconds`` the wall time of each
-    scene rendered in this run; ``warnings`` the ``(scene_id, message)`` warnings printed by
-    the workers of this run, in config order. ``frames_index`` is ``build/.../frames/index.json``
+    scene rendered in this run; ``warnings`` the ``(scene_id, message)`` warnings of the renders of
+    all scenes, drawn in this run or reused, in config order. ``frames_index`` is ``build/.../frames/index.json``
     when stills were requested, else ``None``; ``chapters`` the YouTube chapter list
     ``<output>_chapters.txt`` when one was written (the video has chapters and
     ``chapters.youtube``), else ``None``; ``thumbnail`` the thumbnail written after the join
@@ -126,7 +126,7 @@ class RenderResult:
 class SceneRuns:
     """What :func:`render_scenes` did, in config order: scenes rendered, failures
     (``{scene, exit_code, output_tail}``), wall seconds per scene, ``(scene_id, message)``
-    worker warnings and the bytes of frames clips deleted after their scenes rendered
+    worker warnings (:func:`add_reused_warnings` adds those of reused renders) and the bytes of frames clips deleted after their scenes rendered
     (``render.keep_intermediates: false``)."""
 
     rendered: list[str] = field(default_factory=list)
@@ -270,6 +270,23 @@ def _recorded_timings(project: Project, preview: bool, scene_id: str) -> dict[st
     except (OSError, ValueError):
         return {}
     return timings if isinstance(timings, dict) else {}
+
+
+def stored_warnings(timings: Mapping[str, Any]) -> list[str]:
+    """The warnings kept in the ``timings`` of a scene's render, or in its entry of a video's; none when they are damaged."""
+    stored = timings.get("warnings")
+    return stored if isinstance(stored, list) and all(isinstance(message, str) for message in stored) else []
+
+
+def add_reused_warnings(project: Project, preview: bool, runs: SceneRuns, shown: Collection[str]) -> None:
+    """Print the warnings kept with the renders of the scenes ``shown`` that ``runs`` did not draw, as when they
+    were drawn, and add them to ``runs.warnings`` (config order)."""
+    order = {spec.id: i for i, spec in enumerate(project.config.scenes)}
+    for scene_id in sorted(set(shown) - set(runs.rendered), key=order.__getitem__):
+        for message in stored_warnings(_recorded_timings(project, preview, scene_id)):
+            print(f"warning: {message}", file=sys.stderr, flush=True)
+            runs.warnings.append((scene_id, message))
+    runs.warnings.sort(key=lambda w: order[w[0]])   # stable: a scene's warnings keep their order
 
 
 def _usable_render(
@@ -815,7 +832,7 @@ def prepare_join(
 
     Each scene's ``fingerprint`` (as its render recorded it) and ``intermediate`` (the setting it
     depends on, also from the command line) go into the combined timings for
-    :func:`outdated_video_note`.
+    :func:`outdated_video_note`; its render's ``warnings`` for ``vidgen publish``.
 
     With an ``excerpt``, a scene whose overlays wait beside its first frames for a push or wipe gets
     them back also where that transition is left out.
@@ -862,6 +879,9 @@ def prepare_join(
         fingerprint = timings.get("render", {}).get("fingerprint")
         if fingerprint is not None:  # as recorded, not computed now: --scene joins out-of-date renders too
             entry["fingerprint"] = fingerprint
+        warnings = stored_warnings(timings)
+        if warnings:
+            entry["warnings"] = warnings
         if scene_sfx:
             entry["sfx"] = [e.to_json() for e in scene_sfx]
         if timings.get("ambience"):  # a stage's rain bed, at video times
@@ -1760,6 +1780,7 @@ def _render_and_join(
             log.warning("%s", stale_note)
         if changes is not None:
             log.warning("%s, so the video may mix two versions; run %s (it renders only what is out of date)", changes, next_command())
+        add_reused_warnings(project, preview, runs, known)
         print("joining scenes", flush=True)
         sounds = played_sounds([_recorded_timings(project, preview, sid) for sid in known])
         join_inputs = join_record(project, sounds, not no_audio, config_before_hooks, preview)   # before the join: an edit during it is a later one

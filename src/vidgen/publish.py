@@ -17,7 +17,7 @@ from vidgen.next_command import render_command, thumbnail_command, translate_tem
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.join_inputs import changed_join_inputs
-from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note
+from vidgen.render.pipeline import description_sources, joined_video, last_join, outdated_video_note, stored_warnings
 from vidgen.text_units import estimated_words
 from vidgen.translated_files import outdated_file_warnings
 from vidgen.translation import _few, has_own_translations, is_in_other_language, source_language_texts, untranslated_warnings
@@ -151,6 +151,16 @@ def _final_film(project: Project) -> _Film:
     checks = [PublishCheck("video", "warning", message) for message in notes]
     checks = checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")]
     return _Film(path, timings, checks, changed_join_inputs(project, timings))
+
+
+def _scene_checks(film: _Film) -> list[PublishCheck]:
+    """A warning for each one its scenes' renders gave (:func:`~vidgen.render.pipeline.stored_warnings`)."""
+    checks = []
+    for scene in () if film.timings is None else film.timings["scenes"]:
+        for message in stored_warnings(scene):
+            where = "" if message.startswith("scene '") else f"scene '{scene['id']}': "
+            checks.append(PublishCheck("scenes", "warning", f"{where}{message}"))
+    return checks
 
 
 def _voicing_commands(project: Project, statuses: Sequence[BeatAudioStatus]) -> str:
@@ -352,7 +362,7 @@ def write_publish(project: Project) -> PublishResult:
     texts = publish_texts(project, chapters)
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
     checks = [
-        *film.checks, *_voice_checks(project, film), *_translation_checks(project), *_text_checks(texts, has_own_text), *chapter_checks,
+        *film.checks, *_scene_checks(film), *_voice_checks(project, film), *_translation_checks(project), *_text_checks(texts, has_own_text), *chapter_checks,
         _subtitles_check(film), *_translated_file_checks(project, film), _thumbnail_check(project, film), *_footage_checks(project), _disclosure_check(project),
     ]
     write_text_keeping_edits(project, False, path, texts.file_text())

@@ -243,7 +243,7 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
     """
     from vidgen import extensions
     from vidgen.render import ffmpeg as ff
-    from vidgen.render.pipeline import SceneRuns, audio_language, prepare_join, render_scenes, video_cues
+    from vidgen.render.pipeline import SceneRuns, add_reused_warnings, audio_language, prepare_join, render_scenes, video_cues
     from vidgen.storyboard import stills_current
 
     if jobs < 1:
@@ -253,6 +253,7 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
     to_render = [sid for sid in known if not stills_current(project, True, sid, None)]
     # current stills mean the scenes were checked when they were rendered from this config
     runs = render_scenes(project, True, to_render, jobs=jobs, frames=1) if to_render else SceneRuns()
+    add_reused_warnings(project, True, runs, known)
     ffmpeg = ff.find_ffmpeg()
     fmt = project.render_format(True)
     work = animatic_dir(project)

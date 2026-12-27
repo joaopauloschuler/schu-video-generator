@@ -1614,7 +1614,8 @@ class Source:
             if kind == "composed":
                 from vidgen.synth import symusic_status
 
-                log.warning("music: compose (mood %s) needs symusic (%s); playing the built-in bed '%s' instead", cue.compose.mood, symusic_status(), bed)  # type: ignore[union-attr]
+                log.warning("music: compose (mood %s) needs symusic (%s); playing the built-in bed '%s' instead", cue.compose.mood, symusic_status(), bed,  # type: ignore[union-attr]
+                            extra={"machine": True})
                 self.kind, self.label = "bed", f"{cue.label} (bed {bed}: no symusic)"
             data = bed_loop(bed)
             self.seamless = True
