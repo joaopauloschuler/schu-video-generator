@@ -278,6 +278,9 @@ class Diagram(NarratedScene):
     #: Factors for the gaps between layers tried, widest first, when the diagram fits with room
     #: to spare (1.4x these between the nodes of a layer).
     spreads = (1.8, 1.5, 1.25, 1.0)
+    #: Factors for the gaps between the nodes of a layer tried, before the text shrinks, when
+    #: edges have labels: labels further apart may need less room between the layers.
+    label_node_gaps = (1.0, 1.4, 1.75, 2.1, 2.5, 4.0)
     #: Labels stay this much above the readable size (lint measures short lowercase words a
     #: little smaller than their font size says).
     floor_margin = 1.05
@@ -351,15 +354,19 @@ class Diagram(NarratedScene):
         while f > lowest + 1e-9:
             f = max(lowest, f * 0.9)
             factors.append(f)
-        plan = None
+        node_gaps = self.label_node_gaps if any(e.label for e in p.edges) else (1.0,)
         for factor in factors:
             sizes = (max(min(size, floor), size * factor), max(min(edge_size, floor), edge_size * factor))
-            plan = self._plan(direction, wrap, sizes, factor)
-            plan = plan._replace(shrink=min(body.width / max(plan.layout.width, 1e-6), body.height / max(plan.layout.height, 1e-6)))
-            if plan.shrink >= 1.0 - 1e-6:
-                return plan._replace(fits=True)
-        assert plan is not None
-        return plan
+            best = None
+            for node_gap in node_gaps:
+                plan = self._plan(direction, wrap, sizes, factor, (1.0, node_gap))
+                plan = plan._replace(shrink=min(body.width / max(plan.layout.width, 1e-6), body.height / max(plan.layout.height, 1e-6)))
+                if plan.shrink >= 1.0 - 1e-6:
+                    return plan._replace(fits=True)
+                if best is None or plan.shrink > best.shrink:
+                    best = plan
+        assert best is not None
+        return best
 
     def _spread(self, plan: "_Plan", body: Region) -> "_Plan":
         """The plan with wider gaps (up to :attr:`spreads`) where the body has room to spare, so

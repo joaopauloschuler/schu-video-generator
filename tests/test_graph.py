@@ -222,7 +222,7 @@ CLEAR_LABELS = [[(-1.05, 0.3), (-1.05, -0.3), (1.25, 0.3), None], [(0.75, 0.65),
 
 
 def test_labels_without_conflict_keep_their_place() -> None:
-    edges = [GraphEdge("a", "b", (1.0, 0.3)), GraphEdge("a", "c", (1.2, 0.3)), GraphEdge("b", "d", (0.8, 0.3)), GraphEdge("c", "d")]
+    edges = [GraphEdge("a", "b", (1.2, 0.3)), GraphEdge("a", "c", (1.0, 0.3)), GraphEdge("b", "d", (0.8, 0.3)), GraphEdge("c", "d")]
     wide = layered_layout(boxes("abcd"), edges, curved=True)
     assert (wide.width, wide.height) == CLEAR_SIZES[0]
     assert [e.label_at for e in wide.edges] == CLEAR_LABELS[0]
@@ -274,6 +274,21 @@ def test_a_label_slides_before_the_gap_grows() -> None:
     both = layered_layout(boxes("abcd"), [GraphEdge(*p, s) for p, s in zip(pairs, sizes)], curved=True)
     assert not any(overlap(a, b) for a, b in itertools.combinations(label_boxes(both, sizes), 2))
     assert both.width == one.width
+
+
+def test_the_labels_of_a_fan_stand_next_to_the_far_ends_of_their_arrows() -> None:
+    size = (1.3, 0.4)
+    down = layered_layout(boxes("abcd"), [GraphEdge(u, v, size) for u, v in FAN], direction="TB", node_gap=1.0)
+    up = layered_layout(boxes("abcd"), [GraphEdge(v, u, size) for u, v in FAN], direction="TB", node_gap=1.0)
+    for layout, sign in ((down, 1), (up, -1)):
+        labels = [e.label_at for e in layout.edges if e.label_at]
+        assert len(labels) == 3 and all(sign * y < sign * layout.nodes["a"].y / 5 for _, y in labels)
+        assert labels[0][1] == pytest.approx(labels[2][1]) and labels[1][1] == pytest.approx(labels[0][1], abs=0.05)
+
+
+def test_a_label_wider_than_the_nodes_counts_in_the_size() -> None:
+    layout = layered_layout(boxes("ab"), [GraphEdge("a", "b", (5.0, 0.4))], direction="TB")
+    assert layout.width == pytest.approx(5.0)
 
 
 def test_curve_controls_follow_the_direction() -> None:
