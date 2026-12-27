@@ -17,7 +17,7 @@ from test_lint import check, shape, still_png, text
 from test_mark_action import load, tiny_frame, writer
 from vidgen.callouts import callout_area
 from vidgen.cli import project_problems
-from vidgen.connect_path import END_GAP, SPILL, label_place, path_boxes, path_length, plan_link, route_points, runs_through
+from vidgen.connect_path import END_GAP, SPILL, label_place, path_boxes, path_length, plan_link, point_at, route_points, runs_through
 from vidgen.errors import VidgenError
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint.narration_rule import narration_picture
@@ -178,13 +178,24 @@ def test_a_side_route_of_a_row_runs_above_or_below_it() -> None:
 def test_a_side_label_stands_outside_the_line_else_where_it_is_free() -> None:
     top, low = box(0, 1, 3, 0.4), box(0, -1, 3, 0.4)
     route, place = plan_link(top, low, "side", (), FRAME, (1.0, 0.4))
-    assert place is not None and place.offset[1] == 0 and place.offset[0] * route.sides[0][0] == pytest.approx(0.62)
+    assert place is not None and place.offset[1] == 0 and place.offset[0] * route.sides[0][0] == pytest.approx(0.63)
     narrow = Region(-2.2, -3.5, 2.2, 3.5)
     route, place = plan_link(top, low, "side", (), narrow, (1.0, 0.4))
     assert place is not None and place.offset[0] * route.sides[0][0] <= 0 and not place.is_blocked   # on the line or inside
     between = tuple(box(0, y, 3, 0.3) for y in (0.5, 0, -0.5))
     route, place = plan_link(top, low, "side", between, narrow, (1.2, 0.3))
     assert place is not None and abs(place.offset[1]) > 0.3 and not place.is_blocked   # beyond a corner
+
+
+def test_a_side_label_keeps_off_the_arms_of_the_bracket() -> None:
+    top, middle, low = Region(-3, 0.745, 1.56, 1.03), Region(-3, -0.12, 1.75, 0.24), Region(-3, -0.935, 2.05, -0.646)   # rows of a table in 9:16
+    size = (1.65, 0.51)
+    route, place = plan_link(top, low, "side", (middle,), Region(-3.4, -6, 3.4, 6), size)
+    points = route_points(top, low, route)
+    assert place is not None and not place.is_blocked
+    x, y = point_at(points, place.share)[:2] + place.offset
+    arms = points[(np.abs(points[:, 1] - points[0][1]) < 1e-6) | (np.abs(points[:, 1] - points[-1][1]) < 1e-6)]
+    assert len(arms) > 10 and not runs_through(arms, [box(x, y, size[0] + 0.2, size[1] + 0.2)])
 
 
 # ----- on scenes ----------------------------------------------------------------------------------------
@@ -219,7 +230,7 @@ LONG_BETWEEN = "token = read_key()\nx = 1\nresult = client.send(url, payload, ti
 
 @pytest.mark.parametrize(("scene_type", "params", "first", "second"), [
     ("code", {"code": LONG_BETWEEN}, "line1", "line4"),
-    ("code", {"code": LONG_BETWEEN}, "line1", "line2"),
+    pytest.param("code", {"code": LONG_BETWEEN}, "line1", "line2", marks=pytest.mark.slow),
     ("table", {"header": ["Plan", "Price"], "rows": [["Free", "0"], ["Team", "12"], ["Business", "30"]]}, "row1", "row3"),
 ])
 def test_auto_joins_two_rows_of_a_vertical_frame_beside_them(

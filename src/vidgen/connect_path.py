@@ -52,8 +52,8 @@ SPILL, SPILLED, NARROW = 0.3, 2.0, 8.0
 COLUMN_WIDTH, COLUMN_HEIGHT = 0.5, 0.2
 #: What another route than beside the column costs ``auto`` there: less than a box run through.
 NOT_BESIDE = 4.0
-#: Where along the line of a side route its label may stand, and the room (units) between the two.
-SIDE_SPOTS, SIDE_LABEL_GAP = (0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74, 0.2, 0.8, 0.14, 0.86), 0.12
+#: Where along the line of a side route its label may stand, and the room (units) between the two (more than ``CLEARANCE``).
+SIDE_SPOTS, SIDE_LABEL_GAP = (0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74, 0.2, 0.8, 0.14, 0.86), 0.13
 #: The cost of a label beyond a corner of that line.
 AT_CORNER = 4.5
 #: Costs: a box run through (or covered by the label) and each unit inside it, one passed too closely,
@@ -62,8 +62,9 @@ AT_CORNER = 4.5
 CROSSED, INSIDE, CLOSE, OUTSIDE, SHORT, LENGTH, TURN, TIGHT = 8.0, 2.0, 0.6, 12.0, 10.0, 0.15, 0.12, 0.3
 #: The cost of a label that does not sit on its arrow, and of each unit between it and the middle.
 BESIDE, APART = 1.0, 0.8
-#: Where along the arrow its label may sit on it, and the length (units) that shows on each side then.
-ON_PATH, SHOWS = (0.5, 0.42, 0.58, 0.34, 0.66), 0.45
+#: Where along the arrow its label may sit on it, and the length (units) that shows on each side then, up to
+#: ``CLEARANCE`` from the label.
+ON_PATH, SHOWS = (0.5, 0.42, 0.58, 0.34, 0.66), 0.33
 #: How many of the best routes are tried with the label.
 TRIED = 16
 #: Distances (units) tried between the arrow's middle and a label beside it.
@@ -401,7 +402,7 @@ def _beside_line(
     for (away, cost), share in product(((beside, 0.0), (0.0, 0.1), (-beside, 0.5)), SIDE_SPOTS):
         index = int(line[0] + round(share * (line[-1] - line[0])))
         spot = _box(points[index][0] + away * side[0], points[index][1] + away * side[1], *size)
-        if (away or _shown_beside(points, spot) >= SHOWS) and _is_free(spot, avoid, bounds, clearance):
+        if _shown_beside(points, spot) >= SHOWS and _is_free(spot, avoid, bounds, clearance):
             return _place_at(points, index, spot, cost)
     return None
 
@@ -421,8 +422,9 @@ def _beyond_corner(size: tuple[float, float], points: np.ndarray, side: tuple[in
 
 
 def _shown_beside(points: np.ndarray, spot: Region) -> float:
-    """The length of the path that shows on the shorter side of a label at ``spot``."""
-    hidden = np.flatnonzero(_within(points, spot))
+    """The length of the path on the shorter side of a label at ``spot``, up to where it comes within
+    ``CLEARANCE`` of it (a piece that runs along its edge does not count)."""
+    hidden = np.flatnonzero(_within(points, spot, CLEARANCE))
     steps = len(points) - 1
     return min(hidden[0], steps - hidden[-1]) * path_length(points) / steps if len(hidden) else math.inf
 
