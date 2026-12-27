@@ -1603,7 +1603,7 @@ scenes:
 
 | key | default | |
 |---|---|---|
-| `path` | required | file relative to the project: a picture (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says, or a clip (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`); transparent parts show the theme's background |
+| `path` | required | file relative to the project: a picture (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says, its transparent parts showing the theme's background; or a clip (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`; a WebM's transparency is ignored) |
 | `shade` | `0.8` | 0–1: how much of the theme's background covers the picture; `0` shows it as it is, `1` hides it. On a light theme the picture gets lighter |
 | `blur` | `0` | 0–100: blur radius in pixels of a frame 1080 pixels on its shorter side, scaled to the render |
 | `focus` | `[0.5, 0.5]` | the point `[x, y]` (0–1, `0, 0` = top left) kept nearest the middle when the picture is cropped to fill the frame; useful for a 9:16 variant |

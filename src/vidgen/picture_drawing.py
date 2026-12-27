@@ -39,8 +39,14 @@ def install_cropped_drawing(camera: Any, *, see_through: bool = False) -> None:
     def display_see_through(image_mobject: Any, pixel_array: np.ndarray) -> None:
         alone = np.zeros_like(pixel_array)
         draw(image_mobject, alone)
-        alone[..., :3] = _share(alone[..., :3], alone[..., 3:])
-        pixel_array[:] = lay_over(alone, pixel_array)
+        rows = np.flatnonzero(alone[..., 3].any(axis=1))
+        if not rows.size:
+            return
+        columns = np.flatnonzero(alone[rows[0] : rows[-1] + 1, :, 3].any(axis=0))
+        box = slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)   # the whole frame costs 80 ms at 1080p
+        shown = alone[box]
+        shown[..., :3] = _share(shown[..., :3], shown[..., 3:])
+        pixel_array[box] = lay_over(shown, pixel_array[box])
 
     if see_through:
         camera.display_image_mobject = display_see_through
