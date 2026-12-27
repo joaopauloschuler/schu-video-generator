@@ -15,7 +15,7 @@ import numpy as np
 from vidgen.actions import match_names
 from vidgen.api import *
 from vidgen.connect_path import (
-    part_of_path, path_boxes, path_length, plan_link, point_at, route_points, runs_through,
+    RouteWish, is_out_of_room, part_of_path, path_boxes, path_length, plan_link, point_at, route_points, runs_through,
 )
 
 from .actions import _alpha
@@ -33,6 +33,8 @@ TIP_WIDTH, OVERLAP = 0.95, 0.15
 DASH, GAP = 0.16, 0.11
 #: A box at most this many times as high as a target it runs through is the row of text it is in.
 ROW = 2.0
+#: The largest height (units) of the dots in a window's title bar; three data points stand further apart.
+WINDOW_DOT = 0.3
 #: Shares of the run time after which the arrow is drawn, and from which its label fades in.
 DRAWN, LABEL_FROM = 0.75, 0.5
 
@@ -100,6 +102,19 @@ def opacity_shown(scene: NarratedScene, target: Target) -> float:
     return max((_alpha(m) for part in scene.on_screen_parts(target) for m in part.family_members_with_points()), default=0.0)
 
 
+def text_rows(scene: NarratedScene, target: Target) -> list[Region]:
+    """The boxes of what is drawn of ``target``, joined where they stand side by side: the rows of a wrapped
+    text from the top (a single one for a shape with its text)."""
+    drawn = [callout_area(m) for part in scene.on_screen_parts(target) for m in part.family_members_with_points()]
+    rows: list[Region] = []
+    for box in sorted(drawn, key=lambda box: -box.y1):
+        if rows and box.y1 > rows[-1].y0:
+            rows[-1] = _union([rows[-1], box])
+        else:
+            rows.append(box)
+    return rows
+
+
 class Link(Callout):
     """The arrow (``mark``) and its label (``tag``) between two targets: a :class:`Callout`, so later
     labels keep clear of it."""
@@ -115,16 +130,19 @@ class Link(Callout):
         #: How much of the arrow is drawn, and how far its label has faded in (0-1).
         self.progress = self.label_shown = 1.0
 
-    def lay_out(self, wanted: str, avoid: list[Region], coming: list[Region], bounds: Region) -> None:
+    def lay_out(self, wanted: RouteWish, avoid: list[Region], coming: list[Region], bounds: Region) -> None:
         """Choose the route and the label's place, clear of ``avoid`` (on screen) and of ``coming`` (parts
         that will be), and follow the two targets from now on."""
         size = (self.tag.width, self.tag.height) if self.tag is not None else None
-        self.route, self.place = plan_link(*self.areas, wanted, [*avoid, *coming], bounds, size)
+        rows = tuple(text_rows(self.scene, end) for end in self.ends)
+        self.route, self.place = plan_link(*self.areas, wanted, [*avoid, *coming], bounds, size, rows)
         self.label_blocked = self.place is not None and self.place.is_blocked
         self.points = route_points(*self.areas, self.route)
         #: Whether the arrow runs over another part of the scene (not just another arrow) or over its own ends.
         lines = {box for link in (*self.scene.mobjects, *_moment(self.scene).drawn) if isinstance(link, Link) for box in link.boxes()}
         self.is_crossing = runs_through(self.points, [*(box for box in avoid if box not in lines), *self.areas])
+        #: Whether it stands beside its ends where there is no room for it.
+        self.is_cramped = self.route.kind == "side" and is_out_of_room(self.points, bounds)
         self.redraw()
         self.add_updater(Link.follow)
 
@@ -193,6 +211,13 @@ def row_pieces(box: Region, area: Region) -> list[Region]:
     return [Region(x0, box.y0, x1, box.y1) for x0, x1 in sides if x1 - x0 > 0.1]
 
 
+def window_dots(scene: NarratedScene) -> list[Region]:
+    """The boxes of the three dots in the title bar of each window on screen (no text and no target, so
+    ``label_avoid`` leaves them out)."""
+    groups = [m for m in scene.get_mobject_family_members() if len(m.submobjects) == 3 and all(isinstance(dot, Dot) for dot in m)]
+    return [box for box in map(callout_area, groups) if box.height < WINDOW_DOT and box.width < 4 * WINDOW_DOT]
+
+
 def coming_boxes(scene: NarratedScene, view: Region) -> list[Region]:
     """The boxes of the small targets that have not been on screen yet: they may appear while the
     arrow stands. Not those of a scene that moves its view to them (the lines below a window)."""
@@ -219,8 +244,8 @@ class Connect(Action):
         """A solid or a dashed line."""
         both_ways: bool = False
         """A head at both ends."""
-        route: Literal["auto", "straight", "curved"] = "auto"
-        """auto: straight where nothing stands between the two, else a curve around it."""
+        route: RouteWish = "auto"
+        """auto: straight where nothing stands between the two, else beside them in one column (code lines, rows), else a curve; side: out, along the block and back in, like a bracket."""
         keep: bool = False
         """Stay until the scene ends instead of going when the next beat starts."""
 
@@ -283,14 +308,16 @@ class Connect(Action):
         self.made = made = Link(scene, (first, second), Connector(color, dashed=o.style == "dashed", both_ways=o.both_ways), label, color)
         moment = _moment(scene)
         avoid = label_avoid(scene, view, 1.0, [first, second], None, piecewise=True, leaving=moment.leaving)
-        avoid += [box for other in moment.drawn for box in other.boxes()]
+        avoid += [*window_dots(scene), *(box for other in moment.drawn for box in other.boxes())]
         coming = coming_boxes(scene, view)
         for area in made.areas:
             avoid, coming = ([piece for box in boxes for piece in row_pieces(box, area)] for boxes in (avoid, coming))
         made.lay_out(o.route, list(dict.fromkeys(avoid)), coming, label_bounds(scene, view, 1.0))
         if made.label_blocked:
             log.warning("scene '%s' %s: no free place for its label; shorten it", scene.spec.id, self.config.describe())
-        if made.is_crossing and o.route != "straight":
+        if made.route.kind == "side" and (made.is_crossing or made.is_cramped):
+            log.warning("scene '%s' %s: no room for the arrow beside its targets; try route: curved", scene.spec.id, self.config.describe())
+        elif made.is_crossing and o.route != "straight":
             log.warning("scene '%s' %s: no free way for the arrow, it runs over other parts; try a shorter label or other targets", scene.spec.id, self.config.describe())
         moment.drawn.append(made)
         made.set_z_index(max((m.z_index for m in scene.get_mobject_family_members()), default=0) + 1)

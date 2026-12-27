@@ -14,17 +14,17 @@ from manim import RIGHT, UP
 from conftest import minimal_config
 from test_actions import apply_beat_actions, laid_out, render
 from test_lint import check, shape, still_png, text
-from test_mark_action import load, writer
+from test_mark_action import load, tiny_frame, writer
 from vidgen.callouts import callout_area
 from vidgen.cli import project_problems
-from vidgen.connect_path import END_GAP, label_place, path_length, plan_link, route_points, runs_through
+from vidgen.connect_path import END_GAP, SPILL, label_place, path_boxes, path_length, plan_link, route_points, runs_through
 from vidgen.errors import VidgenError
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint.narration_rule import narration_picture
 from vidgen.project import Project
 from vidgen.regions import Region
 from vidgen.scenes.callout_action import label_avoid, target_area
-from vidgen.scenes.connect_action import TIP_LENGTH, Link
+from vidgen.scenes.connect_action import TIP_LENGTH, Link, text_rows
 
 ITEMS = {"items": ["Naps help", "Everyone needs eight hours of sleep", "Coffee is fine"], "reveal": "all"}
 BARS = {"title": "Revenue", "labels": ["Q1", "Q2", "Q3", "Q4"], "values": [32, 41, 38, 57]}
@@ -129,6 +129,64 @@ def test_a_label_makes_a_short_arrow_take_the_longer_way() -> None:
     assert route.kind == "curved" and place is not None and place.offset == (0.0, 0.0)
 
 
+# ----- beside a column --------------------------------------------------------------------------------
+
+
+def line_x(points: np.ndarray) -> float:
+    """The x of the upright part of a side route."""
+    return float(points[len(points) // 2][0])
+
+
+def test_auto_goes_beside_a_column_unless_nothing_stands_between() -> None:
+    top, middle, low = box(0, 2, 3, 0.5), box(0, 0, 5, 0.5), box(0, -2, 3, 0.5)
+    assert plan_link(top, low, "auto", (), FRAME, None)[0].kind == "straight"
+    route = plan_link(top, low, "auto", (middle,), FRAME, None)[0]
+    points = route_points(top, low, route)
+    assert route.kind == "side" and not runs_through(points, [middle, top, low]) and line_x(points) > 2.5
+    assert points[0][1] == pytest.approx(2) and points[-1][1] == pytest.approx(-2)   # level, out of and into the same side
+    assert points[0][0] == pytest.approx(1.5 + END_GAP) == pytest.approx(points[-1][0]) and points[-2][0] > points[-1][0]
+    assert plan_link(top, low, "auto", (box(-1, 0, 0.5, 0.5),), FRAME, None)[0].kind == "side"   # a gap beside it is no clear way
+    assert plan_link(top, low, "curved", (middle,), FRAME, None)[0].kind == "curved"
+    assert plan_link(box(-3, 0), box(3, 0), "auto", (box(0, 0),), FRAME, None)[0].kind == "curved"   # in a row
+
+
+def test_a_side_route_takes_the_side_with_room_and_the_shorter_way() -> None:
+    top, low = box(0, 1, 3, 0.4), box(0, -1, 3, 0.4)
+    assert line_x(path(top, low, "side", (box(2, 0, 0.2, 3),))) < -1.5   # something right of it
+    assert line_x(path(top, low, "side", (box(0.5, 0, 4, 0.4),))) < -1.5   # a line between reaches further right
+    wide = [box(0, y, 11.8, 0.4) for y in (1, -1)]
+    points = path(*wide, "side", (box(0, 0, 11.8, 0.4),))   # as wide as the frame's safe area
+    assert 5.9 < abs(line_x(points)) <= FRAME.x1 + SPILL + 0.27 and not runs_through(points, wide)
+
+
+def test_a_second_side_arrow_has_its_own_line_further_out() -> None:
+    rows = [box(-4, 2 - y, 3, 0.4) for y in range(5)]
+    taken = [box(-6, 0, 0.6, 5)]   # no room on the left
+    inner = path(rows[1], rows[2], "side", (*taken, rows[0], *rows[3:]))
+    outer = path(rows[0], rows[4], "side", (*taken, *rows[1:4], *path_boxes(inner, 0.05)))
+    assert line_x(outer) > line_x(inner) + 0.15 and not runs_through(outer, path_boxes(inner, 0.05))
+
+
+def test_a_side_route_of_a_row_runs_above_or_below_it() -> None:
+    bars = [box(x, h / 2 - 2, 1, h) for x, h in ((-3, 1), (0, 3), (3, 2))]
+    points = path(bars[0], bars[2], "side", (bars[1], box(0, -2.4, 7, 0.4)))   # names below them
+    assert not runs_through(points, bars) and points[:, 1].max() > 1 and points[-1][1] == pytest.approx(0 + END_GAP)
+    apart = path(box(-3, -2), box(3, 2), "side")   # neither: around both
+    assert not runs_through(apart, [box(-3, -2), box(3, 2)])
+
+
+def test_a_side_label_stands_outside_the_line_else_where_it_is_free() -> None:
+    top, low = box(0, 1, 3, 0.4), box(0, -1, 3, 0.4)
+    route, place = plan_link(top, low, "side", (), FRAME, (1.0, 0.4))
+    assert place is not None and place.offset[1] == 0 and place.offset[0] * route.sides[0][0] == pytest.approx(0.62)
+    narrow = Region(-2.2, -3.5, 2.2, 3.5)
+    route, place = plan_link(top, low, "side", (), narrow, (1.0, 0.4))
+    assert place is not None and place.offset[0] * route.sides[0][0] <= 0 and not place.is_blocked   # on the line or inside
+    between = tuple(box(0, y, 3, 0.3) for y in (0.5, 0, -0.5))
+    route, place = plan_link(top, low, "side", between, narrow, (1.2, 0.3))
+    assert place is not None and abs(place.offset[1]) > 0.3 and not place.is_blocked   # beyond a corner
+
+
 # ----- on scenes ----------------------------------------------------------------------------------------
 
 
@@ -143,6 +201,7 @@ def test_the_arrow_joins_both_areas_clear_of_every_text(make_project: Any, scene
     scene = on_screen(load(make_project, scene_type, params, [{"connect": first, "to": second, "label": "so"}]))
     link = link_of(scene)
     a, b = (target_area(scene, scene.find_targets(name)[0]) for name in (first, second))
+    assert (link.route.kind == "side") is (scene_type in ("table", "code", "bullets"))   # one column
     assert link.areas == (a, b) and not link.is_crossing and not link.label_blocked
     for point, area in ((link.points[0], a), (link.points[-1], b)):
         off = max(area.x0 - point[0], point[0] - area.x1, area.y0 - point[1], point[1] - area.y1)
@@ -153,6 +212,61 @@ def test_the_arrow_joins_both_areas_clear_of_every_text(make_project: Any, scene
     plate = callout_area(link.tag).inset(0.01)
     for other in label_avoid(scene, FRAME, 1.0, [], None, piecewise=True):
         assert plate.x1 <= other.x0 or other.x1 <= plate.x0 or plate.y1 <= other.y0 or other.y1 <= plate.y0
+
+
+LONG_BETWEEN = "token = read_key()\nx = 1\nresult = client.send(url, payload, timeout=30)\nuse(token)\nprint(result)"
+
+
+@pytest.mark.parametrize(("scene_type", "params", "first", "second"), [
+    ("code", {"code": LONG_BETWEEN}, "line1", "line4"),
+    ("code", {"code": LONG_BETWEEN}, "line1", "line2"),
+    ("table", {"header": ["Plan", "Price"], "rows": [["Free", "0"], ["Team", "12"], ["Business", "30"]]}, "row1", "row3"),
+])
+def test_auto_joins_two_rows_of_a_vertical_frame_beside_them(
+    make_project: Any, scene_type: str, params: dict[str, Any], first: str, second: str,
+) -> None:
+    with tiny_frame((90, 160)):
+        scene = on_screen(load(make_project, scene_type, params, [{"connect": first, "to": second, "label": "so", "both_ways": True, "style": "dashed"}]))
+        link = link_of(scene)
+        assert link.route.kind == "side" and not (link.is_crossing or link.is_cramped or link.label_blocked)
+        assert len(link.mark.tips) == 2 and len(link.mark.line.get_subpaths()) > 3
+
+
+def test_a_side_route_joins_a_wrapped_text_at_a_row_that_reaches_its_side(make_project: Any) -> None:
+    with tiny_frame((90, 160)):
+        scene = on_screen(load(make_project, "bullets", ITEMS, [{"connect": "item2", "to": "item3", "route": "side"}]))
+        link = link_of(scene)
+        rows = text_rows(scene, scene.find_targets("item2")[0])
+        assert len(rows) > 1
+        side = link.route.sides[0][0]
+        reaching = [row for row in rows if abs((row.x1 if side > 0 else row.x0) + side * END_GAP - link.points[0][0]) < 0.1]
+        assert reaching and link.points[0][1] == pytest.approx(reaching[0].center[1], abs=0.01)
+
+
+def test_without_room_beside_the_targets_a_warning_names_the_curve(make_project: Any, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    scene = on_screen(load(make_project, "bullets", ITEMS, [{"connect": "item1", "to": "item3", "route": "side"}]))
+    a = target_area(scene, scene.find_targets("item2")[0])
+    monkeypatch.setattr("vidgen.scenes.connect_action.label_bounds", lambda *_: Region(a.x0, -3, a.x1 - 1, 3))
+    with caplog.at_level(logging.WARNING, logger="vidgen.actions"):
+        link = link_of(scene)
+    assert link.is_cramped and "no room for the arrow beside its targets; try route: curved" in caplog.text
+
+
+def test_a_side_arrow_follows_a_scrolling_listing_and_hides_with_a_line_that_leaves(make_project: Any) -> None:
+    params = {"code": "\n".join(f"x{n} = {n}" for n in range(1, 13)), "visible": 5, "steps": ["1-5", "3-7", "8-12"]}
+    acts = [{"connect": "line3", "to": "line5", "route": "side", "label": "so", "keep": True}]
+    with tiny_frame():
+        scene = laid_out(load(make_project, "code_walkthrough", params, acts), "s")
+        scene._apply_now(scene._go(scene._views[0]))
+        link = link_of(scene)
+        points = link.points.copy()
+        for view, shown in ((1, True), (2, False)):
+            scene._apply_now(scene._go(scene._views[view]))
+            link.update(0.1)
+            assert (link.share > 0.5) is shown
+            if shown:
+                up = link.points[0] - points[0]
+                assert up[1] > 0.5 and np.allclose(link.points, points + up)
 
 
 def test_a_hidden_end_comes_in_first(make_project: Any) -> None:
