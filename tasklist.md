@@ -538,7 +538,6 @@ Bugs / correctness
 - [ ] Subtitle and caption lines can split a time ("at 9 / a.m.")
 - [ ] `output: {path: out.mp4}` gets the misleading hint "quote text that contains ': '"; it should say `output: out.mp4`
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: it takes the step key `click` of `screenshot` for a param
-- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails with pydantic 2.14, which names a wrong key `key 'mouth'` instead of `mouth.[key]`: accept both in the test
 
 Quality (what an agent's video looks like)
 - [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
@@ -819,3 +818,7 @@ Nice-to-have / performance
 - [ ] Feature: `chapter` with `agenda: true`: the list of all chapters, finished ones ticked and the current one lit, from `chapter_marks` (`chapters.py`)
 - [ ] Feature: `change_labels:` for `bar_chart` and `line_chart` with `changes:`: a large label (a year, "Before") that says which state is on screen (`chart_changes.py`)
 - [ ] Feature: `vidgen watch`: a local page with every beat's still, words and lint findings, drawn again when the YAML is saved
+- [ ] YAML that does not load says how to repair it, with file and line (also in `--json`): a colon or quotes inside an unquoted or quoted text, a tab, a text that starts with `@` or a backtick; `{text: Hello, my friend.}` and a top-level `description:` or `tags:` (they belong under `publish:`) get a hint too (`read_config_file`, `config._config_problems`)
+- [ ] Feature: `line_chart` series with `range: {low: [...], high: [...]}`: a shaded band around the line for forecasts and uncertainty, with the target `range:<name>`
+- [ ] Feature: `photos` items with `scene: <id>` and an optional `beat:`: small pictures of the video's own earlier scenes for a recap. Overlays are drawn into the scene clips, so decide first how to keep captions out of these pictures
+- [ ] Feature: `thumbnail.alternatives` and `publish.alternative_titles` for YouTube's "Test & compare": up to three thumbnails, and one sheet that shows them side by side at the small size
