@@ -19,6 +19,10 @@ from vidgen.translation import source_hash
 PLANETS = ("Which planet is hottest?", ["Mercury", "Venus", "Mars"], 1)
 MOONS = ("How many moons does Mars have?", ["1", "2", "3", "40"], 1)
 COLD = ("Why does metal feel colder than wood?", ["It is colder", "It carries heat away faster", "Both are equally cold"], 1)
+DOUGH = ("What makes dough rise?", ["Salt", "Yeast", "Sugar"], 0)
+MAMMALS = ("Which of these is a mammal?", ["Whale", "Bat", "All of the above"], 2)
+FISH = ("Is a whale a fish?", ["Yes", "No"], 0)
+STRIKES = ("True or false: lightning never strikes twice.", ["True", "False"], 0)
 WATER = ("What freezes at a lower temperature?", ["Salt", "Salt water", "Milk"], 1)
 
 
@@ -40,7 +44,17 @@ WATER = ("What freezes at a lower temperature?", ["Salt", "Salt water", "Milk"],
     (("Which cures scurvy?", ["Vitamin A", "Vitamin C", "Iron"], 1), "The answer is C.", None),
     (("Which is a worm?", ["C. elegans", "E. coli", "Yeast"], 0), "C. elegans is.", None),
     (("What is it?", ["A whale", "A shark", "A seal"], 0), "The answer is B.", 1),
+    (DOUGH, "The answer is B, yeast. Yeast eats the sugar and breathes out gas.", 1),
+    (DOUGH, "It's B, yeast.", 1),
+    (DOUGH, "The answer is B because yeast eats sugar.", 1),
+    (DOUGH, "The answer is \"B\".", 1),
+    (PLANETS, "It's A, you may think. It's B.", None),
     # only a wrong option
+    (DOUGH, "Yeast! It eats the sugar.", 1),              # also beside another wrong one
+    (DOUGH, "B, yeast.", 1),
+    (FISH, "No, it is a mammal.", 1),
+    (FISH, "No doubt about it.", None),
+    (STRIKES, "False, it strikes towers often.", 1),
     (PLANETS, "Mercury. Its orbit is the smallest.", 0),
     (PLANETS, "Mars!", 2),
     (MOONS, "Three!", 2),
@@ -51,11 +65,22 @@ WATER = ("What freezes at a lower temperature?", ["Salt", "Salt water", "Milk"],
     (WATER, "Salt. It keeps the sea liquid.", None),     # inside the right option
     (WATER, "Milk.", 2),
     (("Is glass a liquid?", ["Yes", "No"], 1), "No. It is a solid.", None),
+    (("What freezes later?", ["Salt", "Salt water"], 0), "Salt water.", 1),
     # the question answered with a wrong option
+    (DOUGH, "The answer is yeast! It eats the sugar.", 1),
+    (DOUGH, "So, it's yeast: a living fungus.", 1),
+    (DOUGH, "Yeast makes dough rise.", 1),
+    (DOUGH, "Yeast makes dough sticky.", None),
+    (FISH, "The answer is no.", 1),
+    (FISH, "The answer is no secret.", None),
+    (STRIKES, "That's false.", 1),
+    (("What is x + x?", ["x", "2x"], 0), "The answer is 2x.", 1),
+    (("Which is not a fruit?", ["Apple", "Carrot"], 1), "An apple is a fruit. The root is not.", None),
+    (MAMMALS, "The whale is a mammal. So is the rest.", None),
     (PLANETS, "The right answer is Mercury, because it is closest to the Sun.", 0),
     (PLANETS, "Time is up! It's Mars.", 2),
     (PLANETS, "The hottest planet is Mercury.", 0),
-    (PLANETS, "Mercury is the hottest planet: it has no air.", None),   # the clause says more
+    (PLANETS, "Mercury is the hottest planet: it has no air.", None),   # a negation
     (PLANETS, "Mercury is the hottest planet.", 0),
     (MOONS, "Mars has three moons.", 2),
     (MOONS, "Mars has two moons, one of them tiny.", None),
@@ -81,6 +106,7 @@ def test_the_option_an_english_line_gives(quiz: tuple[str, list[str], int], line
 @pytest.mark.parametrize(("language", "options", "line", "said"), [
     ("de", ["Salz", "Zucker"], "Salz! Es löst sich schneller.", 0),
     ("de", ["Salz", "Zucker"], "Nicht Salz!", None),
+    ("de", ["Honig", "Beides", "Wachs"], "Honig. Und Wachs.", None),
     ("de", ["Salz", "Zucker"], "Die Antwort ist A.", None),
     ("de", ["Salz", "Zucker"], "Zucker. Salz ist kleiner.", None),
     ("pt-BR", ["Mercúrio", "Vênus"], "Mercúrio.", 0),
