@@ -1119,6 +1119,7 @@ def sound_reactions(project: Project, spec: SceneConfig, characters: Sequence[st
     heard, for each speaker that can emote and that no ``emote`` / ``react`` of the beat acts on.
     Needs the project's registry (a project session)."""
     from vidgen import registry
+    from vidgen.overlap import line_seconds
     from vidgen.voicesounds import VOICE_SOUNDS, beat_sound_spans
 
     if not any(beat.voice_sounds for beat in spec.beats):
@@ -1141,6 +1142,8 @@ def sound_reactions(project: Project, spec: SceneConfig, characters: Sequence[st
             seconds = joined[beat.id].body
             if span.start >= seconds:
                 continue   # heard only under the next line, or cut by it
+        else:
+            seconds = line_seconds(project, beat.id, seconds)
         at = round(min(max(span.start / seconds, 0.0), REACTION_AT), 3) if seconds > 0 else 0.0
         expression = VOICE_SOUNDS[span.kind].expression
         out.append(DirectedBeat(beat.id, tuple(
@@ -1174,6 +1177,7 @@ def stage_directions(
     (:func:`sound_reactions`) come first, seen as written too. Needs the project's registry (a
     project session) for the action names."""
     from vidgen import registry
+    from vidgen.overlap import line_seconds
 
     config = project.config
     sounds = sound_reactions(project, spec, characters)
@@ -1193,6 +1197,8 @@ def stage_directions(
         window = joined.get(beat.id)
         if window is not None and seconds:   # only what is heard before the next beat starts
             seconds, words = window.body, tuple(w for w in words if w.end <= window.body + 1e-6)
+        elif seconds:
+            seconds = line_seconds(project, beat.id, seconds)
         beats.append(BeatInput(beat.id, beat.marked_text, tuple(speakers), written, on, seconds, words, window is not None))
     if not reframe or stage is None:
         return _merged_directions(spec, sounds, plan_directions(spec.id, cast, beats, stage))

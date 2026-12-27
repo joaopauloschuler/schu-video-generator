@@ -302,4 +302,4 @@ class Image(NarratedScene):
         """Seconds from the first beat to the end of the last (the Ken Burns move's length)."""
         if not self.beats:
             return max((self.spec.duration or 0.0) - self.outro, 0.1)
-        return sum(self.beat_duration(i) + self.pad for i in range(len(self.beats)))
+        return sum(self.beat_window(beat).window for beat in self.beats)

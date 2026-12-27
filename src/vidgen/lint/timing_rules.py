@@ -131,19 +131,19 @@ def _plays(ctx: SceneContext, beat: str | None, after: float) -> str:
 
 @rule("animation_overrun", scope="scene")
 def animation_overrun(ctx: SceneContext, settings: AnimationOverrunRule) -> Iterator[Issue]:
-    """A beat's animations (and waits) take longer than its narration plus pad (or than the time
+    """A beat's animations (and waits) take longer than its narration plus pad or ``pause:`` (or than the time
     until the next beat, when that one overlaps it)."""
     pad = float(ctx.activity["pad"])
     for beat in ctx.beats:
         d = beat["end"] - beat["start"]
-        window = beat.get("window")
-        over = beat["busy"] - (d + pad if window is None else window)
+        window, rest = beat.get("window"), float(beat.get("rest", pad))
+        over = beat["busy"] - (d + rest if window is None else window)
         if over <= settings.tolerance:
             continue
         if window is None:
             message = (
                 f"the beat's animations take {beat['busy']:.1f} s but its narration lasts {d:.1f} s "
-                f"(+{pad:g} s pad): {over:.1f} s of silence before the next beat"
+                f"(+{rest:.3g} s {'pause' if 'rest' in beat else 'pad'}): {over:.1f} s of silence before the next beat"
             )
         else:
             message = (

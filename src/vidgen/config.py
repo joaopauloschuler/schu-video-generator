@@ -1084,6 +1084,8 @@ class NarrationConfig(_Strict):
 
     pad: float = Field(default=0.35, ge=0)
     """Seconds of silence after each beat."""
+    pad_from: Literal["file", "speech"] = "file"
+    """What pad and a beat's pause: count from: the end of the beat's MP3 (file), or the end of its speech (speech), so the silence each MP3 ends and starts with does not add to the pause."""
     words_per_second: PositiveFloat = DEFAULT_WORDS_PER_SECOND
     """Speech rate used to estimate a beat's duration when it has no audio yet."""
     max_paid_chars: int | None = Field(default=None, ge=0)

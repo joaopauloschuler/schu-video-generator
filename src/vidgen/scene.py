@@ -807,7 +807,8 @@ class NarratedScene(MovingCameraScene):
         """How long the beat lasts on the scene's clock: the seconds its
         own animations get (``body``, what :meth:`narrate` yields), until the next beat starts
         (``window``), how long its voice is heard (``heard``) and how it is mixed (``shape``).
-        Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is."""
+        Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is
+        (``d`` without the MP3's trailing silence with ``narration.pad_from: speech``)."""
         b = self.beat(beat)
         if self._windows is None:
             lines = beat_lines(self.project, self.beats, self.beat_duration)

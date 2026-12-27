@@ -278,6 +278,7 @@ into the set. `examples/cartoon_series/` shows it (CONFIG "Shared casts and sets
   cartoon (`narration: {pad: 0.7}`), or on the one beat (`pause: 1.2`), and put the reaction in it with
   an offset from the line's last word (`at: "@it+0.4s"`): line, pause, reaction. A number (`at: 0.8`) is
   a fraction of the line, so it plays while the character still talks. Commas and "..." are pauses in the voice (not in the word-count preview).
+  `narration: {pad_from: speech}` makes the pauses between the beats of a scene even: it leaves the MP3s' own silence out.
 - **Setup, pause, punchline**: the punchline is its own beat, after the reaction to the setup.
   The narrator undercutting a character ("Moss was not, in fact, an expert") is a cheap, good
   laugh.

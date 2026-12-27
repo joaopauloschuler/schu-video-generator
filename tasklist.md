@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 718** (the last completed step is 717). Each step raises this number in its commit.
+**Next step number: 719** (the last completed step is 718). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -384,7 +384,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] The same without measuring by hand: `audio: {match_voices: true}` brings each voice to the median loudness, and a lint warning names a voice much quieter or louder than the others
-- [ ] Even pauses: `narration: {pad_from: speech}` counts `pad` from the end of the speech (`speech_bounds`), not of the MP3, whose own trailing silence makes the pauses between beats vary by up to about 0.8 s (`beat_windows` in `overlap.py`)
 - [ ] Beat action `connect`: an arrow with a label that draws itself between two targets of a scene (`{connect: "line:3", to: "line:7", at: "@used"}`), for code, tables, timelines and charts
 - [ ] Chart `data`: an edit of a CSV file under `assets/` that only another variant reads makes every scene of this variant render again
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
@@ -680,7 +679,6 @@ Nice-to-have / performance
 - [ ] Refresh `src/vidgen/data/openrouter/tts_models.json` (dated 2026-10-08) from the public lists when validate warns wrongly; a small `tools/` script could do it (Step 62)
 - [ ] Kokoro: refresh `src/vidgen/data/kokoro/voices.json` (dated 2026-10-09) when the model repo adds voices; drop the Python < 3.13 marker of the `kokoro` extra once kokoro / misaki declare 3.13; Kokoro v1.1-zh not supported; a custom `.pt` voice file is hashed by path, not content (Step 65)
 - [ ] `vidgen plan` could write an `output:` name from the title (a draft from `outline.md` renders `outline.mp4`); `storyboard --json` lists every still twice (video and scene sheets) — verbose for agents
-- [ ] Lint `animation_overrun` ignores a beat's `pause:`: animations that end inside a 2 s pause are reported against `narration.pad`
 - [ ] An ordinary sentence in `text:` that YAML reads as syntax stops with the parser's own words (`text: The answer: use less water.` → `mapping values are not allowed here`; also a leading `*word*`, `[gasp]`, `@`, or a half-quoted text), and `in "<unicode string>"` instead of the file name: `read_config_file` (`project.py`) could print the line correctly quoted. `beats: ["One line."]` could mean `{text: ...}`
 - [ ] `comparison` columns given `items:` get `did you mean 'title'?` although `title` is set (the key is `points`): `unknown_key_message` (`describe.py`) should skip keys already given
 - [ ] `vidgen plan` shortens the label "**Just right**: ..." to `Right`, and "Water pulls flavour out of ground coffee" to "Water pulls flavour out of ground"
@@ -830,3 +828,4 @@ Nice-to-have / performance
 - [ ] A diverging colour scale (`map`, `heatmap`) whose values all lie beyond one fixed end is lopsided (30 and 40 with `scale_max: 20` give -30 to 20; `color_scale`, `charts.py`)
 - [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
 - [ ] `ranges`: the `highlight` action (`style: color`) paints the unseen edge of a row's label and values too, so the texts look smeared; give the row target a `recolor` as `box_plot` does
+- [ ] In a video, `at: 0.5` of a beat's `ambience` on a line the next beat overlaps or interrupts counts over the whole line, in an audio-only render until the next beat starts (`_add_designed_ambience` in `render/pipeline.py`)

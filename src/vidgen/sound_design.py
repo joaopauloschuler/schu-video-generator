@@ -426,7 +426,7 @@ def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
         return None
     out = folder / f"{spec.id}.wav"
     outro = VideoClip.outro_seconds(spec.params)
-    beat_starts = _clip_beat_starts(slot, project.config.narration.pad)
+    beat_starts = _clip_beat_starts(project, slot)
     settings = {"length": slot.duration, "volume": volume, "fade": params.fade_out or outro}
     if not params.paced:
         window = beat_starts[-1] if slot.beats else max(min(spec.duration or 0.0, slot.duration) - outro, 0.1)
@@ -441,14 +441,19 @@ def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
     return out
 
 
-def _clip_beat_starts(slot: SceneSlot, pad: float) -> list[float]:
+def _clip_beat_starts(project: Project, slot: SceneSlot) -> list[float]:
     """Seconds from the scene's start to each beat's start, then to the end of the last beat (its
     pad or ``pause:`` included, not the fade-out)."""
+    from vidgen.overlap import beat_lines, beat_windows
+    from vidgen.videoplan import beat_seconds
+
     starts = [beat.start - slot.start for beat in slot.beats]
     if not starts:
         return [0.0]
     last = slot.beats[-1]
-    return [*starts, min(starts[-1] + last.body + (pad if last.beat.pause is None else last.beat.pause), slot.duration)]
+    line = beat_lines(project, [last.beat], lambda b: beat_seconds(project, b.id, b.text))
+    rest = beat_windows(line, project.config.narration.pad)[0].rest
+    return [*starts, min(starts[-1] + last.body + rest, slot.duration)]
 
 
 def cue_events(project: Project, spec: SceneConfig, sound: str, at: float, *, gain: float, pan: Any, align: str,

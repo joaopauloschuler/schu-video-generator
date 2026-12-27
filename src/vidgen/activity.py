@@ -76,15 +76,18 @@ class MotionTrack:
         }
 
 
-def _joined_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
+def _window_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
     """For beats that overlap: ``window`` (seconds until the next beat, which
     starts before this one ends), ``overlap`` (seconds this one starts before the line before it
-    ends) and ``interrupt``; nothing for other beats."""
+    ends) and ``interrupt``. For other beats ``rest``: the seconds after the narration until the next beat, when
+    they are not ``narration.pad``."""
     beat = scene.beat(beat_id)
     keys: dict[str, Any] = {}
     window = scene.beat_window(beat)
     if window.joined:
         keys["window"] = round(window.window, 6)
+    elif window.rest != scene.pad:
+        keys["rest"] = round(window.rest, 6)
     if beat.overlap is not None or beat.interrupt:
         before = scene.beats[[b.id for b in scene.beats].index(beat.id) - 1]
         keys["overlap"] = beat.overlap if beat.overlap is not None else round(scene.beat_window(before).next_lead, 6)
@@ -103,7 +106,7 @@ def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> di
             "busy": round(scene.beat_busy.get(entry.beat_id, 0.0), 6),
             "source": entry.source,
             "text": entry.text,
-            **_joined_keys(scene, entry.beat_id),
+            **_window_keys(scene, entry.beat_id),
         }
         for entry in scene.beat_log
     ]

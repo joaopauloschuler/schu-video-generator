@@ -127,7 +127,7 @@ def says_nothing(text: str) -> bool:
 SILENCE_DB = -40.0
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=4096)
 def _speech_bounds(path: Path, stamp: tuple[int, int, int]) -> tuple[float, float]:
     try:
         with av.open(str(path)) as container:

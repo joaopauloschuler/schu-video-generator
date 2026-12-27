@@ -121,7 +121,7 @@ def test_parts_change_at_the_same_moments_in_the_scene_and_in_the_audio(make_pro
         starts = built(project, "v").beat_starts()
         slot = scene_slots(project, plan_audio(project).scenes)[1]
     assert starts == pytest.approx([0.0, 4.0, 6.4, 9.2, 12.4])
-    assert slot.start > 0 and _clip_beat_starts(slot, project.config.narration.pad) == pytest.approx(starts, abs=0.5 / FPS)
+    assert slot.start > 0 and _clip_beat_starts(project, slot) == pytest.approx(starts, abs=0.5 / FPS)
     assert [b.start - slot.start for b in slot.beats] == pytest.approx(starts[:-1])
 
 

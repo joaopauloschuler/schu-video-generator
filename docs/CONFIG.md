@@ -2972,9 +2972,23 @@ uses them.
 ```yaml
 narration:
   pad: 0.35               # seconds of silence after each beat
+  pad_from: file          # or speech: the pad counts between the speech of two lines, not between their MP3s
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
   max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
+
+**Even pauses (`pad_from: speech`).** An MP3 often ends with up to 0.8 s of silence of its own (and starts
+with a little), which adds to `pad`, so the pauses sound uneven. With `pad_from: speech` the pause heard
+between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence their MP3s hold:
+
+- A beat's narration ends where its speech ends (its `end` in `timings.json`; `d` in `narrate`; what a
+  numeric `at:` is a fraction of). The next beat starts early enough for the silence at the start of its
+  MP3 to be part of the pause, but never before the speech has ended: a pause is at least as long as that silence.
+- The last beat of a scene keeps its whole MP3 and at least `pad` after its speech, so a pause across two
+  scenes can still be longer than `pad`.
+- The gaps of [`pacing`](#audio-only-audio_only-sections-pacing) in an audio-only render count in the same way.
+- Lines joined by [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt) are timed the same with both
+  settings, as are beats without audio.
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
 and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or
@@ -4865,7 +4879,7 @@ beats:
 
 - **Timing.** `overlap: S` starts the beat `S` seconds before the speech of the beat before it
   ends (its MP3's trailing silence cut off; the word-count estimate without audio), in whole
-  frames, with no `narration.pad` between them. The beat before keeps at least 0.2 s. `overlap:
+  frames, with no `narration.pad` between them (`narration.pad_from` changes nothing here). The beat before keeps at least 0.2 s. `overlap:
   0` starts it right as the speech ends (a tight reply without the pause). Only within a scene:
   a scene's first beat cannot have `overlap` or `interrupt` (a config error), so scenes start and
   end where they would, and chapters, transitions and `carry` are unchanged.
@@ -20818,8 +20832,9 @@ frame of the render (a sampled comparison with the previous frame).
  pad,                      # narration.pad
  silent: {duration, busy} | null,   # silent scene: its duration, and how long its code ran
  beats: [{id, start, end,  # scene seconds; end = start + narration length d
+          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, pad_from)
           busy,            # seconds the beat's own code (animations, waits) took; more than
-                           # d + pad means the beat ran past its narration
+                           # d + pad (or rest) means the beat ran past its narration
           source,          # "audio" (d from the MP3) or "estimate" (from the word count)
           text,
           window,          # only when the next beat overlaps this one: seconds until it starts
@@ -20933,7 +20948,7 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `look_alike` | warning | two generated characters on the video's stages whose [contrast](#a-random-cast-vidgen-cast) (silhouette, colours in the theme, accessories; 0 the same look, 1 fully different) is below `min_contrast`: viewers may not tell them apart. Reported once per pair, at the first beat of the scene where the later of the two first appears; the message names what they share, most weighty first, and what to change on the second. Characters drawn from an SVG file are not compared, nor an [echo](#echo-characters-echo) (another self, alike on purpose). Fix: another body, hair, species or clothes colour (the message says which), or `vidgen cast --random N` for a cast chosen to differ |
 | `narration_speed` | warning; info without audio | a beat (of at least `min_words` spoken words) narrated at fewer than `min_rate` or more than `max_rate` words per second (`unit: words`) or characters per second (`unit: characters`: letters and digits). `unit: auto` counts words for the languages schu-video-generator has a word rate for and characters for others; the default range is the video [language](#languages-and-translations)'s: English (also no `language`) 1.8-3.5 words/s, Portuguese 1.7-3.4, Spanish and French 1.8-3.6, Italian 1.8-3.5, German 1.5-3.1, characters 8-17/s; `min_rate` / `max_rate` set override it. With an MP3 the time is the speech in it (leading and trailing silence below -40 dB of its peak cut off). Words count as spoken: hyphens, dashes and slashes separate words (`K-Phi-3` is 3), a number counts one word per digit up to 3 per digit run, plus one per decimal point and symbol (`2.58` is 4, `15%` 3), a number with thousands separators as it is read (`1,000` is 2, `2,500` 4; `1.500` is a decimal in English and 1500 in German), an all-capitals acronym of 2-5 letters half a word per letter (`GPU` 1.5). **Without audio** the beat's length is the word-count estimate (`narration.words_per_second`), so the rate is only off when the text is (many numbers or acronyms) or the configured rate itself is implausible: reported as `info`, one finding per scene listing the beats |
 | `dead_air` | warning | nothing on screen changes for more than `max_seconds` (a frame counts as changed when at least `min_change` of it changed, from the activity file's `motion`), narrated or not; the finding names the beat where the still picture starts and the beats it lasts through. Silent scenes are checked the same way: a silent card held longer than `max_seconds` without motion is reported. A still picture ends where a [crossfade](#transitions-transition) into the next scene starts blending it away |
-| `animation_overrun` | warning | a beat whose code (animations and waits inside `narrate`) takes longer than its narration plus `narration.pad` (or, when the next beat [overlaps](#overlapping-lines-overlap-interrupt) it, than the time until that beat) by more than `tolerance` seconds: the next beat (and its audio) starts late, leaving silence. The message lists the animations still running when the narration ends. A silent scene whose animations take longer than its `duration` is reported the same way |
+| `animation_overrun` | warning | a beat whose code (animations and waits inside `narrate`) takes longer than its narration plus `narration.pad` or its `pause:` (or, when the next beat [overlaps](#overlapping-lines-overlap-interrupt) it, than the time until that beat) by more than `tolerance` seconds: the next beat (and its audio) starts late, leaving silence. The message lists the animations still running when the narration ends. A silent scene whose animations take longer than its `duration` is reported the same way |
 | `rushed_animation` | warning | animations that `play_steps` (and so `reveal` and most built-in scenes) had to shorten below `min_run_time` seconds because the beat is too short for its steps; a walk or a jump on a [platform level](#walking-and-jumping-on-a-level) sped up more than `max_speedup` times to fit its beat |
 | `cutaway_hides` | warning | a step of the scene that plays while a [cutaway](#cutaways) covers the frame, so that nobody sees it happen (a step that ends behind the cutaway and shows for at most a third of its time before it). Fade-outs are not reported; the steps of `web` and `3d` scenes are not known. Fix: move the cutaway, or the step |
 | `talked_over` | warning | a beat with [`overlap`](#overlapping-lines-overlap-interrupt) that starts speaking before whole words of the line before it are said: those words are spoken entirely under the new line (word times from the alignment, else estimated). The message names the words and the largest overlap that keeps them clear. With `interrupt`: words of a line with audio that the cut removes before they start (the interrupt should cut at most the end of the last word). Fix: a shorter `overlap`, or `interrupt: true`; for an interrupt, a shorter `overlap` or none |

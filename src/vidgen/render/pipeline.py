@@ -967,13 +967,17 @@ def _add_designed_ambience(project: Project, scenes: list[dict[str, Any]], durat
     """Add each scene's and beat's ``ambience`` beds (:func:`vidgen.sound_design.ambience_entries`)
     to the joined scenes' timings (video seconds), a beat's fractions counting over its
     narration."""
+    from vidgen.overlap import line_seconds
     from vidgen.sound_design import BeatSlot, SceneSlot, ambience_entries
     from vidgen.videoplan import beat_seconds
 
     slots = []
     for spec, scene in zip(project.config.scenes, scenes):
         by_id = {b.id: b for b in spec.beats}
-        beats = [BeatSlot(by_id[b["id"]], b["start"], b["end"], beat_seconds(project, b["id"], b["text"])) for b in scene["beats"] if b["id"] in by_id]
+        beats = [
+            BeatSlot(by_id[b["id"]], b["start"], b["end"], line_seconds(project, b["id"], beat_seconds(project, b["id"], b["text"])))
+            for b in scene["beats"] if b["id"] in by_id
+        ]
         slots.append(SceneSlot(spec, scene["start"], scene["duration"], beats))
     for scene, entries in zip(scenes, ambience_entries(project, slots, duration)):
         if entries:

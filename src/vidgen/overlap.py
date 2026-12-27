@@ -13,7 +13,9 @@ the first of a scene may have them, so scenes still start and end as planned.
 Each beat gets a :class:`BeatWindow` (:func:`beat_windows`): a beat whose next beat neither
 overlaps nor interrupts it keeps ``d`` for its own animations and ``d + narration.pad`` until
 the next beat, as before; one the next beat joins gets the time until the next beat starts and
-no pad.
+no pad. With ``narration.pad_from: speech`` the pad is the silence between the speech of two
+lines: a beat nothing joins lasts until its speech ends, and the silence at the start of the next MP3
+is part of the pad.
 """
 
 from __future__ import annotations
@@ -54,8 +56,9 @@ class SpokenLine:
     """A beat as the timeline sees it: its narration's length ``seconds`` (``d``), where its
     speech ends (``speech_end``, seconds from its start, at most ``d``), its own ``overlap``
     and ``interrupt`` keys (how it joins the beat before it), its ``last_word`` (start, end;
-    seconds from its start) when stored word times give it, and ``pause``: the silence after it
-    instead of the pad (its ``pause:``; ``None``: the pad)."""
+    seconds from its start) when stored word times give it, ``pause``: the silence after it
+    instead of the pad (its ``pause:``; ``None``: the pad), and ``speech_start``: where its speech
+    starts, when the pad counts from speech to speech (``None``: from its MP3's end)."""
 
     seconds: float
     speech_end: float
@@ -63,6 +66,7 @@ class SpokenLine:
     interrupt: bool = False
     last_word: tuple[float, float] | None = None
     pause: float | None = None
+    speech_start: float | None = None
 
     @property
     def joins(self) -> bool:
@@ -133,7 +137,7 @@ class BeatWindow:
     """How long a beat lasts on the scene's clock: ``body`` seconds for its own animations and
     actions (what ``narrate`` yields), ``window`` from its start to the next beat's start
     (``body`` + the pad, or ``body`` when the next beat joins it), ``heard`` seconds of its voice
-    (``d``, or up to the cut of an interruption; the end in the timings), its voice's
+    (``d``, its speech with ``pad_from: speech``, or up to the cut of an interruption; the end in the timings), its voice's
     :class:`VoiceShape` and ``next_lead``, the seconds the next beat starts before its speech
     ends (0 when the next beat does not join it)."""
 
@@ -157,14 +161,21 @@ class BeatWindow:
 def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = None) -> list[BeatWindow]:
     """Each beat's :class:`BeatWindow` from the scene's ``lines`` in order and
     ``narration.pad``. A beat the next one does not join: ``body = d``, ``rest = pad`` (its
-    :attr:`SpokenLine.pause` when given), heard whole. One it joins: the window ends :meth:`SpokenLine.lead_after` before its speech ends
+    :attr:`SpokenLine.pause` when given), heard whole; with a :attr:`SpokenLine.speech_start`
+    ``body`` ends with its speech and ``rest`` with the pad before the next one's speech, or for the
+    last beat not before its MP3 ends. One it joins: the window ends :meth:`SpokenLine.lead_after` before its speech ends
     (at least :data:`MIN_WINDOW`; with ``fps``, in whole frames, where the next beat really
     starts), no pad; an interrupt cuts its voice there, an overlap dips it."""
     out = []
     for k, line in enumerate(lines):
         follower = lines[k + 1] if k + 1 < len(lines) else None
         if follower is None or not follower.joins:
-            out.append(BeatWindow(line.seconds, pad if line.pause is None else line.pause, line.seconds))
+            pause = pad if line.pause is None else line.pause
+            if line.speech_start is None:
+                out.append(BeatWindow(line.seconds, pause, line.seconds))
+            else:
+                rest = max(pause, line.seconds - line.speech_end) if follower is None else max(pause - (follower.speech_start or 0.0), 0.0)
+                out.append(BeatWindow(line.speech_end, rest, line.speech_end))
             continue
         window = max(line.speech_end - follower.lead_after(line), MIN_WINDOW)
         if fps:
@@ -178,19 +189,31 @@ def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = No
     return out
 
 
-def beat_speech_end(audio_dir: Path | None, beat_id: str, seconds: float) -> float:
-    """Where a beat's speech ends (seconds from its start): the speech of its MP3 in ``audio_dir`` without the
-    trailing silence, else (no MP3, or one that cannot be read) ``seconds``."""
+def beat_speech(audio_dir: Path | None, beat_id: str, seconds: float) -> tuple[float, float]:
+    """Where a beat's speech starts and ends (seconds from its start): the speech of its MP3 in ``audio_dir``
+    without the silence around it, else (no MP3, or one that cannot be read) 0 and ``seconds``."""
     from vidgen.errors import VidgenError
     from vidgen.speech import speech_bounds
 
     mp3 = audio_dir / f"{beat_id}.mp3" if audio_dir is not None else None
     if mp3 is None or not mp3.is_file():
-        return seconds
+        return 0.0, seconds
     try:
-        return min(speech_bounds(mp3)[1], seconds)
+        start, end = speech_bounds(mp3)
     except VidgenError:
-        return seconds
+        return 0.0, seconds
+    return start, min(end, seconds)
+
+
+def beat_speech_end(audio_dir: Path | None, beat_id: str, seconds: float) -> float:
+    """Where a beat's speech ends (:func:`beat_speech`)."""
+    return beat_speech(audio_dir, beat_id, seconds)[1]
+
+
+def line_seconds(project: Project, beat_id: str, seconds: float) -> float:
+    """How long a line of ``seconds`` that no next beat joins lasts on the timeline, what a fraction of it counts over:
+    all of them, or with ``narration.pad_from: speech`` up to the end of its speech."""
+    return beat_speech_end(project.audio_dir, beat_id, seconds) if project.config.narration.pad_from == "speech" else seconds
 
 
 def has_joins(beats: Sequence[BeatConfig]) -> bool:
@@ -200,17 +223,18 @@ def has_joins(beats: Sequence[BeatConfig]) -> bool:
 
 def beat_lines(project: Project, beats: Sequence[BeatConfig], seconds: Callable[[BeatConfig], float]) -> list[SpokenLine]:
     """The :class:`SpokenLine` of each of a scene's ``beats``, ``seconds(beat)`` being its ``d``;
-    the speech end is read from the MP3 only for a beat the next one joins, its last word only
-    for one the next beat interrupts without an ``overlap``."""
+    the speech is read from the MP3 only for a beat the next one joins, or for every beat with
+    ``narration.pad_from: speech``; its last word only for one the next beat interrupts without an ``overlap``."""
+    from_speech = project.config.narration.pad_from == "speech"
     lines = []
     for k, beat in enumerate(beats):
         d = seconds(beat)
         follower = beats[k + 1] if k + 1 < len(beats) else None
         joined = follower is not None and (follower.overlap is not None or follower.interrupt)
-        end = beat_speech_end(project.audio_dir, beat.id, d) if joined else d
+        start, end = beat_speech(project.audio_dir, beat.id, d) if joined or from_speech else (0.0, d)
         cut_inside = follower is not None and follower.interrupt and follower.overlap is None
         last_word = beat_last_word(project, beat) if cut_inside else None
-        lines.append(SpokenLine(d, end, beat.overlap, beat.interrupt, last_word, beat.pause))
+        lines.append(SpokenLine(d, end, beat.overlap, beat.interrupt, last_word, beat.pause, start if from_speech else None))
     return lines
 
 

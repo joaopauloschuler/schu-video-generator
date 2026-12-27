@@ -139,6 +139,7 @@ so do Thai, Lao and Khmer. Vowel signs and accents belong to the word: `कल` 
 A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and TODO as written:
 `vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
 `vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
+Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
 
 ```yaml
 pronunciation:

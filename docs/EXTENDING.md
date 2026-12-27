@@ -91,7 +91,8 @@ Timing rules:
 - `with self.narrate(beat) as d:` starts the beat's audio, and when the block ends waits until
   `d + narration.pad` seconds have passed. If your animations take longer, nothing is cut.
 - `for beat, d in self.narrate_all():` narrates every beat in order.
-- Without audio (before `vidgen tts`), `d` is estimated from the word count.
+- Without audio (before `vidgen tts`), `d` is estimated from the word count. With `narration.pad_from: speech`
+  it ends with the speech, without the silence at the MP3's end.
 - A **silent scene** (no beats, `duration: 3` in the config) is held to its duration
   automatically; `self.hold()` holds earlier.
 - If you override `tear_down`, call `super().tear_down()`.
