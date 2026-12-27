@@ -398,6 +398,10 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
 - [ ] `vidgen article`: an optional `alt:` text per scene (today a picture's alt text is the scene type and its title)
+- [ ] `vidgen player`: captions (the browser's CC button, from the film's subtitle cues, and other languages with `--subtitles pt`, from `translated_cues`), and the speaker's name in the transcript of a dialogue
+- [ ] `subtitles: {files: [srt, vtt, txt]}`: WebVTT and a plain transcript timed to the film in its own language, for web pages (`vidgen subtitles` writes `.vtt` only for translations; `format_vtt` and `plain_text` in `transcripts.py` exist)
+- [ ] `vidgen player lesson_1 lesson_2 --course course/index.html`: the lessons of a course on one page, with previous and next links on each lesson's page
+- [ ] `vidgen plan`: a list of 2 to 4 options with one ticked (`- [x]`) after a question becomes a `quiz` scene (today the tick is dropped and it becomes `bullets`)
 - [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
 - [ ] `picture_in_picture`: the clip's own sound, one clip across several scenes, trim and speed, rendering only the scene whose clip changed; `lower_third` and `lyrics` making way for it
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos. First part: `include:` also accepts the settings that name no files (`theme`, `format`, `preview`, `voice`, `narration`, `auto_direct`, `pronunciation`, `terms`, `language`; `INCLUDABLE_KEYS` in `includes.py`), so `episode_1` and `episode_2` of `examples/cartoon_series` share a `show.yaml`
@@ -411,6 +415,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `scatter`: labels of nearby points are printed over each other (13 labelled countries: "South KoreaFrance", "UK" under "Netherlands"). `_place_label` (`scenes/scatter.py`) tries only the 8 places touching the marker and prefers covering a label to leaving the plot: try places further away with a thin leader line, make covering a label cost most, place the most crowded points first
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
@@ -494,7 +499,7 @@ Bugs / correctness
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
 - [~] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): whole-word matching is done; left: `textnorm` splits words at vowel signs, so readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
 - [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
-- [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
+- [ ] `output: con` (or `lpt1`), a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows; so do names Windows cannot keep, ending in a dot or a space (`"film."`)
 - [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`
 - [ ] `vidgen validate` does not say that a designed thumbnail's font lacks a symbol of its text (⇒ in Source Serif 4); only `vidgen thumbnail` and `vidgen render` do
 - [ ] A designed thumbnail draws letters its heading font lacks (Hebrew, Chinese with Inter) as empty boxes without a `glyphs` check, which covers only emoji and symbols
@@ -754,7 +759,7 @@ Nice-to-have / performance
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
 - [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
-- [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for
+- [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for, nor for `article` and `player`
 - [ ] Feature: `vidgen narration record`: a local page that shows one beat at a time, records it from the microphone, plays it back and keeps it as the author's own recording; only the beats without an up-to-date recording come up
 - [ ] Feature: lint rule `reading_time`: warn when the words that appear together leave before they can be read (a long `quote` in a short scene passes lint); leave out words the beat speaks
 - [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
