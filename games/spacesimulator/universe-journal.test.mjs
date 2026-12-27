@@ -43,6 +43,9 @@ test('the capsule bridge can name and study contrasting views, and the plume bea
   shot(v);
   shot(v);
   assert.throws(analyze);
+  v.journal[0].studied=true;
+  assert.throws(()=>restoreVoyage(v));
+  v.journal[0].studied=false;
   shot(v,{stage:'calf'});
   for (let i=0;i<7;i++) shot(v);
   const entry=discovery(v,LINEAGE);
@@ -60,6 +63,17 @@ test('the capsule bridge can name and study contrasting views, and the plume bea
   assert.equal(plumeBearing(s).range,7);
   s.yaw=Math.PI/2;
   assert.ok(plumeBearing(s).turn<0);
+});
+
+test('a later discovery cannot take a name already assigned to another lineage',()=>{
+  const v=createVoyage();
+  shot(v);
+  performVoyage(v,{op:'species',lineage:LINEAGE,name:'SKY GRAZER'});
+  shot(v,{},'another-grazer');
+  assert.equal(v.journal[0].name,'Sky grazer 2');
+  assert.equal(v.journal[0].kind,'Sky grazer');
+  assert.throws(()=>performVoyage(v,{op:'species',lineage:LINEAGE,name:'Sky grazer 2'}));
+  assert.deepEqual(restoreVoyage(v).journal,v.journal);
 });
 
 test('Genesis centuries change the live mesh and retained photos, with deterministic habitat effects',()=>{

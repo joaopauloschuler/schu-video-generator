@@ -44,6 +44,7 @@ export function restoreJournal(raw=[],month) {
     ids.add(lineage);
     check(Array.isArray(photos) && integer(photos.length,studied?2:1,PHOTO_LIMIT));
     const album=photos.map((photo,i)=>observation(photo,i?photos[i-1].month:0,month));
+    if (studied) check(album.some(photo=>comparison(entry,album[0],photo)?.distinct));
     return {lineage,name:plainName(entry.name),kind:plainName(entry.kind),studied,photos:album};
   });
 }
@@ -61,13 +62,23 @@ export function comparison(entry,a,b) {
   };
 }
 
+function nameTaken(v,label,entry) {
+  return v.journal.some(other=>other!==entry && other.name.toLowerCase()===label.toLowerCase());
+}
+
 /** Validate before changing the voyage. Repeated frames never evict the original or last contrast. */
 export function catalog(v,{lineage,kind,photo}) {
   const sighting=observation({...photo,month:v.genesis.month},0,v.genesis.month);
   const entry=discovery(v,lineage);
   if (!entry) {
     check(v.journal.length<SPECIES_LIMIT,'Journal full. Download the photo to keep it.');
-    const record={lineage:lineageId(lineage),name:plainName(kind),kind:plainName(kind),studied:false,photos:[sighting]};
+    kind=plainName(kind);
+    let name=kind;
+    for (let i=2;nameTaken(v,name);i++) {
+      const suffix=' '+i;
+      name=kind.slice(0,64-suffix.length).trimEnd()+suffix;
+    }
+    const record={lineage:lineageId(lineage),name,kind,studied:false,photos:[sighting]};
     v.journal.unshift(record);
     return;
   }
@@ -97,7 +108,6 @@ export function nameSpecies(v,{lineage,name}) {
   const entry=discovery(v,lineage);
   check(entry,'Photograph this species first.');
   const label=plainName(name);
-  check(!v.journal.some(other=>other!==entry && other.name.toLowerCase()===label.toLowerCase()),
-    'Another species has that name.');
+  check(!nameTaken(v,label,entry),'Another species has that name.');
   entry.name=label;
 }
