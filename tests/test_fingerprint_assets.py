@@ -494,7 +494,7 @@ def test_word_times_are_recorded_once(make_project: Any, config: dict[str, Any],
 
 
 def test_modules_that_only_write_files_or_sound_are_no_render_inputs() -> None:
-    assert {"article.py", "audio_only.py", "review.py", "transcripts.py"} <= NOT_RENDER_INPUTS
+    assert {"article.py", "audio_only.py", "player.py", "review.py", "transcripts.py"} <= NOT_RENDER_INPUTS
 
 
 def test_the_limit_of_a_tts_run_makes_nothing_stale(make_project: Any) -> None:

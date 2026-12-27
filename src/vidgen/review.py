@@ -16,7 +16,7 @@ import logging
 import os
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -96,20 +96,22 @@ def _scene_names(project: Project, timings: dict[str, Any]) -> list[str]:
     return [titles.get(scene["id"]) or scene["id"] for scene in timings["scenes"]]
 
 
-def _script_html(timings: dict[str, Any], names: list[str]) -> str:
-    """The beats of each scene as buttons; a scene without beats has one for the whole scene."""
+def script_html(timings: dict[str, Any], headings: list[str], time_text: Callable[[float], str] = format_time) -> str:
+    """The beats of each scene as buttons with their start as ``time_text`` writes it, below the scene's heading
+    if that is not empty; a scene without beats has one for the whole scene."""
 
     def row(scene: int, beat: int, start: float, words: str) -> str:
         return (
-            f'<button class="beat" type="button" data-scene="{scene}" data-beat="{beat}"><span class="time">{format_time(start)}</span>'
+            f'<button class="beat" type="button" data-scene="{scene}" data-beat="{beat}"><span class="time">{time_text(start)}</span>'
             f'<span class="words" dir="auto">{words}</span></button>'
         )
 
     sections = []
-    for i, (scene, name) in enumerate(zip(timings["scenes"], names)):
+    for i, (scene, heading) in enumerate(zip(timings["scenes"], headings)):
         rows = [row(i, j, beat["start"], html.escape(" ".join(beat["text"].split()))) for j, beat in enumerate(scene["beats"])]
+        title = f'<h3 dir="auto">{html.escape(heading)}</h3>' if heading else ""
         sections.append(
-            f'<section class="scene"><h3 dir="auto">{i + 1}. {html.escape(name)}</h3>'
+            f'<section class="scene">{title}'
             f'{"".join(rows) or row(i, -1, scene["start"], "<i>No narration</i>")}</section>'
         )
     return "".join(sections)
@@ -191,7 +193,7 @@ def review_html(project: Project, preview: bool, timings: dict[str, Any], video_
 </aside>
 <div class="script" id="script" aria-label="Narration" role="region">
 <h2>Narration <small>press a line to go there</small></h2>
-{_script_html(timings, names)}
+{script_html(timings, [f"{i}. {name}" for i, name in enumerate(names, start=1)])}
 </div>
 </main>
 <script type="application/json" id="review-data">{payload}</script>
@@ -202,18 +204,25 @@ def review_html(project: Project, preview: bool, timings: dict[str, Any], video_
 """
 
 
+def page_to_write(project: Project, default: Path, output: Path | None) -> Path:
+    """``output``, else ``default``: where a page goes; a :class:`VidgenError` when that is no ``.html`` file
+    or one the project uses."""
+    path = default if output is None else output
+    if output is not None:
+        if path.suffix.lower() not in (".html", ".htm"):
+            raise VidgenError(f"--output must be an .html file, not {path.name}")
+        refuse_replacing_used_file(project, path)
+    refuse_overwriting_sources(project, [path])
+    return path
+
+
 def make_review_page(
     project: Project, preview: bool = False, embed: bool = False, output: Path | None = None, *, animatic: bool = False, jobs: int = 1
 ) -> ReviewPage:
     """Write the review page of the rendered video to ``output`` (default :func:`review_path`);
     ``embed`` puts the video into the page instead of linking to it. ``animatic``: make the animatic
     first (``jobs`` scenes at a time) and play that."""
-    path = output if output is not None else review_path(project, preview, animatic)
-    if output is not None:
-        if path.suffix.lower() not in (".html", ".htm"):
-            raise VidgenError(f"--output must be an .html file, not {path.name}")
-        refuse_replacing_used_file(project, path)
-    refuse_overwriting_sources(project, [path])
+    path = page_to_write(project, review_path(project, preview, animatic), output)
     warnings: list[tuple[str, str]] = []
     if animatic:
         made = make_animatic(project, jobs=jobs)
