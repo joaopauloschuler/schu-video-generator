@@ -19,7 +19,7 @@ from vidgen.connect_path import (
 )
 
 from .actions import _alpha
-from .callout_action import _moment, label_avoid, label_bounds, target_area, view_region
+from .callout_action import SMALL_TARGET, _moment, _region, label_avoid, label_bounds, target_area, view_region
 from .chart_marks import add_dashes
 from .mark_action import _inside, _union, shade_words
 
@@ -80,7 +80,7 @@ class Connector(VGroup):
         dashes = VMobject()
         add_dashes(dashes, part_of_path(points, start, end), DASH, GAP)
         pieces = dashes.get_subpaths()
-        step = (end - start + GAP * (end - start) / (len(pieces) * (DASH + GAP) - GAP)) / len(pieces)
+        step = (DASH + GAP) * (end - start) / (len(pieces) * (DASH + GAP) - GAP)   # as add_dashes scales them
         for k, piece in enumerate(pieces):
             if first - 1e-6 <= start + k * step < last:
                 self.line.append_points(piece)
@@ -115,10 +115,11 @@ class Link(Callout):
         #: How much of the arrow is drawn, and how far its label has faded in (0-1).
         self.progress = self.label_shown = 1.0
 
-    def lay_out(self, wanted: str, avoid: list[Region], bounds: Region) -> None:
-        """Choose the route and the label's place, and follow the two targets from now on."""
+    def lay_out(self, wanted: str, avoid: list[Region], coming: list[Region], bounds: Region) -> None:
+        """Choose the route and the label's place, clear of ``avoid`` (on screen) and of ``coming`` (parts
+        that will be), and follow the two targets from now on."""
         size = (self.tag.width, self.tag.height) if self.tag is not None else None
-        self.route, self.place = plan_link(*self.areas, wanted, avoid, bounds, size)
+        self.route, self.place = plan_link(*self.areas, wanted, [*avoid, *coming], bounds, size)
         self.label_blocked = self.place is not None and self.place.is_blocked
         self.points = route_points(*self.areas, self.route)
         #: Whether the arrow runs over another part of the scene (not just another arrow) or over its own ends.
@@ -192,6 +193,14 @@ def row_pieces(box: Region, area: Region) -> list[Region]:
     return [Region(x0, box.y0, x1, box.y1) for x0, x1 in sides if x1 - x0 > 0.1]
 
 
+def coming_boxes(scene: NarratedScene, view: Region) -> list[Region]:
+    """The boxes of the small targets that have not been on screen yet: they may appear while the
+    arrow stands. Not those of a scene that moves its view to them (the lines below a window)."""
+    targets = [t for t in scene.targets if scene._actions.is_to_come(t) and not scene.returns_to(t)]
+    boxes = [_region([t.mobject]) for t in targets if t.mobject.family_members_with_points()]
+    return [box for box in boxes if box.width * box.height < SMALL_TARGET * view.width * view.height]
+
+
 @action("connect")
 class Connect(Action):
     """Draw an arrow from a target to another one, with an optional label on it:
@@ -261,6 +270,8 @@ class Connect(Action):
         o = self.options
         first, second = (self._end(scene, targets, name) for name in (self.config.targets()[0], o.to))
         if first is None or second is None:
+            if all(any(t in targets for t in scene.find_targets(name)) for name in (self.config.targets()[0], o.to)):
+                log.warning("scene '%s' %s: it and '%s' are not on screen together, so no arrow is drawn", scene.spec.id, self.config.describe(), o.to)
             return []
         if first is second:
             raise VidgenError(f"scene '{scene.spec.id}' {self.config.describe()}: '{o.to}' is the same target; name another one")
@@ -273,9 +284,10 @@ class Connect(Action):
         moment = _moment(scene)
         avoid = label_avoid(scene, view, 1.0, [first, second], None, piecewise=True, leaving=moment.leaving)
         avoid += [box for other in moment.drawn for box in other.boxes()]
+        coming = coming_boxes(scene, view)
         for area in made.areas:
-            avoid = [piece for box in avoid for piece in row_pieces(box, area)]
-        made.lay_out(o.route, list(dict.fromkeys(avoid)), label_bounds(scene, view, 1.0))
+            avoid, coming = ([piece for box in boxes for piece in row_pieces(box, area)] for boxes in (avoid, coming))
+        made.lay_out(o.route, list(dict.fromkeys(avoid)), coming, label_bounds(scene, view, 1.0))
         if made.label_blocked:
             log.warning("scene '%s' %s: no free place for its label; shorten it", scene.spec.id, self.config.describe())
         if made.is_crossing and o.route != "straight":

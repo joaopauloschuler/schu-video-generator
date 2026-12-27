@@ -95,6 +95,12 @@ def test_auto_goes_around_what_stands_between_and_straight_does_not() -> None:
     assert ((around[:, 0] > FRAME.x0) & (around[:, 0] < FRAME.x1) & (around[:, 1] > FRAME.y0)).all()
 
 
+def test_a_straight_arrow_turns_round_when_its_ends_change_places() -> None:
+    left, right = box(-2, 0), box(2, 0)
+    route = plan_link(left, right, "auto", (), FRAME, None)[0]
+    assert np.allclose(route_points(right, left, route), route_points(left, right, route)[::-1])
+
+
 @pytest.mark.parametrize("wanted", ["auto", "straight"])
 @pytest.mark.parametrize("b", [box(0, -1), box(0.5, 0.5)])   # touching, overlapping
 def test_ends_without_a_gap_are_joined_by_a_curve(b: Region, wanted: str) -> None:
@@ -153,6 +159,24 @@ def test_a_hidden_end_comes_in_first(make_project: Any) -> None:
     scene = on_screen(load(make_project, "bullets", ITEMS, [{"connect": "item1", "to": "item3"}]), "item1")
     link = link_of(scene)
     assert scene.is_shown("item3") and not scene.is_shown("item2") and link in scene.mobjects
+
+
+def test_the_way_is_clear_of_parts_that_come_later(make_project: Any) -> None:
+    params = {"nodes": [{"id": n, "label": n} for n in "abcd"], "edges": [{"from": x, "to": y} for x, y in ("ab", "bc", "cd")]}
+    scene = on_screen(load(make_project, "flowchart", params, [{"connect": "node:a", "to": "node:d", "label": "so"}]), "node:a", "node:d")
+    link = link_of(scene)
+    later = [callout_area(scene.find_targets(f"node:{n}")[0].mobject) for n in "bc"]
+    assert not scene.is_shown("node:b") and not runs_through(link.points, later) and not link.is_crossing
+
+
+def test_two_lines_that_no_window_shows_together_get_a_warning(make_project: Any, caplog: pytest.LogCaptureFixture) -> None:
+    params = {"code": "\n".join(f"x{n} = {n}" for n in range(1, 21)), "visible": 5, "steps": ["1", "20"]}
+    scene = on_screen(load(make_project, "code_walkthrough", params, [{"connect": "line1", "to": "line20"}]), "title")
+    scene.add(scene.find_targets("line1")[0].mobject)
+    use = scene._actions.uses[0]
+    with caplog.at_level(logging.WARNING, logger="vidgen.actions"):
+        assert use.action.apply(scene, [scene.find_targets(name)[0] for name in ("line1", "line20")]) == []
+    assert "it and 'line20' are not on screen together" in caplog.text
 
 
 def test_two_names_of_one_target_are_refused(make_project: Any) -> None:

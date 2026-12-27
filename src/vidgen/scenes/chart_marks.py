@@ -9,6 +9,7 @@ import numpy as np
 from pydantic import BeforeValidator
 
 from vidgen.api import *
+from vidgen.connect_path import part_of_path, path_length
 
 from .baselines import text_baseline
 from .dates import date_as_text
@@ -167,12 +168,9 @@ def add_dashes(line: VMobject, points: np.ndarray, dash: float = 0.14, gap: floa
     ``dash`` and ``gap`` are scaled a little so that the last dash ends at the last point."""
     if len(points) < 2:
         return
-    along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
-    count = max(1, round((along[-1] + gap) / (dash + gap)))
-    scale = along[-1] / (count * (dash + gap) - gap)
+    length = path_length(points)
+    count = max(1, round((length + gap) / (dash + gap)))
+    scale = length / (count * (dash + gap) - gap)
     for k in range(count):
         start = k * (dash + gap) * scale
-        end = start + dash * scale
-        stops = [start, *along[(along > start) & (along < end)], end]
-        corners = np.column_stack([np.interp(stops, along, points[:, axis]) for axis in range(3)])
-        line.append_points(VMobject().set_points_as_corners(corners).points)
+        line.append_points(VMobject().set_points_as_corners(part_of_path(points, start, start + dash * scale)).points)

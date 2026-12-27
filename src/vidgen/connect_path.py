@@ -15,7 +15,7 @@ from typing import Literal
 
 import numpy as np
 
-from vidgen.callouts import _covers, _exit, label_spot
+from vidgen.callouts import _box, _clamp, _covers, _exit, label_spot
 from vidgen.regions import Region
 
 RouteKind = Literal["straight", "curved"]
@@ -94,6 +94,8 @@ def route_points(a: Region, b: Region, route: Route) -> np.ndarray:
         return np.linspace(*ends, STEPS + 1)
     first, second = route.sides
     if route.kind == "straight":
+        if np.dot(b.center[:2] - a.center[:2], first) < 0:   # they changed places (re-sorted bars)
+            first, second = second, first
         spans = (a.y0, a.y1, b.y0, b.y1) if first[0] else (a.x0, a.x1, b.x0, b.x1)
         level = (max(spans[0], spans[2]) + min(spans[1], spans[3])) / 2
         return np.linspace(_edge(a, first, level), _edge(b, second, level), STEPS + 1)
@@ -237,10 +239,10 @@ def label_place(size: tuple[float, float], points: np.ndarray, avoid: Sequence[R
     length = path_length(points)
     for clearance, share in product((CLEARANCE, 0.0), ON_PATH):
         x, y = point_at(points, share)[:2]
-        spot = Region(x - size[0] / 2, y - size[1] / 2, x + size[0] / 2, y + size[1] / 2)
+        spot = _box(x, y, *size)
         hidden = np.flatnonzero(_within(points, spot))
         shows = min(hidden[0], STEPS - hidden[-1]) * length / STEPS if len(hidden) else math.inf
-        if shows >= SHOWS and _is_inside(spot, bounds) and not _covers(spot, avoid, -clearance):
+        if shows >= SHOWS and _clamp(spot, bounds) == spot and not _covers(spot, avoid, -clearance):
             return LabelPlace(share, (0.0, 0.0))
     middle = point_at(points, 0.5)
     around = Region(middle[0], middle[1], middle[0], middle[1])
@@ -248,7 +250,3 @@ def label_place(size: tuple[float, float], points: np.ndarray, avoid: Sequence[R
     spot = label_spot(size, around, bounds=bounds, avoid=taken, gaps=LABEL_GAPS, clearance=CLEARANCE, straight=True)
     offset = spot.center - middle
     return LabelPlace(0.5, (float(offset[0]), float(offset[1])), _covers(spot, avoid, 0.0))
-
-
-def _is_inside(inner: Region, outer: Region) -> bool:
-    return outer.x0 <= inner.x0 and outer.y0 <= inner.y0 and inner.x1 <= outer.x1 and inner.y1 <= outer.y1

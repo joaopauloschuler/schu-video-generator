@@ -654,6 +654,10 @@ class ActionRunner:
             present = {id(m) for m in self.scene.get_mobject_family_members()}   # cheaper than is_shown for every target
             self._seen |= {id(t) for t in unseen if not present.isdisjoint(id(m) for m in t.mobject.get_family()) and self.scene.is_shown(t)}
 
+    def is_to_come(self, target: Target) -> bool:
+        """Whether ``target`` has not been on screen yet (with an action that skips gone targets)."""
+        return id(target) not in self._seen and not self.scene.is_shown(target)
+
     def _gone(self, use: ActionUse) -> list[Target]:
         """The use's targets that were on screen and have left, when its action skips those
         (:attr:`Action.skips_gone_targets`)."""
