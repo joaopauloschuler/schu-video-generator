@@ -27,20 +27,26 @@ export function cityView(plan,ship,blueprint) {
   const illuminate=art.finish();
   return {
     scene,camera,field,rover,sky,weather,
-    draw(renderer,pose,aspect,light,elapsed,t) {
-      if (pose.view==='rover'||pose.view==='hike') aimRover(pose,camera,aspect,field);
+    draw(renderer,pose,aspect,light,elapsed,t,flight) {
+      if (!flight && camera.view?.enabled) {
+        camera.clearViewOffset();
+        camera.near=.17;
+      }
+      if (flight) flight.aim(pose);
+      else if (pose.view==='rover'||pose.view==='hike') aimRover(pose,camera,aspect,field);
       else aimCity(pose,camera,aspect);
       const day=sky.update(camera,light,elapsed,t);
       if (pose.view==='deck') deck??=observationDeck(scene,ship,blueprint);
       deck?.update(pose,aspect,day,t);
-      weather(camera,t,pose.view==='rover'||pose.view==='hike'||(pose.view==='street'&&!pose.room&&!pose.lift));
+      weather(camera,t,!!flight||pose.view==='rover'||pose.view==='hike'||(pose.view==='street'&&!pose.room&&!pose.lift));
       land.update(t);
       rover.update(pose,day);
       illuminate(day);
       rooms.update(pose,camera,t);
       traffic.update(camera,pose,t);
       works(t);
-      renderer.render(scene,camera);
+      if (flight) flight.draw(pose);
+      else renderer.render(scene,camera);
     },
     dispose() { rover.dispose(); deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
   };
@@ -52,6 +58,11 @@ export function cityControls(app,visit) {
   const {clamp}=THREE.MathUtils;
   function turn(dx,dy) {
     const c=visit.pose;
+    if (c.view==='flight') {
+      c.orbit+=dx;
+      c.pitch=clamp(c.pitch+dy,-.94,.67);
+      return;
+    }
     if (c.view==='rover') {
       if (dx||dy) {
         c.orbit+=dx;
@@ -67,7 +78,7 @@ export function cityControls(app,visit) {
   }
   function zoom(factor) {
     const c=visit.pose;
-    if (c.view==='rover') c.zoom=clamp(c.zoom*factor,.75,1.67);
+    if (c.view==='rover'||c.view==='flight') c.zoom=clamp(c.zoom*factor,.75,1.67);
     else if (c.view==='aerial') c.zoom=clamp(c.zoom*factor,.31,2.36);
     else if (c.view==='deck') c.zoom=clamp(c.zoom*factor,.5,1.2);
     else if (c.view==='skyline') c.zoom=clamp(c.zoom*factor,.48,1.29);
@@ -109,7 +120,7 @@ export function cityControls(app,visit) {
       e.preventDefault();
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
-    if (e.code==='KeyF' && ['deck','rover','hike'].includes(visit.pose.view) && !e.repeat) visit.frame();
+    if (e.code==='KeyF' && ['deck','rover','hike','flight'].includes(visit.pose.view) && !e.repeat) visit.frame();
     if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
   });
@@ -123,6 +134,7 @@ export function cityControls(app,visit) {
         return;
       }
       turn(-input.yaw*dt*2,input.pitch*dt*2);
+      if (c.view==='flight') return;
       if (c.view==='rover'||c.view==='hike') stepRover(c,visit.view.field,visit.plan,input,dt);
       else if (c.view==='street') walkCity(c,visit.plan,input.forward,input.right,dt);
       else {

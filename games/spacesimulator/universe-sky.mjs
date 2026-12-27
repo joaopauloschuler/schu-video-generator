@@ -152,7 +152,7 @@ export function createSky(renderer) {
     source.object.scale.setScalar(36000*radius);
     source.update(time);
   }
-  function draw(v,camera,local=false,approach=false) {
+  function draw(v,camera,local=false,approach=false,rise=1) {
     const f = v.flight, {here,scale,shift,stream} = crossing(v);
     if (aspect!==camera.aspect) {
       aspect=camera.aspect;
@@ -205,10 +205,19 @@ export function createSky(renderer) {
     north.copy(up).addScaledVector(right,-.32).addScaledVector(toward,.36).normalize();
     world.object.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,north);
     world.object.position.copy(paths.planet).addScaledVector(right,shift*.38).setLength(12500);
-    world.object.scale.setScalar(12500*paths.angularSize*Math.max(.001,scale)*(here==='mars' ? 1.2 : 1));
+    const angular=paths.angularSize*Math.max(.001,scale)*(here==='mars' ? 1.2 : 1);
+    world.object.scale.setScalar(12500*THREE.MathUtils.lerp(.82,angular,rise));
     const spin=.0032*time-f.position[2]/6000000;
     world.spinner.rotation.y = 1.45+(colony?.26*Math.sin(spin/.26):spin);
-    city(colony,world,right,up,toward,time);
+    const site=city(colony,world,right,up,toward,time,v.genesis,here);
+    if (rise<1 && site) {
+      // Keep the real surface beacon in frame while pulling back to orbital scale.
+      const toSite=site.getWorldPosition(sun).normalize();
+      const rotate=new THREE.Matrix4().lookAt(eye.position,toSite,up);
+      const close=new THREE.Quaternion().setFromRotationMatrix(rotate);
+      close.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.14,.15,0)));
+      eye.quaternion.slerp(close,1-rise);
+    }
     sun.copy(right).negate().addScaledVector(up,.49).addScaledVector(toward,.34);
     world.setSun(sun,{color:red ? [1,.53,.36] : [1,.94,.86],intensity:red ? 2.75 : 2.24});
     world.fill.direction.copy(right);

@@ -1,0 +1,74 @@
+#where #descend { pointer-events:auto; margin-left:12px; color:var(--cyan) }
+#cityHUD [data-city-view=flight],#launchCraft { color:var(--amber) }
+#cityHUD:not([data-view=flight]) :is(.launchInfo,.launchLevers,.launchActions,#launchCraft,#launchHangar),
+#cityHUD[data-frame] :is(.launchInfo,#launchCraft,#launchHangar),
+#cityHUD[data-view=flight] :is(.cityTitle,#cityFocus,.cityGroup) { display:none }
+#cityHUD[data-view=flight]:not([data-frame]) .cityFoot {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+#cityHUD[data-view=flight] .cityTools { display:grid }
+.launchInfo { display:grid; font-weight:600; gap:4px; min-width:0 }
+.launchInfo .overline { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.launchInfo :is(.overline,span:last-child) { color:var(--cyan) }
+.launchInfo strong { font-size:clamp(23px,3vw,46px); letter-spacing:-.035em }
+.launchActions,.launchLevers { display:flex; gap:6px }
+.launchLevers { flex:1; max-width:630px }
+.launchLevers label {
+  display:grid;
+  grid-template-columns:1fr auto;
+  min-width:0;
+  flex:1;
+  background:#061629de;
+  border:var(--edge);
+  border-radius:10px;
+  align-items:center;
+  padding:6px 12px 0;
+  font-weight:600;
+}
+.launchLevers b { color:var(--cyan) }
+.launchLevers input {
+  grid-column:1/-1;
+  pointer-events:auto;
+  width:100%;
+  touch-action:none;
+  margin:0;
+  padding:0;
+  accent-color:var(--amber);
+}
+.launchLevers #launchField { accent-color:var(--cyan) }
+@media (max-width:840px) {
+  .launchActions button { padding-inline:8px; font-size:13px; white-space:nowrap }
+  .launchLevers label { padding-inline:6px }
+}
+@media (max-width:710px) {
+  #cityHUD[data-view=flight] .cityTools { gap:4px }
+  #cityHUD[data-view=flight] .cityHead { gap:4px }
+  #cityHUD[data-view=flight] .cityTools button { padding-inline:8px; font-size:12px }
+  .launchInfo { gap:2px; font-size:12px }
+  .launchInfo .overline { letter-spacing:.5px; font-size:10px }
+  .launchInfo strong { font-size:21px }
+  #cityHUD[data-view=flight] .cityPad { margin-bottom:7px; justify-content:center }
+  #cityHUD[data-view=flight]:not([data-frame]) .cityFoot { display:grid; gap:5px; grid-template-columns:1fr }
+  .launchLevers label,.launchLevers b { font-size:13px }
+  .launchActions button { flex:auto; padding-inline:4px }
+}
+@media (max-height:550px) {
+  #cityHUD[data-view=flight] .cityTools { display:flex; gap:4px; flex-wrap:wrap; justify-content:end; max-width:50vw }
+  #cityHUD[data-view=flight] .cityTools button,.launchActions button,#descend {
+    min-height:32px; padding-inline:6px; font-size:12px;
+  }
+  .launchInfo { gap:1px; font-size:12px }
+  .launchInfo strong { font-size:20px }
+  .launchLevers label,.launchLevers b { font-size:11px }
+  .launchLevers input { min-height:29px }
+  #cityHUD[data-view=flight] .cityPad { justify-content:flex-start }
+}
+@media (max-height:550px) and (min-width:580px) {
+  #cityHUD[data-view=flight]:not([data-frame]) .cityFoot { display:flex }
+}
+@media (max-width:370px) {
+  #cityHUD .cityGroup:has([data-city-view]) button { padding-inline:2px; font-size:11px }
+}
