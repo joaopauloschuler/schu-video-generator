@@ -77,7 +77,7 @@ export function populateCatalog(h, choose) {
       if (filter.value && filter.value !== group) continue;
       const found = tiles.filter(({dataset:{type}}) => {
         const spec = CATALOG[type];
-        return spec.group === group && [spec.name,type,group,spec.fuel].join(' ').toLowerCase().includes(query);
+        return spec.group === group && [spec.name,type,group,spec.fuel,spec.keywords].join(' ').toLowerCase().includes(query);
       });
       if (found.length) items.push(node('h3',group),...found);
     }

@@ -71,7 +71,9 @@ export function runSystems(f, ship, controls, direction, velocity, dt) {
   let heatKW = 0, coolingKW = 0, peak = 0, hotId = null;
   for (const { b,h,bus,duty } of ship.bodies) {
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
-    const waste = b.heatKW * h * level;
+    const fieldHeat = b.intakeKW && report.contra.intakeKW
+      ? report.contra.wasteKW * b.intakeKW * h / report.contra.intakeKW : 0;
+    const waste = b.heatKW * h * level + fieldHeat;
     heatKW += waste;
     coolingKW += b.coolingKW * h * level;
     if (waste > peak) { peak = waste; hotId = b.id; }

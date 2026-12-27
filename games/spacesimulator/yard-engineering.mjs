@@ -1,8 +1,9 @@
 import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, orient, validateBlueprint } from './yard-blueprint.mjs';
+import { contraPerformance, G } from './yard-contra.mjs';
 
 export const BUDGET = 65000;
-export const G = 9.80665;
+export { G };
 const layouts = new WeakMap();
 
 // Keep immutable geometry and a shortest path to the root for each joint.
@@ -59,7 +60,8 @@ export function vehicle(bp, state) {
   const blocks = layout(bp);
   const health = state.health, fuel = state.fuelKg;
   const air = state.environment === 'air';
-  const density = air ? 1.225 * Math.exp(-Math.max(0, state.position?.[1] ?? 1200) / 8500) : 0;
+  const altitude = Math.max(0, state.position?.[1] ?? 1200);
+  const density = air ? 1.225 * Math.exp(-altitude / 8500) : 0;
   const com = new Vector3();
   const inertia = new Matrix3().multiplyScalar(0);
   const report = {
@@ -68,7 +70,7 @@ export function vehicle(bp, state) {
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
-  let control = 0;
+  let control = 0, intakeKW;
   const bodies = blocks.map(b => {
     const h = health?.[b.id] ?? 1;
     const kg = fuel?.[b.id] ?? b.fuelKg;
@@ -90,6 +92,7 @@ export function vehicle(bp, state) {
       }
     }
     if (b.control) control += h * b.part.scale ** 2;
+    if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
     return { b, h, bus, mass, jointMass: mass, arm: b.at.clone(), force: new Vector3() };
@@ -101,6 +104,13 @@ export function vehicle(bp, state) {
     bodies.find(item => item.b.id === load.id).jointMass += load.massKg;
   }
   com.divideScalar(report.massKg);
+  if (intakeKW !== undefined) {
+    report.contra = contraPerformance({
+      intakeKW, massKg: report.massKg, field: state.field, climbMS: state.velocity?.[1],
+      densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
+    });
+    report.outputKW += report.contra.outputKW;
+  }
   for (const load of state.loads ?? []) addInertia(inertia, new Vector3(...load.at).sub(com), load.massKg);
   for (const body of bodies) {
     const { b, arm, mass, h } = body;
@@ -178,7 +188,7 @@ function checks(ship, report, options) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
   const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
-  if (!thrustN && !rcsN && !station) {
+  if (!thrustN && !rcsN && !station && !(report.contra?.relief >= 1)) {
     issues.push('Fit a working drive, RCS or an orbital docking port.');
   }
   if (loadRatio > 1) issues.push(`Reinforce ${report.weakId} or reduce thrust.`);
@@ -188,7 +198,10 @@ function checks(ship, report, options) {
   if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
   if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
   if (!rcsN) warnings.push('Fit RCS for translation and braking.');
-  if (options.environment === 'air' && !report.liftM2) warnings.push('No lifting surfaces. Pitch up and use thrust to stay aloft.');
+  if (options.environment === 'air' && !report.liftM2) {
+    if (!report.contra) warnings.push('No lifting surfaces. Pitch up and use thrust to stay aloft.');
+    else if (report.contra.relief < 1) warnings.push('The field offsets only part of your weight. Add thrust to stay aloft.');
+  }
   if (options.mode !== 'engineering') return { warnings: [...issues, ...warnings], errors: [], canLaunch: true };
   return { warnings, errors: issues, canLaunch: !issues.length };
 }
@@ -201,7 +214,7 @@ export function analyze(blueprint, options = {}) {
   const ship = vehicle(bp, { ...options, loads: checkLoads(bp, options.loads ?? []) });
   const { bodies, report, drives, inertia, demand, com } = ship;
   const centre = new Vector3();
-  let grossThrustN = 0, heatKW = 0;
+  let grossThrustN = 0, heatKW = report.contra?.wasteKW ?? 0;
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
   for (const { b,h,rated,force } of drives) {
     if (b.rcsN) continue;

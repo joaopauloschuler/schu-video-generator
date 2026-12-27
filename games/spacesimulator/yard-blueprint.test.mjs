@@ -7,7 +7,7 @@ import {
 import { createLibrary } from './yard-library.mjs';
 
 test('every starter round trips, balances thrust and survives dropping its boosters', () => {
-  for (const key of ['tug', 'station', 'explorer', 'carrier']) {
+  for (const key of ['tug', 'station', 'explorer', 'carrier', 'cirrus']) {
     const bp = starter(key);
     assert.deepEqual(importBlueprint(exportBlueprint(bp)), bp);
     assert.notEqual(starter(key).id, bp.id);

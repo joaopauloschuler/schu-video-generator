@@ -73,12 +73,20 @@ export function createHangar(canvas, initial, options = {}) {
   scene.add(ship.object,field,guide,ghostRoot);
 
   let blueprint = initial, box = bounds(initial), active = true, placing = false, inspected = null;
+  let demo, animation;
   let width, height, saved, hints = [], ghostType, fitted = true;
   const target = controls.target;
   const mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), point = new THREE.Vector3();
 
+  function spin(now) {
+    animation = null;
+    if (!demo || !active) return;
+    demo.update(now/1000,.9);
+    draw();
+  }
   function draw() {
     if (!active || !width || !height) return;
+    if (demo && !animation) animation = requestAnimationFrame(spin);
     studio.update(camera);
     if (guide.visible) marker.quaternion.copy(camera.quaternion);
     renderer.render(scene,camera);
@@ -172,7 +180,7 @@ export function createHangar(canvas, initial, options = {}) {
     if (!part && !inspected) return;
     if (!inspected) saved = { eye:camera.position.clone(), at:target.clone(), fitted };
     inspected = part?.id;
-    ship.inspect(inspected);
+    demo = ship.inspect(inspected);
     box = bounds(part ? {parts:[part]} : blueprint);
     studio.fit(box);
     field.visible = placing && !part;
@@ -187,6 +195,7 @@ export function createHangar(canvas, initial, options = {}) {
   }
   function setBlueprint(bp) {
     const reset = inspected || bp.id!==blueprint.id;
+    demo = null;
     inspected = null;
     blueprint = bp;
     box = bounds(bp);
@@ -237,6 +246,7 @@ export function createHangar(canvas, initial, options = {}) {
     const bearing = Math.atan2(back.x,back.z);
     const hull = inspected ? [box] : blueprint.parts.map(part => bounds({parts:[part]}));
     return (angle,high) => {
+      demo?.update(angle,.9);
       lens.aspect = output.width/output.height;
       lens.updateProjectionMatrix();
       back.set(Math.sin(bearing+angle),high ? 1.4 : .43,Math.cos(bearing+angle));
@@ -295,6 +305,7 @@ export function createHangar(canvas, initial, options = {}) {
     },
     dispose() {
       active = false;
+      cancelAnimationFrame(animation);
       observer.disconnect();
       controls.dispose();
       ship.dispose();

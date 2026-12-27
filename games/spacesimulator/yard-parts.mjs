@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { CATALOG } from './yard-blueprint.mjs';
+import { rotor } from './yard-rotor.mjs';
 import { cabin } from './yard-rooms.mjs';
 
 const TURN = Math.PI * 2, QUARTER = Math.PI / 2;
@@ -351,6 +352,7 @@ function build(b, type) {
     return;
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
+  if (type === 'contra') return mount(rotor(tools(kit),tools(kit),tools(kit),around));
   if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {
     disk(trim,.59,-.434,.434,.59,8);

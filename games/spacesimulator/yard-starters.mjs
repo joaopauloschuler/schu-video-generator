@@ -49,6 +49,16 @@ function explorer() {
   return ship;
 }
 
+function cirrus() {
+  const ship = layout('Cirrus • Antigravity skiff', ['dock','bridge','airlock','tank','chemical']);
+  ship.pair('rcs', 1, 0);
+  ship.pair('solar', 1, 1);
+  ship.pair('gear', 1, 2);
+  ship.pair('radiator', 1, 3);
+  ship.pair('contra', 2, 1, { scale: 1.25 });
+  return ship;
+}
+
 function carrier() {
   const ship = layout('Wayfarer • Deep space carrier', [
     'dock', 'bridge', 'airlock', 'cargo', 'habitat', 'ring', 'reactor', 'deuterium', 'fusion',
@@ -87,4 +97,4 @@ function flagship() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, carrier, flagship });
+export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, carrier, flagship });

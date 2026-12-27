@@ -3,6 +3,7 @@ import { flicker } from 'vidgen/space-craft';
 import { links, stats } from './yard-blueprint.mjs';
 import { placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
+import { rotorMotion } from './yard-rotor.mjs';
 import { canInspect } from './yard-rooms.mjs';
 
 let shared, users = 0;
@@ -54,7 +55,7 @@ function attachment(kit, a, b) {
   // accessories use narrower exposed spars.
   const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
   const thin = [a,b].some(node =>
-    ['solar','radiator','sail','wing','fin','gear','rcs'].includes(node.name));
+    ['solar','radiator','sail','wing','fin','gear','rcs','contra'].includes(node.name));
   const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
   const radius = Math.min(a.scale.x,b.scale.x);
   link.position.lerpVectors(a.position,b.position,.5);
@@ -69,8 +70,9 @@ function instrument(part, group, kit) {
   const wreck = kit.get('wreck');
   let status = 1, debris, chute;
   const shell = group.children[0];
+  const rotor = spec.intakeKW ? rotorMotion(shell) : null;
   shell.traverse(mesh => {
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
     if (mesh.userData.plume) {
       mesh.material = mesh.material.clone();
       const exhaust = new THREE.Vector3(0,-1,0).applyQuaternion(mesh.quaternion)
@@ -96,6 +98,10 @@ function instrument(part, group, kit) {
         shell.visible = !!status;
         for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
       }
+      if (rotor) {
+        const c = f.readings?.contra;
+        rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
+      }
       if (part.type==='parachute') {
         if (f.chute && !chute) {
           chute = deployment();
@@ -116,6 +122,7 @@ function instrument(part, group, kit) {
       }
     },
     release() {
+      rotor?.release();
       for (const {mesh} of jets) mesh.material.dispose();
       for (const mesh of glow) mesh.material.dispose();
       chute?.traverse(node => {
@@ -135,7 +142,7 @@ export function createShip(initial) {
   const light = new THREE.PointLight(0x79f2ff, .52, 2.6);
   const damaged = new THREE.MeshStandardMaterial({color:0x9c361d,emissive:0x3f0900,roughness:.86,vertexColors:true});
   object.add(structure,inspection,marker,light);
-  let blueprint, selected, gearDown = false;
+  let blueprint, selected, demo, gearDown = false;
 
   function select(id) {
     selected = id;
@@ -148,6 +155,8 @@ export function createShip(initial) {
 
   function inspect(id) {
     const entry = state.get(id);
+    demo?.release();
+    demo = null;
     inspection.clear();
     structure.visible = !entry;
     if (entry) {
@@ -156,12 +165,14 @@ export function createShip(initial) {
       section.position.copy(entry.group.position);
       section.scale.copy(entry.group.scale);
       inspection.add(section);
+      if (part.type==='contra') demo = rotorMotion(section);
       light.position.copy(section.position).add(new THREE.Vector3(0,.48,.42).multiplyScalar(part.scale));
     } else {
       const root = parts.get(blueprint.root);
       light.position.copy(root.position).add(new THREE.Vector3(0,.98,-.4));
     }
     select(selected);
+    return demo;
   }
 
   function setBlueprint(bp, deployGear = false) {
@@ -224,6 +235,7 @@ export function createShip(initial) {
     preview(type) { return kit.get(type).clone(); },
     dispose() {
       object.removeFromParent();
+      demo?.release();
       for (const item of state.values()) item.release();
       marker.geometry.dispose();
       marker.material.dispose();

@@ -253,6 +253,14 @@ body { margin: 0; overflow: hidden }
 }
 #metrics .values small { display: block; font-size: 12px; margin: 0 0 2px }
 #metrics .values b { font: bold clamp(14px,1.2vw,18px) var(--mono); letter-spacing: -.5px }
+#metrics .collector {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin-bottom: 16px;
+  padding-bottom: 13px;
+  border-bottom: var(--edge);
+}
 .gauge { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-bottom: 16px; align-items: center }
 .gauge span { color: var(--muted); font-size: 13px }
 .gauge b { font: 13px var(--mono); text-align: right }
@@ -286,6 +294,7 @@ dialog #explanation { margin: 14px 0 }
 dialog #starters { display: grid; gap: 6px; grid-template-columns: 1fr 1fr }
 dialog #starters button { justify-content: start; text-align: left; min-height: 46px }
 dialog #starters [data-starter=blank] { grid-column: 1/-1; color: var(--amber); min-height: 36px }
+dialog #starters [data-starter=cirrus] { grid-column: 1/-1; color: var(--cyan); border-color: #73f3df70 }
 dialog #starters svg { color: var(--amber) }
 #blueprints h3 { margin: 18px 0 9px }
 #saved .library-item { display: grid; grid-template-columns: 1fr repeat(3, auto); gap: 5px; margin-top: 5px }

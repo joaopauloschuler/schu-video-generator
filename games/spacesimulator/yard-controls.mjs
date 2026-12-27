@@ -123,6 +123,21 @@ export function bindPilotControls(canvas, current) {
       }
       return;
     }
+    if (!el('fieldControl').hidden && !s.locked && !el('flightField').disabled) {
+      if (e.code==='KeyG') {
+        e.preventDefault();
+        if (!e.repeat) el('flightHover').click();
+        return;
+      }
+      if (e.code==='BracketLeft' || e.code==='BracketRight') {
+        e.preventDefault();
+        const field = el('flightField');
+        if (e.code==='BracketRight') field.stepUp(5);
+        else field.stepDown(5);
+        field.dispatchEvent(new Event('input'));
+        return;
+      }
+    }
     const action = { KeyP:'flightPause', KeyX:'flightCut' }[e.code];
     if (!codes.has(e.code) && !action && e.code!=='KeyV') return;
     e.preventDefault();

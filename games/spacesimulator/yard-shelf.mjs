@@ -36,10 +36,11 @@ export function bindShelf({ draft, library, refresh, change, notice }) {
     el('storage').className = library.saved ? '' : 'warn';
   }
 
-  async function open(next, pristine = false) {
+  async function open(next, pristine = false, settings) {
     if (draft.dirty && !await ask('Replace current draft?', 'Your changes to “'+draft.bp.name+'” will be lost. Cancel to save or export first.', 'Discard changes')) return false;
     const bp = typeof next === 'function' ? next() : next;
     draft.open(bp,pristine);
+    if (settings) draft.configure(settings);
     modal.close();
     refresh();
     notice('Opened '+bp.name);
@@ -83,10 +84,11 @@ export function bindShelf({ draft, library, refresh, change, notice }) {
     report(library.saved ? message || 'Export downloads the open draft as a JSON blueprint.' : storageWarning,!library.saved);
   }
 
-  for (const key of ['blank','tug','station','explorer','carrier']) {
+  for (const key of ['blank','tug','station','explorer','carrier','cirrus']) {
     const blank = key === 'blank';
     const make = () => blank ? newBlueprint() : starter(key);
-    const item = button(blank ? 'Blank · Pilot capsule' : make().name,action(() => open(make,true)),blank ? 'plus' : 'box');
+    const settings = key === 'cirrus' ? {environment:'air'} : undefined;
+    const item = button(blank ? 'Blank · Pilot capsule' : make().name,action(() => open(make,true,settings)),blank ? 'plus' : 'box');
     item.dataset.starter = key;
     el('starters').append(item);
   }

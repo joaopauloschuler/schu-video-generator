@@ -215,6 +215,14 @@
         </div>
       </footer>
       <footer id="flightBase">
+        <div id="fieldControl" hidden>
+          <div class="row">
+            <label for="flightField">Field <b id="fieldPercent"></b></label>
+            <input type="range" min="0" max="100" id="flightField" aria-label="Contraentropic field" title="Field strength ([ / ])">
+            <button id="flightHover" title="Adjust the field to arrest climb or descent (G)" aria-pressed="false">Hover</button>
+          </div>
+          <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
+        </div>
         <div class="flight-pad" id="flightMove"></div>
         <div id="flightEngine">
           <div class="row">
@@ -318,6 +326,7 @@
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
     <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits lift. In vacuum, use the engine.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 

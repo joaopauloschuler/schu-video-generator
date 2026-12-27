@@ -98,6 +98,7 @@ function voyage(app,body) {
   const library = createLibrary();
   if (library.draft) choose(library.draft,'draft','Shipyard draft');
   choose(starter('flagship'),'flagship','Flagship');
+  choose(starter('cirrus'),'cirrus','Twin Contraentropic Devices');
   for (const saved of library.list) choose(saved,saved.id,'Library');
 }
 

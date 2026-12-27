@@ -35,9 +35,17 @@ function measure(f,approach) {
 
 function readings(f,report) {
   const r = f.readings;
+  const c = report.contra;
   const rows = [
     ['Battery',number(f.batteryKWh,2)+' kWh'],
     ['Draw / supply',number(r?.powerKW ?? 0,1)+' / '+number(report.outputKW,1)+' kW'],
+    ...(c ? [
+      ['Air density',number(c.densityKgM3,3)+' kg/m³'],
+      ['Heat intake',number(c.heatDrawKW,1)+' kW'],
+      ['Generation',number(c.outputKW,1)+' kW'],
+      ['Roller heat',number(c.wasteKW,1)+' kW'],
+      ['Antigravity',number(c.liftN/1000,2)+' kN'],
+    ] : []),
     ['Drive power',percent(r?.allocation.drive ?? 1)],
     ['Cooling power',percent(r?.allocation.cooling ?? 1)],
     ['Systems power',percent(r?.allocation.systems ?? 1)],
@@ -47,6 +55,20 @@ function readings(f,report) {
   ];
   el('flightReadings').replaceChildren(...rows.flatMap(([name,value]) => [node('dt',name),node('dd',value)]));
   write('flightWarning',report.errors[0] || report.warnings[0] || '');
+}
+
+function field(f,c) {
+  el('fieldControl').hidden = !c || !!f.eva;
+  if (!c || f.eva) return;
+  const hover = f.field==='hover';
+  const vacuum = !c.densityKgM3;
+  el('flightHover').setAttribute('aria-pressed',hover);
+  el('flightHover').disabled = el('flightField').disabled = vacuum || !c.intakeKW;
+  el('flightField').value = vacuum || !c.intakeKW ? 0 : Math.round(100*c.level);
+  write('fieldPercent',vacuum || !c.intakeKW ? 'Off' : percent(c.level));
+  write('fieldAir',vacuum ? 'Vacuum' : number(c.temperatureK-273.15,1)+' °C · '+number(c.heatDrawKW)+' kW heat');
+  write('fieldPower','→ '+number(c.outputKW)+' kW electric');
+  write('fieldLift',number(c.liftN/1000,1)+' kN lift · '+percent(c.relief)+' of weight');
 }
 
 function targets(f,selected) {
@@ -112,6 +134,7 @@ export function createHud(s) {
     }
     const part = blueprint.parts.find(p => p.id===s.selected);
     measure(f,s.approach);
+    field(f,report.contra);
     write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
     write('flightPercent',percent(s.throttle));
     el('flightThrottle').value = Math.round(100*s.throttle);

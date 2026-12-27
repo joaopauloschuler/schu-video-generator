@@ -1,4 +1,5 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
+import { contraPerformance } from './yard-contra.mjs';
 import { el, node, number } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
@@ -24,6 +25,16 @@ function list(values) {
   return values.flatMap(([key,value]) => [node('dt',key),node('dd',value)]);
 }
 
+function collector(c) {
+  const panel = node('div','','collector');
+  panel.append(node('h3','Contraentropic Device'));
+  if (c.densityKgM3) {
+    panel.append(node('b',force(c.liftN)+' lift · '+number(c.relief*100)+'% of weight','ready'),
+      node('small',number(c.temperatureK-273.15,1)+' °C air · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric'));
+  } else panel.append(node('small','Dormant in vacuum. Choose Air trial to generate electricity and lift.'));
+  return panel;
+}
+
 export function showReport(r, mode, preview = false) {
   const limited = mode === 'engineering', ready = el('readiness');
   const { errors, warnings, cost, budget, loadRatio } = r;
@@ -47,6 +58,7 @@ export function showReport(r, mode, preview = false) {
   }
   el('metrics').replaceChildren(
     metrics,
+    ...(r.contra ? [collector(r.contra)] : []),
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
     gauge('Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
     gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
@@ -83,4 +95,9 @@ export function showPart(part, root) {
   ].filter(Boolean);
   const location = part.at ? 'XYZ  '+part.at.join('  ')+(part.id === root ? ' · Root' : '') : 'New part';
   el('partInfo').replaceChildren(node('h2',CATALOG[part.type].name),node('b',location),node('small',specs.join(' · ')));
+  if (s.intakeKW) {
+    const c = contraPerformance({ intakeKW:s.intakeKW, temperatureK:288.15, densityKgM3:1.225 });
+    el('partInfo').append(node('small','Fictional Searl rollers turn heat from the air into electricity and antigravity. Cold, thin air weakens the field. Vacuum stops it.'),
+      node('small','At sea level · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric + '+force(c.liftN)+' lift','ready'));
+  }
 }

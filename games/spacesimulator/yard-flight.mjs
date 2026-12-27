@@ -37,11 +37,15 @@ function initialFlight(bp, options) {
     health[part.id] = 1;
     if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
   }
+  const device = bp.parts.some(part => part.type === 'contra');
+  const stationary = device && !bp.parts.some(part => part.type === 'wing');
+  const field = options.field === 'hover' ? 'hover' : number(options.field ?? 1, 0, 1);
   return {
     blueprint: bp, mode, environment, priority, health, fuelKg,
+    ...(device && { field }),
     loads: checkLoads(bp, options.loads ?? []),
     position: vector(options.position ?? [0, air ? 1200 : 0, 0]),
-    velocity: vector(options.velocity ?? [0, 0, air ? -96 : 0]),
+    velocity: vector(options.velocity ?? [0, 0, air && !stationary ? -96 : 0]),
     quaternion: attitude(options.quaternion ?? [0,0,0,1]),
     omega: vector(options.omega ?? [0,0,0]), heat: 0, elapsed: 0, chute: false,
     eva: null, result: null, readings: null,
@@ -166,7 +170,11 @@ function touchdown(f, ship, q) {
 /** Mutate by one fixed STEP. Optional external acceleration is world m/s², torque is body N m. */
 export function stepFlight(f, controls = {}) {
   if (f.result) return f;
+  if (f.field !== undefined && !f.eva && controls.field !== undefined) {
+    f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
+  }
   const ship = vehicle(f.blueprint, f);
+  const { contra, massKg } = ship.report;
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const bodyVelocity = velocity.clone().applyQuaternion(q.clone().conjugate());
@@ -181,7 +189,7 @@ export function stepFlight(f, controls = {}) {
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
-  if (f.environment === 'air') accel.y -= G;
+  if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - G;
   const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
   centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
   velocity.addScaledVector(accel, STEP);
@@ -196,7 +204,8 @@ export function stepFlight(f, controls = {}) {
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
-    liftN: air.liftN, dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
+    ...(contra && { contra }),
+    liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
   if (f.environment === 'air') touchdown(f, ship, q);
   return f;

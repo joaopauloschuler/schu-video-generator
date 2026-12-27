@@ -142,7 +142,7 @@
 #flightDeck :is(#flightSuit,#flightEngine) { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
 #flightEngine label { font-size:13px; color:var(--muted) }
 #flightPercent { display:inline-block; width:4ch; font: bold 14px var(--mono); color:var(--amber); text-align:right }
-#flightDeck #flightThrottle {
+#flightDeck :is(#flightThrottle,#flightField) {
   flex:1;
   border:0;
   padding:0;
@@ -150,6 +150,29 @@
   background:transparent;
   accent-color:var(--amber);
   cursor:pointer;
+}
+#fieldControl {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:minmax(234px,1fr) auto;
+  gap:14px;
+  align-items:center;
+  border-bottom:var(--edge);
+  padding-bottom:6px;
+}
+#fieldControl label { color:var(--muted); font-size:13px; white-space:nowrap }
+#fieldControl #fieldPercent { display:inline-block; width:4ch; text-align:right; font: bold 14px var(--mono); color:var(--cyan) }
+#fieldControl #flightField { accent-color:var(--cyan) }
+#fieldReadout { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; align-items:baseline; font-size:13px }
+#fieldReadout span { color:var(--muted) }
+#fieldReadout b:last-child { color:var(--cyan) }
+@media(max-width:940px), (max-height:570px) {
+  #fieldControl { gap:6px; padding-bottom:3px }
+  #fieldReadout { font-size:12px; gap:2px 7px }
+}
+@media(max-width:720px) and (min-height:571px), (max-width:599px) {
+  #fieldControl { grid-template-columns:minmax(0,1fr); gap:2px }
+  #flightBase #fieldControl:not([hidden]) ~ #flightEngine { grid-row:2 }
 }
 #flightBase :is(#flightEngine,#flightSuit) button:not(#flightCut) { flex:1; padding:4px }
 #flightBase #flightStage { white-space:nowrap }

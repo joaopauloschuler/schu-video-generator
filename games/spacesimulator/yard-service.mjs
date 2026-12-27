@@ -34,6 +34,7 @@ export function stage(f) {
   shiftVelocity(f, before.com, after.com);
   f.batteryKWh *= after.report.batteryKWh / (before.report.batteryKWh || 1);
   f.blueprint = next;
+  if (!after.report.contra) delete f.field;
   for (const { id } of removed) {
     delete f.health[id];
     delete f.fuelKg[id];

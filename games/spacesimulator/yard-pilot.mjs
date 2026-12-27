@@ -203,11 +203,13 @@ export function installFlight(yard) {
     const flight=createFlight(bp,options);
     const air=flight.environment==='air';
     const winged=air && flight.blueprint.parts.some(p => p.type==='wing');
+    const field=air && flight.field!==undefined;
     const s=start(flight,{
       label:'Test flight', trial:true, throttle:winged ? .07 : 0,
       retry() { exit(); trial(bp,options); },
     });
-    s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
+    if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
+    else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
       'Tap thrusters to move · Open Systems to practice repairs');
   }
   const launch=button('Test flight',() => {
@@ -236,6 +238,11 @@ export function installFlight(yard) {
   el('flightExit').onclick=exit;
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
+  el('flightField').oninput=e => { active.flight.field=e.target.valueAsNumber/100; };
+  el('flightHover').onclick=() => {
+    const f=active.flight;
+    f.field=f.field==='hover' ? el('flightField').valueAsNumber/100 : 'hover';
+  };
   el('flightCut').onclick=() => active.cut();
   el('flightAssist').onclick=() => { active.controls.assist=!active.controls.assist; };
   el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);
