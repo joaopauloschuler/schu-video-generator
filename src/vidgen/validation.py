@@ -244,8 +244,9 @@ def found_errors(error: ValidationError, model: type[BaseModel] | None = None, n
         kind, value = item["type"], item["input"]
         # Model validators raise from the model itself; drop pydantic's "Value error, " prefix.
         message = item["msg"].removeprefix("Value error, ")
-        if kind == "too_short" and isinstance(value, str):   # a min_length on a text type with a validator, e.g. in a list
-            message = "String should have at least 1 character"
+        if kind in ("too_short", "too_long") and isinstance(value, str):   # a length limit on a text type with a validator
+            word, limit = ("least", item["ctx"]["min_length"]) if kind == "too_short" else ("most", item["ctx"]["max_length"])
+            message = f"String should have at {word} {limit} character{'' if limit == 1 else 's'}"
         forms = _forms(kind, message, names)
         if kind == "extra_forbidden" and model is not None:
             message = unknown_key_message(model, item["loc"], noun) or message

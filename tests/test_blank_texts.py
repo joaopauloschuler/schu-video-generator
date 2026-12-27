@@ -3,17 +3,20 @@ is required, kept where a space means something; an extension's empty text is na
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from manim import tempconfig
+from pydantic import Field, ValidationError
 
 from conftest import minimal_config, write_files
 from vidgen import extensions, registry
+from vidgen.api import SceneParams, TranslatableWords
 from vidgen.cli import check_project
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render.worker import render_scene
+from vidgen.validation import validation_error_lines
 
 VALUES = {"labels": ["a", "b"], "values": [1, 2]}
 LINE = {"x": ["a", "b", "c"], "series": {"s": [1, 2, 1]}}
@@ -85,6 +88,20 @@ def test_a_text_that_refuses_blanks_keeps_its_json_schema() -> None:
     properties = registry.get("title").params_model.model_json_schema()["properties"]
     assert properties["title"]["minLength"] == properties["authors"]["items"]["minLength"] == 1
     assert properties["title"]["x-vidgen-text"] == properties["authors"]["items"]["x-vidgen-text"] == "text"
+
+
+def test_a_length_limit_on_an_extensions_text_is_told_in_characters() -> None:
+    class Params(SceneParams):
+        tags: list[Annotated[TranslatableWords, Field(min_length=2, max_length=4)]]
+        note: TranslatableWords | None = Field(default=None, max_length=1)
+
+    with pytest.raises(ValidationError) as refused:
+        Params(tags=["a", "abcd", "abcde"], note="ab")
+    assert validation_error_lines(refused.value, (), Params) == [
+        "tags[0]: String should have at least 2 characters",
+        "tags[2]: String should have at most 4 characters",
+        "note: String should have at most 1 character",
+    ]
 
 
 def test_a_bar_or_a_slice_without_a_name_is_a_target_by_its_number() -> None:
