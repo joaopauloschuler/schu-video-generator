@@ -637,7 +637,9 @@ coordinates `[x, y]` / `[x, y, w, h]` (top-left corner and size) relative to `wi
 any mobject, a region; default: the frame), as fractions 0–1 or, with `units="px"`, pixels of an
 image (`callout_area(area, within, units=)` does the conversion and returns a `Region`):
 - `callout_box(area, label="")`, `callout_circle(area, label="")` — a rounded frame / an ellipse
-  around the area (`padding`), the label as a tag on its edge.
+  around the area (`padding`), the label as a tag on its edge; where that would cover a box of
+  `avoid`, in free space with a line to the mark (`label_blocked` is true when nothing is free;
+  `callout_spotlight` does the same).
 - `callout_arrow(area, label="", curved=False, prefer_off=None)` — the label placed away from the
   area (`label_spot`: eight directions, inside `bounds`, clear of `avoid`, preferably off
   `prefer_off`; also `clearance=` (soft room from `avoid`), `rivals=` (boxes it must not stand

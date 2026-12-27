@@ -151,6 +151,7 @@ class CalloutAction(Action):
             made = _label(area, o.label, prefer_off=whole, **common)
         else:
             made = callout(o.kind, area, o.label, **common)
+        warn_blocked_label(scene, self.config.describe(), made)
         top = max((m.z_index for m in scene.get_mobject_family_members()), default=0)
         made.set_z_index(top + (1 if o.kind == "spotlight" else 2))  # over the scene; a shade under other callouts
         self.made = made
@@ -194,6 +195,13 @@ def area_problem(area: list[float], units: Literal["fraction", "px"]) -> str | N
     if units == "fraction" and (any(v > 1 for v in area) or (len(area) == 4 and (area[0] + area[2] > 1.0001 or area[1] + area[3] > 1.0001))):
         return f"area: {area} does not fit in 0-1 (fractions; use units: px for pixels)"
     return None
+
+
+def warn_blocked_label(scene: NarratedScene, what: str, made: Callout) -> None:
+    """Warn when the label of ``made`` (``what`` in the message) covers something: no place was free."""
+    if made.label_blocked:
+        fix = "shorten it" if made.kind == "spotlight" else "shorten it or use kind: spotlight"
+        log.warning("scene '%s' %s: no free place for its label; %s", scene.spec.id, what, fix)
 
 
 def view_region(scene: NarratedScene) -> tuple[Region, float]:

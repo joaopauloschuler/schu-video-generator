@@ -7,11 +7,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
-from manim import Arrow, CurvedArrow, Ellipse, ImageMobject, RoundedRectangle, Square, tempconfig
+from manim import Arrow, CurvedArrow, Ellipse, ImageMobject, Line, RoundedRectangle, Square, tempconfig
 from PIL import Image
 from pydantic import ValidationError
 
@@ -20,7 +21,7 @@ from test_actions import beat_total, beats, laid_out, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
 from vidgen import api, registry, runtime, schema
-from vidgen.callouts import _crop, connector_lines, tag_spot
+from vidgen.callouts import _clamp, _crop, _overlap, _runs_through, connector_lines, mobject_region, tag_spot
 from vidgen.lint.color import contrast_ratio, hex_rgb
 from vidgen.cli import check_project
 from vidgen.errors import VidgenError
@@ -227,6 +228,84 @@ def test_api_exports_the_callout_helpers() -> None:
     for name in ("callout", "callout_area", "callout_arrow", "callout_box", "callout_circle", "callout_label",
                  "callout_magnifier", "callout_spotlight", "label_spot", "Callout", "CalloutArea", "CALLOUT_KINDS"):
         assert name in api.__all__ and name in api.VIDGEN_NAMES
+
+
+# ----- labels that would cover other text ------------------------------------------------------------
+
+
+MARKED = Region(-0.5, -0.3, 0.5, 0.3)
+#: Rows of text above, below and beside :data:`MARKED`, as in a table; there is room further out.
+TABLE_CELLS = [Region(x - 0.5, y - 0.25, x + 0.5, y + 0.25) for x in (-1.5, 0, 1.5) for y in (-1.4, -0.7, 0, 0.7, 1.4) if (x, y) != (0, 0)]
+
+
+def is_clear(spot: Region, avoid: list[Region], touch: float = 0.05) -> bool:
+    return not any(min(spot.x1, a.x1) - max(spot.x0, a.x0) > touch and min(spot.y1, a.y1) - max(spot.y0, a.y0) > touch for a in avoid)
+
+
+def test_a_label_that_covers_nothing_stays_on_the_edge(ctx: None) -> None:
+    near = Region(-0.7, 0.8, 0.7, 1.2)
+    for avoid in ([], [near]):
+        box = api.callout_box(MARKED, "Label", avoid=avoid)
+        size, mark = (box.tag.width, box.tag.height), mobject_region(box.mark)
+        assert box.tag.get_center() == pytest.approx(tag_spot(size, mark, avoid=avoid, gap=0.08, clearance=0.2).center, abs=1e-9)
+        assert box.steps == [box.mark] and isinstance(box.mark, RoundedRectangle) and not box.label_blocked
+    edge = mobject_region(api.callout_box(MARKED, "Label").tag)
+    touched = Region(edge.x0, edge.y1 - 0.04, edge.x1, edge.y1 + 3)       # a touch does not move it
+    assert len(api.callout_box(MARKED, "Label", avoid=[touched], side="top").steps) == 1
+
+
+@pytest.mark.parametrize("kind", ["box", "circle", "spotlight"])
+@pytest.mark.parametrize("scale", [1.0, 0.5])
+def test_a_label_that_would_cover_text_goes_to_free_space_with_a_line(ctx: None, kind: str, scale: float) -> None:
+    def small(r: Region) -> Region:
+        return Region(r.x0 * scale, r.y0 * scale, r.x1 * scale, r.y1 * scale)
+
+    avoid, bounds = [small(r) for r in TABLE_CELLS], small(safe_area())
+    made = api.callout(kind, small(MARKED), "A longer label", avoid=avoid, bounds=bounds, scale=scale)
+    tag, (shape, leader) = mobject_region(made.tag), made.steps
+    assert is_clear(tag, avoid, 0.05 * scale) and tag == _clamp(tag, bounds) and not made.label_blocked
+    assert isinstance(leader, Line) and leader.get_stroke_width() == pytest.approx(2 * scale)
+    assert leader.get_fill_opacity() == 0 and list(made.mark) == [shape, leader]
+    start, end = leader.get_start(), leader.get_end()
+    assert not any(_runs_through(start, end, a.inset(0.02 * scale)) for a in avoid)              # between the columns
+    assert _overlap(tag, Region(end[0] - 0.01, end[1] - 0.01, end[0] + 0.01, end[1] + 0.01)) > 0
+    if kind == "circle":                                                 # from the ring, not from the box around it
+        assert (2 * start[0] / shape.width) ** 2 + (2 * start[1] / shape.height) ** 2 == pytest.approx(1)
+    names = [type(a).__name__ for a in made.draw()]
+    assert names == ["FadeIn" if kind == "spotlight" else "Create", "Create", "FadeIn"]
+
+
+def test_a_line_may_cross_a_row_between_its_cells(ctx: None) -> None:
+    rows = [Region(-2, y - 0.25, 2, y + 0.25) for y in (-1.4, -0.7, 0.7, 1.4)]        # as targets of a table
+    cells, with_rows = (api.callout_box(MARKED, "A longer label", avoid=[*TABLE_CELLS, *more]) for more in ([], rows))
+    assert with_rows.tag.get_center() == pytest.approx(cells.tag.get_center())
+
+
+def test_an_earlier_callout_is_dimmed_without_the_line_to_its_label(ctx: None) -> None:
+    made = api.callout_box(MARKED, "A longer label", avoid=TABLE_CELLS)
+    scene = SimpleNamespace(on_screen_parts=lambda callout: [*callout.steps, callout.tag])
+    leaving = cls_of("screenshot")._leave(scene, made, "dim")
+    assert [(type(a).__name__, a.mobject) for a in leaving] == [("Transform", made.steps[0]), ("FadeOut", made.steps[1]), ("FadeOut", made.tag)]
+
+
+def test_a_label_keeps_its_side_while_a_place_is_free_there(ctx: None) -> None:
+    left = api.callout_box(MARKED, "Label", avoid=TABLE_CELLS, side="left")
+    assert mobject_region(left.tag).x1 < MARKED.x0 and len(left.steps) == 2
+    wall = Region(-20, -20, -0.7, 20)
+    other = api.callout_box(MARKED, "Label", avoid=[*TABLE_CELLS, wall], side="left")
+    assert mobject_region(other.tag).x0 > -0.76 and is_clear(mobject_region(other.tag), [*TABLE_CELLS, wall])
+
+
+def test_a_label_without_a_free_place_stays_and_warns(ctx: None, make_project, caplog: pytest.LogCaptureFixture) -> None:
+    everywhere = [safe_area()]
+    box = api.callout_box(MARKED, "Label", avoid=everywhere)
+    spot = tag_spot((box.tag.width, box.tag.height), mobject_region(box.mark), avoid=everywhere, gap=0.08, clearance=0.2)
+    assert box.label_blocked and box.tag.get_center() == pytest.approx(spot.center, abs=1e-9) and len(box.steps) == 1
+    steps = [{"box": [0.1, 0.1, 0.3, 0.2], "label": "Free"},
+             {"callouts": [{"box": [0, 0, 1, 0.99]}, {"circle": [0.45, 0.45, 0.1, 0.1], "label": "Inside"}]}]
+    laid_out(load(make_project, [shot(steps)]), "s")
+    warnings = [r.getMessage() for r in caplog.records if "no free place" in r.getMessage()]
+    assert warnings == ["scene 's' callout3: no free place for its label; shorten it or use kind: spotlight"]
 
 
 # ----- params -------------------------------------------------------------------------------------------

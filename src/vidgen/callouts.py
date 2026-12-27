@@ -7,7 +7,8 @@ h]`` (a rectangle), with ``x, y`` the top-left corner, as fractions 0–1 of the
 (``units="fraction"``, origin top left as in image editors) or as pixels of the source image
 (``units="px"``; ``within`` must then be an image). :func:`callout_area` does that conversion.
 
-- :func:`callout_box` — a rounded rectangle around the area, with an optional label tag.
+- :func:`callout_box` — a rounded rectangle around the area, with an optional label tag (on its
+  edge; where it would cover something of ``avoid``, in free space with a line to the box).
 - :func:`callout_circle` — an ellipse around the area (a ring around a point).
 - :func:`callout_arrow` — a label with an arrow to the area; the label is placed away from it,
   inside ``bounds`` and clear of ``avoid`` (straight or ``curved``).
@@ -49,6 +50,7 @@ from manim import (
     Rectangle,
     RoundedRectangle,
     VGroup,
+    VMobject,
     config,
     smooth,
 )
@@ -69,6 +71,7 @@ log = logging.getLogger("vidgen.callouts")
 CalloutArea = Union[Mobject, Region, Sequence[float]]
 Units = Literal["fraction", "px"]
 Side = Literal["auto", "top", "bottom", "left", "right"]
+Leader = tuple[np.ndarray, np.ndarray]
 
 #: Kinds of callouts (the helper of each is ``callout_<kind>``).
 CALLOUT_KINDS: tuple[str, ...] = ("box", "circle", "arrow", "magnifier", "spotlight")
@@ -81,6 +84,10 @@ ARROW_GAPS = (0.75, 1.1, 1.5, 2.0)
 #: Room (units) a box's or circle's tag keeps from other text where it can (lint's
 #: ``label_spacing``).
 TAG_CLEARANCE = 0.2
+#: How far (units, both ways) a tag may reach into a box of ``avoid`` and still only touch it.
+TAG_TOUCH = 0.05
+#: Distances (units) tried between a mark and its tag in free space, joined by a leader line.
+LEADER_GAPS = (0.35, 0.6, 0.9, 1.3, 1.7, 2.1, 2.6)
 #: Distances tried between a magnifier's inset and its area.
 INSET_GAPS = (0.35, 0.7, 1.1, 1.6)
 
@@ -305,6 +312,8 @@ class Callout(Group):
         self.kind, self.area, self.mark, self.tag = kind, area, mark, tag
         #: The parts in the order they are drawn (a magnifier: source frame, lines, inset).
         self.steps = list(steps) if steps is not None else [mark]
+        #: Whether no free place was found for the label: it covers something of ``avoid``.
+        self.label_blocked = False
 
     def extent(self, pad: float = 0.05) -> Region:
         """The box the callout covers (its mark and tag; a spotlight's shade only by its hole),
@@ -384,10 +393,113 @@ def _tag(label: str, color: Any, size: str | float, scale: float, theme: Theme |
     return callout_label(label, color=color, size=size, scale=scale, theme=theme) if label.strip() else None
 
 
-def _place_tag(tag: VGroup | None, anchor: Region, bounds: Region | None, avoid: Sequence[Region], side: Side, scale: float) -> None:
-    if tag is not None:
-        spot = tag_spot((tag.width, tag.height), anchor, bounds=bounds, avoid=avoid, gap=0.08 * scale, side=side, clearance=TAG_CLEARANCE * scale)
+def _covers(spot: Region, avoid: Sequence[Region], touch: float) -> bool:
+    """Whether ``spot`` reaches into a box of ``avoid`` by more than ``touch`` in both directions
+    (negative: or comes nearer than that)."""
+    return any(min(spot.x1, a.x1) - max(spot.x0, a.x0) > touch and min(spot.y1, a.y1) - max(spot.y0, a.y0) > touch for a in avoid)
+
+
+def _runs_through(start: np.ndarray, end: np.ndarray, box: Region) -> bool:
+    """Whether the line from ``start`` to ``end`` passes through ``box``."""
+    (x0, x1), (y0, y1) = sorted((start[0], end[0])), sorted((start[1], end[1]))
+    if x1 <= box.x0 or x0 >= box.x1 or y1 <= box.y0 or y0 >= box.y1:
+        return False
+    dx, dy = (end - start)[:2]
+    sides = [dx * (y - start[1]) - dy * (x - start[0]) for x in (box.x0, box.x1) for y in (box.y0, box.y1)]
+    return min(sides) < 0 < max(sides)
+
+
+def _is_group(box: Region, avoid: Sequence[Region], scale: float) -> bool:
+    """Whether another of ``avoid`` is a part of ``box`` (a table's row holds its cells, a bar its
+    value), not the same thing measured twice (then both have the same middle)."""
+    near = _grow(box, TAG_TOUCH * scale + 1e-6)   # the boxes of texts are padded by that much
+    return any(_clamp(a, near) == a and float(np.abs(a.center - box.center).max()) > 0.1 * scale for a in avoid)
+
+
+def _is_beyond(spot: Region, anchor: Region, side: Side) -> bool:
+    """Whether ``spot`` lies on ``side`` of ``anchor``, clear of it."""
+    beyond = {"top": spot.y0 - anchor.y1, "bottom": anchor.y0 - spot.y1, "left": anchor.x0 - spot.x1, "right": spot.x0 - anchor.x1}
+    return beyond[side] > -1e-6
+
+
+def _leaders(anchor: Region, spot: Region, side: Side, scale: float, is_round: bool) -> list[Leader]:
+    """Lines a tag at ``spot``, on ``side`` of the mark ``anchor`` (``is_round``: the ellipse in
+    it), can be joined to it by: from the middle and the ends of the edge that faces the tag."""
+    mark, tag = anchor.inset(0.03 * scale), spot.inset(TAG_TOUCH * scale)   # onto their rounded corners
+    is_vertical = side in ("top", "bottom")
+    mark_edge = {"top": mark.y1, "bottom": mark.y0, "left": mark.x0, "right": mark.x1}[side]
+    tag_edge = {"top": tag.y0, "bottom": tag.y1, "left": tag.x1, "right": tag.x0}[side]
+
+    def places(r: Region) -> tuple[float, float, float]:
+        return (r.center[0], r.x0, r.x1) if is_vertical else (r.center[1], r.y0, r.y1)
+
+    def point(along: float, edge: float) -> np.ndarray:
+        return np.array([along, edge, 0.0] if is_vertical else [edge, along, 0.0])
+
+    lines = []
+    middle, low, high = places(tag)
+    for along in places(mark):
+        start = point(along, mark_edge)
+        if is_round:
+            start = _exit(anchor, start, 0.0, is_round=True)
+        nearest = min(max(start[0 if is_vertical else 1], low), high)
+        lines += [(start, point(there, tag_edge)) for there in (nearest, middle, low, high)]
+    return lines
+
+
+def _free_spot(
+    size: tuple[float, float], anchor: Region, *, bounds: Region | None, avoid: Sequence[Region], side: Side, scale: float, is_round: bool,
+) -> tuple[Region, Leader] | None:
+    """The place of a tag of ``size`` around the mark ``anchor`` where it covers nothing of
+    ``avoid``, with its leader: one that runs through as few boxes of ``avoid`` as possible, then
+    the shortest (a bit longer when the tag then keeps ``TAG_CLEARANCE`` or the leader misses a
+    group of boxes); on ``side`` when a place is free there. ``None``: nothing is free."""
+    around: tuple[Side, ...] = ("top", "bottom", "left", "right")
+    single, groups = [], []
+    for a in avoid:   # a leader may run along their edge
+        (groups if _is_group(a, avoid, scale) else single).append(a.inset(0.02 * scale))
+
+    def cost(found: tuple[Region, Leader]) -> tuple[int, float]:
+        spot, (start, end) = found
+        is_crowded = _covers(spot, avoid, -TAG_CLEARANCE * scale)
+        n_groups = sum(_runs_through(start, end, a) for a in groups)
+        length = float(np.linalg.norm(end - start)) / scale + is_crowded + 0.5 * n_groups
+        return sum(_runs_through(start, end, a) for a in single), round(length, 1)   # as short: the first, from the middle
+
+    for sides in ((side,), around) if side != "auto" else (around,):
+        found = []
+        for s in sides:
+            for gap in LEADER_GAPS:
+                spot = label_spot(size, anchor, bounds=bounds, avoid=avoid, gaps=[gap * scale], side=s)
+                if _is_beyond(spot, anchor, s) and not _covers(spot, avoid, TAG_TOUCH * scale):
+                    found += [(spot, leader) for leader in _leaders(anchor, spot, s, scale, is_round)]
+        if found:
+            return min(found, key=cost)
+    return None
+
+
+def _with_tag(
+    kind: str, area: Region, mark: VMobject, tag: VGroup | None, *, bounds: Region | None, avoid: Sequence[Region], side: Side, scale: float,
+    color: Any, theme: Theme, hole: Region | None = None,
+) -> Callout:
+    """The callout of ``mark`` with ``tag`` on its edge (a spotlight's: of its ``hole``). A tag
+    that would cover something of ``avoid`` there goes to free space, with a leader line from the
+    mark; without any it stays (``label_blocked``)."""
+    if tag is None:
+        return Callout(kind, area, mark)
+    anchor, size = hole or mobject_region(mark), (tag.width, tag.height)
+    spot = tag_spot(size, anchor, bounds=bounds, avoid=avoid, gap=0.08 * scale, side=side, clearance=TAG_CLEARANCE * scale)
+    is_blocked = _covers(spot, avoid, TAG_TOUCH * scale)
+    free = _free_spot(size, anchor, bounds=bounds, avoid=avoid, side=side, scale=scale, is_round=kind == "circle") if is_blocked else None
+    if free is None:
         tag.move_to(spot.center)
+        made = Callout(kind, area, mark, tag)
+        made.label_blocked = is_blocked
+        return made
+    spot, (start, end) = free
+    tag.move_to(spot.center)
+    leader = Line(start, end, stroke_width=STROKE * scale * 0.5, color=resolve_color(color, theme))
+    return Callout(kind, area, VGroup(mark, leader), tag, steps=[mark, leader])
 
 
 # ----- the helpers -----------------------------------------------------------------------------------
@@ -410,15 +522,16 @@ def callout_box(
 ) -> Callout:
     """A rounded rectangle in ``color`` around ``area`` (``padding`` outside it), with ``label``
     as a tag on its edge (above it, else below, inside ``bounds``, clear of ``avoid``; ``side``
-    picks the edge). See the module docs for ``area`` / ``within`` / ``units`` / ``scale``."""
+    picks the edge). Where it would cover something of ``avoid``, it goes to free space with a line
+    to the box; when nothing is free it stays and ``label_blocked`` is set. See the module docs
+    for ``area`` / ``within`` / ``units`` / ``scale``."""
     theme = theme or current_theme()
     r = _grow(callout_area(area, within, units=units), padding * scale)
     stroke = resolve_color(color, theme)
     mark = RoundedRectangle(width=max(r.width, 0.05), height=max(r.height, 0.05), corner_radius=min(0.12 * scale, r.height / 3, r.width / 3) or 0.01)
     mark.set_stroke(stroke, width=STROKE * scale).set_fill(opacity=0).move_to(r.center)
     tag = _tag(label, color, label_size, scale, theme)
-    _place_tag(tag, mobject_region(mark), bounds, avoid, side, scale)
-    return Callout("box", callout_area(area, within, units=units), mark, tag)
+    return _with_tag("box", callout_area(area, within, units=units), mark, tag, bounds=bounds, avoid=avoid, side=side, scale=scale, color=color, theme=theme)
 
 
 def callout_circle(
@@ -450,12 +563,12 @@ def callout_circle(
         w, h = max(w, h * 0.45), max(h, w * 0.18)  # a very flat area still gets a visible ring
     mark = Ellipse(width=w, height=h).set_stroke(resolve_color(color, theme), width=STROKE * scale).set_fill(opacity=0).move_to(r.center)
     tag = _tag(label, color, label_size, scale, theme)
-    _place_tag(tag, mobject_region(mark), bounds, avoid, side, scale)
-    return Callout("circle", r, mark, tag)
+    return _with_tag("circle", r, mark, tag, bounds=bounds, avoid=avoid, side=side, scale=scale, color=color, theme=theme)
 
 
-def _exit(r: Region, toward: np.ndarray, buff: float) -> np.ndarray:
-    """Where the ray from ``r``'s centre towards ``toward`` leaves ``r``, ``buff`` further on."""
+def _exit(r: Region, toward: np.ndarray, buff: float, *, is_round: bool = False) -> np.ndarray:
+    """Where the ray from ``r``'s centre towards ``toward`` leaves ``r`` (``is_round``: the ellipse
+    in it), ``buff`` further on."""
     c = r.center
     d = np.asarray(toward, dtype=float) - c
     d[2] = 0.0
@@ -463,6 +576,8 @@ def _exit(r: Region, toward: np.ndarray, buff: float) -> np.ndarray:
     if length < 1e-9:
         return c
     d /= length
+    if is_round and r.width > 0 and r.height > 0:
+        return c + d * (1 / math.hypot(2 * d[0] / r.width, 2 * d[1] / r.height) + buff)
     tx = (r.width / 2) / abs(d[0]) if abs(d[0]) > 1e-9 else math.inf
     ty = (r.height / 2) / abs(d[1]) if abs(d[1]) > 1e-9 else math.inf
     t = min(tx, ty)
@@ -669,8 +784,7 @@ def callout_spotlight(
     mark = Cutout(outer, cut).set_fill(theme.background if shade is None else resolve_color(shade, theme), opacity=opacity).set_stroke(width=0)
     mark.callout_fade = True
     tag = _tag(label, color, label_size, scale, theme)
-    _place_tag(tag, hole, bounds, avoid, side, scale)
-    return Callout("spotlight", r, mark, tag)
+    return _with_tag("spotlight", r, mark, tag, bounds=bounds, avoid=avoid, side=side, scale=scale, color=color, theme=theme, hole=hole)
 
 
 def callout(kind: str, area: CalloutArea, label: str = "", **options: Any) -> Callout:

@@ -212,5 +212,7 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 - `highlight`, `dim`, `callout`, `zoom` and `mark_as` first show a target that has not appeared yet,
   but leave out one that has left the screen (with a warning): `reveal` it to bring it back.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).
+- A callout's label that would cover text moves to free space, joined to its mark by a thin line; when
+  the render warns that no place is free, shorten the label or use `kind: spotlight`.
 - Check actions mid-beat with `vidgen storyboard --scene ID --per-beat 3`.
 

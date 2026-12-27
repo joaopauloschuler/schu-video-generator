@@ -17,7 +17,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .callout_action import area_problem
+from .callout_action import area_problem, warn_blocked_label
 from .image import check_picture, check_pixel_picture, is_vector, load_image
 from .pie import window as during
 from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
@@ -558,6 +558,7 @@ class Screenshot(NarratedScene):
         p = self.params
         built: list[list[Callout]] = []
         kept: list[Region] = []
+        n_before = 0   # callouts of the earlier steps
         for k, step in enumerate(p.steps):
             bounds, scale = self._bounds(k)
             if k in self._later or (k > 0 and (self._previous(k) == "fade" or self._cameras[k] != self._cameras[k - 1])):
@@ -584,9 +585,11 @@ class Screenshot(NarratedScene):
                 else:
                     made = callout(c.kind, area, c.label, within=self._img, **options)
                 made.set_z_index(1 if c.kind == "spotlight" else 2)  # over the picture; shades under any callout
+                warn_blocked_label(self, f"callout{n_before + j + 1}", made)
                 mine[j] = made
                 avoid = avoid + [made.extent()]
             built.append([m for m in mine if m is not None])
+            n_before += len(step.callouts)
             kept = kept + [m.extent() for m in built[-1] if m.kind != "spotlight"]
         return built
 
@@ -747,13 +750,13 @@ class Screenshot(NarratedScene):
 
     def _leave(self, made: Callout, mode: str) -> list[Animation]:
         """How an earlier step's callout makes way: fades out, or (``dim``) keeps its mark faint
-        (labels, insets and shades go)."""
+        (labels and their lines, insets and shades go)."""
         if mode == "keep":
             return []
         shown = self.on_screen_parts(made)
         if not shown:
             return []
-        faint = [made.mark] if made.kind in ("box", "circle", "arrow") else [made.steps[0]] if made.kind == "magnifier" else []
+        faint = made.steps[:1] if made.kind != "spotlight" else []   # without the line to a label that goes
         anims: list[Animation] = []
         for part in shown:
             if mode == "dim" and any(part is f or part in f.get_family() for f in faint):
