@@ -49,6 +49,7 @@ project's own scene types, in its theme).
 | change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x), `data` (a CSV file instead of `x` and `series`) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
+| how the spread of values differs between groups: median, quartiles, outliers | `box_plot` | `groups` (1-8, one per beat: name and values, at least 5; or name and summary: {min, q1, median, q3, max}; the same kind for all), `title`, `x_label`, `unit`, `highlight` (a name), `explain: true` (labels whisker, median, quartiles and outlier on the first box; in another language set `median_label`, `quartiles_label`, `whisker_label`, `outlier_label`), `show_points`, `quartiles` (inclusive, exclusive) |
 | measurements and models on scientific axes: log, symlog, reversed or broken axes with units, 10ⁿ and SI prefixes, panels sharing an axis, orbits at an equal aspect; data inline or from a CSV | `plot` | `title`, `series` (name, x and y or points, style, dashed), `data` (a CSV, units in its headers: "time (s)"), `x` / `y` (label, unit, scale, min, max, reversed, format, breaks), `panels`, `aspect` |
 | error bars, fitted curves with parameters ± errors and R², confidence bands, residuals, histograms with a fitted distribution or a peak over a background, labels and reference lines on data | `plot` | `series` (y_err / x_err with error: sd, sem, ci95, range; or values with bins: a histogram), `fits` (series, model, band, residuals), `annotations` (label, arrow, hline, vline, xrange, yrange, note); the actions fit, annotate |
 | a simulation drawn as it runs: an oscillator, an orbit's energy, predator and prey, the logistic map, a random walk, events arriving | `plot` | `models` (ode with equations, initial, params, t, method rk4 / rk45 / leapfrog; recurrence; random_walk; poisson; function), series naming their columns (x: t, y: x) with readout, trail; `rescale`; the actions grow, zoom (x, y) |
@@ -108,7 +109,7 @@ scenes have a `duration` instead of beats (show each chapter card for about 3.5 
 and title). Every header-band type
 accepts `heading` and `title` alike.
 A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
-Chart, table, plot, `stat`, `stats`, `levels`, `ranges` and `waterfall` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
+Chart, table, plot, `stat`, `stats`, `levels`, `ranges`, `waterfall` and `box_plot` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
 Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.
@@ -996,6 +997,20 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
   beats:
     - text: "Most requests finish fast."
     - text: "Half of them in under thirty milliseconds."
+- id: delivery
+  type: box_plot
+  params:
+    title: "Delivery times"
+    x_label: "minutes"
+    explain: true                # for viewers who do not know box plots: names the parts of the first box
+    groups:                      # 1-8, one per beat; or {name: Van, summary: {min: 12, q1: 28, median: 34, q3: 40, max: 95}} for all
+      - {name: "Van", values: [12, 22, 25, 28, 30, 31, 33, 35, 36, 38, 41, 44, 48, 95]}
+      - {name: "Bicycle", values: [14, 15, 17, 18, 18, 19, 20, 21, 22, 24, 40]}
+    highlight: "Bicycle"         # a last step: the others dim
+  beats:
+    - text: "Half of the van's deliveries take between twenty-eight and forty minutes."
+    - text: "The bicycle is faster, and it varies less."
+    - text: "So you can rely on it."
 ```
 
 Numbers that are in a CSV file are not copied into the config: `data` in a `bar_chart`, `line_chart`, `pie`

@@ -484,6 +484,21 @@ scenes:
         actions:
           - {highlight: "bin:4-5", style: box}
 
+  - id: spread
+    type: box_plot        # a box per group: median, quartiles, whiskers, outliers as dots
+    params:
+      title: "How long is a scene?"
+      x_label: "seconds"
+      explain: true       # names the parts of the first box
+      groups:
+        - {name: "Explainers", values: [9, 12, 14, 15, 16, 18, 19, 21, 22, 24, 27, 48]}
+        - {name: "Shorts", values: [3, 4, 5, 5, 6, 6, 7, 8, 9, 11]}
+    beats:
+      - text: "Box plots compare groups. Half of the explainer scenes lie inside this box."
+      - text: "Scenes in shorts are shorter, and more alike."
+        actions:
+          - {highlight: "box:Shorts"}
+
   - id: decay
     type: plot            # scientific axes: log / symlog / reversed / broken, units, 10ⁿ and SI prefixes; data from a CSV
     params:

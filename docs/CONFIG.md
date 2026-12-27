@@ -2961,7 +2961,7 @@ bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, u
 the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
 `line_chart` a series per step (up or down from its first value to its last; with `stops` the first series, as it goes in that step), each event and period and each of its
 `changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
-`image` with `labels` the picture and then a label per step, `waterfall` a bar per step (up or down for a change).
+`image` with `labels` the picture and then a label per step, `waterfall` a bar per step (up or down for a change), `box_plot` a box per step.
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
 it adds is lint-safe by construction (the hand stays in its room; no pointer line). `vidgen
 direct` and the storyboard's `auto:` lines show the added actions; `examples/host-explainer`
@@ -4334,7 +4334,7 @@ thumbnail are in its language when their texts are translated.
 
 #### Number marks (`number_marks`)
 
-The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `waterfall`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `waterfall`, `box_plot`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
 legend of `map` and extensions that use `format_value` write their numbers with the marks of the
 video's `language`:
 
@@ -6662,7 +6662,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges`, `waterfall` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges`, `waterfall` and `title` in the charts, `box_plot`, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -6674,7 +6674,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `waterfall`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `waterfall`, `box_plot`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -7221,7 +7221,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   9:16) instead of staying small.
 - **Ticks** are round numbers (steps of 1, 2, 2.5 or 5 x 10^k; powers of ten on a log axis),
   written with the decimals they need (`0.025`, not `0.03`) and `k`/`M`/`B` from 10 000 on
-  (`20k`), unless a format is given. On the axes of `scatter`, `function_plot` and `number_line`
+  (`20k`), unless a format is given. On the axes of `scatter`, `box_plot`, `function_plot` and `number_line`
   and the x axis of `histogram`, numbers that all lie in 1000–2100 read as years (`2015`, not
   `2,015`) unless the axis has a unit or a format (`"{:,.0f}"` gives the separator). Close ticks are written in full so that their labels differ (`20,001`); log ticks
   below 0.000001 are powers of ten (`10⁻⁸`). Labels that would collide are thinned. Gridlines
@@ -7239,7 +7239,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
-  in the data (also of `stat`, `stats`, `levels`, `ranges`, `waterfall` and `icon_array`) is an error, because YAML reads another number (105, 8).
+  in the data (also of `stat`, `stats`, `levels`, `ranges`, `waterfall`, `box_plot` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### Data from a CSV file (`data`)
 
@@ -7402,6 +7402,67 @@ per whole number), `compare`, `mean`, `median`.
     - text: "The slow tail pulls the mean up."
     - text: "The median stays lower."
     - text: "These are the requests to look at."
+```
+
+### `box_plot`
+
+How values spread across groups: a horizontal box plot per group, on one axis. Step *i* brings group
+*i* (its name, the box growing from its median, the whiskers, then the outliers), the title and the
+axis with the first; `reveal: all` shows every group in beat 1. With `highlight`, a last step dims the
+other groups and gives the chosen one `highlight_color`. With fewer beats than groups they are spread
+evenly; extra beats hold. [Action targets](#beat-actions): `title`, `box<N>` (1-based), `box:<name>`,
+`median<N>`, `median:<name>`, and `outliers<N>`, `outliers:<name>` for groups that have outliers.
+
+What is drawn depends on what a group gives. All groups give the same kind, because the whiskers mean
+something else:
+
+| | `values` | `summary` |
+|---|---|---|
+| box | from the first to the third quartile, computed by `quartiles` | from `q1` to `q3` |
+| line in the box | the median | `median` |
+| whiskers | end at the furthest value within 1.5 box lengths (interquartile ranges) of the box, or at the box when no value beyond it is that near | end at `min` and `max` |
+| dots | every value beyond the whiskers (outliers) | none |
+
+`quartiles: inclusive` interpolates between the values with the smallest as 0% and the largest as
+100%, as Excel's `QUARTILE.INC` and NumPy do. `exclusive` takes the values as a sample of a larger
+group, as Excel's `QUARTILE.EXC` and Minitab do; its box is usually a little longer. Other tools can differ from
+both in small groups.
+
+The names stand left of the boxes, in a vertical frame above them (the other way where that does not
+fit), all in one size (1.3x in a vertical frame), reduced down to the readable size where space is
+short, and further with a warning in the render log. The numbers are on the axis only. When half of the
+values or more are equal, the box can have no length; it is then drawn as a narrow one.
+
+| param | type | default | |
+|---|---|---|---|
+| `groups` | list (1–8) | required | top to bottom: `{name, values}` with 5–1000 numbers in any order, or `{name, summary: {min, q1, median, q3, max}}`; each with an optional `color`. No two have the same name |
+| `title`, `x_label` | str | `""` | |
+| `highlight` | str | none | name of the group that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `quartiles` | `inclusive` \| `exclusive` | `inclusive` | how quartiles are computed, see above; needs `values` |
+| `show_points` | bool | `false` | also draw each value as a small dot on its box (at different heights, which mean nothing); needs `values`, at most 200 per group |
+| `explain` | bool | `false` | label the parts of the first box: the longer whisker, the median, both quartiles and the furthest outlier (if any) |
+| `median_label`, `quartiles_label`, `whisker_label`, `outlier_label` | str | `median`, `quartiles`, `whisker`, `outlier` | the texts of `explain`, in the video's language; `""` leaves one out |
+| `unit`, `value_format` | str | `""`, automatic | of the axis numbers |
+| `color`, `highlight_color`, `median_color` | color | `primary`, `highlight`, `text` | of the boxes, of the highlighted one, and of the median lines |
+| `label_color`, `title_color` | color | `text` | `label_color`: names and `explain` texts |
+| `label_size`, `value_size`, `title_size` | size | `body`, `caption`, `heading` | names; axis and `explain` texts; title |
+
+```yaml
+- id: delivery
+  type: box_plot
+  params:
+    title: "Delivery times"
+    x_label: "minutes"
+    explain: true
+    highlight: "Bicycle"
+    groups:
+      - {name: Van, values: [12, 22, 25, 28, 30, 31, 33, 35, 36, 38, 41, 44, 48, 95]}
+      - {name: Bicycle, values: [14, 15, 17, 18, 18, 19, 20, 21, 22, 24, 40]}
+  beats:
+    - text: "Half of the van's deliveries take between twenty-eight and forty minutes."
+    - text: "The bicycle is faster, and it varies less."
+    - text: "So you can rely on it."
 ```
 
 ### `plot`
@@ -19509,6 +19570,7 @@ a title card, a `transform` of a bar).
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
 | `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |
+| `box_plot` | `title`, `box<N>`, `box:<name>`, `median<N>`, `median:<name>`, `outliers<N>`, `outliers:<name>` | reveal, dim, highlight, zoom | a box is the whole group: name, box, whiskers and dots (a `box` frames the box alone); `outliers1` only when group 1 has outliers; `{reveal: outliers1, at: "@word"}` or `reveal: median1` shows them on that word (the scene then leaves them to the action) |
 | `mass_spectrum` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | grow, fit, annotate, reveal, zoom, highlight | the plot's: `series:simulated data` the filling histogram (and its readout), `fit:fit` the peak fit, `residuals:fit` the data − background panel (`subtract`), `annotation:significance` the note on the significance and its p-value; `grow` with `to:` a number of events |
 | `decay_chain` | `title`, `caption`, `chain`, `decay<N>`, `particle:<n>`, `particle:<particle>`, `lifetime:<particle>` | reveal, highlight, dim, callout | `decay2` the second decay's arrows, fraction and products; `particle:mu+` a particle (with its lifetime lines); `lifetime:mu+` its τ and cτ |
 | `branching` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | the bar chart's: `bar:γγ`, `bar:hadrons` a mode's bar and labels |

@@ -138,6 +138,13 @@ def shrinking_sizes(wanted: float, least: float) -> Iterator[float]:
         size = max(size * 0.94, least) if size > least else size * 0.94
 
 
+def over_lines(text: Mobject, background: str) -> VGroup:
+    """``text`` over an edge of the ``background`` color that parts it from the lines behind it (a grid).
+    The edge is no stroke of the text: that would cover the letter before."""
+    edge = VGroup(*[glyph.copy().set_fill(background).set_stroke(background, width=6) for glyph in text.family_members_with_points()])
+    return VGroup(edge, text).set_z_index(2)
+
+
 class _Plan(NamedTuple):
     """One candidate layout."""
 
@@ -385,7 +392,7 @@ class Ranges(NarratedScene):
             wanted += plan.bar_height / 2 + LABEL_GAP + self._descent * plan.label_size + middle - lowest
         icon_room = self._icon_room(cap, [row] if plan.is_stacked else self.params.rows)
         words.shift([body.x0 + icon_room - words.get_left()[0], wanted - middle, 0])
-        label = VGroup(self._over_lines(words))
+        label = VGroup(over_lines(words, self.theme.background))
         if row.icon:
             drawing = icon(row.icon, color=self.params.icon_color, height=ICON_HEIGHT * cap, theme=self.theme)
             label.add(drawing.move_to([body.x0 + ICON_HEIGHT * cap / 2, wanted, 0]))
@@ -398,7 +405,7 @@ class Ranges(NarratedScene):
             right, baseline = body.x1, text_baseline(label[0][1][-1])
         else:
             right, baseline = bar.get_right()[0] + SIDE_GAP + text.width, bar.get_y() - self._cap * self._value_size / 2
-        return self._over_lines(text.shift([right - text.get_right()[0], baseline - text_baseline(text), 0]))
+        return over_lines(text.shift([right - text.get_right()[0], baseline - text_baseline(text), 0]), self.theme.background)
 
     def _mark(self, x: float, bar: Rectangle, plan: _Plan) -> VGroup:
         """A tick at ``x`` across ``bar``, with an edge that parts it from a bar wide enough."""
@@ -415,13 +422,6 @@ class Ranges(NarratedScene):
         area = self.safe_area
         text.move_to([min(max(x, area.x0 + text.width / 2), area.x1 - text.width / 2), plot.y1 + LABEL_GAP + text.height / 2, 0])
         return Line([x, plot.y0, 0], [x, plot.y1, 0], stroke_width=4, color=self.theme.color(color)).set_z_index(1), text
-
-    def _over_lines(self, text: Mobject) -> VGroup:
-        """``text`` over an edge of the background's color that parts it from the grid and the ``now`` line.
-        The edge is no stroke of the text: that would cover the letter before."""
-        color = self.theme.background
-        edge = VGroup(*[glyph.copy().set_fill(color).set_stroke(color, width=6) for glyph in text.family_members_with_points()])
-        return VGroup(edge, text).set_z_index(2)
 
     # ----- layout --------------------------------------------------------------------------------
 

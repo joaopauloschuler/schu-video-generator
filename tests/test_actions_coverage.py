@@ -115,6 +115,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "iso_diagram": {"heading": "H", "blocks": ["a", {"id": "b", "shape": "database"}, {"id": "s", "label": "S", "layers": ["l1", "l2"]}],
                     "groups": [{"id": "g", "label": "G", "blocks": ["b"]}], "edges": ["a -> b: go"]},
     "scatter": {"title": "T", "series": {"a": [[1, 2, "p"], [2, 3]], "b": [[1, 1], [3, 2]]}, "trend": "each"},
+    "box_plot": {"title": "T", "groups": [{"name": "One", "values": [1, 2, 3, 4, 40]}, {"name": "Two", "values": [1, 2, 3, 4, 5]}]},
     "histogram": {"title": "T", "counts": [1, 3, 2], "edges": [0, 10, 20, 30], "compare": {"counts": [2, 2, 1]}, "mean": True, "median": True},
     "pie": {"title": "T", "labels": ["a", "b"], "values": [3, 1], "donut": True, "legend": True},
     "icon_array": {"title": "T", "total": 10, "groups": [{"count": 3, "label": "a"}, {"count": 2, "label": "b"}]},
@@ -221,6 +222,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("levels") == ["heading", "level1", "level:One", "level2", "level:Two", "level3", "level:Three", "rate1", "rate2"]
     assert names("ranges") == ["heading", "row1", "row:One", "row2", "row:Two", "mark2", "now"]
     assert names("waterfall") == ["heading", "start", "step1", "step:Tax", "step2", "step:Benefit", "total"]
+    assert names("box_plot") == ["title", "box1", "box:One", "median1", "median:One", "outliers1", "outliers:One", "box2", "box:Two", "median2", "median:Two"]
     assert names("levels", shape="pyramid", rates=False, heading="")[-1] == "level:Three"
     assert names("stats") == ["heading", "item1", "item:One", "value1", "item2", "item:Two", "value2"]
     assert names("stat") == ["icon", "value", "label", "comparison", "context"]
@@ -359,7 +361,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
      ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]),
      ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("ranges", "row2"), ("waterfall", ["step2", "total"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
-     ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
+     ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]), ("box_plot", "box2"),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
      ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card); image_compare: its divider still moves (test_image_compare)
 )
@@ -895,7 +897,7 @@ def test_a_type_without_targets_rejects_actions(make_project) -> None:
                     pass
     '''})
     (problem,) = project_problems(Project.load(root))
-    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, chat, code,")
+    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, box_plot, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, chat, code,")
 
 
 def test_config_md_action_examples_validate(make_project) -> None:

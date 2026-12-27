@@ -442,6 +442,7 @@ POINTS = [{"name": "ours", "points": [[1, 1], [2, 2], [3, 4]]}, {"name": "theirs
         ("levels", {"shape": "pyramid", "levels": [{"label": label} for label in NODES]}, {"highlight": 0}, 3, 1),
         ("ranges", {"rows": [{"label": label, "from": 1, "to": 2} for label in NODES]}, {"highlight": 0}, 3, 1),
         ("waterfall", {"start": {"label": "a", "value": 3}, "steps": [{"label": "b", "change": 1}], "total": {"label": "c"}}, {"highlight": "b"}, 3, 1),
+        ("box_plot", {"groups": [{"name": name, "values": [1, 2, 3, 4, 5]} for name in NODES]}, {"highlight": "b"}, 3, 1),
         ("timeline", {"events": [{"date": "1", "title": "a"}, {"date": "2", "title": "b"}]}, {"highlight": 0}, 2, 1),
         ("pie", {"labels": NODES, "values": [1, 2, 3], "reveal": "per_beat"}, {"highlight": 0}, 3, 1),
         ("bar_chart", {**BARS, "reveal": "per_beat"}, {"highlight": 0}, 3, 1),

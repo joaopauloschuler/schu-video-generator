@@ -29,6 +29,7 @@ from vidgen.scenes import (  # noqa: F401
     acting,
     actions,
     bar_chart,
+    box_plot,
     branching,
     bullets,
     calculation,

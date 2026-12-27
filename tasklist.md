@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 715** (the last completed step is 714). Each step raises this number in its commit.
+**Next step number: 716** (the last completed step is 715). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -747,7 +747,7 @@ Nice-to-have / performance
 - [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
 - [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
 - [ ] `highlight` with a low-contrast custom colour (`highlight: comparison`, `color: "#101820"` on a `stat`) paints the change chip and its triangle one colour, so the triangle cannot be seen: marks that are not text or icons get no colour that reads on a painted plate (`Highlight._split_plates`, `scenes/actions.py`)
-- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels`, `ranges`, `waterfall` and `image_compare` entries wait for that (`GALLERY_PENDING`); `image_compare` also needs a second sample picture (`gallery.sample_asset` gives both sides `picture.png`)
+- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels`, `ranges`, `waterfall`, `box_plot` and `image_compare` entries wait for that (`GALLERY_PENDING`); `image_compare` also needs a second sample picture (`gallery.sample_asset` gives both sides `picture.png`)
 - [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
 - [ ] `line_chart` in 9:16: two end labels can overlap when their lines end at different x with nearly equal values (`_place_notes`)
 - [ ] `vidgen generate sheets --pay` and `frames --pay` do not check for takes that wait for `move-takes`, as `run --pay` does; one unreadable take record in a shot's folder makes `run --pay` refuse every shot, not only that one
@@ -830,3 +830,5 @@ Nice-to-have / performance
 - [ ] `vidgen player`: the transcript search finds the "No narration" row of a silent scene
 - [ ] A diverging colour scale (`map`, `heatmap`) whose values all lie beyond one fixed end is lopsided (30 and 40 with `scale_max: 20` give -30 to 20; `color_scale`, `charts.py`)
 - [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
+- [ ] `ranges`: the `highlight` action (`style: color`) paints the unseen edge of a row's label and values too, so the texts look smeared; give the row target a `recolor` as `box_plot` does
+- [ ] `scenes/quiz.py` imports `SceneConfig` from `vidgen.config`, so `test_builtins_use_only_the_public_api[quiz.py]` fails: take it from a relative import or drop the annotation

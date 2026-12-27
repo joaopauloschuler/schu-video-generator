@@ -21,7 +21,7 @@ from vidgen.scenes.code import parse_line_spec
 from vidgen.scenes.quote import without_outer_marks
 from vidgen.theme import Theme
 
-BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "image_compare", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "ranges", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "waterfall", "web"]
+BUILTINS = ["3d", "bar_chart", "box_plot", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "image_compare", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "ranges", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "waterfall", "web"]
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 GALLERY = EXAMPLE.parent / "gallery"
 FPS = 5
@@ -111,6 +111,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "decay_chain": {"title": "Pion decay", "decays": ["pi+ -> mu+ nu_mu", "mu+ -> e+ nu_e anti-nu_mu"], "reveal": "all"},
     "branching": {"particle": "Z"},
     "branching_pie": {"particle": "W+"},
+    "box_plot": {"title": "Delivery", "x_label": "minutes", "explain": True, "show_points": True, "groups": [{"name": "Van", "values": [12, 22, 25, 28, 30, 95]}, {"name": "Bike", "values": [14, 15, 17, 18, 19]}], "highlight": "Bike"},
     "histogram": {"title": "Spread", "values": [1, 2, 2, 3, 3, 3, 4, 4, 5, 7], "mean": True, "median": True, "compare": {"name": "b", "values": [2, 3, 4, 4, 5, 6]}, "highlight": [1]},
     "pie": {"title": "Shares", "labels": ["a", "b", "c", "d", "e"], "values": [50, 25, 15, 6, 4], "donut": True, "center_label": "total", "other_below": 10, "highlight": "b"},
     "icon_array": {"title": "Risk", "total": 20, "compare": [{"label": "A", "groups": [{"count": 5, "label": "ill"}]}, {"label": "B", "groups": [{"count": 1, "label": "ill"}]}], "rest_label": "well"},
