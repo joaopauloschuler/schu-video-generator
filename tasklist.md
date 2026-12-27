@@ -416,6 +416,8 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `scatter`: labels of nearby points are printed over each other (13 labelled countries: "South KoreaFrance", "UK" under "Netherlands"). `_place_label` (`scenes/scatter.py`) tries only the 8 places touching the marker and prefers covering a label to leaving the plot: try places further away with a thin leader line, make covering a label cost most, place the most crowded points first
+- [ ] `box_plot`: with `explain` and a very narrow first box, the lines from "median" and "outlier" nearly coincide when the two labels stand close together
+- [ ] A chart whose values reach from about -1e308 to 1e308 stops with an `OverflowError` in `value_axis` (`charts.py`)
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
