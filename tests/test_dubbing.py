@@ -276,8 +276,8 @@ def test_the_other_commands_refuse_a_second_variant(capsys: pytest.CaptureFixtur
         for action in parser._actions:
             if "--variant" in action.option_strings:
                 (several if action.dest == "variants" else one).append(name)
-    assert several == ["render", "storyboard", "thumbnail", "lint"] and len(one) == 20
-    needed = {"audio": ["check"], "motion": ["check"], "narration": ["import", "x"], "generate": ["run"], "export": ["gif"], "character": ["x"]}
+    assert several == ["render", "storyboard", "thumbnail", "lint"] and len(one) == 21
+    needed = {"audio": ["check"], "motion": ["check"], "narration": ["import", "x"], "generate": ["run"], "export": ["gif"], "character": ["x"], "at": ["1"]}
     for name in one:
         assert main([name, *needed.get(name, []), "--variant", "a", "--variant", "b"]) == 2
         every = ", or use --all-languages" if name == "tts" else ""

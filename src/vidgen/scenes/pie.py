@@ -8,9 +8,8 @@ import numpy as np
 
 from vidgen.api import *
 
-from vidgen.data_files import DataParam
-
 from .actions import dim_to
+from .chart_data import DataParam
 from .chart_numbers import UnchangedFloat
 
 log = logging.getLogger("vidgen.scenes")

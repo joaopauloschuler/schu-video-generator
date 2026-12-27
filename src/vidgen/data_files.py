@@ -6,24 +6,23 @@ fingerprints, drawing) sees a scene written with its numbers.
 
 from __future__ import annotations
 
-import datetime
 import math
 import os
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import ValidationError
 
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import read_user_text
 from vidgen.validation import format_location, validation_problems
 from vidgen.variables import Filled
-from vidgen.yamlload import changed_number_message
 
 if TYPE_CHECKING:
     from vidgen.plotcore.data import TextTable
+    from vidgen.scenes.chart_data import DataColumn, DataFile
 
 #: Scene types whose params may have ``data:`` -> the params its file gives.
 DATA_FILE_KEYS: dict[str, tuple[str, ...]] = {
@@ -32,8 +31,6 @@ DATA_FILE_KEYS: dict[str, tuple[str, ...]] = {
 #: The keys of ``data:`` that name columns, by scene type.
 _COLUMN_KEYS = {**DATA_FILE_KEYS, "table": ("columns",)}
 _NEEDS = {"bar_chart": "labels: and values: (or series:)", "pie": "labels: and values:", "line_chart": "x: and series:"}
-#: Most rows of a ``table`` scene.
-MAX_TABLE_ROWS = 30
 _WORKBOOKS = (".xlsx", ".xls", ".ods")
 #: Most column names a message lists.
 _SHOWN_COLUMNS = 16
@@ -41,75 +38,6 @@ _SHOWN_COLUMNS = 16
 _PLAIN_CHARACTERS = str.maketrans({"\u2212": "-", "\u00a0": " ", "\u2009": " ", "\u202f": " "})
 #: Numbers that would lose something as numbers: a part number ``007``, a change ``+5``.
 _TEXT_NUMBER = re.compile(r"\+|-?0\d")
-
-
-class _DataModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
-
-
-class DataColumn(_DataModel):
-    """A column of the file, shown under another name or in a colour."""
-
-    column: str
-    """The column's header in the file."""
-    name: str | None = None
-    """The name shown; default: the header."""
-    color: str | None = None
-    """The colour of the series (a theme token or #hex); not in a table."""
-
-
-class DataFile(_DataModel):
-    """The columns and rows a chart or table takes from a CSV file."""
-
-    file: str = Field(min_length=1)
-    """The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder."""
-    labels: str | None = None
-    """bar_chart, pie: the column with the labels."""
-    values: str | None = None
-    """bar_chart, pie: the column with the values."""
-    x: str | None = None
-    """line_chart: the column with the x values."""
-    series: list[str | DataColumn] | None = Field(default=None, min_length=1)
-    """line_chart, bar_chart: the column of each series: its header or {column, name, color}."""
-    columns: list[str | DataColumn] | None = Field(default=None, min_length=1)
-    """table: the columns shown, in order: a header or {column, name}; default: every column."""
-    where: dict[str, str | int | float] = Field(default_factory=dict)
-    """Only the rows with these values, by column: {Region: EU, Year: 2024}."""
-    first: int | None = Field(default=None, ge=1)
-    """Only the first N of these rows."""
-    last: int | None = Field(default=None, ge=1)
-    """Only the last N of these rows."""
-    decimal: Literal[",", "."] | None = None
-    """The decimal mark of the file's numbers; needed when they can be read in two ways (1,234)."""
-
-    @field_validator("where", mode="before")
-    @classmethod
-    def _where_values(cls, value: Any) -> Any:
-        if not isinstance(value, Mapping):
-            return value
-        for name, wanted in value.items():
-            if isinstance(wanted, bool):
-                raise ValueError(f"{name}: YAML reads an unquoted yes, no, on, off, true or false as {str(wanted).lower()}; quote it")
-            if (changed := changed_number_message(wanted)) is not None:
-                raise ValueError(f"{name}: {changed}")
-        return {name: str(wanted) if isinstance(wanted, datetime.date) else wanted for name, wanted in value.items()}
-
-    @model_validator(mode="after")
-    def _one_end(self) -> DataFile:
-        if self.first is not None and self.last is not None:
-            raise ValueError("give first: or last:, not both")
-        return self
-
-
-def _refuse_data(value: Any) -> Any:
-    if value is not None:
-        raise ValueError(f"data: is read when a project loads, in scenes of type {', '.join(DATA_FILE_KEYS)}; write the numbers in params here")
-    return value
-
-
-#: The ``data`` param of the types in :data:`DATA_FILE_KEYS`: for the documentation, since
-#: :func:`expand_data_files` has replaced it when the params are validated.
-DataParam = Annotated[DataFile | None, BeforeValidator(_refuse_data)]
 
 
 def _parsed(text: str, decimal: str) -> int | float | None:
@@ -257,35 +185,34 @@ class _SceneData:
             self._cell_problem(key, index, *unclear)
         return numbers
 
-    def _named_columns(self, entries: Sequence[str | DataColumn], key: str) -> list[tuple[DataColumn, int, str]]:
-        """The entries of ``series:`` or ``columns:`` that the file has, with their positions in it and locations."""
+    def _named_columns(self, entries: Sequence[str | DataColumn], key: str) -> list[tuple[str, str | None, int, str]]:
+        """The shown name, the color, the position and the location of each entry of ``series:`` or ``columns:`` that the file has."""
         found = []
         for k, entry in enumerate(entries):
-            column = DataColumn(column=entry) if isinstance(entry, str) else entry
-            index = self._index(column.column, where := f".{key}[{k}]")
+            header, name, color = (entry, None, None) if isinstance(entry, str) else (entry.column, entry.name, entry.color)
+            index = self._index(header, where := f".{key}[{k}]")
             if index is not None:
-                found.append((column, index, where))
+                found.append((_shown_text(self.table.header[index]) if name is None else name, color, index, where))
         return found
 
     def _series(self) -> list[dict[str, Any]]:
         return [
-            {"name": self._name(column, index), "values": self._numbers(index, key), **({} if column.color is None else {"color": column.color})}
-            for column, index, key in self._named_columns(self.data.series or [], "series")
+            {"name": name, "values": self._numbers(index, key), **({} if color is None else {"color": color})}
+            for name, color, index, key in self._named_columns(self.data.series or [], "series")
         ]
 
-    def _name(self, column: DataColumn, index: int) -> str:
-        return _shown_text(self.table.header[index]) if column.name is None else column.name
-
     def _table(self) -> dict[str, Any]:
+        from vidgen.scenes.chart_data import MAX_TABLE_ROWS
+
         if len(self.rows) > MAX_TABLE_ROWS:
             self._problem("", f"{self.data.file} gives {len(self.rows)} rows, a table shows up to {MAX_TABLE_ROWS}: take some with first:, last: or where:")
             return {}
         if self.data.columns is None:
-            chosen = [(DataColumn(column=name), k, "") for k, name in enumerate(self.table.header) if name]
+            chosen = [(_shown_text(name), None, k, "") for k, name in enumerate(self.table.header) if name]
         else:
             chosen = self._named_columns(self.data.columns, "columns")
-        cells = [self._texts_or_numbers(index, key) if k else self._texts(index, key, "") for k, (_, index, key) in enumerate(chosen)]
-        return {"header": [self._name(column, index) for column, index, _ in chosen], "rows": [list(row) for row in zip(*cells)]}
+        cells = [self._texts_or_numbers(index, key) if k else self._texts(index, key, "") for k, (_, _, index, key) in enumerate(chosen)]
+        return {"header": [name for name, *_ in chosen], "rows": [list(row) for row in zip(*cells)]}
 
     def params(self) -> dict[str, Any]:
         """The params the file gives; incomplete when there are ``problems``."""
@@ -315,7 +242,7 @@ def _use_problems(kind: str, params: Mapping[str, Any], data: DataFile, where: s
     ]
     problems += [
         Problem(f"{where}.columns[{k}].color", "a table's columns have no color; it is for the series of a chart")
-        for k, column in enumerate(data.columns or []) if isinstance(column, DataColumn) and column.color is not None
+        for k, column in enumerate(data.columns or []) if not isinstance(column, str) and column.color is not None
     ]
     if kind == "bar_chart" and data.values is not None and data.series is not None:
         problems.append(Problem(where, "give values: or series:, not both"))
@@ -345,6 +272,8 @@ def _read_file(file: str, root: Path) -> TextTable:
 
 def _expanded(kind: str, params: Mapping[str, Any], root: Path, location: tuple[str | int, ...]) -> tuple[dict[str, Any], Path | None, list[Problem]]:
     """``params`` with the lists of its ``data:`` (at ``location``), the file they are from and the problems found."""
+    from vidgen.scenes.chart_data import DataFile   # built-in scenes import only vidgen.api, so the model is theirs
+
     where, value = format_location(location), params["data"]
     if not isinstance(value, Mapping):
         file = value if isinstance(value, str) else "assets/sales.csv"

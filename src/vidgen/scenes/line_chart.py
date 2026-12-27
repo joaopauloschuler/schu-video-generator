@@ -17,9 +17,8 @@ import numpy as np
 
 from vidgen.api import *
 
-from vidgen.data_files import DataParam
-
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
+from .chart_data import DataParam
 from .chart_marks import PLOT_GAP, Event, Period, SpanLabel, XValue, add_dashes, label_rows, split_path
 from .chart_numbers import UnchangedFloat
 from .chart_stops import last_reached, path_until

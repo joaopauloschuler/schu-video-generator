@@ -10,10 +10,9 @@ import numpy as np
 
 from vidgen.api import *
 
-from vidgen.data_files import DataParam
-
 from .bar_difference import BarDifference, check_difference, difference_bracket, difference_label
 from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
+from .chart_data import DataParam
 from .chart_numbers import UnchangedFloat
 from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
 from .math_axes import Moved

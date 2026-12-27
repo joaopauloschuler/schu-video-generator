@@ -9,10 +9,9 @@ import numpy as np
 
 from vidgen.api import *
 
-from vidgen.data_files import MAX_TABLE_ROWS, DataParam
-
 from .actions import dim_to
 from .baselines import text_baseline
+from .chart_data import MAX_TABLE_ROWS, DataParam
 
 log = logging.getLogger("vidgen.scenes")
 

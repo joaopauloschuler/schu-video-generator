@@ -10,11 +10,12 @@ import pytest
 
 from conftest import minimal_config
 from vidgen.cli import project_problems
-from vidgen.data_files import DATA_FILE_KEYS, MAX_TABLE_ROWS, _number
+from vidgen.data_files import DATA_FILE_KEYS, _number
 from vidgen.errors import VidgenError
 from vidgen.narration_apply import apply_notes
 from vidgen.project import CONFINE_ENV, Project
 from vidgen.review import ReviewNote, ReviewNotes, check_notes
+from vidgen.scenes.chart_data import MAX_TABLE_ROWS
 
 MakeProject = Callable[..., Path]
 
@@ -234,5 +235,5 @@ def test_params_without_a_project_refuse_data(kind: str) -> None:
     from vidgen import extensions, registry
 
     extensions.load_builtins()
-    with pytest.raises(ValueError, match="data: is read when a project loads"):
+    with pytest.raises(ValueError, match=f"data: is read when a project loads, in scenes of type {', '.join(DATA_FILE_KEYS)};"):
         registry.get(kind).cls.Params.model_validate({"data": {"file": FILE}, "labels": ["a"], "values": [1], "x": [1, 2], "series": {"a": [1, 2]}, "rows": [["a"]]})
