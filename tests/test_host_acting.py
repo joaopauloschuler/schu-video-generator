@@ -180,6 +180,13 @@ def test_written_host_actions_and_highlights_win() -> None:
     assert planned([HostBeat("b", (), frozenset(), (RevealStep("item1", "rise"),))]) == {}
 
 
+def test_the_host_looks_at_a_highlight_in_the_pause() -> None:
+    highlight = act({"highlight": "item2", "at": "@now+3s"})
+    highlight.set_fraction(2.5)
+    ((look,),) = [d.actions for d in plan_host_directions([HostBeat("b1", (highlight,), ON)])]
+    assert look.fraction == 2.5 and look.shorthand() == {"host_look": "item2", "at": "@now+3s"}
+
+
 def test_moves_get_nothing_and_an_absent_host_nothing() -> None:
     enter, leave = act({"action": "host_enter"}), act({"host_exit": "left"})
     beats = [

@@ -16,6 +16,7 @@ from test_cartoon_stage import render_with_layout
 from test_screenplay import stage
 from vidgen import extensions
 from vidgen.cli import check_project
+from vidgen.cartoon.directing import plan_directions
 from vidgen.cartoon.effects import (
     ALTERNATE_SPOTS,
     EFFECT_KINDS,
@@ -163,6 +164,13 @@ def test_auto_direct_marks_a_strong_change_of_expression() -> None:
         "b1": [{"effect": "kit", "to": "exclaim", "at": 0.3}],
         "b2": [{"effect": "kit", "to": "question"}],   # at most one per line: the first change
     }
+
+
+def test_a_symbol_goes_with_a_change_in_the_pause() -> None:
+    pause = beat("b1", "Look out!", ("pip",), [{"emote": "kit", "to": "surprised", "at": "@out+3s"}], kinds=EFFECTS)
+    pause.actions[0].set_fraction(2.5)
+    ((effect,),) = [d.actions for d in plan_directions("park", TRIO, [pause])]
+    assert effect.fraction == 2.5 and effect.auto and effect.shorthand() == {"effect": "kit", "to": "exclaim", "at": "@out+3s"}
 
 
 def test_auto_direct_marks_its_own_reactions_once_per_line() -> None:

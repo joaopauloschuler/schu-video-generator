@@ -862,6 +862,10 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if joins:
         # overlapping and interrupting lines change the beats' times and their voices
         data["joins"] = joins
+    after_lines = {beat.id: moments for beat in spec.beats if (moments := [[k, act.after_line] for k, act in enumerate(beat.actions) if act.after_line is not None])}
+    if after_lines:
+        # a translated beat's actions in the pause after its line: "scene" has the line's end for them
+        data["after_lines"] = after_lines
     staged = _staging(project, spec)
     if staged:
         # pans and rooms are in the scene's sound; the voices' and audio's settings are

@@ -275,8 +275,9 @@ into the set. `examples/cartoon_series/` shows it (CONFIG "Shared casts and sets
   `rushed_animation`. It also reads fast (3.5–4.5 words a second): `speed: 0.8`–`0.85` on each
   voice gives the lines room (`narration_speed` warns above 3.5 once the audio is real).
 - **Pauses**: every beat ends with `narration.pad` seconds of silence (0.35). Raise it for a
-  cartoon (`narration: {pad: 0.7}`) and put the reaction in it (`at: 0.8`): line, pause,
-  reaction. Commas and "..." are pauses in the voice (not in the word-count preview).
+  cartoon (`narration: {pad: 0.7}`), or on the one beat (`pause: 1.2`), and put the reaction in it with
+  an offset from the line's last word (`at: "@it+0.4s"`): line, pause, reaction. A number (`at: 0.8`) is
+  a fraction of the line, so it plays while the character still talks. Commas and "..." are pauses in the voice (not in the word-count preview).
 - **Setup, pause, punchline**: the punchline is its own beat, after the reaction to the setup.
   The narrator undercutting a character ("Moss was not, in fact, an expert") is a cheap, good
   laugh.
@@ -382,9 +383,10 @@ scenes:
           - {look_at: moss, to: kite, at: 0.5}
       - text: "Dot, that is a cardboard box with a string on it."
         voice: moss_voice
+        pause: 1.2
         actions:
           - {look_at: moss, to: dot}
-          - {react: dot, expression: worried, at: 0.8}   # in the pause after the line
+          - {react: dot, expression: worried, at: "@it+0.4s"}   # in the pause after the line
       - text: "Moss was not, in fact, an expert on boxes."
         sting: comic                                     # ba-dum-tss after the line
         actions:                                         # the narrator's aside: a close-up

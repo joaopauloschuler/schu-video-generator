@@ -60,6 +60,7 @@ from vidgen.staging import VoiceStaging, beat_staging, params_stage_pan, stage_v
 from vidgen.transcripts import write_transcripts
 from vidgen.videoplan import VideoPlan, beat_seconds
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
+from vidgen.word_anchors import latest_fraction
 
 log = logging.getLogger("vidgen.audio")
 
@@ -156,10 +157,10 @@ def _scene_events(project: Project, spec: SceneConfig, start: float) -> list[Sfx
     return events
 
 
-def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: float, body: float, fps: int | None) -> list[SfxEvent]:
-    """The beat's ``sfx`` actions at audio times: ``at`` of its narration (``body`` seconds), in
-    whole frames at ``fps`` as the action runner cues them (``None``: exact), repeated and in a
-    room as they ask."""
+def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: float, window: BeatWindow, fps: int | None) -> list[SfxEvent]:
+    """The beat's ``sfx`` actions at audio times: ``at`` of its narration, before the next line starts
+    (the gap here can be shorter than the video's pause), in whole frames at ``fps`` as the action
+    runner cues them (``None``: exact), repeated and in a room as they ask."""
     events = []
     for act in beat.actions:
         if act.action != "sfx":
@@ -168,7 +169,7 @@ def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start:
         sound = options.get("sound") or (targets[0] if len(targets) == 1 else None)
         if not sound:
             continue
-        offset = act.fraction * body
+        offset = min(act.fraction, latest_fraction(window.body, window.window)) * window.body
         if fps:
             offset = round(offset * fps) / fps
         params = {k: v for k, v in dict(options.get("params") or {}).items() if v is not None}
@@ -192,7 +193,7 @@ def _beat_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: f
         if span.generated and (cut is None or span.start < cut):
             sound = VOICE_SOUNDS[span.kind].sfx or ""
             events.append(SfxEvent(round(max(start + span.start, 0.0), 6), sound, SOUND_GAIN_DB, 0.0, "start", {}, beat.id))
-    return events + _action_events(project, spec, beat, start, window.body, fps)
+    return events + _action_events(project, spec, beat, start, window, fps)
 
 
 def _left_out(project: Project) -> list[str]:

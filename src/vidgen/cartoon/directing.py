@@ -483,10 +483,12 @@ def _plan_effects(state: _SceneState, beat: _Beat) -> list[ActionConfig]:
     face and changes nothing the action set."""
     if any(act.action == "effect" for act in beat.input.actions):
         return []
-    for at, _, name, expression in sorted(_face_changes(state, beat)):
+    for at, k, name, expression in sorted(_face_changes(state, beat)):
         if expression in EXPRESSION_EFFECTS and name in state.present:
-            timing = {"at": at} if at > 0 else {}
-            return [ActionConfig.automatic({"action": "effect", "target": name, "to": EXPRESSION_EFFECTS[expression], **timing})]
+            effect = {"action": "effect", "target": name, "to": EXPRESSION_EFFECTS[expression]}
+            if at > 0 and k < len(beat.input.actions):
+                return [ActionConfig.automatic(effect, together_with=beat.input.actions[k])]
+            return [ActionConfig.automatic({**effect, **({"at": at} if at > 0 else {})})]
     return []
 
 

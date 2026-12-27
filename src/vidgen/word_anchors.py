@@ -7,6 +7,8 @@ in the text's :func:`~vidgen.text_units.timing_units`), moved by ``S`` seconds. 
 :func:`find_words` finds it in a beat's words, :func:`anchor_fraction` turns its word's start
 into the fraction of the beat's narration that a numeric ``at`` gives (of the time until the next
 beat starts, when that one has ``overlap`` or ``interrupt``: an action runs at its fraction of it).
+An action moved past the end of the line gets a fraction of 1 or more: it plays in the pause after
+it, at most until :data:`PAUSE_MARGIN` before the next beat (:func:`latest_fraction`).
 
 Where the word times come from: the beat's MP3 when it has one (the TTS provider's stored
 alignment, else an estimate within the MP3's speech, :func:`vidgen.speech.beat_word_times`),
@@ -23,22 +25,25 @@ No manim import.
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
-from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen.text_units import CJK_LETTER, timing_units
 from vidgen.textnorm import APOSTROPHES, fold
 
 if TYPE_CHECKING:
-    from vidgen.config import BeatConfig, VideoConfig
+    from vidgen.config import BeatConfig, SceneConfig, VideoConfig
+    from vidgen.overlap import BeatWindow
     from vidgen.project import Project
     from vidgen.speech import WordTime
 
-#: The largest fraction a word anchor resolves to (a numeric ``at`` is below 1).
+#: The largest fraction a word anchor resolves to within the line (a numeric ``at`` is below 1).
 MAX_FRACTION = 0.999
+#: Seconds before the next beat at which an action in the pause after the line starts at the latest.
+PAUSE_MARGIN = 0.1
 #: How many of a beat's words an "unknown word" message lists when none is close.
 SHOWN_WORDS = 12
 #: The same for Chinese and Japanese text: how many snippets, of up to how many characters.
@@ -177,12 +182,20 @@ def find_words(anchor: WordAnchor, words: Sequence[str], beat_id: str) -> int:
     return found[anchor.occurrence - 1]
 
 
-def anchor_fraction(anchor: WordAnchor, index: int, times: Sequence[WordTime], seconds: float) -> float:
+def latest_fraction(body: float, window: float) -> float:
+    """The largest fraction of ``body`` seconds an action of a beat gets that lasts ``window`` seconds with
+    its pause: :data:`PAUSE_MARGIN` before the window ends, but at least :data:`MAX_FRACTION`."""
+    return max(MAX_FRACTION, (window - PAUSE_MARGIN) / body) if body > 0 else MAX_FRACTION
+
+
+def anchor_fraction(anchor: WordAnchor, index: int, times: Sequence[WordTime], seconds: float, window: float | None = None) -> float:
     """The fraction of ``seconds`` from the beat's start (``times``: its words from there) where the word
-    at ``index`` starts, moved by the anchor's offset, within 0..:data:`MAX_FRACTION`."""
+    at ``index`` starts, moved by the anchor's offset, within 0..:data:`MAX_FRACTION`; with ``window``, the
+    seconds to the next beat, a positive offset reaches into the pause (:func:`latest_fraction`)."""
     if seconds <= 0 or index >= len(times):
         return 0.0
-    return min(max((times[index].start + anchor.offset) / seconds, 0.0), MAX_FRACTION)
+    latest = MAX_FRACTION if window is None or anchor.offset <= 0 else latest_fraction(seconds, window)
+    return min(max((times[index].start + anchor.offset) / seconds, 0.0), latest)
 
 
 def estimated_times(text: str, seconds: float, language: str | None = None) -> list[WordTime]:
@@ -192,11 +205,16 @@ def estimated_times(text: str, seconds: float, language: str | None = None) -> l
     return estimate_word_times(timing_units(text), 0.0, seconds, language)
 
 
-def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, seconds: float, body: float | None = None) -> None:
+def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, seconds: float, window: BeatWindow | None = None) -> None:
     """Set ``at`` of the beat's word-anchored actions to their fraction, from the ``times`` of
     its :func:`~vidgen.text_units.timing_units` over ``seconds`` (``None``: estimated from the text over ``seconds``).
-    ``body``: the seconds the fractions are of, when the next beat joins this one (default ``seconds``).
+    ``window``: its ``body`` is the seconds the fractions are of, its ``window`` how far an offset can
+    move them (default: ``seconds``, no pause). Actions pinned after the line (:func:`pin_after_lines`) are timed too.
     The anchor stays in :attr:`~vidgen.config.ActionConfig.anchor`. ``ValueError`` when the beat does not say a word."""
+    body, whole = (seconds, seconds) if window is None else (window.body, window.window)
+    for act in beat.actions:
+        if act.after_line is not None and body > 0:
+            act.set_fraction(min(1 + act.after_line / body, latest_fraction(body, whole)))
     anchored = [act for act in beat.actions if act.anchor is not None]
     if not anchored:
         return
@@ -209,7 +227,7 @@ def time_beat_anchors(beat: BeatConfig, times: Sequence[WordTime] | None, second
             index = find_words(anchor, words, beat.id)
         except ValueError as exc:
             raise ValueError(f"actions: {act.describe()} at {act.anchor!r}: {exc}") from None
-        act.set_fraction(anchor_fraction(anchor, index, times, seconds if body is None else body))
+        act.set_fraction(anchor_fraction(anchor, index, times, body, whole))
 
 
 def time_config_anchors(config: VideoConfig) -> None:
@@ -217,16 +235,14 @@ def time_config_anchors(config: VideoConfig) -> None:
     ``narration.words_per_second`` (:func:`time_beat_anchors`)."""
     wps, language = config.narration.words_per_second, config.language
     for scene in config.scenes:
-        for beat, follower in zip_longest(scene.beats, scene.beats[1:]):
-            if any(act.anchor is not None for act in beat.actions):
-                seconds = beat.estimated_duration(wps)
-                body = None
-                if follower is not None:
-                    from vidgen.overlap import SpokenLine, beat_windows
+        for k, beat in enumerate(scene.beats):
+            if any(act.follows_line for act in beat.actions):
+                from vidgen.overlap import SpokenLine, beat_windows
 
-                    lines = [SpokenLine(seconds, seconds, b.overlap, b.interrupt) for b in (beat, follower)]
-                    body = beat_windows(lines, config.narration.pad)[0].body
-                time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds, body)
+                seconds = beat.estimated_duration(wps)
+                lines = [SpokenLine(seconds, seconds, b.overlap, b.interrupt, pause=b.pause) for b in scene.beats[k : k + 2]]
+                window = beat_windows(lines, config.narration.pad)[0]
+                time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds, window)
 
 
 def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None, units: bool = False) -> tuple[float, list[WordTime]]:
@@ -244,18 +260,46 @@ def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None,
     return seconds, beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language, units)
 
 
+def _audio_window(project: Project, scene: SceneConfig, k: int, seconds: float) -> BeatWindow:
+    """The window of beat ``k`` of ``scene``, whose narration lasts ``seconds``: it depends on how the next
+    beat joins it, not on that one's length."""
+    from vidgen.overlap import beat_lines, beat_windows
+
+    return beat_windows(beat_lines(project, scene.beats[k : k + 2], lambda _: seconds), project.config.narration.pad)[0]
+
+
 def retime_project_anchors(project: Project) -> None:
     """Re-resolve the word anchors of the project's beats that have an MP3 from that audio's
     word times (the config resolved them from the text alone)."""
-    from vidgen.overlap import beat_lines, beat_windows
-
     for scene in project.config.scenes:
         for k, beat in enumerate(scene.beats):
-            if any(act.anchor is not None for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
+            if any(act.follows_line for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
                 seconds, times = beat_words(project, beat, units=True)
-                # this beat's window depends on how the next one joins it, not on the next one's length
-                lines = beat_lines(project, scene.beats[k : k + 2], lambda _: seconds)
-                time_beat_anchors(beat, times, seconds, beat_windows(lines, project.config.narration.pad)[0].body)
+                time_beat_anchors(beat, times, seconds, _audio_window(project, scene, k, seconds))
+
+
+def word_anchor_warnings(project: Project) -> list[str]:
+    """``vidgen validate`` warnings: an action whose word anchor's offset moves it past the end of its
+    beat, pause included (by the beat's MP3 when there is one, else by the estimate)."""
+    out = []
+    for scene in project.config.scenes:
+        for k, beat in enumerate(scene.beats):
+            anchors = [(act, parse_word_anchor(act.anchor)) for act in beat.actions if act.anchor is not None]
+            late = [(act, anchor) for act, anchor in anchors if anchor.offset > 0]
+            if not late:
+                continue
+            seconds, times = beat_words(project, beat, units=True)
+            window = _audio_window(project, scene, k, seconds)
+            for act, anchor in late:
+                moment = times[find_words(anchor, timing_units(beat.text), beat.id)].start + anchor.offset
+                if moment <= window.window:
+                    continue
+                pause = math.ceil((moment + PAUSE_MARGIN - window.body) * 10) / 10
+                out.append(
+                    f"scene '{scene.id}' beat '{beat.id}': {act.describe()} at {act.anchor!r} falls {moment - window.window:.2f} s after the beat's end, "
+                    "so it plays just before that end; give the anchor a smaller offset" + ("" if window.joined else f" or the beat a longer pause (pause: {pause:g})")
+                )
+    return out
 
 
 def translated_beats(project: Project) -> dict[str, BeatConfig]:
@@ -311,7 +355,8 @@ def _matches_in_beats(anchor: WordAnchor, beats: Iterable[BeatConfig]) -> list[t
 def pin_translated_anchors(translated: dict[str, Any], source: dict[str, Any], config: VideoConfig) -> None:
     """In the raw ``translated`` config (``translations:`` applied to ``source``), replace each
     word anchor of a beat whose text was translated (its actions, sting, motif and ambience changes)
-    by the fraction it has in the source ``config`` (the translated text says other words; the moment stays where it was)."""
+    by the fraction it has in the source ``config`` (the translated text says other words; the moment stays where it was).
+    An action in the pause after the line gets the line's end here, its moment from :func:`pin_after_lines`."""
     pairs = zip(_list(translated.get("scenes")), _list(source.get("scenes")), config.scenes)
     for raw_scene, src_scene, scene in pairs:
         for raw_beat, src_beat, beat in zip(_list(_get(raw_scene, "beats")), _list(_get(src_scene, "beats")), scene.beats):
@@ -319,13 +364,25 @@ def pin_translated_anchors(translated: dict[str, Any], source: dict[str, Any], c
                 continue
             for raw_action, action in zip(_list(raw_beat.get("actions")), beat.actions):
                 if isinstance(raw_action, dict) and is_word_anchor(raw_action.get("at")):
-                    raw_action["at"] = round(action.fraction, 4)
+                    raw_action["at"] = min(round(action.fraction, 4), MAX_FRACTION)
             for key in ("sting", "motif", "ambience"):
                 cue = raw_beat.get(key)
                 if isinstance(cue, list):
                     raw_beat[key] = [_pinned_cue(change, beat, config) for change in cue]
                 elif cue is not None:
                     raw_beat[key] = _pinned_cue(cue, beat, config)
+
+
+def pin_after_lines(translated: VideoConfig, source: VideoConfig) -> None:
+    """Keep the actions that :func:`pin_translated_anchors` pinned as many seconds after their
+    ``translated`` line as they play after the ``source`` line, and time them."""
+    for scene, source_scene in zip(translated.scenes, source.scenes):
+        for beat, source_beat in zip(scene.beats, source_scene.beats):
+            seconds = source_beat.estimated_duration(source.narration.words_per_second)
+            for action, source_action in zip(beat.actions, source_beat.actions):
+                if source_action.fraction > 1 and action.anchor is None:
+                    action.pin_after_line((source_action.fraction - 1) * seconds)
+    time_config_anchors(translated)
 
 
 def _pinned_cue(cue: Any, beat: BeatConfig, config: VideoConfig) -> Any:

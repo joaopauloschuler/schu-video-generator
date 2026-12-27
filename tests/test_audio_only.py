@@ -178,6 +178,25 @@ def test_video_timing_follows_the_video_plan(tmp_path: Path) -> None:
     assert {s.spec.id: s.duration for s in plan_audio(silent).scenes}["s2"] == 0.5
 
 
+def test_a_sound_in_the_pause_plays_when_the_video_plays_it(tmp_path: Path) -> None:
+    line = {"text": "Now stop here please.", "voice": "b", "actions": [{"sfx": "pop", "at": "@stop+2s"}]}
+
+    def pop(folder: str, timing: str, **keys: Any) -> tuple[float, float]:
+        """Seconds from the first line's start to its sound and to the next line."""
+        data = {**STORY, "narration": {"pad": 3.0}, "pacing": {"timing": timing, "speaker": 0.7},
+                "sections": [{"id": "one", "beats": [{**line, **keys}, "We go on now."]}]}
+        project = Project.load(_write(tmp_path / folder, data))
+        with extensions.project_session(project):
+            (scene,) = plan_audio(project).scenes
+        first, second = scene.beats
+        (event,) = [e for e in scene.events if e.sound == "pop"]
+        return event.time - first.start, second.start - first.start
+
+    assert pop("speech", "speech", pause=3)[0] == pytest.approx(pop("video", "video", pause=3)[0], abs=0.02)
+    sound, following = pop("short_gap", "speech")   # the gap here is shorter than the video's pad
+    assert sound == pytest.approx(following - 0.1)
+
+
 # ----- rendering ---------------------------------------------------------------------------------------
 
 

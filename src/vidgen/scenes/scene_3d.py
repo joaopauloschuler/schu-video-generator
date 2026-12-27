@@ -74,7 +74,8 @@ class Scene3D(NarratedScene):
         point looked at, an orbit from right above its centre..."""
         beats = [b.id for b in spec.beats]
         camera = [u for u in uses if u.kind.name in CAMERA_ACTIONS]
-        order = [(beats.index(u.beat) if u.beat in beats else 0) + u.config.fraction for u in camera]
+        fractions = [u.config.fraction for u in camera]   # 1 or more in the pause after the line, still before the next beat
+        order = [(beats.index(u.beat) if u.beat in beats else 0) + f / (1 + f) for u, f in zip(camera, fractions)]
         moves = [u.action.move(t, t) for u, t in zip(camera, order)]
         try:
             return [(f"{camera[k].location}.action", message) for k, message in camera_problems(params, moves)]

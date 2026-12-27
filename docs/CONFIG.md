@@ -19688,7 +19688,8 @@ narrator begins that word.
   `"@gradient+0.3s"`, `"@gradient#2 -0.25s"`. A few words in a row (`"@learning rate"`) match
   as a phrase. Words match without case, accents and the punctuation around them (`"@voce"`
   finds "Você,"); a hyphenated word is one word (`"@K-Phi-3"`). An offset moves the moment
-  within the beat (at most to its start and just before its end). The action lands on the word also
+  within the beat, at most to its start and to 0.1 s before the next beat: it reaches into the pause after
+  the line (`narration.pad`, or the beat's `pause:`), and `vidgen validate` warns when it goes past that. The action lands on the word also
   when the next beat has [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt); a word said
   after that beat starts is too late, so its action comes just before that start.
 - **Chinese and Japanese**: name any characters in a row (`"@模型"` in `我们训练模型。`, `"@GPU"` in
@@ -19717,7 +19718,7 @@ narrator begins that word.
   (words like it: down)`, or `says "gradient" 2 times, so there is no #3`.
 - **Translations**: a beat whose text a `translations:` file replaces says other words, so its
   actions, sting, motif and ambience changes keep the moment the source text's word has (as a
-  fraction of the beat). An overlay's `at` does too, unless a translated text of its scene says the word.
+  fraction of the beat; an action in the pause, as seconds after the line). An overlay's `at` does too, unless a translated text of its scene says the word.
 - **Checked by lint**: [`vidgen lint`](#lint-vidgen-lint)'s `said_before_shown` rule warns when
   the narration names a label on screen (a node, a callout, a stage) more than 1.5 s before it
   appears; the usual fix is a `reveal` (or the `callout`) on that word.
