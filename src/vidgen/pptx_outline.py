@@ -2,10 +2,11 @@
 
 :func:`read_deck` reads a ``.pptx`` with the standard library only (a zip of XML files): the
 visible slides in their order become the blocks of :mod:`vidgen.outline`, the speaker notes spoken
-paragraphs, the pictures files in a folder of the caller. What it cannot turn into a block (a
-chart, SmartArt, an equation, a video, ...) becomes a TODO that names the slide. A deck comes from
-anywhere, so everything read is limited and nothing inside it is used as a path or fetched.
-No manim import until a picture is read.
+paragraphs, the pictures files in a folder of the caller, the charts the values the deck keeps for
+them (:mod:`vidgen.pptx_charts`). What it cannot turn into a block (SmartArt, an equation, a video,
+a chart no scene can show, ...) becomes a TODO that names the slide. A deck comes from anywhere, so
+everything read is limited and nothing inside it is used as a path or fetched.
+No manim import until a picture or a chart is read.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from vidgen.errors import VidgenError
-from vidgen.outline import Block, Heading, Image, ListBlock, ListItem, Paragraph, Table
+from vidgen.outline import Block, Chart, Heading, Image, ListBlock, ListItem, Paragraph, Table
 
 #: Files :func:`read_deck` is for; the binary ones only get an error that says what to do.
 OLD_SUFFIXES = (".ppt", ".pps", ".pot")
@@ -176,6 +177,7 @@ class _Package:
         self._archive = archive
         self._entries = {entry.filename.casefold(): entry for entry in entries}
         self._bytes_read = 0
+        self._charts: dict[str, Chart | None] = {}
 
     def has(self, part: str) -> bool:
         """Whether the deck holds ``part``."""
@@ -215,6 +217,19 @@ class _Package:
         except (UnicodeDecodeError, ET.ParseError):
             raise VidgenError(f"{part} is not valid XML: open the deck in PowerPoint and save it again") from None
 
+    def chart(self, part: str) -> Chart | None:
+        """The chart of ``part``, read once; ``None`` when the part is missing or damaged, or no
+        scene can show it."""
+        from vidgen.pptx_charts import read_chart  # imports manim
+
+        if part not in self._charts:
+            self._charts[part] = None
+            try:
+                self._charts[part] = read_chart(self.xml(part))
+            except VidgenError:
+                pass  # the caller's TODO names the chart
+        return self._charts[part]
+
     def relationships(self, part: str) -> dict[str, _Relationship]:
         """The links of ``part`` by id (``""``: those of the whole deck)."""
         folder, name = posixpath.split(part)
@@ -231,7 +246,7 @@ class _Package:
 
 
 class _Slide:
-    """One slide while it is read: its title, texts, tables and pictures in order, its speaker
+    """One slide while it is read: its title, texts, tables, charts and pictures in order, its speaker
     notes, and a count of what was skipped, by ``(what, advice)``."""
 
     def __init__(self, package: _Package, part: str, number: int, folder: Path, extracted: dict[str, str]) -> None:
@@ -245,7 +260,7 @@ class _Slide:
         self._extracted = extracted
         self._pictures = 0
         self._title = ""
-        self._content: list[_Text | Table | Image] = []
+        self._content: list[_Text | Table | Image | Chart] = []
         self._spoken: list[str] = []
         self._skipped: Counter[tuple[str, str]] = Counter()
 
@@ -355,6 +370,10 @@ class _Slide:
 
     def _read_graphic(self, frame: ET.Element) -> None:
         kind = _graphic_kind(frame)
+        chart = self._chart(frame) if kind == "chart" else None
+        if chart is not None:
+            self._content.append(chart)
+            return
         if kind != "table":
             self._skipped[_GRAPHICS.get(kind, ("object", _AS_PICTURE))] += 1
             return
@@ -371,6 +390,12 @@ class _Slide:
             self._content.append(Table(rows[0], tuple(rows[1:])))
         else:
             self._content.append(Table(("",) * max(map(len, rows)), tuple(rows)))
+
+    def _chart(self, frame: ET.Element) -> Chart | None:
+        """The chart ``frame`` shows; ``None`` when it cannot be read (or holds too much text)."""
+        link = self._links.get(_relation_id(_child(frame, "graphic", "graphicData", "chart"), "id"))
+        chart = self._package.chart(link.part) if link is not None and link.part is not None else None
+        return chart if chart is not None and len(str(chart.params)) <= MAX_SLIDE_TEXT else None
 
     def _read_picture(self, picture: ET.Element, blip: ET.Element | None) -> None:
         """Read a picture, or a shape filled with one; ``blip`` names its file."""
@@ -491,9 +516,9 @@ def _alt_text(picture: ET.Element, suffixes: set[str]) -> str:
     return "" if first.lower().endswith(tuple(suffixes)) else " ".join(_CONTROL.sub(" ", first).split())
 
 
-def _merged(content: Sequence[_Text | Table | Image]) -> list[_Text | Table | Image]:
+def _merged(content: Sequence[_Text | Table | Image | Chart]) -> list[_Text | Table | Image | Chart]:
     """``content`` with neighbouring shapes of one paragraph each (labelled boxes) as one text."""
-    merged: list[_Text | Table | Image] = []
+    merged: list[_Text | Table | Image | Chart] = []
     boxes: _Text | None = None
     for item in content:
         if not isinstance(item, _Text) or len(item.lines) > 1:
@@ -507,7 +532,7 @@ def _merged(content: Sequence[_Text | Table | Image]) -> list[_Text | Table | Im
     return merged
 
 
-def _is_column_heading(item: _Text | Table | Image, following: _Text | Table | Image) -> bool:
+def _is_column_heading(item: _Text | Table | Image | Chart, following: _Text | Table | Image | Chart) -> bool:
     """Whether ``item`` can be the heading of a column: one short line before a list."""
     return isinstance(item, _Text) and len(item.lines) == 1 and len(item.lines[0].text.split()) <= LABEL_WORDS and isinstance(following, _Text)
 

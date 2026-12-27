@@ -15,9 +15,11 @@ import yaml
 from vidgen import pptx_outline
 from vidgen.cli import main
 from vidgen.errors import VidgenError
-from vidgen.outline import Heading, Image, ListBlock, ListItem, Paragraph, Table
-from vidgen.plan import Plan, PlanOptions, make_plan
+from vidgen.outline import Chart, Heading, Image, ListBlock, ListItem, Paragraph, Table
+from vidgen.plan import Plan, PlannedScene, PlanOptions, make_plan
 from vidgen.pptx_outline import Deck, read_deck
+from vidgen.registry import get
+from vidgen.render.fingerprint import NOT_RENDER_INPUTS
 
 OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 NAMESPACES = (
@@ -351,6 +353,178 @@ def test_cli_plan_from_a_deck(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert "# TODO: slide 3 'Revenue': the chart was not imported" in text and "from my_talk.pptx" in text
     assert [s["type"] for s in yaml.safe_load(text)["scenes"]] == ["title", "image", "bullets"]
     assert (tmp_path / "out" / "assets" / "slide_2_picture_1.png").read_bytes() == png()
+
+
+# ----- charts -------------------------------------------------------------------------------------
+
+
+Point = str | int | float | None  # None: the cell is empty
+
+
+def cached(points: tuple[Point, ...], code: str = "") -> str:
+    """The cells a chart keeps: numbers in the format ``code``, else texts."""
+    kind = "num" if code else "str"
+    kept = "".join(f'<c:pt idx="{i}"><c:v>{p}</c:v></c:pt>' for i, p in enumerate(points) if p is not None)
+    form = f"<c:formatCode>{code}</c:formatCode>" if code else ""
+    return f'<c:{kind}Ref><c:f>Sheet1!A1</c:f><c:{kind}Cache>{form}<c:ptCount val="{len(points)}"/>{kept}</c:{kind}Cache></c:{kind}Ref>'
+
+
+def series(name: str, values: tuple[Point, ...], cats: str = cached(("a", "b", "c")), code: str = "General") -> str:
+    return f"<c:ser><c:tx>{cached((name,))}</c:tx><c:cat>{cats}</c:cat><c:val>{cached(values, code)}</c:val></c:ser>"
+
+
+def plot(kind: str, *parts: str, **options: str) -> str:
+    return f"<c:{kind}>{''.join(f'<c:{name} val={chr(34)}{value}{chr(34)}/>' for name, value in options.items())}{''.join(parts)}</c:{kind}>"
+
+
+def chart_part(*area: str, title: str = "", date1904: str = "") -> str:
+    shown = f"<c:title><c:tx><c:rich>{para(title)}</c:rich></c:tx></c:title>" if title else ""
+    return (f'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" {NAMESPACES}>{date1904}'
+            f"<c:chart>{shown}<c:plotArea>{''.join(area)}</c:plotArea></c:chart></c:chartSpace>")
+
+
+def with_chart(part: str | None, notes: tuple[str, ...] = ()) -> DeckFile:
+    """A title slide, then the slide "Sales" with the chart ``part`` (``None``: it is missing)."""
+    deck = DeckFile().add(title("T"))
+    shown = frame("chart", '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="c"/>')
+    deck.add(title("Sales"), shown, notes=shape(*notes, ph="body") if notes else "", links={"c": ("chart", "../charts/chart1.xml")})
+    if part is not None:
+        deck.parts["ppt/charts/chart1.xml"] = part
+    return deck
+
+
+def chart_scene(part: str, tmp_path: Path, *notes: str) -> PlannedScene:
+    """The scene drafted from the chart ``part``, its params checked."""
+    deck = with_chart(part, notes)
+    assert not read(deck, tmp_path).notes
+    _, scene = planned(deck, tmp_path).scenes
+    get(scene.type).cls.Params.model_validate(scene.params)
+    return scene
+
+
+VALUES = (4.3, "0.28999999999999998", 3)
+
+
+@pytest.mark.parametrize(("area", "kind", "params"), [
+    (plot("barChart", series("A", VALUES), barDir="col", grouping="clustered"), "bar_chart", {"labels": ["a", "b", "c"], "values": [4.3, 0.29, 3]}),
+    (plot("barChart", series("A", VALUES), barDir="bar", grouping="stacked"), "bar_chart", {"labels": ["a", "b", "c"], "values": [4.3, 0.29, 3], "horizontal": True}),
+    (plot("bar3DChart", series("A", (1, 2, 3)), series("B", (4, 5, 6)), barDir="col", grouping="stacked"), "bar_chart",
+     {"labels": ["a", "b", "c"], "series": [{"name": "A", "values": [1, 2, 3]}, {"name": "B", "values": [4, 5, 6]}], "stack": True}),
+    (plot("barChart", series("A", (0.1, 0.2, 0.3), code="0%"), series("B", (0.4, 0.5, 0.6), code="0%"), grouping="percentStacked"), "bar_chart",
+     {"labels": ["a", "b", "c"], "series": [{"name": "A", "values": [10, 20, 30]}, {"name": "B", "values": [40, 50, 60]}], "stack": "percent"}),
+    (plot("pieChart", series("A", (0.29, 0.57, 0.14), code="0.0%;-0.0%")), "pie", {"labels": ["a", "b", "c"], "values": [29, 57, 14], "unit": "%"}),
+    (plot("doughnutChart", series("A", (1, 2, 3), code='0"%"')), "pie", {"labels": ["a", "b", "c"], "values": [1, 2, 3], "donut": True}),
+    (plot("line3DChart", series("A", (1, 2, 3)), grouping="standard"), "line_chart", {"x": ["a", "b", "c"], "series": [{"name": "A", "values": [1, 2, 3]}]}),
+])
+@pytest.mark.parametrize("strict", [False, True])
+def test_charts_keep_their_numbers(tmp_path: Path, area: str, kind: str, params: dict[str, object], strict: bool) -> None:
+    deck = with_chart(chart_part(area))
+    assert read(deck, tmp_path, strict) == Deck([Heading(1, "T"), Heading(2, "Sales"), Chart(kind, params)])
+    scene = chart_scene(chart_part(area), tmp_path)
+    assert (scene.type, scene.params) == (kind, {"title": "Sales"} | params)
+    assert scene.beats == ["Sales."] and "beat 1 is a placeholder: say what the chart shows" in scene.todos
+    assert f"{kind}: add a `caption` with the source of the numbers" in scene.todos
+    assert (f"{kind}: check the `unit` of the numbers" in scene.todos) == (params.get("stack") != "percent")
+
+
+def test_a_chart_title_is_shown_character_by_character(tmp_path: Path) -> None:
+    part = chart_part(plot("pieChart", series("A", (1, 2), cached(("*x*_x000D_ &amp;amp;", "y")))), title="_Tea_ &lt;b&gt;")
+    assert chart_scene(part, tmp_path).params == {"title": "_Tea_ <b>", "labels": ["*x* &amp;", "y"], "values": [1, 2]}
+
+
+TWO_LINES = chart_part(plot("lineChart", series("Tea", (1, None, "#N/A")), series("Coffee", (4, 5, 6)), grouping="standard"))
+
+
+def test_notes_draw_the_lines_one_by_one(tmp_path: Path) -> None:
+    scene = chart_scene(TWO_LINES, tmp_path, "Tea has one number.", "Coffee grew.")
+    assert scene.beats == ["Tea has one number.", "Coffee grew."]
+    assert scene.params == {"title": "Sales", "x": ["a", "b", "c"], "series": [{"name": "Tea", "values": [1, None, None]}, {"name": "Coffee", "values": [4, 5, 6]}]}
+    assert not any("placeholder" in todo or "reveal" in todo for todo in scene.todos)
+    alone = chart_scene(TWO_LINES, tmp_path, "Both are drinks.")
+    assert alone.beats == ["Both are drinks."] and alone.params["reveal"] == "all"
+
+
+def test_notes_highlight_the_bar_they_end_on(tmp_path: Path) -> None:
+    part = chart_part(plot("barChart", series("A", (1, 2), cached(("Tea", "Coffee")))))
+    assert chart_scene(part, tmp_path, "Two drinks are sold here.", "Most people buy coffee.").params["highlight"] == "Coffee"
+
+
+DATE_AXIS = "<c:dateAx/>"
+SINCE_1904 = '<c:date1904 val="1"/>'
+
+
+@pytest.mark.parametrize(("serials", "code", "axis", "date1904", "x"), [
+    ((45292, 45323), "yyyy\\-mm\\-dd", DATE_AXIS, "", ["2024-01-01", "2024-02-01"]),
+    ((43830, 43861), "d/m/yy", "", SINCE_1904, ["2024-01-01", "2024-02-01"]),
+    ((43830, 43861), "d/m/yy", "", "<c:date1904/>", ["2024-01-01", "2024-02-01"]),
+    ((45292, 45323), "[$-409]mmm\\-yy;@", "", '<c:date1904 val="0"/>', ["2024-01", "2024-02"]),
+    ((45292, 45658), "yyyy", "", "", ["2024", "2025"]),
+    ((59, 61), "d.m.yyyy", "", "", ["1900-02-28", "1900-03-01"]),
+    ((45292, 45323), "General", DATE_AXIS, "", ["2024-01-01", "2024-02-01"]),
+    ((45292, 45323), "General", '<c:dateAx><c:numFmt formatCode="mmm yyyy"/></c:dateAx>', "", ["2024-01", "2024-02"]),
+    ((2024, 2025), "General", DATE_AXIS, "", [2024, 2025]),
+    ((0.5, 10), "0.0", "", "", [0.5, 10]),
+])
+def test_dates_and_numbers_as_categories(tmp_path: Path, serials: tuple[Point, ...], code: str, axis: str, date1904: str, x: list[object]) -> None:
+    cats = cached(serials, code)
+    line = chart_part(plot("lineChart", series("A", (1, 2), cats)), axis, date1904=date1904)
+    assert chart_scene(line, tmp_path).params["x"] == x
+    bars = chart_part(plot("barChart", series("A", (1, 2), cats)), axis, date1904=date1904)
+    assert chart_scene(bars, tmp_path).params["labels"] == [str(v) for v in x]
+
+
+A = series("A", (1, 2, 3))
+NO_CACHE = "<c:strRef><c:f>Sheet1!A1</c:f></c:strRef>"
+MANY = tuple(range(1, 14))
+
+
+@pytest.mark.parametrize("part", [
+    None,
+    "<c:chartSpace",
+    f'<!DOCTYPE c [<!ENTITY a "aaaa">]>{chart_part(plot("pieChart", A))}',
+    "<chartSpace/>",
+    chart_part(),
+    chart_part(plot("pieChart")),
+    chart_part(plot("barChart", A), plot("lineChart", A)),
+    chart_part(plot("barChart", A), plot("barChart", A)),
+    chart_part(plot("scatterChart", A)),
+    chart_part(plot("areaChart", A)),
+    chart_part(plot("lineChart", A, grouping="stacked")),
+    chart_part(plot("doughnutChart", A, series("B", (1, 2, 3)))),
+    chart_part(plot("pieChart", series("A", (1, -2, 3)))),
+    chart_part(plot("pieChart", series("A", (1, None, 3)))),
+    chart_part(plot("pieChart", series("A", (1, "NaN", 3)))),
+    chart_part(plot("pieChart", series("A", (1, "x", 3)))),
+    chart_part(plot("pieChart", series("A", (1, 2, 3), NO_CACHE))),
+    chart_part(plot("pieChart", series("A", (1, 2, 3), "<c:multiLvlStrRef><c:multiLvlStrCache/></c:multiLvlStrRef>"))),
+    chart_part(plot("pieChart", series("A", (1, 2, 3), cached(("a", None, "c"))))),
+    chart_part(plot("pieChart", series("A", (1, 2, 3), cached(("a", "b"))))),
+    chart_part(plot("pieChart", "<c:ser><c:cat/><c:val/></c:ser>")),
+    chart_part(plot("pieChart", A)).replace('ptCount val="3"', 'ptCount val="4000000000"'),
+    chart_part(plot("pieChart", A)).replace('idx="2"', 'idx="1"'),
+    chart_part(plot("barChart", series("A", MANY, cached(MANY)))),
+    chart_part(plot("barChart", *[series(name, MANY, cached(MANY)) for name in "AB"])),
+    chart_part(plot("lineChart", *[series(f"{i}", (1, 2, 3)) for i in range(334)])),
+    chart_part(plot("barChart", A, series("B", (1, 2, 3), code="0%"))),
+    chart_part(plot("lineChart", series("A", (1, 2), cached((1, 2), "h:mm")))),
+    chart_part(plot("lineChart", series("A", (1, 2), cached((59, 60), "d/m/yy")))),
+    chart_part(plot("lineChart", series("A", (1, 2), cached((1, "1e300"), "d/m/yy")))),
+    chart_part(plot("barChart", series("A", (45292, 45323, 45324), code="d/m/yy"))),
+])
+def test_a_chart_no_scene_can_show_is_a_todo(tmp_path: Path, part: str | None) -> None:
+    found = read(with_chart(part), tmp_path)
+    assert found == Deck([Heading(1, "T")], [
+        "slide 2 'Sales': the chart was not imported, and the slide has no scene; add a `bar_chart`, `line_chart` or `pie` scene with its numbers",
+    ])
+
+
+def test_a_chart_draft_is_valid(tmp_path: Path) -> None:
+    source = with_chart(TWO_LINES).save(tmp_path / "talk.pptx")
+    assert main(["plan", str(source), "-o", str(tmp_path / "out")]) == 0 and main(["validate", str(tmp_path / "out")]) == 0
+
+
+def test_the_deck_readers_are_no_render_inputs() -> None:
+    assert {"pptx_charts.py", "pptx_outline.py"} <= NOT_RENDER_INPUTS
 
 
 # ----- errors and limits --------------------------------------------------------------------------

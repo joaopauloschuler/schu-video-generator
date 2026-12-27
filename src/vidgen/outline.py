@@ -18,6 +18,7 @@ import html
 import re
 from dataclasses import dataclass, field
 from html.entities import html5
+from typing import Any
 
 #: Headings that stand alone in a plain-text script have at most this many words.
 PLAIN_HEADING_WORDS = 8
@@ -98,7 +99,16 @@ class Quote:
     source: str = ""
 
 
-Block = Heading | Paragraph | ListBlock | Table | Code | Math | Image | Quote
+@dataclass(frozen=True)
+class Chart:
+    """A chart of a slide deck: the scene type ``kind`` that shows it (``bar_chart``, ``line_chart``
+    or ``pie``) and its ``params``, whose texts are plain (no Markdown)."""
+
+    kind: str
+    params: dict[str, Any]
+
+
+Block = Heading | Paragraph | ListBlock | Table | Code | Math | Image | Quote | Chart
 
 
 @dataclass

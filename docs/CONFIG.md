@@ -21515,18 +21515,25 @@ their order, without the hidden ones, and drafts them as above. PowerPoint is no
 |---|---|
 | the first slide's title and subtitle | the `title` scene |
 | another slide's title | the heading of its scenes; a deck gets no chapter cards |
-| speaker notes | the narration of the slide's first list, table or picture, or of the slide when it has nothing else. The items of the list are then only shown (a TODO names those cut short that no beat says), and its unlabelled lists become one |
+| speaker notes | the narration of the slide's first list, table, chart or picture, or of the slide when it has nothing else. The items of the list are then only shown (a TODO names those cut short that no beat says), and its unlabelled lists become one |
 | the text of a shape | a list (numbered when the slide numbers it); neighbouring shapes of one paragraph each make one list; indented paragraphs are nested items; the only paragraph of a slide without notes is spoken |
 | two or more lists, each under a short line (the layout "Comparison") | lists with these headings, so `Pros` and `Cons` give a `comparison` |
 | a table | `table` or `bar_chart` |
+| a bar, column, line, pie or doughnut chart, 3D ones too | `bar_chart` (stacked as in the deck), `line_chart` or `pie` with the numbers the deck keeps for the chart, under the chart's title or else the slide's. Percentages come with `unit: "%"`, dates as `2024`, `2024-05` or `2024-05-17`; a TODO asks to check the unit |
 | a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file. A shape filled with a picture counts too |
 | a picture on more than half of the slides, and on at least 4 (a logo) | no scene, one TODO |
 
-A TODO at the top names the slide of everything left out: charts, SmartArt, equations, videos, sounds,
-embedded objects, ink, linked pictures (never downloaded), pictures of a type `image` cannot show
-(EMF, WMF), and slides with only a title. Slide numbers, dates, headers, footers, hidden shapes and
-the pictures of the slide master are skipped without one. `.ppt` files and password-protected decks are
-refused: save them as an unprotected `.pptx`. So are decks with over 20,000 files, 20 MB in one XML
+A TODO at the top names the slide of everything left out: other charts, SmartArt, equations, videos,
+sounds, embedded objects, ink, linked pictures (never downloaded), pictures of a type `image` cannot
+show (EMF, WMF), and slides with only a title. Slide numbers, dates, headers, footers, hidden shapes
+and the pictures of the slide master are skipped without one. The charts left out are those
+
+- of another kind: area, scatter, several kinds or two axes in one chart, stacked lines, several rings;
+- with a bar or slice without a value, or categories that are missing, on several levels or times of day;
+- with percentages in only some of their series;
+- with over 1,000 values, 12 bars in one series, or more than the scene takes (24 bars or slices).
+
+`.ppt` files and password-protected decks are refused: save them as an unprotected `.pptx`. So are decks with over 20,000 files, 20 MB in one XML
 part, 100 MB in one picture or 500 MB in all, and those with over 2,000 slides, 100,000 characters
 of text on one slide or 5 million in all.
 

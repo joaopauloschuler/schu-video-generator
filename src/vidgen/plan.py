@@ -13,7 +13,8 @@
 - **Cues → scene types.** A bullet list → ``bullets``, or ``icon_grid`` when every item is a
   short noun with a matching icon (:func:`vidgen.icons.match_icon`); numbered steps →
   ``process``; dated items → ``timeline``; a table → ``table`` (a numeric two-column table →
-  ``bar_chart``); code → ``code`` (``code_walkthrough`` over :data:`CODE_LINES` lines); display
+  ``bar_chart``); a chart of a deck → ``bar_chart``, ``line_chart`` or ``pie``; code → ``code``
+  (``code_walkthrough`` over :data:`CODE_LINES` lines); display
   maths → ``equation`` (``equation_derivation`` from three steps); an image → ``image``; a
   blockquote → ``quote``; ``A -> B -> C`` → ``diagram``; "A vs B" headings and pros / cons lists →
   ``comparison``; prose with a prominent number → ``stat``; other prose → ``bullets`` of its
@@ -40,7 +41,7 @@ from typing import Any
 from vidgen.amounts import Headline, common_measure, find_amounts, headline_amount, plain_number, read_measure, tidy, unit_suffix
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
-from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
+from vidgen.outline import Block, Chart, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
 from vidgen.prose import compress, merge_short, narration_beats, sentence, sentence_spans, split_long, split_sentences, words
 from vidgen.text_units import estimated_words
 
@@ -598,22 +599,7 @@ class _Planner:
                 if not any(m.scaled for m in measures):  # "$1.50" stays "$1.50"
                     decimals = min(6, max(decimals, *(m.decimals for m in measures)))
                 params["value_format"] = f"{currency}{{:,.{decimals}f}}"
-            prose = cue.raw if 2 <= len(cue.raw) <= 3 else cue.prose  # a beat per change of the chart
-            mentioned = _mentioned(labels, prose[-1]) if len(prose) >= 2 else None
-            if mentioned is not None:
-                params["highlight"] = mentioned
-            steps = 2 if mentioned is not None else 1
-            todos.append("bar_chart: add a `caption` with the source of the numbers")
-            if mentioned is None and len(prose) >= 2:
-                todos.append("bar_chart: a `highlight` (the bar the narration is about) gives the last beat a change")
-            beats = list(prose) or [sentence(f"{params['title']}")]
-            if not prose:
-                todos.append("beat 1 is a placeholder: say what the chart shows")
-            elif len(prose) > steps + 1:
-                todos.append(f"{len(prose)} beats over a chart that changes {steps} time(s): add actions (highlight, callout) or split")
-            reason = f"a table of labels and numbers ({len(rows)} rows) -> bar_chart"
-            scene = PlannedScene(self.scene_id(heading, title, "chart"), "bar_chart", params, beats, reason=reason, todos=todos)
-            return [scene]
+            return [self._chart_scene("bar_chart", params, cue, heading, title, f"a table of labels and numbers ({len(rows)} rows)")]
         cells = [[row[c] if column is None else column[r] for c, column in enumerate(columns)] for r, row in enumerate(rows)]
         params = ({"title": title} if title else {}) | ({"header": header} if any(header) else {}) | {"rows": cells}
         if None in columns:
@@ -633,6 +619,49 @@ class _Planner:
             return [PlannedScene(self.scene_id(heading, title, "table"), "table", params, scene_beats, reason=reason, todos=todos)]
         reason = f"a table of {len(rows)} rows x {width} columns -> table (one row per beat)"
         return self.stepped("table", params, labels, [None] * len(labels), cue.raw, heading, reason, todos, cue.after)
+
+    def chart_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
+        """A chart of a slide deck: the scene type and params it comes with, under its own title,
+        else the heading."""
+        block = cue.block
+        assert isinstance(block, Chart)
+        params = dict(block.params)
+        title = params.pop("title", "") or cue.label or heading
+        if title:
+            title = self.short(title, HEADING_WORDS)
+            params = {"title": title} | params
+        categories = len(params["labels"] if "labels" in params else params["x"])
+        series = len(params["series"]) if "series" in params else 1
+        scene = self._chart_scene(block.kind, params, cue, heading, title, f"a chart of the deck ({categories} categories, {series} series)")
+        if params.get("stack") != "percent":  # its labels are shares
+            scene.todos.insert(0, f"{block.kind}: check the `unit` of the numbers")
+        return [scene]
+
+    def _chart_scene(self, kind: str, params: dict[str, Any], cue: _Cue, heading: str, title: str, found: str) -> PlannedScene:
+        """The chart ``kind`` for ``found`` (what the document has), narrated by the prose of ``cue``
+        and named after ``heading`` or ``title``; ``params`` gets the ``highlight`` or ``reveal`` that fits the beats."""
+        series = len(params["series"]) if kind == "line_chart" else 1
+        prose = cue.raw if 2 <= len(cue.raw) <= max(3, series) else cue.prose  # a beat per change of the chart
+        beats = list(prose) or [sentence(params.get("title") or "The chart")]
+        todos = [f"{kind}: add a `caption` with the source of the numbers"]
+        steps = 1
+        if len(beats) < series:
+            params["reveal"] = "all"
+            todos.append("reveal: all (fewer beats than series); give each series a beat to draw them one by one")
+        elif kind == "line_chart":
+            steps = series
+        elif "values" in params and len(prose) >= 2:
+            mentioned = _mentioned(params["labels"], prose[-1])
+            if mentioned is not None:
+                params["highlight"] = mentioned
+                steps = 2
+            else:
+                todos.append(f"{kind}: a `highlight` (the {'slice' if kind == 'pie' else 'bar'} the narration is about) gives the last beat a change")
+        if not prose:
+            todos.append("beat 1 is a placeholder: say what the chart shows")
+        elif len(prose) > steps + 1:
+            todos.append(f"{len(prose)} beats over a chart that changes {steps} time(s): add actions (highlight, callout) or split")
+        return PlannedScene(self.scene_id(heading, title, "chart"), kind, params, beats, reason=f"{found} -> {kind}", todos=todos)
 
     def code_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
         """Code: ``code`` (short; a highlight per beat by blank-line blocks) or
@@ -895,6 +924,8 @@ class _Planner:
             return self.list_scenes(cue, heading)
         if isinstance(block, Table):
             return self.table_scenes(cue, heading)
+        if isinstance(block, Chart):
+            return self.chart_scenes(cue, heading)
         if isinstance(block, Code):
             return self.code_scenes(cue, heading)
         if isinstance(block, Math):
