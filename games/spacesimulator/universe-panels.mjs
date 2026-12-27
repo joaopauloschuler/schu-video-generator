@@ -88,7 +88,7 @@ function voyage(app,body) {
       replace.className='primary';
       const description = store.invalid ? 'the unreadable save' : 'the current voyage of '+v.flight.blueprint.name;
       body.replaceChildren(node('h3','Start a new voyage?'),node('strong',bp.name),
-        node('p','This permanently replaces '+description+', including its crew, colonies and travel history.'),
+        node('p','This permanently replaces '+description+', including its crew, colonies, field journal and travel history.'),
         back,replace);
       back.focus();
     });
@@ -118,6 +118,7 @@ function help(app,body) {
     node('p','Choose Expedition in Saturn orbit to borrow a Cirrus skiff. Watch an adult and a calf feed within 43 m of you. Their combs open in the rising spore streams.'),
     node('p','Tap a grazer or use Follow (G) and Next (N). V switches to the skiff view. Drag or use arrows to steer, WASD to fly, R and F to rise and dive. Esc returns to orbit.'),
     node('p','The Contraentropic Devices turn ambient heat into power and silent lift. Cold air can force a descent. Jets (J) burn the skiff’s fuel and scatter nearby grazers.'),
+    node('p','Use Photo (C) when the turquoise brackets appear. Download the full image before the next photo or reload. Open Journal at the bridge or a science lab and compare two sightings to locate feeding grounds. Advance time to find descendants.'),
     node('h3','Life aboard'),
     node('p','Aboard engages autopilot. Drag to look and use Move or WASD to drift. Rise with R or descend with F. G pushes off or grabs a rail. B brakes.'),
     node('p','Rooms (M) guides you to any connected module. Select its name (I) to inspect it. At a gravity ring, ride the lift to walk and use G to jump. Helm (H) guides you back to your seat.'),

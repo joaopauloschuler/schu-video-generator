@@ -1,5 +1,6 @@
 import { button, el, node } from './yard-ui.mjs';
-import { cloudFlight, grazerRange, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
+import { discovery, evolution } from './universe-journal.mjs';
+import { cloudFlight, grazerRange, LINEAGE, plumeBearing, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
 import { cloudView } from './universe-cloud-view.mjs';
 
 const controls={KeyG:'cloudFollow',KeyN:'cloudNext',KeyJ:'cloudJets',KeyV:'cloudLook',Escape:'cloudOrbit'};
@@ -10,7 +11,8 @@ function cloudHUD(app,visit) {
   hud.id='cloudHUD';
   const head=node('div','','cloudHead'),mission=node('div','','cloudMission');
   const goal=node('strong'),target=node('b');
-  mission.append(node('div','Saturn  /  Sky grazers','overline'),goal,target);
+  const title=node('div','','overline'),current=node('b','','cloudCurrent');
+  mission.append(title,goal,target);
   const foot=node('div','','cloudFoot'),actions=node('div','','cloudActions');
   const pad=node('div','','cloudPads');
   const gauges=node('div','','cloudGauges'),field=node('b'),air=node('span');
@@ -45,14 +47,24 @@ function cloudHUD(app,visit) {
     key.onclick=e=>{if (!e.detail && !app.blocked) app.controls.press(null,'Key'+code);};
     pad.append(key);
   }
-  gauges.append(drive,field,air);
-  head.append(mission,orbit);
+  const tools=node('div','','cloudTools');
+  gauges.append(drive,field,air,current);
+  tools.append(orbit);
+  head.append(mission,tools);
   actions.append(follow,next,jets,look);
   foot.append(pad,gauges,hint,actions);
   hud.append(head,foot);
 
   function refresh() {
     const s=visit.state,g=s.herd[s.target], {range,turn}=grazerRange(s);
+    const entry=discovery(app.v,LINEAGE);
+    title.textContent='Saturn  /  '+(entry?.name??'Sky grazers');
+    current.hidden=!entry?.studied;
+    if (!current.hidden) {
+      const bearing=plumeBearing(s);
+      const arrow=Math.abs(bearing.turn)<.23?'↑':bearing.turn<0?'←':'→';
+      current.textContent='Spore plume '+arrow+' '+Math.round(bearing.range)+' m';
+    }
     const adult=s.observed.adult<OBSERVE_SECONDS,calf=s.observed.calf<OBSERVE_SECONDS;
     const selection=g.young?'calf':'adult';
     const wanted=s.observed[selection]<OBSERVE_SECONDS?selection:adult?'adult':'calf';
@@ -77,7 +89,7 @@ function cloudHUD(app,visit) {
     follow.classList.toggle('primary',!s.follow);
     jets.disabled=s.flight.fuelKg[s.tank]<.001;
   }
-  return {hud,refresh};
+  return {hud,refresh,tools};
 }
 
 function bindSkiff(app,visit) {
@@ -129,7 +141,7 @@ export function installClouds(app) {
   const visit=app.clouds={leave:()=>app.setMode(app.v.player.seated?'flight':'aboard')};
   const ui=cloudHUD(app,visit);
   const clear=bindSkiff(app,visit);
-  let original,last;
+  let original,last,unmount,month;
   const local=()=>app.v.here==='saturn' && !app.v.transit && !app.v.incident && !app.v.flight.eva;
   const station=app.action('clouds','Expedition',()=>{
     if (!local() || !['flight','aboard'].includes(app.mode)) return;
@@ -150,6 +162,15 @@ export function installClouds(app) {
       canvas.setAttribute('aria-label','Cloud skiff. Tap an animal to follow or drag to steer. G follows, J switches jets.');
       visit.state=cloudFlight();
       visit.view=cloudView(visit.state);
+      month=null;
+      unmount=app.survey.mount({
+        host:ui.tools,leave:visit.leave,
+        frame:()=>({
+          camera:visit.view.camera,subjects:visit.view.subjects,
+          target:visit.view.subjects[visit.state.target],obstacles:[visit.view.skiff.object],
+          location:'Saturn · Storm belt',guide:'Follow to aim',hint:'Use Follow and Close view to frame the grazer.',
+        }),
+      });
       el('modeHUD').append(ui.hud);
       app.notice('');
       last=-1;
@@ -157,6 +178,10 @@ export function installClouds(app) {
     clear,
     step(input,dt) {stepClouds(visit.state,input,dt);},
     draw(width,height) {
+      if (month!==app.v.genesis.month) {
+        month=app.v.genesis.month;
+        visit.view.evolve(evolution(LINEAGE,month));
+      }
       visit.view.draw(app.view.renderer,width/height);
       ui.hud.style.top=el('mast').offsetHeight+'px';
       if (visit.state.elapsed-last>.095) {
@@ -165,6 +190,7 @@ export function installClouds(app) {
       }
     },
     exit() {
+      unmount();
       ui.hud.remove();
       canvas.setAttribute('aria-label',original);
       visit.view.dispose();

@@ -115,6 +115,18 @@ export function grazerRange(s) {
   };
 }
 
+/** Turn and horizontal distance to the nearest feeding current. */
+export function plumeBearing(s) {
+  let range=Infinity,turn;
+  for (const p of PLUMES) {
+    const x=p.x-s.x,z=p.z-s.z,r=hypot(x,z);
+    if (r>=range) continue;
+    range=r;
+    turn=angle(atan2(x,-z)-s.yaw);
+  }
+  return {range,turn};
+}
+
 export function steerClouds(s,dx,dy) {
   s.follow=false;
   s.yaw=angle(s.yaw+dx);

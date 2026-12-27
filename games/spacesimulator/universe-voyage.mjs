@@ -1,3 +1,4 @@
+import { catalog, nameSpecies, study } from './universe-journal.mjs';
 import { starter, stats } from './yard-blueprint.mjs';
 import { STEP, createFlight, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
@@ -16,7 +17,7 @@ export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
 export function createVoyage(blueprint = starter('flagship')) {
   const flight = createFlight(blueprint);
   const v = {
-    version:1,flight,genesis:createGenesis(),contact:createContact(),archive:createArchive(),
+    version:1,flight,journal:[],genesis:createGenesis(),contact:createContact(),archive:createArchive(),
     here:'saturn',transit:null,autopilot:false,
     player:atRoom(flight.blueprint.root,true),incident:null,closed:[],
     events:{ breach:false,blackout:false },upgrades:{ ember:false,mirror:false },
@@ -63,6 +64,9 @@ function replenish(v) {
 /** Actions mutate one voyage and throw a player-facing error if unavailable. */
 export function performVoyage(v, cmd) {
   switch (cmd.op) {
+    case 'sighting': local(v); return catalog(v,cmd);
+    case 'species': return nameSpecies(v,cmd);
+    case 'study': local(v); return study(v,cmd);
     case 'genesis':
       local(v);
       return performGenesis(v.genesis,v.here,cmd.command);

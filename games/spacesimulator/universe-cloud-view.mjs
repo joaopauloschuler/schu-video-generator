@@ -32,7 +32,7 @@ export function cloudView(s) {
   const subjects=actors.map(({object},i)=>{
     const g=s.herd[i];
     return {
-      id:'grazer-'+g.id,lineage:LINEAGE,stage:g.young?'calf':'adult',
+      id:'grazer-'+g.id,lineage:LINEAGE,kind:'Sky grazer',stage:g.young?'calf':'adult',
       get behavior(){return g.behavior;},
       radius:g.size*11,object,position:object.position,projected:new THREE.Vector3(),
     };
@@ -53,6 +53,7 @@ export function cloudView(s) {
   }
   return {
     scene,camera,subjects,skiff,
+    evolve(traits) {for (const actor of actors) actor.evolve(traits);},
     draw(renderer,aspect) {
       aim(aspect);
       weather(s,camera,renderer.domElement.height);

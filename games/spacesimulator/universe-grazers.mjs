@@ -88,7 +88,7 @@ export function grazerGeometry() {
 
 const vertexShader=`
   attribute vec4 anatomy;
-  uniform float stroke, gape;
+  uniform float stroke, gape, span;
   varying vec3 world, n, local, part;
   void main() {
     vec3 p=position;
@@ -98,6 +98,7 @@ const vertexShader=`
     // The shoulder moves first, the wave travels through the flexible tips.
     if (part.x==1.) {
       float a=stroke-2.25*part.y-p.z*.058;
+      p.x*=1.+(span-1.)*part.y;
       float spread=abs(p.x)-1.;
       float amp=spread*.28;
       p.y+=amp*sin(a);
@@ -123,7 +124,8 @@ const vertexShader=`
   }`;
 
 const fragmentShader=`
-  uniform float stroke, gape, young;
+  uniform float stroke, gape, young, bands;
+  uniform vec3 crest;
   varying vec3 world, n, local, part;
   float lace(float a) {return pow(.5+.5*cos(a),14.);}
   void main() {
@@ -138,7 +140,7 @@ const fragmentShader=`
     vec3 ink=vec3(.012,.016,.076);
     vec3 jade=mix(vec3(.018,.37,.42),vec3(.11,.18,.62),young);
     vec3 light=mix(vec3(.12,1.,.91),vec3(.54,.82,1.),young);
-    vec3 coral=mix(vec3(.96,.23,.062),vec3(.98,.053,.16),young);
+    vec3 coral=mix(crest,crest.brg,.16*young);
     vec3 glow=vec3(0.);
     float wave=stroke*1.6-.65*local.z;
     vec3 skin=ink;
@@ -152,10 +154,10 @@ const fragmentShader=`
       skin+=vec3(.62,.71,.61)*(1.-smoothstep(-1.8,-.9,stripe));
     } else if(zone<1.5) {
       float chord=sin(v*6.283);
-      float rays=lace(62.83*u+.72*sin(chord*3.));
+      float rays=lace(6.283*bands*u+.72*sin(chord*3.));
       float fine=lace(u*270.+2.3*chord);
       float rim=smoothstep(.52,.88,chord+.07*rays);
-      float marks=lace(u*62.83)*exp(-18.*abs(chord-.36));
+      float marks=lace(u*6.283*bands)*exp(-18.*abs(chord-.36));
       skin=mix(jade,ink,.36+.42*cos(chord*4.9+1.3*u));
       skin=mix(skin,coral,rim*.91);
       glow=light*(.15*rays+.052*fine+.19*pow(abs(chord),19.)+marks*1.6);
@@ -187,12 +189,20 @@ const fragmentShader=`
 export function skyGrazers(scene,herd) {
   const geometry=grazerGeometry();
   return herd.map(g=>{
-    const uniforms={stroke:{value:0},gape:{value:0},young:{value:Number(g.young)}};
+    const uniforms={
+      stroke:{value:0},gape:{value:0},young:{value:Number(g.young)},
+      span:{value:1},bands:{value:10},crest:{value:new THREE.Color(0xff8447)},
+    };
     const material=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:THREE.DoubleSide});
     const object=new THREE.Mesh(geometry,material);
     object.scale.setScalar(g.size);
     scene.add(object);
-    return {object,update() {
+    function evolve({bands,pigment,span}) {
+      uniforms.span.value=span/100;
+      uniforms.bands.value=bands;
+      uniforms.crest.value.setHex([0xff8447,0xac63ff,0xffcc35,0x21efdf,0xff457d,0x84ceff][pigment]);
+    }
+    return {object,evolve,update() {
       object.position.set(g.x,g.y,g.z);
       object.rotation.set(.08*Math.sin(g.stroke)-g.gape*.17,-g.yaw,g.roll,'YXZ');
       uniforms.stroke.value=g.stroke;

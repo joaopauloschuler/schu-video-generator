@@ -65,3 +65,13 @@
   .cloudGauges { padding:7px 4px }
   .cloudActions button { padding-inline:3px; font-size:12px }
 }
+.cloudTools { display:flex; gap:8px; align-items:start; margin-left:auto }
+.cloudTools #cloudOrbit { order:1 }
+.cloudMission { min-width:0 }
+.cloudMission .overline { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:min(40vw,360px) }
+.cloudGauges .cloudCurrent { color:var(--cyan) }
+@media(max-width:620px) {
+  .cloudTools { flex-direction:column; align-items:stretch; gap:4px }
+  .cloudMission .overline { max-width:45vw }
+  .cloudTools #cloudOrbit { min-height:36px }
+}

@@ -84,6 +84,9 @@ function station(app,body) {
   if ((room.type==='science' || spec.control) && app.hasPanel('radio') && v.genesis.colonies.proxima) {
     body.append(button('Proxima radio array',()=>app.open('radio'),'pulse'));
   }
+  if ((room.type==='science' || room.id===hull.root) && app.hasPanel('journal')) {
+    body.append(button('Field journal · Research',()=>app.open('journal'),'pulse'));
+  }
   if (spec.control) body.append(button('Plot course',() => app.open('navigation')));
   if (app.hasPanel('genesis') && ['science','cargo','greenhouse','habitat'].includes(room.type)) {
     body.append(button('Colony operations',() => app.open('genesis')));
