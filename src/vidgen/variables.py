@@ -231,6 +231,11 @@ def _shown_kind(value: Any) -> str:
     return next((shown for kind, shown in kinds if isinstance(value, kind)), type(value).__name__)
 
 
+def uses_variable_messages(text: str, declared: Mapping[Any, Any]) -> list[str]:
+    """One message for each variable of ``declared`` that ``text``, written in a variable's value, uses."""
+    return [f"a variable's value cannot use a variable ({ref[0]})" for ref in REFERENCE.finditer(text) if ref[1] in declared]
+
+
 def _declaration_problems(data: Mapping[str, Any]) -> list[Problem]:
     """What is wrong with the ``vars:`` of the config and with the names in those of its variants."""
     declared = data.get("vars")
@@ -244,8 +249,10 @@ def _declaration_problems(data: Mapping[str, Any]) -> list[Problem]:
             messages = ["a variable name has only letters, digits and _" + ("" if isinstance(name, str) else "; put it in quotes")]
         elif (changed := changed_number_message(value)) is not None:
             messages = [changed]
+        elif isinstance(value, Filled):   # the text of a CSV file
+            messages = []
         elif isinstance(value, str):
-            messages = [f"a variable's value cannot use a variable ({ref[0]})" for ref in REFERENCE.finditer(value) if ref[1] in declared]
+            messages = uses_variable_messages(value, declared)
         elif not _is_value(value):
             too_large = isinstance(value, int)
             messages = ["the number is too large; put it in quotes" if too_large else f"give a text, a number or true/false; got {_shown_kind(value)}"]

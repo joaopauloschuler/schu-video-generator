@@ -17,7 +17,8 @@
    audio exists (an edited beat keeps its id; only that beat is re-voiced). Write a value used in
    several places once: `vars: {city: Bern, price: 49}`, then `text: In ${city} you pay ${price} francs.`
    or `{value: "${price}"}` (in quotes inside `{...}`); `${price:,.2f}` formats a number, and
-   `variants: {basel: {vars: {city: Basel, price: 45}}}` is the same video with other values.
+   `variants: {basel: {vars: {city: Basel, price: 45}}}` is the same video with other values. A value from a
+   CSV file, one cell: `vars: {revenue: {file: assets/sales.csv, column: Revenue, where: {Year: 2025}}}`.
 3. **`vidgen validate --json`**: fix every entry of `problems` (`location` is a config path such
    as `scenes[2].params.items`, `line` the line of the config it is written on, `message` says
    what is wrong and usually the fix: did-you-mean names, known values). Read `warnings` too (unused pronunciations, missing pictures,

@@ -1,26 +1,28 @@
-"""``data:`` of a chart or table: its labels and numbers read from a CSV file when a project loads.
+"""CSV files read when a project loads: ``data:`` of a chart or table, and the values of ``vars:``.
 
-:func:`expand_data_files` puts the lists into ``params``, so everything after it (validation, translation,
-fingerprints, drawing) sees a scene written with its numbers.
+:func:`expand_data_files` puts the lists into ``params`` and :func:`expand_variables` the values into ``vars``,
+so everything after them (validation, translation, fingerprints, drawing) sees a config written with its numbers.
 """
 
 from __future__ import annotations
 
+import functools
 import math
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import read_user_text
 from vidgen.validation import format_location, validation_problems
-from vidgen.variables import Filled
+from vidgen.variables import Filled, uses_variable_messages
 
 if TYPE_CHECKING:
+    from vidgen.config import VariableFile
     from vidgen.plotcore.data import TextTable
     from vidgen.scenes.chart_data import DataColumn, DataFile
 
@@ -73,11 +75,11 @@ def _shown_text(text: str) -> str:
     return Filled(text, text) if "${" in text else text
 
 
-class _SceneData:
-    """What the ``data:`` at the config location ``where`` takes from its file ``table``, and the ``problems`` in it."""
+class _ChosenRows:
+    """The rows that ``data``, the mapping at the config location ``where``, chooses of its file ``table``, and the ``problems`` in it."""
 
-    def __init__(self, kind: str, data: DataFile, table: TextTable, where: str) -> None:
-        self.kind, self.data, self.table, self.where = kind, data, table, where
+    def __init__(self, data: DataFile | VariableFile, table: TextTable, where: str) -> None:
+        self.data, self.table, self.where = data, table, where
         self.problems: list[Problem] = []
         self.rows = self._chosen_rows()
 
@@ -141,6 +143,58 @@ class _SceneData:
             self._cell_problem(key, index, blank, f"the cell is empty; every row needs {needed}")
         return [_shown_text(cells[index]) for _, cells in self.rows]
 
+    def _texts_or_numbers(self, index: int, key: str, needed: str = "") -> list[Any]:
+        """The cells of a column: numbers when every one that is not blank is a number, else texts."""
+        texts: list[Any] = self._texts(index, key, needed)
+        numbers: list[Any] = []
+        unclear: tuple[int, str] | None = None
+        for line, cells in self.rows:
+            number: Any = ""
+            if cells[index]:
+                try:
+                    number = _number(cells[index], self.data.decimal, self.table.delimiter)
+                except ValueError as exc:
+                    unclear = unclear or (line, str(exc))
+                if number is None or _TEXT_NUMBER.match(cells[index]):
+                    return texts
+            numbers.append(number)
+        if unclear is not None:
+            self._cell_problem(key, index, *unclear)
+        return numbers
+
+
+class _VariableData(_ChosenRows):
+    """What a mapping in ``vars:`` takes from its file."""
+
+    data: VariableFile
+
+    def value(self) -> Any:
+        """The value of the variable; ``None`` when there are ``problems``."""
+        from vidgen.plotcore.data import MISSING
+
+        index = self._index(self.data.column, key := ".column")
+        if index is None or self.problems:
+            return None
+        if len(self.rows) != 1:
+            self._problem("", f"{self.data.file} gives {len(self.rows)} rows, a variable takes one: choose it with where:, or with last: 1")
+            return None
+        (line, cells), = self.rows
+        if cells[index].lower() in MISSING:
+            what = f"'{cells[index]}' is no value" if cells[index] else "the cell is empty"
+            self._cell_problem(key, index, line, f"{what}; a variable needs a text or a number")
+            return None
+        return self._texts_or_numbers(index, key)[0]
+
+
+class _SceneData(_ChosenRows):
+    """What ``data:`` of a scene of type ``kind`` takes from its file."""
+
+    data: DataFile
+
+    def __init__(self, kind: str, data: DataFile, table: TextTable, where: str) -> None:
+        super().__init__(data, table, where)
+        self.kind = kind
+
     def _numbers(self, index: int, key: str) -> list[int | float | None]:
         """The cells of a column as numbers; a missing one is ``None`` in a line chart, else a problem."""
         from vidgen.plotcore.data import MISSING
@@ -164,25 +218,6 @@ class _SceneData:
                 self._cell_problem(key, index, line, message)
                 break
             numbers.append(number)
-        return numbers
-
-    def _texts_or_numbers(self, index: int, key: str, needed: str = "") -> list[Any]:
-        """The cells of a column: numbers when every one that is not blank is a number, else texts."""
-        texts: list[Any] = self._texts(index, key, needed)
-        numbers: list[Any] = []
-        unclear: tuple[int, str] | None = None
-        for line, cells in self.rows:
-            number: Any = ""
-            if cells[index]:
-                try:
-                    number = _number(cells[index], self.data.decimal, self.table.delimiter)
-                except ValueError as exc:
-                    unclear = unclear or (line, str(exc))
-                if number is None or _TEXT_NUMBER.match(cells[index]):
-                    return texts
-            numbers.append(number)
-        if unclear is not None:
-            self._cell_problem(key, index, *unclear)
         return numbers
 
     def _named_columns(self, entries: Sequence[str | DataColumn], key: str) -> list[tuple[str, str | None, int, str]]:
@@ -270,6 +305,27 @@ def _read_file(file: str, root: Path) -> TextTable:
     return read_text_table(read_user_text(path, file), file)
 
 
+def _opened(
+    model: type[BaseModel], value: Mapping[str, Any], location: tuple[str | int, ...], read: Callable[[str], TextTable],
+    check: Callable[[Any], list[Problem]] = lambda data: [],
+) -> tuple[Any, TextTable | None, list[Problem]]:
+    """``value`` (at ``location``) as a ``model`` that passes ``check``, and the table of its ``file:``; else ``None`` and the problems."""
+    try:
+        data = model.model_validate(value)
+    except ValidationError as exc:
+        return None, None, validation_problems(exc, location, model, noun="key")
+    if problems := check(data):
+        return data, None, problems
+    try:
+        return data, read(data.file), []
+    except VidgenError as exc:
+        return data, None, [Problem(f"{format_location(location)}.file", str(exc))]
+
+
+def _absolute(file: str, root: Path) -> Path:
+    return Path(os.path.abspath(root / file))
+
+
 def _expanded(kind: str, params: Mapping[str, Any], root: Path, location: tuple[str | int, ...]) -> tuple[dict[str, Any], Path | None, list[Problem]]:
     """``params`` with the lists of its ``data:`` (at ``location``), the file they are from and the problems found."""
     from vidgen.scenes.chart_data import DataFile   # built-in scenes import only vidgen.api, so the model is theirs
@@ -278,20 +334,13 @@ def _expanded(kind: str, params: Mapping[str, Any], root: Path, location: tuple[
     if not isinstance(value, Mapping):
         file = value if isinstance(value, str) else "assets/sales.csv"
         return {}, None, [Problem(where, f"write a mapping: data: {{file: {file}, ...}}")]
-    try:
-        data = DataFile.model_validate(value)
-    except ValidationError as exc:
-        return {}, None, validation_problems(exc, location, DataFile, noun="key")
-    if problems := _use_problems(kind, params, data, where):
+    data, table, problems = _opened(DataFile, value, location, lambda file: _read_file(file, root), lambda data: _use_problems(kind, params, data, where))
+    if table is None:
         return {}, None, problems
-    try:
-        table = _read_file(data.file, root)
-    except VidgenError as exc:
-        return {}, None, [Problem(f"{where}.file", str(exc))]
     scene_data = _SceneData(kind, data, table, where)
     given = scene_data.params()
     kept = {key: item for key, item in params.items() if key != "data" and key not in DATA_FILE_KEYS[kind]}
-    return {**kept, **given}, Path(os.path.abspath(root / data.file)), scene_data.problems
+    return {**kept, **given}, _absolute(data.file, root), scene_data.problems
 
 
 def expand_data_files(config: Any, root: Path, source: str) -> tuple[Any, dict[Path, str]]:
@@ -317,3 +366,83 @@ def expand_data_files(config: Any, root: Path, source: str) -> tuple[Any, dict[P
     if problems:
         raise _invalid_config(source, problems)
     return ({**config, "scenes": expanded} if files else config), files
+
+
+def _uses_variable_problems(value: Mapping[str, Any], declared: Mapping[Any, Any], where: str) -> list[Problem]:
+    """One problem for each variable that the mapping ``value`` (at ``where``) of a variable uses."""
+    conditions = value.get("where")
+    texts = [(f"{where}.{key}", item) for key, item in value.items()]
+    for name, wanted in conditions.items() if isinstance(conditions, Mapping) else ():
+        texts += [(f"{where}.where.{name}", name), (f"{where}.where.{name}", wanted)]
+    return [Problem(at, message) for at, text in texts if isinstance(text, str) for message in uses_variable_messages(text, declared)]
+
+
+def _has_key(value: Any, key: str) -> bool:
+    """Whether the mapping ``value`` of a variable has ``key``, a problem's location in it (``.where.Year``)."""
+    name, _, column = key.removeprefix(".").partition(".")
+    return isinstance(value, Mapping) and name in value and (not column or (isinstance(value[name], Mapping) and column in map(str, value[name])))
+
+
+def has_variable_files(data: Any) -> bool:
+    """Whether the raw config ``data`` or a variant in it has a mapping in its ``vars:``."""
+    variants = data.get("variants") if isinstance(data, Mapping) else None
+    configs = [data, *(variants.values() if isinstance(variants, Mapping) else ())]
+    given = [config.get("vars") for config in configs if isinstance(config, Mapping)]
+    return any(isinstance(value, Mapping) for own in given if isinstance(own, Mapping) for value in own.values())
+
+
+def expand_variables(config: Any, root: Path, source: str) -> tuple[Any, dict[Path, str]]:
+    """The raw ``config`` with each mapping in its ``vars:`` and in those of its variants replaced by the cell
+    it names (``config`` itself is not changed), and the files read with the first config location of each. A
+    variant's mapping is merged onto the base's first. All problems are one :class:`VidgenError` that starts
+    with ``source``."""
+    from vidgen.config import VariableFile, _invalid_config
+    from vidgen.project import deep_merge
+
+    declared = config.get("vars") if isinstance(config, Mapping) else None
+    if not isinstance(declared, Mapping) or not has_variable_files(config):
+        return config, {}
+    read = functools.cache(lambda file: _read_file(file, root))
+    files: dict[Path, str] = {}
+
+    def cell(value: Mapping[str, Any], *location: str) -> tuple[Any, list[Problem]]:
+        """The value that the mapping ``value`` at ``location`` names, and the problems in it."""
+        where = format_location(location)
+        if problems := _uses_variable_problems(value, declared, where):
+            return None, problems
+        data, table, problems = _opened(VariableFile, value, location, read)
+        if table is None:
+            return None, problems
+        files.setdefault(_absolute(data.file, root), f"{where}.file")
+        rows = _VariableData(data, table, where)
+        return rows.value(), rows.problems
+
+    problems: list[Problem] = []
+    base = dict(declared)
+    for name, value in declared.items():
+        if isinstance(value, Mapping):
+            base[name], found = cell(value, "vars", str(name))
+            problems += found
+    in_base = {(problem.location, problem.message) for problem in problems}
+    expanded = {**config, "vars": base}
+    variants = config.get("variants")
+    for variant, override in variants.items() if isinstance(variants, Mapping) else ():
+        own = override.get("vars") if isinstance(override, Mapping) else None
+        changed = {}
+        for name, change in own.items() if isinstance(own, Mapping) else ():
+            if not isinstance(change, Mapping) or name not in declared:   # an unknown name is reported when the variables are filled in
+                continue
+            value = deep_merge(declared[name], change) if isinstance(declared[name], Mapping) else change
+            where = f"variants.{variant}.vars.{name}"
+            changed[name], found = cell(value, "variants", str(variant), "vars", str(name))
+            for problem in found:
+                key = problem.location.removeprefix(where)
+                if (f"vars.{name}{key}", problem.message) in in_base:
+                    continue
+                only_in_base = _has_key(value, key) and not _has_key(change, key)
+                problems.append(Problem(where, problem.message) if only_in_base else problem)
+        if changed:
+            expanded["variants"] = {**expanded["variants"], variant: {**override, "vars": {**own, **changed}}}
+    if problems:
+        raise _invalid_config(source, problems)
+    return expanded, files

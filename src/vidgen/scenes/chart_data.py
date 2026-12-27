@@ -3,8 +3,6 @@ and its columns. The lists are read from the file when the project loads."""
 
 from __future__ import annotations
 
-import datetime
-from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator
@@ -26,7 +24,7 @@ class DataColumn(SceneParams):
     """The colour of the series (a theme token or #hex); not in a table."""
 
 
-class DataFile(SceneParams):
+class DataFile(SceneParams, RowChoice):
     """The columns and rows a chart or table takes from a CSV file."""
 
     file: str = Field(min_length=1)
@@ -49,23 +47,6 @@ class DataFile(SceneParams):
     """Only the last N of these rows."""
     decimal: Literal[",", "."] | None = None
     """The decimal mark of the file's numbers; needed when they can be read in two ways (1,234)."""
-
-    @field_validator("where", mode="before")
-    @classmethod
-    def _where_values(cls, value: Any) -> Any:
-        if not isinstance(value, Mapping):
-            return value
-        for name, wanted in value.items():
-            if isinstance(wanted, bool):
-                raise ValueError(f"{name}: YAML reads an unquoted yes, no, on, off, true or false as {str(wanted).lower()}; quote it")
-            refuse_changed_number(wanted, str(name))
-        return {name: str(wanted) if isinstance(wanted, datetime.date) else wanted for name, wanted in value.items()}
-
-    @model_validator(mode="after")
-    def _one_end(self) -> DataFile:
-        if self.first is not None and self.last is not None:
-            raise ValueError("give first: or last:, not both")
-        return self
 
 
 def _refuse_data(value: Any) -> Any:

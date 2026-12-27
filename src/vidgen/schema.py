@@ -508,6 +508,9 @@ def config_schema(
     props = schema["properties"]
     # A variant is a partial config deep-merged onto this one: the same keys, none required.
     variant_props = {key: copy.deepcopy(value) for key, value in props.items() if key != "variants"}
+    # ... and so is a variable's mapping, merged onto the base's.
+    for choice in variant_props["vars"]["additionalProperties"]["anyOf"]:
+        choice.pop("required", None)
     props["variants"]["additionalProperties"] = {
         "type": "object",
         "description": "Partial config deep-merged onto the base config (mappings merge, lists replace).",

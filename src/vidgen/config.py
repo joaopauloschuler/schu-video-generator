@@ -9,9 +9,10 @@ errors into a readable :class:`~vidgen.errors.VidgenError`.
 
 from __future__ import annotations
 
+import datetime
 import difflib
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, NamedTuple, Union
 
@@ -21,6 +22,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    GetJsonSchemaHandler,
     ModelWrapValidatorHandler,
     PlainSerializer,
     NonNegativeInt,
@@ -4461,6 +4463,53 @@ class NumberMarksConfig(_Strict):
         return self
 
 
+class RowChoice(BaseModel):
+    """The checks of a model whose ``where``, ``first`` and ``last`` choose rows of a CSV file."""
+
+    @field_validator("where", mode="before", check_fields=False)
+    @classmethod
+    def _where_values(cls, value: Any) -> Any:
+        if not isinstance(value, Mapping):
+            return value
+        for name, wanted in value.items():
+            if isinstance(wanted, bool):
+                raise ValueError(f"{name}: YAML reads an unquoted yes, no, on, off, true or false as {str(wanted).lower()}; quote it")
+            refuse_changed_number(wanted, str(name))
+        return {name: str(wanted) if isinstance(wanted, datetime.date) else wanted for name, wanted in value.items()}
+
+    @model_validator(mode="after")
+    def _one_end(self) -> RowChoice:
+        if self.first is not None and self.last is not None:
+            raise ValueError("give first: or last:, not both")
+        return self
+
+
+class VariableFile(_Strict, RowChoice):
+    """A variable's value in a CSV file: the cell of one column in one row."""
+
+    file: str = Field(min_length=1)
+    """The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder."""
+    column: str
+    """The column's header in the file."""
+    where: dict[str, str | int | float] = Field(default_factory=dict)
+    """Only the row with these values, by column: {Region: EU, Year: 2024}."""
+    first: int | None = Field(default=None, ge=1)
+    """Only the first N of these rows (1: the first)."""
+    last: int | None = Field(default=None, ge=1)
+    """Only the last N of these rows (1: the last)."""
+    decimal: Literal[",", "."] | None = None
+    """The decimal mark of the file's numbers; needed when the number can be read in two ways (1,234)."""
+
+
+class _OrVariableFile:
+    """Adds :class:`VariableFile` to the JSON Schema of a variable; its cell has replaced it when the config is validated."""
+
+    @staticmethod
+    def __get_pydantic_json_schema__(core_schema: Any, handler: GetJsonSchemaHandler) -> dict[str, Any]:
+        schema = handler(core_schema)
+        return {**schema, "anyOf": [*schema["anyOf"], handler(VariableFile.__pydantic_core_schema__)]}
+
+
 class VideoConfig(_Strict):
     """The whole ``video.yaml``."""
 
@@ -4482,8 +4531,8 @@ class VideoConfig(_Strict):
     """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose vars, characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
     sets: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named stage sets (name: stage params such as background, layers, props, marks, light, wind, ground_color, width) that a stage scene uses with set: NAME and may override."""
-    vars: dict[Identifier, bool | int | float | str] = Field(default_factory=dict)
-    """Values written once (name: text, number or true/false): ${name}, or ${name:,.2f} for a formatted number, in any text of the config stands for the value; a variant changes them."""
+    vars: dict[Identifier, Annotated[bool | int | float | str, _OrVariableFile()]] = Field(default_factory=dict)
+    """Values written once (name: text, number or true/false, or {file, column, where} for a cell of a CSV file): ${name}, or ${name:,.2f} for a formatted number, in any text of the config stands for the value; a variant changes them."""
     variants: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named overrides deep-merged onto this config (mappings merge, lists and scalars replace)."""
     theme: ThemeConfig = Field(default_factory=ThemeConfig)

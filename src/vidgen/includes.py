@@ -64,13 +64,15 @@ class Origin:
 class ConfigSource:
     """A project's config as read with its includes: the merged raw mapping (``include`` kept,
     ``set`` not yet applied), the included files in the order merged, the :class:`Origin` of
-    each location written in an included file or moved by a merge, and the files the included
-    files name (SVGs, pictures; for fingerprints)."""
+    each location written in an included file or moved by a merge, the files the included
+    files name (SVGs, pictures; for fingerprints), and the CSV files its ``vars:`` were read from
+    (:func:`vidgen.data_files.expand_variables`) with the first config location of each."""
 
     data: Any
     files: tuple[Path, ...] = ()
     origins: dict[str, Origin] = field(default_factory=dict)
     named_files: tuple[Path, ...] = ()
+    data_files: dict[Path, str] = field(default_factory=dict)
 
 
 # ----- locations ------------------------------------------------------------------------------------

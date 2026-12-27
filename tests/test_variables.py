@@ -382,3 +382,179 @@ def test_references_and_shorthands_follow_a_translation_with_variables(tmp_path:
     assert scene.params["edges"] == ["Anna (you) -> B: faster Weg"]
     assert scene.params["nodes"][0] == {"id": "Anna (you)", "label": "Anna (du)"}
     assert scene.beats[0].actions[0].target == "Anna (du)"
+
+
+# ----- values from a CSV file --------------------------------------------------------------------
+
+SALES = "Year,Region,Revenue,Share,Code,Gap,Mark,Note\n2024,EU,1000000,12.5%,007,,+5,${city}\n2025,EU,1200000,14%,008,n/a,-3,b\n2025,US,900000.5,9%,009,1,4,c\n"
+CELL = "{file: assets/sales.csv, column: Revenue, where: {Year: 2025, Region: EU}}"
+REPORT = """\
+    title: Revenue ${revenue:,.0f}
+    vars:
+      revenue: 1200000
+      city: Bern
+    scenes:
+      - id: total
+        type: stat
+        params: {value: "${revenue}", label: francs}
+        beats: [{text: "We sold for ${revenue} francs in ${city}."}]
+      - id: end
+        type: end_card
+        params: {title: Bye}
+        beats: [{text: See you soon.}]
+    variants:
+      y2024:
+        vars: {revenue: 1000000}
+"""
+FROM_FILE = REPORT.replace("revenue: 1200000", f"revenue: {CELL}").replace("{revenue: 1000000}", "{revenue: {where: {Year: 2024}}}")
+
+
+def _report(root: Path, text: str = FROM_FILE, variant: str | None = None, csv: str = SALES) -> Project:
+    _write(root / "assets" / "sales.csv", csv)
+    return _project(root, text, variant)
+
+
+def _with_cell(cell: str) -> str:
+    return FROM_FILE.replace(CELL, cell).replace("{revenue: {where: {Year: 2024}}}", "{city: Chur}")
+
+
+@pytest.mark.parametrize(("variant", "revenue"), [(None, 1200000), ("y2024", 1000000)])
+def test_a_cell_acts_like_the_value_written_inline(tmp_path: Path, variant: str | None, revenue: int) -> None:
+    project = _report(tmp_path, variant=variant)
+    config = project.config
+    assert config.vars["revenue"] == config.scenes[0].params["value"] == revenue and type(config.vars["revenue"]) is int
+    assert (config.title, config.scenes[0].beats[0].text) == (f"Revenue {revenue:,.0f}", f"We sold for {revenue} francs in Bern.")
+    assert project.data_files == project.without_overlays().data_files == {tmp_path / "assets" / "sales.csv": "vars.revenue.file"}
+    inline = _project(tmp_path, REPORT, variant)
+    assert (config, project.source_data) == (inline.config, inline.source_data) and inline.data_files == {}
+
+
+@pytest.mark.parametrize(("cell", "value"), [
+    ("column: Revenue, where: {Region: US}", 900000.5), ("column: revenue, last: 1", 900000.5), ("column: Revenue, where: {Year: 2025}, first: 1", 1200000),
+    ("column: Share, first: 1", "12.5%"), ("column: Code, first: 1", "007"), ("column: Mark, first: 1", "+5"), ("column: Region, last: 1", "US"),
+    ("column: Gap, last: 1", 1), ("column: Note, first: 1", "${city}"),
+])
+def test_what_a_cell_becomes(tmp_path: Path, cell: str, value: Any) -> None:
+    config = _report(tmp_path, _with_cell(f"{{file: assets/sales.csv, {cell}}}").replace("${revenue:,.0f}", "x")).config
+    assert config.vars["revenue"] == config.scenes[0].params["value"] == value and type(config.vars["revenue"]) is type(value)
+    assert config.scenes[0].beats[0].text == f"We sold for {value} francs in Bern."
+
+
+@pytest.mark.parametrize(("cell", "location", "message"), [
+    ("{file: assets/sales.csv, column: Revenue, where: {Year: 2025}}", "vars.revenue",
+     "assets/sales.csv gives 2 rows, a variable takes one: choose it with where:, or with last: 1"),
+    ("{file: assets/sales.csv, column: Revenue, where: {Year: 2031}}", "vars.revenue.where.Year", "no row has Year = 2031"),
+    ("{file: assets/sales.csv, column: Gap, first: 1}", "vars.revenue.column", "assets/sales.csv, line 2, column 'Gap': the cell is empty; a variable needs a text or a number"),
+    ("{file: assets/sales.csv, column: Gap, where: {Code: '008'}}", "vars.revenue.column", "line 3, column 'Gap': 'n/a' is no value"),
+    ("{file: assets/sales.csv, column: Revenu, last: 1}", "vars.revenue.column", "did you mean 'Revenue'?"),
+    ("{file: assets/none.csv, column: Revenue}", "vars.revenue.file", "assets/none.csv: file not found"),
+    ("{file: assets/sales.csv, last: 1}", "vars.revenue.column", "Field required"),
+    ("{file: assets/sales.csv, column: Revenue, wher: {Year: 2025}}", "vars.revenue.wher", "unknown key 'wher'; did you mean 'where'?"),
+    ("{file: assets/sales.csv, column: Revenue, first: 1, last: 1}", "vars.revenue", "give first: or last:, not both"),
+    ("{file: 'assets/${city}.csv', column: Revenue}", "vars.revenue.file", "a variable's value cannot use a variable (${city})"),
+    ("{file: assets/sales.csv, column: Revenue, where: {Region: '${city}'}}", "vars.revenue.where.Region", "a variable's value cannot use a variable (${city})"),
+])
+def test_each_mistake_in_a_mapping_has_its_line(tmp_path: Path, cell: str, location: str, message: str) -> None:
+    _write(tmp_path / "assets" / "sales.csv", SALES)
+    problem, = _problems(tmp_path, _with_cell(cell))
+    assert (problem.location, problem.line) == (location, 3) and message in problem.message
+
+
+def test_an_ambiguous_number_needs_the_decimal_mark(tmp_path: Path) -> None:
+    csv, cell = 'Revenue\n"1,234"\n', "{file: assets/sales.csv, column: Revenue}"
+    with pytest.raises(VidgenError, match=r"vars\.revenue\.column: .*'1,234' may be 1234 or 1\.234; add decimal:"):
+        _report(tmp_path, _with_cell(cell), csv=csv)
+    assert _report(tmp_path, _with_cell(cell.replace("}", ", decimal: '.'}")), csv=csv).config.vars["revenue"] == 1234
+
+
+@pytest.mark.parametrize(("change", "location", "message"), [
+    ("{where: {Year: 2031}}", "variants.y2024.vars.revenue.where.Year", "no row has Year = 2031"),
+    ("{where: {Year: 2024}, column: Gap}", "variants.y2024.vars.revenue.column", "the cell is empty"),
+    ("{where: {Region: US, Year: 2024}}", "variants.y2024.vars.revenue.where.Region", "no row has Year = 2024 and Region = 'US'"),
+    ("{where: {Year: 2024}, file: '${city}.csv'}", "variants.y2024.vars.revenue.file", "cannot use a variable"),
+    ("{where: {Year: 2023}}", "variants.y2024.vars.revenue", "no row has Year = 2023 and Region = 'EU'"),   # `Region` is written in the base
+])
+def test_the_mistakes_of_a_variant_stop_every_load(tmp_path: Path, change: str, location: str, message: str) -> None:
+    _write(tmp_path / "assets" / "sales.csv", SALES + "2023,US,1,1%,1,1,1,d\n")
+    for variant in (None, "y2024"):
+        problem, = _problems(tmp_path, FROM_FILE.replace("{where: {Year: 2024}}", change), variant)
+        assert (problem.location, problem.line, problem.variant) == (location, 16, None) and message in problem.message
+
+
+def test_a_mistake_in_the_base_is_reported_once(tmp_path: Path) -> None:
+    _write(tmp_path / "assets" / "sales.csv", SALES)
+    problem, = _problems(tmp_path, FROM_FILE.replace("column: Revenue", "column: Revenu"))
+    assert problem.location == "vars.revenue.column"
+
+
+def test_a_variant_replaces_a_mapping_by_a_value_and_the_reverse(tmp_path: Path) -> None:
+    assert _report(tmp_path, FROM_FILE.replace("{where: {Year: 2024}}", "5"), "y2024").config.vars["revenue"] == 5
+    text = FROM_FILE.replace(CELL, "5").replace("{where: {Year: 2024}}", CELL)
+    assert (_report(tmp_path, text).config.vars["revenue"], _report(tmp_path, text, "y2024").config.vars["revenue"]) == (5, 1200000)
+    problem, = _problems(tmp_path, FROM_FILE.replace("{revenue: {where", "{revenu: {where"))
+    assert problem.location == "variants.y2024.vars.revenu" and "did you mean 'revenue'?" in problem.message
+
+
+def test_a_mapping_in_an_include_names_a_file_of_the_project(tmp_path: Path) -> None:
+    root = tmp_path / "ep"
+    text = FROM_FILE.replace(f"  revenue: {CELL}\n", "").replace("vars:\n", "include: ../shared/numbers.yaml\n    vars:\n", 1)
+    _write(tmp_path / "shared" / "numbers.yaml", f"vars:\n  revenue: {CELL}\n")
+    assert _report(root, text).config.vars["revenue"] == 1200000 and _report(root, text, "y2024").config.vars["revenue"] == 1000000
+    _write(tmp_path / "shared" / "numbers.yaml", f"vars:\n  revenue: {CELL.replace('Revenue', 'Revenu')}\n")
+    problem, = _problems(root, text)
+    assert (problem.location, problem.file, problem.line) == ("vars.revenue.column", "../shared/numbers.yaml", 2)
+
+
+def test_a_csv_file_outside_the_allowed_folder_is_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "ep"
+    monkeypatch.setenv(CONFINE_ENV, str(root))
+    _report(root)
+    monkeypatch.setattr("vidgen.data_files.read_user_text", lambda *_: pytest.fail("the file was read"))
+    for old, new, where in (("file: assets/sales.csv", "file: ../secret.csv", "vars.revenue"), ("{where: {Year: 2024}}", "{file: ../secret.csv}", "variants.y2024.vars.revenue")):
+        with pytest.raises(VidgenError, match=rf"files outside the allowed folder:\n  {where}\.file: '\.\./secret\.csv'"):
+            _project(root, FROM_FILE.replace(old, new))
+
+
+def test_output_does_not_replace_a_csv_file_or_a_picture_named_by_a_cell(tmp_path: Path) -> None:
+    for name in ("EU.png", "US.png", "free.png"):
+        (tmp_path / name).write_bytes(b"x")
+    text = FROM_FILE.replace("title: Bye", 'title: Bye, logo: "${region}.png"').replace("city: Bern", "city: Bern\n      region: {file: assets/sales.csv, column: Region, last: 1}")
+    text = text.replace("{where: {Year: 2024}}", "{file: assets/old.csv}, region: {last: null, first: 1}")
+    _write(tmp_path / "assets" / "old.csv", SALES)
+    project = _report(tmp_path, text)
+    assert project.data_files.keys() == {tmp_path / "assets" / "sales.csv", tmp_path / "assets" / "old.csv"}
+    refuse_replacing_used_file(project, tmp_path / "free.png")
+    for name in ("EU.png", "US.png", "assets/sales.csv", "assets/old.csv"):
+        with pytest.raises(VidgenError, match=f"{name} is a file this project uses"):
+            refuse_replacing_used_file(project, tmp_path / name)
+
+
+def test_another_config_whose_output_has_the_value_of_a_cell_is_found(tmp_path: Path) -> None:
+    _write(tmp_path / "other.yaml", FROM_FILE.replace("title:", "output: Report_${revenue}\n    title:", 1))
+    _write(tmp_path / "broken.yaml", FROM_FILE.replace("title:", "output: Report_1200000\n    title:", 1).replace("sales.csv", "none.csv"))
+    assert _report(tmp_path, FROM_FILE.replace("title:", "output: Report_1200000\n    title:", 1)).configs_sharing_output() == ["broken.yaml", "other.yaml"]
+
+
+def test_an_edit_of_the_csv_file_makes_only_the_scene_that_uses_the_value_stale(tmp_path: Path) -> None:
+    before = _report(tmp_path)
+    prints = {scene.id: scene_fingerprint(before, scene.id) for scene in before.config.scenes}
+    after = _report(tmp_path, csv=SALES.replace("1200000", "1300000"))
+    assert {scene.id for scene in after.config.scenes if scene_fingerprint(after, scene.id) != prints[scene.id]} == {"total"}
+
+
+def test_an_unused_variable_from_a_file_is_a_warning(tmp_path: Path) -> None:
+    text = FROM_FILE.replace("city: Bern", f"city: Bern\n      spare: {CELL}")
+    assert variable_warnings(_report(tmp_path, text)) == ["vars: 'spare' is not used"]
+
+
+def test_a_translation_file_keeps_the_reference_to_a_cell(tmp_path: Path) -> None:
+    _write(tmp_path / "assets" / "sales.csv", SALES)
+    text = FROM_FILE + "      de: {language: de, translations: de.yaml}\n"
+    assert _template(tmp_path, text)["entries"]["title"]["source"] == "Revenue ${revenue:,.0f}"
+    _translate(tmp_path, {"title": "Umsatz ${revenue:,.0f}"})
+    assert _project(tmp_path, text, "de").config.title == "Umsatz 1.200.000"
+
+
+def test_a_config_checked_without_a_project_refuses_a_mapping() -> None:
+    with pytest.raises(VidgenError, match=r"vars\.n: Input should be .*got a mapping"):
+        parse_config({"vars": {"n": {"file": "x.csv", "column": "n"}}, "title": "t", "scenes": []})

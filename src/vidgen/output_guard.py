@@ -18,8 +18,8 @@ from typing import Any
 
 from vidgen.errors import Problem, VidgenError
 from vidgen.imagegen import GENERATED_DIR
-from vidgen.includes import project_relative, read_project_config
-from vidgen.project import ConfigString, Project, config_strings, deep_merge
+from vidgen.includes import project_relative
+from vidgen.project import ConfigString, Project, config_strings, deep_merge, read_config_source
 from vidgen.variables import Variables
 from vidgen.videogen import CLIPS_DIR
 from vidgen.videogen.frames import FRAMES_DIR
@@ -156,17 +156,17 @@ def refuse_replacing_used_file(project: Project, *outputs: Path, option: str = "
     existing = [output for output in outputs if output.is_file()]
     if not existing:
         return
-    source = read_project_config(project.config_file)
+    source = read_config_source(project.config_file)
     for output in existing:
         reason = _reason_to_keep(project, output, source.files)
         if reason is not None:
             raise VidgenError(f"{project_relative(output, project.root)} is {reason}; give {option} another name")
-    for data in _every_filling(source.data):   # as written: before a cut: leaves scenes out
-        for text in config_strings(data):
-            path = project.named_file(text.value)
-            for output in existing if path is not None else ():
-                if path.samefile(output):
-                    raise VidgenError(f"{text.location}: {project_relative(output, project.root)} is a file this project uses; give {option} another name")
+    # as written: before a cut: leaves scenes out
+    named = ((project.named_file(text.value), text.location) for data in _every_filling(source.data) for text in config_strings(data))
+    for path, location in (*source.data_files.items(), *named):
+        for output in existing if path is not None else ():
+            if path.samefile(output):
+                raise VidgenError(f"{location}: {project_relative(output, project.root)} is a file this project uses; give {option} another name")
     for path, command in _written_files(project):
         for output in existing if path.is_file() else ():
             if path.samefile(output):

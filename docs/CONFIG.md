@@ -948,6 +948,23 @@ variants:
   [data of a chart](#data-from-a-csv-file-data).
 - Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
   filled; the texts of a [translation file](#languages-and-translations) are.
+
+A value can come from a CSV file, such as the one a chart takes its [`data`](#data-from-a-csv-file-data) from, so
+the narration, the titles and the chart show the same numbers:
+
+```yaml
+vars:
+  revenue: {file: assets/sales.csv, column: Revenue, where: {Year: 2025}}   # as if written: revenue: 1200000
+variants:
+  y2024: {vars: {revenue: {where: {Year: 2024}}}}                           # the same file and column, another row
+```
+
+- `file` (relative to the project folder, also in an `include:` file) and `column` are required; `where`, `first`,
+  `last` and `decimal` are those of `data`. Exactly one row must remain; `last: 1` takes the last one.
+- A number becomes a number; `007`, `+5`, `12.5%` and words stay text. A blank cell or `n/a` is an error.
+- A variant's mapping changes single keys of the base's; a plain value replaces the mapping. The
+  values of every variant are read whenever the project loads, so a mistake in one of them is always reported.
+- The mapping itself takes no `${name}`.
 - `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
   only the scenes and recordings that use it out of date.
 

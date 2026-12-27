@@ -6,7 +6,8 @@ import copy
 import json
 import os
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +16,7 @@ import yaml
 from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, _invalid_config, draft_format, merge_scene_pauses, parse_config
 from vidgen.config_lines import ConfigLines, located_errors
 from vidgen.cuts import apply_cut
-from vidgen.data_files import expand_data_files
+from vidgen.data_files import expand_data_files, expand_variables, has_variable_files
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
@@ -332,6 +333,8 @@ def _video_target(root: Path, data: Any) -> Path | None:
     ``--output-dir``); ``None`` when ``data`` is not a video's config (:func:`is_project_config`, not ``audio_only``)."""
     if not is_project_config(data) or data.get("audio_only") is True:
         return None
+    with suppress(VidgenError):   # reported when that config is loaded
+        data = _with_variable_files(ConfigSource(data), root, "").data
     data = Variables.of(data).filled_config(data)
     output_dir, output = data.get("output_dir"), data.get("output")
     if not all(value is None or isinstance(value, str) for value in (output_dir, output)):   # an invalid config
@@ -339,10 +342,29 @@ def _video_target(root: Path, data: Any) -> Path | None:
     return _final_video(root, output_dir, output)
 
 
-def _read_included(config_file: Path) -> ConfigSource:
-    """The config with its ``include:`` files merged, confined to the folder in ``CONFINE_ENV``."""
+def _with_variable_files(included: ConfigSource, root: Path, source: str) -> ConfigSource:
+    """``included`` with the values that its ``vars:`` take from CSV files (:func:`expand_variables`),
+    each file checked against the folder in ``CONFINE_ENV`` before it is read."""
+    data = included.data
+    if not has_variable_files(data):
+        return included
+    variants = data.get("variants") if isinstance(data.get("variants"), Mapping) else {}
+    own = {name: {"vars": override.get("vars")} for name, override in variants.items() if isinstance(override, Mapping)}
+    _confine({"vars": data.get("vars"), "variants": own}, root, source)
+    try:
+        data, files = expand_variables(data, root, source)
+    except VidgenError as exc:
+        raise attributed_error(exc, included.origins) from None
+    return replace(included, data=data, data_files=files)
+
+
+def read_config_source(config_file: Path) -> ConfigSource:
+    """The config with its ``include:`` files merged and the values of its ``vars:`` read from their CSV
+    files, both confined to the folder in ``CONFINE_ENV``."""
     confine = os.environ.get(CONFINE_ENV)
-    return read_project_config(config_file, Path(confine) if confine else None)
+    included = read_project_config(config_file, Path(confine) if confine else None)
+    with located_errors(ConfigLines(config_file, included.files, None, included.data)):
+        return _with_variable_files(included, config_file.parent, config_file.name)
 
 
 class Project:
@@ -379,8 +401,9 @@ class Project:
         self._included = included   # the config as read, to load the other variants without reading it again
         #: Where values of the merged config are written (included files, sets), for :meth:`attributed`.
         self.origins: dict[str, Origin] = dict(origins or {})
-        #: The CSV files that ``data:`` of its charts and tables was read from -> the config location of each.
-        self.data_files: dict[Path, str] = dict(data_files or {})
+        #: The CSV files that ``data:`` of its charts and tables and ``vars:`` (its variants' too) were read from
+        #: -> the config location of each.
+        self.data_files: dict[Path, str] = {**(included.data_files if included is not None else {}), **(data_files or {})}
         #: The project's own pronunciation entries (``pronunciation_file`` + ``pronunciation:``,
         #: ``null`` values kept): reading the files here makes a missing or
         #: invalid one a :class:`VidgenError` at load.
@@ -414,8 +437,8 @@ class Project:
     ) -> Project:
         """Load the project at ``path`` (directory or config file), optionally applying a variant.
 
-        The ``include:`` files are merged first, the variant's overrides deep-merged onto the raw config, then
-        its ``vars:`` filled in, each stage's ``set:`` applied and the ``data:`` files of charts read, all before validation.
+        The ``include:`` files are merged first, the values of ``vars:`` read from their CSV files, the variant's
+        overrides deep-merged onto the raw config, then its ``vars:`` filled in, each stage's ``set:`` applied and the ``data:`` files of charts read, all before validation.
         ``output_dir`` (the CLI's ``--output-dir``; relative to the current directory) overrides
         where the deliverables go (:attr:`output_dir`). ``draft``: load it as a draft (:attr:`draft`).
         """
@@ -431,7 +454,7 @@ class Project:
     def _load(cls, path: str | Path, variant: str | None) -> Project:
         """:meth:`load` without the flags and without timing the word anchors by the audio."""
         config_file = find_config_file(path).resolve()
-        included = _read_included(config_file)
+        included = read_config_source(config_file)
         if not (isinstance(included.data, dict) and "sections" in included.data):
             return cls._load_config(config_file, included, variant)
         sources = _section_sources(included.data, variant)
@@ -578,7 +601,7 @@ class Project:
             return True
         if {beat.id for _, beat in self.beats()} <= {beat.id for _, beat in base.beats()}:
             return False
-        included = self._included if self._included is not None else _read_included(self.config_file)
+        included = self._included if self._included is not None else read_config_source(self.config_file)
         for name in self.base_config.variants:
             if name == self.variant:
                 continue

@@ -183,6 +183,14 @@ def test_a_chart_gives_its_lists_or_a_data_file(builtin_schema: dict[str, Any]) 
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"data": {**data, "lables": "a"}})]))
 
 
+def test_a_variable_may_be_a_cell_of_a_file(builtin_schema: dict[str, Any]) -> None:
+    cell = {"file": "assets/a.csv", "column": "Users", "where": {"Year": 2024}}
+    partial = {"v": {"vars": {"users": {"where": {"Year": 2023}}, "city": "Basel"}}}
+    assert errors(builtin_schema, minimal_config(vars={"users": cell, "city": "Bern"}, variants=partial)) == []
+    assert errors(builtin_schema, minimal_config(vars={"users": {"file": "assets/a.csv"}}))
+    assert errors(builtin_schema, minimal_config(vars={"users": cell}, variants={"v": {"vars": {"users": {"colum": "Users"}}}}))
+
+
 def schema_for(tmp_path: Path, data: dict[str, Any], capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
     (tmp_path / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     return cli_schema([str(tmp_path)], capsys)
