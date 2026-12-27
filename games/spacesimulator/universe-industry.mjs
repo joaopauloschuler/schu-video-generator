@@ -112,7 +112,7 @@ export function settlement(site, name, month) {
   const stock = { ...KIT };
   pay(stock,BUILDINGS.hub.cost);
   return {
-    site, name, founded:month, stock, population:SETTLERS, progress:0,
+    site, name, founded:month, stock, population:SETTLERS, progress:0, port:[],
     buildings:[{ type:'hub',plot:HUB_PLOT,name:BUILDINGS.hub.name }],
   };
 }

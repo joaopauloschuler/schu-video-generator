@@ -151,7 +151,13 @@ export function settlement(ui,world) {
   } else if (!local) {
     head.append(button('Fly to '+DESTINATIONS[world],()=>app.open('navigation',{to:world})));
   }
-  const panel=stack(head,stock(g,r));
+  const works=block('g-works');
+  const port=button('Station & elevator',()=>app.open('port',{world}),'balance');
+  port.dataset.port=world;
+  works.append(port);
+  if (r.port.next) works.append(hint('Next module in '+duration(r.port.next-g.month)));
+  else if (r.port.core) works.append(hint(r.port.modules.length+' online · +'+r.port.beds+' beds · +'+r.port.power+' power'));
+  const panel=stack(head,works,stock(g,r));
   const details=node('details');
   details.append(node('summary','Warehouses · '+DEPOT_LIMIT+' each · Monthly change before freight'),
     node('p','Consumes '+r.need+' food and '+r.need+' oxygen each month. '+r.runs+' of '+(r.counts.factory??0)+' factories running. Site produces +'+goods(SITES[world][colony.site].output)+' / mo.'),

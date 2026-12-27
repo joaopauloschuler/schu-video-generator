@@ -51,6 +51,8 @@ export function elapsed(before,g) {
   const events=[duration(g.month-before.month)+' elapsed'];
   for (const prior of before.colonies) {
     const c=after.colonies.find(({world})=>world===prior.world), changes=[];
+    const opened=c.port.modules.filter(m=>m.online && m.end>before.month).length;
+    if (opened) changes.push(opened+(opened===1?' station module online':' station modules online'));
     if (c.phase!==prior.phase) changes.push(c.stage);
     if (c.population!==prior.population) changes.push(signed(c.population-prior.population)+' residents');
     if (c.shortages.length) changes.push('Short on '+c.shortages.join(' and '));

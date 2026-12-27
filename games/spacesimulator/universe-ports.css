@@ -1,0 +1,94 @@
+.g-works,.port-heading,.port-time,.port-camera,.port-summary,.port-period {
+  display:flex; align-items:center; gap:8px; justify-content:space-between;
+}
+.g-works { justify-content:flex-start; flex-wrap:wrap }
+.g-works > button { color:var(--ready) }
+#universe:has(> #console[data-panel-name=port][open]) > :not(#console,#vista,#alerts) { visibility:hidden }
+#console[data-panel-name=port] {
+  width:100vw; height:100dvh; max-width:none; max-height:none;
+  margin:0; padding:0; border:none; border-radius:0; overflow:hidden;
+  background:transparent;
+}
+#console[data-panel-name=port][open] { display:flex; flex-direction:column }
+#console[data-panel-name=port]::backdrop { background:transparent }
+#console[data-panel-name=port] > header {
+  padding:calc(8px + env(safe-area-inset-top)) var(--inset) 8px;
+  background:#071424; box-shadow:0 5px 22px #020b1959;
+}
+#console[data-panel-name=port] #content {
+  flex:1; padding:0; gap:0; min-height:0;
+  grid-template-columns:minmax(0,1fr) clamp(340px,32vw,420px);
+  grid-template-rows:minmax(0,1fr);
+}
+#console[data-panel-name=port] #response {
+  position:absolute; bottom:10px; left:10px; max-width:min(85%,420px);
+}
+.port-viewport {
+  position:relative; overflow:hidden; min-width:0; min-height:0;
+  cursor:grab; touch-action:none; user-select:none; outline-offset:-4px;
+}
+.port-viewport:active { cursor:grabbing }
+.port-pins button {
+  position:absolute; width:30px; height:30px; min-height:0; border-radius:50%;
+  padding:0; translate:-50% -50%; font:600 15px var(--mono);
+  color:#d9ffff; border-color:#95fff6cf; background:#072333d9;
+  box-shadow:0 0 0 4px #03152a50;
+}
+.port-pins button[aria-pressed=true] { background:#ffbd53; color:#211e18; border-color:#fff2c4; z-index:1 }
+.port-pins button:enabled:hover { background:white; color:#0b2431 }
+.port-camera,.port-legend {
+  position:absolute; background:#061624da; border:var(--edge);
+  border-radius:8px; left:var(--inset); z-index:2;
+}
+.port-camera { bottom:max(12px,env(safe-area-inset-bottom)); gap:0 }
+.port-camera button { min-width:40px; padding-inline:9px }
+.port-camera button:not([aria-pressed=true]) { background:transparent; border-color:transparent }
+.port-camera button:hover { color:var(--cyan) }
+.port-legend {
+  top:12px; font:600 13px var(--mono); color:#e8fbff; padding:7px 11px;
+  pointer-events:none;
+}
+.port-board {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-content:start;
+  overflow:auto; background:linear-gradient(125deg,#0d2337,#081322 86%);
+  border-left:var(--edge); padding:20px 18px max(20px,env(safe-area-inset-bottom));
+  scrollbar-width:thin;
+}
+.port-heading .g-stack { gap:4px }
+.port-heading > button { flex:none }
+.port-stock { font:600 13px var(--mono); color:#cde3f6 }
+.port-catalog { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+.port-catalog button { font-size:13px; padding-inline:4px }
+.port-catalog button:first-child { grid-column:1/-1 }
+.port-board progress { width:100%; height:8px; accent-color:var(--cyan) }
+.port-board select { width:100% }
+.port-summary strong { font-size:20px; letter-spacing:-.024em }
+.port-summary b { color:var(--cyan); font-size:13px }
+.port-time { flex-wrap:wrap; border-top:var(--edge); padding-top:12px }
+.port-time time { font-size:13px }
+.port-period { flex:auto; gap:4px }
+.port-period button { padding:5px; flex:auto; font:600 13px var(--mono); color:var(--cyan) }
+.port-board > .g-hint:empty { display:none }
+@media (max-height:700px) {
+  .port-board { gap:10px; padding:10px 14px }
+  .port-catalog button { min-height:36px }
+}
+@media (max-width:735px) and (orientation:portrait), (max-width:560px) {
+  #console[data-panel-name=port] #content {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:42% minmax(0,1fr);
+  }
+  .port-board {
+    gap:10px; padding:12px 14px max(20px,env(safe-area-inset-bottom));
+    border-top:var(--edge); border-left:0;
+  }
+  .port-camera { left:auto; bottom:6px; right:8px }
+  .port-camera button { min-width:36px; min-height:36px }
+  .port-legend { top:6px; left:8px; padding:4px 6px; font-size:12px }
+  .port-catalog { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .port-catalog button:first-child { grid-column:auto }
+  .port-catalog button:last-child { grid-column:span 2 }
+  .port-pins button { width:26px; height:26px }
+  .port-board select { font-size:16px }
+  .port-summary strong { font-size:17px }
+}

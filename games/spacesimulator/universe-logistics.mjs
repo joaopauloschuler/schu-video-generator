@@ -3,7 +3,7 @@ import { createLibrary } from './yard-library.mjs';
 import { DESTINATIONS, kitAboard } from './universe-voyage.mjs';
 import {
   BERTHS, HOLD_LIMIT, MAX_FREIGHTERS, MAX_MONTH, RESOURCES, WORLDS,
-  colonyReport, freighterReport, freighterStats,
+  colonyReport, freighterReport, freighterStats, portFuel,
 } from './universe-genesis.mjs';
 import { duration, forecast, goods, position } from './universe-colony-plans.mjs';
 import { block, courseButton, field, hint, labeled, order, picker, row, split, stack, stock, tenderTitle, toggle } from './universe-colony-ui.mjs';
@@ -103,7 +103,7 @@ function shipyard(ui) {
   const name=field('freightName','Ship name',s.callSign??stats.name);
   name.oninput=()=>s.callSign=name.value;
   const months=g.accord==='exchange'?Math.ceil(stats.months/2):stats.months;
-  box.append(hint(stats.capacity+' units · '+duration(months)+' per leg · '+stats.fuel+' fuel round trip'),
+  box.append(hint(stats.capacity+' units · '+duration(months)+' per leg · '+portFuel(g,s.home,stats.fuel)+' fuel round trip'),
     labeled('Vessel name',name),node('strong','Cost · '+goods(stats.cost)),
     order(ui,'Build freighter',()=>({op:'ship',world:s.home,blueprint,name:name.value}),()=>{
       s.shipId=g.freighters.at(-1).id;
