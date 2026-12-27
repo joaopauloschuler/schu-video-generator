@@ -104,25 +104,27 @@ function lounge({part,rod,box}) {
 
 // Borrow the actual flight meshes for a scale model. No second flight state,
 // no material edits, and remove it before the city releases its own buffers.
-function exhibit(ship,blueprint) {
+export function shipDisplay(ship,blueprint,diameter,maxHeight=Infinity) {
   const hull=ship.object.clone();
   const box=bounds(blueprint);
   hull.position.copy(box.getCenter(new THREE.Vector3())).negate();
   hull.quaternion.identity();
   hull.traverse(o=>{
     if (o.isLight||o.isSprite||o.userData.plume) o.visible=false;
+    o.castShadow=o.receiveShadow=false;
   });
   const pivot=new THREE.Group();
   pivot.add(hull);
-  pivot.scale.setScalar(1.36/box.getSize(new THREE.Vector3()).length());
-  pivot.position.set(0,0,1.65);
+  const extent=box.getSize(new THREE.Vector3());
+  pivot.scale.setScalar(Math.min(diameter/extent.length(),maxHeight/extent.y));
   return pivot;
 }
 
 export function observationDeck(scene,ship,blueprint) {
   const art=cabinArt(),room=new THREE.Group(),bay=new THREE.Group();
   const pane=glazing(),name=blueprint.name.split(' • ')[0];
-  const model=exhibit(ship,blueprint);
+  const model=shipDisplay(ship,blueprint,1.36);
+  model.position.set(0,0,1.65);
   const fill=new THREE.PointLight(0xb5e9ff,2,4);
   fill.position.set(0,.36,-.71);
   room.position.set(OVERLOOK.x,OVERLOOK.y,OVERLOOK.z);
@@ -134,7 +136,16 @@ export function observationDeck(scene,ship,blueprint) {
     box(blue,[.83,.176,.083],[0,-.828,-1.945]);
     sign(name,.753,.126,[0,-.823,-1.90]);
   });
-  bay.add(plate);
+  const lift=art.build('Street lift',({box,sign})=>{
+    box(steel,[1.18,2.49,.1],[1.53,-.35,2.32]);
+    for (const side of both) {
+      box(blue,[.5,2.35,.1],[1.53+side*.26,-.35,2.24]);
+      box(cyan,[.018,1.76,.025],[1.53+side*.05,-.34,2.18]);
+      box(ink,[.31,.47,.05],[1.53+side*.27,.04,2.17]);
+    }
+    sign('Street  ↓',.95,.18,[1.53,.63,2.15],[0,Math.PI,0]);
+  });
+  bay.add(plate,lift);
   for (const side of both) {
     const wall=art.build('Observation window',windowBay);
     wall.rotation.y=side*Math.PI/2;
@@ -146,6 +157,7 @@ export function observationDeck(scene,ship,blueprint) {
     console.rotation.y=-side*.38;
     console.position.set(side*1.21,-.611,-1.93);
     bay.add(console);
+    if (side>0) continue;
     const garden=art.build('Nursery',b=>rack(b,'greenhouse'));
     garden.rotation.y=Math.PI;
     garden.scale.setScalar(1.77);

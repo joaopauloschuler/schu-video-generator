@@ -5,6 +5,7 @@ import { cityLand } from './universe-city-land.mjs';
 import { cityArt } from './universe-city-art.mjs';
 import { facilities } from './universe-city-works.mjs';
 import { neighborhoods } from './universe-city-streets.mjs';
+import { concourse } from './universe-concourse.mjs';
 import { observationDeck } from './universe-observation.mjs';
 
 export function cityView(plan,ship,blueprint) {
@@ -13,11 +14,12 @@ export function cityView(plan,ship,blueprint) {
   cityLand(scene,plan,sky.uniforms,art);
   const works=facilities(scene,art,plan);
   const traffic=neighborhoods(scene,art,plan);
-  const illuminate=art.finish();
   let deck;
   scene.traverse(o=>{
-    if (o.isMesh && o.material.isMeshStandardMaterial) o.receiveShadow=o.castShadow=true;
+    if (o.isMesh && !o.isInstancedMesh && o.material.isMeshStandardMaterial) o.receiveShadow=o.castShadow=true;
   });
+  const rooms=concourse(scene,art,plan,ship,blueprint);
+  const illuminate=art.finish();
   return {
     scene,camera,
     draw(renderer,pose,aspect,light,elapsed,t) {
@@ -26,11 +28,12 @@ export function cityView(plan,ship,blueprint) {
       if (pose.view==='deck') deck??=observationDeck(scene,ship,blueprint);
       deck?.update(pose,aspect,day,t);
       illuminate(day);
-      traffic(t);
+      rooms.update(pose,camera,t);
+      traffic.update(camera,pose,t);
       works(t);
       renderer.render(scene,camera);
     },
-    dispose() { deck?.dispose(); sky.dispose(); art.dispose(); },
+    dispose() { deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
   };
 }
 
@@ -89,6 +92,7 @@ export function cityControls(app,visit) {
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
     if (e.code==='KeyF' && visit.pose.view==='deck' && !e.repeat) visit.frame();
+    if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
   });
   return {
@@ -96,6 +100,10 @@ export function cityControls(app,visit) {
     focus:(view,target)=>{visit.pose=cityCamera(view,target);},
     step(input,dt) {
       const c=visit.pose;
+      if (c.lift) {
+        c.lift=Math.max(0,c.lift-dt);
+        return;
+      }
       turn(-input.yaw*dt*2,input.pitch*dt*2);
       if (c.view==='street') walkCity(c,visit.plan,input.forward,input.right,dt);
       else {

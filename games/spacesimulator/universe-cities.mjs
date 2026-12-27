@@ -3,6 +3,8 @@ import { calendar } from './universe-bearing.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
 import { cityPlan, DUSK_LENGTH } from './universe-city-plan.mjs';
 import { cityControls, cityView } from './universe-city-view.mjs';
+import { CONCOURSE } from './universe-city-life.mjs';
+import { cityDoors } from './universe-city-doors.mjs';
 import { ENDINGS } from './universe-council.mjs';
 
 function cityHUD(app,visit,controls) {
@@ -33,16 +35,20 @@ function cityHUD(app,visit,controls) {
   const years=node('div','','cityGroup');
   const pad=node('div','','cityPad');
   const hint=node('span','','cityHint');
+  const doors=cityDoors(app,visit,focus,setView);
   function setView(view,site) {
     controls.focus(view,site);
+    if (view==='street' && !site) Object.assign(visit.pose,{x:-1.38,z:22.97,yaw:.34,pitch:.087});
     const deck=view==='deck';
+    hud.dataset.view=view;
     frame.hidden=!deck;
     setFrame(false);
     pad.hidden=view!=='street';
     if (view==='skyline'||deck) focus.value='';
     for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
-    hint.textContent=deck?'Drag or use arrows · Ship model behind you':
-      pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'Drag to look · Walk the streets with WASD';
+    hint.textContent=deck?'Drag to look · Ship model and street lift behind you':
+      pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'WASD to walk · Drag to look · E to interact';
+    doors.update();
   }
   function setLight(light,play=false) {
     visit.light=light;
@@ -56,7 +62,9 @@ function cityHUD(app,visit,controls) {
   }
   function target() { return visit.plan.sites.find(s=>String(s.plot)===focus.value); }
   focus.onchange=()=>{
-    setView(visit.pose.view==='street'?'street':'aerial',target());
+    const place=CONCOURSE.find(d=>d.id===focus.value);
+    if (place) doors.face(place);
+    else setView(visit.pose.view==='street'?'street':'aerial',target());
     focus.blur();
   };
   for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street'],['deck','Deck']]) {
@@ -103,7 +111,7 @@ function cityHUD(app,visit,controls) {
     pad.append(key);
   }
   foot.append(modes,lights,years);
-  hud.append(head,pad,hint,foot);
+  hud.append(head,doors.row,pad,hint,foot);
   function refresh() {
     const {world,sites,report:r,growth}=visit.plan;
     const g=app.v.genesis;
@@ -115,20 +123,27 @@ function cityHUD(app,visit,controls) {
     climate.title=r.blocked.length?'Climate needs '+r.blocked.join(' and '):'Terraforming progress';
     const selected=focus.value;
     focus.replaceChildren(new Option('Find a facility',''));
+    for (const place of CONCOURSE) focus.add(new Option('Street · '+place.title,place.id));
     for (const site of sites) focus.add(new Option((site.plot+1)+' · '+site.name,site.plot));
-    focus.value=sites.some(s=>String(s.plot)===selected)?selected:'';
+    focus.value=selected;
     if (selected&&!focus.value) setView('skyline');
     const c=visit.pose,p=visit.plan;
     if (c.view==='street' && (c.x<p.west-3 || c.x>p.east+3 || c.z<p.north-3 || c.z>p.south+3)) {
       setView('street',target());
     }
   }
-  return {hud,refresh,setView,setLight};
+  return {hud,refresh,setView,setLight,update:doors.update};
 }
 
 export function installCities(app) {
-  const visit={leave:()=>app.setMode(app.v.player.seated?'flight':'aboard')};
+  const visit={
+    leave:()=>app.setMode(app.v.player.seated?'flight':'aboard'),
+    board() { visit.leave(); app.aboard.enter(); },
+    get view() { return view; },
+  };
+  app.city=visit;
   const controls=cityControls(app,visit),ui=cityHUD(app,visit,controls);
+  visit.setView=ui.setView;
   const {canvas}=app.view;
   let view,dirty,label;
   function rebuild() {
@@ -173,6 +188,7 @@ export function installCities(app) {
     },
     draw(width,height) {
       if (dirty) rebuild();
+      ui.update();
       ui.hud.style.top=el('mast').offsetHeight+'px';
       view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed);
     },

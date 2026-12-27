@@ -31,23 +31,24 @@ function hub(scene,art,accent) {
   }
   // The same pressurised shelter used on the Proxima surface mission.
   const dome=shelter(kit,glow).object;
-  dome.position.set(-6,.23,8.5);
+  dome.position.set(-7.7,4.92,9.9);
   dome.scale.setScalar(.81);
   scene.add(dome);
-  box(steel,-6,1.7,3.7,4,3,7);
-  drum(steel,7,.44,6,8,.48);
-  drum(ink,7,.75,6,7.7,.16);
+  box(steel,-7.7,4.98,3.7,4,2.7,7);
+  // The vehicle lift terminates on the roof of the public hangar.
+  drum(steel,7.7,8.14,7.6,7.65,.48);
+  drum(ink,7.7,8.45,7.6,7.47,.16);
   for (let i=0;i<24;i++) {
     const a=i*tau/24;
     const dx=Math.sin(a),dz=Math.cos(a);
-    box(i%3?white:accent,7+dx*6,.87,6+dz*6,1.47,.08,.33,a);
+    box(i%3?white:accent,7.7+dx*6,8.57,7.6+dz*6,1.47,.08,.33,a);
     if (i%3===0) {
-      drum(accent,7+7.45*dx,1,6+7.45*dz,.19,.38);
-      beacon(accent,7+7.45*dx,1.25,6+7.45*dz);
+      drum(accent,7.7+7.32*dx,8.62,7.6+7.32*dz,.19,.38);
+      beacon(accent,7.7+7.32*dx,8.88,7.6+7.32*dz);
     }
   }
-  for (const s of both) box(white,7+1.3*s,.88,6,.67,.11,5.5);
-  box(white,7,.88,6,2.3,.11,.59);
+  for (const s of both) box(white,7.7+1.3*s,8.58,7.6,.67,.11,5.5);
+  box(white,7.7,8.58,7.6,2.3,.11,.59);
   for (const dx of [3.5,11]) for (const dz of [-5,-11]) {
     box(ink,dx,1.35,dz,.53,2.4,.53);
     for (let i=-2;i<=2;i++) box(i%2?0x2563ac:0x274e91,dx+i*1.39,2.5,dz,1.32,.18,5.1,0,.32);
@@ -192,6 +193,11 @@ export function facilities(scene,art,plan) {
     } else if (type==='farm') garden(art,x,z);
     else if (type==='mine') quarry(art,x,z);
     else silos(art,type,x,z);
+    if (type==='hub') {
+      box(ink,7.7,6.43,15.7,7.45,1.75,.37);
+      art.sign(name,7.7,6.43,15.91);
+      continue;
+    }
     box(ink,x,1.86,z+15.6,7.45,1.75,.37);
     for (const s of both) box(steel,x+3*s,.83,z+15.6,.19,1.7,.21);
     art.sign(name,x,1.86,z+15.81);

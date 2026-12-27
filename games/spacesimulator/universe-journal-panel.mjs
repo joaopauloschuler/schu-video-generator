@@ -104,6 +104,7 @@ function research(app,entry,a,b,refresh) {
   const available=rest && !v.transit && !v.incident && !v.flight.eva;
   const room=hull.byId.get(v.player.room);
   const atLab=room.type==='science' || room.id===hull.root;
+  const fieldLab=app.mode==='surface' && app.city.pose.room==='lab';
   const section=block('journalResearch');
   const status=entry.studied?'Research complete':pair?.distinct?'Ready for analysis':'Collect a second view';
   section.append(node('h3',status));
@@ -114,13 +115,13 @@ function research(app,entry,a,b,refresh) {
   } else if (!pair?.distinct) {
     section.append(node('p',cloud?'Use Next to follow a calf, or catch a change between gliding and feeding. Compare two different sightings aboard to map spore plumes.':
       'Photograph this species at another life stage, during different behavior or after its traits change.'));
-  } else if (available && atLab) {
+  } else if ((available && atLab)||fieldLab) {
     const study=button(cloud?'Analyze · Map feeding grounds':'Analyze sightings',()=>{
-      if (app.act('study',{lineage,a,b})) refresh('Research complete · '+entry.name);
+      if (app.act('study',{lineage,a,b,settlement:fieldLab?v.here:undefined})) refresh('Research complete · '+entry.name);
     },'pulse');
     study.id='analyze';
     study.className='primary';
-    section.append(node('small',room.name+' · '+(room.id===hull.root?'Bridge console':'Science lab')),study);
+    section.append(node('small',fieldLab?'Field lab · '+v.genesis.colonies[v.here].name:room.name+' · '+(room.id===hull.root?'Bridge console':'Science lab')),study);
   }
   if (app.survey.leave) {
     const ship=button('Return to ship',()=>{
@@ -131,6 +132,8 @@ function research(app,entry,a,b,refresh) {
     const resume=button('Resume survey',app.close);
     (pair?.distinct && !entry.studied?ship:resume).className='primary';
     section.append(block('journalPair',resume,ship));
+  } else if (fieldLab) {
+    section.append(button('Back to field lab',app.close,'undo'));
   } else if (!available) {
     section.append(node('small','Use a science lab or the bridge in safe orbit to study sightings and advance time.'));
   } else {
@@ -155,7 +158,9 @@ function journal(app,body,{lineage,first=false}={}) {
       node('strong','Find the sky grazers'),
       node('p','Take the Cirrus skiff into the storm belt. Use Follow to frame a grazer, then choose Photo or press C. Name your discovery here.'),
       node('p','Bring two different sightings back to the bridge or a science lab. Compare an adult with a calf to chart the nearest feeding current.'));
-    if (clear && v.here==='saturn') body.append(launch(app));
+    if (app.mode==='surface' && app.city.pose.room==='lab') {
+      body.append(node('p','Bring your photos here to study them at the field lab.'),button('Back to field lab',app.close,'undo'));
+    } else if (clear && v.here==='saturn') body.append(launch(app));
     else if (app.mode==='clouds') body.append(button('Resume survey',app.close));
     else if (clear) body.append(button('Plot course to Saturn',()=>app.open('navigation',{to:'saturn'})));
     if (clear) body.append(calendarControls(app,()=>app.open('journal')));

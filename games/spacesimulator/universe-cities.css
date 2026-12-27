@@ -106,3 +106,25 @@
   .cityGroup { flex:auto }
   .cityPad button { min-height:30px; padding:1px 6px }
 }
+.cityDoors {
+  display:flex;
+  align-self:center;
+  gap:6px;
+  margin:auto var(--inset) 12px;
+}
+#cityHUD[data-frame] .cityDoors { display:none }
+.cityDoors:not([hidden]) + .cityPad,.cityDoors:not([hidden]) ~ .cityHint { margin-top:0 }
+.cityQuiz { display:flex; gap:6px; flex-wrap:wrap }
+#cityHUD[data-view=street] .cityTitle span { display:none }
+@media (min-width:760px) {
+  #cityHUD[data-view=street] .cityDoors { align-self:flex-end; margin-bottom:-40px }
+}
+@media (max-height:550px), (max-width:710px) {
+  #cityHUD[data-view=street] .cityPad { align-self:center }
+  .cityDoors { margin-bottom:6px }
+}
+@media (max-height:550px) and (min-width:530px) {
+  #cityHUD[data-view=street] .cityDoors { align-self:flex-end; margin-bottom:-40px }
+  #cityHUD[data-view=street] .cityPad { align-self:flex-start }
+  .cityDoors button { padding-inline:7px; font-size:12px }
+}

@@ -92,9 +92,10 @@ export function catalog(v,{lineage,kind,photo}) {
   v.journal.unshift(entry);
 }
 
-export function study(v,{lineage,a,b}) {
+export function study(v,{lineage,a,b,settlement}) {
   const {player:p,flight:f}=v;
-  check(p.room===f.blueprint.root || f.blueprint.parts.some(part=>part.id===p.room && part.type==='science'),
+  const fieldLab=settlement===v.here && v.genesis.colonies[settlement];
+  check(fieldLab || p.room===f.blueprint.root || f.blueprint.parts.some(part=>part.id===p.room && part.type==='science'),
     'Take the photos to the bridge or a science lab.');
   const entry=discovery(v,lineage);
   check(entry && !entry.studied,'Select an unstudied lineage.');

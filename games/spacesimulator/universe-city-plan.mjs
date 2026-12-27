@@ -1,5 +1,6 @@
 import { MathUtils } from '../../src/vidgen/data/three/three.core.js';
 import { PLOTS, GREEN, colonyReport } from './universe-genesis.mjs';
+import { doorway, walkInside } from './universe-city-life.mjs';
 
 const {clamp,smoothstep}=MathUtils;
 export const BLOCK=40;
@@ -77,7 +78,9 @@ export function aimCity(c,camera,aspect) {
   const narrow=smoothstep(1.24-aspect,0,.84);
   const {x,z,yaw,pitch,zoom,view}=c;
   if (view==='deck'||view==='street') {
-    camera.position.set(x,view==='deck'?OVERLOOK.y:2.08,z);
+    const floor=c.room?2.12:1.96;
+    const eye=floor+(OVERLOOK.y-floor)*smoothstep(c.lift??0,0,2.7);
+    camera.position.set(x,view==='deck'?OVERLOOK.y:eye,z);
     camera.fov=view==='deck'?deckLens(aspect).fov*zoom:70+19*narrow;
   } else {
     const skyline=view==='skyline';
@@ -89,7 +92,7 @@ export function aimCity(c,camera,aspect) {
     camera.position.set(x+range*Math.sin(bearing),y,z+range*Math.cos(bearing));
   }
   camera.aspect=aspect;
-  camera.rotation.set(pitch,yaw,0,'YXZ');
+  camera.rotation.set(pitch-.63*smoothstep(c.lift??0,0,2),yaw,0,'YXZ');
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
@@ -97,9 +100,15 @@ export function aimCity(c,camera,aspect) {
 // Walk along the boulevards. Resolve axes separately to slide past corners.
 export function walkCity(c,plan,forward,right,dt) {
   const {west,east,north,south}=plan;
-  const speed=dt*8/Math.max(1,Math.hypot(forward,right));
+  const speed=dt*(c.room?3.25:8)/Math.max(1,Math.hypot(forward,right));
   const dx=speed*(Math.cos(c.yaw)*right-Math.sin(c.yaw)*forward);
   const dz=speed*(-Math.sin(c.yaw)*right-Math.cos(c.yaw)*forward);
+  if (c.room) return walkInside(c,dx,dz);
+  const door=doorway(c);
+  if (door && Math.abs(door.x-c.x)<.73 && c.z+dz<17 && dz<0) {
+    c.room=door.id;
+    return walkInside(c,dx,dz);
+  }
   const road=x=>Math.abs(x-Math.round((x-20)/BLOCK)*BLOCK-20)<3.05;
   const x=clamp(c.x+dx,west-3,east+3);
   if (road(x)||road(c.z)) c.x=x;

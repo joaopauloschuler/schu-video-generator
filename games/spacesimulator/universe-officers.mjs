@@ -110,8 +110,8 @@ function badge(c) {
   return new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false}));
 }
 
-function avatar(art,c) {
-  const rig=new THREE.Group(), label=badge(c), {id}=c;
+export function avatar(art,c,badged=true) {
+  const rig=new THREE.Group(), label=badged?badge(c):null, {id}=c;
   if (c.remote) {
     rig.add(art.build('unit',unit));
     return {rig,label,animate:t=>rig.rotation.z=Math.sin(t*2)*.14};
@@ -142,7 +142,21 @@ function avatar(art,c) {
       leg.bend.rotation.x=seated?1.54:.57+.13*angle;
     }
   }
-  return {rig,label,animate};
+  function walk(distance,t,suited) {
+    animate(t,false,suited,false);
+    const phase=distance*4.45;
+    body.rotation.y=.13*Math.cos(phase);
+    body.rotation.z=.036*Math.sin(phase);
+    for (const {side,arm,leg} of joints) {
+      const stride=side*Math.sin(phase);
+      arm.top.rotation.set(.41*stride+.1,0,side*.18);
+      arm.bend.rotation.x=-.49-.16*stride;
+      const bend=.13+.65*Math.max(0,side*Math.cos(phase))**2;
+      leg.top.rotation.set(-.41*stride-.5*bend,0,side*.035);
+      leg.bend.rotation.x=bend;
+    }
+  }
+  return {rig,label,animate,walk};
 }
 
 const forward=new THREE.Vector3(0,0,-1), mount=new THREE.Quaternion();

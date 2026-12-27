@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { both,steel,white,ink,seam,gold,blue,amber,cyan,lamp,red } from './universe-cabin-art.mjs';
 import { residence } from './universe-city-works.mjs';
+import { CROSSINGS, streetLife } from './universe-city-life.mjs';
+import { residents } from './universe-residents.mjs';
 import { BLOCK } from './universe-city-plan.mjs';
 
 function avenue(art,x,z,vertical) {
@@ -11,12 +13,20 @@ function avenue(art,x,z,vertical) {
     else box(tint,x+along,y,z+across,w,h,d);
   }
   paving(0x364052,0,0,40,.12,7.9,vertical?.058:.083);
-  for (let n=-3;n<=3;n++) paving(white,n*4.5,0,1.94,.023,.14,.158);
+  const hub=!vertical && x===0 && z===20;
+  for (let n=-3;n<=3;n++) if (!hub||Math.abs(n)!==1) paving(white,n*4.5,0,1.94,.023,.14,.158);
+  if (hub) for (const x of CROSSINGS) {
+    for (let n=-4;n<=4;n++) paving(white,x,n*.58,1.79,.023,.33,.161);
+    for (const s of both) {
+      paving(cyan,x,s*2.64,1.93,.025,.09,.17);
+      paving(steel,x+s*2.72,s*1.34,.16,.03,2.37,.161);
+    }
+  }
   for (const side of both) {
     paving(steel,0,side*3.4,32,.14,1.26,.159);
     paving(amber,0,side*2.74,31.9,.023,.085,.166);
     for (const d of [-13,9]) {
-      const a=x+(vertical?3.55:d)*side,b=z+(vertical?d:3.55)*side;
+      const a=x+(vertical?3.79:d)*side,b=z+(vertical?d:3.79)*side;
       box(ink,a,2.28,b,.19,4.49,.19);
       box(white,a,1.1,b,.32,1.66,.32);
       const dx=vertical?-side:0,dz=vertical?0:-side;
@@ -71,19 +81,7 @@ function districts(art,plan) {
   }
 }
 
-// A convoy winds around the outside of the built-up area. Tangent along
-// each rounded corner comes from the same curve that places the vehicles.
-function traffic(scene,art,plan) {
-  const {west,east,north,south}=plan;
-  const path=new THREE.CurvePath();
-  const v=(x,z)=>new THREE.Vector2(x,z);
-  const points=[v(west+4,south),v(east-4,south),v(east,south-4),v(east,north+4),
-    v(east-4,north),v(west+4,north),v(west,north+4),v(west,south-4)];
-  for (let i=0;i<8;i+=2) {
-    const a=points[i],b=points[i+1],c=points[(i+2)%8];
-    path.add(new THREE.LineCurve(a,b));
-    path.add(new THREE.QuadraticBezierCurve(b,i%4?v(b.x,c.y):v(c.x,b.y),c));
-  }
+function traffic(scene,art,life) {
   const kit=art.kit,bins=kit.bins();
   kit.materials.headlamp=new THREE.MeshBasicMaterial({vertexColors:true});
   function add(tint,geometry,x,y,z) {
@@ -110,19 +108,32 @@ function traffic(scene,art,plan) {
     new THREE.MeshBasicMaterial({color:0xffdd97,transparent:true,depthWrite:false,map:art.glow,blending:THREE.AdditiveBlending}));
   shine.position.z=2.4;
   truck.add(shine);
-  const fleet=Array.from({length:Math.min(8,Math.ceil(plan.report.population/28))},()=>truck.clone());
-  scene.add(...fleet);
-  const length=path.getLength();
-  return t=>fleet.forEach((truck,i)=>{
-    const u=(t*6/length+i/fleet.length)%1;
-    const p=path.getPoint(u),heading=path.getTangent(u);
-    truck.position.set(p.x,.22,p.y);
-    truck.rotation.y=Math.atan2(heading.x,heading.y);
+  const stops=new THREE.Mesh(new THREE.BoxGeometry(1.26,.095,.06),new THREE.MeshBasicMaterial({color:red}));
+  stops.position.set(0,1.24,-1.66);
+  truck.add(stops);
+  const fleet=life.cars.map(c=>{
+    const vehicle=truck.clone();
+    scene.add(vehicle);
+    return {vehicle,c};
+  });
+  return ()=>fleet.forEach(({vehicle,c})=>{
+    vehicle.position.set(c.x,.18,c.z);
+    vehicle.rotation.y=c.angle;
+    vehicle.children.at(-1).visible=c.braking;
   });
 }
 
 export function neighborhoods(scene,art,plan) {
   streets(art,plan);
   districts(art,plan);
-  return traffic(scene,art,plan);
+  const life=streetLife(plan);
+  const drive=traffic(scene,art,life),crowd=residents(scene,plan,life);
+  let previous;
+  return {update(camera,pose,t) {
+    const elapsed=Math.min(.125,t-(previous??t));
+    previous=t;
+    for (let remaining=elapsed;remaining>0;remaining-=.04) life.step(Math.min(.04,remaining),pose);
+    drive();
+    crowd.update(camera,pose,t);
+  },dispose:crowd.dispose};
 }
