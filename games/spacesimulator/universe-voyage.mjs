@@ -3,7 +3,7 @@ import { catalog, nameSpecies, study } from './universe-journal.mjs';
 import { starter, stats } from './yard-blueprint.mjs';
 import { STEP, createFlight, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
-  BUILDINGS, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
+  BUILDINGS, GREEN, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
 } from './universe-genesis.mjs';
 import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
 import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
@@ -194,7 +194,9 @@ export function objective(v) {
   }
   if (!proxima.buildings.some(b => b.type === 'observatory')) return { ...order('Build a radio observatory on Proxima b'),world:'proxima' };
   if (!v.upgrades.ember && v.here==='proxima') return { panel:'radio',title:'Investigate the signal' };
-  if (!proxima.buildings.some(b => b.type === 'climate')) return { ...order('Build a climate array on Proxima b'),world:'proxima' };
+  if (proxima.progress<GREEN && !proxima.buildings.some(b => b.type === 'climate')) {
+    return { ...order('Build a climate array on Proxima b'),world:'proxima' };
+  }
   if (!v.upgrades.ember) return { panel:'radio',title:'Investigate the signal' };
   return order('Manage the colonies');
 }

@@ -20,10 +20,11 @@ export function tenderTarget(g,key) {
 // Keep the next useful project selected while the warehouses fill. The player
 // can always choose a different location or project.
 export function project(g,world) {
-  const { counts,freePower,population,beds }=colonyReport(g,world);
+  const { counts,freePower,population,beds,nextStage }=colonyReport(g,world);
   const colony=g.colonies[world];
   const proposals=['factory','observatory','climate','farm','life'];
-  const type=proposals.find(t=>!counts[t] && freePlot(colony,t)!=null) ?? (population===beds?'habitat':'mine');
+  const type=proposals.find(t=>!counts[t] && (t!=='climate' || nextStage) && freePlot(colony,t)!=null)
+    ?? (population===beds?'habitat':'mine');
   const powered=freePower+BUILDINGS[type].power>=0 ? type : 'reactor';
   const plot=freePlot(colony,powered);
   return plot==null ? {plot:12} : {type:powered,plot};
