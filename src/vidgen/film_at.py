@@ -37,7 +37,7 @@ MAX_SHEET_FRAMES = 25
 TILE_WIDTH = 480
 #: Words shown on each side of the current one.
 WORDS_AROUND = 4
-#: The times of ``timings.json`` are rounded; a frame that starts with a scene belongs to it.
+#: The times of ``timings.json`` are rounded; a time this little before a frame, scene or beat is its start.
 _ROUNDING = 1e-5
 
 
@@ -127,7 +127,7 @@ def look_at(project: Project, preview: bool, times: Sequence[float], around: flo
         _write_png(m.picture, _frame(video, fps, m.frame, width))
         if m.sheet is not None:
             tiles = [
-                (_frame(video, fps, n, TILE_WIDTH), f"{'> ' if n == m.frame else ''}{format_time(n / fps, 2)}  {scenes_at(timings, n / fps)[0]['id']}")
+                (_frame(video, fps, n, TILE_WIDTH), f"{'> ' if n == m.frame else ''}{_frame_label(n, fps)}  {scenes_at(timings, n / fps)[0]['id']}")
                 for n in sheet_frames(m.time, around, count | 1, duration, fps)
             ]
             _write_png(m.sheet, np.asarray(contact_sheet(tiles, sheet_columns(len(tiles), None))))
@@ -136,7 +136,12 @@ def look_at(project: Project, preview: bool, times: Sequence[float], around: flo
 
 def frame_at(time: float, duration: float, fps: float) -> int:
     """The number of the frame shown at ``time``; the film's last one at its end."""
-    return min(math.floor(time * fps + 1e-6), round(duration * fps) - 1)
+    return min(math.floor((time + _ROUNDING) * fps), round(duration * fps) - 1)
+
+
+def _frame_label(frame: int, fps: float) -> str:
+    """The time of a frame rounded up to 0.01 s: ``vidgen at`` with it shows this frame, not the one before."""
+    return format_time(math.ceil(frame / fps * 100 - 1e-3) / 100, 2)
 
 
 def sheet_frames(time: float, around: float, count: int, duration: float, fps: float) -> list[int]:

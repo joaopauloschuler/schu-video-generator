@@ -96,6 +96,16 @@ def test_the_project_is_told_from_the_times() -> None:
             split(values)
 
 
+def test_times_may_follow_an_option(capsys: pytest.CaptureFixture[str]) -> None:
+    parse = cli.build_parser().parse_args
+    for argv in ([".", "--preview", "0:01", "2"], ["--preview", ".", "--around", "3", "0:01", "2"], [".", "0:01", "--preview", "2"]):
+        args = parse(["at", *argv])
+        assert (args.times, args.preview) == ([".", "0:01", "2"], True)
+    assert cli.main(["at", ".", "--preview", "--bogus", "1"]) == 2 and cli.main(["export", "gif", ".", "--preview", "1"]) == 2
+    assert [line for line in capsys.readouterr().err.splitlines() if "unrecognized" in line] == [
+        "vidgen: error: unrecognized arguments: --bogus 1", "vidgen: error: unrecognized arguments: 1"]
+
+
 def test_export_takes_the_same_times(capsys: pytest.CaptureFixture[str]) -> None:
     args = cli.build_parser().parse_args(["export", "gif", ".", "--from", "0:02", "--to", "1:02.5"])
     assert (args.from_, args.to) == (2.0, 62.5)
@@ -125,6 +135,16 @@ def test_two_scenes_in_a_crossfade(root: Path) -> None:
     assert m.transition == "crossfade" and [(s.id, s.offset) for s in m.scenes] == [("costs", 0.0), ("sales", 5.5)]
     assert [b.id for b in m.beats] == ["sales_b2"]
     assert [s.id for s in moment(root, 5.499).scenes] == ["sales"] and [s.id for s in moment(root, 6.0).scenes] == ["costs"]
+
+
+def test_a_rounded_time_gives_the_frame_that_starts_then() -> None:
+    """``timings.json`` has 1/3 s as 0.333333: the scene that starts then and the picture before it do not go together."""
+    for fps in (7, 15, 24, 30, 60):
+        for frame in range(10 * fps):
+            assert film_at.frame_at(round(frame / fps, 6), 10.0, fps) == frame
+            label = film_at._frame_label(frame, fps)
+            assert film_at.frame_at(sheets.parse_time(label), 10.0, fps) == frame
+    assert film_at.frame_at(0.333, 10.0, 30) == 9
 
 
 def test_between_two_beats_and_two_beats_at_once(root: Path) -> None:

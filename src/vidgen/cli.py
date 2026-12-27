@@ -3244,6 +3244,16 @@ class UsageError(Exception):
 class _Parser(argparse.ArgumentParser):
     """An ArgumentParser whose errors raise :class:`UsageError`, so ``--json`` can report them."""
 
+    #: The list of positionals that also takes the ones written after an option (argparse stops at the first group).
+    late_positionals: str | None = None
+
+    def parse_known_args(self, args: Any = None, namespace: Any = None) -> tuple[Any, list[str]]:
+        found, rest = super().parse_known_args(args, namespace)
+        if self.late_positionals is not None and not any(value.startswith("-") for value in rest):
+            getattr(found, self.late_positionals).extend(rest)
+            rest = []
+        return found, rest
+
     def error(self, message: str) -> NoReturn:
         raise UsageError(self, message)
 
@@ -3745,6 +3755,7 @@ def build_parser() -> argparse.ArgumentParser:
         "at", help="what is on screen at a time of the rendered film: the scene, the beat, their lines in the config, the word being said, and the picture (exports/at/)",
         usage="%(prog)s [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]",
     )
+    p.late_positionals = "times"   # `vidgen at . --preview 0:01`
     p.add_argument("times", nargs="+", metavar="TIME", help="seconds, M:SS or H:MM:SS (83.5, 1:23.5); an argument of another form is the project (default: .)")
     p.add_argument("--around", type=float, metavar="SECONDS", help="also a sheet (PNG) of the frames from this long before to this long after each time, at most 30")
     p.add_argument("--count", type=int, metavar="N", help="with --around: frames on the sheet, 3 to 25, odd (default: 9)")

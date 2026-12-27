@@ -648,8 +648,8 @@ vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [
 
 What the **rendered film** shows at a time, for a remark such as "at 1:23 the label is wrong". Render the video
 first; `--preview` looks at the preview render. A `TIME` is seconds, `M:SS` or `H:MM:SS`. An argument of another
-form is the project (default: the current folder; write a folder named `12` as `./12`). Give the project and the
-times one after the other, with the options before or after them.
+form is the project (default: the current folder; write a folder named `12` as `./12`). The project, the times and
+the options may come in any order.
 
 ```
 $ vidgen at 0:12.4 --preview
@@ -667,6 +667,7 @@ $ vidgen at 0:12.4 --preview
   `(estimated)`: the beat has no [word timings](#captions) for its voice, so the place is worked out from the text.
 - **Lines**: where the scene and the beat are written in the config **as it is now**. When the film is out of date, a
   warning says so; the scenes, beats and words are still the film's. `(no longer in the config)`: that id is gone.
+  In a translated variant they are the lines of the source text; the translation is in its `translations:` file.
 - **Picture**: `exports/at/<output>[_<variant>][_preview]_<seconds>s.png`, the film's frame at its full size. A second run
   replaces it. The film's length as a time gives its last frame; a later time is an error.
 - `--around SECONDS` (at most 30) also writes `..._around_<seconds>s.png`, a contact sheet of the frames from that long before
