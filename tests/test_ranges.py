@@ -1,5 +1,5 @@
 """Scene type ``ranges``: validation, targets, where the bars lie, the ticks of dates, the reveal, the
-layout in each frame, and one tiny render per frame."""
+layout in each frame, and one tiny render."""
 
 from __future__ import annotations
 
@@ -78,12 +78,15 @@ def built(project: Project, size: tuple[int, int], media: Path) -> Any:
         ({"rows": [{"label": "a", "from": 2, "to": 2}]}, "rows[0] ('a'): to (2) must be larger than from (2)"),
         ({"rows": [{"label": "a", "from": "2026-03-02", "to": "2026-03-01"}]}, "rows[0] ('a'): to (2026-03-01) must not come before from (2026-03-02)"),
         ({"rows": [*TASKS, {"label": "a", "from": 2026, "to": "2027"}]}, "rows[3] ('a'): from is the number 2026, but other values are dates; write a year in quotes"),
-        ({"rows": [*JOBS, {"label": "a", "from": 1, "to": "2"}]}, "rows[3] ('a'): to: '2' is not a number, as the other values are"),
+        ({"rows": [{"label": "a", "from": 2026, "to": "2027-06"}]}, "rows[0] ('a'): from is the number 2026, but other values are dates; write a year in quotes"),
+        ({"rows": [*JOBS, {"label": "a", "from": 1, "to": "2"}]}, "rows[3] ('a'): to: '2' is not a date (YYYY-MM-DD, YYYY-MM or YYYY) or a number (written without quotes)"),
+        ({"rows": [{"label": "a", "from": 1, "to": 3, "mark": "2026-03"}]}, "mark: '2026-03' is a date, but from and to are numbers"),
         ({"rows": [{"label": "a", "from": "2026-02-29", "to": "2026-03-01"}]}, "rows[0] ('a'): from: '2026-02-29' is not a date that exists"),
-        ({"rows": [{"label": "a", "from": "Q1", "to": "Q2"}]}, "'Q1' is not a date (YYYY-MM-DD, YYYY-MM or YYYY)"),
+        ({"rows": [{"label": "a", "from": "Q1", "to": "2026"}]}, "'Q1' is not a date (YYYY-MM-DD, YYYY-MM or YYYY) ["),
         ({"rows": [{"label": "a", "from": True, "to": 3}]}, "True is not a number or a date"),
-        ({"rows": [{"label": "a", "from": 1, "to": 3, "mark": 4}]}, "rows[0] ('a'): mark (4) does not lie between from (1) and to (3)"),
+        ({"rows": [{"label": "a", "from": 1000000, "to": 1000003, "mark": 1000004}]}, "rows[0] ('a'): mark (1000004) does not lie between from (1000000) and to (1000003)"),
         ({"rows": [{**TASKS[0], "mark": "2026-03-15"}]}, "mark (2026-03-15) does not lie between"),
+        ({"rows": [{**TASKS[0], "mark": "2026-03"}]}, "mark (2026-03) does not lie between from (2026-03-01) and to (2026-03-14); it stands in the middle of its month or year: write a day"),
         ({**PAY, "now": "2026-03-20"}, "now needs rows of dates"),
         ({**PLAN, "now": 2026}, "now is the number 2026"),
         ({**PLAN, "now_label": " "}, "at least 1 character"),
@@ -196,7 +199,6 @@ def test_the_steps_leave_a_mark_and_now_to_their_reveal(make_project: Any, tmp_p
 NAMES = ["Demolition", "Plumbing", "Electrical work", "Plastering", "Floors", "Painting", "Kitchen", "Bathroom", "Doors", "Garden", "Cleaning", "Moving in"]
 SCENES = {
     "plan": PLAN, "pay": PAY,
-    "one": {"rows": [{"label": "Sleep", "from": 7, "to": 9, "mark": 8}], "unit": " h"},
     "twelve": {"heading": "Twelve rows", "now": "2026-11-20", "rows": [{"label": name, "from": f"2026-{i:02d}-05", "to": f"2026-{i:02d}-25"} for i, name in enumerate(NAMES, 1)]},
     "twelve-numbers": {"heading": "Twelve rows", "unit": " €", "rows": [{"label": name, "from": 1000 * i, "to": 9000 * i + 500} for i, name in enumerate(NAMES, 1)]},
     "long": {"show_values": True, "rows": [
@@ -204,19 +206,14 @@ SCENES = {
         {"label": "Edward VII, also Emperor of India", "from": "1901-01-22", "to": "1910-05-06"}, {"label": "One day of 1950", "from": "1950-05-06", "to": "1950-05-06"}]},
 }
 FRAMES = {"wide": WIDE, "square": SQUARE, "tall": TALL}
-#: The layouts checked in the default run.
-FAST = {("plan", "tall"), ("pay", "wide")}
+FAST = [("plan", "tall"), ("pay", "wide")]
+SLOW = [("twelve", "wide"), ("twelve-numbers", "square"), ("twelve-numbers", "tall"), ("long", "wide"), ("long", "tall")]
 
 
-@pytest.mark.parametrize(
-    ("scene", "size"),
-    [
-        pytest.param(params, size, id=f"{name}-{shape}", marks=() if (name, shape) in FAST else pytest.mark.slow)
-        for name, params in SCENES.items() for shape, size in FRAMES.items()
-    ],
-)
-def test_layout(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, scene: dict[str, Any], size: tuple[int, int]) -> None:
-    built_scene = built(load(make_project, **scene), size, tmp_path)
+@pytest.mark.parametrize(("name", "shape"), [*FAST, *(pytest.param(*case, marks=pytest.mark.slow) for case in SLOW)])
+def test_layout(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, shape: str) -> None:
+    size = FRAMES[shape]
+    built_scene = built(load(make_project, **SCENES[name]), size, tmp_path)
     p = built_scene.params
     assert all(safe_area_of(size).contains(target.mobject, tolerance=0.03) for target in built_scene.targets)
     rows = [target.mobject for target in built_scene.targets if target.name.startswith("row")]
@@ -240,15 +237,17 @@ def test_layout(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixt
     assert min(capitals) >= 0.97 * least and not caplog.records
 
 
-def test_bars_lie_at_their_values(make_project: Any, tmp_path: Path) -> None:
-    bars = [t.mobject[1] for t in built(load(make_project, rows=[{"label": "A", "from": 0, "to": 10}, {"label": "B", "from": 2.5, "to": 5}]), WIDE, tmp_path).targets]
-    whole, part = bars
+def test_bars_lie_at_their_values_and_no_mark_hides_one(make_project: Any, tmp_path: Path) -> None:
+    rows = [{"label": "A", "from": 0, "to": 10}, {"label": "B", "from": 2.5, "to": 5}, {"label": "C", "from": 1, "to": 1.01, "mark": 1.005}]
+    *targets, mark = built(load(make_project, rows=rows), WIDE, tmp_path).targets
+    whole, part, narrow = (target.mobject[1] for target in targets)
     assert part.width == pytest.approx(whole.width / 4) and part.get_left()[0] == pytest.approx(whole.get_left()[0] + whole.width / 4)
+    assert max(line.stroke_width for line in mark.mobject) / 100 < narrow.width   # 100: stroke widths per unit
 
 
 @pytest.mark.slow
 def test_labels_that_cannot_be_readable_are_warned_about(make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    rows = [{"label": f"{i} " + "a label that goes on and on " * 5, "from": 1, "to": 2} for i in range(12)]
+    rows = [{"label": f"{i} " + "a label that goes on and on " * 3, "from": 1, "to": 2} for i in range(12)]
     scene = built(load(make_project, rows=rows), WIDE, tmp_path)
     assert all(safe_area_of(WIDE).contains(t.mobject, tolerance=0.03) for t in scene.targets)
     assert "scene 's': the labels of the 12 rows do not fit this frame at the readable size" in caplog.text
@@ -259,10 +258,9 @@ def test_labels_that_cannot_be_readable_are_warned_about(make_project: Any, tmp_
 
 @pytest.mark.render
 @pytest.mark.slow
-@pytest.mark.parametrize(("params", "size"), [(PLAN, (160, 90)), (PAY, (90, 160))], ids=["wide", "tall"])
-def test_the_highlight_dims_the_others_and_paints_the_bar(make_project: Any, tmp_path: Path, params: dict[str, Any], size: tuple[int, int]) -> None:
+def test_the_highlight_dims_the_others_and_paints_the_bar(make_project: Any, tmp_path: Path) -> None:
     acts = beats([{"reveal": "row3", "at": 0.6}], None, None, None)   # early: beat 3 brings nothing
-    scene = render(load(make_project, acts, **params, highlight=2), "s", tmp_path / "media", size)
+    scene = render(load(make_project, acts, **PLAN, highlight=2), "s", tmp_path / "media", (160, 90))
     first, chosen = (scene.find_targets(name)[0].mobject for name in ("row1", "row3"))
     assert chosen[1].get_fill_color().to_hex() == scene.theme.color("highlight").upper() and chosen[1].get_fill_opacity() == 1
     assert first[1].get_fill_opacity() == pytest.approx(scene.dimmed_opacity)

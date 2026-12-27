@@ -41,6 +41,9 @@ NARROWEST_BAR = 0.1
 #: How far a mark reaches above and below its bar, as a share of the bar's height (below a label: half
 #: the gap).
 MARK_REACH = 0.16
+#: Narrowest bar (units) with an edge of the background's color beside its mark, which would hide a
+#: narrower one.
+LEAST_EDGED = 0.4
 #: In capital letters of the label: an icon's height and the space beside it.
 ICON_HEIGHT, ICON_GAP = 1.5, 0.6
 #: A line of text is drawn up to this many times as wide as ``measure_text`` estimates.
@@ -87,7 +90,7 @@ def range_spans(rows: list[RangeRow]) -> list[Span]:
     """Where the bars lie: numbers at their values, dates in days (``date.toordinal()``). A bar of dates
     ends after the last day of ``to``; a mark stands in the middle of its day, month or year. A
     ``ValueError`` names the row that cannot be drawn."""
-    has_dates = any(isinstance(row.from_, str) for row in rows)
+    has_dates = any(isinstance(value, str) and is_date_text(value) for row in rows for value in (row.from_, row.to))
     spans = []
     for i, row in enumerate(rows):
         where = f"rows[{i}] ({row.label!r})"
@@ -97,23 +100,26 @@ def range_spans(rows: list[RangeRow]) -> list[Span]:
             raise ValueError(f"{where}: to ({_typed(row.to)}) must {'not come before' if has_dates else 'be larger than'} from ({_typed(row.from_)})")
         mark = None
         if row.mark is not None:
-            mark = sum(axis_place(row.mark, f"{where}: mark", has_dates)) / 2
+            mark_start, mark_end = axis_place(row.mark, f"{where}: mark", has_dates)
+            mark = (mark_start + mark_end) / 2
             if not start <= mark <= end:
-                raise ValueError(f"{where}: mark ({_typed(row.mark)}) does not lie between from ({_typed(row.from_)}) and to ({_typed(row.to)})")
+                advice = "; it stands in the middle of its month or year: write a day" if mark_end - mark_start > 1 else ""
+                raise ValueError(f"{where}: mark ({_typed(row.mark)}) does not lie between from ({_typed(row.from_)}) and to ({_typed(row.to)}){advice}")
         spans.append(Span(start, end, mark))
     return spans
 
 
 def axis_place(value: float | str, where: str, has_dates: bool) -> tuple[float, float]:
     """Where ``value`` begins and ends on the axis: a number at one place, a date over its days. A
-    ``ValueError`` names ``where`` it is not what ``has_dates`` asks for."""
+    ``ValueError`` names ``where`` when it is not what ``has_dates`` asks for."""
     if not isinstance(value, str):
         if has_dates:
-            raise ValueError(f"{where} is the number {value:g}, but other values are dates; write a year in quotes ('2026')")
+            raise ValueError(f"{where} is the number {_typed(value)}, but other values are dates; write a year in quotes ('2026')")
         return value, value
-    if not has_dates or not is_date_text(value):
-        wanted = "a date (YYYY-MM-DD, YYYY-MM or YYYY)" if has_dates else "a number, as the other values are (without quotes)"
-        raise ValueError(f"{where}: {value!r} is not {wanted}")
+    if not is_date_text(value):
+        raise ValueError(f"{where}: {value!r} is not a date (YYYY-MM-DD, YYYY-MM or YYYY){'' if has_dates else ' or a number (written without quotes)'}")
+    if not has_dates:
+        raise ValueError(f"{where}: {value!r} is a date, but from and to are numbers")
     days = date_days(value)
     if days is None:
         raise ValueError(f"{where}: {value!r} is not a date that exists")
@@ -121,7 +127,7 @@ def axis_place(value: float | str, where: str, has_dates: bool) -> tuple[float, 
 
 
 def _typed(value: float | str) -> str:
-    return value if isinstance(value, str) else f"{value:g}"
+    return value if isinstance(value, str) else f"{value:.15g}"
 
 
 class _Plan(NamedTuple):
@@ -260,7 +266,7 @@ class Ranges(NarratedScene):
             if self.now is None:
                 return None
             if not self.has_dates:
-                raise ValueError("now needs rows of dates (mark is for a number in one row)")
+                raise ValueError("now needs rows of dates, with years in quotes ('2026'); for a number in one row use its mark")
             return sum(axis_place(self.now, "now", True)) / 2
 
         def value_texts(self) -> list[str]:
@@ -306,7 +312,7 @@ class Ranges(NarratedScene):
             parts = VGroup(self._label(i, y, body, plan), bar)
             if self._values[i] is not None:
                 parts.add(self._value(self._values[i], bar, parts[0], body, plan))
-            mark = self._mark(axes.x_pos(span.mark), y, plan) if span.mark is not None else None
+            mark = self._mark(axes.x_pos(span.mark), bar, plan) if span.mark is not None else None
             if mark is not None:
                 parts.add(mark)
             rows.append(self.target([f"row{i + 1}", f"row:{row.label}"], parts, entrance=lambda i=i: self._bring_in(rows[i], marks[i]), outline=bar))
@@ -386,12 +392,13 @@ class Ranges(NarratedScene):
             right, baseline = bar.get_right()[0] + SIDE_GAP + text.width, bar.get_y() - self._cap * self._value_size / 2
         return self._over_lines(text.shift([right - text.get_right()[0], baseline - text_baseline(text), 0]))
 
-    def _mark(self, x: float, y: float, plan: _Plan) -> VGroup:
-        """A tick at ``x`` across a bar at height ``y``, with an edge that parts it from the bar."""
+    def _mark(self, x: float, bar: Rectangle, plan: _Plan) -> VGroup:
+        """A tick at ``x`` across ``bar``, with an edge that parts it from a bar wide enough."""
         reach = UP * (plan.bar_height / 2 + (LABEL_GAP / 2 if plan.is_stacked else MARK_REACH * plan.bar_height))
-        ends = np.array([x, y, 0]) - reach, np.array([x, y, 0]) + reach
-        edge = Line(*ends, stroke_width=12, color=self.theme.background)
-        return VGroup(edge, Line(*ends, stroke_width=5, color=self.theme.color(self.params.mark_color))).set_z_index(1)
+        middle = np.array([x, bar.get_y(), 0])
+        ends = middle - reach, middle + reach
+        edge = [Line(*ends, stroke_width=12, color=self.theme.background)] if bar.width >= LEAST_EDGED else []
+        return VGroup(*edge, Line(*ends, stroke_width=5, color=self.theme.color(self.params.mark_color))).set_z_index(1)
 
     def _now(self, axes: ChartAxes) -> tuple[Line, Paragraph]:
         """The line at ``now`` over the height of the plot and its text above it."""
