@@ -523,6 +523,7 @@ def test_a_tour_of_a_picture_holds_every_stop(make_project, media: Path) -> None
     scene = render(project, "s", media)
     moves = camera_moves(scene, "s_b1")
     assert len(moves) == 2 and all(m.requested is None for m in moves) and not camera_moves(scene, "s_b2")
+    assert "display_image_mobject" in vars(scene.renderer.camera)   # drawn only where it shows (picture_drawing)
     picture, frame = scene.find_targets("image")[0].mobject, scene.camera.frame
     assert frame.width < scene.frame_width / 2
     assert frame.get_x() == pytest.approx(picture.get_left()[0] + 0.8 * picture.width, abs=0.01)

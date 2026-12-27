@@ -797,5 +797,4 @@ Nice-to-have / performance
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
 - [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first
-- [ ] A deep `zoom` into a picture is slow at 1080p (8x: about 9 s and 1.2 GB per frame while the camera moves): Manim enlarges the whole picture before it cuts out the view (`display_image_mobject`); draw only the part in view
 - [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip

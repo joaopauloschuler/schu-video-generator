@@ -43,6 +43,7 @@ from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shor
 from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, ActionConfig, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GenerateImage, generated_image
+from vidgen.picture_drawing import install_cropped_drawing
 from vidgen.project import Project
 from vidgen.references import draws_overlays
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
@@ -371,6 +372,7 @@ class NarratedScene(MovingCameraScene):
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
         super().__init__(**scene_kwargs)
+        install_cropped_drawing(self.renderer.camera)
         self._draw_backdrop()
         self.capture = capture
         if capture is not None:

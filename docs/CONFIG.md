@@ -19413,6 +19413,7 @@ in the scene. A magnifier on a target without a still picture is an error when t
 - A warning says when the picture has too few pixels: when each covers more than 2 pixels of the
   video's `format` (in previews too).
 - Not with `ken_burns`, which moves the picture.
+- Close views draw slowly with Manim 0.19 (many seconds per frame at 8x); use 0.20 or later.
 
 **Timing.** Actions never make a beat longer. An action is due `at` x the beat's narration
 (the time until the next beat starts, when that one has
