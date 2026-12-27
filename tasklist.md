@@ -526,6 +526,19 @@ Bugs / correctness
 - [ ] A `type` text of a `screenshot` step, or a narration text, made only of invisible characters (zero-width space) is accepted by `vidgen validate`: the first stops the render with a traceback, the second is sent to the voice as a paid request (so are `...` alone and an emoji alone)
 - [ ] `music_data`: a custom `t0` above about 89 000 s on a looping score stops with an `OverflowError`
 - [ ] `pronunciation: {word: ""}` drops the word from the voice, and `vidgen validate` says nothing
+- [ ] A `callout` with `kind: circle` around a wide `table` cell cuts through the text of the next cell; on a `pie` slice the mark is the slice's bounding box, so it also frames its neighbours
+- [ ] A later callout avoids only the label of an unnamed kept callout, not its mark or its line
+- [ ] `line_chart` in 9:16: a callout on the last point covers the legend's last entry and part of the curve
+- [ ] `line_chart` with `stops`: the grid is drawn over the end labels, and lint then reports `covered_text` (also for the guide's own example): put the grid below the lines and a plate behind labels inside the plot
+- [ ] `diagram`: a hub with five labelled arrows, `LR` in 9:16, stacks its labels over neighbouring arrows
+- [ ] `diagram`: a plain word wider than the wrap width shrinks inside a box of its full width; `measure_text` of plain text is 4 to 16 % short, so a node can get a line more than planned
+- [ ] `table`: a number column with `0.125` and `0.3` shows `0.12`; a digit is lost without a word
+- [ ] `bullets` in 9:16: a long heading becomes three lines about half the size of the bullets, and lint says nothing
+- [ ] `process` with `layout: circle` in 16:9 with captions: stage texts of 2 to 4 words fall below the readable size while much of the width stays empty; widen the cards
+- [ ] Subtitle and caption lines can split a time ("at 9 / a.m.")
+- [ ] `output: {path: out.mp4}` gets the misleading hint "quote text that contains ': '"; it should say `output: out.mp4`
+- [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: it takes the step key `click` of `screenshot` for a param
+- [ ] `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails with pydantic 2.14, which names a wrong key `key 'mouth'` instead of `mouth.[key]`: accept both in the test
 
 Quality (what an agent's video looks like)
 - [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
@@ -673,6 +686,8 @@ Nice-to-have / performance
 - [ ] `vidgen plan` shortens the label "**Just right**: ..." to `Right`, and "Water pulls flavour out of ground coffee" to "Water pulls flavour out of ground"
 - [ ] "Visit example.com/coffee" in narration gets no "voice may read literally" warning: `_FRAGMENT` (`narration_text.py`) knows only `http(s)://` and `www.`
 - [ ] Before there is audio, lint can report vidgen's own time estimate as too fast ("4.12 words/s") when a text has a number: the estimate counts "2020" as one word, lint as spoken words
+- [ ] Feature: `highlight` (also `timeline.now`, `icon_grid.groups`, `bar_chart.difference`) accepts the scene's target names (`item2`, `bar:Italy`), as actions do. A bare number counts from 0 there and from 1 in actions, so `highlight: 2` lights the third item: `vidgen validate` should name the item it means
+- [ ] Feature: `end_card` with `qr: "https://..."`: a QR code drawn dark on light in every theme (`segno`), with checks of its size on screen and of the time it can be scanned
 - [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
 - [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
 - [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
