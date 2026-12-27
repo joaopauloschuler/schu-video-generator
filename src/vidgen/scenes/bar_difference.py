@@ -10,7 +10,6 @@ import numpy as np
 from pydantic import StrictInt
 
 from vidgen.api import *
-from vidgen.layout import needed_decimals
 
 from .bio_draw import arrow_head
 from .chart_numbers import MOST_DECIMALS, rounded_percent
@@ -124,7 +123,7 @@ def _percent(percent: Decimal) -> str:
     if short == 0:
         exact = float(percent)
         return _signed(exact, honest_format([exact])) + "%"
-    return _signed(short, f"{{:,.{needed_decimals([short], decimals)}f}}") + "%"
+    return _signed(short, auto_format([short], decimals)) + "%"
 
 
 def _signed(value: float, fmt: str) -> str:

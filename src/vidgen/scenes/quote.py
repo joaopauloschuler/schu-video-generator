@@ -11,16 +11,19 @@ SINGLE_MARKS, DOUBLE_MARKS = "‘’'", "“”„«»\""
 
 
 def without_outer_marks(text: str) -> str:
-    """``text`` without the quotation marks around all of it (also nested pairs, and a double mark
-    at one end that is the only one); ``text`` itself when nothing else is in it."""
+    """``text`` without the quotation marks around all of it (also nested pairs, two double marks that
+    do not match, and one at only one end); ``text`` itself when nothing else is in it."""
     shown = text.strip()
     while shown:
         if _is_one_quotation(shown):
             shown = shown[1:-1].strip()
-        elif sum(map(shown.count, DOUBLE_MARKS)) == 1 and shown != shown.strip(DOUBLE_MARKS):
-            shown = shown.strip(DOUBLE_MARKS).strip()
-        else:
+            continue
+        opened, closed = shown[0] in DOUBLE_MARKS, shown[-1] in DOUBLE_MARKS
+        inside = shown[opened : len(shown) - closed]
+        is_inch = shown[-1] == '"' and not opened and inside[-1].isnumeric()   # 6'2"
+        if inside == shown or is_inch or not set(DOUBLE_MARKS).isdisjoint(inside):
             return shown
+        shown = inside.strip()
     return text
 
 

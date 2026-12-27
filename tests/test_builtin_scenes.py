@@ -230,7 +230,8 @@ def test_params_errors(name: str, params: dict[str, Any], message: str) -> None:
     "text",
     ["He said “no”", 'He looked up and said, "It moves."', "“A” and “B”", '"A" and "B"', "„A“ und „B“", "»A« und »B«", "« A » et « B »",
      "”A” och ”B”", "‘A’ and ‘B’", "'A' and 'B'", '"No," he said, "never."', '"A"—"B"', '"你好"他说"再见"', "Don't stop believin'", "'Tis better",
-     "’Tis better", "The dogs’", "“A”, he said", "“”", '"', "« »"],
+     "’Tis better", "The dogs’", "“A”, he said", "“”", '"', "« »",
+     "He is 6'2\"", 'a 12"', 'The empty string is ""', '„A" und „B"', '“He said "no"', "»A» ja »B»"],
 )
 def test_quote_keeps_marks_that_do_not_enclose_the_text(text: str) -> None:
     assert without_outer_marks(text) == text
@@ -242,7 +243,8 @@ def test_quote_keeps_marks_that_do_not_enclose_the_text(text: str) -> None:
      (" “To be.” ", "To be."), ("„Ja“", "Ja"), ("„Tak”", "Tak"), ("”Ja”", "Ja"), ("»Ja«", "Ja"), ("‘Yes’", "Yes"), ('"Yes"', "Yes"), ("'Yes'", "Yes"),
      ("“‘Yes’”", "Yes"), ("“‘Yes’ and ‘no’”", "‘Yes’ and ‘no’"), ('"\'A\'" and "\'B\'"', '"\'A\'" and "\'B\'"'), ('"He said "no""', 'He said "no"'),
      ('""No," he said"', '"No," he said'), ("“He said “no” twice”", "He said “no” twice"), ("‘Don’t stop’", "Don’t stop"),
-     ("‘Don’t stop believin’’", "Don’t stop believin’"), ("‘The dogs’ bowl’", "The dogs’ bowl"), ("'Stop 'em all'", "Stop 'em all")],
+     ("‘Don’t stop believin’’", "Don’t stop believin’"), ("‘The dogs’ bowl’", "The dogs’ bowl"), ("'Stop 'em all'", "Stop 'em all"),
+     ('„Ja"', "Ja"), ("“Yes“", "Yes"), ("»Joo»", "Joo"), ('“Room 12"', "Room 12"), ('"Room 12"', "Room 12"), ('“a 12"”', 'a 12"')],
 )
 def test_quote_removes_the_marks_around_the_whole_text(text: str, shown: str) -> None:
     assert without_outer_marks(text) == shown
