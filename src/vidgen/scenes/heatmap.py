@@ -11,7 +11,7 @@ from vidgen.api import *
 
 from .actions import dim_to
 from .baselines import baseline_reach, text_baseline
-from .chart_numbers import UnchangedFloat
+from .chart_numbers import UnchangedFloat, warn_clamped
 from .pie import window
 
 log = logging.getLogger("vidgen.scenes")
@@ -56,6 +56,12 @@ class Heatmap(NarratedScene):
         for c in range(n_cols):
             names += [f"col{c + 1}"] + ([f"col:{params.columns[c]}"] if params.columns else [])
         return names + [f"cell{r + 1}.{c + 1}" for r in range(n_rows) for c in range(n_cols)]
+
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns about values beyond ``scale_min`` / ``scale_max``."""
+        warn_clamped("heatmap", params.value_scale(), params.named_values())
+        return super().validate_project(params, project)
 
     class Params(SceneParams):
         values: list[list[UnchangedFloat | None]] = Field(min_length=1)
@@ -160,6 +166,20 @@ class Heatmap(NarratedScene):
             known = self.known()
             return "diverging" if known and min(known) < self.center < max(known) else "sequential"
 
+        def value_scale(self) -> ColorScale:
+            """The cells' colour scale."""
+            return color_scale(self.known(), kind=self.kind(), color=self.color, low_color=self.low_color, high_color=self.high_color, center=self.center, lo=self.scale_min, hi=self.scale_max)
+
+        def named_values(self) -> dict[str, float]:
+            """Every value that is not null, by its cell: ``cell2.1``, with labels ``cell2.1 Tue/9h``."""
+            named = {}
+            for r, row in enumerate(self.values):
+                for c, v in enumerate(row):
+                    labels = "/".join(names[i] for names, i in ((self.rows, r), (self.columns, c)) if names)
+                    if v is not None:
+                        named[" ".join(f"cell{r + 1}.{c + 1} {labels}".split())] = float(v)
+            return named
+
         def cells_of(self, ref: str) -> list[tuple[int, int]]:
             """The 0-based ``(row, col)`` cells a highlight ``ref`` names."""
             n_rows, n_cols = self.shape()
@@ -211,8 +231,7 @@ class Heatmap(NarratedScene):
         if p.caption:
             cap = chart_caption(p.caption, body, size=p.caption_size, color=p.caption_color)
             body = body.above(cap, gap=0.3)
-        known = p.known()
-        scale = color_scale(known, kind=p.kind(), color=p.color, low_color=p.low_color, high_color=p.high_color, center=p.center, lo=p.scale_min, hi=p.scale_max)
+        scale = p.value_scale()
         self._scale = scale
         size = chart_label_size(p.label_size)
         floor = readable_size() * self.floor_margin

@@ -7909,7 +7909,7 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 | `color` | color | `primary` | sequential: the highest values |
 | `low_color`, `high_color` | color | `primary`, `accent` | diverging: below / above `center` |
 | `center` | float | `0` | diverging: the neutral value |
-| `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`) |
+| `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`). A value beyond an end gets its colour: the legend then labels that end `≤` or `≥`, and `validate` names the values |
 | `show_values` | bool | auto | values in the cells (default: when they fit at a readable size) |
 | `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks; default shows the decimals the values need, in the cells up to 4 if they fit, so that none reads as a false `0` or whole number (`0.996`, not `1.00`; a smaller number is a power of ten: `3 × 10⁻⁵`); else a warning says that some are rounded |
 | `value_size` | size | `caption` | largest value size (shrinks to fit) |
@@ -8017,7 +8017,7 @@ leg).
 | `color` | color | `primary` | sequential: the highest values |
 | `low_color`, `high_color` | color | `primary`, `accent` | diverging: below / above `center` |
 | `center` | float | `0` | diverging: the neutral value |
-| `scale_min`, `scale_max` | float | from the data | ends of the scale |
+| `scale_min`, `scale_max` | float | from the data | ends of the scale; a value beyond one is marked and named as in `heatmap` |
 | `value_format`, `unit` | str | automatic, `""` | legend ticks |
 | `legend` | bool | `true` | the colour bar under a choropleth |
 | `legend_label` | str | `""` | its title (`millions`) |

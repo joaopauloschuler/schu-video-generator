@@ -15,6 +15,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
+from .chart_numbers import warn_clamped
 from .map_route import clip_to, cut_at_edges, evenly_spaced, line_length, point_along, route_legs, unwrapped
 from .pie import window
 
@@ -548,6 +549,10 @@ class WorldMap(NarratedScene):
             known = list(self.values.values())
             return "diverging" if known and min(known) < self.center < max(known) else "sequential"
 
+        def value_scale(self) -> ColorScale:
+            """The choropleth's colour scale."""
+            return color_scale(list(self.values.values()), kind=self.kind(), color=self.color, low_color=self.low_color, high_color=self.high_color, center=self.center, lo=self.scale_min, hi=self.scale_max)
+
         def points(self) -> list[tuple[float, float]]:
             """Lon/lat points the ``auto`` view fits: the main box corners of highlighted and
             valued countries, pins, arc ends and the route."""
@@ -577,6 +582,13 @@ class WorldMap(NarratedScene):
         names += ["route"] * (legs > 0) + [f"leg{n}" for n in range(1, legs + 1)]
         return names + [f"step{k}" for k, step in enumerate(params.stages()) if k > 0 and (k <= legs or not step.empty())]
 
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns about values beyond ``scale_min`` / ``scale_max``."""
+        if params.values:
+            warn_clamped("map", params.value_scale(), params.values)
+        return super().validate_project(params, project)
+
     @staticmethod
     def _country_names(c: Country) -> list[str]:
         return list(dict.fromkeys(f"country:{x}" for x in (*c.codes, c.name)))
@@ -599,8 +611,7 @@ class WorldMap(NarratedScene):
         self._scale = None
         bar = None
         if p.values:
-            values = list(p.values.values())
-            self._scale = color_scale(values, kind=p.kind(), color=p.color, low_color=p.low_color, high_color=p.high_color, center=p.center, lo=p.scale_min, hi=p.scale_max)
+            self._scale = p.value_scale()
             if p.legend:
                 bar = color_bar(self._scale, min(body.width * 0.6, 5.0), vertical=False, size=self._size, title=p.legend_label, fmt=p.value_format, unit=p.unit)
         self._view = self._fit(body, bar)

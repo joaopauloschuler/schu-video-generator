@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -656,13 +656,16 @@ class ColorScale:
     """Values ``lo..hi`` mapped to colours: ``scale(v)`` gives the ``#RRGGBB`` of a value,
     interpolated in OKLab between ``stops`` (``(fraction, colour)`` pairs from 0 to 1), so equal
     steps in value look like equal steps in colour. ``kind`` is ``sequential`` or
-    ``diverging`` (then ``center`` is the neutral middle). Values outside are clamped."""
+    ``diverging`` (then ``center`` is the neutral middle). Values outside are clamped;
+    ``clamps_low`` / ``clamps_high`` say that some of the data lies below ``lo`` / above ``hi``."""
 
     lo: float
     hi: float
     stops: tuple[tuple[float, str], ...]
     kind: str = "sequential"
     center: float | None = None
+    clamps_low: bool = False
+    clamps_high: bool = False
 
     def fraction(self, value: float) -> float:
         """Where ``value`` lies on the scale (0..1, clamped)."""
@@ -703,7 +706,8 @@ def color_scale(
     stand out more on any background (lighter on dark themes, darker on light ones).
     ``diverging``: ``low_color`` below ``center``, a near-background neutral at it,
     ``high_color`` above; the domain is symmetric around ``center`` (equal distances look
-    equally strong) unless ``lo``/``hi`` fix an end."""
+    equally strong) unless ``lo``/``hi`` fix an end (then ``clamps_low`` / ``clamps_high`` say
+    whether values lie beyond it)."""
     theme = theme or current_theme()
     data = [float(v) for v in values]
     if not data and (lo is None or hi is None):
@@ -719,11 +723,15 @@ def color_scale(
             raise VidgenError(f"a diverging scale needs its center {center:g} inside {a:g}..{b:g}")
         neutral = mix_colors("text", bg, 0.1, theme=theme)
         stops = ((0.0, resolve_color(low_color, theme)), (0.5, neutral), (1.0, resolve_color(high_color, theme)))
-        return ColorScale(a, b, stops, "diverging", center)
-    if b <= a:
-        b = a + 1.0
-    full = resolve_color(color, theme)
-    return ColorScale(a, b, ((0.0, mix_colors(full, bg, 0.14, theme=theme)), (1.0, full)))
+        scale = ColorScale(a, b, stops, "diverging", center)
+    else:
+        if b <= a and lo is None and max(data) > b:   # all the data beyond hi, which stays the end
+            a = b - 1.0
+        elif b <= a:
+            b = a + 1.0
+        full = resolve_color(color, theme)
+        scale = ColorScale(a, b, ((0.0, mix_colors(full, bg, 0.14, theme=theme)), (1.0, full)))
+    return replace(scale, clamps_low=lo is not None and any(v < a for v in data), clamps_high=hi is not None and any(v > b for v in data))
 
 
 def color_bar(
@@ -742,8 +750,9 @@ def color_bar(
 ) -> VGroup:
     """A colour-scale legend: a gradient bar ``length`` units long (low at the bottom / left)
     with round ticks and their labels (right of a vertical bar, below a horizontal one) and an
-    optional ``title`` above. Returns ``VGroup(bar, ticks, labels, title?)``, centred at the
-    origin; labels never go below the readable size."""
+    optional ``title`` above. An end that clamps values always has a tick, labelled ``≤`` or
+    ``≥``. Returns ``VGroup(bar, ticks, labels, title?)``, centred at the origin; labels never
+    go below the readable size."""
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     steps = 48
@@ -758,6 +767,8 @@ def color_bar(
     bar.add(frame.set_fill(opacity=0).set_stroke(resolve_color(color, theme), width=1, opacity=0.6))
     values = [t for t in axis_ticks(scale.lo, scale.hi, max_ticks) if scale.lo - 1e-9 <= t <= scale.hi + 1e-9]
     texts = tick_texts(values, fmt, unit)
+    if scale.clamps_low or scale.clamps_high:
+        values, texts = _clamped_ends(scale, values, texts, fmt, unit)
     ticks, labels = VGroup(), VGroup()
     dim = resolve_color(color, theme)
     for v, label in zip(values, texts):
@@ -769,7 +780,9 @@ def color_bar(
         else:
             ticks.add(Line([pos, -thickness / 2, 0], [pos, -thickness / 2 - 0.1, 0], color=dim, stroke_width=2))
             labels.add(text.move_to([pos, -thickness / 2 - 0.18 - text.height / 2, 0]))
-    if vertical and len(labels) > 1:   # thin labels that would touch
+    if scale.clamps_low or scale.clamps_high:
+        keep = _beside_clamped_ends(scale, labels, vertical)
+    elif vertical and len(labels) > 1:   # thin labels that would touch
         keep = label_stride([m.get_y() for m in labels], [m.height for m in labels], 0.5 * labels[0].height)
     else:
         keep = label_stride([m.get_x() for m in labels], [m.width for m in labels], 0.3) if len(labels) > 1 else list(range(len(labels)))
@@ -783,6 +796,36 @@ def color_bar(
             head.align_to(bar, LEFT)
         group.add(head)
     return group.move_to(ORIGIN)
+
+
+def _clamped_ends(scale: ColorScale, values: list[float], texts: list[str], fmt: str | None, unit: str) -> tuple[list[float], list[str]]:
+    """The ticks ``values`` and their ``texts`` with a tick at each end that clamps values,
+    marked ``≤`` or ``≥``. An added end does not change how the other ticks are written."""
+    ends, marked = list(values), list(texts)
+    for clamps, end, sign, k in ((scale.clamps_low, scale.lo, "≤", 0), (scale.clamps_high, scale.hi, "≥", -1)):
+        if clamps and values and abs(values[k] - end) <= 1e-9 * (scale.hi - scale.lo):
+            marked[k] = f"{sign} {texts[k]}"
+        elif clamps:
+            at = 0 if k == 0 else len(ends)
+            ends.insert(at, end)
+            marked.insert(at, f"{sign} {tick_texts([*values, end], fmt, unit)[-1]}")
+    return ends, marked
+
+
+def _beside_clamped_ends(scale: ColorScale, labels: VGroup, vertical: bool) -> list[int]:
+    """Indices of the labels to keep: every end that clamps values, and those with room beside
+    it. Two such ends too wide for one line get a line each (moves the last label down)."""
+    along = [m.get_y() if vertical else m.get_x() for m in labels]
+    sizes = [m.height if vertical else m.width for m in labels]
+    gap = 0.5 * labels[0].height if vertical else 0.3
+    if not scale.clamps_low:   # label_greedy keeps the first label it gets
+        last = len(labels) - 1
+        return [last - i for i in reversed(label_greedy(along[::-1], sizes[::-1], gap))]
+    keep = label_greedy(along, sizes, gap)
+    if scale.clamps_high and len(labels) - 1 not in keep:
+        labels[-1].next_to(labels[0], DOWN, buff=0.1, coor_mask=np.array([0, 1, 0]))
+        return [0, len(labels) - 1]
+    return keep
 
 
 # ----- title and caption -----------------------------------------------------------------------

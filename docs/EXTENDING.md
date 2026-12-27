@@ -625,7 +625,8 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   colour of a value (interpolated in OKLab between theme colours; sequential from a faint tint
   of `color` to `color`, diverging symmetric around `center`), `scale.at(fraction)`,
   `scale.fraction(v)`. `color_bar(scale, length, vertical=True, title="", fmt=None, unit="")`
-  draws it as a legend (gradient, round ticks, labels at a readable size). Write text on a
+  draws it as a legend (gradient, round ticks, labels at a readable size; `≤` / `≥` at an end
+  that clamps values: `scale.clamps_low`, `scale.clamps_high`). Write text on a
   filled shape with `text_color_on(fill)` (the theme's text or background colour, whichever
   reaches 4.5:1; else white / black) and predict a faded fill with `mix_colors(fill,
   theme.background, opacity)`.
