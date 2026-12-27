@@ -5,7 +5,7 @@ import { daylight } from './universe-city-plan.mjs';
 const sky = `
   varying vec3 ray;
   uniform sampler2D field;
-  uniform float t, day, noon, air, cloud, twin;
+  uniform float t, day, noon, air, cloud, twin, storm, flash;
   uniform vec3 primary, companion, haze;
 
   vec3 star(vec3 d,vec3 center,float radius,vec3 tint) {
@@ -47,6 +47,8 @@ const sky = `
     float band=.216+.062*sin(d.x*6.+d.z*3.+t*.1)+.045*sin(d.x*15.+t*.08);
     float veil=texture2D(field,vec2(1.4*d.x+.87*d.z+t*.015,h*.26)).b;
     c+=vec3(.029,.56,.39)*(1.-day)*veil*exp(-abs(h-band)*13.)*smoothstep(-.025,.058,h-band);
+    c=mix(c,vec3(.056,.079,.122)*(.22+day)*(mass.r+cirrus.g),storm*(.44+.42*density));
+    c+=flash*vec3(.24,.28,.39);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`;
@@ -59,7 +61,7 @@ export function citySky(scene,plan) {
     t:{value:0},day:{value:0},noon:{value:0},field:{value:field},haze:{value:scene.fog.color},
     primary:{value:new THREE.Vector3()},companion:{value:new THREE.Vector3()},
     air:{value:Math.min(1,plan.growth*1.3)},twin:{value:plan.world==='proxima'?1:0},
-    cloud:{value:plan.report.phase>=1?.57+plan.growth*.32:.22},
+    storm:{value:0},flash:{value:0},cloud:{value:plan.report.phase>=1?.57+plan.growth*.32:.22},
   };
   const dome=new THREE.Mesh(new THREE.SphereGeometry(3200,32,20),new THREE.ShaderMaterial({
     uniforms,side:THREE.BackSide,depthWrite:false,fragmentShader:sky,

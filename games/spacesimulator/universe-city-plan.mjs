@@ -46,7 +46,7 @@ export function cityPlan(g,world) {
   }
   const west=Math.min(...xs)-20, east=Math.max(...xs)+20;
   const north=Math.min(...zs)-20, south=Math.max(...zs)+20;
-  return {world,sites,homes,west,east,north,south,report,site:colony.site,
+  return {world,month:g.month,sites,homes,west,east,north,south,report,site:colony.site,
     growth:report.progress/GREEN,accord:g.accord};
 }
 

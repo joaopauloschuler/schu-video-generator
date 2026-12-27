@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng } from 'vidgen/music-time';
+import { cityPlan,BLOCK } from './universe-city-plan.mjs';
 
 // Project at the scale of the planet pass. The landing beacons and orbital
 // works are exaggerated to stay legible even through a ship window.
@@ -33,13 +33,10 @@ function foundry() {
 }
 
 function landingLights() {
-  const geometry=new THREE.BufferGeometry(),random=rng(443);
+  const geometry=new THREE.BufferGeometry();
   const pos=[],colors=[];
   for (let i=0;i<192;i++) {
-    const a=Math.floor(random()*6)*Math.PI/3;
-    const r=.012+Math.sqrt(i/192)*random()*.146;
-    const x=r*Math.cos(a)+random()*.018,z=r*Math.sin(a)+random()*.018;
-    pos.push(x,z,Math.sqrt(1-x*x-z*z));
+    pos.push(0,0,1);
     colors.push(...new THREE.Color(i%4?0xffb85b:0xa7fff8).toArray());
   }
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -66,6 +63,26 @@ function landingLights() {
   return lights;
 }
 
+// Draw streets at planet scale, retaining the settled plots and their neighbours.
+function mapLights(lights,plan) {
+  const pos=lights.geometry.attributes.position;
+  let count=0;
+  function add(x,z) {
+    const u=.045*x/BLOCK,v=-.045*z/BLOCK;
+    if (count<pos.count) pos.setXYZ(count++,u,v,Math.sqrt(1-u*u-v*v));
+  }
+  for (const {x,z} of plan.sites) {
+    for (const side of [-18,18]) for (const step of [-18,0,18]) {
+      add(x+step,z+side);
+      if (!step) add(x+side,z);
+    }
+  }
+  for (const {x,z} of plan.homes) add(x,z);
+  pos.needsUpdate=true;
+  lights.geometry.setDrawRange(0,count);
+  lights.geometry.computeBoundingSphere();
+}
+
 export function orbitalCity(scene,flare) {
   const frame=new THREE.Group(),lights=landingLights(),dock=foundry();
   const beacon=new THREE.Sprite(new THREE.SpriteMaterial({
@@ -80,7 +97,8 @@ export function orbitalCity(scene,flare) {
   scene.add(frame);
   const basis=new THREE.Matrix4(),untwist=new THREE.Quaternion();
   const axis=new THREE.Vector3(-.32,1,.36).normalize();
-  return (colony,world,right,up,toward,t)=>{
+  let last,colonyKey;
+  return (colony,world,right,up,toward,t,genesis,here)=>{
     frame.visible=!!colony && world.object.visible;
     if (!frame.visible) return;
     frame.position.copy(world.object.position);
@@ -90,7 +108,12 @@ export function orbitalCity(scene,flare) {
     const offset=world.spinner.rotation.y-1.45;
     spot.rotation.set(['borealis','dawn'].includes(colony.site)?.08:.24,.48,0);
     spot.quaternion.premultiply(untwist.setFromAxisAngle(axis,offset));
-    lights.geometry.setDrawRange(0,Math.min(192,16+Math.ceil(.49*colony.population)+colony.buildings.length*3));
+    const key=colony.population+' '+colony.buildings.map(b=>b.plot).join();
+    if (last!==colony || key!==colonyKey) {
+      last=colony;
+      colonyKey=key;
+      mapLights(lights,cityPlan(genesis,here));
+    }
     beacon.scale.setScalar(.24+.13*Math.sin(t*2.61)**12);
     factories.forEach((mesh,i)=>{
       mesh.visible=colony.buildings.some(b=>b.plot===25+i);
@@ -99,5 +122,6 @@ export function orbitalCity(scene,flare) {
       mesh.position.set(-Math.cos(a)*r,.38*Math.sin(a)*r,.925*Math.sin(a)*r);
       mesh.rotation.set(.17,.45*Math.sin(t*.12+i),-.3);
     });
+    return beacon;
   };
 }

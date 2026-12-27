@@ -1,5 +1,6 @@
 import { button,node } from './yard-ui.mjs';
 import { CONCOURSE, doorway } from './universe-city-life.mjs';
+import { garage,range } from './universe-surface.mjs';
 import { colonyReport } from './universe-genesis.mjs';
 
 function cafe(app,body) {
@@ -50,10 +51,12 @@ export function cityDoors(app,visit,focus,setView) {
     if (place) face(place);
   },'undo');
   exit.id='cityExit';
+  const atGate=c=>c.view==='street'&&!c.lift&&!c.room&&range(c,garage(visit.plan))<8;
   const action=button('',()=>{
     if (app.blocked) return;
     const c=visit.pose,place=doorway(c);
-    if (place) {
+    if (atGate(c)) setView('rover');
+    else if (place) {
       Object.assign(c,{room:place.id,x:place.x,z:14.89,yaw:0,pitch:place.id==='hangar'?.136:0});
       focus.value=place.id;
       app.controls.clear();
@@ -73,7 +76,7 @@ export function cityDoors(app,visit,focus,setView) {
   }
   function update() {
     const c=visit.pose,d=doorway(c);
-    const text=d?'Enter '+d.title:c.room==='lab'?'Study sightings':c.room==='cafe'?'Join the grower':
+    const text=atGate(c)?'Drive rover':d?'Enter '+d.title:c.room==='lab'?'Study sightings':c.room==='cafe'?'Join the grower':
       c.room==='hangar'?'Board ship':'';
     if (text!==action.textContent) {
       action.textContent=text;

@@ -128,3 +128,37 @@
   #cityHUD[data-view=street] .cityPad { align-self:flex-start }
   .cityDoors button { padding-inline:7px; font-size:12px }
 }
+#cityHUD:not([data-trip]) :is(.tripInfo,.tripActions,.tripTime,#roverStop),
+#cityHUD[data-trip] :is(.cityTitle,#cityFocus,.cityFoot>:first-child,.cityGroup:has([data-years])),
+#cityHUD[data-frame] :is(.tripInfo,.tripActions,#roverStop,.cityPad) { display:none }
+[data-city-view=rover],#roverMonth { color:var(--amber) }
+.tripInfo { display:grid; gap:3px; font-weight:600 }
+.tripInfo .overline,.tripInfo span:last-child { color:var(--cyan) }
+.tripInfo strong { font-size:clamp(22px,2.4vw,36px); letter-spacing:-.04em }
+.tripActions { display:flex; gap:6px }
+#roverStop { background:#0c2034e6; width:100% }
+#cityHUD[data-trip]:not([data-frame]) .cityFoot { display:flex }
+@media (max-width:980px) {
+  #cityHUD:not([data-trip]) .cityFoot { flex-wrap:wrap }
+  .cityGroup button { padding-inline:7px }
+}
+@media (max-height:550px), (max-width:710px) {
+  .tripInfo,.tripActions button,#roverStop { font-size:12px }
+  .tripInfo .overline { font-size:10px; letter-spacing:.5px }
+  .tripInfo { gap:1px }
+  #roverStop { max-width:150px }
+  #cityHUD[data-trip] .cityTools { display:grid }
+  #cityHUD[data-trip] .cityPad { justify-content:center }
+  .tripActions button { padding-inline:8px }
+  #cityHUD[data-trip] .cityGroup button { padding-inline:6px }
+}
+@media (max-height:550px) {
+  #cityHUD[data-trip] .cityTools { gap:4px }
+  #cityHUD[data-trip] .cityTools :is(select,button) { min-height:31px }
+  #cityHUD[data-trip] .cityPad { justify-content:flex-start }
+}
+@media (max-width:710px) and (min-height:551px), (max-width:600px) {
+  #cityHUD:not([data-trip],[data-frame]) .cityFoot { display:grid }
+  .cityGroup button { padding-inline:4px; font-size:12px }
+  .cityGroup button svg { display:none }
+}

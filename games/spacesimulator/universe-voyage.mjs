@@ -1,3 +1,4 @@
+import { stepAscent } from './universe-ascent.mjs';
 import { catalog, nameSpecies, study } from './universe-journal.mjs';
 import { starter, stats } from './yard-blueprint.mjs';
 import { STEP, createFlight, stepFlight, worldDirection } from './yard-flight.mjs';
@@ -31,7 +32,9 @@ export function stepVoyage(v, controls = {}) {
   const f = v.flight;
   const manual = !v.autopilot && v.player.seated && (!v.incident || shipStatus(v).helm);
   const input = f.eva || manual ? controls : {};
-  stepFlight(f,input);
+  const ascent=!v.incident && !v.transit && !f.eva && controls.ascent;
+  if (ascent) stepAscent(f,ascent,controls);
+  if (!ascent || ascent.pose.loan) stepFlight(f,ascent?{}:input);
   stepWatch(v);
   if (v.transit) stepTransit(v);
   return v;

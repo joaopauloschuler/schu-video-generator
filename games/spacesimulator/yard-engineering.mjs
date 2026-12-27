@@ -56,12 +56,12 @@ function addInertia(tensor, r, mass, side = 0) {
 }
 
 /** Rebuild mass properties and available systems from the remaining tanks and hardware. */
-export function vehicle(bp, state) {
+export function vehicle(bp, state, ambient) {
   const blocks = layout(bp);
   const health = state.health, fuel = state.fuelKg;
   const air = state.environment === 'air';
   const altitude = Math.max(0, state.position?.[1] ?? 1200);
-  const density = air ? 1.225 * Math.exp(-altitude / 8500) : 0;
+  const density = ambient?.densityKgM3 ?? (air ? 1.225 * Math.exp(-altitude / 8500) : 0);
   const com = new Vector3();
   const inertia = new Matrix3().multiplyScalar(0);
   const report = {
@@ -108,6 +108,7 @@ export function vehicle(bp, state) {
     report.contra = contraPerformance({
       intakeKW, massKg: report.massKg, field: state.field, climbMS: state.velocity?.[1],
       densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
+      ...ambient,
     });
     report.outputKW += report.contra.outputKW;
   }

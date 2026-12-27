@@ -2,43 +2,12 @@ import * as THREE from 'three';
 import { noiseTile } from 'vidgen/space-clouds';
 import { rng } from 'vidgen/music-time';
 
-const {smoothstep}=THREE.MathUtils;
+import { surfaceField,INLET,WATER,nearTrail } from './universe-surface.mjs';
+import { trailLandmarks } from './universe-trail.mjs';
 
-// Raised lots on a shelf, with an inlet on the sunward side. Denser sampling
-// at the shore keeps the relief close to street scale without a tiled horizon.
-function island(plan) {
-  const {at}=noiseTile();
-  const red=plan.world==='mars', ridge=['tharsis','dusk'].includes(plan.site);
-  const offset=red?.31:.82, variety=ridge?.67:.1;
-  return (x,z)=>{
-    const edge=Math.max(plan.west-x,x-plan.east,plan.north-z,z-plan.south);
-    if (edge<7) return 0;
-    const d=Math.hypot(x,z);
-    const [a,b,,c]=at(offset+x*.0011,variety+z*.0011);
-    const [u,v,w]=at(x*.0064,z*.0064);
-    const base=smoothstep(edge,7,36);
-    const channel=smoothstep(x-z+110*a+38*u,33,130);
-    const hills=smoothstep(d,175,382);
-    const ranges=smoothstep(d,277,531);
-    const crags=.74-Math.abs(a-c)*.84;
-    const mesa=red?smoothstep(b+.18*u,.55,.79):.76*crags+.6*b-.29;
-    const relief=(mesa+.2*v+.18*u+.087*w)*(ridge?108:86);
-    // Cut a low pass between the two ranges so both suns reach the water.
-    const pass=smoothstep(Math.abs(x+.18*d),35,212);
-    const peak=(.31+.69*pass)*relief;
-    return base*((b-.5)*24+(v-.5)*7+1-14*channel+(hills-ranges)*17+peak*ranges);
-  };
-}
-
-function shelf(scene,plan,height,uniforms) {
-  const count=156;
-  const geometry=new THREE.PlaneGeometry(2,2,count,count).rotateX(-Math.PI/2);
-  const pos=geometry.attributes.position;
-  const stretch=v=>205*v+1050*v**5;
-  for (let i=0;i<pos.count;i++) {
-    const x=stretch(pos.getX(i)),z=stretch(pos.getZ(i));
-    pos.setXYZ(i,x,height(x,z),z);
-  }
+function shelf(scene,plan,field,uniforms) {
+  const geometry=new THREE.PlaneGeometry(2,2,field.n,field.n);
+  geometry.attributes.position.array.set(field.positions);
   geometry.computeVertexNormals();
   const material=new THREE.MeshLambertMaterial();
   material.onBeforeCompile=shader=>{
@@ -51,7 +20,8 @@ function shelf(scene,plan,height,uniforms) {
     shader.fragmentShader=`
       varying vec3 ground;
       uniform sampler2D field;
-      uniform float twin,grass,sea;
+      uniform float twin,grass,sea,snowLine,power;
+      uniform vec4 lamps;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 uv=ground.xz+ground.y*vec2(.17,-.43);
       vec4 bed=texture2D(field,uv*.004);
@@ -68,10 +38,19 @@ function shelf(scene,plan,height,uniforms) {
       float bank=1.-smoothstep(-1.3,.42,ground.y);
       stone=mix(stone,moss,grass*(1.-smoothstep(18.,50.,ground.y))*smoothstep(.12,.37,bed.g+.18*chips.r));
       stone=mix(stone,vec3(.51,.493,.28),sea*bank);
+      float snow=smoothstep(snowLine-9.,snowLine+7.,ground.y+17.*(bed.b-.5)+10.*(chips.g-.5));
+      stone=mix(stone,vec3(.72,.84,.97),snow*.94);
       diffuseColor.rgb=stone*(.32+.5*chips.b+.49*sand.g+.37*sand.b)*(.81+.19*smoothstep(.0,.032,cut));
     `).replace('#include <normal_fragment_maps>',`
       vec2 ripple=(sand.ra-.5)*.32+(chips.rg-.5)*.44;
       normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y));
+    `).replace('#include <opaque_fragment>',`
+      vec2 delta=ground.xz-lamps.xy;
+      float lengthwise=dot(delta,lamps.zw);
+      float side=abs(dot(delta,vec2(lamps.w,-lamps.z)));
+      float cone=1.-smoothstep(.26,.43,abs(side-.92)/max(.01,lengthwise));
+      outgoingLight+=vec3(1.,.84,.61)*power*cone*smoothstep(1.,4.,lengthwise)*(1.-smoothstep(4.,31.,lengthwise));
+      #include <opaque_fragment>
     `);
   };
   const land=new THREE.Mesh(geometry,material);
@@ -79,8 +58,9 @@ function shelf(scene,plan,height,uniforms) {
   scene.add(land);
 }
 
-function water(scene,uniforms) {
-  const sea=new THREE.Mesh(new THREE.PlaneGeometry(2100,2100).rotateX(-Math.PI/2),
+function water(scene,uniforms,field) {
+  const size=field.ocean?2100:INLET.radius*2.7;
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2),
     new THREE.ShaderMaterial({
       uniforms,
       vertexShader:`
@@ -92,7 +72,8 @@ function water(scene,uniforms) {
       fragmentShader:`
         varying vec3 water;
         uniform sampler2D field;
-        uniform float t,day,noon,twin;
+        uniform float t,day,noon,twin,frozen;
+        uniform vec3 lake;
         uniform vec3 primary,companion,haze;
         float path(vec3 r,vec3 sun) {
           float x=length(r.xz-sun.xz);
@@ -100,6 +81,7 @@ function water(scene,uniforms) {
           return exp(-x*12.-y*3.)+2.5*exp(-x*55.-y*9.);
         }
         void main(){
+          if (distance(lake.xy,water.xz)>lake.z) discard;
           vec3 dir=normalize(water-cameraPosition);
           vec2 p=water.xz*vec2(.022,.083);
           vec4 waves=texture2D(field,p+.012*t);
@@ -110,35 +92,52 @@ function water(scene,uniforms) {
           vec3 c=mix(vec3(.006,.042,.126),vec3(.017,.43,.47),day*(.59+.6*waves.a));
           c=mix(c,haze,(.21+.47*fresnel)*(.81+.32*foam.b));
           c+=day*(path(r,primary)+twin*.6*path(r,companion))*mix(vec3(1.7,.49,.085),vec3(1.),noon);
+          if (frozen>.5) {
+            vec4 pane=texture2D(field,water.xz*.029);
+            vec4 grain=texture2D(field,water.xz*.22);
+            float fissure=abs(pane.a-.49+.08*(grain.g-.5));
+            float crack=1.-smoothstep(.003,.016,fissure);
+            vec3 ice=mix(vec3(.037,.16,.28),vec3(.49,.81,.9),pane.r*grain.a+crack*.42);
+            c=ice*(.27+.83*day)+.28*haze*fresnel+day*path(reflect(dir,vec3(0.,1.,0.)),primary)*.53;
+          }
           c=mix(c,haze,smoothstep(290.,900.,distance(water,cameraPosition)));
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }`,
     }));
-  sea.position.y=-1.65;
+  sea.position.set(field.ocean?0:INLET.x,WATER,field.ocean?0:INLET.z);
   scene.add(sea);
 }
 
 export function cityLand(scene,plan,uniforms,art) {
-  const height=island(plan), random=rng(plan.world==='mars'?781:239);
-  shelf(scene,plan,height,uniforms);
-  if (plan.report.phase>=2) water(scene,uniforms);
+  const field=surfaceField(plan,noiseTile().at), random=rng(plan.world==='mars'?781:239);
+  Object.assign(uniforms,{
+    lamps:{value:new THREE.Vector4()},power:{value:0},frozen:{value:Number(field.frozen)},
+    lake:{value:new THREE.Vector3(INLET.x,INLET.z,field.ocean?2000:81)},
+    snowLine:{value:Math.max(1,field.temp*3+29)},
+  });
+  shelf(scene,plan,field,uniforms);
+  water(scene,uniforms,field);
+  const update=trailLandmarks(scene,art,plan,field);
   const trees=plan.report.phase>=4;
   const seedling=plan.report.phase===3;
   // Tree stands begin as ground cover and spread across the uplands.
   for (let i=0;i<2800;i++) {
     const a=random()*Math.PI*2,d=31+random()**1.35*334;
     const x=d*Math.sin(a),z=d*Math.cos(a);
-    const h=height(x,z);
+    const h=field.bed(x,z);
     const s=random();
     if (x>plan.west-5 && x<plan.east+5 && z>plan.north-5 && z<plan.south+5) continue;
-    if (plan.report.phase>=2 && h<-.98) continue;
+    if (field.wet(x,z)||nearTrail({x,z})) continue;
     if ((trees||seedling) && h<26 && s>.21) {
       const size=trees?2+6*s:.55+.63*s;
       art.pine(x,h,z,size,i%3);
+      if (trees) field.obstacle(x,z,size*.079);
     } else if (s>.55) {
       const w=.19+2.8*s**8;
       art.rock(x,h-.21*w,z,w,i%2?0x805444:0x534452);
+      if (w>.92) field.obstacle(x,z,w*.86);
     }
   }
+  return {field,update};
 }

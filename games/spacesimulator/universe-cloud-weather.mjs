@@ -10,7 +10,7 @@ const {smoothstep,euclideanModulo:wrap}=THREE.MathUtils;
 // Bake relief and optical depth from vidgen's cloud tile once, including
 // self-shadowing on the lee side of each billow.
 let bankData;
-function bankTexture() {
+export function bankTexture() {
   const {size,data}=noiseTile();
   if (!bankData) {
     const depth=new Float32Array(size*size);

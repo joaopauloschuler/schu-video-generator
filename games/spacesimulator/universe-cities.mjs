@@ -5,6 +5,10 @@ import { cityPlan, DUSK_LENGTH } from './universe-city-plan.mjs';
 import { cityControls, cityView } from './universe-city-view.mjs';
 import { CONCOURSE } from './universe-city-life.mjs';
 import { cityDoors } from './universe-city-doors.mjs';
+import { roverControls } from './universe-rover-controls.mjs';
+import { launchPose } from './universe-ascent.mjs';
+import { ascentControls } from './universe-ascent-controls.mjs';
+import { ascentView } from './universe-ascent-view.mjs';
 import { ENDINGS } from './universe-council.mjs';
 
 function cityHUD(app,visit,controls) {
@@ -37,18 +41,25 @@ function cityHUD(app,visit,controls) {
   const hint=node('span','','cityHint');
   const doors=cityDoors(app,visit,focus,setView);
   function setView(view,site) {
-    controls.focus(view,site);
+    if (view==='flight') {
+      app.clear();
+      visit.pose=launchPose(false,site==='descend');
+      visit.setting=false;
+      focus.value='';
+    } else controls.focus(view,site);
     if (view==='street' && !site) Object.assign(visit.pose,{x:-1.38,z:22.97,yaw:.34,pitch:.087});
     const deck=view==='deck';
     hud.dataset.view=view;
-    frame.hidden=!deck;
+    frame.hidden=!deck&&view!=='rover'&&view!=='flight';
     setFrame(false);
-    pad.hidden=view!=='street';
-    if (view==='skyline'||deck) focus.value='';
+    pad.hidden=view!=='street'&&view!=='rover'&&view!=='flight';
+    if (view==='skyline'||deck||view==='rover'||focus.value==='rover') focus.value='';
     for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
     hint.textContent=deck?'Drag to look · Ship model and street lift behind you':
       pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'WASD to walk · Drag to look · E to interact';
     doors.update();
+    trip.update();
+    launch.update();
   }
   function setLight(light,play=false) {
     visit.light=light;
@@ -63,11 +74,12 @@ function cityHUD(app,visit,controls) {
   function target() { return visit.plan.sites.find(s=>String(s.plot)===focus.value); }
   focus.onchange=()=>{
     const place=CONCOURSE.find(d=>d.id===focus.value);
-    if (place) doors.face(place);
+    if (focus.value==='rover') setView('rover');
+    else if (place) doors.face(place);
     else setView(visit.pose.view==='street'?'street':'aerial',target());
     focus.blur();
   };
-  for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street'],['deck','Deck']]) {
+  for (const [view,label] of [['skyline','Skyline'],['aerial','Aerial'],['street','Street'],['deck','Deck'],['rover','Rover'],['flight','Fly']]) {
     const key=button(label,()=>setView(view,target()),view==='deck'?'eye':null,view==='deck'?'Observation deck':label);
     key.dataset.cityView=view;
     modes.append(key);
@@ -83,7 +95,7 @@ function cityHUD(app,visit,controls) {
           key.setAttribute('aria-label',key.title);
           return;
         }
-        setView(visit.pose.view==='deck'?'deck':'skyline');
+        if (!visit.pose.stop) setView(visit.pose.view==='deck'?'deck':'skyline');
       }
       setLight(light,light==='sunset');
     });
@@ -112,7 +124,10 @@ function cityHUD(app,visit,controls) {
   }
   foot.append(modes,lights,years);
   hud.append(head,doors.row,pad,hint,foot);
+  const trip=roverControls(app,visit,hud,tools,foot,hint,setView);
+  const launch=ascentControls(app,visit,hud,tools,foot,hint,setView);
   function refresh() {
+    trip.refresh();
     const {world,sites,report:r,growth}=visit.plan;
     const g=app.v.genesis;
     location.textContent=DESTINATIONS[world]+' · '+calendar(g.month);
@@ -124,6 +139,7 @@ function cityHUD(app,visit,controls) {
     const selected=focus.value;
     focus.replaceChildren(new Option('Find a facility',''));
     for (const place of CONCOURSE) focus.add(new Option('Street · '+place.title,place.id));
+    focus.add(new Option('North gate · Rover','rover'));
     for (const site of sites) focus.add(new Option((site.plot+1)+' · '+site.name,site.plot));
     focus.value=selected;
     if (selected&&!focus.value) setView('skyline');
@@ -132,28 +148,33 @@ function cityHUD(app,visit,controls) {
       setView('street',target());
     }
   }
-  return {hud,refresh,setView,setLight,update:doors.update};
+  return {hud,refresh,setView,setLight,update() { doors.update(); trip.update(); launch.update(); }};
 }
 
 export function installCities(app) {
   const visit={
     leave:()=>app.setMode(app.v.player.seated?'flight':'aboard'),
-    board() { visit.leave(); app.aboard.enter(); },
+    board() { visit.setView('flight'); },
     get view() { return view; },
   };
   app.city=visit;
   const controls=cityControls(app,visit),ui=cityHUD(app,visit,controls);
   visit.setView=ui.setView;
   const {canvas}=app.view;
-  let view,dirty,label;
+  let view,dirty,label,flight;
+  function releaseFlight() {
+    flight?.dispose();
+    flight=null;
+  }
   function rebuild() {
+    releaseFlight();
     view?.dispose();
     visit.plan=cityPlan(app.v.genesis,app.v.here);
     view=cityView(visit.plan,app.view.ship,app.v.flight.blueprint);
     ui.refresh();
     dirty=false;
   }
-  app.panel('surface','Visit city',(_,{world}={})=>{
+  app.panel('surface','Visit city',(_,{world,descend}={})=>{
     const {v}=app;
     app.close();
     if (v.here!==world || !v.genesis.colonies[world] || v.incident || v.transit || v.flight.eva) {
@@ -161,6 +182,7 @@ export function installCities(app) {
       return;
     }
     if (app.mode!=='surface') app.setMode('surface');
+    if (descend) ui.setView('flight','descend');
     app.pause(false);
   });
   app.on('action',({op})=>{
@@ -171,7 +193,7 @@ export function installCities(app) {
   app.registerMode('surface',{
     enter() {
       label=canvas.getAttribute('aria-label');
-      canvas.setAttribute('aria-label','Settlement. Drag or use arrows to look. WASD moves in Street view.');
+      canvas.setAttribute('aria-label','Settlement. Drag or use arrows to look. WASD to walk or drive. E to interact.');
       el('modeHUD').append(ui.hud);
       const homecoming=app.v.here==='proxima' && app.v.genesis.accord!=='none' && !app.v.archive.visited;
       ui.setView(homecoming?'deck':'skyline');
@@ -182,18 +204,24 @@ export function installCities(app) {
     clear:controls.clear,
     step(input,dt) {
       controls.step(input,dt);
+      if (visit.pose.view==='flight') {
+        return {...input,ascent:{pose:visit.pose,plan:visit.plan,field:view.field}};
+      }
       if (!visit.setting) return;
       visit.elapsed+=dt;
       if (visit.elapsed>=DUSK_LENGTH) ui.setLight('night');
     },
     draw(width,height) {
       if (dirty) rebuild();
+      if (visit.pose.view==='flight') flight??=ascentView(app,view);
+      else if (flight) releaseFlight();
       ui.update();
       ui.hud.style.top=el('mast').offsetHeight+'px';
-      view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed);
+      view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed,flight);
     },
     exit() {
       ui.hud.remove();
+      releaseFlight();
       canvas.setAttribute('aria-label',label);
       view.dispose();
       view=null;
