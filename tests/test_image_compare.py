@@ -267,9 +267,11 @@ def test_a_label_revealed_early_is_not_revealed_again(make_project: Any, tmp_pat
         ([{"dim": "label:before"}, {"zoom": "label:before"}, {"mark_as": "label:before", "to": "wrong"}], [False] * 3, ["after"], 3),
         ([{"highlight": "label:*"}], [True], ["after"], 1),                                       # the one still there
         ([{"highlight": "label:before"}, {"reveal": "label:before"}], [True, True], ["before", "after"], 0),   # brought back now
+        ([{"highlight": "label:before"}, {"transform": "label:after", "into": "label:before"}], [True, True], ["before"], 0),   # likewise
+        ([{"highlight": "label:before"}, {"reveal": "label:after"}], [False, True], ["after"], 1),   # the other one does not bring it back
         ([{"callout": None, "area": [0.1, 0.1, 0.2, 0.2]}], [True], ["after"], 0),
     ],
-    ids=["gone", "every_action", "pattern", "revealed", "area"],
+    ids=["gone", "every_action", "pattern", "revealed", "transformed", "other_revealed", "area"],
 )
 def test_an_action_leaves_out_a_label_that_has_left(
     make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, actions: list[dict[str, Any]], applied: list[bool], labels: list[str], warnings: int

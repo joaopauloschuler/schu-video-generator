@@ -16,8 +16,9 @@ import yaml
 from PIL import Image
 
 from conftest import minimal_config, write_clip, write_files
-from test_actions import BARS, BULLETS, alpha, beat_total, beats, color_of, plays, project_with, render, rgb
+from test_actions import BARS, BULLETS, alpha, apply_beat_actions, beat_total, beats, color_of, laid_out, plays, project_with, render, rgb
 from test_json_output import documented
+from test_quiz import frame
 from vidgen import actions, extensions, registry, schema
 from vidgen.cli import check_project, main, project_problems
 from vidgen.errors import VidgenError
@@ -530,6 +531,17 @@ def test_example_minimal_math_transform_and_zoom(media: Path) -> None:
     assert plays(scene, "math_b3") == [("MoveCamera",), ("MoveCamera",)]
     assert scene.is_shown("step3") and not scene.is_shown("step2")
     assert float(scene.renderer.time) == pytest.approx(beat_total(scene), abs=1.5 / FPS)
+
+
+def test_a_term_still_in_the_equation_is_not_reported_as_left(make_project, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    params = {"latex": ["x + a", "x + b"], "terms": ["x", "a"]}
+    project = load(make_project, [{"id": "s", "type": "equation", "params": params, "beats": beats([{"highlight": "term:*"}])}])
+    with caplog.at_level(logging.WARNING, logger="vidgen"), frame((160, 90), tmp_path):
+        scene = laid_out(project, "s")
+        for step in ("step1", "step2"):
+            scene.settle_steps([scene.entrance(step)])
+        (use,) = apply_beat_actions(scene, "s_b1")
+    assert [t.name for t in use.targets] == ["term:x"] and "term:a left the screen earlier" in caplog.text
 
 
 # ----- dim, highlight, images, outline ----------------------------------------------------------

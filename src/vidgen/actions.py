@@ -614,34 +614,29 @@ class ActionRunner:
             present = {id(m) for m in self.scene.get_mobject_family_members()}   # cheaper than is_shown for every target
             self._seen |= {id(t) for t in unseen if not present.isdisjoint(id(m) for m in t.mobject.get_family()) and self.scene.is_shown(t)}
 
-    def _without_gone(self, due: list[_Due]) -> list[_Due]:
-        """``due`` without the targets that have left the screen, for actions that skip those
-        (:attr:`Action.skips_gone_targets`; not one that another action due now brings back), and
-        without the actions that then have no target; one warning for each action."""
-        scene = self.scene
-        self.record_shown()
+    def _gone(self, use: ActionUse) -> list[Target]:
+        """The use's targets that were on screen and have left, when its action skips those
+        (:attr:`Action.skips_gone_targets`)."""
+        if not use.kind.cls.skips_gone_targets:
+            return []
+        return [t for t in use.targets if id(t) in self._seen and not self.scene.is_shown(t) and not self.scene.returns_to(t)]
 
-        def brings(use: ActionUse) -> bool:
-            return use.kind.name == "reveal" or (use.kind.cls.needs_visible and not use.kind.cls.skips_gone_targets)
-
-        coming = [t for d in due if not d.revert and brings(d.use) for t in d.use.targets]
-        kept: list[_Due] = []
-        for d in due:
-            gone: list[Target] = []
-            if not d.revert and d.use.kind.cls.skips_gone_targets:
-                left = [t for t in d.use.targets if id(t) in self._seen and t not in coming and not scene.is_shown(t)]
-                gone = [t for t in left if not scene.returns_to(t)]
-            if gone:
-                d.use.targets = [t for t in d.use.targets if t not in gone]
+    def _leave_out_gone(self, use: ActionUse) -> bool:
+        """Take the targets that have left the screen off ``use``, with a warning; returns whether
+        the action still runs (not when none of the targets it names is left)."""
+        gone = self._gone(use)
+        if gone:
+            use.targets = [t for t in use.targets if t not in gone]
+            here = {t.name for t in use.targets}   # an equation term has a target in every step
+            if names := dict.fromkeys(t.name for t in gone if t.name not in here):
                 log.warning(
                     "scene '%s' beat '%s': %s: %s left the screen earlier, so the action leaves it out (a reveal can bring it back)",
-                    scene.spec.id, d.use.beat, d.use.config.describe(), ", ".join(t.name for t in gone),
+                    self.scene.spec.id, use.beat, use.config.describe(), ", ".join(names),
                 )
-            if d.revert or d.use.targets or not d.use.kind.cls.scene_targets or not d.use.config.targets():
-                kept.append(d)
-            else:
-                self._never_made += d.use.action.provides()
-        return kept
+        if use.targets or not use.kind.cls.scene_targets or not use.config.targets():
+            return True
+        self._never_made += use.action.provides()
+        return False
 
     def _phases(self, due: list[_Due]) -> list[tuple[Callable[[], list[Animation]], float, str | None]]:
         """Hidden targets' entrances first, then batches of actions whose targets do not overlap.
@@ -650,11 +645,17 @@ class ActionRunner:
         scene = self.scene
         for d in due:
             d.use.targets = self._resolve(d.use)
-        due = self._without_gone(due)
+        self.record_shown()
+        late = [d for d in due if not d.revert and self._gone(d.use)]
+        if all(d.use.kind.cls.skips_gone_targets for d in due):
+            due = [d for d in due if d not in late or self._leave_out_gone(d.use)]
+            late = []
+        # else another action due now (a reveal, a swap_channel, an undoing) may bring the target back: `late` plays after it
         hidden: list[Target] = []
         for d in due:
             if not d.revert and d.use.kind.cls.needs_visible:
-                hidden += [t for t in d.use.targets if t not in hidden and not scene.is_shown(t)]
+                gone = self._gone(d.use)
+                hidden += [t for t in d.use.targets if t not in hidden and t not in gone and not scene.is_shown(t)]
         phases: list[tuple[Callable[[], list[Animation]], float, str | None]] = []
         if hidden:
             phases.append((lambda: [a for t in hidden for a in scene.entrance(t)], self.reveal_time, None))
@@ -664,12 +665,13 @@ class ActionRunner:
         if any(d.use.kind.cls.moves_camera for d in due):   # camera moves first (they start at their at), and before what is built for the view
             moves = [d for d in due if d.use.kind.cls.moves_camera]
             due = moves + [d for d in due if d not in moves and not _after_camera(d)] + [d for d in due if d not in moves and _after_camera(d)]
-        for d in due:
+        late = [d for d in due if d in late]
+        for d in [d for d in due if d not in late] + late:
             mobs = _changed(d, scene)
             mobs |= {camera} if d.use.kind.cls.moves_camera or _after_camera(d) else set()
             taken = {m for b in batch for m in _changed(b, scene)}
             taken |= {camera} if any(b.use.kind.cls.moves_camera for b in batch) else set()
-            if mobs & taken:
+            if mobs & taken or d in late[:1]:
                 batch = []
                 batches.append(batch)
             batch.append(d)
@@ -695,7 +697,7 @@ class ActionRunner:
         self._built = []
         for d in batch:
             act = d.use.action
-            if d.revert and not d.use.applied:
+            if not (d.use.applied if d.revert else self._leave_out_gone(d.use)):
                 continue
             made = act.revert(self.scene, d.use.targets) if d.revert else act.apply(self.scene, d.use.targets)
             if made and not d.revert and d.use.kind.builtin:
