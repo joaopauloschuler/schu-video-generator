@@ -68,7 +68,7 @@ class TextCard(NarratedScene):
 
     class Params(SceneParams):
         text: TranslatableStr
-        """The text, wrapped to fit the frame."""
+        """The text, wrapped to fit the frame; $formula$, `code` and **bold** are drawn."""
         size: ThemeSize = "title"
         """Text size."""
         color: ThemeColor = "text"
@@ -85,7 +85,8 @@ class TextCard(NarratedScene):
 
         def mark_spans(self) -> list[tuple[int, int]]:
             """``(start, end)`` of each entry of ``highlight`` in the text as drawn."""
-            return marked_spans(self.text, self.highlight)
+            words = [mark.model_copy(update={"text": plain_text(mark.text)}) for mark in self.highlight]
+            return marked_spans(plain_text(self.text), words)
 
         def sentence_spans(self) -> list[tuple[int, int]]:
             """``(start, end)`` of each sentence in the text as drawn; none with ``build: all``."""
@@ -95,7 +96,7 @@ class TextCard(NarratedScene):
                 language = current_project().config.language
             except VidgenError:   # params checked without a project
                 language = None
-            return language_rules(language).sentence_places(normalize_text(prose_text(self.text)))
+            return language_rules(language).sentence_places(normalize_text(prose_text(plain_text(self.text))))
 
     #: Opacity (a factor) of the sentences before the newest.
     dimmed_opacity = 0.5
@@ -109,9 +110,9 @@ class TextCard(NarratedScene):
         sentence_spans, mark_spans = p.sentence_spans(), p.mark_spans()
         glyphs: list[VGroup] = []
         if sentence_spans or mark_spans:
-            card, _, glyphs = fit_marked_text(p.text, [*sentence_spans, *mark_spans], width, height, size=p.size, color=p.color, glyphs=True)
+            card, _, glyphs = fit_marked_text(p.text, [*sentence_spans, *mark_spans], width, height, size=p.size, color=p.color, glyphs=True, rich=True)
         else:
-            card = fit_text(p.text, width, height, size=p.size, color=p.color)
+            card = fit_text(p.text, width, height, size=p.size, color=p.color, rich=True)
         card.move_to(self.safe_area.center)   # not the frame's: reserved room (a host, captions) moves it
         sentences, marks = glyphs[: len(sentence_spans)], glyphs[len(sentence_spans) :]
         sentence_of_mark = [next((k for k, (_, last) in enumerate(sentence_spans) if end <= last), 0) for _, end in mark_spans]
@@ -145,8 +146,8 @@ class TextCard(NarratedScene):
         for i, (words, glyphs, sentence) in enumerate(zip(p.highlight, marks, sentence_of_mark), start=1):
             color = words.color or default
             first_beat, begun = shown.get(sentence, (len(self.beats), 0.0))   # a cut may leave its beat out
-            key = " ".join(words.text.split()).casefold()
-            saying = self._next_saying(words.text, first_beat, last_saying.get(key))
+            key = " ".join(plain_text(words.text).split()).casefold()
+            saying = self._next_saying(plain_text(words.text), first_beat, last_saying.get(key))
             if saying is None:
                 glyphs.set_color(self.theme.color(color))
                 continue

@@ -11,10 +11,10 @@ import math
 import re
 import shutil
 import textwrap
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import lru_cache
 from itertools import accumulate, chain, groupby
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, VMobject, config
 
@@ -22,27 +22,20 @@ from vidgen.drawable import prose_text
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
+from vidgen.inline_marks import MarkedText, marked_text, plain_text
 from vidgen.number_marks import NumberMarks, localized_number, marked_number
 from vidgen.plotcore.numbers import MINUS, minus_first, sci_number
 from vidgen.rtl_text import RtlParagraph, RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
 from vidgen.text_canvas import text_canvas
-from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, reads_right_to_left, split_word
+from vidgen.text_units import CJK, CJK_CHAR, COMBINING, has_rtl, normalize_text, reads_right_to_left, split_word
 from vidgen.theme import Theme
 
+if TYPE_CHECKING:
+    from vidgen.inline_text import InlineText
+
 # ----- text wrapping -------------------------------------------------------------------------
-
-
-def normalize_text(text: str) -> str:
-    """Collapse runs of spaces/tabs to one space and strip each line; drop blank lines.
-
-    Explicit line breaks (``\\n``) are kept. :func:`fit_text` wraps the normalized text, so
-    character indices into it stay valid after wrapping at a space (the space becomes ``\\n``).
-    A break inside Chinese or Japanese text adds a ``\\n``, so later indices move by one.
-    """
-    lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.split("\n"))
-    return "\n".join(line for line in lines if line)
 
 
 def wrap_lines(text: str, max_chars: int) -> list[str]:
@@ -167,6 +160,7 @@ def fit_text(
     role: str | None = None,
     balance: bool = False,
     terms: bool = True,
+    rich: bool = False,
 ) -> Paragraph:
     """Text in the theme font, word-wrapped to ``max_width`` and fitted into ``max_height``.
 
@@ -187,13 +181,15 @@ def fit_text(
     With ``balance``, wrapped lines are evened out: the text is wrapped at the narrowest width
     that keeps its number of lines (no lone last word). The video's terms (``terms:``, one colour
     per concept) are drawn in their colours where ``highlights`` does not colour them, unless
-    ``terms=False`` (text on a coloured plate). Returns a Manim ``Paragraph`` (one submobject per
-    line).
+    ``terms=False`` (text on a coloured plate). With ``rich``, ``$formulas$``, `` `code` `` and
+    ``**bold**`` in ``text`` are drawn as such (:mod:`vidgen.inline_marks`), and ``highlights`` and
+    terms are found in its :func:`~vidgen.inline_marks.plain_text`. Returns a Manim ``Paragraph``
+    (one submobject per line).
     """
     block, _ = fit_text_sized(
         text, max_width, max_height, size=size, color=color, weight=weight, slant=slant, align=align,
         min_size=min_size, highlights=highlights, line_spacing=line_spacing, squeeze=squeeze, theme=theme,
-        font=font, role=role, balance=balance, terms=terms,
+        font=font, role=role, balance=balance, terms=terms, rich=rich,
     )
     return block
 
@@ -218,6 +214,7 @@ def fit_text_sized(
     balance: bool = False,
     terms: bool = True,
     slices: Mapping[str, str] | None = None,
+    rich: bool = False,
 ) -> tuple[Paragraph, float]:
     """:func:`fit_text` that also returns the font size the text ends up at (points, after
     any final scaling), e.g. to tell whether it was shrunk below ``min_size``. ``slices``:
@@ -225,7 +222,8 @@ def fit_text_sized(
     theme = theme or current_theme()
     font_size = float(theme.size(size))
     floor = float(theme.size(min_size)) if min_size is not None else font_size * 0.6
-    normalized = normalize_text(prose_text(text))
+    marked = marked_text(text) if rich else None
+    normalized = marked.text if marked else normalize_text(prose_text(text))
     if not normalized:
         raise VidgenError("fit_text: text is empty")
     kwargs: dict[str, Any] = {
@@ -238,23 +236,32 @@ def fit_text_sized(
     }
     if highlights:
         kwargs["t2c"] = _highlight_ranges(
-            normalized, {k: resolve_color(v, theme) for k, v in highlights.items()}
+            normalized, {plain_text(k) if rich else k: resolve_color(v, theme) for k, v in highlights.items()}
         )
+        if marked:
+            kwargs["t2c"] = {marked.whole_slice(place): color for place, color in kwargs["t2c"].items()}
     if slices:
         kwargs["t2c"] = {**kwargs.get("t2c", {}), **slices}
     concepts = active_terms() if terms else ()
     if concepts:
         colored = term_t2c(normalized.replace("\n", " "), concepts, kwargs.get("t2c"))
+        if marked:   # a term is not a letter of a formula
+            colored = {place: color for place, color in colored.items() if marked.whole_slice(place) == place}
         if colored:
             kwargs["t2c"] = {**colored, **(kwargs.get("t2c") or {})}
 
+    inline = _inline_text(marked, kwargs, theme, terms)
+
+    def build(lines: list[str], font_size: float) -> Paragraph:
+        return inline.paragraph(lines, font_size, kwargs.get("t2c")) if inline else _wrapped(normalized, lines, font_size, kwargs)
+
     if squeeze > 1.0 and "\n" not in normalized:
-        line = _paragraph([normalized], font_size, kwargs)
+        line = build([normalized], font_size)
         if line.width <= max_width * squeeze:
             return _shrunk(line, font_size, max_width, max_height)
     # Search the font size arithmetically (word widths and line pitch scale linearly with the
     # size), then build the Paragraph once; re-wrap narrower if the estimate was off.
-    metrics = _Metrics(normalized, kwargs["font"], kwargs["weight"], kwargs["slant"], line_spacing)
+    metrics = inline.metrics() if inline else _Metrics(normalized, kwargs["font"], weight, slant, line_spacing)
     font_size = metrics.size_for_widest_unit(font_size, max_width)
     floor = min(floor, font_size)
     for _ in range(40):
@@ -266,14 +273,25 @@ def fit_text_sized(
     if balance and len(lines) > 1:
         target = metrics.balanced(font_size, max_width, len(lines))
         lines = metrics.wrap(font_size, target)
-    block = _wrapped(normalized, lines, font_size, kwargs)
+    block = build(lines, font_size)
     for _ in range(3):
         if block.width <= max_width * 1.001 or len(lines) == metrics.unit_count:
             break
         target *= max_width / block.width * 0.98
         lines = metrics.wrap(font_size, target)
-        block = _wrapped(normalized, lines, font_size, kwargs)
+        block = build(lines, font_size)
     return _shrunk(block, font_size, max_width, max_height)
+
+
+def _inline_text(marked: MarkedText | None, style: Mapping[str, Any], theme: Theme, terms: bool) -> InlineText | None:
+    """What measures and builds ``marked`` with its formulas, code and bold words in the ``style`` of
+    :func:`_paragraph`; ``None``: it has none that can be drawn."""
+    if marked is None or not marked.runs:
+        return None
+    from vidgen.inline_text import InlineText
+
+    inline = InlineText(marked, style, theme, terms)
+    return inline if inline.runs else None
 
 
 def fit_marked_text(
@@ -290,6 +308,7 @@ def fit_marked_text(
     font: str | None = None,
     role: str | None = None,
     glyphs: bool = False,
+    rich: bool = False,
     **kwargs: Any,
 ) -> tuple[Paragraph, float, list[VGroup]]:
     """:func:`fit_text` (same arguments) with the places of the ``spans`` of ``text``: the block,
@@ -299,10 +318,15 @@ def fit_marked_text(
     have one height, the tallest letters'. They are not part of the block: move them with it.
 
     With ``glyphs`` the groups hold the glyphs of the spans instead, which may then overlap. They are
-    the block's own: recolour or fade them, but do not add them to a scene apart from it."""
+    the block's own: recolour or fade them, but do not add them to a scene apart from it.
+
+    With ``rich``, ``spans`` are in ``normalize_text(prose_text(plain_text(text)))``; one with an edge
+    in a formula takes all of it."""
     theme = theme or current_theme()
     family = font or (theme.font_for(role) if role else theme.font)
-    kwargs |= {"color": color, "weight": weight, "slant": slant, "line_spacing": line_spacing, "theme": theme, "font": family}
+    if rich and (marked := marked_text(text)):
+        spans = [marked.whole(*span) for span in spans]
+    kwargs |= {"color": color, "weight": weight, "slant": slant, "line_spacing": line_spacing, "theme": theme, "font": family, "rich": rich}
     if glyphs:
         return _fit_span_glyphs(text, spans, max_width, max_height, **kwargs)
     block, size, owners = _probed_text(text, spans, max_width, max_height, **kwargs)
@@ -318,7 +342,7 @@ def fit_marked_text(
                 marked = VGroup(*run)
                 box = Rectangle(width=marked.width, height=top - bottom, stroke_width=0)
                 boxes[owner].add(box.move_to([marked.get_x(), baseline + (top + bottom) / 2, 0]))
-    if reads_right_to_left(text):
+    if reads_right_to_left(plain_text(text) if rich else text):
         for i, box in enumerate(boxes):
             boxes[i] = VGroup(*sorted(box, key=lambda b: (-round(b.get_y(), 3), -b.get_x())))
     return block, size, boxes
@@ -449,6 +473,11 @@ def _line_metrics(font: str, weight: str, slant: str, line_spacing: float) -> tu
     return float(probe[0].height), float(probe[0].get_y() - probe[1].get_y())
 
 
+def _space_width(font: str, weight: str, slant: str) -> float:
+    """Width of a space between two words at the reference size."""
+    return _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
+
+
 class _Metrics:
     """Measured unit widths of one text, for wrapping at any font size without building it."""
 
@@ -457,38 +486,49 @@ class _Metrics:
         self.texts = normalized.split("\n")
         self.paragraphs = [_split_units(p) for p in self.texts]
         self.unit_count = sum(len(p) for p in self.paragraphs)
-        self.widths = {u.text: _unit_width(u.text, font, weight, slant) for p in self.paragraphs for u in p}
+        self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
+        self._measure()
+
+    def _measure(self) -> None:
+        """Measure the units, per paragraph (gap before it, width), at the reference size."""
+        self.widths = {u.text: _unit_width(u.text, *self.style) for p in self.paragraphs for u in p}
         # The ink of paragraphs with CJK characters: advances overestimate it (much after "。"), and a
         # short label must stay whole in a box as wide as its ink, such as a table column.
-        self.inks = {p: _ink_width(p, font, weight, slant) for p in self.texts if CJK_CHAR.search(p)}
-        self.space = _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
-        self.line_h, self.pitch = _line_metrics(font, weight, slant, line_spacing)
+        self.inks = {p: _ink_width(p, *self.style) for p in self.texts if CJK_CHAR.search(p)}
+        self.space = _space_width(*self.style)
+        self.sizes = [[(self.space if u.spaced else 0.0, self.widths[u.text]) for u in p] for p in self.paragraphs]
 
     def size_for_widest_unit(self, size: float, max_width: float) -> float:
         """``size``, or the size at which the widest unit just fits ``max_width`` when it is wider."""
         limit = max_width * _REF_SIZE / size * 1.001
-        # Ink decides, as for a built line: the advances of a CJK unit are wider
-        wide = (_ink_width(text, *self.style) for text, width in self.widths.items() if width > limit)
-        widest = max(wide, default=0.0)
+        widest = self.widest_ink(limit)
         return max_width * _REF_SIZE / widest * 0.998 if widest > limit > 0 else size
+
+    def widest_ink(self, limit: float) -> float:
+        """The widest ink of the units wider than ``limit`` (0: none): it decides, as for a built
+        line; the advances of a CJK unit are wider."""
+        return max((_ink_width(text, *self.style) for text, width in self.widths.items() if width > limit), default=0.0)
+
+    def units_for(self, limit: float) -> tuple[list[list[_Unit]], list[list[tuple[float, float]]]]:
+        """The units of each paragraph and their sizes for lines at most ``limit`` wide at the reference size."""
+        return self.paragraphs, self.sizes
 
     def wrap(self, size: float, max_width: float) -> list[str]:
         """Greedy wrap at ``size`` points into lines at most ``max_width`` wide."""
         limit = max_width * _REF_SIZE / size
         lines: list[str] = []
-        for paragraph, units in zip(self.texts, self.paragraphs):
+        for paragraph, units, sizes in zip(self.texts, *self.units_for(limit)):
             if self.inks.get(paragraph, math.inf) <= limit * 1.001:
                 lines.append(paragraph)
                 continue
-            line, width = units[0].text, self.widths[units[0].text]
-            for text, spaced in units[1:]:
-                gap = self.space if spaced else 0.0
-                if width + gap + self.widths[text] <= limit:
+            line, width = units[0].text, sizes[0][1]
+            for (text, spaced), (gap, ink) in zip(units[1:], sizes[1:]):
+                if width + gap + ink <= limit:
                     line += f" {text}" if spaced else text
-                    width += gap + self.widths[text]
+                    width += gap + ink
                 else:
                     lines.append(line)
-                    line, width = text, self.widths[text]
+                    line, width = text, ink
             lines.append(line)
         return lines
 
@@ -496,12 +536,21 @@ class _Metrics:
         """Estimated height of ``n_lines`` lines at ``size`` points."""
         return (self.line_h + (n_lines - 1) * self.pitch) * size / _REF_SIZE
 
-    def width(self, line: str, size: float) -> float:
-        """Estimated width of one wrapped ``line`` at ``size`` points."""
-        if line in self.inks:
-            return self.inks[line] * size / _REF_SIZE
-        units = _split_units(line)
-        return (sum(self.widths[u.text] for u in units) + self.space * line.count(" ")) * size / _REF_SIZE
+    @property
+    def widest_unit(self) -> float:
+        """Width of the widest unit at the reference size."""
+        return max(width for sizes in self.sizes for _, width in sizes)
+
+    def measured(self, lines: list[str], size: float) -> tuple[list[str], float]:
+        """The text of the wrapped ``lines`` and the estimated width of the widest at ``size`` points."""
+
+        def width(line: str) -> float:
+            if line in self.inks:
+                return self.inks[line] * size / _REF_SIZE
+            units = _split_units(line)
+            return (sum(self.widths[u.text] for u in units) + self.space * line.count(" ")) * size / _REF_SIZE
+
+        return lines, max(width(line) for line in lines)
 
     def balanced(self, size: float, max_width: float, n_lines: int) -> float:
         """The narrowest width (down to half of ``max_width``) at which the text still wraps
@@ -542,25 +591,28 @@ def measure_text(
     theme: Theme | None = None,
     font: str | None = None,
     role: str | None = None,
+    rich: bool = False,
 ) -> TextMeasure:
     """How :func:`fit_text` (same arguments, no ``max_height``) would wrap ``text`` at ``size``,
     estimated from measured widths without building the text: cheap enough to try many
     sizes or widths when planning a layout. Estimates are within a few percent of the built
-    ``Paragraph``."""
+    ``Paragraph``; a text with marks (``rich``) is built, so its width is exact."""
     theme = theme or current_theme()
     font_size = float(theme.size(size))
-    normalized = normalize_text(prose_text(text))
+    marked = marked_text(text) if rich else None
+    normalized = marked.text if marked else normalize_text(prose_text(text))
     if not normalized:
         raise VidgenError("measure_text: text is empty")
     family = font or (theme.font_for(role) if role else theme.font)
-    metrics = _Metrics(normalized, family, weight, slant, line_spacing)
+    style = {"font": family, "color": resolve_color("text", theme), "weight": weight, "slant": slant, "alignment": None, "line_spacing": line_spacing}
+    inline = _inline_text(marked, style, theme, terms=False)
+    metrics = inline.metrics() if inline else _Metrics(normalized, family, weight, slant, line_spacing)
     lines = metrics.wrap(font_size, max_width)
     if balance and len(lines) > 1:
         lines = metrics.wrap(font_size, metrics.balanced(font_size, max_width, len(lines)))
-    widest = max(metrics.width(line, font_size) for line in lines)
-    widest_unit = max(metrics.widths.values()) * font_size / _REF_SIZE
-    fits = min(widest, widest_unit) <= max_width * 1.001
-    return TextMeasure(lines, widest, metrics.height(len(lines), font_size), fits)
+    texts, widest = metrics.measured(lines, font_size)
+    fits = min(widest, metrics.widest_unit * font_size / _REF_SIZE) <= max_width * 1.001
+    return TextMeasure(texts, widest, metrics.height(len(lines), font_size), fits)
 
 
 def timing_unit_width(unit: str, *, size: str | float = "body", weight: str = NORMAL) -> float:

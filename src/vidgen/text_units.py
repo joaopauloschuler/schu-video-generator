@@ -81,6 +81,17 @@ HAN_WORDS = 0.55
 KANA_WORDS = 0.35
 
 
+def normalize_text(text: str) -> str:
+    """Collapse runs of spaces/tabs to one space and strip each line; drop blank lines.
+
+    Explicit line breaks (``\\n``) are kept. :func:`vidgen.layout.fit_text` wraps the normalized text, so
+    character indices into it stay valid after wrapping at a space (the space becomes ``\\n``).
+    A break inside Chinese or Japanese text adds a ``\\n``, so later indices move by one.
+    """
+    lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
 def whole_word_pattern(term: str) -> str:
     """Regex source that finds ``term`` as a whole word: ``GPU`` in ``使用GPU很快`` and ``GPU는``,
     not in ``GPUs``; ``이`` not in ``이것``, ``कल`` not in ``कला``. Like :data:`WORD_START` and

@@ -64,27 +64,12 @@ class RtlText(Text):
         return "\n".join(f"{before}{lines[number]}{after}" for number in sorted(lines))
 
 
-class RtlParagraph(Paragraph):
-    """``Paragraph`` for lines with right-to-left letters, their baselines ``pitch`` apart: each
-    line is an :class:`RtlText`, so it has its own glyphs however many its letters give. The keys
-    of ``t2c`` are ``"[a:b]"`` slices of the joined lines."""
+class LinewiseParagraph(Paragraph):
+    """``Paragraph`` of the ``rows`` of ``text``, each built by itself and in its place."""
 
-    def __init__(
-        self, *lines: str, pitch: float, alignment: str | None = None, line_spacing: float = -1,
-        t2c: Mapping[str, Any] | None = None, **kwargs: Any,
-    ) -> None:
+    def __init__(self, text: str, rows: list[VGroup], alignment: str | None = None, line_spacing: float = -1) -> None:
         VGroup.__init__(self)
         self.line_spacing, self.alignment, self.consider_spaces_as_chars = line_spacing, alignment, False
-        text = "\n".join(lines)
-        reads_rtl = reads_right_to_left(text)
-        rows: list[VGroup] = []
-        start = 0
-        for number, line in enumerate(lines):
-            row = RtlText(line, reads_rtl=reads_rtl, t2c=_line_slices(t2c or {}, start, len(line)), should_center=False, **kwargs)
-            # Manim flips and scales the glyphs about their own centre: move it to its place in the layout
-            row.move_to(row.get_center() * [1, -1, 1] * TEXT_MOB_SCALE_FACTOR + DOWN * number * pitch)
-            rows.append(VGroup(*row.submobjects))
-            start += len(line) + 1
         self.lines_text = VGroup(*(glyph for row in rows for glyph in row))
         self.lines_text.original_text = text
         self.lines_text.chars = self.lines_text
@@ -96,6 +81,28 @@ class RtlParagraph(Paragraph):
         self.move_to([0, 0, 0])
         if alignment:
             self._set_all_lines_alignments(alignment)
+
+
+class RtlParagraph(LinewiseParagraph):
+    """``Paragraph`` for lines with right-to-left letters, their baselines ``pitch`` apart: each
+    line is an :class:`RtlText`, so it has its own glyphs however many its letters give. The keys
+    of ``t2c`` are ``"[a:b]"`` slices of the joined lines."""
+
+    def __init__(
+        self, *lines: str, pitch: float, alignment: str | None = None, line_spacing: float = -1,
+        t2c: Mapping[str, Any] | None = None, **kwargs: Any,
+    ) -> None:
+        text = "\n".join(lines)
+        reads_rtl = reads_right_to_left(text)
+        rows: list[VGroup] = []
+        start = 0
+        for number, line in enumerate(lines):
+            row = RtlText(line, reads_rtl=reads_rtl, t2c=_line_slices(t2c or {}, start, len(line)), should_center=False, **kwargs)
+            # Manim flips and scales the glyphs about their own centre: move it to its place in the layout
+            row.move_to(row.get_center() * [1, -1, 1] * TEXT_MOB_SCALE_FACTOR + DOWN * number * pitch)
+            rows.append(VGroup(*row.submobjects))
+            start += len(line) + 1
+        super().__init__(text, rows, alignment, line_spacing)
 
 
 def _line_slices(t2c: Mapping[str, Any], start: int, length: int) -> dict[str, Any]:

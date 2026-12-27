@@ -57,9 +57,13 @@ def glyph_chars(mob: Mobject, line: str) -> str | None:
 def text_baseline(line: Mobject) -> float:
     """The y of the baseline of ``line``: a ``Text`` (``T``) or a line of a :func:`fit_text` block.
 
-    It is read from the letters that stand on it. A line without such letters ("gyp", a dash,
+    A line with formulas, code or bold words keeps it as ``baseline_mark``. Else it is read from the
+    letters that stand on it. A line without such letters ("gyp", a dash,
     Chinese), or whose glyphs do not pair up with its characters (Arabic, Hindi), is measured once
     beside a capital H. Of any other group of glyphs it is their median bottom."""
+    mark = getattr(line, "baseline_mark", None)
+    if mark is not None:
+        return float(mark.get_y())
     glyphs = [glyph for glyph in line.submobjects if _has_ink(glyph)] or [line]
     if isinstance(line, Text):
         kind = type(line) if getattr(line, "glyphs_in_visual_order", False) else Text

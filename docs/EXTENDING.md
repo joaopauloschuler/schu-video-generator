@@ -519,7 +519,9 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   bundled families (Inter, Source Serif 4, JetBrains Mono NL) are registered before any scene
   code runs, so `self.text("x", font="Source Serif 4")` works without an installed font.
   `balance=True` evens out wrapped lines (the narrowest width with as many lines: no lone last
-  word), as the `timeline` scene's event texts do.
+  word), as the `timeline` scene's event texts do. `rich=True` (also in `measure_text` and
+  `fit_marked_text`) draws `$formula$`, `` `code` `` and `**bold**`
+  ([the rules](CONFIG.md#formulas-code-and-bold-inside-text)).
 - `measure_text(text, max_width, size=..., weight=..., role=..., balance=False)` — how
   `fit_text` would wrap the text, without building it: `TextMeasure(lines, width, height,
   fits)` (`fits` is false when a word is wider than the width). Cheap, so a layout can try many
@@ -538,6 +540,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `prose_text(text)` — `text` with its [emoji](CONFIG.md#emoji-in-on-screen-text) as symbols or left out;
   `T`, `MT` and `fit_text` apply it, a direct `Text(...)` needs it. `drawable_text(text)` keeps one
   character per emoji for listings, and returns the (line, emoji) of each drawn as □ too.
+- `plain_text(text)` — `text` as `rich=True` draws it, without its marks and with formulas as characters
+  (`πr²`): the `spans` of a rich `fit_marked_text` are places in `normalize_text(prose_text(plain_text(text)))`.
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
   `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
   0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`

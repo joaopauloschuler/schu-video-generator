@@ -18,7 +18,7 @@ class BulletItem(SceneParams):
     text_shorthand = {str: "text"}
 
     text: TranslatableStr = Field(min_length=1)
-    """The item's text."""
+    """The item's text; $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Icon in the marker column (replaces the bullet; beside the number), in marker_color."""
 
@@ -46,7 +46,7 @@ class Bullets(NarratedScene):
 
     class Params(SceneParams):
         heading: TranslatableStr = ""
-        """Optional heading, shown with the first item."""
+        """Optional heading, shown with the first item; $formula$, `code` and **bold** are drawn."""
         items: list[BulletItem] = Field(min_length=1)
         """The list items (at least one): text, or {text, icon}; item i appears at beat i."""
         reveal: Literal["per_beat", "all"] = "per_beat"
@@ -101,7 +101,7 @@ class Bullets(NarratedScene):
             header = self.region("header")
             grow = self.portrait_growth if self.is_portrait else 1.0
             size = float(self.theme.size(p.heading_size)) * grow
-            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, font=self.theme.font_for("heading"))
+            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, font=self.theme.font_for("heading"), rich=True)
             place(heading, header, fit="none", align="center")
             body = body.below(heading, gap=0.6 if self.is_portrait else 0.5)
         width = body.width if self.is_portrait else min(body.width * 0.85, 11.5)
@@ -193,7 +193,7 @@ class Bullets(NarratedScene):
         lead = column + numbers_w + pad + (pad if column and numbers_w else 0.0)
         rows, y = VGroup(), 0.0
         for marker, item, ic in zip(markers, items, icons):
-            body = fit_text(item.text, width - lead, size=size, color=p.color, align="left")
+            body = fit_text(item.text, width - lead, size=size, color=p.color, align="left", rich=True)
             body.shift(UP * (y - text_baseline(body[0])))
             body.align_to(np.array([0.0, 0.0, 0.0]), LEFT)
             parts: list[Mobject] = []

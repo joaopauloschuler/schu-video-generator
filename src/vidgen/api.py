@@ -67,6 +67,7 @@ from vidgen.graph import EdgeRoute, GraphEdge, GraphLayout, GraphNode, NodePlace
 from vidgen.helpers import MT, Fade, T, column, counter, dense_pairs, edges, fade_out, group_bounds, grouped_pairs, resolve_color, sparse_pairs  # noqa: E402
 from vidgen.hooks import HookContext, hook  # noqa: E402
 from vidgen.icon_mobject import Icon, icon  # noqa: E402
+from vidgen.inline_marks import plain_text  # noqa: E402
 from vidgen.layout import (  # noqa: E402
     auto_format,
     check_format,
@@ -880,6 +881,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "wrap_lines",
     "drawable_text",
     "prose_text",
+    "plain_text",
     "normalize_text",
     "shrink_to_fit",
     "text_plate",

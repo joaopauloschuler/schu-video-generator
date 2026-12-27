@@ -311,6 +311,7 @@ class NarratedScene(MovingCameraScene):
             active = runtime.has_context() and runtime.current_project() is self.project
             theme = runtime.current_theme() if active else Theme.for_format(self.project.config.theme, self.project.config.format)
         self.theme = theme
+        runtime.set_active_scene(spec.id)
         # one colour per concept: text built from here on draws the terms
         set_active_terms(scene_terms(self.project.config, spec, theme))
         set_active_number_marks(video_marks(self.project.config) if self.local_numbers else ENGLISH_MARKS)

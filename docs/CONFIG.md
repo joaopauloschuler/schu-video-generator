@@ -303,6 +303,38 @@ that its font lacks (✔ becomes ✓ in Inter); `thumbnail.title` gives it a tit
 [Code and terminal text](#code) keep one character per emoji. The page of a `web`, `3d` or `space`
 scene draws emoji itself.
 
+### Formulas, code and bold inside text
+
+```yaml
+- id: recap
+  type: bullets
+  params:
+    items:
+      - "The slope $\\frac{dy}{dx}$ is zero"      # in double quotes a backslash is written twice
+      - 'The area is $\pi r^2$'                  # in single quotes once
+      - "Call `np.dot(a, b)` first"
+      - "**Never** divide by zero"
+```
+
+`heading` and `items` of [`bullets`](#bullets) and `text` of [`text_card`](#text_card) draw these marks;
+other texts show them as written.
+
+| mark | drawn as |
+|---|---|
+| `$...$` | a formula on the text's line (LaTeX, as in [`equation`](#equation)); it never breaks over two lines |
+| `` `...` `` | code, in the [`code` font](#fonts); it breaks only when it is longer than a line |
+| `**...**` | bold; may contain code and formulas |
+
+- **Prices and shell variables stay text**: `$5 to $10`, `$HOME/$USER`, `${A}/${B}` and `2**3**4` are drawn as
+  written, and so is a mark without its partner. A formula has no space just inside its `$` signs and no
+  letter or digit just outside them. `\$`, `` \` `` and `\*` are always the characters themselves.
+- **Colors**: a formula takes the text's `color`, and the color of a `highlight` or a [`terms:`](#one-colour-per-concept-terms)
+  word that covers it; a term's `tex` parts have the term's color.
+- **Names of texts**: `item:<text>` has the item's text with its marks. A `highlight` of a `text_card` is found in the
+  text without marks, a formula as `πr²`; writing it as in the text (`"$\\pi r^2$"`) works too.
+- **Without LaTeX**, or when a formula has an error, the render log warns and the formula is drawn as plain
+  characters (`πr²`, `dy/dx`). So are formulas in a text with Hebrew or Arabic letters.
+
 ## Chapters
 
 A video can be divided into chapters. A chapter starts at every [`chapter`](#chapter) scene (its
@@ -1601,7 +1633,7 @@ scenes:
 |---|---|---|
 | `terms.<term>` | colour | the term's colour: a theme colour token (`accent`, `primary`...) or hex |
 | `terms.<term>.color` | colour | the same, in the long form |
-| `terms.<term>.tex` | str \| list | TeX parts of equations that stand for the term (`L`, `'\nabla L'`), each whole TeX tokens with balanced braces; coloured in [`equation`](#equation) and [`equation_derivation`](#equation_derivation) steps that contain them |
+| `terms.<term>.tex` | str \| list | TeX parts of equations that stand for the term (`L`, `'\nabla L'`), each whole TeX tokens with balanced braces; coloured in [`equation`](#equation) and [`equation_derivation`](#equation_derivation) steps and [`$formulas$` in text](#formulas-code-and-bold-inside-text) that contain them |
 
 - **Where**: all text the scenes write with schu-video-generator's text helpers: titles, bullets, cards,
   quotes, tables, chart titles, axis labels, legends and category labels, diagram, process and sequence
@@ -6603,8 +6635,8 @@ use the taller frame.
 
 | param | type | default | |
 |---|---|---|---|
-| `items` | list[str \| item] | required | at least one; each a string or `{text, icon}` (below) |
-| `heading` | str | `""` | |
+| `items` | list[str \| item] | required | at least one; each a string or `{text, icon}` (below); may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `heading` | str | `""` | may have formulas, code and bold |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `numbered` | bool | `false` | `1.` `2.` ... instead of `marker` |
 | `marker` | str | `"•"` | |
@@ -16033,7 +16065,7 @@ entry of `highlight`).
 
 | param | type | default | |
 |---|---|---|---|
-| `text` | str | required | |
+| `text` | str | required | may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
 | `size` | size | `title` | |
 | `color` | color | `text` | |
 | `highlight` | list (≤ 12) | `[]` | key words, or `{text, color, occurrence}`; `color`: `highlight`, or `accent` when the card has the highlight color |

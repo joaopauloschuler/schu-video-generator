@@ -87,6 +87,10 @@ project's own scene types, in its theme).
 | a cartoon's title card, "Later that day…", "The End" | `card` | `text`, `subtitle`, `style`, `color`, `sting` |
 | thanks, links, call to action | `end_card` | `title`, `lines`, `icon`, `logo` |
 
+`bullets` and `text_card` draw `$formula$` (LaTeX), `` `code` `` and `**bold**` inside their text:
+`'The area is $\pi r^2$'` (in double quotes write `\\pi`). `$5 to $10` stays money. Other scene types show
+these marks as written.
+
 How beats drive scenes: each type splits its content into **reveal steps** and plays step *i*
 at beat *i* (more steps than beats: spread evenly; more beats: the last ones hold). **An intro sentence
 over a list needs `reveals: 0`** (`{text: "You get three things back.", reveals: 0}`), or every item comes
