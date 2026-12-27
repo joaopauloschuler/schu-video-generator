@@ -893,8 +893,9 @@ jump over a question does not stop it. A cut that leaves out a quiz's last beat,
 The texts of the page itself (`Transcript`, `Continue`, ...) are English. The answers stay in the open page: nothing is saved or
 sent. The right answers can be read in the transcript and in the page's source, so it is no exam.
 
-The page links to the video by a relative path, so move both together. `--embed` puts the video into the page: one file to
-send (over 50 MB vidgen warns). `--output FILE` (`.html`) writes elsewhere. An `audio_only` project has no video to play.
+The page links to the video by a relative path (`../output/lesson.mp4`), so move both with their folders. To put the two
+files into any one folder, write the page beside the video: `--output FILE` (`.html`), as in `--output output/lesson.html`.
+`--embed` puts the video into the page: one file to send (over 50 MB vidgen warns). An `audio_only` project has no video to play.
 
 ## Review page (`vidgen review`)
 
