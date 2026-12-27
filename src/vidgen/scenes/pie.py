@@ -5,6 +5,7 @@ import math
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
+from pydantic import PrivateAttr
 
 from vidgen.api import *
 
@@ -18,6 +19,8 @@ log = logging.getLogger("vidgen.scenes")
 MAX_SLICES = 24
 #: With ``legend`` unset, a pie with more slices than this names them in a legend.
 LEGEND_AFTER = 6
+#: ``unit`` texts that mean percent (also the full-width and the Arabic sign of a translation).
+PERCENT_SIGNS = ("%", "％", "٪")
 #: Gap between a slice and its outside label column, and the leader's radial part (units).
 LEAD = 0.5
 ELBOW = 0.2
@@ -53,7 +56,7 @@ class Pie(NarratedScene):
     so they never overlap; with many slices (or ``legend: true``) the names go into a legend
     and the slices keep only their values. ``other_below`` / ``max_slices`` group small
     slices into one "Other" slice. With ``unit: "%"`` the values are percentages: labels show them
-    as written, and ``rest`` adds the slice that is missing to 100.
+    as written (fractions of 1 times 100), and ``rest`` adds the slice that is missing to 100.
 
     Action targets: ``title``, ``slice<N>`` (1-based, as drawn), ``slice:<label>`` (a slice
     with its label and leader line), ``center`` (a donut's centre text) and ``legend``.
@@ -77,7 +80,7 @@ class Pie(NarratedScene):
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         """No problems of its own; warns about percentages that do not add up to 100."""
         if warning := params.sum_warning():
-            log.warning("%s: %s", f"pie '{params.title}'" if params.title else "pie", warning)
+            log.warning("pie: %s", warning)
         return super().validate_project(params, project)
 
     class Params(SceneParams):
@@ -102,7 +105,7 @@ class Pie(NarratedScene):
         value_format: str | None = None
         """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value."""
         unit: TranslatableStr = ""
-        """Appended to values (and the total), e.g. ' GB'. '%': the values are percentages, shown as written; a warning says when they do not add up to 100."""
+        """Appended to values (and the total), e.g. ' GB'. '%': the values are percentages, shown as written (fractions that add up to 1 as 35% for 0.35); a warning says when they do not add up to 100."""
         rest: TranslatableStr | None = Field(default=None, min_length=1)
         """With unit '%': name of one more slice, drawn last in other_color, for what the values leave to 100. It is never grouped and max_slices does not count it."""
         percent_decimals: int | None = Field(default=None, ge=0, le=3)
@@ -147,6 +150,8 @@ class Pie(NarratedScene):
         """Title size (1.3x in a portrait frame)."""
         title_color: ThemeColor = "text"
         """Title color."""
+        #: The percentages were written as fractions of 1; ``values`` holds them times 100.
+        _from_fractions: bool = PrivateAttr(default=False)
 
         @field_validator("value_format")
         @classmethod
@@ -172,8 +177,14 @@ class Pie(NarratedScene):
             if self.rest is not None:
                 if not self.is_percent():
                     raise ValueError("rest is what percentages leave to 100; set unit: \"%\"")
+                if self._look_like_fractions():
+                    raise ValueError("rest: values that add up to 1 or less look like fractions; write 35 for 0.35 "
+                                     "(for 0.35%, add the last slice to labels and values instead of rest)")
                 if round(sum(self.values), 9) >= 100:
                     raise ValueError(f"rest: the values already add up to {self._written_sum()}, so nothing is left")
+            elif self.is_percent() and self._adds_up_to(1):
+                self._from_fractions = True
+                self.values = [float(f"{100 * v:.12g}") for v in self.values]
             drawn = self.slices()
             if len(drawn) > MAX_SLICES:
                 raise ValueError(f"{len(drawn)} slices (at most {MAX_SLICES}); group small ones with other_below or max_slices")
@@ -187,7 +198,7 @@ class Pie(NarratedScene):
 
         def is_percent(self) -> bool:
             """Whether the values are percentages (``unit: "%"``)."""
-            return self.unit.strip() == "%"
+            return self.unit.strip() in PERCENT_SIGNS
 
         def total(self) -> float:
             """The whole: the sum of the values, or 100 with ``rest``."""
@@ -196,20 +207,32 @@ class Pie(NarratedScene):
         def _written_sum(self) -> str:
             return f"{round(sum(self.values), 9):.12g}%"
 
+        def _decimals(self) -> int:
+            """The decimals the values are written with (at most 9)."""
+            return next((d for d in range(9) if all(abs(v - round(v, d)) < 1e-9 for v in self.values)), 9)
+
+        def _adds_up_to(self, whole: int) -> bool:
+            """Whether the values add up to ``whole`` (100, or 1 for fractions) as far as their rounding
+            allows. Whole numbers are no rounded fractions: they add up to 1 only exactly."""
+            decimals = self._decimals()
+            rounding = 0.5 * len(self.values) * 10**-decimals if decimals or whole == 100 else 0
+            return abs(sum(self.values) - whole) <= rounding + 1e-9
+
+        def _look_like_fractions(self) -> bool:
+            """Whether the values are not all whole and add up to 1 or less."""
+            return self._decimals() > 0 and (sum(self.values) < 1 or self._adds_up_to(1))
+
         def sum_warning(self) -> str | None:
-            """What is wrong when percentages do not add up to 100 by more than their rounding explains."""
-            if not self.is_percent() or self.rest is not None:
+            """What is wrong when percentages do not add up to 100 by more than their rounding explains.
+            It names the pie by its values, which are the same in every translation."""
+            if not self.is_percent() or self.rest is not None or self._from_fractions or self._adds_up_to(100):
                 return None
-            values = [round(v, 9) for v in self.values]
-            decimals = next((d for d in range(9) if all(v == round(v, d) for v in values)), 9)
-            gap = sum(values) - 100
-            if abs(gap) <= 0.5 * len(values) * 10**-decimals + 1e-9:
-                return None
-            wrong = f"the values add up to {self._written_sum()}, but the slices fill the whole circle; "
-            if gap > 0:
+            first = ", ".join(f"{v:.12g}" for v in self.values[:4]) + (", ..." if len(self.values) > 4 else "")
+            wrong = f"the values {first} add up to {self._written_sum()}, but the slices fill the whole circle; "
+            if sum(self.values) > 100:
                 return wrong + "answers that overlap need a bar_chart"
-            fractions = " (if they are fractions of 1, write 35 for 0.35)" if abs(sum(values) - 1) < 0.02 else ""
-            return wrong + 'add rest: "Everything else" or use bar_chart' + fractions
+            fractions = "if they are fractions of 1, write 35 for 0.35; else " if self._look_like_fractions() else ""
+            return wrong + fractions + 'add rest: "Everything else" or use bar_chart'
 
         def slices(self) -> list[PieSlice]:
             """The slices as drawn: sorted (``sort``), small ones grouped (``other_below``,

@@ -206,7 +206,13 @@ def test_pie_shares_ignore_the_float_noise_of_grouping() -> None:
         ([57.1, 28.2, 14.1], {}, ["57.1%", "28.2%", "14.1%"], "add up to 99.4%"),   # one decimal explains 0.15 only
         ([57.14, 28.57, 14.29], {"percent_decimals": 0}, ["57%", "29%", "14%"], None),
         ([57, 28, 14], {"unit": " %", "value_format": "{:.1f}"}, ["57.0 %", "28.0 %", "14.0 %"], None),
-        ([0.35, 0.65], {}, ["0.35%", "0.65%"], "write 35 for 0.35"),
+        ([0.35, 0.65], {}, ["35%", "65%"], None),                              # fractions of 1
+        ([0.57, 0.28, 0.14], {"unit": "٪"}, ["57٪", "28٪", "14٪"], None),
+        ([0.3, 0.3, 0.3], {}, ["30%"] * 3, None),                              # one decimal explains 0.15
+        ([1, 0], {}, ["100%", "0%"], None),
+        ([1, 1], {}, ["1%", "1%"], "add up to 2%"),                            # whole numbers are no rounded fractions
+        ([0.35, 0.15], {}, ["0.35%", "0.15%"], "add up to 0.5%, but the slices fill the whole circle; if they are fractions of 1, write 35 for 0.35"),
+        ([0.35, 0.65], {"unit": ""}, ["35%", "65%"], None),
         ([57, 28, 14], {"unit": ""}, ["58%", "28%", "14%"], None),              # not percentages: shares of 99
         ([35, 15], {"unit": " GB"}, ["70%", "30%"], None),
     ],
@@ -217,7 +223,14 @@ def test_pie_writes_percentages_as_given(values: list[float], changes: dict[str,
     with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
         assert cls_of("pie").validate_project(p, None) == []
     assert len(caplog.records) == (warning is not None)
-    assert warning is None or (warning in caplog.text and "pie 'Budget': the values" in caplog.text)
+    assert warning is None or (warning in caplog.text and f"pie: the values {values[0]}, {values[1]}" in caplog.text)
+
+
+def test_pie_fractions_are_percentages_everywhere() -> None:
+    p = pie(labels=list("abcd"), values=[0.57, 0.4, 0.02, 0.01], unit="%", donut=True, other_below=5)
+    assert [(s.label, s.value) for s in p.slices()] == [("a", 57), ("b", 40), ("Other", 3)]
+    assert p.center_text() == "100%" and p.number(p.slices()[0].value) == "57%"
+    assert pie(labels=["a"], values=[1], unit="%", rest="Else").percents() == ["1%", "99%"]   # 1 is no fraction
 
 
 def test_pie_rest_is_the_last_slice_up_to_100() -> None:
@@ -266,6 +279,8 @@ def test_pie_center_legend_and_highlight() -> None:
         ({"hole": 0.95, "donut": True}, "less than or equal to 0.85"),
         ({"rest": "Else"}, 'rest is what percentages leave to 100; set unit: "%"'),
         ({"rest": "Else", "unit": "%"}, "rest: the values already add up to 100%"),
+        ({"rest": "Else", "unit": "%", "labels": ["a", "b"], "values": [0.35, 0.15]}, "write 35 for 0.35"),
+        ({"rest": "Else", "unit": "%", "labels": ["a", "b"], "values": [0.36, 0.65]}, "write 35 for 0.35"),
         ({"rest": "a", "unit": "%", "labels": ["a", "b"], "values": [1, 2]}, "rest 'a' is also the name of another slice"),
         ({"rest": "Other", "unit": "%", "labels": ["a", "b", "c"], "values": [50, 1, 2], "other_below": 5}, "rest 'Other' is also the name"),
     ],

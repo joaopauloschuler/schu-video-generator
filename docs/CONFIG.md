@@ -7664,7 +7664,8 @@ its value / the total.
 **Percentages.** With `unit: "%"` the labels show the values as written. The slices always fill the
 whole circle, so `vidgen validate` and a render warn when the values do not add up to 100 (a difference
 that rounding explains, such as 57 + 28 + 14, is fine). When parts are missing, `rest: "Everything else"`
-adds a last slice up to 100; answers that overlap (above 100) need a `bar_chart`.
+adds a last slice up to 100; answers that overlap (above 100) need a `bar_chart`. Fractions that add up
+to 1 are percentages too (0.35 shows `35%`); with `rest`, write 35 for 0.35.
 
 ```yaml
 type: pie
