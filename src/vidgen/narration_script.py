@@ -190,7 +190,7 @@ def _details(beat: ScriptBeat, speaker: str, as_id: Callable[[str], str]) -> str
 
 def markdown_text(text: str) -> str:
     """``text`` on one line, escaped so that Markdown shows its characters as they are."""
-    escaped = re.sub(r"([\\`*_#<\[~]|&(?=#?\w+;))", r"\\\1", one_line_text(text))
+    escaped = re.sub(r"([\\`*_#<\[~$]|&(?=#?\w+;))", r"\\\1", one_line_text(text))
     return re.sub(r"^(\d+(?=[.)](?: |$))|(?=[-+>]))", r"\1\\", escaped)   # a list or a quote at the start
 
 

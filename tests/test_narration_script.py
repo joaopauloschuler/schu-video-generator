@@ -137,7 +137,7 @@ def test_cold_open_copy_is_named(make_project: MakeProject) -> None:
 ESCAPED_TEXTS = [
     ("a*b* _c_ `d` ~~e~~", r"a\*b\* \_c\_ \`d\` \~\~e\~\~"),
     ("# <b> [x](y) \\ R&D &amp; z", r"\# \<b> \[x](y) \\ R&D \&amp; z"),
-    ("1. one", r"1\. one"), ("- one", r"\- one"), ("> one", r"\> one"), ("1.5 is 3 - 1.5.", "1.5 is 3 - 1.5."), ("One\n\n  two", "One two"),
+    ("$x$", r"\$x\$"), ("1. one", r"1\. one"), ("- one", r"\- one"), ("> one", r"\> one"), ("1.5 is 3 - 1.5.", "1.5 is 3 - 1.5."), ("One\n\n  two", "One two"),
 ]
 
 

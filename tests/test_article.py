@@ -238,6 +238,20 @@ def test_a_web_page_holds_its_pictures(make_project: MakeProject, fake_deck: lis
     assert make(project, page_format="html").path.name == "out_preview_article.html"
 
 
+@pytest.mark.parametrize("name", [None, "page.md"])
+def test_an_edited_page_is_kept(make_project: MakeProject, fake_deck: list[Any], name: str | None) -> None:
+    project = load(make_project, bullets("a", "A", "One."))
+    page = make(project, name).path
+    own = page.read_text(encoding="utf-8") + "\nMy own words.\n"
+    page.write_text(own, encoding="utf-8")
+    make(project, name)
+    assert page.read_text(encoding="utf-8") == own
+    make(project, name, video_url=YOUTUBE)
+    make(project, name)   # what vidgen wrote itself is replaced without a copy
+    assert page.with_name(f"{page.stem}_edited.md").read_text(encoding="utf-8") == own
+    assert "My own words." not in page.read_text(encoding="utf-8") and len(list(page.parent.glob("*_edited*"))) == 1
+
+
 @pytest.mark.parametrize(("name", "options", "message"), [
     ("page.txt", {}, "--output must be an .md file, not page.txt"),
     ("page.md", {"page_format": "html"}, "--output must be an .html or .htm file"),

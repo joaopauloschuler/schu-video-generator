@@ -110,11 +110,11 @@ The intermediate files stay in `build/` and the GIFs, clips, review pages, slide
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
-[transcript](#audio-files-audio_output-loudness-presets-transcripts) or the
+[transcript](#audio-files-audio_output-loudness-presets-transcripts), an [article](#article-vidgen-article) or the
 [upload texts](#upload-texts-publish-vidgen-publish) again, it checks whether you edited the file.
 While its own text is the same as before your edit, your file stays; delete it to have it written
 again. When its own text changed, or there is nothing to write any more, it keeps your file as
-`<name>_edited.srt` (`_edited_2`, ...; `.txt`, `.vtt`) and then writes or removes the original. Both
+`<name>_edited.srt` (`_edited_2`, ...; `.txt`, `.vtt`, `.md`, `.html`) and then writes or removes the original. Both
 give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
 a file without one (`build/` was deleted) counts as edited. Two commands differ: `vidgen subtitles` has
 its own rule (see "Translated subtitles" in [languages and translations](#languages-and-translations)), and
@@ -845,6 +845,9 @@ Writes the video as a page to read, by default `exports/<output>[_<variant>][_pr
   together). Vidgen replaces and deletes only files it wrote there, as for [`slides --separate`](#slides-vidgen-slides).
 - `--format html` (also with an `--output` that ends in `.html`): one file with the pictures inside, for screens of any width.
 
+A page you edited is not lost: a run that has other text for it keeps yours as `<name>_edited.md`
+([edited text files](#output-folder-output_dir---output-dir)).
+
 **What is on it**, in the order of the video:
 
 - The video's `title`; each [chapter](#chapters) as a heading; each scene's `title` (else `heading`) param as a heading below
@@ -856,7 +859,8 @@ Writes the video as a page to read, by default `exports/<output>[_<variant>][_pr
   told once, in their own place.
 - The [references and figure credits](#references-and-figure-credits-references-figure_credit-citations) as lists with links,
   also with `citations: {description: false}`, and the line about AI-generated footage when the video shows such clips.
-- With a language variant, all of this in its language; the headings "References" and "Figure credits" stay English.
+- With a language variant, all of this in its language; the headings "References" and "Figure credits" and the scene types
+  in the alt texts stay English.
 
 **`--video-url URL`** (`https://...`): the page links to the video at the top. When it is a YouTube address, each heading also
 links to its time in the video. The times are those of the final render (of the variant, with `--variant`), so vidgen leaves these

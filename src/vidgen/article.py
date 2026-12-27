@@ -22,7 +22,6 @@ from vidgen.chapters import CHAPTER_SCENE_TYPE
 from vidgen.deck import Deck, DeckSlide, deck_frames, scene_title
 from vidgen.delivery import cold_open_sources
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
 from vidgen.inline_marks import plain_text
 from vidgen.narration_script import markdown_text
 from vidgen.output_guard import refuse_replacing_used_file
@@ -34,6 +33,7 @@ from vidgen.text_units import estimated_words, reads_right_to_left
 from vidgen.transcripts import NARRATOR
 from vidgen.videogen.compose import credit_line as footage_line
 from vidgen.voices import beat_voice_names, speaker_label, speaker_prefix
+from vidgen.written_texts import write_text_keeping_edits
 
 ArticleFormat = Literal["md", "html"]
 #: ``--format`` -> the endings of its files, the default one first.
@@ -323,7 +323,8 @@ def make_article(
 ) -> ArticleResult:
     """Render the pictures that are missing or out of date and write the article of ``project`` (loaded
     with its variant). The pictures are without ``overlays:``, whose captions repeat the text; the numbers of
-    citations stay. Those of a Markdown page go to ``<name>_files/`` beside it."""
+    citations stay. Those of a Markdown page go to ``<name>_files/`` beside it.
+    A page edited by hand is kept (:func:`~vidgen.written_texts.write_text_keeping_edits`)."""
     if project.config.audio_only:
         raise VidgenError("vidgen article: this project has no pictures (audio_only: true); `vidgen render` writes its transcript")
     page_format = _format_of(page_format, output)
@@ -353,5 +354,5 @@ def make_article(
     if files:
         write_files(files_dir, files, keep_unlisted=output is not None)
     write = article_html if page_format == "html" else article_markdown
-    write_text_atomic(path, write(article, pictures))
+    write_text_keeping_edits(project, False, path, write(article, pictures))
     return ArticleResult(path, files_dir if files else None, page_format, len(pictures), article, no_time_links, deck)
