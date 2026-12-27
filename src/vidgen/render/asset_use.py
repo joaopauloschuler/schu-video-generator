@@ -55,7 +55,8 @@ def unused_assets(project: Project, spec: SceneConfig, files: Iterable[str]) -> 
 
     - sounds in ``sfx/`` (mixed when the video is joined; a scene only asks which names exist),
       generated pictures of other keys and files of file managers, unless mentioned;
-    - pictures and clips that another scene's params, beats or backdrop name, unless mentioned.
+    - pictures and clips that another scene's params, beats or backdrop name, unless mentioned;
+    - files that ``data:`` of a chart was read from, unless mentioned: the params have what they gave.
 
     Mentioned: the file's name is anywhere in the scene, in a setting of the whole video, or
     elsewhere in another scene (a crossfade draws the next scene's overlays).
@@ -78,6 +79,8 @@ def unused_assets(project: Project, spec: SceneConfig, files: Iterable[str]) -> 
         name = rel.rsplit("/", 1)[-1]
         if _searchable(name)[1:-1] in text:
             return False
+        if project.root / "assets" / rel in project.data_files:
+            return True
         generated = _GENERATED.fullmatch(rel)
         if generated:
             return keys is not None and generated[1] not in keys

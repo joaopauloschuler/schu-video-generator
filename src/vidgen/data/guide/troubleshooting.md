@@ -21,6 +21,7 @@
 | `YAML reads "#1 in the world" as a comment, so it is lost` | the whole text in quotes (`text: "We are #1 in the world"`); a comment needs a space: `# note` |
 | `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
 | `2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit` | chart data are numbers: write a time in one unit (`125.5`, with `unit: " min"`); quotes do not help |
+| `'1,234' may be 1234 or 1.234; add decimal: "," or decimal: "."` | a chart's `data` file has numbers that can be read in two ways: `data: {file: ..., decimal: "."}` (the comma separates thousands) or `decimal: ","` |
 | `invalid YAML: while parsing a flow mapping` at `{value: ${price}}` | quote a variable inside `{...}`: `{value: "${price}"}` |
 | `${prise}: no variable 'prise'; did you mean ${price}?` | correct the name, or declare it in the top-level `vars:` |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |

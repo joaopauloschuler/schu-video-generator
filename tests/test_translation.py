@@ -671,6 +671,19 @@ def test_translations_are_applied(make_project) -> None:
     assert project.has_own_audio and project.audio_dir == root / "audio" / "pt"
 
 
+def test_a_translation_follows_a_label_of_a_data_file_to_its_new_row(make_project) -> None:
+    pie = {"id": "chart", "type": "pie", "params": {"data": {"file": "users.csv", "labels": "Month", "values": "Users", "last": 2}}, "beats": [{"text": "Look."}]}
+    csv = make_project(minimal_config()) / "users.csv"
+    csv.write_text("Month,Users\nMay,1\nJune,2\n", encoding="utf-8")
+    root, project = translated_project(
+        make_project, {"scenes.chart.params.labels[0]": "maio", "scenes.chart.params.labels[1]": "junho"}, minimal_config(scenes=[pie]))
+    assert project.config.scenes[0].params["labels"] == ["maio", "junho"]
+    csv.write_text("Month,Users\nMay,1\nJune,2\nJuly,3\n", encoding="utf-8")
+    moved = Project.load(root, variant="pt")
+    assert moved.config.scenes[0].params == {"labels": ["junho", "July"], "values": [2, 3]}
+    assert any("not translated" in warning and "scenes.chart.params.labels[1]" in warning for warning in validate_warnings(moved))
+
+
 def test_untranslated_and_stale_texts_keep_the_source(make_project) -> None:
     root, project = translated_project(make_project, texts={"scenes.bars.params.title": "Velocidade"})
     assert project.config.scenes[0].params["title"] == "Velocidade" and not project.has_own_audio   # no beat text changed

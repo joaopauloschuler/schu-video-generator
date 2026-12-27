@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 688** (the last completed step is 687). Each step raises this number in its commit.
+**Next step number: 689** (the last completed step is 688). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -383,7 +383,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 ### Reach and polish
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
-- [ ] Chart data from a file: `data: assets/sales.csv` with column names in `bar_chart`, `line_chart`, `pie` and `table` (`plot` and `gwas` read files already; `plotcore.read_table` takes numbers only)
+- [ ] Chart `data`: an edit of a CSV file under `assets/` that only another variant reads makes every scene of this variant render again
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
 - [ ] Scene type `quadrant`: a 2 x 2 matrix (SWOT, urgent / important, effort / impact) with axis names, items per cell, one cell or item per beat, and a closing `highlight` (`scatter` needs invented coordinates, `table` has no axes or coloured cells)

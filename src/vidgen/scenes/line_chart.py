@@ -17,6 +17,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from vidgen.data_files import DataParam
+
 from .chart_changes import ChangingChart, keep_opacity, lerp, state_axes, swap_parts, waits_for_reveal
 from .chart_marks import PLOT_GAP, Event, Period, SpanLabel, XValue, add_dashes, label_rows, split_path
 from .chart_numbers import UnchangedFloat
@@ -208,6 +210,8 @@ class LineChart(ChangingChart, NarratedScene):
         """auto: when every x is a date, each stands at its true position in time; even: dates stand at equal distances, as categories do, in any order. Numbers always stand at their values."""
         series: dict[TranslatableStr, list[UnchangedFloat | None]] | list[Series] = Field(min_length=1)
         """{name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there)."""
+        data: DataParam = None
+        """Read x and series from a CSV file instead: {file, x, series: [...]} name its columns; where, first and last choose rows."""
         x_label: TranslatableStr = ""
         """X axis label."""
         y_label: TranslatableStr = ""

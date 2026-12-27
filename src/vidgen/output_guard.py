@@ -77,6 +77,7 @@ def config_files(project: Project) -> Iterator[tuple[Path, str]]:
         path = project.named_file(text.value)
         if path is not None:
             yield path, text.location
+    yield from project.data_files.items()
 
 
 def named_files(project: Project) -> dict[Path, str]:

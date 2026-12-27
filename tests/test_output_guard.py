@@ -100,6 +100,17 @@ def test_the_cover_of_an_audio_file_is_a_named_file(make_project: MakeProject) -
     assert (project.root / "interview.mp3").read_bytes() == SOURCE
 
 
+def test_the_data_file_of_a_chart_is_a_named_file(make_project: MakeProject) -> None:
+    pie = {"id": "shares", "type": "pie", "params": {"data": {"file": "assets/shares.csv", "labels": "a", "values": "b"}}, "duration": 1}
+    root = make_project(config(pie))
+    write_files(root, {"assets/shares.csv": "a,b\nx,1\n"})
+    project = Project.load(root)
+    csv = project.root / "assets" / "shares.csv"
+    assert named_files(project) == {csv: "scenes[0].params.data.file"}
+    with pytest.raises(VidgenError, match=r"scenes\[0\]\.params\.data\.file: assets/shares\.csv is a file this project uses"):
+        refuse_replacing_used_file(project, csv)
+
+
 def test_animatic_and_thumbnail_refuse(make_project: MakeProject) -> None:
     scenes = clip("interview_animatic.mp4"), {"id": "still", "type": "image", "params": {"path": "interview_thumbnail.jpg"}, "duration": 1}
     project = project_with(make_project, config(*scenes), "interview_animatic.mp4", "interview_thumbnail.jpg")

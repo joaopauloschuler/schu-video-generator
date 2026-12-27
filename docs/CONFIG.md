@@ -907,6 +907,8 @@ variants:
   `HOME`, and `$${price}` is `$49`. A name close to a declared one (`${prise}`) is an error; any other
   `${...}` left in a beat's text is a warning of `vidgen validate` and `vidgen tts`. To show `${price}`
   itself, give the variable another name.
+- `data: {file: "assets/sales_${region}.csv", where: {Year: "${year}"}}` chooses the
+  [data of a chart](#data-from-a-csv-file-data).
 - Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
   filled; the texts of a [translation file](#languages-and-translations) are.
 - `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
@@ -6686,6 +6688,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `labels` | list[str] | required | |
 | `values` | list[float] | required without `series` | same length as `labels`; negatives allowed |
 | `series` | list | `[]` | 2 to 4 of `{name, values, color}` instead of `values`: grouped bars, see above; `color` defaults to that of the [term](#one-colour-per-concept-terms) the name is, else the palette's at the series' position |
+| `data` | mapping | none | the labels and values (or series) [from a CSV file](#data-from-a-csv-file-data) instead: `{file, labels, values}` or `{file, labels, series: [...]}` |
 | `stack` | bool \| `percent` | `false` | with `series`: one bar per category, a segment per series; `true` with the totals, `percent` as shares of 100 %; see above |
 | `title` | str | `""` | |
 | `caption` | str | `""` | note under the chart (e.g. the data source) |
@@ -6900,6 +6903,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | param | type | default | |
 |---|---|---|---|
 | `x` | list[float] \| list[str] | required | numbers (increasing), dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, increasing) or category names |
+| `data` | mapping | none | `x` and `series` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, x, series: [...]}` |
 | `x_spacing` | `auto` \| `even` | `auto` | `auto`: dates stand at their true positions in time; `even`: at equal distances, in any order (numbers stand at their values either way) |
 | `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`, `null` for a missing one; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
 | `title`, `caption` | str | `""` | |
@@ -7042,6 +7046,59 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
   in the data (also of `stat`, `stats`, `levels` and `icon_array`) is an error, because YAML reads another number (105, 8).
+
+### Data from a CSV file (`data`)
+
+`bar_chart`, `line_chart`, `pie` and `table` take `data` instead of the lists in `params`: the columns
+and rows of a CSV file (UTF-8; columns separated by commas, semicolons or tabs; the first row names them).
+
+```yaml
+params: {title: Sales, data: {file: assets/sales.csv, labels: Month, values: Revenue, last: 6}}   # bar_chart, pie
+```
+
+```yaml
+params: {data: {file: assets/sales.csv, labels: Month, series: [Revenue, Cost]}}                  # bar_chart, grouped
+```
+
+```yaml
+params:                                                                                           # line_chart
+  data: {file: assets/sales.csv, x: Month, series: [Revenue, {column: Cost, name: Costs, color: accent}]}
+```
+
+```yaml
+params:                                                                                           # table
+  data: {file: assets/plans.csv, columns: [Plan, {column: Price, name: "Price (EUR)"}], where: {Region: EU}}
+```
+
+| key of `data` | scene types | |
+|---|---|---|
+| `file` | all | the CSV file, relative to the project folder |
+| `labels` | `bar_chart`, `pie` | the column with the labels, always read as text |
+| `values` | `bar_chart`, `pie` | the column with the numbers |
+| `x` | `line_chart` | the column with the x values: numbers when every cell is one, else dates or names |
+| `series` | `line_chart`, `bar_chart` | the columns of numbers, one per series: a header or `{column, name, color}` |
+| `columns` | `table` | the columns shown, in order: a header or `{column, name}`; default: every column. The first one names the rows and stays text; another is a column of numbers when every cell that is not blank is one |
+| `where` | all | only the rows with these values, all of them: `{Region: EU, Year: 2024}` |
+| `first`, `last` | all | only the first or last N of these rows |
+| `decimal` | all | the decimal mark of the numbers, `","` or `"."` |
+
+- **Columns** are found by their header, else ignoring upper and lower case, else without the unit
+  (`Revenue` finds `Revenue (EUR)`). The header is the name shown, unless `name` gives another. A column
+  without a header is ignored. A sheet of a workbook has to be saved as CSV first (Excel: "CSV UTF-8").
+- **Numbers** may have `,` or spaces between thousands (`1,234.56`, `1,234,567`). A number that can be
+  read in two ways (`1,234`; in a file with semicolons also `1.234`) and one with a decimal comma (`1,5`) are errors
+  until `decimal` tells the mark; the other mark then separates thousands. `%`, currency signs and
+  words are errors in `values` and `series`: write the number alone, with the chart's `unit`.
+- **Missing numbers**: a blank cell, `-`, `n/a` or `null` is a gap in a `line_chart` and an error in
+  `bar_chart` and `pie`. Blank rows are skipped, and so are lines that start with `#` before the header.
+- **In a table**, `007`, `+5` and `yes` stay text (a check mark needs an unquoted `yes` in `rows`).
+- `data` and a list it gives (`labels`, `values`, `x`, `series`, `header`, `rows`) in the same `params` are an error.
+- The lists are read when the project loads; everything else works as with written lists: the
+  other params, action targets, [translations](#languages-and-translations) of labels and headers. The config
+  file is not changed. After an edit of the CSV file only the scenes whose rows and columns changed are
+  rendered again; in a project with extension code every scene, if the file is in `assets/`.
+- [Variables](#variables-vars) choose the file or the rows for a variant: `file: "assets/sales_${region}.csv"`,
+  `where: {Region: "${region}"}`.
 
 ### `scatter`
 
@@ -7545,6 +7602,7 @@ anything is left out (a warning names what did not fit).
 | param | type | default | |
 |---|---|---|---|
 | `labels`, `values` | list[str], list[float] | required | one value (≥ 0) per unique label |
+| `data` | mapping | none | `labels` and `values` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, labels, values}` |
 | `donut` | bool | `false` | a ring instead of a full pie |
 | `hole` | float | `0.58` | donut hole radius / outer radius (0.3–0.85) |
 | `center` | str | the total | text in the donut hole (`value_format` + `unit`); `""` for none |
@@ -13345,6 +13403,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 |---|---|---|---|
 | `rows` | list of lists | required | 1–30 rows of cells: text, numbers or `yes` / `no` marks (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers) |
 | `header` | list[str] | `[]` | column headings; sets the number of columns (at most 8) |
+| `data` | mapping | none | `header` and `rows` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, columns: [...]}` |
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
 | `align` | str \| list | `auto` | `auto` (numbers right, marks centred, text left), `left`, `center`, `right`; one for all columns or one per column |

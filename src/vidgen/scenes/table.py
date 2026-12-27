@@ -9,6 +9,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from vidgen.data_files import MAX_TABLE_ROWS, DataParam
+
 from .actions import dim_to
 from .baselines import text_baseline
 
@@ -71,10 +73,12 @@ class Table(NarratedScene):
         return names + (["caption"] if params.caption else [])
 
     class Params(SceneParams):
-        rows: list[list[Cell]] = Field(min_length=1, max_length=30)
+        rows: list[list[Cell]] = Field(min_length=1, max_length=MAX_TABLE_ROWS)
         """The body rows (up to 30), each a list of cells: text, numbers, or yes / no (a check or x mark; not in the first column, which names the rows; quoted "yes" is text)."""
         header: list[TranslatableStr] = Field(default_factory=list)
         """Column headings (optional); sets the number of columns."""
+        data: DataParam = None
+        """Read header and rows from a CSV file instead: {file, columns: [...]} name its columns (default: all); where, first and last choose rows."""
         title: TranslatableStr = ""
         """Title above the table."""
         caption: TranslatableStr = ""

@@ -72,6 +72,28 @@ def test_a_file_that_may_reach_another_scene_makes_it_stale(make_project: Any, r
     assert "other" in stale(project_with(make_project, {rel: "1"}, other, **config), rel)
 
 
+@pytest.mark.parametrize(("csv", "last", "expected"), [
+    ("Month,Users\na,1\nb,3\n", {}, {"other"}),
+    ("Month,Users\na,5\nb,2\n", {}, set()),   # `last: 1` leaves the row out
+    ("Month,Users\na,5\nb,2\n", {"params": {"text": "Source: users.csv"}}, {"last"}),
+], ids=["a value", "a row left out", "a scene that mentions the file"])
+def test_a_data_file_counts_by_what_a_chart_takes_from_it(make_project: Any, csv: str, last: dict[str, Any], expected: set[str]) -> None:
+    pie = {"type": "pie", "duration": 2, "params": {"data": {"file": "assets/users.csv", "labels": "Month", "values": "Users", "last": 1}}}
+    root = make_project(minimal_config(scenes=[
+        {"id": "shows", "type": "text_card", "params": {"text": "x"}, "duration": 2}, {"id": "other", **pie},
+        {"id": "last", "type": "text_card", "params": {"text": "x"}, "duration": 2, **last}]))
+    write_files(root, {"assets/users.csv": "Month,Users\na,1\nb,2\n"})
+
+    def fingerprints() -> dict[str, str]:
+        project = Project.load(root)
+        return {scene.id: scene_fingerprint(project, scene.id) for scene in project.config.scenes}
+
+    before = fingerprints()
+    write_files(root, {"assets/users.csv": csv})
+    assert {name for name, digest in fingerprints().items() if digest != before[name]} == expected
+    assert "data_files.py" in NOT_RENDER_INPUTS
+
+
 def test_with_extension_code_every_file_counts_for_every_scene(make_project: Any) -> None:
     project = project_with(make_project, {"assets/pic.png": "1", "extensions/a.py": "X = 1\n"}, extensions=["extensions"])
     assert stale(project, "assets/pic.png") == {"shows", "other", "last"}

@@ -8,6 +8,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from vidgen.data_files import DataParam
+
 from .actions import dim_to
 from .chart_numbers import UnchangedFloat
 
@@ -76,6 +78,8 @@ class Pie(NarratedScene):
         """Slice names (unique)."""
         values: list[UnchangedFloat] = Field(min_length=1)
         """One value per label (0 or more); each slice's share is its value / the total."""
+        data: DataParam = None
+        """Read labels and values from a CSV file instead: {file, labels, values} name its columns; where, first and last choose rows."""
         title: TranslatableStr = ""
         """Chart title (in the header band at the top)."""
         donut: bool = False

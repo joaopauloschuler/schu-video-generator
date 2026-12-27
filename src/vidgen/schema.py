@@ -37,6 +37,7 @@ from pydantic import BaseModel
 
 from vidgen import __version__
 from vidgen.config import ACTION_KEYS, HEX_COLOR_PATTERN, OVERLAY_KEYS, VideoConfig, parse_config
+from vidgen.data_files import DATA_FILE_KEYS
 from vidgen.describe import other_names, scene_doc
 from vidgen.errors import VidgenError
 from vidgen.presets import code_styles
@@ -209,6 +210,8 @@ def _params(entry: SceneType, tokens: dict[str, list[str]], prefix: str) -> tupl
         _apply_theme(part, tokens)
         _fix_dict_keys(part)
         _fix_union_lengths(part)
+    if entry.name in DATA_FILE_KEYS and "data" in model.model_fields:   # `data:` gives what is required
+        schema["anyOf"] = [{"required": schema.pop("required")}, {"required": ["data"]}]
     return schema, defs
 
 
@@ -282,7 +285,7 @@ def _scene_schema(
         defs[name] = params
         defs.update(nested)
         then: dict[str, Any] = {"properties": {"params": {"$ref": _REF_PREFIX + name}}}
-        if params.get("required"):
+        if params.get("required") or "anyOf" in params:
             then["required"] = ["params"]
         limits = _beat_limits(entry)
         if limits is not None:

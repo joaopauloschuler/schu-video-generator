@@ -17,7 +17,7 @@ project's own scene types, in its theme).
 | a set of things (features, parts, options) | `icon_grid` | `heading`, `items`, `groups`, `highlight`, `icon_color` |
 | a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown |
 | A vs B, before / after, pros / cons | `comparison` | `heading`, `columns`, `verdict`, `vs`, `reveal` |
-| exact values to compare across attributes | `table` | `title`, `header`, `rows` (unquoted yes / no: check / x mark), `number_format`, `highlight` ("col:Pro" or "row:Export": a band in a last step) |
+| exact values to compare across attributes | `table` | `title`, `header`, `rows` (unquoted yes / no: check / x mark), `number_format`, `highlight` ("col:Pro" or "row:Export": a band in a last step), `data` (a CSV file instead of `header` and `rows`) |
 | what happened when | `timeline` | `heading`, `events` (date, title, text, icon; until: a period's end, drawn as a bar), `spacing` (proportional: gaps match the years; needed for until), `highlight`, `now` |
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
 | something moving through stages; a cycle on a ring (`layout: circle`) | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label`; in a circle `center` (a text in the middle) |
@@ -42,15 +42,15 @@ project's own scene types, in its theme).
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
 | two to six key numbers together (a year in numbers, KPIs) | `stats` | `items` (value, label, prefix, suffix, unit, icon, comparison; one per beat), `heading`, `highlight` |
 | ordered layers or stages: a pyramid (needs, priorities, kinds of evidence) or a funnel (visits, sign-ups, sales) | `levels` | `shape` (pyramid, funnel), `levels` (label, value, text, icon, color; top to bottom, 2-7, one per beat), `heading`, `rates: true` (funnel: the share that reaches the next level, computed), `widths: values`, `reveal_from`, `highlight` |
-| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values` |
+| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values`; `data` (a CSV file instead of the lists) |
 | what each total is made of (revenue by product, energy mix) | `bar_chart` | `labels`, `series`, `stack: true` (values and totals) or `stack: percent` (every bar 100 %), `reveal: per_beat`, `highlight` (a series) |
-| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x) |
+| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x), `data` (a CSV file instead of `x` and `series`) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
 | how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
 | measurements and models on scientific axes: log, symlog, reversed or broken axes with units, 10ⁿ and SI prefixes, panels sharing an axis, orbits at an equal aspect; data inline or from a CSV | `plot` | `title`, `series` (name, x and y or points, style, dashed), `data` (a CSV, units in its headers: "time (s)"), `x` / `y` (label, unit, scale, min, max, reversed, format, breaks), `panels`, `aspect` |
 | error bars, fitted curves with parameters ± errors and R², confidence bands, residuals, histograms with a fitted distribution or a peak over a background, labels and reference lines on data | `plot` | `series` (y_err / x_err with error: sd, sem, ci95, range; or values with bins: a histogram), `fits` (series, model, band, residuals), `annotations` (label, arrow, hline, vline, xrange, yrange, note); the actions fit, annotate |
 | a simulation drawn as it runs: an oscillator, an orbit's energy, predator and prey, the logistic map, a random walk, events arriving | `plot` | `models` (ode with equations, initial, params, t, method rk4 / rk45 / leapfrog; recurrence; random_walk; poisson; function), series naming their columns (x: t, y: x) with readout, trail; `rescale`; the actions grow, zoom (x, y) |
-| parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below` |
+| parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below`, `data` (a CSV file instead of the lists) |
 | a risk or share people can count: "9 in 100 people", with and without a treatment | `icon_array` | `title`, `total` (1-1000), `groups` (1-4: count, label; whole numbers, no overlap; one per beat) or `compare` (2-3 panels: label, groups), `icon`, `rest_label` |
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
 | where in the world, a journey through several places | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs`, `route` (through: pin labels and [lon, lat] bends, icon; leg i at beat i) |
@@ -956,6 +956,26 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
   beats:
     - text: "Most requests finish fast."
     - text: "Half of them in under thirty milliseconds."
+```
+
+Numbers that are in a CSV file are not copied into the config: `data` in a `bar_chart`, `line_chart`, `pie`
+or `table` names the file, its columns (by header) and the rows:
+
+```yaml
+# data
+- id: sales
+  type: line_chart
+  params:
+    title: "Sales"
+    data: {file: assets/sales.csv, x: Month, series: [Revenue, {column: Cost, name: Costs, color: accent}], last: 6}
+  beats:
+    - text: "Revenue rises."
+    - text: "Costs follow slowly."
+- id: europe
+  type: table
+  params: {data: {file: assets/sales.csv, columns: [Month, Revenue], where: {Region: EU}}}   # bar_chart, pie: {file, labels, values}
+  beats:
+    - text: "These are the months in Europe."
 ```
 
 Scientific plots and worked calculations (the craft: `vidgen guide science`):

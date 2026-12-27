@@ -10,6 +10,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from vidgen.data_files import DataParam
+
 from .bar_difference import BarDifference, check_difference, difference_bracket, difference_label
 from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
 from .chart_numbers import UnchangedFloat
@@ -118,6 +120,8 @@ class BarChart(ChangingChart, NarratedScene):
         """One value per label; negatives allowed. Required without series."""
         series: list[BarSeries] = Field(default_factory=list)
         """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them (stack: one on top of the other). Not with changes, sort, reference_lines, difference or colors."""
+        data: DataParam = None
+        """Read labels and values (or series) from a CSV file instead: {file, labels, values} or {file, labels, series: [...]} name its columns; where, first and last choose rows."""
         stack: bool | Literal["percent"] = False
         """With series: one bar per category, made of a segment per series. true: each bar is as long as its total, written at its end; percent: every bar is 100 % and the labels are shares in %. At most 12 labels, no negative values, no baseline."""
         changes: list[list[UnchangedFloat]] = Field(default_factory=list)

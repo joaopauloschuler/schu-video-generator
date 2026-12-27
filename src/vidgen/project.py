@@ -15,6 +15,7 @@ import yaml
 from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, _invalid_config, draft_format, merge_scene_pauses, parse_config
 from vidgen.config_lines import ConfigLines, located_errors
 from vidgen.cuts import apply_cut
+from vidgen.data_files import expand_data_files
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
@@ -262,6 +263,14 @@ def _filled_translation(translated: dict[str, Any], report: TranslationReport, w
     return variables.filled_config(translated)
 
 
+def _with_data_files(data: Any, root: Path, where: str, origins: Mapping[str, Origin]) -> tuple[Any, dict[Path, str]]:
+    """:func:`expand_data_files` with its problems placed where their values are written."""
+    try:
+        return expand_data_files(data, root, where)
+    except VidgenError as exc:
+        raise attributed_error(exc, origins) from None
+
+
 def _check_voice(config: VideoConfig, base: VideoConfig, where: str, origins: Mapping[str, Origin]) -> None:
     """Raise for the voice problems of the ``config`` being loaded over ``base`` that
     :func:`parse_config` cannot see: it does not know which provider the project's variants use."""
@@ -350,6 +359,7 @@ class Project:
         translation: TranslationReport | None = None,
         included: ConfigSource | None = None,
         origins: Mapping[str, Origin] | None = None,
+        data_files: Mapping[Path, str] | None = None,
     ) -> None:
         self.root = root
         self.config_file = config_file
@@ -369,6 +379,8 @@ class Project:
         self._included = included   # the config as read, to load the other variants without reading it again
         #: Where values of the merged config are written (included files, sets), for :meth:`attributed`.
         self.origins: dict[str, Origin] = dict(origins or {})
+        #: The CSV files that ``data:`` of its charts and tables was read from -> the config location of each.
+        self.data_files: dict[Path, str] = dict(data_files or {})
         #: The project's own pronunciation entries (``pronunciation_file`` + ``pronunciation:``,
         #: ``null`` values kept): reading the files here makes a missing or
         #: invalid one a :class:`VidgenError` at load.
@@ -403,7 +415,7 @@ class Project:
         """Load the project at ``path`` (directory or config file), optionally applying a variant.
 
         The ``include:`` files are merged first, the variant's overrides deep-merged onto the raw config, then
-        its ``vars:`` filled in and each stage's ``set:`` applied, all before validation.
+        its ``vars:`` filled in, each stage's ``set:`` applied and the ``data:`` files of charts read, all before validation.
         ``output_dir`` (the CLI's ``--output-dir``; relative to the current directory) overrides
         where the deliverables go (:attr:`output_dir`). ``draft``: load it as a draft (:attr:`draft`).
         """
@@ -444,10 +456,11 @@ class Project:
             data = _filled(written, source, included.origins, lines)
             _confine(data, root, source)
             lines.data, base_origins = expand_character_size(*expand_sets(*apply_delivery(*apply_cut(data, included.origins))))
+            lines.data, data_files = _with_data_files(lines.data, root, source, base_origins)
             base, base_source, base_report = _translated(lines.data, root, source, base_origins)
             if variant is None:
                 _check_voice(base, base, source, base_origins)
-                return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins)
+                return cls(root, config_file, base, None, base, base_source, base_report, included, base_origins, data_files)
         if variant not in base.variants:
             known = ", ".join(sorted(base.variants)) or "(none defined)"
             raise UnknownVariantError(f"{source}: unknown variant '{variant}'; available variants: {known}")
@@ -461,9 +474,10 @@ class Project:
                 _confine(varied, root, where)
                 cut = apply_delivery(*apply_cut(varied, varied_origins, own=data["variants"][variant]))
                 lines.data, origins = expand_character_size(*expand_sets(*cut))
+                lines.data, data_files = _with_data_files(lines.data, root, where, origins)
                 config, merged, report = _translated(lines.data, root, where, origins)
                 _check_voice(config, base, where, origins)
-                return cls(root, config_file, config, variant, base, merged, report, included, origins)
+                return cls(root, config_file, config, variant, base, merged, report, included, origins, data_files)
         except VidgenError as exc:
             raise VidgenError(str(exc), problems=[p.in_variant(variant) for p in exc.problems]) from None
 
@@ -497,7 +511,7 @@ class Project:
         """A copy of this project (its flags and folders) with ``config``."""
         copy = Project(self.root, self.config_file, config, self.variant, self.base_config, (self.source_data, self.source_config), self.translation)
         copy.included_files, copy.files_named_by_includes, copy.origins = self.included_files, self.files_named_by_includes, self.origins
-        copy._included = self._included
+        copy._included, copy.data_files = self._included, self.data_files
         copy.bare, copy.takes_shown, copy.draft = self.bare, self.takes_shown, self.draft
         copy.output_dir_override, copy.separate_audio = self.output_dir_override, self.separate_audio
         copy.from_sections = self.from_sections

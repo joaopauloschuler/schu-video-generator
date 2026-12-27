@@ -128,6 +128,8 @@ INVALID: dict[str, dict[str, Any]] = {
     "unknown key in variant": minimal_config(variants={"v": {"formatt": {}}}),
     "nested variants": minimal_config(variants={"v": {"variants": {}}}),
     "invalid scene in variant": minimal_config(variants={"v": {"scenes": [scene(type="nope")]}}),
+    "pie without values or data": minimal_config(scenes=[scene(type="pie", params={"labels": ["a"]})]),
+    "chart without params": minimal_config(scenes=[{"id": "s", "type": "pie", "beats": [{"text": "a"}]}]),
     "scenes and sections": minimal_config(sections=[{"beats": ["Hi."]}]),
     "neither scenes nor sections": {"title": "T"},
     "unknown section key": {"title": "T", "sections": [{"title": "A", "beets": ["Hi."]}]},
@@ -170,6 +172,15 @@ def project_errors(tmp_path: Path, data: dict[str, Any]) -> list[str]:
     except VidgenError as exc:
         return [str(exc)]
     return problems
+
+
+def test_a_chart_gives_its_lists_or_a_data_file(builtin_schema: dict[str, Any]) -> None:
+    data = {"file": "assets/a.csv", "labels": "Month", "values": "Users", "where": {"Year": 2024}}
+    for kind in ("pie", "bar_chart"):
+        assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"data": data})])) == []
+        assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"labels": ["a"], "values": [1]})])) == []
+        assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"title": "T"})]))
+        assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"data": {**data, "lables": "a"}})]))
 
 
 def schema_for(tmp_path: Path, data: dict[str, Any], capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:

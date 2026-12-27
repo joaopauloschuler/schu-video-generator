@@ -1,5 +1,6 @@
 """Tables of numbers for plots: a CSV / TSV read into named columns, the unit of each column
-taken from its header (``time (s)``, ``E [MeV]``, ``v / km s^-1``), every cell checked."""
+taken from its header (``time (s)``, ``E [MeV]``, ``v / km s^-1``), every cell checked; or read into
+rows of text (:func:`read_text_table`)."""
 
 from __future__ import annotations
 
@@ -93,6 +94,51 @@ def did_you_mean(word: str, options: Sequence[str]) -> str:
     return f"; did you mean '{close[0]}'?" if close else ""
 
 
+def _delimiter(head: str) -> str:
+    """What separates the columns of a file whose header line is ``head``: a tab, a semicolon or a comma."""
+    return max(("\t", ";", ","), key=head.count) if any(d in head for d in "\t;,") else ","
+
+
+@dataclass(frozen=True)
+class TextTable:
+    """The cells of a file as text, without the space around them: the ``header`` (``""``: a column without
+    a name) and each row that is not blank with the line it starts on."""
+
+    delimiter: str
+    header: tuple[str, ...]
+    rows: tuple[tuple[int, list[str]], ...]
+
+
+def read_text_table(text: str, source: str) -> TextTable:
+    """The rows of CSV text (comma, semicolon or tab separated, picked from the header line; ``#`` lines
+    before it are comments). Raises ``VidgenError`` naming the line of a row of the wrong length or of a
+    cell whose quotation marks do not match, or for a file without rows."""
+    lines = text.split("\n")
+    start = next((n for n, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
+    if start is None:
+        raise VidgenError(f"{source}: the file has no rows")
+    delimiter = _delimiter(lines[start])
+    reader = csv.reader((f"{line}\n" for line in lines[start:]), delimiter=delimiter, strict=True)
+    found: list[tuple[int, list[str]]] = []
+    while True:
+        line = start + reader.line_num + 1
+        try:
+            cells = [cell.strip() for cell in next(reader)]
+        except StopIteration:
+            break
+        except csv.Error as exc:
+            raise VidgenError(f'{source}, line {line}: cannot read the row ({exc}); is a quotation mark (") missing?') from None
+        if any(cells):
+            found.append((line, cells))
+    (_, first), *rows = found
+    if not rows:
+        raise VidgenError(f"{source}: the file has a header but no data rows")
+    for line, cells in rows:
+        if len(cells) != len(first):
+            raise VidgenError(f"{source}, line {line}: {len(cells)} cells, but the header names {len(first)} columns")
+    return TextTable(delimiter, tuple(" ".join(name.split()) for name in first), tuple(rows))
+
+
 def read_table(text: str, source: str) -> Table:
     """Columns of numbers from CSV text (comma, semicolon or tab separated, picked from the
     header line; lines starting with ``#`` are comments). The first row names the columns,
@@ -103,8 +149,7 @@ def read_table(text: str, source: str) -> Table:
     if not numbered:
         raise VidgenError(f"{source}: the file has no rows")
     head = numbered[0][1]
-    delim = max(("\t", ";", ","), key=head.count) if any(d in head for d in "\t;,") else ","
-    rows = list(csv.reader(io.StringIO("\n".join(ln for _, ln in numbered)), delimiter=delim))
+    rows = list(csv.reader(io.StringIO("\n".join(ln for _, ln in numbered)), delimiter=_delimiter(head)))
     header = [h.strip() for h in rows[0]]
     if any(not h for h in header):
         raise VidgenError(f"{source}, line {numbered[0][0]}: column {header.index('') + 1} has no name")
@@ -127,4 +172,4 @@ def read_table(text: str, source: str) -> Table:
     return Table(source, tuple(Column(n, u, tuple(v)) for (n, u), v in zip(parts, values)))
 
 
-__all__ = ["MISSING", "Column", "Table", "did_you_mean", "parse_number", "read_table", "split_header"]
+__all__ = ["MISSING", "Column", "Table", "TextTable", "did_you_mean", "parse_number", "read_table", "read_text_table", "split_header"]
