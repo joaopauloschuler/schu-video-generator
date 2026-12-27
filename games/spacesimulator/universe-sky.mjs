@@ -4,6 +4,8 @@ import { star } from 'vidgen/space-light';
 import { planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { bearings, crossing } from './universe-bearing.mjs';
+import { ICE_BELT,solarWorks } from './universe-heavens.mjs';
+import { stellarReport } from './universe-stellar.mjs';
 import { orbitalCity } from './universe-city-orbit.mjs';
 import { meridian } from './universe-ring.mjs';
 import { GREEN } from './universe-genesis.mjs';
@@ -18,8 +20,9 @@ const saturn = {
   rings:{gaps:17,opacity:.86,color:0xffdfbb,dust:.16},
 };
 
-export function globe(renderer,key,green) {
+export function globe(renderer,key,green,belt=false) {
   const common = { quality:'fast', size:256 };
+  if (belt) common.rings=ICE_BELT;
   const body = green
     ? planet(renderer,{...common,type:'ocean',seed:key==='proxima'?424:672,clouds:.56,lights:0,
       land:.48,ice:.74,wet:.54,air:{like:'earth',height:.009,density:1.6}})
@@ -29,7 +32,8 @@ export function globe(renderer,key,green) {
     : planet(renderer,key,key==='saturn' ? {...common,...saturn} : common);
   body.green=green;
   body.fill.color.setRGB(.023,.046,.10);
-  if (body.rings) {
+  body.belt=belt;
+  if (body.rings && !belt) {
     // Cool outer ice, amber B ring, slate inner dust. The gas giant and
     // both halves of the rings sample the same optical-depth profile.
     const { data,width } = body.rings.texture.image;
@@ -144,7 +148,7 @@ export function createSky(renderer) {
     sun:new THREE.Vector3(-.58,.05,-1).normalize(),
     companion:new THREE.Vector3(-.44,.13,-1).normalize(),
   };
-  let orbit, aspect, ring;
+  let orbit, aspect, ring, contract, stellar, collectors;
   function shine(key,dir,radius,time) {
     if (!lights.has(key)) {
       const source = lightSource(renderer,key);
@@ -173,6 +177,7 @@ export function createSky(renderer) {
     const red = here==='proxima';
     for (const light of lights.values()) light.object.visible=false;
     if (ring) ring.frame.visible=false;
+    if (collectors) collectors.object.visible=false;
     ice.update(f,stream);
     if (here==='ember') {
       for (const world of worlds.values()) world.object.visible=false;
@@ -196,10 +201,19 @@ export function createSky(renderer) {
       if (here==='proxima') shine('sol',paths.companion,.012*scale,time);
     }
     const colony=v.genesis.colonies[here], green=colony?.progress===GREEN;
-    if (worlds.get(here)?.green!==green) {
+    const signature=colony?.stellar?.length?here+v.genesis.month+JSON.stringify(colony.stellar):null;
+    if (signature!==contract) {
+      contract=signature;
+      stellar=signature?stellarReport(colony,v.genesis.month):null;
+      collectors?.dispose();
+      collectors=solarWorks(scene,stellar?.swarm);
+    }
+    collectors?.update(paths.sun,(red?.044:solar)*scale,time);
+    const belt=!!stellar?.ring?.online;
+    if (worlds.get(here)?.green!==green || worlds.get(here)?.belt!==belt) {
       const prior=worlds.get(here);
       if (prior) { scene.remove(prior.object); prior.dispose(); }
-      const world = globe(renderer,here,green);
+      const world = globe(renderer,here,green,belt);
       worlds.set(here,world);
       scene.add(world.object);
     }
@@ -215,7 +229,7 @@ export function createSky(renderer) {
     world.object.scale.setScalar(12500*THREE.MathUtils.lerp(.82,angular,rise));
     const spin=.0032*time-f.position[2]/6000000;
     world.spinner.rotation.y = 1.45+(colony?.26*Math.sin(spin/.26):spin);
-    const site=city(colony,world,right,up,toward,time,v.genesis,here,!view && rise>.27);
+    const site=city(colony,world,right,up,toward,time,v.genesis,here,!view && rise>.27,stellar);
     if (!elevator && rise<1 && site) {
       // Keep the real surface beacon in frame while pulling back to orbital scale.
       const toSite=site.getWorldPosition(sun).normalize();

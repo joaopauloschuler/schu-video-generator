@@ -11,6 +11,7 @@ export function roverPose(plan) {
 }
 
 export function guideRover(c) {
+  delete c.watch;
   const goal=STOPS[c.stop];
   const pastFork=c.z<FORK.z && Math.abs(angle(bearing(FORK,c)-bearing(FORK,goal)))<.16;
   c.route=pastFork||range(c,FORK)<8||range(c,goal)<15?[goal]:[FORK,goal];
@@ -25,12 +26,13 @@ function halt(c,message='') {
 function barrier(x,z,field,plan,radius) {
   if (z>plan.north-5) return 'North gate · Return to city';
   if (Math.max(Math.abs(x),Math.abs(z))>815) return 'Radio limit · Turn back';
-  if (!field.frozen && field.wet(x,z)) return 'Open water · Wait for winter';
+  if (field.wet(x,z) && !field.frozenAt(x,z)) return 'Open water · Turn back';
   if (field.blocked?.(x,z,radius)) return 'Obstacle · Turn away';
   return '';
 }
 
 export function switchSeat(c,field,plan) {
+  delete c.watch;
   if (c.parked) {
     if (range(c,c.parked)>5) return;
     Object.assign(c,c.parked,{view:'rover',pitch:-.19,orbit:0,message:''});
@@ -54,6 +56,7 @@ export function checkGround(c,field,plan) {
   if (barrier(c.x,c.z,field,plan,c.parked ? .4 : 1.55) ||
     c.parked && barrier(c.parked.x,c.parked.z,field,plan,1.55)) {
     delete c.parked;
+    delete c.watch;
     Object.assign(c,roverPose(plan),{stop:c.stop,message:'Recovered to north gate'});
   }
 }
@@ -61,6 +64,7 @@ export function checkGround(c,field,plan) {
 export function stepRover(c,field,plan,input,dt) {
   let {forward,right}=input;
   if (forward||right) {
+    delete c.watch;
     c.route=[];
     c.message='';
   }

@@ -126,13 +126,19 @@ export function stellarReport(colony,month) {
   return result;
 }
 
+/** Flat center and penumbra in city metres, shared with terrain and beam rendering. */
+export function mirrorFootprint(target) {
+  if (!target) return null;
+  const {x,z}=target==='lake'?INLET:target==='grove'?STOPS.grove:{x:0,z:0};
+  return {x,z,radius:target==='city'?126:80,edge:37};
+}
+
 /** Net engineering temperature offset (K) at a point in the surface field, in city metres. */
 export function stellarHeat(stellar,x,z) {
   if (!stellar) return 0;
-  const {target,shade,warming}=stellar;
-  const center=target==='lake'?INLET:target==='grove'?STOPS.grove:null;
-  const d=Math.hypot(x-(center?.x??0),z-(center?.z??0));
-  const radius=target==='city'?126:80;
-  const focus=target?Math.min(1,Math.max(0,(radius+37-d)/37)):0;
-  return warming-shade+MIRROR_HEAT*focus;
+  const base=stellar.warming-stellar.shade;
+  const aim=mirrorFootprint(stellar.target);
+  if (!aim) return base;
+  const d=Math.hypot(x-aim.x,z-aim.z);
+  return base+MIRROR_HEAT*Math.min(1,Math.max(0,(aim.radius+aim.edge-d)/aim.edge));
 }

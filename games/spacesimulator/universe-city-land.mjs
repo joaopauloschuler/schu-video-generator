@@ -3,7 +3,21 @@ import { noiseTile } from 'vidgen/space-clouds';
 import { rng } from 'vidgen/music-time';
 
 import { surfaceField,INLET,WATER,nearTrail } from './universe-surface.mjs';
+import { mirrorFootprint,MIRROR_HEAT } from './universe-stellar.mjs';
+import { meadow } from './universe-forest.mjs';
+import { forestView } from './universe-forest-view.mjs';
 import { trailLandmarks } from './universe-trail.mjs';
+
+const climate=`
+  uniform vec4 focusArea;
+  uniform float ambientC,heatK,irrigation;
+  uniform vec3 lake;
+  float focusAt(vec2 p) {
+    float d=distance(p,focusArea.xy);
+    return clamp((focusArea.z+focusArea.w-d)/focusArea.w,0.,1.);
+  }
+  float groundC(float gain) { return ambientC+gain*heatK; }
+`;
 
 function shelf(scene,plan,field,uniforms) {
   const geometry=new THREE.PlaneGeometry(2,2,field.n,field.n);
@@ -20,7 +34,8 @@ function shelf(scene,plan,field,uniforms) {
     shader.fragmentShader=`
       varying vec3 ground;
       uniform sampler2D field;
-      uniform float twin,grass,sea,snowLine,power;
+      ${climate}
+      uniform float twin,grass,sea,power;
       uniform vec4 lamps;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 uv=ground.xz+ground.y*vec2(.17,-.43);
@@ -38,13 +53,18 @@ function shelf(scene,plan,field,uniforms) {
       float bank=1.-smoothstep(-1.3,.42,ground.y);
       stone=mix(stone,moss,grass*(1.-smoothstep(18.,50.,ground.y))*smoothstep(.12,.37,bed.g+.18*chips.r));
       stone=mix(stone,vec3(.51,.493,.28),sea*bank);
+      float gain=focusAt(ground.xz);
+      float snowLine=max(1.,groundC(gain)*3.+29.);
       float snow=smoothstep(snowLine-9.,snowLine+7.,ground.y+17.*(bed.b-.5)+10.*(chips.g-.5));
+      float moisture=irrigation*(1.-smoothstep(55.,96.,distance(lake.xy,ground.xz)));
+      stone=mix(stone,moss,moisture*smoothstep(.2,.55,bed.g+.18*chips.r));
       stone=mix(stone,vec3(.72,.84,.97),snow*.94);
       diffuseColor.rgb=stone*(.32+.5*chips.b+.49*sand.g+.37*sand.b)*(.81+.19*smoothstep(.0,.032,cut));
     `).replace('#include <normal_fragment_maps>',`
       vec2 ripple=(sand.ra-.5)*.32+(chips.rg-.5)*.44;
       normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y));
     `).replace('#include <opaque_fragment>',`
+      outgoingLight+=gain*vec3(.79,.34,.078)*(.17+stone);
       vec2 delta=ground.xz-lamps.xy;
       float lengthwise=dot(delta,lamps.zw);
       float side=abs(dot(delta,vec2(lamps.w,-lamps.z)));
@@ -72,8 +92,8 @@ function water(scene,uniforms,field) {
       fragmentShader:`
         varying vec3 water;
         uniform sampler2D field;
-        uniform float t,day,noon,twin,frozen;
-        uniform vec3 lake;
+        uniform float t,day,noon,twin;
+        ${climate}
         uniform vec3 primary,companion,haze;
         float path(vec3 r,vec3 sun) {
           float x=length(r.xz-sun.xz);
@@ -92,7 +112,10 @@ function water(scene,uniforms,field) {
           vec3 c=mix(vec3(.006,.042,.126),vec3(.017,.43,.47),day*(.59+.6*waves.a));
           c=mix(c,haze,(.21+.47*fresnel)*(.81+.32*foam.b));
           c+=day*(path(r,primary)+twin*.6*path(r,companion))*mix(vec3(1.7,.49,.085),vec3(1.),noon);
-          if (frozen>.5) {
+          float gain=focusAt(water.xz);
+          float fill=irrigation*(1.-smoothstep(52.,63.,distance(lake.xy,water.xz)));
+          c+=fill*vec3(.016,.38,.37)*(.2+.8*waves.b);
+          if (groundC(gain)<=0.) {
             vec4 pane=texture2D(field,water.xz*.029);
             vec4 grain=texture2D(field,water.xz*.22);
             float fissure=abs(pane.a-.49+.08*(grain.g-.5));
@@ -100,6 +123,7 @@ function water(scene,uniforms,field) {
             vec3 ice=mix(vec3(.037,.16,.28),vec3(.49,.81,.9),pane.r*grain.a+crack*.42);
             c=ice*(.27+.83*day)+.28*haze*fresnel+day*path(reflect(dir,vec3(0.,1.,0.)),primary)*.53;
           }
+          c+=gain*vec3(.62,.31,.07)*(.15+.75*foam.b);
           c=mix(c,haze,smoothstep(290.,900.,distance(water,cameraPosition)));
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
@@ -111,14 +135,17 @@ function water(scene,uniforms,field) {
 
 export function cityLand(scene,plan,uniforms,art) {
   const field=surfaceField(plan,noiseTile().at), random=rng(plan.world==='mars'?781:239);
+  const aim=mirrorFootprint(plan.report.stellar?.target);
   Object.assign(uniforms,{
-    lamps:{value:new THREE.Vector4()},power:{value:0},frozen:{value:Number(field.frozen)},
+    lamps:{value:new THREE.Vector4()},power:{value:0},
+    focusArea:{value:aim?new THREE.Vector4(aim.x,aim.z,aim.radius,aim.edge):new THREE.Vector4(0,0,-2,1)},
+    ambientC:{value:field.ambient},heatK:{value:MIRROR_HEAT},irrigation:{value:Number(field.reservoir)},
     lake:{value:new THREE.Vector3(INLET.x,INLET.z,field.ocean?2000:81)},
-    snowLine:{value:Math.max(1,field.temp*3+29)},
   });
   shelf(scene,plan,field,uniforms);
   water(scene,uniforms,field);
-  const update=trailLandmarks(scene,art,plan,field);
+  const forest=forestView(scene,plan,field,art);
+  const update=trailLandmarks(scene,art,plan,field,forest);
   const trees=plan.report.phase>=4;
   const seedling=plan.report.phase===3;
   // Tree stands begin as ground cover and spread across the uplands.
@@ -128,7 +155,7 @@ export function cityLand(scene,plan,uniforms,art) {
     const h=field.bed(x,z);
     const s=random();
     if (x>plan.west-5 && x<plan.east+5 && z>plan.north-5 && z<plan.south+5) continue;
-    if (field.wet(x,z)||nearTrail({x,z})) continue;
+    if (field.wet(x,z)||meadow({x,z})||nearTrail({x,z})) continue;
     if ((trees||seedling) && h<26 && s>.21) {
       const size=trees?2+6*s:.55+.63*s;
       art.pine(x,h,z,size,i%3);
@@ -139,5 +166,5 @@ export function cityLand(scene,plan,uniforms,art) {
       if (w>.92) field.obstacle(x,z,w*.86);
     }
   }
-  return {field,update};
+  return {field,update,forest};
 }
