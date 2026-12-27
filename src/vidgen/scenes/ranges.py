@@ -130,6 +130,14 @@ def _typed(value: float | str) -> str:
     return value if isinstance(value, str) else f"{value:.15g}"
 
 
+def shrinking_sizes(wanted: float, least: float) -> Iterator[float]:
+    """The label sizes to try: from the ``wanted`` one down to the ``least`` readable one, then below that."""
+    size = wanted
+    while size > 2:
+        yield size
+        size = max(size * 0.94, least) if size > least else size * 0.94
+
+
 class _Plan(NamedTuple):
     """One candidate layout."""
 
@@ -444,7 +452,7 @@ class Ranges(NarratedScene):
         height = min(plot.height, n * TALLEST_ROW * (self.portrait_growth if self.is_portrait else 1.0)) + around
         area = Region(body.x0, body.center[1] - height / 2, body.x1, body.center[1] + height / 2)
         row_height = (height - around) / n
-        for size in self._sizes():
+        for size in shrinking_sizes(self._wanted, self._floor):
             cap = self._cap * size
             bar_room = row_height * BAR_SHARE_BELOW if size > self._floor else THINNEST_BAR
             room = row_height * FILLED_STACKED - LABEL_GAP - bar_room if is_stacked else row_height * FILLED
@@ -481,13 +489,6 @@ class Ranges(NarratedScene):
     def _value_scale(self, label_size: float) -> float:
         """How much smaller the values are above the bars: at most as large as the labels beside them."""
         return min(1.0, label_size / self._value_size)
-
-    def _sizes(self) -> Iterator[float]:
-        """The label sizes to try: from the wanted one down to the readable one, then below that."""
-        size = self._wanted
-        while size > 2:
-            yield size
-            size = max(size * 0.94, self._floor) if size > self._floor else size * 0.94
 
     @staticmethod
     def _icon_room(cap: float, rows: list[RangeRow]) -> float:

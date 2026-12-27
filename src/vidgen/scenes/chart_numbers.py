@@ -1,7 +1,8 @@
-"""The number type of chart data (also of ``stat``), the rounding of a percent change, and the
+"""The number type of chart data (also of ``stat``), the sign and the rounding of a change, and the
 warning about values beyond a colour scale."""
 
 import logging
+import re
 from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any
@@ -28,6 +29,14 @@ UnchangedFloat = Annotated[float, BeforeValidator(_refuse_changed)]
 #: An ``UnchangedFloat`` of 0 or more. The limit is inside the validator, so that the JSON schema
 #: writes it as ``minimum``.
 UnchangedNonNegativeFloat = Annotated[NonNegativeFloat, BeforeValidator(_refuse_changed)]
+
+
+def signed_value(value: float, fmt: str) -> str:
+    """The change ``value`` as :func:`format_value` writes it, with a plus when it is a rise that is not
+    written as 0."""
+    text = format_value(value, fmt)
+    has_plus = re.match(r"\D*\+", text) is not None   # from a format like {:+.1f}
+    return f"+{text}" if value > 0 and re.search("[1-9]", text) and not has_plus else text
 
 
 def rounded_percent(percent: Decimal, fewest: int) -> tuple[float, int]:

@@ -473,7 +473,7 @@ my_video/
   Brazilian Portuguese version with `--variant pt` (`examples/minimal/translations/pt.yaml`),
   narration through OpenRouter with `--variant openrouter` (`vidgen tts examples/minimal
   --dry-run --variant openrouter` shows the model, voices and estimated cost).
-- [examples/gallery](examples/gallery) — every other built-in scene type once (stat, stats, levels, ranges, chapter,
+- [examples/gallery](examples/gallery) — every other built-in scene type once (stat, stats, levels, ranges, waterfall, chapter,
   comparison, table, timeline, diagram, process, sequence, chat, quiz, excerpt, photos, image compare, network, scatter, histogram, pie, icon array, heatmap, map,
   screenshot, video clip, equation derivation, code walkthrough), overlays (a watermark, a
   lower third, a progress bar, a chapter indicator), sound effects, a ducked music bed,
@@ -786,7 +786,7 @@ remaining rendering tests. No test needs network or keys.
     (a neural network with forward-pass pulses);
   - data: `bar_chart`, `line_chart` (both can change their values between beats: bars re-sort, lines
     morph, the axis rescales, a cursor sweeps a line; reference lines mark a target or a limit), `scatter`, `histogram`, `pie` (and donut), `icon_array` ("9 in 100 people"
-    as countable icons, two or three arrays side by side to compare), `heatmap` (colour scales from the theme), `stat` (a counting number with a comparison), `stats` (two to six key numbers together), `levels` (a pyramid or a funnel, level by level), `ranges` (bars from a low to a high number, or a plan of tasks from start to end date), `map` (countries step by
+    as countable icons, two or three arrays side by side to compare), `heatmap` (colour scales from the theme), `stat` (a counting number with a comparison), `stats` (two to six key numbers together), `levels` (a pyramid or a funnel, level by level), `ranges` (bars from a low to a high number, or a plan of tasks from start to end date), `waterfall` (how one number becomes another, change by change), `map` (countries step by
     step, choropleths, pins and flight-path arcs; Natural Earth data bundled);
   - pictures and media: `image` (Ken Burns), `photos` (two to six labelled pictures in a grid or a slideshow), `image_compare` (before and after with a divider that slides between them), `screenshot` (callouts: boxes, arrows, magnified
     insets, a spotlight; a mouse cursor that clicks, screens that change, text typed into fields; in a browser, window or phone

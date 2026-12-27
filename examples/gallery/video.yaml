@@ -412,6 +412,26 @@ scenes:
       - text: "One day is left for the review."
       - text: "Today we are building scenes."
 
+  - id: working_day
+    type: waterfall       # how one number becomes another, one bar per beat
+    params:
+      heading: "Where an editing day goes"
+      unit: " min"
+      start: {label: "The day", value: 480}
+      steps:
+        - {label: "Meetings", change: -90}
+        - {label: "Rendering", change: -150}
+        - {label: "Saved by previews", change: 60}
+      total: {label: "Left to edit", value: 300}   # optional: checked against the sum
+      highlight: "Rendering"
+    beats:
+      - text: "A working day has eight hours."
+      - text: "Meetings take an hour and a half."
+      - text: "Waiting for renders takes even longer."
+      - text: "Quick previews give one hour back."
+      - text: "Five hours are left for editing."
+      - text: "So shorten the renders first."
+
   - id: formats
     type: table           # header + rows, fitted to the frame, one row per beat
     params:

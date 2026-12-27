@@ -314,6 +314,12 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "highlight": "T:b", "now": "2026", "now_label": "T:now", "unit": "T:unit", "x_label": "T:x",
         }
     ],
+    "waterfall": [
+        {
+            "heading": "T:heading", "start": {"label": "T:a", "value": 3}, "steps": [{"label": "T:b", "change": -1}, {"label": "T:c", "subtotal": True}],
+            "total": {"label": "T:d"}, "highlight": "T:b", "unit": "T:unit", "points_unit": "T:points",
+        }
+    ],
     "line_chart": [
         {"x": ["T:jan", "T:feb", "T:mar"], "series": {"T:s1": [1, 2, 1]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
          "reference_lines": [{"value": 1, "label": "T:line"}], "events": [{"at": "T:feb", "label": "T:event"}],
@@ -476,6 +482,7 @@ REFS: dict[str, dict[str, str]] = {
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
     "levels": {"params.highlight": "params.levels[1].label"},
     "ranges": {"params.highlight": "params.rows[1].label"},
+    "waterfall": {"params.highlight": "params.steps[0].label"},
     "stats": {"params.highlight": "params.items[1].label"},
     "table": {"params.highlight": "params.header[1]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},
