@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import { rng } from 'vidgen/music-time';
+import { amber,cyan,ink,steel,gold,white,both } from './universe-cabin-art.mjs';
+import { FORK,STOPS,VENT,garage,nearTrail,range } from './universe-surface.mjs';
+
+function wayposts(art,plan,field) {
+  const dock=garage(plan);
+  for (const b of [dock,...Object.values(STOPS)]) {
+    const n=Math.ceil(range(b,FORK)/27);
+    const angle=Math.atan2(b.x-FORK.x,b.z-FORK.z);
+    for (let i=1;i<=n;i++) for (const side of both) {
+      const x=FORK.x+(b.x-FORK.x)*i/n+side*5.7*Math.cos(angle);
+      const z=FORK.z+(b.z-FORK.z)*i/n-side*5.7*Math.sin(angle);
+      const y=field.height(x,z);
+      const h=i===n?3.3:1.13;
+      art.box(ink,x,y+h*.43,z,.22,h*1.23,.22);
+      art.box(i===n?gold:white,x,y+h*.75,z,.26,h*.38,.26);
+      const color=i===n?amber:cyan;
+      art.box(color,x,y+h,z,.35,.28,.35);
+      art.beacon(color,x,y+h,z);
+    }
+  }
+  const {x,z}=STOPS.pass,y=field.height(x-8,z);
+  for (const s of both) art.box(steel,x-8+s*.58,y+4,z,.15,9,.15,0,0,s*.11);
+  art.hoop(cyan,x-8,y+8,z,1.51);
+  art.beacon(amber,x-8,y+9.51,z);
+}
+
+function grove(art,field,random) {
+  const p=STOPS.grove;
+  for (let i=0;i<142;i++) {
+    const a=i*2.4,r=7+random()*49;
+    const x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
+    if (nearTrail({x,z})||field.wet(x,z)) continue;
+    const y=field.bed(x,z),h=4+random()**2*11;
+    field.obstacle(x,z,.063*h);
+    art.part('pine',0x263146,x,y+.43*h,z,h*.073,h,h*.073);
+    const glow=i%4?cyan:amber;
+    for (let j=0;j<3;j++) {
+      const k=h*(.53+.18*j);
+      const dx=Math.sin(2.1*j+a),dz=Math.cos(2.1*j+a);
+      const u=x+dx*k*.13,v=z+dz*k*.13;
+      art.part('rock',j===1?0x247985:0x464588,u,y+k,v,k*.31,k*.111,k*.29,-dz*.26,0,dx*.26);
+      art.part('dome',glow,u,y+k*.965,v,k*.252,k*.062,k*.27,-dz*.26,0,dx*.26);
+      art.beacon(glow,u,y+k*.94,v);
+    }
+    art.pool(glow,x,y+.13,z,h);
+  }
+}
+
+function steam(scene,art,field,random) {
+  const {x,z}=VENT,y=field.height(x,z);
+  field.obstacle(x,z,3.32);
+  for (let i=0;i<22;i++) {
+    const a=i*2.4,r=1.85+random()*1.39;
+    art.rock(x+Math.sin(a)*r,y+.44,z+Math.cos(a)*r,.58+random()*.93,i%2?0x7f4634:0x382f46);
+  }
+  art.drum(amber,x,y+.68,z,1.98,.86);
+  art.beacon(amber,x,y+1.25,z);
+  const steam=new THREE.BufferGeometry();
+  const pos=new THREE.BufferAttribute(new Float32Array(84*3),3);
+  steam.setAttribute('position',pos);
+  const cloud=new THREE.Points(steam,new THREE.PointsMaterial({
+    map:art.glow,size:16,color:0xd1f4ff,opacity:.42,depthWrite:false,transparent:true,
+  }));
+  cloud.frustumCulled=false;
+  scene.add(cloud);
+  return t=>{
+    for (let i=0;i<pos.count;i++) {
+      const k=(i/pos.count+t*.23)%1;
+      pos.setXYZ(i,x+Math.sin(7*i+t)*k*3.6+k*k*9,y+1+24*k,z+Math.cos(4*i+t)*k*4.72);
+    }
+    pos.needsUpdate=true;
+  };
+}
+
+export function trailLandmarks(scene,art,plan,field) {
+  const bins=new Map(),key=(x,z)=>Math.floor(x/9)+Math.floor(z/9)*512;
+  field.obstacle=(x,z,r)=>{
+    for (let a=-9;a<=9;a+=9) for (let b=-9;b<=9;b+=9) {
+      const id=key(x+a,z+b);
+      if (!bins.has(id)) bins.set(id,[]);
+      bins.get(id).push({x,z,r});
+    }
+  };
+  field.blocked=(x,z,r)=>bins.get(key(x,z))?.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.r)**2);
+  const random=rng(plan.world==='mars'?641:571);
+  wayposts(art,plan,field);
+  grove(art,field,random);
+  return steam(scene,art,field,random);
+}
