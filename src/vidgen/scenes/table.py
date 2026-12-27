@@ -89,7 +89,7 @@ class Table(NarratedScene):
         align: Align | list[Align] = "auto"
         """Alignment of every column or one per column: auto (numbers right, marks centred, text left), left, center, right."""
         number_format: str | list[str | None] | None = None
-        """Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4 so that no number reads as a false 0 or like a different one), with thousands separators unless all are whole numbers from 1000 to 2100 (years)."""
+        """Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4; longer numbers: 2, or more so that none reads as a false 0 or like a different one), with thousands separators unless all are whole numbers from 1000 to 2100 (years)."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: header and row 1 in beat 1, then one row per beat; all: everything in beat 1."""
         highlight: TextRef | None = None

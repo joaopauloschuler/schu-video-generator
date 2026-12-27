@@ -26,10 +26,18 @@ MAX_TALL = 1.5
 # ----- labels with live values (no manim) ------------------------------------------------------
 
 
-def _number(value: float, decimals: int, spec: str = "") -> str:
+def small_power(value: float) -> str:
+    """A number too small for its decimals as a power of ten, to 3 significant digits (``4 × 10⁻⁵``)."""
+    return plotcore.sci_number(float(f"{value:.3g}"))
+
+
+def _number(value: float, decimals: int, spec: str = "", powers: bool = False) -> str:
     """``value`` as a label shows it: with ``spec`` (``.3f``) or ``decimals`` places, never
-    ``-0``, a typographic minus and the marks of the video."""
+    ``-0``, a typographic minus and the marks of the video. ``powers``: without a ``spec``, a
+    number these places show as 0 is a power of ten."""
     text = format(value, spec) if spec else f"{value:.{decimals}f}"
+    if powers and not spec and value != 0 and float(text) == 0:
+        return localized_number(small_power(value))
     if text.startswith("-") and float(text) == 0:
         text = text[1:]
     return localized_number(text.replace("-", "−"))
@@ -61,9 +69,10 @@ def computed_places(values: Iterable[float]) -> int:
     return max(places(float(v)) for v in values)
 
 
-def fill_label(template: str, values: dict[str, float | str], decimals: int | Mapping[str, int]) -> str:
+def fill_label(template: str, values: dict[str, float | str], decimals: int | Mapping[str, int], *, powers: bool = False) -> str:
     """``template`` with its ``{field}`` / ``{field:.2f}`` replaced from ``values`` (numbers with
-    :func:`_number`; ``decimals``: one count for all, or one per field)."""
+    :func:`_number`; ``decimals``: one count for all, or one per field; ``powers``: for numbers
+    of the YAML, not for computed ones, whose float noise would become a power of ten)."""
     out = []
     for literal, name, spec, _ in string.Formatter().parse(template):
         out.append(literal)
@@ -71,7 +80,7 @@ def fill_label(template: str, values: dict[str, float | str], decimals: int | Ma
             continue
         value = values[name]
         if isinstance(value, float):
-            out.append(_number(value, decimals if isinstance(decimals, int) else decimals[name], spec or ""))
+            out.append(_number(value, decimals if isinstance(decimals, int) else decimals[name], spec or "", powers))
         else:
             out.append(format(value, spec or ""))
     return "".join(out)

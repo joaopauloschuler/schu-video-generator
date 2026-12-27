@@ -24,7 +24,7 @@ from vidgen.project import Project
 from vidgen.scenes.code_morph import MORPH_SECONDS
 from vidgen.scenes.math_axes import LABEL_PLATE_Z, math_axes
 from vidgen.regions import Region
-from vidgen.scenes.number_line import ends_places, lift_clear, signed
+from vidgen.scenes.number_line import ends_places, jump_label, lift_clear, signed
 from vidgen.textnorm import normalize_text, normalize_words
 
 REPO = Path(__file__).resolve().parents[1]
@@ -69,6 +69,22 @@ def test_jump_labels_show_the_decimals_their_ends_need() -> None:
     assert ends_places(2.25, 2.625) == 3 and ends_places(0, 1.5) == 1 and ends_places(2, 5) == 0
     assert signed(2.625 - 2.25, ends_places(2.25, 2.625)) == "+0.375"   # was +0.4
     assert signed(2.25 - 1.5, ends_places(1.5, 2.25)) == "+0.75" and signed(-2, 0) == "−2"
+
+
+@pytest.mark.parametrize(
+    ("start", "to", "text"),
+    [
+        (0, 0.0625, "+0.0625"), (0, 0.0004, "+0.0004"), (0, 1 / 3, "+0.333"), (0.1, 0.3, "+0.2"), (5, 2, "−3"),
+        (0, 0.00004, "+4 × 10⁻⁵"), (1.00004, 1, "−4 × 10⁻⁵"), (0, 1 / 3000, "+3.33 × 10⁻⁴"),   # never a bare sign
+    ],
+)
+def test_jump_labels_lose_no_digit(start: float, to: float, text: str) -> None:
+    assert jump_label("{by}", start, to) == text
+
+
+def test_jump_ends_too_small_for_their_decimals_are_powers_of_ten() -> None:
+    assert jump_label("{from} to {to}", 0.00004, 0.5) == "4 × 10⁻⁵ to 0.5"
+    assert jump_label("{from:.1f} to {to}", 0.00004, 0) == "0.0 to 0"   # a given format stays
 
 
 def test_overlapping_labels_are_lifted_clear() -> None:

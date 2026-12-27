@@ -358,7 +358,10 @@ def test_heatmap_params() -> None:
         ([0.996, 0.5], ["0.996", "0.500"]),          # not 1.00
         ([0.004, 1], ["0.004", "1.000"]),            # not 0.00
         ([-0.004, 7.9996], ["-0.0040", "7.9996"]),
-        ([0.1234, 0.1229], ["0.12", "0.12"]),        # alike, but neither reads as a false number
+        ([0.1234, 0.1229], ["0.1234", "0.1229"]),    # as written
+        ([0.12341, 0.12291], ["0.12", "0.12"]),      # alike, but neither reads as a false number
+        ([0.125, 1 / 3, 0.61803], ["0.12", "0.33", "0.62"]),   # one short value among computed ones
+        ([0.125, 0.996, 1 / 3], ["0.125", "0.996", "0.333"]),
         ([0.00001, 1], ["10⁻⁵", "1"]),               # 4 decimals would not help
         ([1, 0.1 + 0.2], ["1.0", "0.3"]),
         ([0.0004, 0.0012], ["0.0004", "0.0012"]),
@@ -433,6 +436,16 @@ def test_heatmap_drops_decimals_before_it_hides_values(
     assert (None if fitting is None else cell_format.format(0.996)) == text
     assert len(caplog.records) == (message is not None)
     assert message is None or message in caplog.text
+
+
+@pytest.mark.parametrize(("letters", "text"), [(6, "0.9963"), (5, "0.996"), (4, "1.00")])
+def test_heatmap_drops_exact_decimals_first(letters: int, text: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    scene, size = _measuring_scene(heatmap(values=[[0.9963, 0.25]], rows=None, columns=None), monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        cell_format, _ = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
+    assert cell_format.format(0.9963) == text
+    assert ("some values are rounded" in caplog.text) == (letters < 6)
+    assert ("zero or whole number" in caplog.text) == (text == "1.00")   # said only when it is so
 
 
 @pytest.mark.parametrize(

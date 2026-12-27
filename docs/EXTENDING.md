@@ -551,9 +551,9 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   (`πr²`): the `spans` of a rich `fit_marked_text` are places in `normalize_text(prose_text(plain_text(text)))`.
   `masked=True` puts letters for code and formulas, to find sentences or words in the rest.
 - `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
-  `honest_format(values, unlabelled=(), years=False)` (value labels: up to 4 decimals, so none reads as a false
-  0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
-  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone), `format_value(v, fmt, unit, marks=None)`,
+  `honest_format(values, unlabelled=(), years=False, exact=True)` (value labels: up to 4 decimals where these show every value as
+  written (not with `exact=False`), else 2, or more so that none reads as a false 0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
+  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone, `exact_decimals(values, most=4)` the count that shows every value exactly, or `None`), `format_value(v, fmt, unit, marks=None)`,
   `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
   `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
   `format_value`, `tick_texts`, `short_number`, `LinearFit`, `counter` and the `plotcore` axes and readouts write a number with the

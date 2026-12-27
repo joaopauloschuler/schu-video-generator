@@ -40,7 +40,7 @@ class Stat(KeyNumber, NarratedScene):
         """After the number, smaller, on its baseline (e.g. 'ms', 'users')."""
         decimals: int | None = Field(default=None, ge=0, le=6)
         """Decimals shown (also while counting); default: what value and comparison need,
-        up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over
+        up to 4; for longer values 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over
         5% off. A number that 6 decimals cannot show is written as 1.6 × 10⁻¹⁹ (never when this is set)."""
         thousands: TranslatableStr | None = Field(default=None, max_length=2)
         """Thousands separator: ',', '.', ' ', \"'\" or '' for none; default: the video's (number_marks, language)."""

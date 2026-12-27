@@ -134,7 +134,7 @@ class BarChart(ChangingChart, NarratedScene):
         unit: TranslatableStr = ""
         """Appended to every value label, e.g. '%' or ' ms'."""
         value_format: str | None = None
-        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value."""
+        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 (longer values: 2, or more so that none reads as a false 0 or like a different value)."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "primary"
         """One color, one color per bar, or 'palette' (theme.palette)."""
         highlight: int | TextRef | None = None

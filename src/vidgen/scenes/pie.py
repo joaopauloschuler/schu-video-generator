@@ -103,7 +103,7 @@ class Pie(NarratedScene):
         show_values: Literal["percent", "value", "both", "none"] = "percent"
         """What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. With unit '%' the value is the share, written once."""
         value_format: str | None = None
-        """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value."""
+        """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 (longer values: 2, or more so that none reads as a false 0 or like a different value)."""
         unit: TranslatableStr = ""
         """Appended to values (and the total), e.g. ' GB'. '%': the values are percentages, shown as written (fractions that add up to 1 as 35% for 0.35); a warning says when they do not add up to 100."""
         rest: TranslatableStr | None = Field(default=None, min_length=1)

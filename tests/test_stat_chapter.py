@@ -60,8 +60,10 @@ def test_needed_decimals() -> None:
         ([0.004], None, 3),             # not a false zero
         ([0.0004999996], None, 4),      # 3 decimals write 0.000
         ([0.125, 0.121], None, 3),      # not a false equality
-        ([0.126, 0.124], None, 2),
-        ([0.126, 0.124], 0.002, 3),     # the difference is not a false zero
+        ([0.126, 0.124], None, 3),      # as written
+        ([0.0625, 3], None, 4),
+        ([0.12601, 0.124], None, 2),
+        ([0.12601, 0.12401], 0.002, 3),   # the difference is not a false zero
         ([0.1 + 0.2], None, 1),
         ([0.1 + 0.2, 0.3], None, 1),
         ([1e-9], None, 0),
@@ -91,6 +93,8 @@ def stat_of(params: dict[str, Any]) -> Any:
     ("params", "written", "change"),
     [
         ({"value": 0.125, "comparison": 0.121}, ("0.125", "0.121"), ("+0.004", 1)),
+        ({"value": 1.125, "comparison": 0.0625}, ("1.1250", "0.0625"), ("+1.0625", 1)),
+        ({"value": 3.14159, "comparison": 0.125}, ("3.14", "0.12"), ("+3.02", 1)),
         ({"value": 0.1 + 0.2, "comparison": 0.3}, ("0.3", "0.3"), ("0.0", 0)),
         ({"value": 1.0000001, "comparison": 1}, ("1", "1"), ("0", 0)),
         ({"value": 0.125, "decimals": 2, "comparison": 0.121}, ("0.12", "0.12"), ("+0.00", 1)),

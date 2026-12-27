@@ -788,16 +788,30 @@ def needed_decimals(values: Sequence[float], most: int = 2) -> int:
     return decimals
 
 
-def honest_decimals(values: Sequence[float], difference: float | None = None, most: int = 6) -> int:
-    """``needed_decimals(values)``, or 3 to ``most`` when 2 decimals would write a false zero, a
+def exact_decimals(values: Sequence[float], most: int = 4) -> int | None:
+    """How many decimals show every value exactly, float noise aside (``0.1 + 0.2`` -> 1);
+    ``None`` when a value needs more than ``most`` (``1 / 3``)."""
+    def ends_at(v: float, decimals: int) -> bool:
+        return abs(v - round(v, decimals)) <= max(1e-9, 1e-15 * abs(v))
+
+    numbers = [float(v) for v in values]
+    return next((d for d in range(most + 1) if all(ends_at(v, d) for v in numbers)), None)
+
+
+def honest_decimals(values: Sequence[float], difference: float | None = None, most: int = 6, *, exact: bool = True) -> int:
+    """The decimals (up to 4) that show every value as written (not with ``exact=False``), else
+    ``needed_decimals(values)``, or 3 to ``most`` when 2 decimals would write a false zero, a
     false whole number or two different values alike (also: a non-zero ``difference`` as zero).
     When even ``most`` decimals mislead, the count that misleads about the fewest values."""
-    exact = [round(float(v), 6) for v in values]  # to 6 decimals: no float noise
+    as_written = exact_decimals(values, min(most, 4)) if exact else None
+    if as_written is not None:
+        return as_written
+    clean = [round(float(v), 6) for v in values]  # to 6 decimals: no float noise
 
     def misleading(decimals: int) -> int:
         written = [round(float(v), decimals) for v in values]
-        false = sum((v != 0 and w == 0) or (w.is_integer() and not v.is_integer()) for v, w in zip(exact, written))
-        alike = max(len(set(exact)) - len(set(written)), 0)
+        false = sum((v != 0 and w == 0) or (w.is_integer() and not v.is_integer()) for v, w in zip(clean, written))
+        alike = max(len(set(clean)) - len(set(written)), 0)
         no_difference = difference is not None and round(difference, 6) != 0 and round(difference, decimals) == 0
         return false + alike + no_difference
 
@@ -831,17 +845,18 @@ class _HonestFormat(str):
         return 1e-20 * self.largest < abs(value) <= 1e-15 * self.largest and value != float(f"{value:.6g}")
 
 
-def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, years: bool = False) -> str:
-    """:func:`auto_format` for value labels: up to 4 decimals where fewer would write a false
-    zero, a false whole number or two different values alike (``[99.999, 5]`` ->
-    ``"{:,.3f}"``). ``unlabelled``: other values of the chart, which count for
-    :func:`auto_format` only, since no label can mislead about them.
+def honest_format(values: Sequence[float], unlabelled: Sequence[float] = (), *, years: bool = False, exact: bool = True) -> str:
+    """:func:`auto_format` for value labels: up to 4 decimals where these show every value as
+    written (``[0.125, 5]`` -> ``"{:,.3f}"``; not with ``exact=False``) or where fewer would
+    write a false zero, a false whole number or two different values alike. ``unlabelled``:
+    other values of the chart, which count for :func:`auto_format` only, since no label can
+    mislead about them.
     With this pattern :func:`format_value` writes a value too small for its decimals as a power
     of ten (``3 × 10⁻⁵``); ``str(pattern)`` is the plain pattern, which writes it as zero.
     ``years``: values that read as years (:func:`reads_as_years`) have no thousands separator."""
     if years and reads_as_years(values):
         return "{:.0f}"
-    honest = f"{{:,.{honest_decimals(values, most=4)}f}}"
+    honest = f"{{:,.{honest_decimals(values, most=4, exact=exact)}f}}"
     pattern = _HonestFormat(max(auto_format([*values, *unlabelled]), honest, key=lambda fmt: int(fmt[4:-2])))
     pattern.largest = max((abs(float(v)) for v in [*values, *unlabelled]), default=0.0)
     return pattern

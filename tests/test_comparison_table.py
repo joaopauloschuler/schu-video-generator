@@ -142,6 +142,11 @@ def test_table_texts_alignment_and_formats() -> None:
     assert one.texts() == [["1.00", "2.00"]] and one.alignment(0) == "center"
 
 
+def test_table_number_columns_keep_every_written_decimal() -> None:
+    p = cls_of("table").validate_params({"rows": [["a", 0.125, 0.0625, 0.125], ["b", 0.3, 3, 3.14159]]}, Theme())
+    assert p.texts() == [["a", "0.125", "0.0625", "0.12"], ["b", "0.300", "3.0000", "3.14"]]
+
+
 def test_table_year_columns_have_no_thousands_separator() -> None:
     rows = [[2015, 1200, 2015.5, 2015], [2020, 12000, 2016, 2020]]   # years, amounts, half years, a given format
     p = cls_of("table").validate_params({"rows": rows, "number_format": [None, None, None, "{:,.0f}"]}, Theme())

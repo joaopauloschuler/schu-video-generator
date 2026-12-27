@@ -204,7 +204,7 @@ class LinearFit(NamedTuple):
 
     def r2_text(self, *, marks: NumberMarks | None = None) -> str:
         """``"R² = 0.87"``: 2 decimals, up to 4 when 2 would write a false 0 or 1 (``0.998``)."""
-        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4))}f}}", marks=marks)
+        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4, exact=False))}f}}", marks=marks)
 
 
 def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:

@@ -6891,7 +6891,7 @@ size, each side of the axis reserves only the width of its own labels.
 | `label_size` | size | `caption` | category labels |
 | `value_size` | size | `body` (`caption` with more than 6 bars) | value labels |
 | `unit` | str | `""` | appended to every value label (`"%"`, `" ms"`) |
-| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
+| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 (`0.125`); longer values get 2, or more so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
 | `highlight` | int \| str | none | bar index (0-based) or label; with `series` the name of a series |
 | `highlight_color` | color | `highlight` | highlighted value label (not with `stack`) |
@@ -7106,7 +7106,7 @@ and a gap has no `point:` target; such a series takes no `trace`, and its chart 
 | `label_size` | size | `caption` | tick and axis labels, end labels, legend |
 | `x_label`, `y_label` | str | `""` | |
 | `y_min`, `y_max` | float | from the data | axis ends (values outside, also in `changes`, are an error) |
-| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need; end labels to up to 4, so that none reads as a false `0` or like a different value); numbers too small for that are powers of ten (`3 × 10⁻⁵`) |
+| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need; end labels to up to 4, longer values to 2, or more so that none reads as a false `0` or like a different value); numbers too small for that are powers of ten (`3 × 10⁻⁵`) |
 | `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
@@ -7877,7 +7877,7 @@ anything is left out (a warning names what did not fit).
 | `center_label` | str | `""` | a smaller line under it (`visits`) |
 | `center_size` | size | `title` | fitted into the hole |
 | `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing; with `unit: "%"` the value once |
-| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`). `unit: "%"` (or `" %"`): the values are percentages |
+| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 (`0.125`); longer values get 2, or more so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`). `unit: "%"` (or `" %"`): the values are percentages |
 | `rest` | str | none | with `unit: "%"`: name of one more slice for what is missing to 100, drawn last in `other_color`; never grouped, not counted by `max_slices` |
 | `percent_decimals` | int | auto | with `unit: "%"` as `value_format`; else 0, or 1 when a slice is under 1 %; up to 3 so that different slices read differently, values with 1 or 2 decimals that already add up to 100 keep them, and no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
 | `colors` | `palette` \| color \| list[color] | `palette` | the palette in order (lighter shades past its length) |
@@ -8002,7 +8002,7 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 | `center` | float | `0` | diverging: the neutral value |
 | `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`). A value beyond an end gets its colour: the legend then labels that end `≤` or `≥`, and `validate` names the values |
 | `show_values` | bool | auto | values in the cells (default: when they fit at a readable size) |
-| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks; default shows the decimals the values need, in the cells up to 4 if they fit, so that none reads as a false `0` or whole number (`0.996`, not `1.00`; a smaller number is a power of ten: `3 × 10⁻⁵`); else a warning says that some are rounded |
+| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks; default shows the decimals the values need, in the cells up to 4 if they fit (a matrix with a longer value gets 2, or more so that none reads as a false `0` or whole number: `0.996`, not `1.00`; a smaller number is a power of ten: `3 × 10⁻⁵`); else a warning says that some are rounded |
 | `value_size` | size | `caption` | largest value size (shrinks to fit) |
 | `legend` | bool | `true` | the colour-scale bar |
 | `legend_label` | str | `""` | its title (`correlation`) |
@@ -12932,8 +12932,8 @@ are thinned to fit) with points, intervals and jumps.
   closed end, a ring at an open one, an arrow at an infinite end; overlapping intervals stack
   above each other. Colours from the theme palette in order (or a term's).
 - **Jumps**: `[from, to]` or `{from, to, label, color}`: an arc above the line with an arrow, its
-  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need: `+0.375`;
-  `{from}`, `{to}` too); a jump over an earlier one goes higher, and a label that would meet an
+  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need, up to 4: `+0.0625`; a
+  smaller step is a power of ten: `+4 × 10⁻⁵`; `{from}`, `{to}` too); a jump over an earlier one goes higher, and a label that would meet an
   earlier one (or a point's label) is lifted clear. Colour `accent` (or a term's).
 - **Ticks**: round numbers (every 2nd or 5th one labelled when they would crowd); `step: 1` puts
   a tick at every whole number.
@@ -13384,7 +13384,7 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `context` | str | `""` | smaller line at the bottom (period, population, source) |
 | `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`); a minus goes before a currency sign (`−$5`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
-| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as a power of ten (`1.6 × 10⁻¹⁹`), which the count keeps; with `decimals` given, never |
+| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 4 (`0.125`); for longer values 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as a power of ten (`1.6 × 10⁻¹⁹`), which the count keeps; with `decimals` given, never |
 | `thousands` | str | the video's [mark](#number-marks-number_marks) | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
 | `decimal_mark` | str | the video's [mark](#number-marks-number_marks) | `"."` or `","`. When only one of the two is given and it is the video's other mark, that one becomes the free one of `.` and `,` |
 | `count` | bool | `true` | count up in beat 1; `false`: the number fades in |
@@ -13765,7 +13765,7 @@ row by row. An unquoted `yes` / `no` cell is a check mark in `yes_color` / an x 
 `no_color`; quoted, `"yes"` is text. YAML reads unquoted `true`, `false`, `on`, `off` and `NO` the
 same way, so the first column, which names the rows, refuses them (quote `"NO"` for Norway).
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
-column needs, up to 2, or more when every number is below 0.1, with thousands separators, or
+column needs, up to 4, with thousands separators, or
 without them when all are whole numbers from 1000 to 2100, such as years; set
 a format for a column that mixes tiny and large numbers); a number in marks (`"**84.2%**"`) aligns with them
 and is drawn as written, without `number_format`; columns of check and x marks only are centred; other columns are left-aligned. Every other row is
@@ -13799,7 +13799,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
 | `align` | str \| list | `auto` | `auto` (numbers right, marks centred, text left), `left`, `center`, `right`; one for all columns or one per column |
-| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: up to 4 decimals, so that no number reads as a false `0` or like a different one; a smaller one is a power of ten, `3 × 10⁻⁵`; years without a thousands separator) |
+| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: the decimals the column needs, up to 4; a column with a longer number gets 2, or more so that none reads as a false `0` or like a different one; a smaller one is a power of ten, `3 × 10⁻⁵`; years without a thousands separator) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `highlight` | str | none | `row<N>`, `row:<first cell>`, `col<N>` or `col:<header>` (1-based) for a last step; a name that several rows or columns share is an error |
 | `highlight_color` | color | `highlight` | the highlight's band |

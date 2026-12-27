@@ -18,6 +18,7 @@ from vidgen.layout import (
     auto_format,
     check_format,
     distribute,
+    exact_decimals,
     fit_text,
     format_value,
     honest_format,
@@ -581,6 +582,12 @@ def test_auto_format_explicit_limit_is_hard() -> None:
         ([0.00012, 3], ["0.0001", "3.0000"]),
         ([1 / 3000], ["0.000333"]),                  # auto_format's own digits stay
         ([1 / 3, 2 / 3], ["0.33", "0.67"]),
+        ([0.125, 0.3], ["0.125", "0.300"]),          # as written
+        ([0.0625, 3], ["0.0625", "3.0000"]),
+        ([1234.567, -1.125], ["1,234.567", "-1.125"]),
+        ([0.125, 3.14159], ["0.12", "3.14"]),        # not all end within 4 decimals
+        ([0.1 + 0.2, 1.125], ["0.300", "1.125"]),    # float noise is not a digit
+        ([12345678.125, 0.5], ["12,345,678.125", "0.500"]),
         ([0.1 + 0.2 - 0.3, 1], ["0", "1"]),          # float noise beside 1
         ([2e-16, 0.8], ["2 × 10⁻¹⁶", "0.8"]),        # p-values
         ([1.23456789012e-50, 0.8], ["1.23 × 10⁻⁵⁰", "0.8"]),
@@ -596,6 +603,16 @@ def test_auto_format_explicit_limit_is_hard() -> None:
 )
 def test_honest_format(values: list[float], texts: list[str]) -> None:
     assert [format_value(v, honest_format(values)) for v in values] == texts
+
+
+def test_exact_decimals() -> None:
+    assert [exact_decimals(v) for v in ([], [3], [0.1 + 0.2], [2, 1.25], [0.125], [0.0625, 0.5])] == [0, 0, 1, 2, 3, 4]
+    assert exact_decimals([0.5, 1 / 3]) is exact_decimals([0.03125]) is exact_decimals([0.125], most=2) is None
+    assert exact_decimals([1234567890.12]) == 2
+
+
+def test_honest_format_without_the_exact_decimals() -> None:
+    assert honest_format([0.125, 0.3], exact=False) == "{:,.2f}" and honest_format([0.996], exact=False) == "{:,.3f}"
 
 
 def test_only_an_automatic_format_writes_powers_of_ten() -> None:

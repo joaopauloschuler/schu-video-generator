@@ -220,7 +220,7 @@ class LineChart(ChangingChart, NarratedScene):
         y_max: float | None = None
         """Upper end of the y axis; default: from the data."""
         value_format: str | None = None
-        """Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value)."""
+        """Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4; longer values: 2, or more so that none reads as a false 0 or like a different value)."""
         x_format: str | None = None
         """Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers)."""
         unit: TranslatableStr = ""

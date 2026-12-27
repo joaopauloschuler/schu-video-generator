@@ -317,6 +317,15 @@ def test_a_line_points_label_shows_the_decimals_its_stops_need(make_project) -> 
     assert scene.points[0].live.content == "0.25"
 
 
+def test_a_line_points_label_too_small_for_its_decimals_is_a_power_of_ten(make_project) -> None:
+    beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "point1", "to": 0.001}]}]
+    points = [{"at": 0.00004, "label": "{x}"}, {"at": 0.00004, "label": "{x}", "decimals": 2}]
+    scene = laid_out(load(make_project, [{"id": "n", "type": "number_line", "params": {"range": [0, 0.001], "points": points}, "beats": beats}]), "n")
+    assert [p.live.content for p in scene.points] == ["4 × 10⁻⁵", "0.00"]
+    scene.points[0].place(0.000041)   # on its way
+    assert scene.points[0].live.content == "0.000"
+
+
 def test_figure_labels_show_the_decimals_their_stops_need(make_project) -> None:
     beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "point:P", "to": [0.25, 2], "until": "g_b3"}]},
              {"text": "three", "actions": [{"trace": "vector:a", "scale": 0.5}]}]

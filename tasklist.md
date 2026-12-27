@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 716** (the last completed step is 715). Each step raises this number in its commit.
+**Next step number: 717** (the last completed step is 716). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -473,13 +473,13 @@ Bugs / correctness
 - [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`, an error, so `vidgen lint` fails), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`). Other correct sentences that end as an error: "An atom that loses an electron is positively charged", "An atom with eleven protons and ten electrons has a charge of plus one", "The deuteron is a proton and a neutron, and its spin is one", "The up quark is lighter than the down quark, and its charge is plus two thirds": judge a charge or spin only when its subject is clear
 - [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
 - [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
+- [ ] `number_line`: a very short jump that overlaps an earlier one is drawn as a huge circle across the frame (`_jump`: the stacked rise over a chord near 0, stretched by the arrow tip); the label of a point at an end of the line can run off a 9:16 frame
 - [ ] `number_line`: the labels of nearby points (1.4142 and 1.5708) are drawn on top of each other (lint reports it); stagger them as `lift_clear` does for jump labels
 - [ ] `mass_spectrum` with `seed: {}` stops `vidgen validate` with a raw Python error instead of a clear message
 - [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken
 - [ ] `vidgen plan`: a sentence made from a list item capitalises a brand name ("iPhone" becomes "IPhone.")
 - [ ] `vidgen plan`: footnote and link definitions inside a blockquote, or indented four or more spaces in a list, are still spoken; code fences and task lists inside a blockquote are read as text
 - [ ] `vidgen plan`: Pandoc `^[inline note]` and `[@key]`, and Obsidian `[[Page]]`, stay in the voice and on screen
-- [ ] `number_line`: a jump from 0 to 0.0625 is labelled "+0.062", and one from 0 to 0.0004 only "+" (`ends_places` stops at 3 decimals)
 - [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
 - [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
 - [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
@@ -537,7 +537,6 @@ Bugs / correctness
 - [ ] `line_chart` with `stops`: the grid is drawn over the end labels, and lint then reports `covered_text` (also for the guide's own example): put the grid below the lines and a plate behind labels inside the plot
 - [ ] `diagram`: a hub with five labelled arrows, `LR` in 9:16, stacks its labels over neighbouring arrows
 - [ ] `diagram`: a plain word wider than the wrap width shrinks inside a box of its full width; `measure_text` of plain text is 4 to 16 % short, so a node can get a line more than planned
-- [ ] `table`: a number column with `0.125` and `0.3` shows `0.12`; a digit is lost without a word
 - [ ] `bullets` in 9:16: a long heading becomes three lines about half the size of the bullets, and lint says nothing
 - [ ] `process` with `layout: circle` in 16:9 with captions: stage texts of 2 to 4 words fall below the readable size while much of the width stays empty; widen the cards
 - [ ] Subtitle and caption lines can split a time ("at 9 / a.m.")

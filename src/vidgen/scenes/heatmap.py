@@ -89,7 +89,7 @@ class Heatmap(NarratedScene):
         show_values: bool | None = None
         """Write each value in its cell; default: when the cells are large enough for readable text."""
         value_format: str | None = None
-        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 if they fit, so that none reads as a false 0 or whole number."""
+        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 if they fit (longer values: 2, or more so that none reads as a false 0 or whole number)."""
         unit: TranslatableStr = ""
         """Appended to cell values and legend ticks."""
         legend: bool = True
@@ -207,11 +207,19 @@ class Heatmap(NarratedScene):
             return format_value(value, self.cell_format(), self.unit)
 
         def cell_format(self) -> str:
-            """``value_format``, or the format of the value that needs the most decimals not to
-            read as a false zero or whole number. Values that round alike stay so: telling them
-            apart would take too many decimals in a large matrix."""
+            """``value_format``, or the format that shows every value as written, else
+            :meth:`shorter_format`."""
+            if self.value_format:
+                return self.value_format
             known = self.known()
-            return self.value_format or honest_format([max(known, key=lambda v: honest_decimals([v], most=4))], known)
+            return self.shorter_format() if exact_decimals(known) is None else honest_format(known)
+
+        def shorter_format(self) -> str:
+            """The format of the value that needs the most decimals not to read as a false zero or
+            whole number. Values that round alike stay so: telling them apart would take too many
+            decimals in a large matrix."""
+            known = self.known()
+            return honest_format([max(known, key=lambda v: honest_decimals([v], most=4, exact=False))], known, exact=False)
 
     #: Text shrunk to fit stops this much above the readable minimum (lint measures lowercase-only
     #: labels a little smaller than the capital H the minimum is based on).
@@ -341,16 +349,18 @@ class Heatmap(NarratedScene):
     def _values_look(self, width: float, height: float, floor: float) -> tuple[str, float | None]:
         """The format of the cell values and the largest size at which they all fit, ``None`` to
         hide them. Where the decimals of ``cell_format`` do not fit but those of
-        :func:`auto_format` do, the values are shown with these and a warning."""
+        ``shorter_format``, or else of :func:`auto_format`, do, the values are shown with these and
+        a warning."""
         p = self.params
         cell_format = p.cell_format()
         if p.show_values is False:
             return cell_format, None
-        for fmt in (cell_format, p.value_format or auto_format(p.known())):   # may differ only in powers of ten
+        formats = [cell_format] if p.value_format else [cell_format, p.shorter_format(), auto_format(p.known())]   # the last two may differ only in powers of ten
+        for k, fmt in enumerate(formats):
             size = self._fitting_size(fmt, width, height, floor)
             if size is not None:
-                if fmt is not cell_format:
-                    log.warning("scene '%s': the heatmap's cells are too small for all decimals: some values are rounded to a zero or whole number they are not; use fewer cells, or set value_format (\"%s\" keeps these numbers)", self.spec.id, fmt)
+                if k > 0:
+                    log.warning("scene '%s': the heatmap's cells are too small for all decimals: some values are rounded%s; use fewer cells, or set value_format (\"%s\" keeps these numbers)", self.spec.id, " to a zero or whole number they are not" if k == 2 else "", fmt)
                 return fmt, size
         if p.show_values:
             log.warning("scene '%s': the heatmap's cells are too small for readable values; they are hidden (show_values: false silences this)", self.spec.id)

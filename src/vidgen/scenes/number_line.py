@@ -2,6 +2,7 @@
 shaded, to infinity) and jumps (arcs from a to b with a label such as ``+3``); the ``trace``
 action moves a point along the line."""
 
+import math
 import re
 from typing import Any, Literal
 
@@ -11,7 +12,8 @@ from pydantic import ConfigDict
 from vidgen.api import *
 
 from .math_axes import (
-    TICK, ChainedTargets, LiveLabel, ends_places, fill_label, label_problem, stops_on_line, thinned_labels, tick_labels, ticks_within, written_places,
+    TICK, ChainedTargets, LiveLabel, ends_places, fill_label, label_problem, small_power, stops_on_line, thinned_labels, tick_labels, ticks_within,
+    written_places,
 )
 from .plane_geometry import POINT_RADIUS, name_problem
 
@@ -165,9 +167,22 @@ class LineJump(SceneParams):
 
 def signed(value: float, decimals: int = 1) -> str:
     """``+3``, ``−2``, ``+0.5``: a step with its sign (whole numbers without decimals; trailing
-    zeros dropped)."""
-    text = f"{abs(value):.0f}" if float(value).is_integer() else f"{abs(value):.{decimals}f}".rstrip("0").rstrip(".")
+    zeros dropped; one that ``decimals`` show as 0 as a power of ten: ``+4 × 10⁻⁵``)."""
+    if float(value).is_integer():
+        text = f"{abs(value):.0f}"
+    elif round(value, decimals) == 0:
+        text = small_power(abs(value))
+    else:
+        text = f"{abs(value):.{decimals}f}".rstrip("0").rstrip(".")
     return ("+" if value > 0 else "−") + localized_number(text)
+
+
+def jump_label(template: str, start: float, to: float) -> str:
+    """A jump's label: ``{by}``, ``{from}`` and ``{to}`` with the decimals its ends were written
+    with (up to 4), or 3 for longer ends (``1 / 3``)."""
+    exact = exact_decimals([start, to])
+    places = ends_places(start, to) if exact is None else exact
+    return fill_label(template, {"by": signed(to - start, places), "from": float(start), "to": float(to)}, places, powers=True)
 
 
 def jump_heights(spans: list[tuple[float, float]], lengths: list[float]) -> list[float]:
@@ -402,10 +417,7 @@ class NumberLine(NarratedScene):
         template = spec.label if spec.label is not None else "{by}"
         if not template:
             return None
-        by = spec.to - spec.start
-        places = ends_places(spec.start, spec.to)
-        content = fill_label(template, {"by": signed(by, places), "from": float(spec.start), "to": float(spec.to)}, places)
-        return self.text(content, size=size, color=self._item_color(spec.color, template, self.theme.color("accent")))
+        return self.text(jump_label(template, spec.start, spec.to), size=size, color=self._item_color(spec.color, template, self.theme.color("accent")))
 
     def _jump(self, spec: LineJump, frames: tuple[float, float], rise: float, label: Mobject | None) -> tuple[VGroup, Any]:
         """A jump's arc (with an arrow tip) above the line and its label; and its entrance."""
@@ -451,7 +463,8 @@ class _LinePoint:
 
     def __init__(self, scene: NumberLine, spec: LinePoint, names: list[str], size: float, under: bool, low_y: float) -> None:
         self.scene, self.spec, self.names, self.under, self.low_y = scene, spec, names, under, low_y
-        self.decimals = spec.decimals if spec.decimals is not None else written_places(stops_on_line(scene, names, spec.at))
+        self.stops = stops_on_line(scene, names, spec.at)
+        self.decimals = spec.decimals if spec.decimals is not None else written_places(self.stops)
         self.template = spec.label if spec.label is not None else (spec.name or "")
         color = scene._item_color(spec.color, self.template, scene.theme.color("highlight"))
         self.dot = Dot(radius=POINT_RADIUS + 0.02, color=color).set_z_index(3)
@@ -482,7 +495,8 @@ class _LinePoint:
         self.dot.move_to([frame_x, self.scene.line_y, 0])
         if self.live is None:
             return
-        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals))
+        at_rest = self.spec.decimals is None and any(math.isclose(self.x, stop, rel_tol=1e-9) for stop in self.stops)
+        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals, powers=at_rest))   # none flashes by near 0
         label = self.live.group
         y = self.low_y - label.height / 2 if self.under else self.scene.line_y + 0.24 + label.height / 2
         label.move_to([frame_x, y, 0])
