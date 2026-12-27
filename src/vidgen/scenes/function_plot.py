@@ -728,7 +728,7 @@ class _Dot:
 
     def _slope(self, x: float) -> float:
         lo, hi = self.axes.x_range
-        return float(self.expr.slope(x, 1e-5 * (hi - lo)))
+        return float(self.expr.slope(x, 1e-6 * (hi - lo)))
 
     def _places(self, stops: list[float]) -> dict[str, int]:
         """The decimal places of each label field, the same all along its way: what the values

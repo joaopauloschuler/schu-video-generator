@@ -12763,8 +12763,8 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   where it has no value, an `{area}` across a pole or a stretch where the function has no value
   (`areas[0].between: f grows without bound near x = 0, ...`), a tangent or `{slope}` where a dot
   starts or a `trace` ends on a corner, a jump or a vertical piece of the curve (`dots[0].x: f has
-  a corner at x = 0, ...`; the dot may travel through one), an unknown field in a label, a `trace` whose `to` is outside the range,
-  a `trace` of something other than a dot or an area.
+  a corner at x = 0, ...`; the dot may travel through one), an unknown field in a label, a `trace`
+  whose `to` is outside the range, a `trace` of something other than a dot or an area.
 - **Geometry on the plane** (no function needed): `points` (`[x, y]` or `{at, name, label, color,
   decimals}`; the label defaults to the name, `{x}`, `{y}` are filled in as it moves), `vectors`
   (arrows: `[x, y]` from the origin, or `{from, to | components, name, label, color}` where `from`

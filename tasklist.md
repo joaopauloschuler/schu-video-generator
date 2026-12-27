@@ -458,7 +458,6 @@ Bugs / correctness
 - [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
 - [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
 - [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
-- [ ] `function_plot`: `{slope}` is too small in a very steep smooth part (`tanh(100000x)` at 0 on [-1, 1] shows 48,201, not 100,000): `_Dot._slope` takes the difference over 1e-5 of the x range; 1e-6 is closer
 - [ ] `build/<quality>/audio/timings.json` (`vidgen render --audio-only`) is shared by the configs of a folder: `vidgen audio check` can read another config's sound (`delivery.rendered_files`)
 - [ ] `vidgen audio check film.yaml` treats the config as a sound file: `cmd_audio` (`cli.py`) knows only the names in `CONFIG_NAMES`; `cmd_motion` uses `CONFIG_SUFFIXES`
 - [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)

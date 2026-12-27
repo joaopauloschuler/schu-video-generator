@@ -78,8 +78,11 @@ class MathExpression:
         return float((values[1] - values[0]) / (2 * step))
 
 
-#: Gauss-Legendre nodes on -1..1 and their weights.
-_NODES, _WEIGHTS = np.polynomial.legendre.leggauss(8)
+#: Gauss-Lobatto nodes on -1..1 and their weights. They include both ends: a jump close to the
+#: end of a panel would be missed by a rule without them.
+_LEGENDRE = np.polynomial.legendre.Legendre.basis(7)
+_NODES = np.array([-1.0, *_LEGENDRE.deriv().roots().real, 1.0])
+_WEIGHTS = 2 / (7 * 8 * _LEGENDRE(_NODES) ** 2)
 #: :func:`integral`: panels at the start, and the most panels that may still be open.
 _PANELS, _MOST_OPEN = 64, 4000
 #: Shares of the integral of |f|: a panel's error when it is done, a sum that is only float
@@ -153,7 +156,7 @@ def slope_problem(function: MathExpression, x: float, span: float) -> str | None
     before, after, y = x - steps, x + steps, function.at(x)
     left, right = (y - function(before)) / (x - before), (function(after) - y) / (after - x)
     known = np.isfinite(left) & np.isfinite(right)
-    if not known[1:].all():
+    if not known[2:].all():
         return f"has no value on one side of x = {x:g}"
     steepest, gap = np.maximum(np.abs(left), np.abs(right))[known], np.abs(right - left)[known]
     noise = 1e-14 * max(1.0, abs(y)) / steps[-1]
