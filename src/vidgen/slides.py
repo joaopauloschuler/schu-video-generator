@@ -276,7 +276,8 @@ def slides_html(deck: Deck, images: list[str], size: tuple[int, int], audio: dic
 """
 
 
-def _files_dir(path: Path) -> Path:
+def files_dir_of(path: Path) -> Path:
+    """The folder beside the page ``path`` for its separate files: ``<name>_files``."""
     return path.with_name(f"{path.stem}_files")
 
 
@@ -295,7 +296,7 @@ def _write_manifest(folder: Path, record: Mapping[str, list[str]]) -> None:
     write_text_atomic(folder / MANIFEST_NAME, json.dumps(record, indent=1, sort_keys=True) + "\n")
 
 
-def _write_files(folder: Path, payloads: Mapping[str, bytes], keep_unlisted: bool) -> None:
+def write_files(folder: Path, payloads: Mapping[str, bytes], keep_unlisted: bool) -> None:
     """Write ``payloads`` (file name -> content) into ``folder`` and delete what an earlier run wrote
     there and this one does not. A file vidgen did not write, or that was changed since, is never
     deleted; one with a name in ``payloads`` raises :class:`VidgenError` before anything is written.
@@ -365,7 +366,7 @@ def make_slides(
     deck = deck_frames(
         project, preview=preview, mode=mode, per_beat=per_beat, overlays=overlays, dedupe=dedupe, jobs=jobs, force=force
     )
-    files_dir = _files_dir(path) if separate else None
+    files_dir = files_dir_of(path) if separate else None
     files: dict[str, bytes] = {}   # what goes into files_dir
     images: list[str] = []
     size = (deck.format.width, deck.format.height)
@@ -389,7 +390,7 @@ def make_slides(
         if not deck.clips:
             log.warning("slides: --audio given but no beat has an MP3 in %s (run `vidgen tts`); the deck plays silently", project.audio_dir)
     if files_dir is not None:
-        _write_files(files_dir, files, keep_unlisted=output is not None)
+        write_files(files_dir, files, keep_unlisted=output is not None)
     page = slides_html(deck, images, size, sounds).encode("utf-8")
     write_bytes_atomic(path, page)
     written = len(page)

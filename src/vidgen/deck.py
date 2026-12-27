@@ -20,6 +20,7 @@ narration timeline (the scenes back to back, no transition overlaps), and the be
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -163,9 +164,9 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def scene_title(spec: SceneConfig) -> str | None:
-    """The scene's on-screen title for alt text: the first text param of :data:`TITLE_PARAMS`."""
-    for key in TITLE_PARAMS:
+def scene_title(spec: SceneConfig, params: Sequence[str] = TITLE_PARAMS) -> str | None:
+    """The scene's on-screen title: the first text param of ``params`` (the default ones are for alt text)."""
+    for key in params:
         value = spec.params.get(key)
         if isinstance(value, str) and value.strip():
             return " ".join(plain_text(value).split())

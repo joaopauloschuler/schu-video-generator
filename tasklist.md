@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 707** (the last completed step is 706). Each step raises this number in its commit.
+**Next step number: 708** (the last completed step is 707). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -398,7 +398,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
-- [ ] `vidgen article`: the video as a readable web page or Markdown (chapters as headings, one still per picture, the narration as paragraphs, references), with an optional `alt:` text per scene
+- [ ] `vidgen article`: an optional `alt:` text per scene (today a picture's alt text is the scene type and its title)
 - [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
 - [ ] `picture_in_picture`: the clip's own sound, one clip across several scenes, trim and speed, rendering only the scene whose clip changed; `lower_third` and `lyrics` making way for it
 - [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos. First part: `include:` also accepts the settings that name no files (`theme`, `format`, `preview`, `voice`, `narration`, `auto_direct`, `pronunciation`, `terms`, `language`; `INCLUDABLE_KEYS` in `includes.py`), so `episode_1` and `episode_2` of `examples/cartoon_series` share a `show.yaml`
@@ -731,6 +731,7 @@ Nice-to-have / performance
 - [ ] `translate-template` leaves out `terms:`, so a translated variant loses its concept colours without a warning
 - [ ] `vidgen validate --variant pt` answers only "unrecognized arguments" (`lint`, `storyboard` and `tts` take it): say that `validate` checks every variant
 - [ ] Karaoke captions with the theme `warm_editorial` print "highlight highlight is hard to read on the plate surface; using accent" for every scene, although the author set neither
+- [ ] `ranges`: a date axis ends at a tick, so in 9:16 a 13-month plan can span 2026 to 2028 and use about half the width
 - [ ] A `line_chart` with captions, an event, a period, an x label and a caption keeps about a fifth of the frame's height for the plot, and lint says nothing
 - [ ] `diagram` in 9:16: a long node name shrinks inside a mostly empty node instead of wrapping
 - [ ] A reference line's label wraps between a number and its unit ("Best to drink 58 / °C")

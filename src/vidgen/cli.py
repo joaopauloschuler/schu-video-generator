@@ -43,7 +43,7 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "review", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
     "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
 )
@@ -1918,6 +1918,34 @@ def cmd_slides(args: argparse.Namespace) -> CommandResult:
     print(f"pictures: {result.width}x{result.height} {result.image_format}{quality}{sound}")
     if result.files_dir is not None:
         print(f"files: {result.files_dir}")
+    return 0
+
+
+def cmd_article(args: argparse.Namespace) -> CommandResult:
+    """Write the film as a page to read: a picture per scene, the narration as paragraphs, the references."""
+    from vidgen.article import make_article
+
+    started = time.monotonic()
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    _log_untranslated(project)
+    result = make_article(
+        project,
+        page_format=args.format,
+        video_url=args.video_url,
+        preview=not args.final,
+        output=Path(args.output).resolve() if args.output else None,
+        jobs=args.jobs,
+        force=args.force,
+    )
+    if result.no_time_links is not None:
+        logging.getLogger("vidgen").warning(f"article: no links to times in the video: {result.no_time_links}")
+    if args.json:
+        return jsonout.article_document(project, result, time.monotonic() - started)
+    deck = result.deck
+    print(f"rendered {len(deck.rendered)} scene(s){f', {len(deck.reused)} reused' if deck.reused else ''}")
+    print(f"article: {result.path}  ({result.pictures} picture{'' if result.pictures == 1 else 's'}, {result.article.words} words)")
+    if result.files_dir is not None:
+        print(f"pictures: {result.files_dir}")
     return 0
 
 
@@ -3906,6 +3934,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="render the scenes again even if their stills are current")
     output_dir_arg(p)
     p.set_defaults(func=cmd_slides)
+
+    p = sub.add_parser("article", help="the film as a page to read: chapters and scene titles as headings, a picture per scene, the narration, the references (exports/)")
+    project_arg(p)
+    p.add_argument("--format", choices=["md", "html"], help="md (Markdown with the pictures in <name>_files/, the default) or html (one file with the pictures inside, the default for an --output ending in .html)")
+    p.add_argument("--video-url", metavar="URL", help="where the film is online: the page links to it, and each heading to its time in a YouTube video (needs the up-to-date final render)")
+    variant_arg(p, "apply a named variant (a language variant gives the page in that language)")
+    quality = p.add_mutually_exclusive_group()
+    quality.add_argument("--preview", action="store_true", help="pictures from the preview format (the default; fast)")
+    quality.add_argument("--final", action="store_true", help="pictures from the final format (sharp; renders at full size)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_article.md (.html); never replaces a file the project uses")
+    jobs_arg(p)
+    p.add_argument("--force", action="store_true", help="render the scenes again even if their pictures are current")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_article)
 
     p = sub.add_parser("export", help="export a scene or part of the rendered video as a GIF or MP4 clip (exports/)")
     p.add_argument("kind", choices=["gif", "clip"], help="gif (palette GIF) or clip (MP4)")

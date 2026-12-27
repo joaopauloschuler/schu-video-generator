@@ -21,7 +21,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 [languages and translations](#languages-and-translations),
 [sound effects](#sound-effects-sfx), [background music and loudness](#background-music-music),
 [transitions](#transitions-transition), [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail),
-[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
+[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [an article to read](#article-vidgen-article), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
 [JSON Schema](#json-schema-vidgen-schema), [frame stills](#frame-stills-vidgen-render---frames),
 [storyboard](#storyboard-vidgen-storyboard), [lint](#lint-vidgen-lint),
 [drafting from an outline](#drafting-from-an-outline-vidgen-plan),
@@ -95,7 +95,7 @@ chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_
 `_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
 reads the thumbnail of the PDF title page there. Where it is:
 
-1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `at`, `review` and `slides`: a relative `DIR`
+1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `at`, `review`, `slides` and `article`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
 2. else `output_dir:` in `video.yaml` (a variant may set its own): a relative path is relative
    to the **project folder** (not the current directory), an absolute path is used as is;
@@ -105,8 +105,8 @@ reads the thumbnail of the PDF title page there. Where it is:
 output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
-The intermediate files stay in `build/` and the GIFs, clips, review pages and slide decks of `vidgen export`,
-`vidgen review` and `vidgen slides`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
+The intermediate files stay in `build/` and the GIFs, clips, review pages, slide decks and articles of `vidgen export`,
+`vidgen review`, `vidgen slides` and `vidgen article`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
@@ -159,7 +159,7 @@ file and name its new place. A scene may show the thumbnail PNG that vidgen made
 variant or another config may show the finished film: each is checked against its own outputs only,
 so do not give a film the name of a recording that only one of its variants names.
 
-**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `review`, `script` and
+**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `article`, `review`, `script` and
 `character-sheet` with `--output FILE`, `vidgen still` with `--out` or `--sheet`, and `vidgen character`
 with `--png FILE` stop before any work
 when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
@@ -831,6 +831,38 @@ The same slides as a PDF, by default `exports/<output>[_<variant>][_preview]_sli
   Greek and Cyrillic; scripts Inter lacks (CJK, Arabic, Hebrew, Devanagari) are not drawn.
 - `--audio` / `--separate` are HTML-only and `--notes` / `--title-page` / `--paper` PDF-only
   (errors otherwise); the HTML deck always carries the notes. `--output FILE` must end in `.pdf`.
+
+## Article (`vidgen article`)
+
+```
+vidgen article [PROJECT] [--format md|html] [--video-url URL] [--variant NAME] [--preview | --final]
+               [--output FILE] [--jobs N|auto] [--force] [--output-dir DIR] [--json]
+```
+
+Writes the video as a page to read, by default `exports/<output>[_<variant>][_preview]_article.md`:
+
+- `--format md` (the default): Markdown, with the pictures as JPEG files in `<name>_files/` beside it (keep the two
+  together). Vidgen replaces and deletes only files it wrote there, as for [`slides --separate`](#slides-vidgen-slides).
+- `--format html` (also with an `--output` that ends in `.html`): one file with the pictures inside, for screens of any width.
+
+**What is on it**, in the order of the video:
+
+- The video's `title`; each [chapter](#chapters) as a heading; each scene's `title` (else `heading`) param as a heading below
+  its chapter. A scene without one gets no heading, nor does a `title` scene or one with its chapter's title.
+- **One picture per scene**, its last beat's end, without the video's `overlays:` (captions repeat the text). Its alt text is the
+  scene type and title. A `chapter` card and an `end_card` give no picture. `--preview` (the default, fast) or `--final` (sharp).
+- **The narration**, a paragraph per scene. When the video has several voices, each turn is a paragraph that starts with the
+  speaker's [`label`](#multiple-voices-voices). Lines copied into a [`cold_open`](#delivering-an-audio-drama-split-credits-cold_open) are
+  told once, in their own place.
+- The [references and figure credits](#references-and-figure-credits-references-figure_credit-citations) as lists with links,
+  also with `citations: {description: false}`, and the line about AI-generated footage when the video shows such clips.
+- With a language variant, all of this in its language; the headings "References" and "Figure credits" stay English.
+
+**`--video-url URL`** (`https://...`): the page links to the video at the top. When it is a YouTube address, each heading also
+links to its time in the video. The times are those of the final render (of the variant, with `--variant`), so vidgen leaves these
+links out, with a warning that says why, when there is no final render or it is out of date.
+
+An `audio_only` project has no pictures: its render writes a transcript.
 
 ## Review page (`vidgen review`)
 
@@ -20460,7 +20492,7 @@ are the same bit for bit, only faster. Nothing to configure; nothing in `video.y
 
 ## Parallel renders (`--jobs`)
 
-`vidgen render`, `storyboard`, `lint`, `thumbnail`, `slides` and `gallery` take `--jobs N`
+`vidgen render`, `storyboard`, `lint`, `thumbnail`, `slides`, `article` and `gallery` take `--jobs N`
 (`-j N`): the number of scenes rendered at once, each in its own worker process (default 1).
 `--jobs auto` lets schu-video-generator choose:
 
@@ -21820,7 +21852,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -21835,7 +21867,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -22432,6 +22464,22 @@ the seconds the line needs, has and is over at `--max-speed`, and the speed that
 | `slides` | list | `{index, scene, type, chapter, beats, notes, k, n, merged, time, scene_time, at, until, still}`: 1-based `index`; `chapter` title or `null`; `beats` ids and `notes` (their texts, a blank line between) carried by the slide; `k` of `n` stills of its beat; `merged` stills shown by it (1: none merged); `time` in the video (`null` when not every scene has a render at this format), `scene_time` from the scene's start; `at` / `until` on the play timeline; `still` the PNG |
 
 `warnings` and `error.details` on a failed scene are as for `vidgen render --json`.
+
+### `vidgen article --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant`, `language` | str \| null | the variant and its language |
+| `output_format` | str | `md` or `html` |
+| `preview` | bool | `false` with `--final` |
+| `path` | str | the page |
+| `files_dir` | str \| null | the folder of its pictures (`null`: they are in the page) |
+| `pictures`, `words` | int | pictures and words of narration on the page |
+| `video_url` | str \| null | `--video-url` |
+| `time_links` | bool | whether the headings link to times in the video; if not for a YouTube address, `warnings` says why |
+| `rendered`, `reused` | list | scene ids rendered for the pictures / whose pictures were current |
+| `elapsed` | float | wall time of the command |
 
 ### `vidgen review --json`
 

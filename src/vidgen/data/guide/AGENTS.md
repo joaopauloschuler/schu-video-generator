@@ -15,7 +15,7 @@ context before you start. `vidgen guide --list` lists the topics; `vidgen guide 
 
 You write a project folder: `video.yaml` (scenes, each with narration split into **beats**) plus
 `assets/`. vidgen voices the beats, animates every scene and joins everything into one MP4 with
-subtitles (and, if you like, chapters, a thumbnail, GIFs, slides, a 9:16 variant).
+subtitles (and, if you like, chapters, a thumbnail, GIFs, slides, an article to read, a 9:16 variant).
 
 You cannot watch the video, so vidgen gives you eyes and a critic: `vidgen storyboard` writes
 contact sheets (PNGs: open them as images) and `vidgen lint` reports layout and timing problems
@@ -168,7 +168,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | overlays, transitions, continuity | `overlays` | |
 | voices, pronunciation, effects, music | `audio` | `docs/COOKBOOK-MUSIC.md` |
 | an audiobook or podcast, a dramatized audiobook | `audio`, `outputs` | `docs/COOKBOOK-AUDIO.md`, `docs/COOKBOOK-AUDIODRAMA.md` |
-| slides, chapters, thumbnail, a page for the user's notes, upload texts, GIFs, translations, rights | `outputs` | |
+| slides, an article to read, chapters, thumbnail, a page for the user's notes, upload texts, GIFs, translations, rights | `outputs` | |
 | generated video shots (Seedance) | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md` |
 | films with LTX-2.3 on Colab (starting picture + stylesheet, no guide) | `outputs` | `docs/COOKBOOK-LTX-ON-COLAB.md` |
 | a film a person directs in short prompts | `workflow` | `docs/COOKBOOK-DIRECTING-YOUR-AI.md` |
@@ -202,7 +202,7 @@ prompt means and where to stop.
 - `overlays`: overlays, transitions and continuity between scenes.
 - `audio`: voices and providers, pronunciation, sound effects, music beds, composed music.
 - `examples`: good vs bad: before-and-after pairs with YAML.
-- `outputs`: slides, chapters, thumbnail, review page, GIFs, translations, generated pictures and
+- `outputs`: slides, article, chapters, thumbnail, review page, GIFs, translations, generated pictures and
   video shots, Colab, stylesheets, your rights to your content.
 - `troubleshooting`: validate and lint messages, what they mean and how to fix them.
 

@@ -23,6 +23,7 @@ from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
 
 if TYPE_CHECKING:
+    from vidgen.article import ArticleResult
     from vidgen.animatic import AnimaticResult
     from vidgen.cartoon.directing import DirectedBeat
     from vidgen.dub_track import DubTrackResult
@@ -1536,6 +1537,30 @@ def slides_document(project: Project, result: SlidesResult, elapsed: float, warn
         reused=deck.reused,
         elapsed=round(elapsed, 3),
         slides=_deck_slides(deck),
+    )
+
+
+def article_document(project: Project, result: ArticleResult, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen article --json`` document: the page and what is on it."""
+    deck, article = result.deck, result.article
+    return envelope(
+        "article",
+        True,
+        [warning(message, scene) for scene, message in deck.warnings],
+        project=_path(project.root),
+        variant=project.variant,
+        language=project.config.language,
+        output_format=result.page_format,
+        preview=deck.preview,
+        path=_path(result.path),
+        files_dir=None if result.files_dir is None else _path(result.files_dir),
+        pictures=result.pictures,
+        words=article.words,
+        video_url=article.video_url,
+        time_links=bool(article.time_links),
+        rendered=deck.rendered,
+        reused=deck.reused,
+        elapsed=round(elapsed, 3),
     )
 
 

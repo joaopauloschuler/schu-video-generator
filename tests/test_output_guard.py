@@ -199,7 +199,7 @@ def test_an_output_option_loads_no_variant_for_a_new_file(make_project: MakeProj
 
 @pytest.mark.parametrize("command", [
     ["export", "clip", "--preview", "--output", "output/interview.mp4"], ["slides", "--output", "output/interview.html"],
-    ["script", "--output", "output/interview_chapters.txt"],
+    ["script", "--output", "output/interview_chapters.txt"], ["article", "--output", "output/interview.md"],
 ])
 def test_the_commands_refuse_an_output_of_a_render(
     make_project: MakeProject, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: list[str],

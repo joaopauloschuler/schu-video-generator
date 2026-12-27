@@ -92,7 +92,7 @@ class PublishResult:
 
 
 @dataclass(frozen=True)
-class _Film:
+class Film:
     """The final video's file (which may not exist) and, when it is there, its combined timings and the
     :data:`~vidgen.render.join_inputs.PARTS` that changed since it was joined."""
 
@@ -133,7 +133,8 @@ def _final_render_command(project: Project) -> str:
     return render_command(project.config_file, variant=project.variant, output_dir=project.output_dir_override)
 
 
-def _final_film(project: Project) -> _Film:
+def final_film(project: Project) -> Film:
+    """The final video of ``project``, with a check that is ``ok`` only when it is up to date and its timings are known."""
     path, timings, note = project.output_path(), None, None
     try:
         join = last_join(project, False)
@@ -141,19 +142,19 @@ def _final_film(project: Project) -> _Film:
             _, timings = join
             path, note = joined_video(project, False, timings)
     except VidgenError as exc:
-        return _Film(path, None, [PublishCheck("video", "error", str(exc))])
+        return Film(path, None, [PublishCheck("video", "error", str(exc))])
     if not path.is_file():
-        return _Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{_final_render_command(project)}`, then `vidgen publish` again")])
+        return Film(path, None, [PublishCheck("video", "error", f"no final render {path.name}; run `{_final_render_command(project)}`")])
     if timings is None:
         message = f"{path.name} is there, but build/ has no record of its render: vidgen cannot tell whether it is up to date"
-        return _Film(path, None, [PublishCheck("video", "warning", message)])
+        return Film(path, None, [PublishCheck("video", "warning", message)])
     notes = [message for message in (note, outdated_video_note(project, timings, path)) if message is not None]
     checks = [PublishCheck("video", "warning", message) for message in notes]
     checks = checks or [PublishCheck("video", "ok", f"{path.name} ({youtube_time(timings['duration'])})")]
-    return _Film(path, timings, checks, changed_join_inputs(project, timings))
+    return Film(path, timings, checks, changed_join_inputs(project, timings))
 
 
-def _scene_checks(film: _Film) -> list[PublishCheck]:
+def _scene_checks(film: Film) -> list[PublishCheck]:
     """A warning for each one its scenes' renders gave (:func:`~vidgen.render.pipeline.stored_warnings`)."""
     checks = []
     for scene in () if film.timings is None else film.timings["scenes"]:
@@ -180,7 +181,7 @@ def _length_source(project: Project, beat: dict[str, Any]) -> str | None:
     return "audio" if mp3_path(project.audio_dir, beat["id"]).is_file() else None
 
 
-def _voice_checks(project: Project, film: _Film) -> list[PublishCheck]:
+def _voice_checks(project: Project, film: Film) -> list[PublishCheck]:
     """Whether the film has the voice of each of its beats, as its render recorded it; none without a
     record of the render or, in a film with sound, without narrated beats."""
     if film.timings is None:
@@ -251,7 +252,7 @@ def _translation_checks(project: Project) -> list[PublishCheck]:
     return checks or [PublishCheck("translation", "ok", f"all {total} texts are translated")]
 
 
-def _chapters(project: Project, film: _Film) -> tuple[list[Chapter], list[PublishCheck]]:
+def _chapters(project: Project, film: Film) -> tuple[list[Chapter], list[PublishCheck]]:
     """The chapters for the description (none when YouTube would ignore the list) and their checks."""
     if not project.config.chapters.youtube:
         return [], []
@@ -304,7 +305,7 @@ def _text_checks(texts: PublishTexts, has_own_text: bool) -> list[PublishCheck]:
     return checks
 
 
-def _subtitles_check(film: _Film) -> PublishCheck:
+def _subtitles_check(film: Film) -> PublishCheck:
     srt = film.path.with_suffix(".srt")   # the render writes it beside the video
     if srt.is_file():
         if "subtitles" in film.changed_join_inputs:
@@ -313,13 +314,13 @@ def _subtitles_check(film: _Film) -> PublishCheck:
     return PublishCheck("subtitles", "warning", f"no {srt.name}; `vidgen render` writes it with the video")
 
 
-def _translated_file_checks(project: Project, film: _Film) -> list[PublishCheck]:
+def _translated_file_checks(project: Project, film: Film) -> list[PublishCheck]:
     """A warning for each translated subtitle file or dub track that does not fit the film any more."""
     messages = [] if film.timings is None else outdated_file_warnings(project, False, film.path, film.timings)
     return [PublishCheck("translated files", "warning", message) for message in messages]
 
 
-def _thumbnail_check(project: Project, film: _Film) -> PublishCheck:
+def _thumbnail_check(project: Project, film: Film) -> PublishCheck:
     beside_film = [film.path.with_name(f"{film.path.stem}_thumbnail{suffix}") for suffix in (".jpg", ".png")]
     own = [project.thumbnail_path(suffix=suffix) for suffix in (".jpg", ".png")]
     picture = next((path for path in [*own, *beside_film] if path.is_file()), None)
@@ -357,7 +358,7 @@ def write_publish(project: Project) -> PublishResult:
         raise VidgenError("vidgen publish: this project renders only sound (audio_only: true)")
     path = project.publish_path()
     refuse_overwriting_sources(project, [path])
-    film = _final_film(project)
+    film = final_film(project)
     chapters, chapter_checks = _chapters(project, film)
     texts = publish_texts(project, chapters)
     has_own_text = bool(project.config.publish.description or project.config.metadata.description)
@@ -369,4 +370,4 @@ def write_publish(project: Project) -> PublishResult:
     return PublishResult(path, texts, checks)
 
 
-__all__ = ["PublishCheck", "PublishResult", "PublishTexts", "publish_texts", "tags_length", "write_publish"]
+__all__ = ["Film", "PublishCheck", "PublishResult", "PublishTexts", "final_film", "publish_texts", "tags_length", "write_publish"]
