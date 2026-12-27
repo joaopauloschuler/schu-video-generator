@@ -138,10 +138,12 @@ def test_color_bar_ticks_inside_the_scale(make_project) -> None:
         ([0, 20], {"hi": 20}, (0, 20), (False, False)),                        # at the end is not beyond it
         ([0, 1000], {"hi": 20}, (0, 20), (False, True)),
         ([2, 10], {"lo": 5}, (5, 10), (True, False)),
-        ([30, 40], {"hi": 20}, (19, 20), (False, True)),                       # every value beyond a fixed end
-        ([20, 1000], {"hi": 20}, (19, 20), (False, True)),
+        ([30, 40], {"hi": 20}, (0, 20), (False, True)),                        # every value beyond a fixed end
+        ([20, 1000], {"hi": 20}, (0, 20), (False, True)),
         ([20, 20], {"hi": 20}, (20, 21), (False, False)),
-        ([1, 2], {"lo": 5}, (5, 6), (True, False)),
+        ([-3, -1], {"hi": -5}, (-10, -5), (False, True)),
+        ([1, 2], {"lo": 5}, (5, 10), (True, False)),
+        ([-2, -1], {"lo": 0}, (0, 1), (True, False)),
         ([-50, 30], {"kind": "diverging", "hi": 20}, (-50, 20), (False, True)),
         ([-0.3, 0.1], {"kind": "diverging", "center": 0.1, "hi": 1}, (-0.8, 1), (False, False)),
     ],
@@ -169,9 +171,11 @@ def test_color_scale_says_which_ends_clamp_values(values: list[float], options: 
 def test_color_bar_marks_the_ends_that_clamp(make_project, values: list[float], ends: tuple[Any, Any], look: dict[str, Any], texts: list[str]) -> None:
     runtime.set_context(Project.load(make_project(minimal_config())))
     try:
-        _, ticks, labels = color_bar(color_scale(values, lo=ends[0], hi=ends[1]), **{"length": 4.0, **look})
+        bar, ticks, labels = color_bar(color_scale(values, lo=ends[0], hi=ends[1]), **{"length": 4.0, **look})
         assert [t.text for t in labels] == [t.replace(" ", "") for t in texts] and len(ticks) == len(texts)
         assert not any(overlaps(a, b) for a, b in zip(labels, labels[1:]))
+        if "people" in look.get("unit", ""):   # one label per line: under the bar, not beside it
+            assert labels.width < 1.1 * bar.width
     finally:
         runtime.clear_context()
 
@@ -382,8 +386,8 @@ def test_heatmap_drops_powers_of_ten_before_it_hides_values(
     [
         ({"scale_max": 20}, ["heatmap: cell2.2 (1,000) lies beyond scale_max 20 and has its colour"]),
         ({"scale_min": 5, "scale_max": 1000, "legend": False}, ["heatmap: cell1.1 (0) lies beyond scale_min 5 and has its colour"]),
-        ({"scale_max": 9.5, "rows": ["Mon", "Tue"], "columns": ["9h", "12h"]},
-         ["heatmap: cell1.2 Mon/12h (10), cell2.1 Tue/9h (15), cell2.2 Tue/12h (1,000) lie beyond scale_max 9.5 and have its colour"]),
+        ({"scale_max": 9.5, "title": "Load", "rows": ["Mon", "Tue"], "columns": ["9h", "12h"]},
+         ["heatmap 'Load': cell1.2 Mon/12h (10), cell2.1 Tue/9h (15), cell2.2 Tue/12h (1,000) lie beyond scale_max 9.5 and have its colour"]),
         ({"values": [[1, 2, 3, None, 4, 5, 6, 7]], "scale_max": 0},
          ["heatmap: cell1.1 (1), cell1.2 (2), cell1.3 (3), cell1.5 (4), cell1.6 (5) and 2 more lie beyond scale_max 0 and have its colour"]),
         ({"scale_max": 1000}, []),

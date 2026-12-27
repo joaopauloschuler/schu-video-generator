@@ -42,9 +42,10 @@ def rounded_percent(percent: Decimal, fewest: int) -> tuple[float, int]:
     return short, fewest
 
 
-def warn_clamped(scene_type: str, scale: ColorScale, values: Mapping[str, float]) -> None:
+def warn_clamped(scene_type: str, title: str, scale: ColorScale, values: Mapping[str, float]) -> None:
     """Warn about the ``values`` (by name) beyond ``scale_min`` / ``scale_max``, which get the
-    colour of that end."""
+    colour of that end. The scene is named by its type and its ``title``, if any."""
+    scene = f"{scene_type} '{title}'" if title else scene_type
     below = [name for name, v in values.items() if scale.clamps_low and v < scale.lo]
     above = [name for name, v in values.items() if scale.clamps_high and v > scale.hi]
     for names, param, end in ((below, "scale_min", scale.lo), (above, "scale_max", scale.hi)):
@@ -52,4 +53,4 @@ def warn_clamped(scene_type: str, scale: ColorScale, values: Mapping[str, float]
             shown = ", ".join(f"{name} ({values[name]:,.12g})" for name in names[:SHOWN_VALUES])
             more = f" and {len(names) - SHOWN_VALUES} more" if len(names) > SHOWN_VALUES else ""
             verbs = ("lies", "has") if len(names) == 1 else ("lie", "have")
-            log.warning(f"{scene_type}: {shown}{more} {verbs[0]} beyond {param} {end:,.12g} and {verbs[1]} its colour")
+            log.warning(f"{scene}: {shown}{more} {verbs[0]} beyond {param} {end:,.12g} and {verbs[1]} its colour")

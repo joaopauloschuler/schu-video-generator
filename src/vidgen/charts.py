@@ -725,8 +725,10 @@ def color_scale(
         stops = ((0.0, resolve_color(low_color, theme)), (0.5, neutral), (1.0, resolve_color(high_color, theme)))
         scale = ColorScale(a, b, stops, "diverging", center)
     else:
-        if b <= a and lo is None and max(data) > b:   # all the data beyond hi, which stays the end
-            a = b - 1.0
+        if b <= a and lo is None and max(data) > b:   # every value beyond hi: from 0 to a positive hi
+            a = b - (abs(b) or 1.0)
+        elif b <= a and hi is None and min(data) < a:
+            b = a + (abs(a) or 1.0)
         elif b <= a:
             b = a + 1.0
         full = resolve_color(color, theme)
@@ -814,17 +816,24 @@ def _clamped_ends(scale: ColorScale, values: list[float], texts: list[str], fmt:
 
 def _beside_clamped_ends(scale: ColorScale, labels: VGroup, vertical: bool) -> list[int]:
     """Indices of the labels to keep: every end that clamps values, and those with room beside
-    it. Two such ends too wide for one line get a line each (moves the last label down)."""
+    it. Below a horizontal bar, two such ends too wide for one line get a line each (moves the
+    last label down), and an end alone on its line starts or stops at its tick, to stay under
+    the bar."""
     along = [m.get_y() if vertical else m.get_x() for m in labels]
     sizes = [m.height if vertical else m.width for m in labels]
     gap = 0.5 * labels[0].height if vertical else 0.3
-    if not scale.clamps_low:   # label_greedy keeps the first label it gets
-        last = len(labels) - 1
-        return [last - i for i in reversed(label_greedy(along[::-1], sizes[::-1], gap))]
-    keep = label_greedy(along, sizes, gap)
-    if scale.clamps_high and len(labels) - 1 not in keep:
-        labels[-1].next_to(labels[0], DOWN, buff=0.1, coor_mask=np.array([0, 1, 0]))
-        return [0, len(labels) - 1]
+    last = len(labels) - 1
+    if scale.clamps_low:
+        keep = label_greedy(along, sizes, gap)
+    else:   # label_greedy keeps the first label it gets
+        keep = [last - i for i in reversed(label_greedy(along[::-1], sizes[::-1], gap))]
+    alone = keep if len(keep) == 1 else []
+    if scale.clamps_high and last not in keep:
+        labels[last].next_to(labels[0], DOWN, buff=0.1, coor_mask=np.array([0, 1, 0]))
+        keep = alone = [0, last]
+    if not vertical:
+        for i in alone:
+            labels[i].shift((RIGHT if i == 0 else LEFT) * sizes[i] / 2)
     return keep
 
 

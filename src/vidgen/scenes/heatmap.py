@@ -60,7 +60,7 @@ class Heatmap(NarratedScene):
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         """No problems of its own; warns about values beyond ``scale_min`` / ``scale_max``."""
-        warn_clamped("heatmap", params.value_scale(), params.named_values())
+        warn_clamped("heatmap", params.title, params.value_scale(), params.named_values())
         return super().validate_project(params, project)
 
     class Params(SceneParams):

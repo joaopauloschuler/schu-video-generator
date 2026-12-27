@@ -586,7 +586,7 @@ class WorldMap(NarratedScene):
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         """No problems of its own; warns about values beyond ``scale_min`` / ``scale_max``."""
         if params.values:
-            warn_clamped("map", params.value_scale(), params.values)
+            warn_clamped("map", params.title, params.value_scale(), params.values)
         return super().validate_project(params, project)
 
     @staticmethod
