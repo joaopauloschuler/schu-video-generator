@@ -104,6 +104,7 @@ function cityHUD(app,visit,controls) {
   focus.onchange=()=>{
     const place=CONCOURSE.find(d=>d.id===focus.value);
     if (focus.value.startsWith('works-')) watchProject(focus.value);
+    else if (focus.value==='grove') trip.grove();
     else if (focus.value==='rover') setView('rover');
     else if (focus.value==='elevator') elevator.terminal();
     else if (focus.value==='port') elevator.watchPort();
@@ -173,6 +174,7 @@ function cityHUD(app,visit,controls) {
     focus.replaceChildren(new Option('Find a facility',''));
     for (const place of CONCOURSE) focus.add(new Option('Street · '+place.title,place.id));
     focus.add(new Option('North gate · Rover','rover'));
+    focus.add(new Option('Wildlife · Lantern grove','grove'));
     elevator.refresh(r.port);
     for (const job of r.stellar.jobs) {
       const status=job.online?'Watch':Math.floor(100*job.progress)+'%';
@@ -188,7 +190,7 @@ function cityHUD(app,visit,controls) {
       setView('street',target());
     }
   }
-  return {hud,refresh,setView,setLight,update() { doors.update(); trip.update(); launch.update(); elevator.update(); }};
+  return {hud,refresh,setView,setLight,grove:trip.grove,detach:trip.detach,update() { doors.update(); trip.update(); launch.update(); elevator.update(); }};
 }
 
 export function installCities(app) {
@@ -215,7 +217,7 @@ export function installCities(app) {
     ui.refresh();
     dirty=false;
   }
-  app.panel('surface','Visit city',(_,{world,descend,elevator}={})=>{
+  app.panel('surface','Visit city',(_,{world,descend,elevator,grove}={})=>{
     const {v}=app;
     app.close();
     if (v.here!==world || !v.genesis.colonies[world] || v.incident || v.transit || v.flight.eva) {
@@ -225,6 +227,7 @@ export function installCities(app) {
     if (app.mode!=='surface') app.setMode('surface');
     if (descend) ui.setView('flight','descend');
     app.pause(false);
+    if (grove) ui.grove();
     if (elevator) {
       if (dirty) rebuild();
       ui.setView('elevator');
@@ -269,6 +272,7 @@ export function installCities(app) {
       view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed,flight);
     },
     exit() {
+      ui.detach();
       ui.hud.remove();
       releaseFlight();
       canvas.setAttribute('aria-label',label);

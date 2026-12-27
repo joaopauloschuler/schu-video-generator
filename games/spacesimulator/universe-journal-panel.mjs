@@ -95,10 +95,19 @@ function launch(app) {
   return fly;
 }
 
+function groveTrip(app) {
+  const go=button('Drive to Lantern grove',()=>{
+    app.open('surface',{world:app.v.here,grove:true});
+  },'focus');
+  go.id='journalGrove';
+  return go;
+}
+
 function research(app,entry,a,b,refresh) {
   const {v}=app, hull=hullOf(v);
   const {photos,lineage}=entry;
   const cloud=lineage===LINEAGE;
+  const forest=/^(mars|proxima)-(walker|fern|moth)$/.test(lineage);
   const pair=comparison(entry,photos[a],photos[b]);
   const rest=app.mode==='flight' || app.mode==='aboard';
   const available=rest && !v.transit && !v.incident && !v.flight.eva;
@@ -110,10 +119,12 @@ function research(app,entry,a,b,refresh) {
   section.append(node('h3',status));
   if (entry.studied) {
     const result=cloud?'Cirrus now tracks the nearest spore plume. Follow the arrow to find warm feeding grounds.':
+      forest?'Your scanner counts the flashes that answer the grove from under Glass Lake. Follow the glowing trail or guide the rover to the lake.':
       'The scanner now identifies this species by name.';
     section.append(node('p',result));
   } else if (!pair?.distinct) {
     section.append(node('p',cloud?'Use Next to follow a calf, or catch a change between gliding and feeding. Compare two different sightings aboard to map spore plumes.':
+      forest?'Use Wildlife and Next (N) to find a calf or catch a change in behavior. Study the pair to read the flashes under Glass Lake.':
       'Photograph this species at another life stage, during different behavior or after its traits change.'));
   } else if ((available && atLab)||fieldLab) {
     const study=button(cloud?'Analyze · Map feeding grounds':'Analyze sightings',()=>{
@@ -147,6 +158,7 @@ function research(app,entry,a,b,refresh) {
     if (cloud && v.here==='saturn') section.append(launch(app));
     section.append(calendarControls(app,refresh));
   }
+  if ((available || fieldLab) && v.genesis.colonies[v.here]) section.append(groveTrip(app));
   return section;
 }
 
@@ -154,6 +166,11 @@ function journal(app,body,{lineage,first=false}={}) {
   const {v}=app;
   const clear=['flight','aboard'].includes(app.mode) && !v.transit && !v.incident && !v.flight.eva;
   if (!v.journal.length) {
+    if ((clear || app.mode==='surface' && app.city.pose.room==='lab') && v.genesis.colonies[v.here]) {
+      body.append(node('h3','Field assignment · Lantern grove'),
+        node('p','The orchids light up underfoot. Something at Glass Lake flashes back. Choose Wildlife to frame a harpback, then Photo and Next to compare an adult with a calf.'),
+        groveTrip(app));
+    }
     body.append(node('h3','First assignment · Saturn'),
       node('strong','Find the sky grazers'),
       node('p','Take the Cirrus skiff into the storm belt. Use Follow to frame a grazer, then choose Photo or press C. Name your discovery here.'),

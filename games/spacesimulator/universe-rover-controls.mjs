@@ -1,4 +1,5 @@
 import { button,node } from './yard-ui.mjs';
+import { forestControls } from './universe-forest-controls.mjs';
 import { calendar } from './universe-bearing.mjs';
 import { STOPS,garage,range } from './universe-surface.mjs';
 import { bearing,checkGround,guideRover,switchSeat } from './universe-rover.mjs';
@@ -20,6 +21,7 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
   for (const [id,s] of Object.entries(STOPS)) stop.add(new Option(s.name,id));
   stop.onchange=()=>{
     const c=visit.pose;
+    delete c.watch;
     c.stop=stop.value;
     c.message='';
     if (c.route.length) guideRover(c);
@@ -62,6 +64,7 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
   time.append(month,home);
   foot.append(time);
   tools.append(stop,row);
+  const forest=forestControls(app,visit,tools,readout);
   const doors=visit.interact;
   visit.interact=()=>{
     if (visit.pose.stop) { update(); seat.click(); }
@@ -73,6 +76,7 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
   function update() {
     const c=visit.pose;
     if (hud.hasAttribute('data-trip')!==!!c.stop) hud.toggleAttribute('data-trip',!!c.stop);
+    forest.update();
     if (!c.stop) return;
     const {field}=visit.view;
     const h=field.height(c.x,c.z);
@@ -92,7 +96,13 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
     write(speed,walking?'On foot':Math.round(Math.abs(c.speed)*3.6)+' km/h');
     write(weather,air.weather+' · '+Math.round(air.temperatureK-273.15)+' °C · '+(field.wet(c.x,c.z)?'Low grip':field.frozen?'Lake frozen':'Lake open'));
     write(notice,c.message || (arrow+' '+Math.round(distance)+' m'+(walking?' to rover':auto?' · Guiding':'')));
-    write(hint,walking?'WASD to walk · Drag to look · E to board':'W / S drive and brake · A / D steer · Drag to look · E to park');
+    write(hint,c.watch?'Next (N) · Photo (C) · Move or drag to leave close view':walking?'WASD to walk · Drag to look · E to board':'W / S drive and brake · A / D steer · Drag to look · E to park');
   }
-  return {refresh,update};
+  function grove() {
+    setView('rover');
+    visit.pose.stop='grove';
+    guideRover(visit.pose);
+    update();
+  }
+  return {refresh,update,grove,detach:forest.detach};
 }

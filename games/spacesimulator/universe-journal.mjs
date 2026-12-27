@@ -5,6 +5,8 @@ export const THUMB_LIMIT=12000;
 const SPECIES_LIMIT=16, PHOTO_LIMIT=5;
 export const PIGMENTS=['Coral','Amethyst','Gold','Turquoise','Rose','Ice'];
 
+export const PIGMENT_COLORS=[0xff8447,0xac63ff,0xffcc35,0x21efdf,0xff457d,0x84ceff];
+
 /** A common inherited pattern. Climate pressure is a signed fraction supplied by the habitat. */
 export function evolution(lineage,month,pressure=0) {
   let seed=17;

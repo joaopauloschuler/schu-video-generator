@@ -11,6 +11,7 @@ export function roverPose(plan) {
 }
 
 export function guideRover(c) {
+  delete c.watch;
   const goal=STOPS[c.stop];
   const pastFork=c.z<FORK.z && Math.abs(angle(bearing(FORK,c)-bearing(FORK,goal)))<.16;
   c.route=pastFork||range(c,FORK)<8||range(c,goal)<15?[goal]:[FORK,goal];
@@ -31,6 +32,7 @@ function barrier(x,z,field,plan,radius) {
 }
 
 export function switchSeat(c,field,plan) {
+  delete c.watch;
   if (c.parked) {
     if (range(c,c.parked)>5) return;
     Object.assign(c,c.parked,{view:'rover',pitch:-.19,orbit:0,message:''});
@@ -61,6 +63,7 @@ export function checkGround(c,field,plan) {
 export function stepRover(c,field,plan,input,dt) {
   let {forward,right}=input;
   if (forward||right) {
+    delete c.watch;
     c.route=[];
     c.message='';
   }

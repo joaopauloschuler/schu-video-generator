@@ -4,6 +4,8 @@ import { rng } from 'vidgen/music-time';
 
 import { surfaceField,INLET,WATER,nearTrail } from './universe-surface.mjs';
 import { mirrorFootprint,MIRROR_HEAT } from './universe-stellar.mjs';
+import { meadow } from './universe-forest.mjs';
+import { forestView } from './universe-forest-view.mjs';
 import { trailLandmarks } from './universe-trail.mjs';
 
 const climate=`
@@ -142,7 +144,8 @@ export function cityLand(scene,plan,uniforms,art) {
   });
   shelf(scene,plan,field,uniforms);
   water(scene,uniforms,field);
-  const update=trailLandmarks(scene,art,plan,field);
+  const forest=forestView(scene,plan,field,art);
+  const update=trailLandmarks(scene,art,plan,field,forest);
   const trees=plan.report.phase>=4;
   const seedling=plan.report.phase===3;
   // Tree stands begin as ground cover and spread across the uplands.
@@ -152,7 +155,7 @@ export function cityLand(scene,plan,uniforms,art) {
     const h=field.bed(x,z);
     const s=random();
     if (x>plan.west-5 && x<plan.east+5 && z>plan.north-5 && z<plan.south+5) continue;
-    if (field.wet(x,z)||nearTrail({x,z})) continue;
+    if (field.wet(x,z)||meadow({x,z})||nearTrail({x,z})) continue;
     if ((trees||seedling) && h<26 && s>.21) {
       const size=trees?2+6*s:.55+.63*s;
       art.pine(x,h,z,size,i%3);
@@ -163,5 +166,5 @@ export function cityLand(scene,plan,uniforms,art) {
       if (w>.92) field.obstacle(x,z,w*.86);
     }
   }
-  return {field,update};
+  return {field,update,forest};
 }

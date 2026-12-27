@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { amber,cyan,ink,steel,gold,white,both } from './universe-cabin-art.mjs';
+import { meadow } from './universe-forest.mjs';
 import { FORK,STOPS,VENT,INLET,WATER,garage,nearTrail,range } from './universe-surface.mjs';
 
 function wayposts(art,plan,field) {
@@ -26,22 +27,29 @@ function wayposts(art,plan,field) {
   art.beacon(amber,x-8,y+9.51,z);
 }
 
-function grove(art,field,random) {
+function grove(art,field,random,forest) {
   const p=STOPS.grove;
-  for (let i=0;i<142;i++) {
+  for (let i=0;i<forest.plants;i++) {
     const a=i*2.4,r=7+random()*49;
     const x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
-    if (nearTrail({x,z})||field.wet(x,z)) continue;
+    if (meadow({x,z})||nearTrail({x,z})||field.wet(x,z)) continue;
     const y=field.bed(x,z),h=4+random()**2*11;
     field.obstacle(x,z,.063*h);
     art.part('pine',0x263146,x,y+.43*h,z,h*.073,h,h*.073);
-    const glow=i%4?cyan:amber;
+    const glow=i%4?forest.tint:cyan;
+    const w=.16*h*forest.spread;
+    for (let j=0;j<6;j++) {
+      const yaw=j*1.047+a,dx=Math.sin(yaw),dz=Math.cos(yaw);
+      const u=x+w*dx,v=z+w*dz;
+      art.part('rock',j%2?0x296675:0x52468b,u,y+.83*h,v,w*.45,w*1.75,w*.37,.78,yaw);
+      art.beacon(glow,u+dx*w,y+.99*h,v+dz*w);
+    }
     for (let j=0;j<3;j++) {
       const k=h*(.53+.18*j);
       const dx=Math.sin(2.1*j+a),dz=Math.cos(2.1*j+a);
       const u=x+dx*k*.13,v=z+dz*k*.13;
       art.part('rock',j===1?0x247985:0x464588,u,y+k,v,k*.31,k*.111,k*.29,-dz*.26,0,dx*.26);
-      art.part('dome',glow,u,y+k*.965,v,k*.252,k*.062,k*.27,-dz*.26,0,dx*.26);
+      art.part('dome',i%4?cyan:amber,u,y+k*.965,v,k*.252,k*.062,k*.27,-dz*.26,0,dx*.26);
       art.beacon(glow,u,y+k*.94,v);
     }
     art.pool(glow,x,y+.13,z,h);
@@ -95,7 +103,7 @@ function steam(scene,art,field,random) {
   };
 }
 
-export function trailLandmarks(scene,art,plan,field) {
+export function trailLandmarks(scene,art,plan,field,forest) {
   const bins=new Map(),key=(x,z)=>Math.floor(x/9)+Math.floor(z/9)*512;
   field.obstacle=(x,z,r)=>{
     for (let a=-9;a<=9;a+=9) for (let b=-9;b<=9;b+=9) {
@@ -108,6 +116,6 @@ export function trailLandmarks(scene,art,plan,field) {
   const random=rng(plan.world==='mars'?641:571);
   wayposts(art,plan,field);
   if (field.reservoir) reservoir(art,field);
-  grove(art,field,random);
+  grove(art,field,random,forest);
   return steam(scene,art,field,random);
 }

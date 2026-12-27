@@ -1,3 +1,4 @@
+import { PIGMENT_COLORS } from './universe-journal.mjs';
 import * as THREE from '../../src/vidgen/data/three/three.core.js';
 
 const {sin,cos,PI,sqrt} = Math;
@@ -200,7 +201,7 @@ export function skyGrazers(scene,herd) {
     function evolve({bands,pigment,span}) {
       uniforms.span.value=span/100;
       uniforms.bands.value=bands;
-      uniforms.crest.value.setHex([0xff8447,0xac63ff,0xffcc35,0x21efdf,0xff457d,0x84ceff][pigment]);
+      uniforms.crest.value.setHex(PIGMENT_COLORS[pigment]);
     }
     return {object,evolve,update() {
       object.position.set(g.x,g.y,g.z);

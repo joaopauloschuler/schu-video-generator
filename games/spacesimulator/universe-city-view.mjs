@@ -4,6 +4,7 @@ import { planetWorks } from './universe-heavens.mjs';
 import { citySky } from './universe-city-sky.mjs';
 import { cityWeather } from './universe-city-weather.mjs';
 import { aimRover,roverPose,stepRover } from './universe-rover.mjs';
+import { watchSubject } from './universe-forest-view.mjs';
 import { roverView } from './universe-rover-view.mjs';
 import { cityLand } from './universe-city-land.mjs';
 import { cityArt } from './universe-city-art.mjs';
@@ -33,7 +34,7 @@ export function cityView(plan,ship,blueprint) {
   const station=distantPort(scene,port);
   const illuminate=art.finish();
   return {
-    scene,camera,field,rover,sky,weather,
+    scene,camera,field,rover,sky,weather,forest:land.forest,
     draw(renderer,pose,aspect,light,elapsed,t,flight) {
       if (pose.view!=='flight' && camera.view?.enabled) {
         camera.clearViewOffset();
@@ -44,8 +45,12 @@ export function cityView(plan,ship,blueprint) {
         if (station.frame.visible) station.update(t);
       }
       projects?.turn(t);
+      land.forest.update(pose,t);
       if (flight) flight.aim(pose,aspect);
-      else if (pose.view==='rover'||pose.view==='hike') aimRover(pose,camera,aspect,field);
+      else if (pose.view==='rover'||pose.view==='hike') {
+        aimRover(pose,camera,aspect,field);
+        watchSubject(pose,camera,field);
+      }
       else aimCity(pose,camera,aspect);
       const day=sky.update(camera,light,elapsed,t);
       if (pose.view==='deck') deck??=observationDeck(scene,ship,blueprint);
@@ -70,6 +75,7 @@ export function cityControls(app,visit) {
   const {clamp}=THREE.MathUtils;
   function turn(dx,dy) {
     const c=visit.pose;
+    if (dx||dy) delete c.watch;
     if (c.view==='elevator') {
       c.yaw+=dx;
       c.pitch=clamp(c.pitch+dy,-Math.PI,Math.PI);
@@ -139,6 +145,7 @@ export function cityControls(app,visit) {
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
     if (e.code==='KeyF' && ['deck','rover','hike','flight','elevator'].includes(visit.pose.view) && !e.repeat) visit.frame();
+    if (e.code==='KeyN' && visit.pose.stop && !e.repeat) visit.watch();
     if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
   });
