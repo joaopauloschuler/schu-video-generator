@@ -16,7 +16,6 @@ from typing import Any
 
 from vidgen import DIST_NAME, __version__
 from vidgen.chapter_export import chapter_from_json, clean_title, youtube_time
-from vidgen.config import SceneConfig
 from vidgen.deck import scene_title
 from vidgen.errors import VidgenError
 from vidgen.export import source_video
@@ -70,20 +69,13 @@ def player_path(project: Project, preview: bool) -> Path:
 # ----- the quizzes -------------------------------------------------------------------------------
 
 
-def _answer_beat(spec: SceneConfig) -> str | None:
-    """The id of the beat of a ``quiz`` scene that gives the answer: the last one of the full video;
-    ``None`` when a cut leaves it out."""
-    kept = range(len(spec.beats)) if spec.cut_places is None else spec.cut_places.kept
-    return next((beat.id for beat, place in zip(spec.beats, kept) if place == spec.full_beats - 1), None)
-
-
 def player_quizzes(project: Project, timings: dict[str, Any]) -> list[PlayerQuiz]:
     """The questions of the video ``timings`` describe: of each ``quiz`` scene with its answer beat and a beat
     before that. The video stops where the line before the answer ends, a frame before the answer beat at the latest."""
     specs = {spec.id: spec for spec in project.config.scenes if spec.type == "quiz"}
     if not specs:
         return []
-    from vidgen.scenes.quiz import Quiz   # loads Manim
+    from vidgen.scenes.quiz import Quiz, answer_beat   # loads Manim
 
     frame = 1 / float(timings["format"]["fps"])
     quizzes = []
@@ -91,8 +83,8 @@ def player_quizzes(project: Project, timings: dict[str, Any]) -> list[PlayerQuiz
         spec = specs.get(scene["id"])
         if spec is None:
             continue
-        answer_beat, beats = _answer_beat(spec), scene["beats"]
-        place = next((i for i, beat in enumerate(beats) if beat["id"] == answer_beat), 0)
+        answer_id, beats = answer_beat(spec), scene["beats"]
+        place = next((i for i, beat in enumerate(beats) if beat["id"] == answer_id), 0)
         if place == 0:   # not in the video, or without a question before it
             continue
         params: Any = Quiz.parse_params(spec.params, spec.id)

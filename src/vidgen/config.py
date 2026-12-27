@@ -1396,6 +1396,7 @@ LINT_RULES: tuple[str, ...] = (
     "three_d_hidden",
     "web_clipped",
     "space_scene",
+    "quiz_answer",
 )
 RuleName = Literal[
     "off_frame",
@@ -1486,6 +1487,7 @@ RuleName = Literal[
     "three_d_hidden",
     "web_clipped",
     "space_scene",
+    "quiz_answer",
 ]
 #: Severity of a lint finding; ``off`` disables a rule.
 Severity = Literal["error", "warning", "info", "off"]
@@ -1885,6 +1887,10 @@ class SpaceSceneRule(RuleConfig):
     """The expected seconds a frame at 1280x720 (2 cores, software GL) from which a scene's combination of parts is reported, with the estimate and the minutes its frames take."""
 
 
+class QuizAnswerRule(RuleConfig):
+    """``quiz_answer``: a ``quiz`` scene whose answer line gives another option than ``answer:``: its letter ("The answer is A."), only its text ("Mercury."), or, in English, the question answered with it ("The hottest planet is Mercury")."""
+
+
 class OrbitConservedRule(RuleConfig):
     """``orbit_conserved``: an n-body orbit run whose energy, angular momentum or Jacobi constant drifts (or a figure-eight that does not close) by more than tolerance: the motion shows the integrator's error; a smaller step, or leapfrog."""
 
@@ -2274,6 +2280,8 @@ class LintRules(_Strict):
     """In a web scene, page text cut by its container (overflow: hidden) or by the page's box (default: error)."""
     space_scene: SpaceSceneRule = Field(default_factory=SpaceSceneRule)
     """A space scene's globe turning too fast under its speed-up, an enlarged body covering another, worlds inside each other (default: warning)."""
+    quiz_answer: QuizAnswerRule = Field(default_factory=QuizAnswerRule)
+    """A quiz whose answer line gives another option than its answer: (default: warning)."""
 
 
 class LintConfig(_Strict):

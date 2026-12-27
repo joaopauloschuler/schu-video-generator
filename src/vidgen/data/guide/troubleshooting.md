@@ -117,6 +117,7 @@ install; `vidgen validate` warns when it is missing.
 | `three_d_hidden` | in a `3d` scene, an object the beat is about is mostly hidden behind a nearer one | `camera_orbit` round it, or move one of them |
 | `web_clipped` (error) | in a `web` scene, page text cut by its own box or an ancestor's (`overflow: hidden`), or by the page's box (`region: body`) | shorter or smaller text, a box that grows; `data-vidgen-lint="off"` on text cut on purpose |
 | `space_scene` (warning) | in a `space` scene, a globe turning too fast under the orbit data's speed-up, an enlarged body covering another, worlds placed inside each other | `spin: locked` or a stated spin in seconds, a smaller speedup; a smaller enlarge factor for that body; move a world (`at`) |
+| `quiz_answer` | in a `quiz` scene, the last beat says another option than `answer:` ("The answer is A.", "Mercury.") | correct the line, or `answer:` (its number counts from 1: 2 is B) |
 | `concept_colors` | the `terms:` colours: more than 5, too faint on the background, or a term coloured otherwise by a scene setting | fewer colours (related terms may share one), a readable theme token, or leave the scene's colour setting out |
 | `look_alike` | two characters too alike to tell apart | change what the message names on the second (body, hair, species, clothes colour); or `vidgen cast --random N` |
 | `dead_air` | nothing moved for over 6 s | split the beat, add a reveal or an action, shorten a silent `duration` |

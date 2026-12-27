@@ -140,7 +140,7 @@ class SceneContext:
     whose cue starts in this scene (:func:`vidgen.lint.music_rule.music_issues`; filled when
     ``music_check`` runs), ``science`` the scene's scientific-accuracy findings
     (:class:`vidgen.lint.science_rule.ScienceIssue`; filled when a ``science_*``, ``genetics_*``,
-    ``calc_*`` or ``plot_*`` rule runs), ``video_seconds`` / ``shorts_max`` the planned length of a
+    ``calc_*`` or ``plot_*`` rule or ``quiz_answer`` runs), ``video_seconds`` / ``shorts_max`` the planned length of a
     Short and its ``max_seconds`` (set on the video's last scene when ``shorts_length`` runs),
     ``generated`` the ``(shot, take, model)`` of the generated takes the scene shows and
     ``mock_takes`` the mock provider's ones (both filled when ``generated_footage`` runs), ``said`` beat id -> what the TTS gets for it with where it differs

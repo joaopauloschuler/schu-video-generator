@@ -2211,7 +2211,7 @@ def cmd_list_scenes(args: argparse.Namespace) -> CommandResult:
     brief = args.brief or args.search is not None
     if args.type is not None and brief:
         raise VidgenError("--type shows one scene type in full; use it without --brief and --search")
-    with scene_types_session(args.project) as (project, _):
+    with scene_types_session(args.project, lenient=True) as (project, _):
         if args.type is not None:
             if args.json:
                 return jsonout.scene_type_document(project, args.type)

@@ -94,9 +94,9 @@ def project_themes(project: Project | None, theme: Theme) -> list[Theme]:
 
 
 def lenient_project(path: str) -> Project:
-    """Load the project at ``path`` for exporting its schema, even if its config is invalid.
+    """Load the project at ``path`` for its schema or scene types, even if its config is invalid.
 
-    A schema is most needed while a config is broken, so when :meth:`Project.load` fails the
+    Both are most needed while a config is broken, so when :meth:`Project.load` fails the
     project is loaded from a placeholder config that keeps the file's ``extensions`` and
     ``theme`` (each only if valid) and a warning is logged. A missing project still raises.
     """
@@ -118,7 +118,7 @@ def lenient_project(path: str) -> Project:
                 continue
             data[key] = raw[key]
     log.warning(
-        "%s is not valid (run `vidgen validate`); the schema uses its extensions and theme "
+        "%s is not valid (run `vidgen validate`); only its extensions and theme are used, "
         "as far as they are valid. First problem: %s",
         config_file.name,
         first,

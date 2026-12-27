@@ -255,6 +255,10 @@ def _timing_findings(
         from vidgen.lint.space_rule import space_issues
 
         ctx.science = ctx.science + space_issues(project, scene_id, lint.rules)
+    if "quiz_answer" in names and lint.rules.quiz_answer.severity != "off":
+        from vidgen.lint.quiz_rule import quiz_issues
+
+        ctx.science = ctx.science + quiz_issues(project, scene_id)
     from vidgen.lint.particle_rule import PARTICLE_RULES, particle_issues
 
     if any(n in names and getattr(lint.rules, n).severity != "off" for n in PARTICLE_RULES):

@@ -279,6 +279,18 @@ def test_list_scenes_json_project(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert any("overrides the built-in" in w["message"] for w in doc["warnings"])
 
 
+@pytest.mark.parametrize("form", [[], ["--brief"], ["--type", "stat"]])
+def test_list_scenes_with_an_invalid_config(form: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_files(tmp_path, {"extensions/mine.py": LIST_EXT})
+    config = {"title": "T", "scenes": [{"id": "a", "type": "stat", "params": {"valu": 1}, "beats": []}]}
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    code, doc, _ = run_json(["list-scenes", str(tmp_path), *form, "--json"], capsys)
+    names = {t["name"] for t in doc["scene_types"]}
+    assert code == 0
+    assert names == {"stat"} if "--type" in form else names >= {"stat", "pair"}
+    assert any("video.yaml is not valid" in w["message"] for w in doc["warnings"])
+
+
 def test_list_scenes_brief_and_search(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     from vidgen import registry
 

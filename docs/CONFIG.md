@@ -20458,9 +20458,9 @@ the string `"30"` for a number: write values with their real type (tests check b
 directions on the examples and on common mistakes).
 
 The schema is generated for the project as it is now: regenerate it after adding scene types,
-theme tokens or variants. If `video.yaml` is invalid, `vidgen schema` still works (that is
-when it is most useful): it uses the file's `extensions` and `theme` as far as they are valid
-and prints a warning. `--scene` with an unknown type is an error (exit code 1).
+theme tokens or variants. If `video.yaml` is invalid, `vidgen schema` and
+`vidgen list-scenes` still work (that is when they are most useful): they use the file's
+`extensions` and `theme` as far as they are valid and print a warning. `--scene` with an unknown type is an error (exit code 1).
 
 ## Intermediate files and disk (`render:`)
 
@@ -20929,6 +20929,7 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `three_d_hidden` | warning | in a `3d` scene, an object the beat is about is at least `max_hidden` (0.7) covered by nearer objects (estimated from the objects' spheres; floors, labels, arrows and its own group do not count). Fix: `camera_orbit` round, or move one of them |
 | `web_clipped` | error | in a [`web`](#web) scene, page text cut by more than `tolerance` (of the shorter side) by its own box or an ancestor's with `overflow` other than `visible` (named in the message: `cut by its box card (overflow: hidden) at the right`), or by the page's box where the page does not reach the frame's edge (`region: body`; at the frame's edge it is `off_frame`'s). `off_frame` and `safe_area` leave such text to this rule. Fix: shorter or smaller text, a box that grows; `data-vidgen-lint="off"` on text cut on purpose |
 | `space_scene` | warning | in a [`space`](#space) scene, what its params show before anything is drawn: a world whose globe turns more than `degrees` (12) a frame under the orbit data's speed-up or its own `spin` (it strobes; fix: `spin: locked`, a stated `spin` in seconds, or a smaller speedup), a body drawn enlarged that reaches past another's middle (it covers it; fix: a smaller factor for it), free-standing worlds placed inside each other; a scene whose parts cost `seconds` (2) or more a frame at 1280x720 by the space cookbook's cost table (a sea, ground and clouds together; a descent through the handover; a dressed hull close; with motion blur), with the minutes its frames take and what is cheaper. What only the page can know (a subject under 3 px, the camera inside a world, a jump between moves) is printed when the page is drawn; narration calling an enlarged or log scene "to scale" is `orbit_scale`'s |
+| `quiz_answer` | warning | in a [`quiz`](#quiz) scene, the last beat gives another option than `answer:`: its letter ("The answer is A."), a first sentence that is only its text ("Mercury.") or, in English, the question answered with it ("The hottest planet is Mercury."). Letters are read in English only. A line that also names a second option is reported only for its letter. Fix: the line, or `answer:` |
 
 **Config** (all optional; the values shown are the defaults):
 
@@ -21025,6 +21026,7 @@ lint:
     three_d_hidden: {max_hidden: 0.7}       # share of it covered by nearer objects
     web_clipped: {tolerance: 0.004}        # page text cut by its box (overflow) or the page's box
     space_scene: {degrees: 12, seconds: 2}  # a space scene's globe turning more than this a frame; enlarged bodies covering others; a costly scene
+    quiz_answer: {}                         # a quiz whose answer line gives another option than answer:
 ```
 
 **Scientific accuracy** (the `science_*` rules, for the [cell-biology scenes](#cell) and any
