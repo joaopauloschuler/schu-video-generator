@@ -97,7 +97,7 @@ def test_cues_stay_in_the_base_beats_and_other_files_are_untouched(rendered: Cal
     assert len(times) == result.cues > len(TIMES)   # the long beat is cut into several cues
     assert times[:2] == [TIMES["intro_b1"], TIMES["intro_b2"]]
     assert times[2][0] == 5.4 and times[-1][1] == 9.0 and all(a[1] <= b[0] for a, b in zip(times, times[1:]))
-    assert "Olá <a todos> & bem-vindos." in result.srt.read_text(encoding="utf-8")
+    assert "Olá <\u2060a todos> & bem-vindos." in result.srt.read_text(encoding="utf-8")
     vtt = result.vtt.read_text(encoding="utf-8")
     assert vtt.startswith("WEBVTT\n") and "Olá &lt;a todos&gt; &amp; bem-vindos." in vtt
     assert not (result.untranslated or result.stale or result.outdated or caplog.records)

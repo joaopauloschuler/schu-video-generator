@@ -22,7 +22,7 @@ from vidgen.cartoon.directing import project_directions
 from vidgen.cartoon.visemes import VisemeCue, VisemeTrack
 from vidgen.cli import validate_warnings
 from vidgen.config import LintConfig, VideoConfig
-from vidgen.cues import CaptionCue, caption_cues, overlapping_beats, stack_cues
+from vidgen.cues import CaptionCue, caption_cues, caption_ends, overlapping_beats, stack_cues
 from vidgen.lint import timing_rules
 from vidgen.lint.rules import SceneContext
 from vidgen.overlap import (
@@ -204,6 +204,85 @@ def test_srt_shows_both_lines(tmp_path: Path) -> None:
     assert cues[-1].text == "Fine." and cues[-1].end == 6.0
     plain = cues_from_timings({"scenes": [{"beats": [timings["scenes"][0]["beats"][0]]}]})
     assert any("\n" in c.text for c in plain)   # alone it keeps two lines
+
+
+FIRST_LINE = "This is a fairly long line that goes on for a while so it needs two lines"
+SECOND_LINE = "The answer to it is just as long, so that it needs two lines of its own"
+
+
+def _two_lines(second_start: float) -> dict[str, Any]:
+    """Timings of a line of 3.91 s and one that starts at ``second_start``."""
+    return {"scenes": [{"beats": [
+        {"id": "a", "start": 0.0, "end": 3.91, "text": FIRST_LINE},
+        {"id": "b", "start": second_start, "end": second_start + 4.0, "text": SECOND_LINE},
+    ]}]}
+
+
+def _speech_ends_at(monkeypatch: pytest.MonkeyPatch, audio_dir: Path, seconds: float) -> None:
+    """Beat ``a`` has an MP3 whose speech ends at ``seconds``."""
+    (audio_dir / "a.mp3").write_bytes(b"")
+    monkeypatch.setattr("vidgen.speech.speech_bounds", lambda path: (0.0, seconds))
+
+
+def test_a_line_that_starts_half_a_frame_early_does_not_overlap() -> None:
+    cues = cues_from_timings(_two_lines(3.9))   # 3.91 s at 30 fps: 117 frames
+    assert [(c.start, c.end) for c in cues] == [(0.0, 3.9), (3.9, 7.9)] and all("\n" in c.text for c in cues)
+
+
+@pytest.mark.parametrize(("speech_end", "second_start", "first_end"), [
+    (3.4, 3.4, 3.4),    # overlap: 0
+    (3.4, 3.33, 3.33),  # a small overlap of the speech
+    (3.4, 3.8, 3.8),    # the voice rests before the next line starts: the caption stays until then
+])
+def test_a_caption_does_not_last_through_a_silent_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, speech_end: float, second_start: float, first_end: float,
+) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, speech_end)
+    first, second = cues_from_timings(_two_lines(second_start), tmp_path)
+    assert first.end == first_end and second.start == second_start and "\n" in first.text and "\n" in second.text
+
+
+def test_lines_spoken_together_still_stack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, 3.4)
+    cues = cues_from_timings(_two_lines(2.9), tmp_path)
+    assert all("\n" not in c.text for c in cues)
+    assert [c.end for c in cues if c.start < 2.9][-1] == 3.4   # shown with the second line while both speak
+
+
+def test_caption_ends(tmp_path: Path) -> None:
+    beats = [("a", 0.0, 2.0), ("b", 1.9, 3.0), ("c", 2.5, 4.0), ("d", 4.5, 5.0)]
+    assert caption_ends(beats, None) == [1.9, 3.0, 4.0, 5.0]   # 0.1 s is ignored, 0.5 s is not
+    (tmp_path / "b.mp3").write_bytes(b"not audio")
+    assert caption_ends(beats, tmp_path) == [1.9, 3.0, 4.0, 5.0]
+    assert caption_ends([("a", 0.0, 5.0), ("b", 1.0, 2.0), ("c", 4.95, 6.0)], None) == [4.95, 2.0, 6.0]   # not only the next beat
+
+
+@pytest.mark.parametrize("overlap", [None, 0.0, 0.5])
+def test_burned_in_captions_overlap_where_the_srt_does(make_project, monkeypatch: pytest.MonkeyPatch, overlap: float | None) -> None:
+    from vidgen.render.pipeline import video_cues
+    from vidgen.scenes.captions import Captions
+
+    second = {"text": SECOND_LINE, "voice": "kit_voice"} | ({} if overlap is None else {"overlap": overlap})
+    config = _video({"text": FIRST_LINE, "voice": "pip_voice"}, second, overlays=[{"type": "captions"}])
+    config["narration"] = {"pad": 0.0, "words_per_second": len(FIRST_LINE.split()) / 3.93}
+    project = Project.load(make_project(config))
+    if overlap is not None:
+        from test_scene import make_tone
+
+        make_tone(project.audio_dir / "talk_b1.mp3", 3.93)
+        monkeypatch.setattr("vidgen.speech.speech_bounds", lambda path: (0.0, 3.4))
+    (cap,) = built(project, "talk")
+    assert isinstance(cap, Captions)
+    burned = [(k, cue) for k, cue, _ in cap._cue_texts(20.0, "NORMAL", 5.0)]
+    slots = VideoPlan(project, 10).scenes[0].beats
+    assert slots[0].end > slots[1].start
+    written = video_cues(project, {"scenes": [{"beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]})
+    one_line = overlap == 0.5
+    assert all((len(cue.lines) == 1) == one_line for _, cue in burned) and all(("\n" not in c.text) == one_line for c in written)
+    first_end = max(cue.end for k, cue in burned if k == 0)
+    assert first_end == pytest.approx(3.4 if one_line else slots[1].start)
+    assert any(c.end == pytest.approx(first_end) for c in written)
+    assert (max(len(s.parts) for s in stack_cues(burned)) == 2) == one_line
 
 
 RAMBLE = "I went to the market this morning, and then I bought some apples, some pears, and a very large melon for everyone at home."

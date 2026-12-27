@@ -33,7 +33,7 @@ from vidgen.callouts import (  # noqa: E402
 )
 from vidgen.clips import CLIP_SUFFIXES, ClipInfo, ClipMobject, ClipReader, ClipTiming, clip_audio, cover_crop, fit_speed, probe_clip  # noqa: E402
 from vidgen.redact import Redaction, redact_picture, redact_problems  # noqa: E402
-from vidgen.cues import CaptionCue, CueStack, caption_cues, overlapping_beats, phrase_break_cost, segment_cues, stack_cues  # noqa: E402
+from vidgen.cues import CaptionCue, CueStack, caption_cues, caption_ends, overlapping_beats, phrase_break_cost, segment_cues, stack_cues  # noqa: E402
 from vidgen.charts import (  # noqa: E402
     CHART_MARKERS,
     ChartAxes,
@@ -945,6 +945,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "CaptionCue",
     "CueStack",
     "caption_cues",
+    "caption_ends",
     "phrase_break_cost",
     "segment_cues",
     "overlapping_beats",

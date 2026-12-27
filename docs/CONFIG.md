@@ -4730,7 +4730,8 @@ beats:
   is no pause), and gestures only on words heard before the next line starts.
 - **Captions and subtitles.** While both lines sound, captions show both, one line each, the
   earlier one above (in its speaker's colour with `speakers: color`); the SRT has overlapping
-  cues of one line each, which players show one above the other. An interrupted line's captions
+  cues of one line each, which players show one above the other. Lines whose speech shares 0.1 s
+  or less are captioned one after the other. An interrupted line's captions
   end at the cut: a caption whose first word would come after it is not shown, the one on screen
   keeps its full text. `timings.json` gives the interrupted beat's `end` at the cut, an overlapped
   beat's `end` after the next beat's `start`.

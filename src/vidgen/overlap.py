@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from vidgen.config import BeatConfig, VideoConfig
     from vidgen.project import Project
     from vidgen.speech import WordTime
@@ -176,14 +178,14 @@ def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = No
     return out
 
 
-def beat_speech_end(project: Project, beat_id: str, seconds: float) -> float:
-    """Where a beat's speech ends (seconds from its start): its MP3's speech without the
+def beat_speech_end(audio_dir: Path | None, beat_id: str, seconds: float) -> float:
+    """Where a beat's speech ends (seconds from its start): the speech of its MP3 in ``audio_dir`` without the
     trailing silence, else (no MP3, or one that cannot be read) ``seconds``."""
     from vidgen.errors import VidgenError
     from vidgen.speech import speech_bounds
 
-    mp3 = project.audio_dir / f"{beat_id}.mp3"
-    if not mp3.is_file():
+    mp3 = audio_dir / f"{beat_id}.mp3" if audio_dir is not None else None
+    if mp3 is None or not mp3.is_file():
         return seconds
     try:
         return min(speech_bounds(mp3)[1], seconds)
@@ -205,7 +207,7 @@ def beat_lines(project: Project, beats: Sequence[BeatConfig], seconds: Callable[
         d = seconds(beat)
         follower = beats[k + 1] if k + 1 < len(beats) else None
         joined = follower is not None and (follower.overlap is not None or follower.interrupt)
-        end = beat_speech_end(project, beat.id, d) if joined else d
+        end = beat_speech_end(project.audio_dir, beat.id, d) if joined else d
         cut_inside = follower is not None and follower.interrupt and follower.overlap is None
         last_word = beat_last_word(project, beat) if cut_inside else None
         lines.append(SpokenLine(d, end, beat.overlap, beat.interrupt, last_word, beat.pause))

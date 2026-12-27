@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 690** (the last completed step is 689). Each step raises this number in its commit.
+**Next step number: 691** (the last completed step is 690). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -415,7 +415,6 @@ Bugs / correctness
 - [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
 - [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
 - [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
-- [ ] `.srt` cues of neighbouring beats overlap although no words do. With `narration: {pad: 0}` a beat's window is rounded to whole frames (3.91 s at 30 fps is 117 frames, 3.90 s), so the next beat starts up to half a frame before the line ends; before a beat with `overlap:` the cue also lasts through the silent end of the MP3 (about 0.5 s with Kokoro). `overlapping_beats` (`cues.py`) then takes both for lines spoken at once and cuts their captions into one-line cues. End a cue at the end of its speech, or where the next one starts, and ignore an overlap shorter than a frame
 - [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
 - [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name. The same for a translated label in `bar:<name>@<label>` of a `bar_chart` with `series`
 - [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), and a label already dimmed gets brighter. While a label counts up from 0, `format_value` shows a power of ten for a frame (`3.46 × 10⁻² min`); `become` in `_relabel` keeps the extra glyphs as transparent copies, and `set_opacity(0.4)` shows them on top of the others
@@ -463,7 +462,6 @@ Bugs / correctness
 - [ ] `vidgen remote` (`place_file` in `remote.py`) replaces a text file in `output/` that was edited before the run started, without a copy or a warning
 - [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
 - [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
-- [ ] SRT captions lose text in angle brackets: `format_srt` writes `std::vector<int>` as is, and players show `std::vector`. The WebVTT writer escapes it; `&lt;` is shown literally by FFmpeg, while a word joiner (U+2060) after the `<` keeps the text
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
 - [ ] The calculation lint reports correct narration: "50 kilowatt-hours" is read as "50 kilowatt", "half a million joules" as "a million joules", "ten to the minus nine metres" and `10^-9 metres` as "nine metres". It also misses wrong values with "trillion" and "three quarters of a second" (`said_values`, `_numbers`, `spoken_unit` in `quantities/accuracy.py`)

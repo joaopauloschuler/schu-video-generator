@@ -6,18 +6,20 @@ lines of ``width`` characters (a Chinese or Japanese one counts as two) by :func
 spoken (the beat's first cue at the beat's start) and lasts until the next one; word times come
 from :func:`vidgen.speech.beat_word_times` (the TTS alignment, else an estimate within the
 MP3's speech, else over the beat). Cue ends are beat ends (the narration), not including the
-silence pad after a beat. Where a beat overlaps the one before both beats'
+silence pad after a beat; where the next beat starts before that, they end with the speech or at
+that start (:func:`vidgen.cues.caption_ends`). Where a beat overlaps the one before both beats'
 cues have one line each and overlap in time: players show them together, one above the other.
 Where a beat interrupts the one before, that line's cues end at the cut.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from vidgen.cues import caption_cues, overlapping_beats, split_cues
+from vidgen.cues import caption_cues, caption_ends, overlapping_beats, split_cues
 from vidgen.fileio import write_text_atomic
 from vidgen.pronunciation import Pronunciation, Spoken
 from vidgen.speech import WordTime, beat_word_times
@@ -25,6 +27,10 @@ from vidgen.voices import speaker_prefix
 
 LINE_WIDTH = 42
 MAX_LINES = 2
+#: A ``<`` that a later ``>`` closes: players may take what is between for a tag and drop it.
+_TAG_START = re.compile(r"<(?=[^>]*>)")
+#: What makes it text: an invisible word joiner (U+2060) after the ``<``.
+_TAG_START_AS_TEXT = "<\u2060"
 
 
 class Cue(NamedTuple):
@@ -88,7 +94,8 @@ def cues_from_timings(
     if language is None:
         language = timings.get("language")
     for scene in timings["scenes"]:
-        crowded = overlapping_beats([(beat["start"], beat["end"]) for beat in scene["beats"]])
+        ends = caption_ends([(beat["id"], beat["start"], beat["end"]) for beat in scene["beats"]], audio_dir)
+        crowded = overlapping_beats([(beat["start"], end) for beat, end in zip(scene["beats"], ends)])
         for k, beat in enumerate(scene["beats"]):
             words = None
             line_end = max(beat["end"], beat["start"] + interrupted.get(beat["id"], 0.0))
@@ -101,7 +108,7 @@ def cues_from_timings(
             lines = 1 if k in crowded else MAX_LINES   # two overlapping lines show one line each
             cues.extend(
                 beat_cues(
-                    beat["start"], beat["end"], beat["text"], max_lines=lines, words=words, speaker=speakers.get(beat["id"]),
+                    beat["start"], ends[k], beat["text"], max_lines=lines, words=words, speaker=speakers.get(beat["id"]),
                     language=language, cut=cut,
                 )
             )
@@ -118,9 +125,10 @@ def format_time(seconds: float) -> str:
 
 
 def format_srt(cues: Iterable[Cue]) -> str:
-    """SRT document text: numbered from 1, blank line between cues."""
+    """SRT document text: numbered from 1, blank line between cues; text in angle brackets
+    (``vector<int>``) is kept from being read as a tag by a word joiner after the ``<``."""
     blocks = [
-        f"{i}\n{format_time(cue.start)} --> {format_time(cue.end)}\n{cue.text}\n"
+        f"{i}\n{format_time(cue.start)} --> {format_time(cue.end)}\n{_TAG_START.sub(_TAG_START_AS_TEXT, cue.text)}\n"
         for i, cue in enumerate(cues, start=1)
     ]
     return "\n".join(blocks)

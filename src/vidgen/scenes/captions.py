@@ -522,7 +522,7 @@ class Captions(TimedText):
 
     def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
         """The scene's cues (scene times; each shown until the next starts, the last of a beat
-        until the next beat (or its own end when the next overlaps it), the scene's last until
+        until the next beat (or its own :func:`caption_ends` when the next overlaps it), the scene's last until
         the scene ends), each with its beat's index and the name of its voice (``None``: the
         base voice). Beats that overlap get one-line cues."""
         scene = self.context.scene
@@ -536,9 +536,10 @@ class Captions(TimedText):
         interrupted = project.interrupted_lines()
         out = []
         beats = scene.beats
-        crowded = overlapping_beats([(beat.start, beat.end) for beat in beats])
+        ends = caption_ends([(beat.id, beat.start, beat.end) for beat in beats], audio)
+        crowded = overlapping_beats([(beat.start, end) for beat, end in zip(beats, ends)])
         for k, beat in enumerate(beats):
-            until = max(beats[k + 1].start, beat.end) if k + 1 < len(beats) else scene.duration
+            until = max(beats[k + 1].start, ends[k]) if k + 1 < len(beats) else scene.duration
             # The written words, timed by the audio of their spoken form (pronunciation;
             # voice sounds).
             spoken = project.spoken(project.beat(beat.id))
@@ -547,7 +548,7 @@ class Captions(TimedText):
             prefix = speaker_prefix(tags[beat.id]) if beat.id in tags else ""
             tag_width = sum(width(w) for w in prefix.split()) + space * (len(prefix.split()) - 1) if prefix else None
             cues = caption_cues(
-                beat.text, beat.start, beat.end, words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
+                beat.text, beat.start, ends[k], words=words, widths=[width(w) for w in timing_units(beat.text)], space=space,
                 max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
                 prefix=prefix, prefix_width=tag_width, language=language, cut=line_end > beat.end + 1e-6,
             )

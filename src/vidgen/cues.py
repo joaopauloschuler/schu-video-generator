@@ -22,8 +22,10 @@ import math
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from vidgen.languages import ends_in_period, language_rules, period_role
+from vidgen.overlap import beat_speech_end
 from vidgen.speech import WordTime, estimate_word_times
 from vidgen.text_units import CJK_CHAR, text_columns, word_spans
 
@@ -313,6 +315,25 @@ def caption_cues(
 
 #: Most cues shown at once when lines overlap (the newest ones).
 MAX_STACK = 2
+#: Lines that share at most this many seconds are captioned one after the other.
+MAX_IGNORED_OVERLAP = 0.1
+#: Slack of that comparison: the times in ``timings.json`` are rounded to 1e-6 s.
+TIME_SLACK = 1e-5
+
+
+def caption_ends(beats: Sequence[tuple[str, float, float]], audio_dir: Path | None) -> list[float]:
+    """Where the captions of each of a scene's ``beats`` (``(id, start, end)`` of their narration,
+    in order) end: at ``end``, but for a beat that a later one starts before that, where its speech
+    ends (its MP3 in ``audio_dir`` without the trailing silence; ``end`` when it cannot be read), or
+    where the later beat starts when at most :data:`MAX_IGNORED_OVERLAP` of the speech is left then."""
+    ends = []
+    for k, (beat_id, start, end) in enumerate(beats):
+        later = [other for _, other, _ in beats[k + 1 :] if start < other < end]
+        if later:
+            speech_end = start + beat_speech_end(audio_dir, beat_id, end - start)
+            end = min((other for other in later if speech_end - other <= MAX_IGNORED_OVERLAP + TIME_SLACK), default=speech_end)
+        ends.append(end)
+    return ends
 
 
 def overlapping_beats(spans: Sequence[tuple[float, float]]) -> set[int]:
