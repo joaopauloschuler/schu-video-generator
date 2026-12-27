@@ -77,6 +77,7 @@ def cues_from_timings(
     language: str | None = None,
     spoken: Mapping[str, Spoken] | None = None,
     interrupted: Mapping[str, float] | None = None,
+    speech_dir: Path | None = None,
 ) -> list[Cue]:
     """All cues of a combined ``timings.json`` mapping (beat times are absolute); with
     ``audio_dir``, word times come from the beats' MP3s and alignments there. The cues show the
@@ -87,14 +88,16 @@ def cues_from_timings(
     ``language`` (default: the timings' ``language``, else English) chooses the break rules.
     ``interrupted`` (beat id -> the full length of its line,
     :meth:`vidgen.project.Project.interrupted_lines`): these beats end at a cut; their words are
-    timed over the full line and the cues after the cut are left out."""
+    timed over the full line and the cues after the cut are left out. ``speech_dir`` (default:
+    ``audio_dir``): the MP3s that say where a line ends under the next one; give it alone for
+    translated texts, whose words these MP3s do not say."""
     cues: list[Cue] = []
     speakers = speakers or {}
     interrupted = interrupted or {}
     if language is None:
         language = timings.get("language")
     for scene in timings["scenes"]:
-        ends = caption_ends([(beat["id"], beat["start"], beat["end"]) for beat in scene["beats"]], audio_dir)
+        ends = caption_ends([(beat["id"], beat["start"], beat["end"]) for beat in scene["beats"]], speech_dir or audio_dir)
         crowded = overlapping_beats([(beat["start"], end) for beat, end in zip(scene["beats"], ends)])
         for k, beat in enumerate(scene["beats"]):
             words = None

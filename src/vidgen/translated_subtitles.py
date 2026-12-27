@@ -147,7 +147,9 @@ def translated_cues(base: Project, variant: Project, checked: TranslatedVideo) -
         **timings,
         "scenes": [{**scene, "beats": [{**beat, "text": texts[beat["id"]]} for beat in scene["beats"]]} for scene in timings["scenes"]],
     }
-    cues = cues_from_timings(translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines())
+    cues = cues_from_timings(
+        translated, speakers=variant.speaker_tags(), language=language, interrupted=base.interrupted_lines(), speech_dir=base.audio_dir
+    )
     cues = with_sounds(cues, heard_sounds(base, timings, variant.config), timings["duration"])
     stem = f"{checked.video.stem}.{language}"
     return TranslatedCues({f"{stem}.srt": format_srt(cues), f"{stem}.vtt": format_vtt(cues)}, len(cues))

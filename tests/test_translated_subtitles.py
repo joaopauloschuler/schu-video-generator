@@ -116,6 +116,18 @@ def test_the_source_narration_does_not_time_the_words(rendered: Callable[..., Pa
     assert subtitles(root).srt.read_bytes() == before
 
 
+def test_a_line_ends_with_its_speech_when_the_next_one_starts_in_its_silent_tail(
+    rendered: Callable[..., Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(TIMES, "intro_b2", (2.5, 5.0))
+    root = rendered()
+    audio = Project.load(root).audio_dir
+    audio.mkdir(parents=True, exist_ok=True)
+    (audio / "intro_b1.mp3").write_bytes(b"")
+    monkeypatch.setattr("vidgen.speech.speech_bounds", lambda path: (0.0, 1.25))
+    assert spans(subtitles(root).srt)[:2] == [(1.25, 2.5), (2.5, 5.0)]
+
+
 def test_an_interrupted_line_ends_at_the_cut(rendered: Callable[..., Path]) -> None:
     data = config(narration={"words_per_second": 0.25})   # "Hello there." would last 8 s; it is cut after 1.75 s
     data["scenes"][0]["beats"][1] = {"text": "Second beat.", "interrupt": True}

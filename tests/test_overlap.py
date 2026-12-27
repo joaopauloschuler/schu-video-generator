@@ -257,6 +257,21 @@ def test_caption_ends(tmp_path: Path) -> None:
     assert caption_ends([("a", 0.0, 5.0), ("b", 1.0, 2.0), ("c", 4.95, 6.0)], None) == [4.95, 2.0, 6.0]   # not only the next beat
 
 
+def test_a_third_line_does_not_bring_the_silent_tail_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, 3.0)
+    assert caption_ends([("a", 0.0, 5.0), ("b", 2.0, 6.0), ("c", 4.9, 7.0)], tmp_path) == [3.0, 6.0, 7.0]
+
+
+@pytest.mark.parametrize("starts", [[0.0, 1.0, 1.98], [0.0, 1.92, 1.98], [0.0, 1.0, 1.7]])
+def test_the_last_words_are_shown_when_the_captions_end_before_them(starts: list[float]) -> None:
+    words = [WordTime(w, a, b) for w, a, b in zip("We did it".split(), starts, [*starts[1:], 2.05])]
+    cues = caption_cues("We did it", 0.0, 1.95, words=words, max_words=1)
+    assert [c.text for c in cues] == ["We", "did", "it"] and cues[-1].end == 1.95
+    assert all(c.end - c.start >= 0.1 - 1e-9 for c in cues)
+    if starts[-1] < 1.85:
+        assert [c.start for c in cues] == starts   # early enough: as spoken
+
+
 @pytest.mark.parametrize("overlap", [None, 0.0, 0.5])
 def test_burned_in_captions_overlap_where_the_srt_does(make_project, monkeypatch: pytest.MonkeyPatch, overlap: float | None) -> None:
     from vidgen.render.pipeline import video_cues

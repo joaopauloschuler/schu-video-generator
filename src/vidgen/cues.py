@@ -61,7 +61,8 @@ INNER_SENTENCE = 3.0
 #: Slack when a cut is skipped for its cost: larger than any rounding error of the sums.
 ROUNDING = 1e-6
 #: Of a line that is cut off, a cue after the first is left out when it would start less than
-#: this many seconds before the cut.
+#: this many seconds before the cut. The least such a cue is shown where the captions of a whole
+#: line end before its words do (:func:`caption_ends`).
 MIN_CUT_CUE = 0.1
 
 
@@ -278,7 +279,8 @@ def caption_cues(
     so a cut never leaves it alone; it is not a timed word (``CaptionCue.prefix``). ``language``
     (BCP-47, ``None``: English) chooses the break rules and the syllable estimate. ``cut``: the line is cut off at ``end``
     (``words`` go on past it), so the cues that would start there or later are left out
-    (:data:`MIN_CUT_CUE`)."""
+    (:data:`MIN_CUT_CUE`). Of a line whose ``words`` go on past its last cue's end without a cut, the
+    cues that would start too late to be seen start a little earlier."""
     spans = word_spans(text, units=True)
     tokens = [text[a:b] for a, b in spans]
     if not tokens:
@@ -299,6 +301,11 @@ def caption_cues(
         shown = next((n for n in range(1, len(cues)) if starts[n] > end - MIN_CUT_CUE), len(cues))
         cues, starts = cues[:shown], starts[:shown]
     stop = end if until is None else until
+    if not cut and timed[-1].end > stop + ROUNDING:
+        late = next((n for n in range(1, len(cues)) if starts[n] > stop - MIN_CUT_CUE), len(cues))
+        count = len(cues) - late
+        first = max(stop - count * MIN_CUT_CUE, (starts[late - 1] + stop) / 2)
+        starts[late:] = [first + (stop - first) * n / count for n in range(count)]
     out = []
     for n, lines in enumerate(cues):
         a, b = lines[0][0], lines[-1][1]
@@ -325,13 +332,14 @@ def caption_ends(beats: Sequence[tuple[str, float, float]], audio_dir: Path | No
     """Where the captions of each of a scene's ``beats`` (``(id, start, end)`` of their narration,
     in order) end: at ``end``, but for a beat that a later one starts before that, where its speech
     ends (its MP3 in ``audio_dir`` without the trailing silence; ``end`` when it cannot be read), or
-    where the later beat starts when at most :data:`MAX_IGNORED_OVERLAP` of the speech is left then."""
+    where the later beat starts when at most :data:`MAX_IGNORED_OVERLAP` of the speech is left then;
+    the earliest of these when several start before ``end``."""
     ends = []
     for k, (beat_id, start, end) in enumerate(beats):
         later = [other for _, other, _ in beats[k + 1 :] if start < other < end]
         if later:
             speech_end = start + beat_speech_end(audio_dir, beat_id, end - start)
-            end = min((other for other in later if speech_end - other <= MAX_IGNORED_OVERLAP + TIME_SLACK), default=speech_end)
+            end = min(other if speech_end - other <= MAX_IGNORED_OVERLAP + TIME_SLACK else speech_end for other in later)
         ends.append(end)
     return ends
 
