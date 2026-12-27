@@ -115,6 +115,10 @@ export function watchSubject(pose,camera,field) {
   const s=pose.watch;
   if (!s) return;
   if (!pose.parked) camera.position.set(pose.x,field.height(pose.x,pose.z)+3.68,pose.z);
+  focusSubject(camera,s);
+}
+
+export function focusSubject(camera,s) {
   const distance=camera.position.distanceTo(s.position);
   const half=s.radius*Math.max(1.29,1.49/camera.aspect);
   camera.fov=clamp(360/Math.PI*Math.atan2(half,distance),4,98);

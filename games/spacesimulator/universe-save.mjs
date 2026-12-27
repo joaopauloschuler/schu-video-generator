@@ -1,3 +1,4 @@
+import { restoreGreetings } from './universe-sea.mjs';
 import { restoreJournal } from './universe-journal.mjs';
 import { restoreContact } from './universe-signal.mjs';
 import { restoreArchive } from './universe-vault.mjs';
@@ -109,6 +110,7 @@ export function restoreVoyage(raw) {
     version:1,flight,genesis,here:raw.here,autopilot:raw.autopilot,
     events:{ breach,blackout },upgrades:{ ember,mirror },closed:[],
   };
+  v.greetings = restoreGreetings(raw.greetings,genesis);
   v.journal = restoreJournal(raw.journal,genesis.month);
   v.contact = restoreContact(raw.contact,v);
   v.archive = restoreArchive(raw.archive,v);

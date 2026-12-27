@@ -43,7 +43,7 @@ function veins(bands) {
 
 // Each subject remains independently raycastable, with three draw calls
 // regardless of its number of bones, petals and eyes.
-function anatomy(s,kit) {
+export function anatomy(s,kit,skinLimit=80,lampLimit=36) {
   const root=s.object=new THREE.Group();
   const tint=new THREE.Color(),matrix=new THREE.Object3D();
   function batch(shape,material,limit) {
@@ -53,7 +53,7 @@ function anatomy(s,kit) {
     root.add(mesh);
     return mesh;
   }
-  const skin=batch(kit.ball,kit.skin,80),lamp=batch(kit.ball,kit.lamp,36);
+  const skin=batch(kit.ball,kit.skin,skinLimit),lamp=batch(kit.ball,kit.lamp,lampLimit);
   const blade=batch(kit.blade,kit.veins,20);
   function place(mesh,color,x,y,z,w,h,d,pitch=0,yaw=0,roll=0) {
     matrix.position.set(x,y,z);
@@ -213,17 +213,23 @@ function kitewing(s,{oval,light,leaf},field) {
   };
 }
 
-export function forestForms(scene,field,subjects) {
-  const kit={
+export function organismKit() {
+  const materials=new Map();
+  return {
+    marking(bands) {
+      if (!materials.has(bands)) materials.set(bands,veins(bands));
+      this.veins=materials.get(bands);
+    },
     ball:new THREE.SphereGeometry(1,12,8),blade:membrane(),
     lamp:new THREE.MeshBasicMaterial(),
     skin:new THREE.MeshPhongMaterial({specular:0x567182,shininess:32}),
   };
-  const materials=new Map(),builders={walker:harpback,moth:kitewing,fern:orchid};
+}
+
+export function forestForms(scene,field,subjects) {
+  const kit=organismKit(),builders={walker:harpback,moth:kitewing,fern:orchid};
   for (const s of subjects) {
-    const {bands}=s.traits;
-    if (!materials.has(bands)) materials.set(bands,veins(bands));
-    kit.veins=materials.get(bands);
+    kit.marking(s.traits.bands);
     s.position=new THREE.Vector3();
     const parts=anatomy(s,kit);
     s.object.scale.setScalar(s.size);

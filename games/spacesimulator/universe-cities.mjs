@@ -2,11 +2,12 @@ import { button,node,el,number } from './yard-ui.mjs';
 import { calendar } from './universe-bearing.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
 import { WORKS,TARGETS,mirrorFootprint } from './universe-stellar.mjs';
-import { INLET } from './universe-surface.mjs';
+import { INLET,STOPS } from './universe-surface.mjs';
 import { cityPlan, DUSK_LENGTH } from './universe-city-plan.mjs';
 import { cityControls, cityView } from './universe-city-view.mjs';
 import { CONCOURSE } from './universe-city-life.mjs';
 import { cityDoors } from './universe-city-doors.mjs';
+import { seaControls } from './universe-sea-controls.mjs';
 import { roverControls } from './universe-rover-controls.mjs';
 import { launchPose } from './universe-ascent.mjs';
 import { ascentControls } from './universe-ascent-controls.mjs';
@@ -45,7 +46,13 @@ function cityHUD(app,visit,controls) {
   const hint=node('span','','cityHint');
   const doors=cityDoors(app,visit,focus,setView);
   function setView(view,site) {
-    if (view==='elevator') {
+    if (visit.pose?.view==='sea') sea.detach();
+    if (view==='sea' || view==='shore') {
+      app.clear();
+      visit.pose=view==='sea'?sea.enter():visit.pose.shore;
+      view=visit.pose.view;
+      focus.value='';
+    } else if (view==='elevator') {
       const pose=elevator.pose();
       if (!pose || app.blocked) return;
       app.clear();
@@ -58,18 +65,23 @@ function cityHUD(app,visit,controls) {
       visit.setting=false;
       focus.value='';
     } else controls.focus(view,site);
+    if (view==='rover' && site==='lake') {
+      const {x,z,name}=STOPS.lake;
+      Object.assign(visit.pose,{x,z,message:name});
+    }
     if (view==='street' && !site) Object.assign(visit.pose,{x:-1.38,z:22.97,yaw:.34,pitch:.087});
     const deck=view==='deck';
     hud.dataset.view=view;
-    frame.hidden=!deck&&view!=='rover'&&view!=='flight'&&view!=='elevator';
+    frame.hidden=!deck&&view!=='sea'&&view!=='rover'&&view!=='hike'&&view!=='flight'&&view!=='elevator';
     setFrame(false);
-    pad.hidden=view!=='street'&&view!=='rover'&&view!=='flight';
+    pad.hidden=view!=='sea'&&view!=='hike'&&view!=='street'&&view!=='rover'&&view!=='flight';
     if (view==='skyline'||deck||view==='rover'||focus.value==='rover'||focus.value.startsWith('works-')) focus.value='';
     for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
     hint.textContent=deck?'Drag to look · Ship model and street lift behind you':
       pad.hidden?'Drag to orbit · Pinch or scroll to zoom':'WASD to walk · Drag to look · E to interact';
     doors.update();
     trip.update();
+    sea.update();
     launch.update();
     elevator.update();
   }
@@ -104,6 +116,7 @@ function cityHUD(app,visit,controls) {
   focus.onchange=()=>{
     const place=CONCOURSE.find(d=>d.id===focus.value);
     if (focus.value.startsWith('works-')) watchProject(focus.value);
+    else if (focus.value==='lake') setView('rover','lake');
     else if (focus.value==='grove') trip.grove();
     else if (focus.value==='rover') setView('rover');
     else if (focus.value==='elevator') elevator.terminal();
@@ -158,10 +171,12 @@ function cityHUD(app,visit,controls) {
   foot.append(modes,lights,years);
   hud.append(head,doors.row,pad,hint,foot);
   const trip=roverControls(app,visit,hud,tools,foot,hint,setView);
+  const sea=seaControls(app,visit,hud,tools,foot,hint,setView);
   const launch=ascentControls(app,visit,hud,tools,foot,hint,setView);
   const elevator=elevatorControls(app,visit,hud,tools,foot,hint,focus,setView,doors);
   function refresh() {
     trip.refresh();
+    sea.refresh();
     const {world,sites,report:r,growth}=visit.plan;
     const g=app.v.genesis;
     location.textContent=DESTINATIONS[world]+' · '+calendar(g.month);
@@ -175,6 +190,7 @@ function cityHUD(app,visit,controls) {
     for (const place of CONCOURSE) focus.add(new Option('Street · '+place.title,place.id));
     focus.add(new Option('North gate · Rover','rover'));
     focus.add(new Option('Wildlife · Lantern grove','grove'));
+    focus.add(new Option('Dive · Glass Lake','lake'));
     elevator.refresh(r.port);
     for (const job of r.stellar.jobs) {
       const status=job.online?'Watch':Math.floor(100*job.progress)+'%';
@@ -190,7 +206,10 @@ function cityHUD(app,visit,controls) {
       setView('street',target());
     }
   }
-  return {hud,refresh,setView,setLight,grove:trip.grove,detach:trip.detach,update() { doors.update(); trip.update(); launch.update(); elevator.update(); }};
+  return {hud,refresh,setView,setLight,grove:trip.grove,drawSea:sea.draw,
+    detach() { trip.detach(); sea.detach(); },
+    update() { doors.update(); trip.update(); sea.update(); launch.update(); elevator.update(); },
+  };
 }
 
 export function installCities(app) {
@@ -217,7 +236,7 @@ export function installCities(app) {
     ui.refresh();
     dirty=false;
   }
-  app.panel('surface','Visit city',(_,{world,descend,elevator,grove}={})=>{
+  app.panel('surface','Visit city',(_,{world,descend,elevator,grove,lake}={})=>{
     const {v}=app;
     app.close();
     if (v.here!==world || !v.genesis.colonies[world] || v.incident || v.transit || v.flight.eva) {
@@ -228,6 +247,7 @@ export function installCities(app) {
     if (descend) ui.setView('flight','descend');
     app.pause(false);
     if (grove) ui.grove();
+    if (lake) ui.setView('rover','lake');
     if (elevator) {
       if (dirty) rebuild();
       ui.setView('elevator');
@@ -269,6 +289,7 @@ export function installCities(app) {
         flight??=mode==='flight'?ascentView(app,view):elevatorView(app,view);
       }
       ui.hud.style.top=el('mast').offsetHeight+'px';
+      if (mode==='sea') return ui.drawSea(width/height);
       view.draw(app.view.renderer,visit.pose,width/height,visit.light,visit.elapsed,app.v.flight.elapsed,flight);
     },
     exit() {

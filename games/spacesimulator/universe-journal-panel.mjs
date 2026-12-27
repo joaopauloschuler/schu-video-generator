@@ -95,11 +95,11 @@ function launch(app) {
   return fly;
 }
 
-function groveTrip(app) {
-  const go=button('Drive to Lantern grove',()=>{
-    app.open('surface',{world:app.v.here,grove:true});
+function fieldTrip(app,lake=false) {
+  const go=button(lake?'Visit Glass Lake':'Drive to Lantern grove',()=>{
+    app.open('surface',{world:app.v.here,grove:!lake,lake});
   },'focus');
-  go.id='journalGrove';
+  go.id=lake?'journalLake':'journalGrove';
   return go;
 }
 
@@ -108,6 +108,8 @@ function research(app,entry,a,b,refresh) {
   const {photos,lineage}=entry;
   const cloud=lineage===LINEAGE;
   const forest=/^(mars|proxima)-(walker|fern|moth)$/.test(lineage);
+  const mason=/^(mars|proxima)-mason$/.test(lineage);
+  const ray=/^(mars|proxima)-ray$/.test(lineage);
   const pair=comparison(entry,photos[a],photos[b]);
   const rest=app.mode==='flight' || app.mode==='aboard';
   const available=rest && !v.transit && !v.incident && !v.flight.eva;
@@ -119,11 +121,15 @@ function research(app,entry,a,b,refresh) {
   section.append(node('h3',status));
   if (entry.studied) {
     const result=cloud?'Cirrus now tracks the nearest spore plume. Follow the arrow to find warm feeding grounds.':
+      mason?'The builders teach their young to pass light from shell to shell. Their gate preserves the shell pigment from your first greeting. Dive again to compare it with their descendants.':
+      ray?'Prism rays ride currents through the lamp court. Compare their bands after feeding the reservoir or aiming mirrors at Glass Lake.':
       forest?'Your scanner counts the flashes that answer the grove from under Glass Lake. Follow the glowing trail or guide the rover to the lake.':
       'The scanner now identifies this species by name.';
     section.append(node('p',result));
   } else if (!pair?.distinct) {
     section.append(node('p',cloud?'Use Next to follow a calf, or catch a change between gliding and feeding. Compare two different sightings aboard to map spore plumes.':
+      mason?'Frame the adult and juvenile with Wildlife and Next (N) in the lamp court. Study their shells to read the gate.':
+      ray?'Watch the fins. Compare a downstroke with a glide to identify the rays.':
       forest?'Use Wildlife and Next (N) to find a calf or catch a change in behavior. Study the pair to read the flashes under Glass Lake.':
       'Photograph this species at another life stage, during different behavior or after its traits change.'));
   } else if ((available && atLab)||fieldLab) {
@@ -158,7 +164,7 @@ function research(app,entry,a,b,refresh) {
     if (cloud && v.here==='saturn') section.append(launch(app));
     section.append(calendarControls(app,refresh));
   }
-  if ((available || fieldLab) && v.genesis.colonies[v.here]) section.append(groveTrip(app));
+  if ((available || fieldLab) && v.genesis.colonies[v.here]) section.append(fieldTrip(app),fieldTrip(app,true));
   return section;
 }
 
@@ -169,7 +175,7 @@ function journal(app,body,{lineage,first=false}={}) {
     if ((clear || app.mode==='surface' && app.city.pose.room==='lab') && v.genesis.colonies[v.here]) {
       body.append(node('h3','Field assignment · Lantern grove'),
         node('p','The orchids light up underfoot. Something at Glass Lake flashes back. Choose Wildlife to frame a harpback, then Photo and Next to compare an adult with a calf.'),
-        groveTrip(app));
+        fieldTrip(app),fieldTrip(app,true));
     }
     body.append(node('h3','First assignment · Saturn'),
       node('strong','Find the sky grazers'),

@@ -16,7 +16,9 @@ function blocked(scene,subject,origin,distance) {
   if (!obstacles.length) return false;
   const direction=subject.position.clone().sub(origin).normalize();
   const ray=new Raycaster(origin,direction,.02,distance-.3*subject.radius);
-  return ray.intersectObjects(obstacles).some(hit=>visible(hit.object));
+  // Camera-facing sprites are lamp halos, not part of the solid hull.
+  ray.camera=scene.camera;
+  return ray.intersectObjects(obstacles).some(hit=>!hit.object.isSprite && visible(hit.object));
 }
 
 /** World-space subject centres and radii in metres. A tracked subject takes priority over centre focus. */

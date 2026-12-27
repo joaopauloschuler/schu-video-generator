@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Sprite, SpriteMaterial, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { newBlueprint } from './yard-blueprint.mjs';
 import { createVoyage, createVoyageStore, performVoyage, restoreVoyage } from './universe-voyage.mjs';
 import { MAX_ADVANCE, MAX_MONTH } from './universe-genesis.mjs';
@@ -35,6 +35,21 @@ test('frame rejects distant, hidden, obstructed, off-axis and behind-camera subj
   assert.equal(scan(scene).reason,'');
   target.object=cliff;
   assert.ok(scan(scene).reason);
+});
+
+test('an ROV lamp halo can cross the target without eclipsing it, while the hull blocks the shutter',()=>{
+  const camera=new PerspectiveCamera(),hull=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+  const glow=new Sprite(new SpriteMaterial({depthWrite:false}));
+  hull.add(glow);
+  const subjects=[{position:new Vector3(0,0,-8),radius:1}];
+  const frame={camera,subjects,obstacles:[hull]};
+  hull.position.set(2,0,-4);
+  glow.position.set(-2,0,0);
+  hull.updateMatrixWorld();
+  assert.equal(scan(frame).reason,'');
+  hull.position.x=0;
+  hull.updateMatrixWorld();
+  assert.equal(scan(frame).reason,'View blocked');
 });
 
 test('the capsule bridge can name and study contrasting views, and the plume bearing follows the pilot',()=>{

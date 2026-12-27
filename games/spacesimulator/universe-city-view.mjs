@@ -12,6 +12,7 @@ import { facilities } from './universe-city-works.mjs';
 import { neighborhoods } from './universe-city-streets.mjs';
 import { concourse } from './universe-concourse.mjs';
 import { elevatorGate,distantPort } from './universe-tether.mjs';
+import { stepDive,steerDive } from './universe-sea.mjs';
 import { stepElevator } from './universe-elevator.mjs';
 import { observationDeck } from './universe-observation.mjs';
 
@@ -34,7 +35,7 @@ export function cityView(plan,ship,blueprint) {
   const station=distantPort(scene,port);
   const illuminate=art.finish();
   return {
-    scene,camera,field,rover,sky,weather,forest:land.forest,
+    scene,camera,field,rover,sky,weather,forest:land.forest,glow:art.glow,
     draw(renderer,pose,aspect,light,elapsed,t,flight) {
       if (pose.view!=='flight' && camera.view?.enabled) {
         camera.clearViewOffset();
@@ -75,6 +76,7 @@ export function cityControls(app,visit) {
   const {clamp}=THREE.MathUtils;
   function turn(dx,dy) {
     const c=visit.pose;
+    if (c.view==='sea') return steerDive(c,dx,dy);
     if (dx||dy) delete c.watch;
     if (c.view==='elevator') {
       c.yaw+=dx;
@@ -144,7 +146,7 @@ export function cityControls(app,visit) {
       e.preventDefault();
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
-    if (e.code==='KeyF' && ['deck','rover','hike','flight','elevator'].includes(visit.pose.view) && !e.repeat) visit.frame();
+    if (e.code==='KeyF' && ['deck','rover','hike','flight','elevator','sea'].includes(visit.pose.view) && !e.repeat) visit.frame();
     if (e.code==='KeyN' && visit.pose.stop && !e.repeat) visit.watch();
     if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
@@ -159,6 +161,7 @@ export function cityControls(app,visit) {
         return;
       }
       turn(-input.yaw*dt*2,input.pitch*dt*2);
+      if (c.view==='sea') return stepDive(c,input,dt);
       if (c.view==='flight') return;
       if (c.view==='elevator') {
         turn(-input.right*dt,0);
