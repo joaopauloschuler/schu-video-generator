@@ -73,9 +73,12 @@ class ExportResult:
         return None if self.max_mb is None else self.bytes <= self.max_mb * 1e6
 
 
-def source_video(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]:
-    """The joined video and its combined timings; a :class:`VidgenError` when there is none,
-    only another config's, or another film is in its place, a logged warning when it is elsewhere, changed or out of date."""
+def source_video(
+    project: Project, preview: bool, purpose: str = "export from", outdated_hint: str | None = None
+) -> tuple[Path, dict[str, Any]]:
+    """The joined video and its combined timings; a :class:`VidgenError` when there is none ("no rendered video
+    to ``purpose``"), only another config's, or another film is in its place, a logged warning when it is elsewhere,
+    changed or out of date (then also ``outdated_hint``)."""
     from vidgen.render.pipeline import _render_command, joined_video, last_join, outdated_video_note
 
     video, note = project.output_path(preview), None
@@ -83,13 +86,14 @@ def source_video(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]
     if join is not None:
         video, note = joined_video(project, preview, join[1])
     if not video.is_file() or join is None:
-        hint = " (or add --preview to export from the preview render)" if not preview and project.output_path(True).is_file() else ""
-        raise VidgenError(f"no rendered video {video.name} to export from; run `{_render_command(project, preview)}` first{hint}")
+        hint = f" (or add --preview to {purpose} the preview render)" if not preview and project.output_path(True).is_file() else ""
+        raise VidgenError(f"no rendered video {video.name} to {purpose}; run `{_render_command(project, preview)}` first{hint}")
     timings_file, timings = join
     duration = ff.probe(video).duration
     if abs(duration - float(timings["duration"])) > 0.1:
         raise VidgenError(f"{timings_file} does not describe {video.name} (another render?); run `{_render_command(project, preview)}` again")
-    for message in (note, outdated_video_note(project, timings, video)):
+    outdated = outdated_video_note(project, timings, video)
+    for message in (note, outdated, outdated_hint if outdated is not None else None):
         if message is not None:
             log.warning("%s", message)
     return video, timings

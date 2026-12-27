@@ -44,6 +44,7 @@ from vidgen.mcp_tools import (
     page_of,
     prepare_picture,
 )
+from vidgen.sheets import parse_time
 
 #: Folder (under the root) for files the server itself asks a command to write.
 WORK_DIR = Path("build") / "mcp"
@@ -77,7 +78,8 @@ scene's page at exact times without rendering it; \
 `music_template` / `music_patches` / `music_render` / `music_check` write and check original music as score files \
 (assets/music/NAME.yaml, played with music: NAME; the guide's topic "audio" has the recipe), `music_plan` a music \
 video's storyboard and draft from one, `publish` writes the title, description and tags to paste into YouTube, `motion_check` watches a rendered video for flicker, black frames and flashing that can trigger seizures (and, in dark \
-space pictures, over-exposed discs, shimmering stars and banding), `parts` shows the ready-made three.js parts on a contact sheet, `space_page` writes a space scene's page out as code. A person shaping music in \
+space pictures, over-exposed discs, shimmering stars and banding), `at` says what a rendered film shows at a time ("at 1:23 the label is wrong"): the scene, the beat, \
+their lines in the YAML and the picture, `parts` shows the ready-made three.js parts on a contact sheet, `space_page` writes a space scene's page out as code. A person shaping music in \
 `vidgen studio` may hand you a session with listening notes: `studio_sessions` -> `studio_read` -> `studio_check` -> \
 `studio_propose` (one line per note; `studio_variations` gives four variations to start from). Every \
 tool returns the command's JSON document (`ok`, `warnings`, `error`...); a document with ok=false comes back as a tool error."""
@@ -863,6 +865,28 @@ def build_server(root: Path) -> Any:
                    "out": str(strips) if strips else None}
         doc = await call(ctx, args_of(["motion"], ["check", str(path)], options), heavy=True)
         return paged(doc, [Path(f["strip"]) for f in doc.get("findings", []) if f.get("strip")], image_offset, images)
+
+    @tool("What a rendered film shows at given times (render first): for each the scene (two in a crossfade), the beat, the file and line "
+          "each is written on, the word being said and the picture of that frame. Use it when a person says that something is wrong at a time. "
+          "With around, instead a sheet of the frames from that many seconds before to that many after (the asked one marked '> ').", writes)
+    async def at(
+        ctx: Context,
+        times: Annotated[list[str | float], Field(min_length=1, description="times of the film: seconds, M:SS or H:MM:SS")],
+        project: Project = ".",
+        preview: Annotated[bool, Field(description="the preview render")] = True,
+        variant: Variant = None,
+        around: Annotated[float | None, Field(gt=0, le=30, description="also a sheet of the frames this many seconds before and after")] = None,
+        count: Annotated[int | None, Field(ge=3, le=25, description="with around: frames on the sheet, odd (default 9)")] = None,
+        images: Images = DEFAULT_IMAGES,
+        image_offset: Offset = 0,
+    ) -> Any:
+        try:
+            seconds = [f"{parse_time(str(value)):f}" for value in times]   # a checked time: never read as a project
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        options = {"preview": preview, "variant": variant, "around": around, "count": count}
+        doc = await call(ctx, args_of(["at"], [str(where(project)), *seconds], options))
+        return paged(doc, [Path(moment["sheet"] or moment["picture"]) for moment in doc.get("moments", [])], image_offset, images)
 
     # ----- outputs ---------------------------------------------------------------------------------
 

@@ -91,7 +91,8 @@ vidgen render                     # the final, full size
 
 Repeat validate, storyboard and lint until the stills read well and lint is clean: re-runs only
 render the scenes that changed. `vidgen render --draft` and `vidgen animatic` are quicker looks at
-the timing; `vidgen readback` checks what the voice said. Starting from an outline or a script?
+the timing; `vidgen readback` checks what the voice said. When the user says that something is wrong
+at 1:23, `vidgen at 1:23` names the scene, the beat and their YAML lines and writes the picture. Starting from an outline or a script?
 `vidgen plan outline.md --json` drafts a project from Markdown. Every command takes `--json` (one
 document `{version, ok, warnings, ..., error?}`); `vidgen mcp` serves the same commands as MCP
 tools. The details of every step: `vidgen guide workflow`.

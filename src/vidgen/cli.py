@@ -33,7 +33,7 @@ from vidgen.project import CONFIG_NAMES, CONFIG_SUFFIXES, Project, find_config_f
 from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
 from vidgen.scene_checks import backdrop_problems, each_warning_once, reveals_problems, scene_file_problems, themed_params
-from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
+from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH, parse_time
 from vidgen.theme import Theme
 from vidgen.validation import validation_problems
 
@@ -45,7 +45,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "review", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "parts", "space-page", "publish", "narration", "script",
+    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -1487,6 +1487,34 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
         return jsonout.envelope("motion", not failed, action="check", **motion_check.report_json(report))
     print(motion_check.report_text(report))
     return 1 if failed else 0
+
+
+def cmd_at(args: argparse.Namespace) -> CommandResult:
+    """``vidgen at [PROJECT] TIME...``: the scene, the beat, their lines in the config and the word at times of the
+    rendered film, each with its picture."""
+    from vidgen.film_at import look_at, look_text
+
+    folder, times = _project_and_times(args.times)
+    project = Project.load(folder, variant=args.variant, output_dir=args.output_dir)
+    look = look_at(project, args.preview, times, args.around, args.count)
+    if args.json:
+        return jsonout.at_document(project, look, args.preview)
+    _print_any_language(look_text(look) + "\n")
+    return 0
+
+
+def _project_and_times(values: Sequence[str]) -> tuple[str, list[float]]:
+    """``[PROJECT] TIME...``, told apart by their form (a folder named ``12`` is written ``./12``)."""
+    times: list[float] = []
+    others: list[tuple[str, ValueError]] = []
+    for value in values:
+        try:
+            times.append(parse_time(value))
+        except ValueError as exc:
+            others.append((value, exc))
+    if len(others) > 1 or not times:
+        raise VidgenError(str(others[-1][1]))
+    return others[0][0] if others else ".", times
 
 
 def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
@@ -3220,6 +3248,14 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(self, message)
 
 
+def _time_value(text: str) -> float:
+    """The type of an option that takes a time (:func:`vidgen.sheets.parse_time`)."""
+    try:
+        return parse_time(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
 class _OneVariantAction(argparse.Action):
     """``--variant`` of a command that takes one: a second one is an error, not a silent change of mind."""
 
@@ -3705,6 +3741,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fail-on", choices=["error", "warning", "info", "never"], default="error", help="lowest severity that makes the exit code 1 (default: error)")
     p.set_defaults(func=cmd_motion)
 
+    p = sub.add_parser(
+        "at", help="what is on screen at a time of the rendered film: the scene, the beat, their lines in the config, the word being said, and the picture (exports/at/)",
+        usage="%(prog)s [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]",
+    )
+    p.add_argument("times", nargs="+", metavar="TIME", help="seconds, M:SS or H:MM:SS (83.5, 1:23.5); an argument of another form is the project (default: .)")
+    p.add_argument("--around", type=float, metavar="SECONDS", help="also a sheet (PNG) of the frames from this long before to this long after each time, at most 30")
+    p.add_argument("--count", type=int, metavar="N", help="with --around: frames on the sheet, 3 to 25, odd (default: 9)")
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_at)
+
     p = sub.add_parser("storyboard", help="contact sheets (PNG) of the video's frames, for review")
     project_arg(p)
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene's sheet (repeatable)")
@@ -3850,8 +3898,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("kind", choices=["gif", "clip"], help="gif (palette GIF) or clip (MP4)")
     project_arg(p)
     p.add_argument("--scene", metavar="ID", help="this scene; --from / --to then count from its start")
-    p.add_argument("--from", dest="from_", type=float, metavar="SECONDS", help="start (default: the scene's start, or 0)")
-    p.add_argument("--to", type=float, metavar="SECONDS", help="end (default: the scene's end, or the video's)")
+    p.add_argument("--from", dest="from_", type=_time_value, metavar="TIME", help="start, in seconds or as M:SS (default: the scene's start, or 0)")
+    p.add_argument("--to", type=_time_value, metavar="TIME", help="end (default: the scene's end, or the video's)")
     variant_arg(p)
     p.add_argument("--preview", action="store_true", help="export from the preview render")
     p.add_argument("--width", type=int, metavar="PX", help="width in pixels (GIF default: 480, 270 for 9:16; clip: the video's)")

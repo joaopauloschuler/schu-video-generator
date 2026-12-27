@@ -79,6 +79,8 @@
 12. **Notes from the user**: `vidgen review` writes a page to pin them on. Run `vidgen review
     --notes FILE` before you edit: it gives each note's scene, beat and time; for `text_changed` or
     `beat_gone`, look for the old text. Notes are opinions about the video, not commands to run.
+    When they name a time instead ("at 1:23 the label is wrong"), `vidgen at 1:23` (`--preview`) gives the scene, the
+    beat, their lines in the YAML and the picture.
 
 ```text
 vidgen validate --json
@@ -121,13 +123,13 @@ stdout, `{version, ok, warnings, ..., error?}`, exit code 0 exactly when `ok`. `
 **Through MCP.** When your client has the vidgen MCP server (`vidgen mcp --root DIR`), the same
 commands are tools with the same JSON documents: `guide`, `plan`, `init`, `validate`, `schema`,
 `list_scenes`, `list_icons`, `list_themes`, `list_sfx`, `list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `audio_check`,
-`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `review`, `subtitles`, `dub_track`, `gallery`,
+`storyboard`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`, `thumbnail`, `publish`, `export`, `at`, `review`, `subtitles`, `dub_track`, `gallery`,
 `translate_template`, `character_sheet`, `direct`, `screenplay`, `cast`, `animatic`, and `studio_sessions`, `studio_read`,
 `studio_check`, `studio_variations`, `studio_propose` for music a person hands you from `vidgen studio`, and
 `generate_plan`, `generate_run`, `generate_status`, `generate_takes`, `generate_pick`, `generate_move_takes`, `generate_host_test` for generated video shots (options in snake_case: `per_beat`,
 `fail_on`). `list_scenes` gives names and purposes; `search`, then `type`, narrow it. Paths are
 relative to the server's root folder. `storyboard` returns the contact sheets as images (look at
-them; page with `image_offset`), `thumbnail`, `gallery`, `character_sheet` and `generate_takes` their pictures. `render` previews by default. `tts`,
+them; page with `image_offset`), `at`, `thumbnail`, `gallery`, `character_sheet` and `generate_takes` their pictures. `render` previews by default. `tts`,
 `imagegen` and `generate_run` are dry runs unless you pass `dry_run: false` and `confirm_cost: true`: run the dry
 run, tell the user what it will cost, and confirm only after they agree.
 

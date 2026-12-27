@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 689** (the last completed step is 688). Each step raises this number in its commit.
+**Next step number: 690** (the last completed step is 689). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -742,7 +742,6 @@ Nice-to-have / performance
 - [ ] `map`: a `focus` step fades the labels made for another view and keeps the pins' size, so a focused `route` leg starts at a large pin without its name: rebuild the visible pins and labels for the new view (`_arrive`, `world_map.py`)
 - [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
 - [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
-- [ ] `vidgen export --from 0:02` is refused ("invalid float value"), although vidgen prints times as `0:02`
 - [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
 - [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for
 - [ ] Feature: `vidgen narration record`: a local page that shows one beat at a time, records it from the microphone, plays it back and keeps it as the author's own recording; only the beats without an up-to-date recording come up

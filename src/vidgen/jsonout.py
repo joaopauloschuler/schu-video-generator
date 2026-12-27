@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from vidgen.cartoon.directing import DirectedBeat
     from vidgen.dub_track import DubTrackResult
     from vidgen.export import ExportResult
+    from vidgen.film_at import FilmLook
     from vidgen.gallery import GalleryResult
     from vidgen.guide import GuideTopic
     from vidgen.icons import IconInfo
@@ -1347,6 +1348,24 @@ def export_document(
         within_budget=result.within_budget,
         attempts=result.attempts,
         elapsed=round(elapsed, 3),
+    )
+
+
+def at_document(project: Project, look: FilmLook, preview: bool) -> dict[str, Any]:
+    """The ``vidgen at --json`` document: the film and what it shows at each time."""
+    return envelope(
+        "at",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        video=_path(look.video),
+        duration=look.duration,
+        fps=look.fps,
+        moments=[
+            {**dataclasses.asdict(m), "picture": _path(m.picture), "sheet": _path(m.sheet) if m.sheet is not None else None}
+            for m in look.moments
+        ],
     )
 
 

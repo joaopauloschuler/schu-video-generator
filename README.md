@@ -158,9 +158,9 @@ draft project to refine: its `# TODO:` comments list what to check first.
 `vidgen mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server: an agent in
 Claude Desktop, Claude Code or any MCP client calls vidgen's commands as tools — `guide`, `plan`,
 `init`, `validate`, `schema`, `list_scenes`, `list_icons`, `list_themes`, `list_sfx`,
-`list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `music_plan`, `audio_check`, `motion_check`, `parts`, `space_page`, `storyboard`, `animatic`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`,
+`list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `music_plan`, `audio_check`, `motion_check`, `at`, `parts`, `space_page`, `storyboard`, `animatic`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`,
 `thumbnail`, `publish`, `export`, `review`, `subtitles`, `dub_track`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`, `cast`, and `studio_sessions` / `studio_read` / `studio_check` / `studio_variations` / `studio_propose` (answer the listening notes a person pins in `vidgen studio`) — and gets each command's JSON document
-back. `storyboard`, `thumbnail`, `gallery` and `character_sheet` also return their pictures, so the agent **sees** its
+back. `storyboard`, `at`, `thumbnail`, `gallery` and `character_sheet` also return their pictures, so the agent **sees** its
 video. It uses the official MCP Python SDK.
 
 Claude Desktop (`claude_desktop_config.json`; on Windows give the full path of `vidgen.exe` in
@@ -329,6 +329,7 @@ vidgen imagegen --dry-run       # pictures of generate: params still to make, th
 vidgen render                   # final render -> output/my_video.mp4 + .srt (+ my_video_chapters.txt with chapters)
 vidgen thumbnail                # output/my_video_thumbnail.png (also written by render with a thumbnail: section)
 vidgen export gif --scene intro # exports/my_video_intro.gif
+vidgen at 1:23                  # what the film shows then: scene, beat, YAML lines, word, picture (exports/at/)
 vidgen slides --final --audio   # exports/my_video_slides.html: the video as a narrated slide deck
 vidgen slides --final --format pdf --notes   # exports/my_video_notes.pdf: slides with the narration
 ```
@@ -381,7 +382,8 @@ narration.
 | `vidgen space-page [PROJECT] --scene ID [--out FILE] [--force] [--json]` | writes the page a `space` scene draws as a `web` scene's script (`extensions/<id>.js`) and prints the `web` scene that replaces it: the same picture, to go on in code ([CONFIG](docs/CONFIG.md#space)) |
 | `vidgen thumbnail [PROJECT] [--variant NAME ... \| --all-variants] [--preview] [--scene ID [--beat ID\|N] [--at S] [--no-overlays]] [--jpeg] [--jobs N\|auto] [--output-dir DIR] [--json]` | write `<output>_thumbnail.png` from the `thumbnail:` config (a designed card, or a scene's frame) or the frame `--scene` names, a 320 px copy to look at, and legibility checks |
 | `vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]` | write the final video's upload texts for YouTube (title, description with links, chapters, credits and references, tags) to `<output>_publish.txt` and check what is still missing; uploads nothing ([CONFIG](docs/CONFIG.md#upload-texts-publish-vidgen-publish)) |
-| `vidgen export gif\|clip [PROJECT] [--scene ID] [--from S] [--to S] [--variant NAME] [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE] [--output-dir DIR] [--json]` | a scene or part of the rendered video as a palette GIF (`--max-mb`: lower frame rate / width until it fits) or an MP4 clip, in `exports/` |
+| `vidgen export gif\|clip [PROJECT] [--scene ID] [--from TIME] [--to TIME] [--variant NAME] [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE] [--output-dir DIR] [--json]` | a scene or part of the rendered video as a palette GIF (`--max-mb`: lower frame rate / width until it fits) or an MP4 clip, in `exports/` |
+| `vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]` | what the rendered film shows at a time (`83.5`, `1:23.5`): the scene, the beat, the lines of the YAML they are written on, the word being said and the picture in `exports/at/`; `--around` adds a sheet of the frames before and after ([CONFIG](docs/CONFIG.md#a-moment-of-the-film-vidgen-at)) |
 | `vidgen gallery [PROJECT] [--output DIR] [--types T,T] [--formats 16:9,9:16] [--theme PRESET] [--clips \| --no-clips] [--jobs N\|auto] [--force] [--json]` | render every scene type's sample (from the author guide; a project's own types from its `video.yaml`) at 16:9 and 9:16 into a Markdown gallery: an index, a page per type (stills, GIF, YAML, params, targets); the types drawn in a web page (`web`, `3d`, `space`) and the showcases using them go to its `web/` folder, a gallery with its own index; default `docs/gallery` ([this repository's](docs/gallery/README.md), [its web scenes](docs/gallery/web/README.md)) |
 | `vidgen character NAME [PROJECT] [--variant NAME] [--png [FILE]] [--facing right\|left]` | print a character of `characters:` (its `look:` and colours); `--png` writes one still of it (default `exports/character_<name>.png`; never over a file the project uses) |
 | `vidgen character-sheet [NAME] [PROJECT] [--all] [--variant NAME] [--output FILE] [--json]` | every pose, expression and mouth shape of a character on one PNG (`exports/character_sheet_<name>.png`); no NAME: one sheet per character |
@@ -455,7 +457,7 @@ my_video/
   translations/       # optional: translation files of language variants (vidgen translate-template)
   audio/              # generated narration: <beat_id>.mp3 + .hash (keep it; it cost money)
   build/              # intermediate render files, --frames stills + layout, storyboards (safe to delete)
-  exports/            # vidgen export: GIFs and clips; vidgen render --only: some scenes with sound; vidgen slides: HTML and PDF decks; vidgen review: pages for notes
+  exports/            # vidgen export: GIFs and clips; vidgen at: pictures at a time (at/); vidgen render --only: some scenes with sound; vidgen slides: HTML and PDF decks; vidgen review: pages for notes
   output/             # the deliverables (output_dir: or --output-dir moves them):
                       #   my_video.mp4 .srt _chapters.txt _thumbnail.png, my_video_preview.mp4 ...
 ```

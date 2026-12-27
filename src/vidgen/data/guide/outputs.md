@@ -120,6 +120,9 @@ scenes:
   --notes FILE` says what each note is about. **Before the voice is paid for**: `vidgen review --animatic`
   makes the animatic and a page to review that, where they can also change the words of a beat;
   `vidgen review --notes FILE --apply` writes those words into `video.yaml` (ask the user first).
+- **A remark about a time** ("at 1:23 the label is wrong"): `vidgen at 1:23` (`--preview`) names the scene, the
+  beat, the lines of the YAML they are on and the word being said, and writes that frame to `exports/at/`: look at it.
+  `--around 1` adds a sheet of the frames from 1 s before to 1 s after, for a remark about a movement.
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.

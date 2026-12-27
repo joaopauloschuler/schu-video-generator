@@ -21,7 +21,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 [languages and translations](#languages-and-translations),
 [sound effects](#sound-effects-sfx), [background music and loudness](#background-music-music),
 [transitions](#transitions-transition), [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail),
-[GIF and clip export](#export-gif-and-clip-vidgen-export), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
+[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
 [JSON Schema](#json-schema-vidgen-schema), [frame stills](#frame-stills-vidgen-render---frames),
 [storyboard](#storyboard-vidgen-storyboard), [lint](#lint-vidgen-lint),
 [drafting from an outline](#drafting-from-an-outline-vidgen-plan),
@@ -95,7 +95,7 @@ chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_
 `_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
 reads the thumbnail of the PDF title page there. Where it is:
 
-1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `review` and `slides`: a relative `DIR`
+1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `at`, `review` and `slides`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
 2. else `output_dir:` in `video.yaml` (a variant may set its own): a relative path is relative
    to the **project folder** (not the current directory), an absolute path is used as is;
@@ -106,7 +106,7 @@ output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
 The intermediate files stay in `build/` and the GIFs, clips, review pages and slide decks of `vidgen export`,
-`vidgen review` and `vidgen slides`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
+`vidgen review` and `vidgen slides`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
@@ -126,7 +126,7 @@ writes the same video. `vidgen render` stops, also with `--force`, before it rep
 made from such a config (`build/outputs.json` records which config made each video); delete the
 video to replace it. `--output-dir` skips this check. The configs share `build/`:
 `vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
-`vidgen export`, `publish`, `subtitles`, `motion check` and a shot's `audio: mix` read the video of the
+`vidgen export`, `at`, `publish`, `subtitles`, `motion check` and a shot's `audio: mix` read the video of the
 config they are given, also after another config was rendered. They stop with an error that names the `vidgen render`
 command when `build/` only knows another config's video or that video replaced this config's.
 When the config file of the video joined last is gone, vidgen takes it for renamed: a config without a video of its
@@ -607,7 +607,7 @@ A frame thumbnail's text is not measured: check it at the small size, or check t
 ## Export: GIF and clip (`vidgen export`)
 
 ```
-vidgen export gif|clip [PROJECT] [--scene ID] [--from SECONDS] [--to SECONDS] [--variant NAME]
+vidgen export gif|clip [PROJECT] [--scene ID] [--from TIME] [--to TIME] [--variant NAME]
               [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE]
               [--output-dir DIR] [--json]
 ```
@@ -620,8 +620,9 @@ animated GIF or an MP4 clip. Render the video first. The default file is
 place of the scene without `--scene`). `--output FILE` writes elsewhere: a `.gif` file for `gif`, an
 `.mp4` file for `clip`. It replaces an earlier export, but never the video the export is made from, nor
 [a file of the project](#output-folder-output_dir---output-dir). With `--scene`,
-`--from` / `--to` are seconds from the scene's start (default: the whole scene, kept within it,
+`--from` / `--to` count from the scene's start (default: the whole scene, kept within it,
 including a transition out of it); without it they are times in the video (default: all of it).
+They are seconds, `M:SS` or `H:MM:SS` (`83.5`, `1:23.5`).
 When scenes were edited, added, removed or moved since the video was joined, a warning names them;
 the export still uses that video. A change of the music, mix, chapters or title gives no warning.
 
@@ -638,6 +639,41 @@ the export still uses that video. A change of the music, mix, chapters or title 
   **re-encoded** (H.264 CRF 18, frame-accurate). `--width` / `--fps` re-encode at that size /
   rate. Silent unless `--with-audio` (the sound is then encoded as AAC, cut at the exact start).
   No chapters.
+
+## A moment of the film (`vidgen at`)
+
+```
+vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]
+```
+
+What the **rendered film** shows at a time, for a remark such as "at 1:23 the label is wrong". Render the video
+first; `--preview` looks at the preview render. A `TIME` is seconds, `M:SS` or `H:MM:SS`. An argument of another
+form is the project (default: the current folder; write a folder named `12` as `./12`). Give the project and the
+times one after the other, with the options before or after them.
+
+```
+$ vidgen at 0:12.4 --preview
+0:12.40  (12.400 s, frame 186)
+  scene:   costs (line_chart), 0.20 s into it  video.yaml:58
+  scene:   sales (bar_chart), 6.20 s into it, going out (crossfade)  video.yaml:41
+  beat:    costs_b1, 0.05 s into it  video.yaml:63
+  words:   [Costs] went down by half  (estimated)
+  picture: /films/shop/exports/at/film_preview_0012.400s.png
+```
+
+- **Scenes**: two while a crossfade, push or wipe joins them, the one coming in first.
+- **Beats**: each beat being said, two with `overlap:`. Between beats: `none`, with the beats before and after.
+- **Words**: the word being said in `[ ]`, or the last one said, with up to four words on each side.
+  `(estimated)`: the beat has no [word timings](#captions) for its voice, so the place is worked out from the text.
+- **Lines**: where the scene and the beat are written in the config **as it is now**. When the film is out of date, a
+  warning says so; the scenes, beats and words are still the film's. `(no longer in the config)`: that id is gone.
+- **Picture**: `exports/at/<output>[_<variant>][_preview]_<seconds>s.png`, the film's frame at its full size. A second run
+  replaces it. The film's length as a time gives its last frame; a later time is an error.
+- `--around SECONDS` (at most 30) also writes `..._around_<seconds>s.png`, a contact sheet of the frames from that long before
+  to that long after the time, to see a movement: `--count N` frames (3 to 25, default 9; an even number is made odd),
+  each with its time and scene. The frame of the time is marked `>`. Times outside the film give its first or last frame.
+
+`vidgen still` draws frames of a `web` scene without a render; `vidgen storyboard` shows every beat.
 
 ## Slides (`vidgen slides`)
 
@@ -21497,7 +21533,8 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 `max_scene`, `min_scene`), `audio_check`
 (`vidgen audio check`: `target`, `preset`, `variant`, `preview`), `motion_check` (`vidgen motion check`: `target`, `source`,
 `variant`, `preview`, `draft`, `threshold`, `subject`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
-`image_offset`: returns the contact strips as pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
+`image_offset`: returns the contact strips as pictures), `at` (`vidgen at`: `times`, `project`, `variant`, `preview` default true,
+`around`, `count`, `images`, `image_offset`: returns the sheets, or without `around` the pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
 sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back, `apply`: one whose changed texts are written into the YAML, `beats`: only those of it), `imagegen`, `readback`, `slides`,
@@ -21569,7 +21606,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -21584,7 +21621,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `subtitles`, `slides`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -22096,6 +22133,29 @@ on a failed scene are as for `vidgen render --json`.
 | `max_mb`, `within_budget` | float \| null, bool \| null | the GIF's budget and whether it was met (`null` without `--max-mb`) |
 | `attempts` | list | with `--max-mb`: every GIF encode `{width, fps, bytes}` in order |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen at --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `video` | str | the project folder, the film |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render |
+| `duration`, `fps` | float | of the film |
+| `moments` | list | one per time, in the order given |
+
+Each moment:
+
+| key | type | |
+|---|---|---|
+| `time`, `frame` | float, int | the time asked for, the frame shown then (from 0) |
+| `transition` | str \| null | `crossfade`, `push` or `wipe` while two scenes are on screen |
+| `scenes` | list | `{id, type, offset, file, line, in_config}`, the scene coming in first; `offset`: seconds into it; `file` and `line`: where the config has it, `null` when unknown; `in_config`: `false` when that id is gone |
+| `beats` | list | `{id, offset, text, file, line, in_config, words}`: `text` is the film's; `words`: `null` for a beat without words, else `{now, around, source}` |
+| `words.now`, `words.around` | str \| null, str | the word being said or said last (`null` before the first), and it in `[ ]` with the words around it |
+| `words.source` | str | `audio` (the voice's word timings) or `estimate` |
+| `after`, `before` | str \| null | between beats, the ids of the beats on each side |
+| `picture`, `sheet` | str, str \| null | the PNG files; `sheet` with `--around` |
 
 ### `vidgen subtitles --json`
 

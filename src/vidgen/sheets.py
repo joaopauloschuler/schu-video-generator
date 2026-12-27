@@ -16,6 +16,7 @@ page (longer videos get more pages; a scene continued on the next page repeats i
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -120,11 +121,27 @@ def load_font(size: int, bold: bool = False) -> Font:
         return ImageFont.load_default()
 
 
-def format_time(seconds: float) -> str:
-    """``m:ss.s`` (``75.25`` -> ``1:15.3``)."""
-    tenths = round(seconds * 10)
-    minutes, rest = divmod(tenths, 600)
-    return f"{minutes}:{rest // 10:02d}.{rest % 10}"
+#: Seconds alone: also a negative number, which each command refuses in its own words.
+_SECONDS = re.compile(r"-?(?:[0-9]{1,9}(?:\.[0-9]*)?|\.[0-9]+)")
+_CLOCK = re.compile(r"(?:([0-9]{1,4}):([0-5][0-9])|([0-9]{1,6})):([0-5][0-9](?:\.[0-9]*)?)")
+
+
+def parse_time(text: str) -> float:
+    """A time as a person writes it (``83.5``, ``1:23.5`` or ``1:02:03``) in seconds; :class:`ValueError` for anything else."""
+    if _SECONDS.fullmatch(text):
+        return float(text)
+    match = _CLOCK.fullmatch(text)
+    if match is None:
+        raise ValueError(f"not a time: {text!r} (write 83.5, 1:23.5 or 1:02:03)")
+    hours, minutes_of_hour, minutes, seconds = match.groups()
+    return 3600 * int(hours or 0) + 60 * int(minutes_of_hour or minutes) + float(seconds)
+
+
+def format_time(seconds: float, decimals: int = 1) -> str:
+    """``m:ss.s`` (``75.25`` -> ``1:15.3``), or with more ``decimals`` ``m:ss.sss``."""
+    unit = 10**decimals
+    minutes, rest = divmod(round(seconds * unit), 60 * unit)
+    return f"{minutes}:{rest // unit:02d}.{rest % unit:0{decimals}d}"
 
 
 def _text_width(font: Font, text: str) -> float:

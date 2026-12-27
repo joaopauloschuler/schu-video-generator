@@ -212,7 +212,7 @@ TOOLS = {
     "guide", "init", "plan", "validate", "schema", "lint", "storyboard", "list_scenes", "list_icons", "list_themes", "list_sfx",
     "list_music", "render", "tts", "script", "imagegen", "readback", "slides", "thumbnail", "publish", "export", "review", "subtitles", "dub_track", "gallery", "translate_template",
     "character_sheet", "direct", "screenplay", "cast", "animatic", "music_preview", "story_draft", "shorts_suggest",
-    "music_template", "music_patches", "music_render", "music_check", "music_plan", "audio_check", "motion_check",
+    "music_template", "music_patches", "music_render", "music_check", "music_plan", "audio_check", "motion_check", "at",
     "studio_sessions", "studio_read", "studio_check", "studio_propose", "studio_variations",
     "generate_plan", "generate_run", "generate_status", "generate_takes", "generate_pick", "generate_move_takes", "generate_host_test", "still", "parts", "space_page",
 }
@@ -330,6 +330,31 @@ def test_storyboard_changes_option(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     anyio.run(body)
     assert len(ran) == 1 and "--changes" in ran[0]
+
+
+def test_at_takes_only_times(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True, "moments": []}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("at", {"times": [83.5, "1:02.5"], "around": 0.5})
+        for times in (["../other"], ["--help"], [-1]):   # no project outside the root, no option
+            with pytest.raises(Exception, match="not a time|may not start with"):
+                await server.call_tool("at", {"times": times})
+
+    anyio.run(body)
+    assert ran == [["at", str(tmp_path.resolve()), "83.500000", "62.500000", "--preview", "--around=0.5", "--json"]]
 
 
 def test_script_reads_and_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
