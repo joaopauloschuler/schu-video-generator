@@ -25,6 +25,20 @@ from vidgen.translation_check import missing_terms, number_difference
         ("The 21st century, 45 countries", "21세기, 54개국", "45", "54"),
         ("It has 64 heads.", "इसमें ४६ हेड हैं।", "64", "४६"),
         ("At 2:45 pm", "um 14:54 Uhr", "45", "54"),
+        # up to twenty
+        ("Add 15 grams of coffee.", "Adicione 50 gramas de café.", "15", "50"),
+        ("Wait 4 minutes.", "Espere 40 minutos.", "4", "40"),
+        ("It has 8 layers.", "Tem 6 camadas.", "8", "6"),
+        ("The dose is 0.5 mg.", "Die Dosis beträgt 5 mg.", "0.5", "5"),
+        ("Take 2 pills every 8 hours.", "Tome 2 comprimidos a cada 6 horas.", "8", "6"),
+        # not the converted value
+        ("Water at 93 degrees", "Água a 39 graus", "93", "39"),
+        ("At 98.6°F", "Bei 73 °C", "98.6", "73"),
+        ("Wait 4 minutes at 90 degrees.", "Espere 40 minutos a 90 graus.", "4", "40"),
+        ("60 miles away", "a 10 km", "60", "10"),
+        ("It is 10 feet deep.", "Es ist 30 m tief.", "10", "30"),
+        ("It weighs 150 pounds.", "Pesa 86 kg.", "150", "86"),
+        ("in 2 weeks", "dans 5 semaines", "2", "5"),
     ],
 )
 def test_other_numbers(source: str, text: str, missing: str, added: str) -> None:
@@ -45,6 +59,12 @@ CORRECT = [
     ("A chance of .25", "Eine Chance von 0,25"),
     ("ports 100,200 and 300", "端口100、200和300"),
     ("50.0 degrees", "50 graus"),
+    # small numbers in words on one side
+    ("Mix 2 cups of flour and three eggs.", "Misture duas xícaras de farinha e 3 ovos."),
+    ("He scored 2 of the five goals.", "Er schoss zwei der 5 Tore."),
+    ("Take 1 tablet twice a day.", "Tome un comprimido 2 veces al día."),
+    ("On July 4, 3 ships left.", "7月4日、三隻の船が出港した。"),
+    ("A dozen eggs and 6 rolls", "12 Eier und sechs Brötchen"),
     # number words on one side or on both
     ("100 users, ninety percent of them in Brazil", "Cem usuários, 90% deles no Brasil"),
     ("100 users, and half of them pay", "cent utilisateurs, et 50 % d'entre eux paient"),
@@ -89,6 +109,17 @@ CORRECT = [
     # prices and units
     ("It costs $19.99.", "Custa US$ 19,99."),
     ("€3.50", "3 € 50"),
+    ("Bake at 350 degrees.", "Bei 180 Grad backen."),
+    ("3.6 degrees warmer", "2 Grad wärmer"),
+    ("5 miles", "8 km"),
+    ("1 cup of flour", "120 g Mehl"),
+    ("200 ml", "20cl"),
+    ("for 3 months", "por 90 dias"),
+    ("2 decades", "20 Jahre"),
+    ("6 feet 2 inches tall", "1,88 m groß"),
+    ("on the 3rd floor", "im 2. Stock"),
+    ("Blood pressure of 120/80", "Pressão de 12 por 8"),
+    ("The 19th century", "1800-talet"),
     ("60 miles away", "a 100 km"),
     ("At 98.6°F", "Bei 37 °C"),
     ("It weighs 150 pounds.", "体重は68キロです。"),
@@ -117,6 +148,12 @@ CORRECT = [
 @pytest.mark.parametrize(("source", "text"), [*CORRECT, *((text, source) for source, text in CORRECT)])
 def test_a_correct_translation_is_silent(source: str, text: str) -> None:
     assert number_difference(source, text) is None
+
+
+def test_small_numbers_need_a_language_whose_number_words_are_known() -> None:
+    assert number_difference("3 der fünf Teams", "trois des 5 équipes", "de", "fr") is None
+    assert number_difference("3 der fünf Teams", "três dos 5 times", "de", "pt") is None
+    assert number_difference("Es hat 8 Schichten.", "Tem 6 camadas.", "de", "pt") == (["8"], ["6"])
 
 
 GLOSSARY = {
@@ -167,3 +204,7 @@ def test_glossary_terms(source: str, text: str, missing: list[str]) -> None:
 def test_an_accepted_form_is_found(form: str, text: str) -> None:
     assert missing_terms("a term", text, {"term": form}) == []
     assert missing_terms("a term", "Rien", {"term": form}) == [("term", [form])]
+
+
+def test_a_term_without_a_translation_yet_asks_for_nothing() -> None:
+    assert missing_terms("a term", "Rien", {"term": []}) == []

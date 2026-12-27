@@ -525,7 +525,7 @@ class TranslationReport:
     entry translates (obsolete ones not included). ``references`` followed (place ->
     key), ``broken`` ones (no place names the text) and ``clashing`` places: mapping keys (chart
     series names) that keep the source name because two of a mapping would become the same. ``checked``
-    places: a person checked the translation of the source as it is now; ``glossary``: the file's."""
+    places: a person checked the translation of the source as it is now; ``glossary`` and ``source_language``: the file's."""
 
     file: str
     language: str | None
@@ -540,6 +540,7 @@ class TranslationReport:
     references: dict[str, str] = field(default_factory=dict)
     checked: set[str] = field(default_factory=set)
     glossary: dict[str, str | list[str]] = field(default_factory=dict)
+    source_language: str | None = None
     #: The file does not exist (yet): nothing was translated.
     missing: bool = False
 
@@ -709,7 +710,7 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
     source changed a little (:func:`_is_alike`) is still used, unless another one fits better (:class:`_Rivals`). Texts first, then references, then all
     mapping keys at once (every key and reference is a path in the source config)."""
     out = unshared_copy(data)
-    report = TranslationReport(rel, doc.language, glossary=doc.glossary)
+    report = TranslationReport(rel, doc.language, glossary=doc.glossary, source_language=doc.source_language)
     renames = _KeyRenames()
     siblings = _SiblingTexts(data)
     places = _entry_places(doc.entries, siblings)
@@ -1615,7 +1616,7 @@ def _left_out_variables(project: Project, items: Sequence[TextItem], report: Tra
     return found
 
 
-def _difference_warnings(items: Sequence[TextItem], report: TranslationReport) -> list[str]:
+def _difference_warnings(items: Sequence[TextItem], report: TranslationReport, source_language: str | None, language: str | None) -> list[str]:
     """One warning for each translation, not ``checked``, with other numbers than its source or without the
     translation of a ``glossary`` term, at most ``_SHOWN``, then how many more there are."""
     where = f"translations ({report.file})"
@@ -1625,7 +1626,7 @@ def _difference_warnings(items: Sequence[TextItem], report: TranslationReport) -
             continue
         source, text = (REFERENCE.sub(" ", written) for written in (item.source, report.applied[item.key][1]))
         found = []
-        if (numbers := number_difference(source, text)) is not None:
+        if (numbers := number_difference(source, text, source_language, language)) is not None:
             found.append("source has {}, translation has {}".format(*(", ".join(side) for side in numbers)))
         for term, forms in missing_terms(source, text, report.glossary):
             found.append(f'"{term}" should be ' + " or ".join(f'"{form}"' for form in forms))
@@ -1691,7 +1692,7 @@ def translation_warnings(project: Project) -> list[str]:
     if left_out:
         names = ", ".join(dict.fromkeys(name for missing_names in left_out.values() for name in missing_names))
         out.append(f"{where}: {len(left_out)} translations leave out a variable of their source text: {_few(list(left_out))} (keep {names} in the text)")
-    out += _difference_warnings(items, report)
+    out += _difference_warnings(items, report, report.source_language or project.base_config.language, report.language or project.config.language)
     outdated = [p for p, k in references.items() if k in report.applied and report.references.get(p) != k]
     if outdated or report.broken:
         places = list(dict.fromkeys([*outdated, *report.broken]))

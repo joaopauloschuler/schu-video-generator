@@ -4373,9 +4373,10 @@ translation of a term that its source says (one line per text):
 translations (translations/pt.yaml): scenes.a.beats.a_b3.text: source has 93, translation has 39; "learning rate" should be "taxa de aprendizado"; correct it, or add `checked: true` to the entry if it is right
 ```
 
-- **Numbers**: only when each text has a number that the other one lacks. Whole numbers up to 20 are
-  not compared. A text is skipped when it has a number with a word (`25 thousand`, `2万`), a number above
-  twenty in words, or miles, feet, pounds, degrees and the like, which a translation may convert.
+- **Numbers**: only when each text has a number that the other one lacks. A converted value is accepted
+  (`60 miles` → `100 km`, `350 degrees` → `180 °C`, `2 weeks` → `14 Tage`). Whole numbers up to 20 are compared only when
+  both texts have equally many numbers in digits and one text is English or Portuguese. A text with
+  a number and a word (`25 thousand`, `2万`) or a number above twenty in words is skipped.
 - **Glossary**: whole words of the source, also with a plural `s` or `es`; in the translation, any word order and other endings
   (`taxas de aprendizado`). List an irregular form (`work: [travail, travaux]`). Terms inside a Chinese or
   Japanese source sentence are not found.
