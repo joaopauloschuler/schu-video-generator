@@ -121,6 +121,7 @@ from vidgen.scenes import (  # noqa: F401
     progress,
     quiz,
     quote,
+    ranges,
     riding,
     scatter,
     shot_action,

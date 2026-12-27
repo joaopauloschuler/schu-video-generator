@@ -1,6 +1,8 @@
-"""Dates as positions on an axis, shared by ``timeline`` and ``line_chart``."""
+"""Dates as positions on an axis, shared by ``timeline``, ``line_chart`` and ``ranges``."""
 
+import calendar
 import datetime
+import math
 import re
 from collections.abc import Sequence
 from typing import Any
@@ -8,6 +10,8 @@ from typing import Any
 _NUMBER = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _ISO_DATE = re.compile(r"^(\d{1,4})-(\d{1,2})(?:-(\d{1,2}))?$")
 _FOUR_DIGIT_YEAR = re.compile(r"\d{4}(?:-|$)")
+#: Steps between the ticks of an axis of days, in days and, from one month on, in months.
+_DAY_STEPS, _MONTH_STEPS = (1, 2, 7, 14), (1, 3, 6, 12, 24, 60, 120)
 
 
 def date_position(date: str | int | float) -> float | None:
@@ -58,3 +62,38 @@ def increasing_date_positions(dates: Sequence[str], name: str, otherwise: str) -
             raise ValueError(f"{name}[{i}] ({text!r}) does not come after {name}[{i - 1}] ({dates[i - 1]!r}); dates must increase (or {otherwise})")
         positions.append(position)
     return positions
+
+
+def date_days(text: str) -> range | None:
+    """The days of a date :func:`is_date_text` accepts, as ``date.toordinal()`` numbers: one, or
+    every day of its month or year; ``None`` when it does not exist."""
+    year, month, day = (*map(int, text.strip().split("-")), None, None)[:3]
+    try:
+        first = datetime.date(year, month or 1, day or 1)
+        last = first if day else datetime.date(year, month or 12, calendar.monthrange(year, month or 12)[1])
+    except ValueError:
+        return None
+    return range(first.toordinal(), last.toordinal() + 1)
+
+
+def date_ticks(first: int, last: int, max_ticks: int) -> dict[int, str]:
+    """Ticks, day -> label, for an axis from day ``first`` to ``last`` (``date.toordinal()``
+    numbers): at most ``max_ticks`` (3 or more) days, weeks, months, quarters or years apart, from
+    ``first`` or the month or year before it to the first one at or after ``last``."""
+    for step in _DAY_STEPS:
+        count = math.ceil((last - first) / step) + 1
+        if count <= max_ticks:
+            return {day: datetime.date.fromordinal(day).isoformat() for day in range(first, first + count * step, step) if day <= datetime.date.max.toordinal()}
+    start, end = (datetime.date.fromordinal(min(day, datetime.date.max.toordinal())) for day in (first, last))
+    first_month, last_month = start.year * 12 + start.month - 1, end.year * 12 + end.month - 1 + (end.day > 1)
+    decades = (months * 10**power for power in range(4) for months in (240, 300, 600, 1200))
+    for step in (*_MONTH_STEPS, *decades):
+        months = range(first_month // step * step, last_month + step, step)
+        if len(months) <= max_ticks:
+            break
+    ticks = {}
+    for month in months:
+        if month < 12 * (datetime.MAXYEAR + 1):   # no date before year 1 or after 9999
+            day = datetime.date(month // 12, month % 12 + 1, 1) if month >= 12 else datetime.date.min
+            ticks[day.toordinal()] = day.isoformat()[:4 if step % 12 == 0 else 7]
+    return ticks

@@ -308,6 +308,12 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
             "levels": [{"label": "T:a", "value": 12, "text": "T:text"}, {"label": "T:b", "value": 3}],
         }
     ],
+    "ranges": [
+        {
+            "heading": "T:heading", "rows": [{"label": "T:a", "from": "2026", "to": "2027"}, {"label": "T:b", "from": "2026", "to": "2028"}],
+            "highlight": "T:b", "now": "2026", "now_label": "T:now", "unit": "T:unit", "x_label": "T:x",
+        }
+    ],
     "line_chart": [
         {"x": ["T:jan", "T:feb", "T:mar"], "series": {"T:s1": [1, 2, 1]}, "title": "T:title", "x_label": "T:x", "y_label": "T:y", "unit": "T:unit", "caption": "T:caption",
          "reference_lines": [{"value": 1, "label": "T:line"}], "events": [{"at": "T:feb", "label": "T:event"}],
@@ -469,6 +475,7 @@ REFS: dict[str, dict[str, str]] = {
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
     "levels": {"params.highlight": "params.levels[1].label"},
+    "ranges": {"params.highlight": "params.rows[1].label"},
     "stats": {"params.highlight": "params.items[1].label"},
     "table": {"params.highlight": "params.header[1]"},
     "timeline": {"params.highlight": "params.events[0].title", "params.now": "params.events[0].date"},

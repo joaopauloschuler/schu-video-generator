@@ -98,6 +98,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "gwas": {"title": "GWAS", "plot": "both", "background": 400, "peaks": [{"chromosome": 16, "position": "53.8 Mb", "p": 1e-40, "gene": "FTO"}]},
     "stage": {"characters": [{"name": "pip", "at": "left"}, {"name": "kit", "at": "right", "depth": 0.5}]},
     "levels": {"shape": "funnel", "heading": "H", "levels": [{"label": "One", "value": 4}, {"label": "Two", "value": 3}, {"label": "Three", "value": 1}], "rates": True},
+    "ranges": {"heading": "H", "rows": [{"label": "One", "from": "2026-03", "to": "2026-04"}, {"label": "Two", "from": "2026-04", "to": "2026-06", "mark": "2026-05"}], "now": "2026-05-01"},
     "stats": {"heading": "H", "items": [{"value": 1, "label": "One", "comparison": 2}, {"value": 2, "label": "Two"}]},
     "stat": {"value": 42, "suffix": "%", "label": "L", "context": "C", "comparison": 30, "icon": "rocket"},
     "comparison": {"heading": "H", "columns": [{"heading": "A", "points": ["x", "y"]}, {"heading": "B", "points": ["z"]}]},
@@ -217,6 +218,7 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("chapter", number=None, icon=None, subtitle="") == ["title"]
     assert names("chapter", number="") == ["icon", "title", "subtitle"]
     assert names("levels") == ["heading", "level1", "level:One", "level2", "level:Two", "level3", "level:Three", "rate1", "rate2"]
+    assert names("ranges") == ["heading", "row1", "row:One", "row2", "row:Two", "mark2", "now"]
     assert names("levels", shape="pyramid", rates=False, heading="")[-1] == "level:Three"
     assert names("stats") == ["heading", "item1", "item:One", "value1", "item2", "item:Two", "value2"]
     assert names("stat") == ["icon", "value", "label", "comparison", "context"]
@@ -354,7 +356,7 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
     ("kind", "target"),
     [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
      ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]),
-     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
+     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("ranges", "row2"), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
      ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
      ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
      ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card); image_compare: its divider still moves (test_image_compare)

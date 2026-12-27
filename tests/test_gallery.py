@@ -69,7 +69,7 @@ def folder_of(web: bool) -> Path:
 
 
 #: Built-in types whose gallery entry is still to be rendered (see tasklist.md).
-GALLERY_PENDING: dict[str, str] = {"levels": "the budget of docs/gallery is spent", "image_compare": "the budget of docs/gallery is spent", "terminal_compare": "Step 479 follow-up"}
+GALLERY_PENDING: dict[str, str] = {"levels": "the budget of docs/gallery is spent", "ranges": "the budget of docs/gallery is spent", "image_compare": "the budget of docs/gallery is spent", "terminal_compare": "Step 479 follow-up"}
 
 
 def committed_gallery() -> list[gallery.GalleryType]:

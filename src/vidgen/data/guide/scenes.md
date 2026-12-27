@@ -40,6 +40,7 @@ project's own scene types, in its theme).
 | a signalling pathway: ligands, receptors, kinase cascades, second messengers, genes, in compartment bands, SBGN-style (arrows, T-bars, P marks); a signal spreading, inhibitors, knockouts, drugs | `pathway` | `title`, `template` (gpcr_camp_pka, rtk_ras_mapk, pi3k_akt), `nodes` (id, kind, label, in, gene, state, marks, role), `edges` (a -> b activates, a -o b catalyses, a => b translocates, an arrow with a bar inhibits, or {from, to, type, effect, site, feedback, label}), `remove`, `species`, `direction`; the actions signal, inhibit, knockout, drug, amplify, focus |
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
+| ranges side by side: salaries, temperatures, a plan of tasks from start to end date (a Gantt chart) | `ranges` | `rows` (label, from, to, mark, icon, color; 1-12, one per beat; all numbers or all dates), `heading`, `now` (a date: a line across the rows), `unit`, `x_label`, `show_values`, `highlight`, `reveal: all` |
 | two to six key numbers together (a year in numbers, KPIs) | `stats` | `items` (value, label, prefix, suffix, unit, icon, comparison; one per beat), `heading`, `highlight` |
 | ordered layers or stages: a pyramid (needs, priorities, kinds of evidence) or a funnel (visits, sign-ups, sales) | `levels` | `shape` (pyramid, funnel), `levels` (label, value, text, icon, color; top to bottom, 2-7, one per beat), `heading`, `rates: true` (funnel: the share that reaches the next level, computed), `widths: values`, `reveal_from`, `highlight` |
 | categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values`; `data` (a CSV file instead of the lists) |
@@ -106,7 +107,7 @@ scenes have a `duration` instead of beats (show each chapter card for about 3.5 
 and title). Every header-band type
 accepts `heading` and `title` alike.
 A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
-Chart, table, plot, `stat`, `stats` and `levels` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
+Chart, table, plot, `stat`, `stats`, `levels` and `ranges` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
 Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.
@@ -837,6 +838,21 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "Fifteen percent of them sign up."
     - text: "And about one in eight of those pays."
     - text: "Those two hundred and forty pay for everything else."
+- id: renovation
+  type: ranges
+  params:
+    heading: "Kitchen renovation"
+    rows:                        # 1-12, one per beat; all dates or all numbers ({from: 31000, to: 47000})
+      - {label: "Demolition", from: 2026-03-01, to: 2026-03-14}   # to is included; also 2026-03 or "2026"
+      - {label: "Plumbing", from: 2026-03-10, to: 2026-04-05, icon: droplet, mark: 2026-03-31}   # mark: a tick
+      - {label: "Tiles", from: 2026-04-06, to: 2026-04-20}
+    now: 2026-03-20              # dates only
+    highlight: "Plumbing"        # a last step: the others dim
+  beats:
+    - text: "The old kitchen comes out in two weeks."
+    - text: "The new pipes overlap with that."
+    - text: "The tiles wait for the pipes."
+    - text: "So the plumber decides when we are done."
 - id: speed
   type: bar_chart
   params: {title: "Render time per minute", labels: ["480p", "1080p", "4K"], values: [0.4, 2.6, 9.8], unit: " min", caption: "Measured on 2 CPUs"}

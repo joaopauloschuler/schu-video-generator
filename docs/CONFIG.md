@@ -4268,7 +4268,7 @@ thumbnail are in its language when their texts are translated.
 
 #### Number marks (`number_marks`)
 
-The charts, `table`, `stat`, `stats`, `levels`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
 legend of `map` and extensions that use `format_value` write their numbers with the marks of the
 video's `language`:
 
@@ -6596,7 +6596,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -6608,7 +6608,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -7173,7 +7173,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
-  in the data (also of `stat`, `stats`, `levels` and `icon_array`) is an error, because YAML reads another number (105, 8).
+  in the data (also of `stat`, `stats`, `levels`, `ranges` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### Data from a CSV file (`data`)
 
@@ -13413,6 +13413,73 @@ the video's [number marks](#number-marks-number_marks).
     - text: "Those two hundred and forty pay for everything else."
 ```
 
+### `ranges`
+
+One to twelve rows, each a bar from a low to a high number or from a start to an end date, over a
+shared axis: pay, temperatures, a plan of tasks. Steps: one per row (heading, axis and `now` line
+come with the first); `reveal: all` shows every row in beat 1. With `highlight`, a last step dims the
+other rows and gives the chosen bar `highlight_color`. With fewer beats than rows they are spread
+evenly; extra beats hold. [Action targets](#beat-actions): `heading`, `row<N>` (1-based),
+`row:<label>`, `mark<N>` (the mark of row N), `now`.
+
+The labels stand left of the bars and the values right of them. In a vertical frame, and where that
+would leave the bars less than 40% of the width, both stand above the bar. All labels share one
+size (1.3x in a vertical frame), reduced down to the readable size where space is short, and further
+with a warning in the render log. A bar is never too narrow to see, even one day in many years.
+
+| param | type | default | |
+|---|---|---|---|
+| `rows` | list (1–12) | required | from top to bottom, see below |
+| `heading` | str | `""` | |
+| `now` | date | none | rows of dates: a line across all rows at this date; the axis grows to include it |
+| `now_label` | str | `Now` | text above that line |
+| `highlight` | int \| str | none | row (0-based index, or label) that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `show_values` | bool | numbers: `true`; dates: `false` | write `from` and `to` of each row, dates as typed |
+| `unit`, `value_format` | str | `""`, the decimals the values need | as in [`pie`](#pie); for numbers, also on the axis |
+| `x_label` | str | `""` | title under the axis |
+| `color`, `highlight_color` | color | `primary`, `highlight` | of the bars, of the highlighted one |
+| `mark_color`, `now_color` | color | `text`, `accent` | |
+| `label_color`, `value_color`, `icon_color`, `heading_color` | color | `text`, `text`, `primary`, `text` | |
+| `label_size`, `value_size`, `heading_size` | size | `body`, `caption`, `heading` | `value_size`: values, `now_label` and the texts of the axis |
+
+A row is `{label, from, to, mark, icon, color}`: `label`, `from` and `to` are required and no two
+labels are the same; `mark` is a tick on the bar; `color` is this bar's. The values are all numbers
+or all dates:
+
+- **Numbers:** `to` is larger than `from`. The axis need not start at 0.
+- **Dates:** `YYYY-MM-DD`, `YYYY-MM` or a year in quotes (`"2026"`; without quotes it is a number).
+  `to` is included: the bar ends after that day, month or year, so a task of one day has the same
+  `from` and `to`. `mark` and `now` stand in the middle of their day, month or year. The axis is
+  labelled with days (`2026-03-14`), months (`2026-03`) or years.
+
+```yaml
+- id: renovation
+  type: ranges
+  params:
+    heading: "Kitchen renovation"
+    rows:
+      - {label: Demolition, from: 2026-03-01, to: 2026-03-14}
+      - {label: Plumbing, from: 2026-03-10, to: 2026-04-05, icon: droplet}
+    now: 2026-03-20
+    highlight: Plumbing
+  beats:
+    - text: "The old kitchen comes out in two weeks."
+    - text: "The new pipes overlap with that."
+    - text: "So the plumber decides when we are done."
+
+- id: pay
+  type: ranges
+  params:
+    unit: " €"
+    rows:
+      - {label: Nurse, from: 31000, to: 47000, mark: 38000}
+      - {label: Teacher, from: 36000, to: 58000, mark: 45500}
+  beats:
+    - text: "Half of all nurses earn less than thirty-eight thousand euros."
+    - text: "Teachers start a little higher."
+```
+
 ### `chapter`
 
 A section divider: an optional number, the chapter's `title`, an optional subtitle and icon.
@@ -19359,6 +19426,7 @@ a title card, a `transform` of a bar).
 | `stat` | `icon`, `value`, `label`, `comparison`, `context` | reveal, dim, highlight, zoom | `reveal: value` early runs the count; `comparison` is the change chip with its text |
 | `stats` | `heading`, `item<N>`, `item:<label>`, `value<N>` | reveal, dim, highlight, zoom | an item is its number, label and comparison; `{reveal: value2, at: "@word"}` counts that number on the word, its label comes at its own step |
 | `levels` | `heading`, `level<N>`, `level:<label>`, `rate<N>` | reveal, dim, highlight, zoom | a level is its slice of the shape with its texts (a `box` frames the slice); N counts from the top, also in a pyramid; `rate2` leads from level 2 to level 3 |
+| `ranges` | `heading`, `row<N>`, `row:<label>`, `mark<N>`, `now` | reveal, dim, highlight, zoom | a row is its label, bar, values and mark (a `box` frames the bar); `mark2` is the mark of row 2; `{reveal: mark2, at: "@word"}` or `reveal: now` shows it on that word (the scene then leaves it to the action) |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
