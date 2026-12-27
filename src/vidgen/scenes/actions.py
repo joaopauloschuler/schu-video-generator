@@ -646,6 +646,8 @@ class Zoom(Action):
     #: nothing takes it back), and the scene's shot when the zoom started.
     before: tuple[float, np.ndarray] | None = None
     shot: dict[str, Any] | None = None
+    #: Whether the zoom did nothing: the view was there already.
+    camera_stayed = False
 
     def _region(self) -> bool:
         return self.options.x is not None or self.options.y is not None
@@ -686,11 +688,13 @@ class Zoom(Action):
             factor = base
         elif factor <= base * 1.01:
             log.warning("scene '%s': zoom on %s: the targets already fill the frame; the camera stays (use scale)", scene.spec.id, names)
+            self.camera_stayed = True
             return []
         width, height = fw / factor, fh / factor
         center = view_center_within(scene.camera_bounds(), ((left + right) / 2, (bottom + top) / 2), width, height)
         if full_view and not move_camera_back(scene, (width, np.array([*center, 0.0]))):
             log.warning("scene '%s': zoom on %s: the camera already shows the full view (the area covers it)", scene.spec.id, names)
+            self.camera_stayed = True
             return []
         if full_view:   # it stays there: nothing takes the camera back, nor on to a view of an earlier zoom
             for zoom in scene.action_uses("zoom"):
@@ -733,8 +737,9 @@ class Zoom(Action):
             )
 
     def is_temporary(self) -> bool:
-        """With ``hold`` the camera stays (a zoom of a plot's axes always goes back)."""
-        return self._region() or not self.options.hold
+        """With ``hold`` the camera stays (a zoom of a plot's axes always goes back); a zoom that
+        did nothing has nothing to undo."""
+        return self._region() or not (self.options.hold or self.camera_stayed)
 
     def opens_scene(self) -> bool:
         """A ``cut`` zoom at a scene's very start frames the scene from its first frame."""

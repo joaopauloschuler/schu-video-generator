@@ -230,7 +230,8 @@ class Action:
 
     def is_temporary(self) -> bool:
         """Whether this use is undone by the end of its beat: the class's :attr:`temporary`,
-        unless an option says otherwise (``hold`` of ``zoom``). Default: :attr:`temporary`."""
+        unless an option says otherwise (``hold`` of ``zoom``). Asked again after :meth:`apply`:
+        ``False`` when that left nothing to undo. Default: :attr:`temporary`."""
         return self.temporary
 
     def opens_scene(self) -> bool:
@@ -582,8 +583,9 @@ class ActionRunner:
         return ids[ids.index(use.config.until) - 1]
 
     def _mark_applied(self, use: ActionUse) -> None:
-        """Mark ``use`` as applied, and let it take over (:meth:`Action.take_over`) the temporary
-        actions of its type that end no later, the latest applied first."""
+        """Mark ``use`` as applied and drop the undoings it makes needless: those of the actions it
+        takes over (:meth:`Action.take_over`; the latest applied first), and its own when it is
+        not temporary."""
         use.applied = True
         temporary = use.action.is_temporary()
         order = {b.id: k for k, b in enumerate(self.scene.beats)}
@@ -594,6 +596,8 @@ class ActionRunner:
                 self._pending = [d for d in self._pending if d.use is not earlier]
         if temporary:
             self._temporary.append(use)
+        else:
+            self._pending = [d for d in self._pending if d.use is not use]
 
     def wait(self, frames: int) -> None:
         """Wait ``frames`` frames, playing the actions that fall due meanwhile."""

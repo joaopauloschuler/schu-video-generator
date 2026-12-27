@@ -524,6 +524,8 @@ def zoom_to(x: int | str, scale: float | None, at: float = 0.0, **more: Any) -> 
         ([[zoom_to(1, 2, cut=True), zoom_to(2, 4, cut=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # both open the scene
         ([[zoom_to("wall", None, 0.1), zoom_to(2, 4, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),   # the first did not move the camera
         ([[zoom_to(1, 2, 0.1), zoom_to("wall", None, 0.5, hold=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # nor the second here
+        ([[zoom_to(1, 2, 0.1), zoom_to("wall", None, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to("wall", None, 0.5)], [], []], [(2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
         # a short zoom inside a longer one: back to the longer one's view
         ([[zoom_to(1, 2, 0.1, until="b3")], [zoom_to(2, 4, 0.1, until="b3")], []], [(2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
         ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to(2, 4, 0.5)], [], []], [(2.0, 1.0), WIDE, WIDE], [(9.0, 1.0, 2.0), (19.0, 1.0, 1.0)]),
