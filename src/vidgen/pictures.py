@@ -9,6 +9,7 @@ so pixel areas (``units: px``) and the drawn picture agree.
 from __future__ import annotations
 
 import io
+import math
 import struct
 from pathlib import Path
 
@@ -121,3 +122,28 @@ def crop_to_fill(image: Image.Image, columns: int, rows: int, focus: tuple[float
     x, y, w, h = cover_crop(image.width / image.height, columns / rows, focus)
     part = (x * image.width, y * image.height, (x + w) * image.width, (y + h) * image.height)
     return image.resize((columns, rows), Image.Resampling.LANCZOS, box=part)
+
+
+def push_box(focus: tuple[float, float], scale: float) -> tuple[float, float, float, float]:
+    """The part ``(left, top, right, bottom)`` (fractions) of a picture that fills the frame when it
+    is ``scale`` times as large and its point ``focus`` stays where it was."""
+    left, top = focus[0] * (1 - 1 / scale), focus[1] * (1 - 1 / scale)
+    return left, top, left + 1 / scale, top + 1 / scale
+
+
+def fill_for_push(image: Image.Image, columns: int, rows: int, focus: tuple[float, float], largest: float) -> tuple[Image.Image, tuple[float, float]]:
+    """``image`` cropped to fill a frame of ``columns`` x ``rows`` pixels, ``largest`` times as large
+    so that the end of a push that far is not enlarged, and where in it the point ``focus`` is."""
+    from vidgen.clips import cover_crop
+
+    x, y, w, h = cover_crop(image.width / image.height, columns / rows, focus)
+    filling = crop_to_fill(image, math.ceil(columns * largest), math.ceil(rows * largest), focus)
+    return filling, ((focus[0] - x) / w, (focus[1] - y) / h)
+
+
+def pushed_in(filling: Image.Image, focus: tuple[float, float], scale: float, columns: int, rows: int) -> Image.Image:
+    """The frame of ``columns`` x ``rows`` pixels when ``filling`` (:func:`fill_for_push`) is pushed in on
+    ``focus`` to ``scale``."""
+    left, top, right, bottom = push_box(focus, scale)
+    box = left * filling.width, top * filling.height, right * filling.width, bottom * filling.height
+    return filling.resize((columns, rows), Image.Resampling.BICUBIC, box=box)

@@ -15,6 +15,8 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp
 from vidgen.speech import audio_duration
 
+#: File types accepted as video clips (anything PyAV decodes works; these are checked by validate).
+CLIP_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
 #: How a Git LFS pointer file begins.
 _LFS_POINTER = b"version https://git-lfs.github.com/spec/"
 #: How a web page begins, after an XML declaration and comments. An SVG's first tag is ``<svg``.

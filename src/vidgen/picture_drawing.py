@@ -4,6 +4,10 @@ Manim enlarges a whole picture to its size on screen before it cuts out the fram
 zoomed in 8x costs seconds and a gigabyte per frame. :func:`install_cropped_drawing` gives a
 camera the same drawing limited to the frame: the same transform and resampling, so the pixels
 differ from Manim's by rounding only.
+
+Manim blends a picture as if the frame's colours were not multiplied by their alpha, but Cairo's
+are: on a transparent ground a half-transparent edge comes out too bright. A camera whose ground
+is transparent draws pictures with the module's own blend (:func:`lay_over`).
 """
 
 from __future__ import annotations
@@ -18,21 +22,42 @@ from PIL import Image
 _KNOWN_METHOD = frozenset({"points_to_subpixel_coords", "get_pixel_array", "PERSPECTIVE", "resampling_algorithm"})
 
 
-def install_cropped_drawing(camera: Any) -> None:
+def install_cropped_drawing(camera: Any, *, see_through: bool = False) -> None:
     """Let ``camera`` (Manim's Cairo camera) draw a picture that reaches beyond the frame only
     where it shows. Pictures inside the frame, and every picture with a Manim that draws them
-    another way, are drawn by Manim. Install it before anything else wraps the camera's picture
-    drawing."""
+    another way, are drawn by Manim. ``see_through``: the camera's ground is transparent. Install
+    it before anything else wraps the camera's picture drawing."""
     code = getattr(type(camera).display_image_mobject, "__code__", None)
-    if code is None or not _KNOWN_METHOD <= set(code.co_names):
-        return
     original = camera.display_image_mobject
 
     def display(image_mobject: Any, pixel_array: np.ndarray) -> None:
         if not _draw_visible_part(camera, image_mobject, pixel_array):
             original(image_mobject, pixel_array)
 
-    camera.display_image_mobject = display
+    draw = display if code is not None and _KNOWN_METHOD <= set(code.co_names) else original
+
+    def display_see_through(image_mobject: Any, pixel_array: np.ndarray) -> None:
+        alone = np.zeros_like(pixel_array)
+        draw(image_mobject, alone)
+        alone[..., :3] = _share(alone[..., :3], alone[..., 3:])
+        pixel_array[:] = lay_over(alone, pixel_array)
+
+    if see_through:
+        camera.display_image_mobject = display_see_through
+    elif draw is not original:
+        camera.display_image_mobject = draw
+
+
+def _share(values: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """``values * alpha / 255``, rounded (both uint8)."""
+    product = values * alpha.astype(np.uint16) + np.uint16(128)
+    product += product >> 8
+    return (product >> 8).astype(np.uint8)
+
+
+def lay_over(above: np.ndarray, under: np.ndarray) -> np.ndarray:
+    """The RGBA pixels ``above`` over ``under``, both with their colours multiplied by their alpha."""
+    return above + _share(under, 255 - above[..., 3:])
 
 
 def _draw_visible_part(camera: Any, image_mobject: Any, pixel_array: np.ndarray) -> bool:
@@ -82,4 +107,4 @@ def _moved(coefficients: np.ndarray, dx: int, dy: int) -> np.ndarray:
     return np.array([a, b, a * dx + b * dy + c, d, e, d * dx + e * dy + f, g, h]) / scale
 
 
-__all__ = ["install_cropped_drawing"]
+__all__ = ["install_cropped_drawing", "lay_over"]

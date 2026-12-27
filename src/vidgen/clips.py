@@ -34,13 +34,11 @@ from PIL import Image as PILImage
 from vidgen.browser.frames_clip import ALPHA_TITLE
 from vidgen.errors import VidgenError
 from vidgen.hdr import BT2020_MATRIX, HDR_TRANSFERS, UNSTATED, standard_colours
-from vidgen.media_check import disguise
+from vidgen.media_check import CLIP_SUFFIXES, disguise
 from vidgen.redact import MIN_BLOCK, RedactedArea, redact_pixels
 from vidgen.render.encode_colors import rgb_options
 from vidgen.render.ffmpeg import AUDIO_RATE, find_ffmpeg, run_ffmpeg
 
-#: File types accepted as clips (anything PyAV decodes works; these are checked by validate).
-CLIP_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
 #: Slowest and fastest playback speeds (FFmpeg's ``atempo`` chains cover this range).
 MIN_SPEED, MAX_SPEED = 0.25, 4.0
 #: How far before a part's ``end`` its last shown moment is (seconds; less than a frame at

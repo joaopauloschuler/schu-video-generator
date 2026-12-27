@@ -17,7 +17,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from vidgen import registry
-from vidgen.backdrop import picture_location, scene_backdrop
+from vidgen.backdrop import key_location, scene_backdrop
 from vidgen.config import SceneConfig
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
@@ -56,8 +56,10 @@ def scene_file_problems(index: int, entry: SceneType, params: Any, project: Proj
 
 def backdrop_problems(index: int, scene: SceneConfig, entry: SceneType, params: Any, project: Project) -> list[Problem]:
     """What is wrong with the ``backdrop:`` of ``scenes[index]``, whose validated params are ``params``: one written
-    on a scene that shows none, or its picture file."""
+    on a scene that shows none, or its file."""
+    from vidgen.clips import probe_clip
     from vidgen.scenes.image import check_pixel_picture
+    from vidgen.scenes.video_clip import check_clip
 
     backdrop = scene_backdrop(project.config, scene)
     if backdrop is None:
@@ -67,8 +69,14 @@ def backdrop_problems(index: int, scene: SceneConfig, entry: SceneType, params: 
             return []
         return [Problem(f"scenes[{index}].backdrop", f"type '{scene.type}' fills the frame itself, so a backdrop would not show; "
                                                      "remove it (the video's backdrop: skips this scene)")]
-    where = picture_location(project.config, index)
-    return [Problem(where, message.removeprefix(f"{where}: ")) for message in check_pixel_picture(project, backdrop.path, where, "a backdrop")]
+    where = key_location(project.config, index)
+    if not backdrop.is_clip:
+        messages = check_pixel_picture(project, backdrop.path, where, "a backdrop")
+    else:
+        messages = check_clip(project, backdrop.path, where)
+        if not messages and backdrop.start >= (length := probe_clip(project.root / backdrop.path).duration):
+            return [Problem(key_location(project.config, index, "start"), f"{backdrop.path} is only {length:.1f} s long")]
+    return [Problem(where, message.removeprefix(f"{where}: ")) for message in messages]
 
 
 def drawn_scene_problems(project: Project, scene_ids: Collection[str], theme: Theme | None) -> list[Problem]:

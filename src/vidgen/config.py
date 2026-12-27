@@ -24,6 +24,7 @@ from pydantic import (
     GetJsonSchemaHandler,
     ModelWrapValidatorHandler,
     PlainSerializer,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -987,19 +988,45 @@ UnitShare = Annotated[float, Field(ge=0, le=1)]
 PictureFile = Annotated[str, Field(min_length=1)]
 #: A blur's radius in pixels of a frame 1080 pixels on its shorter side.
 BackdropBlur = Annotated[float, Field(ge=0, le=100)]
+#: How a picture behind the scenes moves.
+BackdropMotion = Literal["none", "drift"]
 
 
 class BackdropConfig(_Strict):
-    """``backdrop:``: a still picture that fills the frame behind the content of every scene."""
+    """``backdrop:``: a picture or a looping clip that fills the frame behind the content of every scene."""
 
     path: PictureFile
-    """Picture file relative to the project (assets/city.jpg): a .png, .jpg, .webp..., not an .svg; cropped to fill the frame."""
+    """File relative to the project: a picture (.png, .jpg, .webp..., not an .svg) or a clip (.mp4, .mov, .m4v, .webm, .mkv), which plays without its sound and starts again when it ends; cropped to fill the frame."""
     shade: UnitShare = 0.8
     """How much of the theme's background covers the picture (0-1), so that text reads on it: 0 shows the picture as it is, 1 only the background; a light theme makes the picture lighter."""
     blur: BackdropBlur = 0.0
     """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
     focus: tuple[UnitShare, UnitShare] = (0.5, 0.5)
-    """[x, y] in 0-1 (0,0 = top left): the point of the picture kept nearest the middle when it is cropped."""
+    """[x, y] in 0-1 (0,0 = top left): the point of the picture kept nearest the middle when it is cropped, and the one motion: drift moves in on."""
+    start: NonNegativeFloat = 0.0
+    """Clips only: where in the file each scene starts it, and where it starts again, in seconds."""
+    motion: BackdropMotion = "none"
+    """Pictures only: none (still), or drift: a slow zoom in to 1.08 times over each scene."""
+
+    @property
+    def is_clip(self) -> bool:
+        """Whether ``path`` is a video file."""
+        from vidgen.media_check import CLIP_SUFFIXES
+
+        return self.path.lower().endswith(CLIP_SUFFIXES)
+
+    @property
+    def moves(self) -> bool:
+        """Whether its picture changes while a scene runs."""
+        return self.is_clip or self.motion == "drift"
+
+    @model_validator(mode="after")
+    def _keys_of_its_kind(self) -> BackdropConfig:
+        if self.start > 0 and not self.is_clip:
+            raise ValueError("start: where a clip starts playing; a picture has none")
+        if self.motion == "drift" and self.is_clip:
+            raise ValueError("motion: drift zooms in on a picture; a clip moves by itself")
+        return self
 
 
 class BackdropOverride(_Strict):
@@ -1007,13 +1034,17 @@ class BackdropOverride(_Strict):
     this scene (``path`` is required when the video has none)."""
 
     path: PictureFile | None = None
-    """Another picture; it is cropped around its middle unless this scene also gives focus."""
+    """Another picture or clip; the video's focus, start and motion belong to its own file and do not count for this one."""
     shade: UnitShare | None = None
     """How much of the theme's background covers the picture (0-1)."""
     blur: BackdropBlur | None = None
     """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
     focus: tuple[UnitShare, UnitShare] | None = None
     """[x, y] in 0-1: the point of the picture kept nearest the middle when it is cropped."""
+    start: NonNegativeFloat | None = None
+    """Clips only: where in the file it starts, in seconds."""
+    motion: BackdropMotion | None = None
+    """Pictures only: none (still) or drift (a slow zoom in)."""
 
 
 #: A scene's ``backdrop:``: false (none in this scene), true or unset (the video's), a picture
@@ -4191,7 +4222,7 @@ class SceneConfig(_Strict):
     host: SceneHost | None = None
     """The cartoon host beside this scene's content: false for none, a character name, or {character, side, size, place, floor, facing, speaks, pose, expression, auto_direct} changing the video's host here; default the video's host."""
     backdrop: SceneBackdrop | None = None
-    """The picture behind this scene's content: false for none, a picture file, or {path, shade, blur, focus} changing the video's backdrop here; default the video's backdrop."""
+    """The picture or clip behind this scene's content: false for none, a file, or {path, shade, blur, focus, start, motion} changing the video's backdrop here; default the video's backdrop."""
     references: list[ReferenceConfig] = Field(default_factory=list, max_length=12)
     """Sources of what the scene shows ({label, doi | pmid | isbn | url, id}): numbered across the video, shown as small citations (the video's citations:) and listed in the description; never invent one."""
     figure_credit: FigureCreditConfig | None = None
@@ -4516,7 +4547,7 @@ class VideoConfig(_Strict):
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     """Colors, sizes, font and background."""
     backdrop: Literal[False] | PictureFile | BackdropConfig | None = None
-    """A picture behind the content of every scene that does not fill the frame itself: a picture file, or {path, shade, blur, focus}; a scene's backdrop: wins (false: none)."""
+    """A picture or a looping, muted clip behind the content of every scene that does not fill the frame itself: a file, or {path, shade, blur, focus, start, motion}; a scene's backdrop: wins (false: none)."""
     voice: VoiceConfig = Field(default_factory=VoiceConfig)
     """Text-to-speech voice."""
     voices: dict[Identifier, VoiceEntry] = Field(default_factory=dict)

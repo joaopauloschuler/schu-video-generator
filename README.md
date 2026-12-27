@@ -970,7 +970,7 @@ remaining rendering tests. No test needs network or keys.
   [example](examples/host-explainer)).
 - **A picture behind any scene**: `backdrop: assets/city.jpg` fills the frame behind the content of
   every scene, cropped to the format and shaded with the theme's background so that text reads;
-  per scene another picture, `shade`, `blur` or none
+  per scene another picture, `shade`, `blur` or none; it can be a looping clip or zoom in slowly
   ([docs](docs/CONFIG.md#a-picture-behind-any-scene-backdrop)).
 - **Theme presets** (`theme: {preset: warm_editorial}`; seven built in: `dark_tech`, the default
   look, `light_academic`, `high_contrast`, `warm_editorial`, `brand_neutral`, `soft_pastel`,

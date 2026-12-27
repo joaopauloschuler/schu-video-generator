@@ -2,7 +2,6 @@
 the scene under it runs on."""
 
 import logging
-import math
 from collections.abc import Hashable, Sequence
 from functools import cached_property
 from typing import Annotated, Any, Literal, NamedTuple
@@ -97,13 +96,6 @@ class Source(NamedTuple):
     index: int
     picture: PILImage.Image | ClipReader
     focus: tuple[float, float]
-
-
-def push_box(focus: tuple[float, float], scale: float) -> tuple[float, float, float, float]:
-    """The part ``(left, top, right, bottom)`` (fractions) of a picture that fills the frame when it
-    is ``scale`` times as large and its point ``focus`` stays where it was."""
-    left, top = focus[0] * (1 - 1 / scale), focus[1] * (1 - 1 / scale)
-    return left, top, left + 1 / scale, top + 1 / scale
 
 
 def _anchor_problems(project: Any, scene_id: str, item: Cutaway) -> list[str]:
@@ -334,7 +326,7 @@ class Cutaways(Overlay):
         return self._source
 
     def _opened(self, index: int) -> Source:
-        from vidgen.pictures import crop_to_fill, open_upright
+        from vidgen.pictures import fill_for_push, open_upright
 
         item = self.options.items[index]
         path = self.context.project.asset(item.path)
@@ -342,21 +334,19 @@ class Cutaways(Overlay):
         if item.is_clip:
             return Source(index, ClipReader(path, (width, height), cover_crop(self._clips[index].aspect, width / height, item.focus)), item.focus)
         photo = open_upright(path).convert("RGBA")
-        x, y, w, h = cover_crop(photo.width / photo.height, width / height, item.focus)
-        largest = PUSH if item.motion == "push" else 1.0   # so that the end of a push is not enlarged
-        filling = crop_to_fill(photo, math.ceil(width * largest), math.ceil(height * largest), item.focus)
-        return Source(index, PILImage.fromarray(_on_background(np.asarray(filling))), ((item.focus[0] - x) / w, (item.focus[1] - y) / h))
+        filling, focus = fill_for_push(photo, width, height, item.focus, PUSH if item.motion == "push" else 1.0)
+        return Source(index, PILImage.fromarray(_on_background(np.asarray(filling))), focus)
 
     def _pixels(self, index: int, moment: float) -> np.ndarray:
         """The item's picture at ``moment`` (see :meth:`state`): the frame's pixels, RGB."""
+        from vidgen.pictures import pushed_in
+
         picture, focus = self._open(index)[1:]
         if isinstance(picture, ClipReader):
             return _on_background(picture.frame(moment))
         if self.options.items[index].motion == "none":
             return np.asarray(picture)
-        left, top, right, bottom = push_box(focus, 1 + (PUSH - 1) * moment)
-        box = left * picture.width, top * picture.height, right * picture.width, bottom * picture.height
-        return np.asarray(picture.resize((int(config.pixel_width), int(config.pixel_height)), PILImage.Resampling.BICUBIC, box=box))
+        return np.asarray(pushed_in(picture, focus, 1 + (PUSH - 1) * moment, int(config.pixel_width), int(config.pixel_height)))
 
 
 def _on_background(pixels: np.ndarray) -> np.ndarray:

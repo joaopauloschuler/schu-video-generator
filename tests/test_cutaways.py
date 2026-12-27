@@ -26,11 +26,12 @@ from vidgen.activity import MotionTrack, activity_document
 from vidgen.cli import _clip_names, project_problems
 from vidgen.lint import lint_project
 from vidgen.overlays import RESERVE_GAP, mobject_region
+from vidgen.pictures import push_box
 from vidgen.project import Project
 from vidgen.regions import safe_area
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.worker import scene_layout_path
-from vidgen.scenes.cutaways import PUSH, push_box
+from vidgen.scenes.cutaways import PUSH
 from vidgen.videoplan import VideoPlan
 
 RED, GREEN, BLUE = (220, 30, 30), (30, 200, 60), (40, 60, 230)

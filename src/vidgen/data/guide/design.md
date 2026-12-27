@@ -20,13 +20,17 @@ theme:
   colors: {primary: "#0B5FFF"}
 ```
 
-**A picture behind the content.** `backdrop: assets/city.jpg` at the top of `video.yaml` puts a
-picture behind every scene (not `stage`, `card`, `3d`, `space`), shaded with the theme's background
-so that text reads; `{path, shade: 0.8, blur: 0, focus: [0.5, 0.5]}` sets how much (`shade`), a
-blur and the point kept when it is cropped. A scene changes it (`backdrop: {shade: 0.9}`, `backdrop:
-assets/lab.jpg`) or drops it (`backdrop: false`). Keep `shade` at 0.8 or more and blur a busy
-picture (`blur: 10`): small `dim` text is the first to get hard to read, and lint can miss it, so
-look at the storyboard.
+**A picture or a clip behind the content.** `backdrop: assets/city.jpg` at the top of
+`video.yaml` puts a picture behind every scene (not `stage`, `card`, `3d`, `space`), shaded with
+the theme's background so that text reads; `{path, shade: 0.8, blur: 0, focus: [0.5, 0.5]}` sets
+how much (`shade`), a blur and the point kept when it is cropped. A scene changes it (`backdrop:
+{shade: 0.9}`, `backdrop: assets/lab.jpg`) or drops it (`backdrop: false`). It can move: a clip
+(`{path: assets/city.mp4, start: 3}`) plays muted and loops in every scene, and `motion: drift`
+zooms slowly in on a picture. Every frame then differs, so the render takes longer, and lint's
+`dead_air` no longer tells you that the content stands still. Choose a calm clip and blur it, or
+it draws the eye from the text. Keep `shade` at 0.8 or more and blur a busy picture (`blur: 10`):
+small `dim` text is the first to get hard to read, and lint can miss it, so look at the
+storyboard.
 
 **Another font.** Put the font's `.ttf`, `.otf` or `.woff` file (and its licence) in the project's
 `fonts/` folder and name its family: `theme: {font: "Space Grotesk"}` (or one role: `fonts:

@@ -43,7 +43,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `vars`, `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `sets` | `{}` | named `stage` sets (`name: {background, layers, props, marks, light, wind...}`) a stage scene uses with `set: NAME`; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `theme` | see [theme](#theme) | preset, colors, sizes, font, background, code style |
-| `backdrop` | none | a picture behind the content of every scene that does not fill the frame itself: a picture file, or `{path, shade, blur, focus}`; see [a picture behind any scene](#a-picture-behind-any-scene-backdrop) |
+| `backdrop` | none | a picture or a looping, muted clip behind the content of every scene that does not fill the frame itself: a file, or `{path, shade, blur, focus, start, motion}`; see [a picture behind any scene](#a-picture-behind-any-scene-backdrop) |
 | `voice` | see [voice](#voice-voice) | the narration voice: ElevenLabs (default), OpenRouter, or Kokoro running locally (free; Python 3.10-3.12; [Kokoro](#kokoro-on-this-computer-provider-kokoro)) — one provider per video ([narration providers](#narration-providers)) |
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
@@ -1572,9 +1572,9 @@ AI author can compare them by opening one image. JSON shape: [below](#vidgen-lis
 
 ## A picture behind any scene (`backdrop`)
 
-`backdrop:` fills the frame behind the content with a still picture: a city behind the bullets, a
-lab behind the chart. The theme's background colour covers most of it (`shade`), so that text
-reads.
+`backdrop:` fills the frame behind the content with a picture or a looping clip: a city behind the
+bullets, a lab behind the chart. The theme's background colour covers most of it (`shade`), so that
+text reads.
 
 ```yaml
 backdrop: assets/city.jpg          # or {path: assets/city.jpg, shade: 0.8, blur: 0, focus: [0.5, 0.5]}
@@ -1589,6 +1589,11 @@ scenes:
     backdrop: assets/lab.jpg          # another picture
     params: {items: ["A bench", "A plan"]}
     beats: [{text: "It takes a bench and a plan."}]
+  - id: street
+    type: text_card
+    backdrop: {path: assets/street.mp4, start: 3, blur: 4}   # a clip: muted, loops
+    params: {text: "Back in town"}
+    beats: [{text: "Back in town."}]
   - id: recap
     type: text_card
     backdrop: false                   # none
@@ -1598,16 +1603,24 @@ scenes:
 
 | key | default | |
 |---|---|---|
-| `path` | required | picture file relative to the project (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says; transparent parts show the theme's background |
+| `path` | required | file relative to the project: a picture (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says, or a clip (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`); transparent parts show the theme's background |
 | `shade` | `0.8` | 0–1: how much of the theme's background covers the picture; `0` shows it as it is, `1` hides it. On a light theme the picture gets lighter |
 | `blur` | `0` | 0–100: blur radius in pixels of a frame 1080 pixels on its shorter side, scaled to the render |
 | `focus` | `[0.5, 0.5]` | the point `[x, y]` (0–1, `0, 0` = top left) kept nearest the middle when the picture is cropped to fill the frame; useful for a 9:16 variant |
+| `start` | `0` | clips only: the second of the file at which every scene starts it, and to which it goes back |
+| `motion` | `none` | pictures only: `drift` is a slow zoom in on `focus`, to 1.08 times over each scene |
 
-- **A scene's `backdrop:`** changes the video's key by key; its own picture is cropped around its
-  own `focus`, not the video's. `true` is the video's. A [variant](#variants) may set
+- **A scene's `backdrop:`** changes the video's key by key; its own picture or clip does not take
+  the video's `focus`, `start` and `motion`. `true` is the video's. A [variant](#variants) may set
   `backdrop: false`, and changes single keys of a backdrop written as a mapping.
-- **It stands still**: `zoom` and `pan` move the content over it, and it stays while the content
-  fades out. Transitions blend or move it with the scene.
+- **It stays behind the content**: `zoom` and `pan` move the content over it, and it stays while the
+  content fades out. Transitions blend or move it with the scene.
+- **A clip** plays without its sound, anew in each scene. Its last half second blends into the half
+  second after `start`; with less than 1 s of clip it just repeats.
+- **A moving backdrop** (a clip, or `motion: drift`) makes every frame differ: at 1920x1080 a frame
+  takes about 0.06 s longer, and a wait is drawn frame by frame. A [draft](#drafts-vidgen-render---draft)
+  shows its first picture. The picture always changes, so lint's `dead_air` finds nothing in such a
+  scene, also when its content stands still.
 - **Scenes that show none**: `stage`, `card`, `3d`, `space`, an `image` with `fit: cover` and a
   `video_clip` with `region: bleed` and `fit: cover` fill the frame themselves. The video's
   backdrop skips them; a `backdrop:` on such a scene is a problem. A clip shown whole has the

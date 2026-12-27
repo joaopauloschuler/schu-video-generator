@@ -185,8 +185,8 @@ prompt means and where to stop.
 - `pacing`: story structure, the hook, beat length, writing for the ear, on-screen text limits.
 - `social`: vertical (9:16) videos, captions, Shorts cut from a long video.
 - `scenes`: which scene type for what you want to show, with a snippet for every type.
-- `design`: theme presets, a picture behind the content (`backdrop:`), colour roles, one colour per
-  concept, icons, layout, accessibility.
+- `design`: theme presets, a picture or clip behind the content (`backdrop:`), colour roles, one
+  colour per concept, icons, layout, accessibility.
 - `actions`: beat actions and callouts (highlight, zoom, pointers), with when to hold back.
 - `cartoons`: characters on a stage: looks, staging, shots, expressions, comic timing.
 - `platform`: platform stories: levels, moves, keys and doors, story props.

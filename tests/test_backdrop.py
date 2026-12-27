@@ -1,8 +1,10 @@
-"""``backdrop:``, a picture behind any scene: its pixels, how a scene's keys change the video's, the
-scene types that show none, validation, fingerprints, and a tiny render with a zoom and a crossfade."""
+"""``backdrop:``, a picture or a clip behind any scene: its pixels, how a scene's keys change the video's, the
+scene types that show none, validation, fingerprints, one that moves (its loop, the frames laid over it), and
+tiny renders."""
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -10,16 +12,18 @@ import numpy as np
 import pytest
 from PIL import ExifTags, Image
 
-from conftest import minimal_config
+from conftest import clip_frame_index, minimal_config, write_clip
 from test_host import built_scene
 from vidgen import extensions
 from vidgen.backdrop import backdrop_pixels, scene_backdrop
+from vidgen.backdrop_layer import DRIFT, DriftingPicture, LoopingClip, loop_moment
 from vidgen.cli import project_problems
 from vidgen.clips import cover_crop
 from vidgen.config import BackdropConfig, ThemeConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.lint.color import blend, contrast_ratio, hex_rgb
 from vidgen.output_guard import config_files
+from vidgen.picture_drawing import install_cropped_drawing, lay_over
 from vidgen.pictures import crop_to_fill
 from vidgen.presets import BUILTIN_PRESETS
 from vidgen.project import Project, confinement_problems
@@ -115,6 +119,7 @@ def test_text_reads_on_the_default_shade_of_any_picture(preset: str) -> None:
 
 
 VIDEO = {"path": "one.png", "shade": 0.7, "blur": 5, "focus": [0.1, 0.2]}
+CLIP = {"path": "one.mp4", "start": 3}
 
 
 @pytest.mark.parametrize(("video", "scene", "wanted"), [
@@ -129,6 +134,10 @@ VIDEO = {"path": "one.png", "shade": 0.7, "blur": 5, "focus": [0.1, 0.2]}
     (VIDEO, {"path": "one.png", "blur": 0}, {**VIDEO, "blur": 0}),
     (None, "two.png", {"path": "two.png"}),
     (False, {"path": "two.png", "blur": 9}, {"path": "two.png", "blur": 9}),
+    (CLIP, {"shade": 0.9}, {**CLIP, "shade": 0.9}),
+    (CLIP, "two.png", {"path": "two.png"}),   # the start is the clip's
+    ({"path": "one.png", "motion": "drift"}, "two.mp4", {"path": "two.mp4"}),
+    ({"path": "one.png", "motion": "drift"}, {"motion": "none"}, {"path": "one.png"}),
 ])
 def test_a_scene_changes_the_videos_backdrop_key_by_key(video: Any, scene: Any, wanted: dict[str, Any] | None) -> None:
     config = parse_config(minimal_config(scenes=[{"id": "a", **CARD, "backdrop": scene}], backdrop=video))
@@ -142,6 +151,11 @@ def test_a_scene_changes_the_videos_backdrop_key_by_key(video: Any, scene: Any, 
     ({"path": "one.png", "shade": 2}, None, "backdrop.shade: Input should be less than or equal to 1"),
     ("one.png", {"focus": [0.5, -1]}, "scenes[0].backdrop.focus[1]: Input should be greater than or equal to 0"),
     ("one.png", {"darken": 1}, "scenes[0].backdrop.darken: unknown key"),
+    ({"path": "one.png", "start": 1}, None, "backdrop: start: where a clip starts playing; a picture has none"),
+    ({"path": "one.mp4", "motion": "drift"}, None, "backdrop: motion: drift zooms in on a picture; a clip moves by itself"),
+    ("one.png", {"start": 1}, "scenes[0].backdrop: start: where a clip starts playing"),
+    (CLIP, {"motion": "drift"}, "scenes[0].backdrop: motion: drift zooms in on a picture"),
+    ("one.mp4", {"start": -1}, "scenes[0].backdrop.start: Input should be greater than or equal to 0"),
 ])
 def test_config_errors(video: Any, scene: Any, problem: str) -> None:
     with pytest.raises(VidgenError) as err:
@@ -188,6 +202,20 @@ def test_a_missing_picture_is_placed_where_it_is_written(make_project: Any) -> N
     assert lines("a.svg", None) == ["backdrop: a.svg is an .svg, and a backdrop draws pixels; save it as a PNG"]
 
 
+def test_a_clip_must_be_a_video_that_reaches_its_start(make_project: Any) -> None:
+    def lines(video: Any, *scenes: Any) -> list[str]:
+        project = film(make_project, *({"backdrop": s} for s in scenes), backdrop=video)
+        write_clip(project.root / "assets" / "grey.mp4", seconds=1, audio=False)
+        (project.root / "assets" / "bad.mp4").write_bytes(b"not a video")
+        return [line.split(" (looked")[0] for line in backdrop_lines(project)]
+
+    assert lines("assets/grey.mp4", None, {"start": 0.5}) == []
+    assert lines({"path": "assets/grey.mp4", "start": 1}, None, {"start": 2}) == [
+        "backdrop.start: assets/grey.mp4 is only 1.0 s long", "scenes[1].backdrop.start: assets/grey.mp4 is only 1.0 s long"]
+    assert lines("no.mp4", {"start": 9}) == ["backdrop: file not found: no.mp4"]
+    assert lines("assets/bad.mp4", None)[0].startswith("backdrop: cannot read video bad.mp4")
+
+
 def test_an_unreadable_picture_is_a_clear_problem(make_project: Any) -> None:
     project = film(make_project, {}, backdrop={"path": "assets/two.png"})
     picture = project.root / "assets" / "two.png"
@@ -230,6 +258,126 @@ def test_a_changed_picture_makes_only_the_scenes_that_may_show_it_stale(make_pro
     assert changed("one.png") == "abc"
 
 
+def test_a_changed_clip_makes_only_the_scenes_that_show_it_stale(make_project: Any) -> None:
+    project = film(make_project, {}, {"backdrop": {"path": "assets/sea.mp4", "start": 1}})
+    clip = project.root / "assets" / "sea.mp4"
+    clip.write_bytes(b"one")
+    with extensions.project_session(project):
+        before = {sid: scene_fingerprint(project, sid) for sid in "ab"}
+        clip.write_bytes(b"another")
+        assert [sid for sid in "ab" if scene_fingerprint(project, sid) != before[sid]] == ["b"]
+
+
+# ----- one that moves --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("played", "span", "restarts", "seconds", "before"), [
+    (0.0, 3.0, 0, 0.0, 0.0),
+    (0.25, 3.0, 0, 0.25, 0.0),    # the first pass comes in as it is
+    (2.4, 3.0, 0, 2.4, 0.0),
+    (2.5, 3.0, 1, 0.0, 1.0),      # the last half second blends into the first one
+    (2.75, 3.0, 1, 0.25, 0.5),
+    (3.0, 3.0, 1, 0.5, 0.0),
+    (5.1, 3.0, 2, 0.1, 0.8),
+    (0.9, 0.8, 1, 0.1, 0.0),      # too short to blend
+])
+def test_the_clips_end_blends_into_its_start(played: float, span: float, restarts: int, seconds: float, before: float) -> None:
+    moment = loop_moment(played, span)
+    assert (moment.restarts, moment.seconds, moment.before) == (restarts, pytest.approx(seconds, abs=1e-6), pytest.approx(before, abs=1e-6))
+    assert moment.period == pytest.approx(span - 0.5 if span >= 1 else span)
+
+
+def test_the_clip_runs_on_from_its_start_and_again(tmp_path: Path) -> None:
+    """Frames 5 to 14 of a clip of 5 a second: 5 ... 12, then 13 and 14 blend into 5 and 6, and 7 follows."""
+    clip = LoopingClip(write_clip(tmp_path / "grey.mp4", seconds=3, audio=False), BackdropConfig(path="grey.mp4", start=1, shade=0), GROUND, (32, 18))
+    try:
+        frames = [clip.at(k / 10) for k in range(21)]
+        assert all(frame.shape == (18, 32, 4) and frame[..., 3].min() == 255 for frame in frames)
+        greys = [float(frame[9, 16, 0]) for frame in frames]
+        shown = [clip_frame_index(grey) for grey in greys]
+        assert shown[:15] == [5 + k // 2 for k in range(15)]
+        assert greys[14] > greys[16] > greys[17] > greys[18] > greys[20] and shown[20] == 7
+        assert clip.at(2.05) is clip.at(2.0)   # the same frame of the clip: the same array
+    finally:
+        clip.close()
+
+
+def test_a_blurred_clip_is_decoded_small_and_drawn_large(tmp_path: Path) -> None:
+    path = write_clip(tmp_path / "grey.mp4", seconds=1, audio=False)
+    for blur, decoded in ((0, (320, 180)), (12, (160, 90)), (60, (80, 45))):
+        clip = LoopingClip(path, BackdropConfig(path="grey.mp4", blur=blur), GROUND, (320, 180))
+        assert clip.readers[0].size == decoded and clip.at(0.0).shape == (180, 320, 4)
+        clip.close()
+
+
+def test_a_drift_grows_slowly_around_the_focus(tmp_path: Path) -> None:
+    path = stripes(tmp_path / "p.png")
+    backdrop = BackdropConfig(path="p.png", shade=0, motion="drift", focus=(0.5, 0.5))
+    drift = DriftingPicture(path, backdrop, GROUND, (192, 64), length=4.0)
+    widths = [int((np.abs(drift.at(t)[32, :, :3].astype(int) - GREEN).max(axis=1) < 60).sum()) for t in (0.0, 2.0, 4.0, 9.0)]
+    assert widths == pytest.approx([64, 64 * (1 + DRIFT) / 2, 64 * DRIFT, 64 * DRIFT], abs=1.5)
+    assert np.abs(drift.at(0.0).astype(int) - backdrop_pixels(backdrop, path, GROUND, 192, 64)).max(axis=(0, 2))[8:56].max() <= 3
+
+
+def test_what_is_drawn_on_a_transparent_ground_looks_the_same_over_the_backdrop() -> None:
+    """Half-transparent shapes and pictures, inside the frame and beyond it, against the same drawn on the picture."""
+    from manim import Circle, ImageMobject, MovingCamera, Square, tempconfig
+
+    rng = np.random.default_rng(3)
+    under = np.full((90, 160, 4), 255, dtype=np.uint8)
+    under[..., :3] = rng.integers(0, 256, (90, 160, 3))
+    pixels = rng.integers(0, 256, (40, 60, 4), dtype=np.uint8)
+    with tempconfig({"pixel_width": 160, "pixel_height": 90, "frame_width": 8 * 16 / 9, "frame_height": 8.0}):
+        drawn = [
+            Square(5, fill_color="#FF8800", fill_opacity=0.5, stroke_opacity=0.7), ImageMobject(pixels).scale_to_fit_height(5).rotate(0.3),
+            Circle(1.5, fill_color="#FFFFFF", fill_opacity=0.4), ImageMobject(pixels).scale_to_fit_height(4).shift([6, 3, 0]),
+        ]
+        frames = []
+        for ground in (under, np.zeros_like(under)):
+            camera = MovingCamera()
+            camera.set_background(ground)
+            install_cropped_drawing(camera, see_through=ground is not under)
+            camera.reset()
+            camera.capture_mobjects(drawn)
+            frames.append(camera.pixel_array.copy())
+    whole, transparent = frames
+    assert transparent[..., 3].min() == 0 and np.abs(whole.astype(int) - under).max() > 100
+    assert np.abs(lay_over(transparent, under).astype(int) - whole).max() <= 2
+
+
+def test_every_frame_of_a_wait_gets_its_own_picture_before_the_fade(make_project: Any) -> None:
+    """The frames written: whole pictures, black at the end of a fade to black; content that hides the
+    backdrop stays one write."""
+    project = film(make_project, {}, {"transition": {"type": "fade_color", "color": "#000000", "duration": 1}},
+                   backdrop={"path": "assets/one.png", "shade": 0, "motion": "drift"})
+    scene, _ = built_scene(project.root, (64, 36), "a")
+    camera, written = scene.renderer.camera, []
+    assert camera.background.max() == 0 and camera.background.shape == (36, 64, 4)
+    scene.renderer.file_writer = type("Writer", (), {"write_frame": lambda self, frame, repeat=1: written.append((frame, repeat))})()
+    content = np.zeros((36, 64, 4), dtype=np.uint8)
+    content[..., 3] = 255
+    scene.renderer.add_frame(content, 2)
+    assert written.pop()[1] == 2 and not written
+    content[:, :8], content[:, 8:] = (200, 200, 200, 255), 0
+    total = scene.transition_out.fade_out + round(5 * scene.spec.duration)
+    scene.renderer.add_frame(content, total)
+    assert [repeat for _, repeat in written] == [1] * total and all(frame[..., 3].min() == 255 for frame, _ in written)
+    assert (written[0][0][:, :8, :3] == 200).all() and np.abs(written[0][0][18, 32, :3].astype(int) - GREEN).max() <= 1
+    assert len({frame.tobytes() for frame, _ in written[:3]}) == 3
+    assert written[-1][0][..., :3].max() == 0
+
+
+def test_a_draft_shows_the_first_picture(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = film(make_project, {}, {"backdrop": {"path": "assets/grey.mp4", "start": 1, "shade": 0}}, backdrop={"path": "assets/one.png", "shade": 0, "motion": "drift"})
+    write_clip(project.root / "assets" / "grey.mp4", audio=False)
+    monkeypatch.setattr(Project, "load", partial(Project.load, draft=True))
+    for scene_id, color in (("a", GREEN), ("b", (70, 70, 70))):   # frame 5 of the clip
+        scene, _ = built_scene(project.root, (64, 36), scene_id)
+        background = scene.renderer.camera.background
+        assert scene.backdrop_layer is None and background[..., 3].min() == 255
+        assert np.abs(background[18, 32, :3].astype(int) - color).max() <= 2
+
+
 # ----- in a scene ------------------------------------------------------------------------------------
 
 
@@ -261,3 +409,24 @@ def test_it_stands_still_through_a_zoom_and_blends_in_a_crossfade(make_project: 
     blending = [k for k, s in enumerate(share) if 0.1 < s < 0.9]
     assert len(blending) in (2, 3) and blending == list(range(blending[0], blending[-1] + 1))
     assert (share[:blending[0]] > 0.9).all() and (share[blending[-1] + 1:] < 0.1).all() and blending[0] > 5
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_a_clip_plays_behind_the_content_and_ends_black_in_a_fade(make_project: Any) -> None:
+    from test_transitions import _frames
+
+    from vidgen.render.pipeline import render_project
+
+    small = {"width": 160, "height": 90, "fps": 5}
+    picture = {"type": "image", "params": {"path": "assets/one.png"}, "duration": 2, "transition": {"type": "crossfade", "duration": 0.6}}
+    ending = {"duration": 1, "backdrop": False, "transition": {"type": "fade_color", "color": "#000000", "duration": 0.8}}
+    project = film(make_project, {"duration": 3}, picture, ending, backdrop={"path": "assets/grey.mp4", "shade": 0}, format=small, preview=small)
+    write_clip(project.root / "assets" / "grey.mp4", seconds=2, audio=False)
+    frames = _frames(render_project(project, preview=True).output)
+    corner = frames[:, 4, 4, 0]
+    assert [clip_frame_index(grey) for grey in corner[:8]] == list(range(8))
+    assert corner[9] < corner[7] and [clip_frame_index(grey) for grey in corner[10:12]] == [2, 3]   # the clip again: 7.5 frames a pass
+    assert min(frame.max() for frame in frames[15:]) <= 3   # black between the last two scenes
+    middle = frames[18, 45, 80]
+    assert np.abs(middle - GREEN).max() <= 12   # the picture, over the clip

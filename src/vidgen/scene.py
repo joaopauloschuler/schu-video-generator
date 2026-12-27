@@ -27,6 +27,7 @@ from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field,
 from vidgen import carry, helpers, regions, runtime
 from vidgen.actions import TARGET_NAME, ActionRunner, ActionUse, Target, match_names, plan_actions
 from vidgen.backdrop import backdrop_pixels, scene_backdrop
+from vidgen.backdrop_layer import BackdropLayer, DriftingPicture, LoopingClip
 from vidgen.camera import Bounds, view_center_within
 from vidgen.capture import FrameCapture
 from vidgen.cartoon.cast import beat_voice, find_character
@@ -373,8 +374,10 @@ class NarratedScene(MovingCameraScene):
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
         super().__init__(**scene_kwargs)
-        install_cropped_drawing(self.renderer.camera)
+        #: The scene's backdrop when it moves (a clip, or a picture with ``motion: drift``), or ``None``.
+        self.backdrop_layer: BackdropLayer | None = None
         self._draw_backdrop()
+        install_cropped_drawing(self.renderer.camera, see_through=self.backdrop_layer is not None)
         self.capture = capture
         if capture is not None:
             capture.attach(self)
@@ -429,6 +432,8 @@ class NarratedScene(MovingCameraScene):
         self._build_host()
         self._apply_drawing_style()   # after the overlays, before the colour fade: its texture lies between
         self._attach_color_fade()
+        if self.backdrop_layer is not None:
+            self.backdrop_layer.attach()   # last, so that all the others get whole pictures
         if self.entrance_sfx is not None and self.project.config.sfx.auto:
             sound, gain = self.entrance_sfx
             self.sfx(sound, 0.0, gain=gain)
@@ -485,12 +490,25 @@ class NarratedScene(MovingCameraScene):
 
     def _draw_backdrop(self) -> None:
         """Make the scene's backdrop, if any, the background the camera starts every frame from:
-        no camera move or fade-out touches it."""
+        no camera move or fade-out touches it. One that moves gets :attr:`backdrop_layer` and a
+        transparent background, but in a draft it is its first picture."""
         backdrop = scene_backdrop(self.project.config, self.spec)
         if backdrop is None or not type(self).takes_backdrop(self.params):
             return
-        picture = self.project.asset(backdrop.path)
-        self.renderer.camera.set_background(backdrop_pixels(backdrop, picture, self.theme.background, config.pixel_width, config.pixel_height))
+        path, background, size = self.project.asset(backdrop.path), self.theme.background, (config.pixel_width, config.pixel_height)
+        if not backdrop.moves or (self.is_draft and not backdrop.is_clip):
+            self.renderer.camera.set_background(backdrop_pixels(backdrop, path, background, *size))
+            return
+        if backdrop.is_clip:
+            picture = LoopingClip(path, backdrop, background, size)
+            if self.is_draft:
+                self.renderer.camera.set_background(picture.at(0.0))
+                picture.close()
+                return
+        else:
+            plan = VideoPlan(self.project, int(config.frame_rate))
+            picture = DriftingPicture(path, backdrop, background, size, plan.scene_duration(plan.index(self.spec.id)))
+        self.backdrop_layer = BackdropLayer(self, picture, config.frame_rate)
 
     def drawing_settings(self) -> list[Any]:
         """The ``drawing:`` settings of this scene, later ones winning key by key: the video's
@@ -1280,6 +1298,8 @@ class NarratedScene(MovingCameraScene):
             log.warning("scene '%s' lasts %.2f s; sound effects after its end play in the next scene: %s", self.spec.id, self.renderer.time, ", ".join(late))
         if self.capture is not None:
             self.capture.finish()
+        if self.backdrop_layer is not None:
+            self.backdrop_layer.close()
         if self.generated_layer is not None:
             self.generated_layer.close()
         if self.overlay_layer is not None:
