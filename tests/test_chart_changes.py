@@ -23,7 +23,7 @@ from vidgen.layout import format_value, honest_format
 from vidgen.project import Project
 from vidgen.scenes.bar_chart import BarChart
 from vidgen.scenes.chart_changes import needs_rescale, state_axes
-from vidgen.scenes.line_chart import _cursor_format
+from vidgen.scenes.line_chart import _cursor_format, _cursor_pattern
 from vidgen.theme import Theme
 
 FPS = 5
@@ -155,6 +155,14 @@ def test_trace_checks_on_a_line_chart(target: str, options: dict[str, Any], x: l
 def test_a_cursor_writes_powers_of_ten_only_where_they_do_not_flicker(value: float, given: list[float], text: str) -> None:
     fmt = honest_format([0.00003, 0.5])   # shared with a larger line
     assert format_value(value, _cursor_format(value, fmt, given)) == text
+
+
+@pytest.mark.parametrize(
+    ("given", "ends", "text"),
+    [([0.125, 0.5], [0.5], "0.125"), ([0.125, 1 / 3, 0.5], [0.5], "0.12"), ([0.125, 0.5], [0.5, 0.0625], "0.1250")],
+)
+def test_a_cursor_shows_the_written_decimals_of_its_line(given: list[float], ends: list[float], text: str) -> None:
+    assert format_value(0.125, _cursor_pattern(honest_format(ends, given), given)) == text
 
 
 def test_unknown_change_and_trace_on_a_bar_chart_are_refused(make_project) -> None:

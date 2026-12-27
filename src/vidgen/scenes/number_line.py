@@ -496,7 +496,7 @@ class _LinePoint:
         if self.live is None:
             return
         at_rest = self.spec.decimals is None and any(math.isclose(self.x, stop, rel_tol=1e-9) for stop in self.stops)
-        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals, powers=at_rest))   # none flashes by near 0
+        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals, powers=at_rest))   # on its way past 0 it reads 0.0
         label = self.live.group
         y = self.low_y - label.height / 2 if self.under else self.scene.line_y + 0.24 + label.height / 2
         label.move_to([frame_x, y, 0])

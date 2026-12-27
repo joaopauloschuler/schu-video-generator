@@ -1003,6 +1003,14 @@ def _cursor_format(value: float, fmt: str, given: Sequence[float]) -> str:
     return fmt if value in given or all_tiny else plain
 
 
+def _cursor_pattern(fmt: str, given: Sequence[float]) -> str:
+    """The automatic ``fmt`` of the end labels, or one with the decimals that show every ``given``
+    value of the cursor's line as written."""
+    if exact_decimals(given) is None:
+        return fmt
+    return max(fmt, honest_format(given), key=lambda pattern: int(pattern[4:-2]))
+
+
 class _Cursor:
     """A dot on series ``i`` of a line chart with the line's value above it, which the ``trace``
     action sweeps along the line (its ``state`` is its x, see ``Params.x_positions``)."""
@@ -1010,6 +1018,7 @@ class _Cursor:
     def __init__(self, chart: LineChart, i: int) -> None:
         self.chart, self.i = chart, i
         self.given = [v for state in chart.params.states() for v in _known(state[i])]
+        self.fmt = chart.params.value_format or _cursor_pattern(chart._fmt, self.given)
         self.dot = Dot(radius=0.1, color=chart._colors[i]).set_stroke(chart.theme.background, width=3).set_z_index(4)
         self.live = LiveLabel(chart, chart._label_size, 4)
         self.driver = VGroup(self.dot, self.live.group)
@@ -1042,7 +1051,7 @@ class _Cursor:
         fy = float(np.interp(self.x, chart._xs, points[:, 1]))
         self.dot.move_to([fx, fy, 0])
         value = float(np.interp(self.x, chart._xs, values))
-        self.live.show(format_value(value, _cursor_format(value, chart._fmt, self.given), chart.params.unit))
+        self.live.show(format_value(value, _cursor_format(value, self.fmt, self.given), chart.params.unit))
         label = self.live.group
         y = fy + 0.22 + label.height / 2
         if y + label.height / 2 > chart._plot.y1 + 0.1:

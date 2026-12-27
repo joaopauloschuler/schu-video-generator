@@ -221,7 +221,8 @@ class Pie(NarratedScene):
 
         def _decimals(self) -> int:
             """The decimals the values are written with (at most 9)."""
-            return next((d for d in range(9) if all(abs(v - round(v, d)) < 1e-9 for v in self.values)), 9)
+            decimals = exact_decimals(self.values, most=8)
+            return 9 if decimals is None else decimals
 
         def _adds_up_to(self, whole: int) -> bool:
             """Whether the values add up to ``whole`` (100, or 1 for fractions) as far as their rounding

@@ -12932,9 +12932,10 @@ are thinned to fit) with points, intervals and jumps.
   closed end, a ring at an open one, an arrow at an infinite end; overlapping intervals stack
   above each other. Colours from the theme palette in order (or a term's).
 - **Jumps**: `[from, to]` or `{from, to, label, color}`: an arc above the line with an arrow, its
-  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need, up to 4: `+0.0625`; a
-  smaller step is a power of ten: `+4 × 10⁻⁵`; `{from}`, `{to}` too); a jump over an earlier one goes higher, and a label that would meet an
-  earlier one (or a point's label) is lifted clear. Colour `accent` (or a term's).
+  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need, up to 4: `+0.0625`;
+  a smaller step is a power of ten: `+4 × 10⁻⁵`; `{from}`, `{to}` too); a jump over an earlier one
+  goes higher, and a label that would meet an earlier one (or a point's label) is lifted clear.
+  Colour `accent` (or a term's).
 - **Ticks**: round numbers (every 2nd or 5th one labelled when they would crowd); `step: 1` puts
   a tick at every whole number.
 - **Steps** (`reveal: per_beat`): the line with the first item at beat 1, then each point, each
@@ -13765,8 +13766,7 @@ row by row. An unquoted `yes` / `no` cell is a check mark in `yes_color` / an x 
 `no_color`; quoted, `"yes"` is text. YAML reads unquoted `true`, `false`, `on`, `off` and `NO` the
 same way, so the first column, which names the rows, refuses them (quote `"NO"` for Norway).
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
-column needs, up to 4, with thousands separators, or
-without them when all are whole numbers from 1000 to 2100, such as years; set
+column needs, up to 4, with thousands separators, or without them when all are whole numbers from 1000 to 2100, such as years; set
 a format for a column that mixes tiny and large numbers); a number in marks (`"**84.2%**"`) aligns with them
 and is drawn as written, without `number_format`; columns of check and x marks only are centred; other columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
