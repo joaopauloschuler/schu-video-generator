@@ -149,6 +149,7 @@ from vidgen.scenes import (  # noqa: F401
     timeline,
     title,
     video_clip,
+    waterfall,
     web,
     wind_action,
     world_map,

@@ -12,7 +12,7 @@ from pydantic import StrictInt
 from vidgen.api import *
 
 from .bio_draw import arrow_head
-from .chart_numbers import MOST_DECIMALS, rounded_percent
+from .chart_numbers import MOST_DECIMALS, rounded_percent, signed_value
 from .icon_grid import labelled_index
 
 #: Space between a bar's value label (or the axis) and the end of the bracket over it: more than a ``box`` needs.
@@ -93,7 +93,7 @@ def difference_text(params: Any) -> str:
     if d.show != "percent":
         fmt = _change_format(params.label_format(), float(start), float(end), change)
         unit = params.unit if d.unit is None else d.unit
-        parts.append(_signed(change, fmt).replace(" ", NO_BREAK) + re.sub("^ ", NO_BREAK, unit))
+        parts.append(signed_value(change, fmt).replace(" ", NO_BREAK) + re.sub("^ ", NO_BREAK, unit))
     if d.show != "value":
         parts.append(_percent(100 * (end - start) / start))
     number = parts[0] if len(parts) == 1 else f"{parts[0]} ({parts[1]})"
@@ -122,14 +122,8 @@ def _percent(percent: Decimal) -> str:
     short, decimals = rounded_percent(percent, 1)
     if short == 0:
         exact = float(percent)
-        return _signed(exact, honest_format([exact])) + "%"
-    return _signed(short, auto_format([short], decimals)) + "%"
-
-
-def _signed(value: float, fmt: str) -> str:
-    text = format_value(value, fmt)
-    has_plus = re.match(r"\D*\+", text) is not None   # from a format like {:+.1f}
-    return f"+{text}" if value > 0 and re.search("[1-9]", text) and not has_plus else text
+        return signed_value(exact, honest_format([exact])) + "%"
+    return signed_value(short, auto_format([short], decimals)) + "%"
 
 
 def difference_label(params: Any, area: Region, size: float) -> tuple[Mobject, Region]:

@@ -2931,7 +2931,7 @@ bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, u
 the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
 `line_chart` a series per step (up or down from its first value to its last; with `stops` the first series, as it goes in that step), each event and period and each of its
 `changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
-`image` with `labels` the picture and then a label per step.
+`image` with `labels` the picture and then a label per step, `waterfall` a bar per step (up or down for a change).
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
 it adds is lint-safe by construction (the hand stays in its room; no pointer line). `vidgen
 direct` and the storyboard's `auto:` lines show the added actions; `examples/host-explainer`
@@ -4304,7 +4304,7 @@ thumbnail are in its language when their texts are translated.
 
 #### Number marks (`number_marks`)
 
-The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `waterfall`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
 legend of `map` and extensions that use `format_value` write their numbers with the marks of the
 video's `language`:
 
@@ -6632,7 +6632,7 @@ its params. Conventions shared by all built-ins:
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
   a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges` and `title` in the charts, `table`,
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges`, `waterfall` and `title` in the charts, `table`,
   `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
@@ -6644,7 +6644,7 @@ its params. Conventions shared by all built-ins:
   A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
   takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `waterfall`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -7209,7 +7209,7 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
 - **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
   the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
   function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
-  in the data (also of `stat`, `stats`, `levels`, `ranges` and `icon_array`) is an error, because YAML reads another number (105, 8).
+  in the data (also of `stat`, `stats`, `levels`, `ranges`, `waterfall` and `icon_array`) is an error, because YAML reads another number (105, 8).
 
 ### Data from a CSV file (`data`)
 
@@ -13516,6 +13516,58 @@ or all dates:
     - text: "Teachers start a little higher."
 ```
 
+### `waterfall`
+
+How one number becomes another (gross to net pay, revenue to profit): a full bar for the start, a
+floating bar per change from where the bar before ends, and a full bar for the total. Steps: the start
+(with heading and zero line), one per entry of `steps`, the total; `reveal: all` shows every bar in
+beat 1. With `highlight`, a last step dims the other bars and gives the chosen one `highlight_color`.
+With fewer beats than bars they are spread evenly; extra beats hold. [Action targets](#beat-actions):
+`heading`, `start`, `step<N>` (1-based), `step:<label>`, `total`.
+
+The bars are columns with their labels below. In a vertical frame, and where the texts would be too
+small to read in columns, they are rows with label and number above the bar. All labels share one
+size (1.3x in a vertical frame), reduced down to the readable size where space is short, and further
+with a warning in the render log. Every number is written, so there is no axis, only a zero line; a
+sum may be negative. A bar is never too thin to see, so very small changes look alike.
+
+| param | type | default | |
+|---|---|---|---|
+| `start` | `{label, value}` | required | the first number, not 0 |
+| `steps` | list (1–8) | required | `{label, change}`: a number to add, or to take away when negative (not 0); or `{label, subtotal: true}`: a full bar with the sum so far |
+| `total` | `{label, value}` | required | the last bar, the sum. `value` is optional and checked: anything but the exact sum is an error, so leave it out when the numbers are rounded |
+| `heading` | str | `""` | |
+| `highlight` | str | none | label of the bar that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `unit`, `value_format` | str | `""`, the decimals the numbers need | as in [`pie`](#pie), the same for every number; changes get a sign |
+| `color` | color | `primary` | of start, subtotals and total |
+| `up_color`, `down_color` | color | `tertiary`, `accent` | of the changes that add and take away |
+| `highlight_color` | color | `highlight` | |
+| `label_color`, `value_color`, `heading_color` | color | `text` | |
+| `label_size`, `value_size`, `heading_size` | size | `body`, `body`, `heading` | `value_size`: the numbers |
+
+Labels are required, and no two bars have the same one.
+
+```yaml
+- id: pay
+  type: waterfall
+  params:
+    heading: "From gross to net"
+    unit: " €"
+    start: {label: Gross, value: 4000}
+    steps:
+      - {label: Income tax, change: -620}
+      - {label: Social security, change: -810}
+      - {label: Child benefit, change: 250}
+    total: {label: Net, value: 2820}
+  beats:
+    - text: "Your contract says four thousand euros."
+    - text: "Income tax takes six hundred and twenty."
+    - text: "Social security takes even more."
+    - text: "Child benefit gives a little back."
+    - text: "That leaves two thousand eight hundred and twenty."
+```
+
 ### `chapter`
 
 A section divider: an optional number, the chapter's `title`, an optional subtitle and icon.
@@ -19463,6 +19515,7 @@ a title card, a `transform` of a bar).
 | `stats` | `heading`, `item<N>`, `item:<label>`, `value<N>` | reveal, dim, highlight, zoom | an item is its number, label and comparison; `{reveal: value2, at: "@word"}` counts that number on the word, its label comes at its own step |
 | `levels` | `heading`, `level<N>`, `level:<label>`, `rate<N>` | reveal, dim, highlight, zoom | a level is its slice of the shape with its texts (a `box` frames the slice); N counts from the top, also in a pyramid; `rate2` leads from level 2 to level 3 |
 | `ranges` | `heading`, `row<N>`, `row:<label>`, `mark<N>`, `now` | reveal, dim, highlight, zoom | a row is its label, bar, values and mark (a `box` frames the bar); `mark2` is the mark of row 2; `{reveal: mark2, at: "@word"}` or `reveal: now` shows it on that word (the scene then leaves it to the action) |
+| `waterfall` | `heading`, `start`, `step<N>`, `step:<label>`, `total` | reveal, dim, highlight, zoom | a bar with its label, number and the line from the bar before (a `box` frames bar and number, in rows also the label); `step:Income tax`; start and total have no name by label |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
 | `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
