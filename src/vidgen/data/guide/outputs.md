@@ -136,6 +136,8 @@ scenes:
   a translation and its recording stay when the text only moved in its scene or changed a little (a
   typo): check the lines `keeps its translation, but its source changed`, run `translate-template`
   again and delete each `stale: true`. After a larger change the source text is spoken: translate it.
+  `validate` also names translations with a wrong number, or without the term that the file's optional
+  `glossary: {learning rate: taxa de aprendizado}` asks for: correct them, or add `checked: true` to a right entry.
   `vidgen publish --variant pt` reports beats still in the source language as an error, and other
   texts as a warning; give a name that stays the same a translation equal to its source.
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and

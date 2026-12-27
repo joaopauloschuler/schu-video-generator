@@ -49,6 +49,7 @@ from vidgen.translation import (
     read_text,
     reworded_warnings,
     source_hash,
+    translation_warnings,
     untranslated_warnings,
 )
 from vidgen.tts.elevenlabs import ElevenLabsProvider
@@ -1377,6 +1378,64 @@ def test_project_texts_of_the_example() -> None:
     trend = project.scene("trend")
     assert trend.beats[1].actions[0].targets() == ["point:esparso@8"]
     assert project.audio_dir.name == "pt"
+
+
+# ----- translations that differ from their source ------------------------------------------------
+
+LEARNING = ("The learning rate is right 93 percent of the time.", "A taxa de aprendizagem acerta 39 por cento das vezes.")
+LEARNING_WARNING = (
+    'translations (pt.yaml): {}: source has 93, translation has 39; "learning rate" should be "taxa de aprendizado"; '
+    "correct it, or add `checked: true` to the entry if it is right"
+)
+
+
+def difference_warnings(root: Path) -> list[str]:
+    return [warning for warning in validate_warnings(Project.load(root, variant="pt")) if "checked: true" in warning]
+
+
+def learning_project(make_project, source: str = LEARNING[0], **entry: Any) -> Path:
+    scenes = minimal_config()["scenes"]
+    scenes[0]["beats"][0]["text"] = source
+    root = pt_project(make_project, {PT_KEYS[0]: translated(*LEARNING, **entry).model_dump(exclude_defaults=True)}, base={"scenes": scenes})
+    write_yaml(root / "pt.yaml", {**yaml.safe_load((root / "pt.yaml").read_text(encoding="utf-8")), "glossary": {"learning rate": "taxa de aprendizado"}})
+    return root
+
+
+def test_validate_names_a_wrong_number_and_a_wrong_term(make_project) -> None:
+    root = learning_project(make_project)
+    assert difference_warnings(root) == [LEARNING_WARNING.format(PT_KEYS[0])]
+
+
+def test_checked_silences_an_entry_until_its_source_changes(make_project) -> None:
+    root = learning_project(make_project, checked=True)
+    assert difference_warnings(root) == []
+    data = yaml.safe_load((root / "video.yaml").read_text(encoding="utf-8"))
+    data["scenes"][0]["beats"][0]["text"] = LEARNING[0].replace("right", "correct")
+    write_yaml(root / "video.yaml", data)
+    assert difference_warnings(root) == [LEARNING_WARNING.format(PT_KEYS[0])]
+    assert main(["translate-template", str(root), "--variant", "pt"]) == 0
+    doc = load_doc(root / "pt.yaml")
+    assert not doc.entries[PT_KEYS[0]].checked and doc.glossary == {"learning rate": "taxa de aprendizado"}
+
+
+def test_glossary_and_checked_survive_a_merge() -> None:
+    entries = {item_key(n): translated(source, text, checked=True) for n, (source, text) in enumerate(THREE_ITEMS.values())}
+    old = TranslationFile(glossary={"network": ["rede", "malha"], "PyTorch": "PyTorch"}, entries=entries)
+    doc, _ = merge_texts(old, {item_key(0): "Two", item_key(1): "Three"})   # they moved; the first one is in `removed`
+    assert doc.glossary == old.glossary and all(entry.checked for entry in [*doc.entries.values(), *doc.removed])
+
+
+def test_a_long_list_of_differences_is_cut(make_project) -> None:
+    scenes = minimal_config()["scenes"]
+    scenes[0]["beats"] = [{"text": f"There are {n} of them."} for n in range(30, 40)]
+    entries = {f"scenes.intro.beats.intro_b{n}.text": f"Existem {n + 50} deles." for n in range(1, 11)}
+    warnings = translation_warnings(Project.load(pt_project(make_project, entries, base={"scenes": scenes}), variant="pt"))
+    assert sum("translation has" in warning for warning in warnings) == 8 and "translations (pt.yaml): and 2 more translations differ from their source in a number or a glossary term" in warnings
+
+
+@pytest.mark.parametrize("example", ["minimal", "cartoon-music-box"])
+def test_the_translations_of_the_examples_do_not_differ(example: str) -> None:
+    assert not [warning for warning in translation_warnings(Project.load(ROOT / "examples" / example, variant="pt")) if "checked: true" in warning]
 
 
 # ----- outputs -----------------------------------------------------------------------------------

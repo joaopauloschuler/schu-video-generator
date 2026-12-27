@@ -60,6 +60,7 @@ from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, Validat
 from vidgen.config import ACTION_KEYS, ID_PATTERN, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
 from vidgen.text_units import has_letter, reading_words
+from vidgen.translation_check import missing_terms, number_difference
 from vidgen.validation import validation_problems
 from vidgen.variables import REFERENCE, Filled, Variables, as_written
 from vidgen.yamlload import unshared_copy
@@ -375,6 +376,8 @@ class TranslationEntry(BaseModel):
     """The source text the stale translation was made from."""
     obsolete: bool = False
     """The key no longer exists in the config (kept by translate-template so the text is not lost)."""
+    checked: bool = False
+    """A person checked the translation: validate does not compare its numbers and glossary terms with the source, until the source changes."""
 
     @property
     def translated(self) -> bool:
@@ -400,12 +403,14 @@ class TranslationFile(BaseModel):
     """Language of the translations (BCP-47)."""
     source_language: LanguageTag | None = None
     """Language of the source texts."""
+    glossary: dict[str, str | list[str]] = Field(default_factory=dict)
+    """Terms of the source texts and how to translate them (term: translation, or a list of accepted ones); validate names the translations that do not."""
     entries: dict[str, TranslationEntry] = Field(default_factory=dict)
-    """Translatable texts by key: {source, hash, text, stale, old_source, obsolete}, or the translation alone."""
+    """Translatable texts by key: {source, hash, text, stale, old_source, obsolete, checked}, or the translation alone."""
     references: dict[str, str] = Field(default_factory=dict)
     """Places that name a translated text (key: the key of that text); written by translate-template."""
     removed: list[RemovedTranslation] = Field(default_factory=list)
-    """Translations whose key now holds another text: {key, source, hash, text, stale, old_source}; not used, kept by translate-template in case the source text returns."""
+    """Translations whose key now holds another text: {key, source, hash, text, stale, old_source, checked}; not used, kept by translate-template in case the source text returns."""
 
     @field_validator("entries", mode="before")
     @classmethod
@@ -461,6 +466,8 @@ _HEADER = """\
 # keeps your translations. `references` are written by the command (do not edit them).
 # `removed` holds translations whose key now has another text; they are not shown, but the
 # command uses them again if their source returns to the scene (delete those you do not need).
+# `vidgen validate` compares the numbers, and the terms of an optional `glossary: {{term: translation}}`;
+# `checked: true` in an entry says that its translation is right.
 """
 
 
@@ -472,6 +479,8 @@ def _entry_dict(entry: TranslationEntry) -> dict[str, Any]:
         out["old_source"] = entry.old_source
     if entry.obsolete:
         out["obsolete"] = True
+    if entry.checked:
+        out["checked"] = True
     return out
 
 
@@ -484,6 +493,8 @@ def dump_translation_file(doc: TranslationFile, title: str, what: str) -> str:
         body["language"] = doc.language
     if doc.source_language is not None:
         body["source_language"] = doc.source_language
+    if doc.glossary:
+        body["glossary"] = dict(doc.glossary)
     body["entries"] = {key: _entry_dict(entry) for key, entry in doc.entries.items()}
     if doc.references:
         body["references"] = dict(doc.references)
@@ -513,7 +524,8 @@ class TranslationReport:
     changed more; still ``untranslated``. ``unknown`` file keys: nothing at that place, or a text that another
     entry translates (obsolete ones not included). ``references`` followed (place ->
     key), ``broken`` ones (no place names the text) and ``clashing`` places: mapping keys (chart
-    series names) that keep the source name because two of a mapping would become the same."""
+    series names) that keep the source name because two of a mapping would become the same. ``checked``
+    places: a person checked the translation of the source as it is now; ``glossary``: the file's."""
 
     file: str
     language: str | None
@@ -526,6 +538,8 @@ class TranslationReport:
     broken: list[str] = field(default_factory=list)
     clashing: list[str] = field(default_factory=list)
     references: dict[str, str] = field(default_factory=dict)
+    checked: set[str] = field(default_factory=set)
+    glossary: dict[str, str | list[str]] = field(default_factory=dict)
     #: The file does not exist (yet): nothing was translated.
     missing: bool = False
 
@@ -695,7 +709,7 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
     source changed a little (:func:`_is_alike`) is still used, unless another one fits better (:class:`_Rivals`). Texts first, then references, then all
     mapping keys at once (every key and reference is a path in the source config)."""
     out = unshared_copy(data)
-    report = TranslationReport(rel, doc.language)
+    report = TranslationReport(rel, doc.language, glossary=doc.glossary)
     renames = _KeyRenames()
     siblings = _SiblingTexts(data)
     places = _entry_places(doc.entries, siblings)
@@ -720,6 +734,8 @@ def apply_translations(data: dict[str, Any], doc: TranslationFile, rel: str = ""
                 report.stale.append(place)
                 continue
             report.reworded[place] = Reworded(old_source, source, _numbers(old_source) != _numbers(source))
+        elif entry.checked:
+            report.checked.add(place)
         text = entry.text or ""
         if not current.endswith("\n"):
             text = text.rstrip("\n")  # a YAML block scalar ends with a line break
@@ -1241,6 +1257,7 @@ def merge_template(
     doc = TranslationFile(
         language=language or (existing.language if existing else None),
         source_language=source_language or (existing.source_language if existing else None),
+        glossary=existing.glossary if existing else {},
         entries=entries,
         references=dict(references),
         removed=removed,
@@ -1598,11 +1615,32 @@ def _left_out_variables(project: Project, items: Sequence[TextItem], report: Tra
     return found
 
 
+def _difference_warnings(items: Sequence[TextItem], report: TranslationReport) -> list[str]:
+    """One warning for each translation, not ``checked``, with other numbers than its source or without the
+    translation of a ``glossary`` term, at most ``_SHOWN``, then how many more there are."""
+    where = f"translations ({report.file})"
+    out = []
+    for item in items:
+        if item.key not in report.applied or item.key in report.checked:
+            continue
+        source, text = (REFERENCE.sub(" ", written) for written in (item.source, report.applied[item.key][1]))
+        found = []
+        if (numbers := number_difference(source, text)) is not None:
+            found.append("source has {}, translation has {}".format(*(", ".join(side) for side in numbers)))
+        for term, forms in missing_terms(source, text, report.glossary):
+            found.append(f'"{term}" should be ' + " or ".join(f'"{form}"' for form in forms))
+        if found:
+            out.append(f"{where}: {report.moved.get(item.key, item.key)}: {'; '.join(found)}; correct it, or add `checked: true` to the entry if it is right")
+    if len(out) > _SHOWN:
+        out[_SHOWN:] = [f"{where}: and {len(out) - _SHOWN} more translations differ from their source in a number or a glossary term"]
+    return out
+
+
 def translation_warnings(project: Project) -> list[str]:
     """``vidgen validate`` warnings about the project's translation file: texts
     not translated (shown in the source language), translations used although their source changed
     (:func:`reworded_warnings`), stale translations (not used), entries that name nothing, names whose translations clash, places that name a translated text but are not
-    updated, translations without a variable of their source, a file language other than the config's. Empty without ``translations:``."""
+    updated, translations without a variable of their source, with other numbers or without a glossary term (:func:`_difference_warnings`), a file language other than the config's. Empty without ``translations:``."""
     from vidgen import extensions
     from vidgen.languages import primary_language
 
@@ -1653,6 +1691,7 @@ def translation_warnings(project: Project) -> list[str]:
     if left_out:
         names = ", ".join(dict.fromkeys(name for missing_names in left_out.values() for name in missing_names))
         out.append(f"{where}: {len(left_out)} translations leave out a variable of their source text: {_few(list(left_out))} (keep {names} in the text)")
+    out += _difference_warnings(items, report)
     outdated = [p for p, k in references.items() if k in report.applied and report.references.get(p) != k]
     if outdated or report.broken:
         places = list(dict.fromkeys([*outdated, *report.broken]))

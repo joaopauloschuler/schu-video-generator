@@ -4263,9 +4263,10 @@ references:
 |---|---|---|
 | `version` | `1` | file format |
 | `language` / `source_language` | none | the translation's / the source's language (`--language` / `--lang`, else the variant's `language`) |
-| `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete}`, or the translation alone (`key: text`, no staleness check) |
+| `glossary` | `{}` | terms of the source and their translation, `{learning rate: taxa de aprendizado, PyTorch: PyTorch}`; a list names several accepted ones (`network: [rede, malha]`). `vidgen validate` names the translations that use none of them |
+| `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete, checked}`, or the translation alone (`key: text`, no staleness check) |
 | `references` | `{}` | places that name a translated text (an action target `bar:<label>`, a `highlight` by label) → that text's key; written by the command |
-| `removed` | `[]` | translations whose key now holds another text: a list of `{key, source, hash, text, stale, old_source}`; not used, kept in case the source text returns to the scene; written by the command, only when there are any |
+| `removed` | `[]` | translations whose key now holds another text: a list of `{key, source, hash, text, stale, old_source, checked}`; not used, kept in case the source text returns to the scene; written by the command, only when there are any |
 
 | entry key | | |
 |---|---|---|
@@ -4275,6 +4276,7 @@ references:
 | `stale` | `false` | the source changed since the text was translated (set by the command). Until you check it and delete the flag, the translation is used only when the change since `old_source` is small, with a warning |
 | `old_source` | | the source the stale translation was made from |
 | `obsolete` | `false` | the key is gone from the config; kept so the text is not lost |
+| `checked` | `false` | `true`: you checked the translation, so `vidgen validate` does not compare its numbers and glossary terms. It ends when the source changes, which only an entry with `source` or `hash` can notice |
 
 When the project loads, every entry with a translation replaces its source text in the raw config
 before it is validated, so the narration, the TTS, the SRT, the captions, the scenes' on-screen text,
@@ -4363,6 +4365,20 @@ and when translations are used although their source changed (so do `vidgen scri
 ```
 translations (translations/pt.yaml): scenes.a.beats.a_b2.text keeps its translation, but its source changed: "…drnk…" -> "…drink…"; check it, run `vidgen translate-template --variant pt`, then delete its `stale: true`
 ```
+
+`vidgen validate` also names each translation with other numbers than its source, or without the `glossary`
+translation of a term that its source says (one line per text):
+
+```
+translations (translations/pt.yaml): scenes.a.beats.a_b3.text: source has 93, translation has 39; "learning rate" should be "taxa de aprendizado"; correct it, or add `checked: true` to the entry if it is right
+```
+
+- **Numbers**: only when each text has a number that the other one lacks. Whole numbers up to 20 are
+  not compared. A text is skipped when it has a number with a word (`25 thousand`, `2万`), a number above
+  twenty in words, or miles, feet, pounds, degrees and the like, which a translation may convert.
+- **Glossary**: whole words of the source, also with a plural `s` or `es`; in the translation, any word order and other endings
+  (`taxas de aprendizado`). List an irregular form (`work: [travail, travaux]`). Terms inside a Chinese or
+  Japanese source sentence are not found.
 
 Known limits: translations change texts that exist in the config (a default such as a histogram's
 `mean_label` cannot be added by a translation file; set it in the scene); number formats
