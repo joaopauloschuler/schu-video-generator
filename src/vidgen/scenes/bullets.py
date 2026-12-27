@@ -44,6 +44,8 @@ class Bullets(NarratedScene):
 
     outro = 0.5
 
+    inline_marks = ("heading", "items")
+
     class Params(SceneParams):
         heading: TranslatableStr = ""
         """Optional heading, shown with the first item; $formula$, `code` and **bold** are drawn."""

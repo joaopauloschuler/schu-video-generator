@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Container
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Container
+from typing import TYPE_CHECKING, NamedTuple
 
 from vidgen.text_units import CJK_CHAR
 
@@ -156,28 +156,36 @@ def symbols_left_out(text: str, code_points: Container[int]) -> list[str]:
 
 #: Translatable texts that are spoken or go into files, not on screen (a designed thumbnail draws ``title``).
 _NOT_DRAWN = re.compile(r"title|metadata\..*|publish\..*|chapters\..*|scenes\.\w+\.(?:chapter(?:\.title)?|beats\.\w+\.text)")
-#: A scene's params but its ``title``, which vidgen draws above the page.
-_BROWSER_TEXT = re.compile(r"scenes\.(\w+)\.params(?!\.title$)")
+#: A text of a scene's params; of a page, vidgen draws only the ``title`` above it.
+_SCENE_PARAM = re.compile(r"scenes\.(?P<scene>\w+)\.params\.(?P<name>\w+)")
 
 
-def emoji_warnings(project: Project) -> list[str]:
-    """``vidgen validate`` warnings: the on-screen texts whose emoji :func:`prose_text` leaves out,
-    by config path. Not the texts drawn by a web page, whose browser has the emoji."""
+class DrawnText(NamedTuple):
+    """A text of a project that Manim draws: its config path, what it says (translated) and, unless it
+    is in the video, ``where``; ``draws_marks``: ``$formula$``, `` `code` `` and ``**bold**`` in it."""
+
+    key: str
+    text: str
+    where: str
+    draws_marks: bool
+
+
+def drawn_texts(project: Project, wanted: Callable[[str], bool]) -> list[DrawnText]:
+    """The on-screen texts of ``project`` that Manim draws, not those of a web page, whose browser
+    draws them; none if ``wanted``, given all that is written in the config, says so."""
     from vidgen import extensions, registry
     from vidgen.errors import VidgenError
     from vidgen.translation import project_texts
 
     translated = project.translation.applied if project.translation is not None else {}
-    written = str([project.source_data, translated])   # str() escapes a joiner
-    if project.config.audio_only or not (_EMOJI.search(written) or "\\u200d" in written):
+    if project.config.audio_only or not wanted(str([project.source_data, translated])):
         return []
     try:
         with extensions.project_session(project):
             items, _ = project_texts(project)
-            in_browser = {
-                scene.id for scene in project.config.scenes
-                if (entry := registry.find(scene.type)) is not None and getattr(entry.cls, "drawn_in_browser", False)
-            }
+            types = {scene.id: entry.cls for scene in project.config.scenes if (entry := registry.find(scene.type)) is not None}
+            in_browser = {scene for scene, cls in types.items() if getattr(cls, "drawn_in_browser", False)}
+            with_marks = {scene: getattr(cls, "inline_marks", ()) for scene, cls in types.items()}
     except VidgenError:
         return []  # a project that does not load its extensions: `vidgen validate` reports it
     thumbnail = project.config.thumbnail
@@ -185,16 +193,24 @@ def emoji_warnings(project: Project) -> list[str]:
     out = []
     for item in items:
         on_thumbnail = item.key == "title" and title_on_thumbnail
-        page = _BROWSER_TEXT.match(item.key)
-        if (_NOT_DRAWN.fullmatch(item.key) and not on_thumbnail) or (page is not None and page[1] in in_browser):
+        param = _SCENE_PARAM.match(item.key)
+        if (_NOT_DRAWN.fullmatch(item.key) and not on_thumbnail) or (param is not None and param["name"] != "title" and param["scene"] in in_browser):
             continue
-        text = translated.get(item.key, ("", item.shown))[1]
+        out.append(DrawnText(
+            item.key, translated.get(item.key, ("", item.shown))[1], " on the designed thumbnail" if on_thumbnail else "",
+            param is not None and param["name"] in with_marks.get(param["scene"], ()),
+        ))
+    return out
+
+
+def emoji_warnings(project: Project) -> list[str]:
+    """``vidgen validate`` warnings: the on-screen texts whose emoji :func:`prose_text` leaves out,
+    by config path."""
+    out = []
+    for key, text, where, _ in drawn_texts(project, lambda written: bool(_EMOJI.search(written)) or "\\u200d" in written):   # str() escapes a joiner
         emoji = list(dict.fromkeys(match[0] for match in _EMOJI.finditer(text) if _prose_symbol(match) is None))
         if emoji:
             drawn = f"shown as {EMOJI_PLACEHOLDER}" if prose_text(text) == EMOJI_PLACEHOLDER else "left out"
-            where, fix = (
-                (" on the designed thumbnail", "set `thumbnail.title` without the emoji") if on_thumbnail
-                else ("", "use `icon:` where the scene has one, or remove it")
-            )
-            out.append(f"{item.key}: {' '.join(emoji)} cannot be drawn{where} ({drawn}); {fix}")
+            fix = "set `thumbnail.title` without the emoji" if where else "use `icon:` where the scene has one, or remove it"
+            out.append(f"{key}: {' '.join(emoji)} cannot be drawn{where} ({drawn}); {fix}")
     return out

@@ -316,13 +316,23 @@ scene draws emoji itself.
       - "**Never** divide by zero"
 ```
 
-`heading` and `items` of [`bullets`](#bullets) and `text` of [`text_card`](#text_card) draw these marks;
-other texts show them as written.
+These texts draw the marks:
+
+| scene | params |
+|---|---|
+| [`bullets`](#bullets) | `heading`, `items` |
+| [`text_card`](#text_card) | `text` |
+| [`table`](#table) | `title`, `header`, `rows`, `caption` |
+| [`comparison`](#comparison) | `heading`, `columns` (headings and points), `verdict` |
+| [`diagram`](#diagram) | `heading`, labels of `nodes` and `edges` (`"a -> b: $\\nabla L$"`) |
+
+Other texts show them as written, and `vidgen validate` warns: it names the text and says what to write
+instead (`$x^2$`: x²).
 
 | mark | drawn as |
 |---|---|
 | `$...$` | a formula on the text's line (LaTeX, as in [`equation`](#equation)); it never breaks over two lines |
-| `` `...` `` | code, in the [`code` font](#fonts); it breaks only when it is longer than a line |
+| `` `...` `` | code, in the [`code` font](#fonts); it breaks only when it is longer than a line (in a `table` also before the text gets smaller than readable) |
 | `**...**` | bold; may contain code and formulas |
 
 - **Prices, shell variables and Windows paths stay text**: `$5 to $10`, `5$`, `$HOME/$USER`, `${A}/${B}`, `2**3**4` and
@@ -331,7 +341,7 @@ other texts show them as written.
   the characters themselves.
 - **Colors**: a formula takes the text's `color`, and the color of a `highlight` or a [`terms:`](#one-colour-per-concept-terms)
   word that covers it; a term's `tex` parts have the term's color.
-- **Names of texts**: `item:<text>` has the item's text with its marks. A `highlight` of a `text_card` is found in the
+- **Names of texts**: `item:<text>`, `row:<first cell>`, `col:<header>` and `col:<heading>` have the text with its marks. A `highlight` of a `text_card` is found in the
   text without marks, a formula as `πr²`; writing it as in the text (`"$\\pi r^2$"`) works too.
 - **Without LaTeX**, or when a formula has an error, the render log warns and the formula is drawn as plain
   characters (`πr²`, `dy/dx`). So are formulas in a text with Hebrew or Arabic letters.
@@ -13449,9 +13459,9 @@ remove points).
 
 | param | type | default | |
 |---|---|---|---|
-| `columns` | list (2–3) | required | `{heading, icon, tone, points}` per column (below) |
-| `heading` | str | `""` | above the columns |
-| `verdict` | str | `""` | the conclusion, shown in a last step |
+| `columns` | list (2–3) | required | `{heading, icon, tone, points}` per column (below); headings and points may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `heading` | str | `""` | above the columns; may have formulas, code and bold |
+| `verdict` | str | `""` | the conclusion, shown in a last step; may have formulas, code and bold |
 | `reveal` | `columns` \| `rows` \| `all` | `columns` | |
 | `markers` | bool | `true` | check / cross / dot before each point (a point's own icon always shows) |
 | `cards` | bool | `true` | each column on a card in the theme's `surface` colour, outlined in its tone |
@@ -13522,7 +13532,7 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 
 | param | type | default | |
 |---|---|---|---|
-| `rows` | list of lists | required | 1–30 rows of cells: text, numbers or `yes` / `no` marks (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers) |
+| `rows` | list of lists | required | 1–30 rows of cells: text, numbers or `yes` / `no` marks (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers); text may have [formulas, code and bold](#formulas-code-and-bold-inside-text), as in `header`, `title` and `caption` |
 | `header` | list[str] | `[]` | column headings; sets the number of columns (at most 8) |
 | `data` | mapping | none | `header` and `rows` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, columns: [...]}` |
 | `title` | str | `""` | above the table |
@@ -13717,9 +13727,9 @@ narrow frame; long chains do).
 
 | param | type | default | |
 |---|---|---|---|
-| `nodes` | list (1–30) | required | node ids, or `{id, label, shape, icon, color}` (above) |
-| `edges` | list (≤ 60) | `[]` | `"a -> b"`, `"a -> b: label"`, `"a --> b"`, `"a -> b -> c"`, or `{from, to, label, style, color}` |
-| `heading` | str | `""` | above the diagram, with step 1 |
+| `nodes` | list (1–30) | required | node ids, or `{id, label, shape, icon, color}` (above); labels may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `edges` | list (≤ 60) | `[]` | `"a -> b"`, `"a -> b: label"`, `"a --> b"`, `"a -> b -> c"`, or `{from, to, label, style, color}`; labels may have formulas, code and bold |
+| `heading` | str | `""` | above the diagram, with step 1; may have formulas, code and bold |
 | `direction` | `auto` \| `LR` \| `TB` | `auto` | layers left to right or top to bottom; `auto`: `LR` in landscape and square frames, `TB` in portrait |
 | `routing` | `curved` \| `straight` \| `orthogonal` | `curved` | smooth S-curves, straight lines, or right angles (each edge in its own lane) |
 | `reveal` | `nodes` \| `layers` \| `all` | `nodes` | ignored when `steps` is given |
@@ -20494,6 +20504,7 @@ Each object:
 | `parts` | number of visible parts (glyphs, paths) |
 | text kinds only: `text` | the characters (markup tags removed; the LaTeX source for `math`) |
 | `font_px` | the 75th percentile of its visible glyphs' heights in output pixels: about the cap height (≈ 0.7 em) for mixed-case text, the x-height for lowercase text without ascenders; a rotated line of text is measured across its direction |
+| `cap_px` | a text with [`$formulas$`](#formulas-code-and-bold-inside-text) only: the cap height of its text, less where a tall formula is made smaller; `min_font` takes it, as a formula's letters are smaller than their characters in a text font |
 | `rotation` | the angle of a line of text in degrees, counter-clockwise (`90` for an axis title turned upwards); `0` when level, for several lines and for math |
 | `color`, `colors` | the most common glyph colour, and all of them (most common first) |
 | `backdrop` | the most common colour of the frame inside its box, ignoring its own colours: what the text is read against (`null` when off-frame) |

@@ -37,7 +37,8 @@ without visible parts is not recorded.
 ``font_px`` (text only) is the 75th percentile of the heights, in output pixels, of the
 object's visible glyphs: about the cap height (≈ 0.7 em) for mixed-case text, the x-height for
 text in lowercase letters without ascenders. A rotated line of text (an axis title turned 90°)
-is measured across its direction; ``rotation`` gives the angle in degrees (0 when level).
+is measured across its direction; ``rotation`` gives the angle in degrees (0 when level). ``cap_px`` (text
+with formulas only) is the cap height of the text around them, less where a tall formula is made smaller.
 """
 
 from __future__ import annotations
@@ -493,6 +494,9 @@ class LayoutRecorder:
                 "backdrop": _backdrop(walk.pixels, item["bbox"], ranked, item["opacity"]),
             }
         )
+        cap_share = getattr(mob, "cap_share", None)
+        if cap_share is not None:   # a text with formulas (vidgen.inline_text)
+            item["cap_px"] = _r(item["font_px"] * cap_share)
         walk.objects.append(item)
 
     def _emit_parts(

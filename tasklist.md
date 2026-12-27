@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 702** (the last completed step is 701). Each step raises this number in its commit.
+**Next step number: 703** (the last completed step is 702). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -631,7 +631,7 @@ Quality (what an agent's video looks like)
 - [ ] `{type: highlight, target: "item3"}` gets the advice to remove `target` (`config.py`), which leads to "unknown action 'type'"; suggest `{highlight: "item3"}`
 - [ ] The guide's entry page says a bar appears at beat *i*, but `bar_chart` shows all its bars at once unless `reveal` is set
 - [ ] `vidgen translate-template` leaves out `publish.tags`, `publish.hashtags` and link labels without saying so
-- [ ] `**bold**` and `*italic*` in on-screen text are drawn with their asterisks, and `vidgen validate` says nothing
+- [ ] `*italic*` in on-screen text is drawn with its asterisks, and `vidgen validate` says nothing
 - [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` (also the highlighted one of only five bars)
 - [ ] `end_card`: a long web address shrinks to an unreadable size instead of breaking at a slash
 - [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)

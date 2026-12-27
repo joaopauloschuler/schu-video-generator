@@ -86,6 +86,7 @@ from vidgen.layout import (  # noqa: E402
     shrink_to_fit,
     text_plate,
     timing_unit_width,
+    widest_piece,
     wrap_lines,
 )
 from vidgen.regions import (  # noqa: E402
@@ -878,6 +879,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "fit_text",
     "fit_marked_text",
     "measure_text",
+    "widest_piece",
     "wrap_lines",
     "drawable_text",
     "prose_text",

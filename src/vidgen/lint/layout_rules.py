@@ -87,7 +87,7 @@ def cap_height(obj: dict[str, Any]) -> float:
     glyph heights for the object's characters (in em) gives the correction. Math (LaTeX source,
     not the drawn glyphs) is taken as measured.
     """
-    if obj.get("cap_px") is not None:   # a web page's text: measured from its font
+    if obj.get("cap_px") is not None:   # a web page's text, or one with formulas: known from its font
         return float(obj["cap_px"])
     font_px = float(obj.get("font_px") or 0.0)
     if obj["kind"] == "math":

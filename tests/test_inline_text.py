@@ -4,19 +4,27 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
 import pytest
 from manim import DOWN, tempconfig
 
+from conftest import minimal_config
 from vidgen import inline_text
+from vidgen.deck import scene_title
 from vidgen.drawable import prose_text
-from vidgen.inline_marks import marked_text, parse, plain_text
+from vidgen.inline_marks import mark_warnings, marked_text, parse, plain_text
 from vidgen.introspect import _text_of
-from vidgen.layout import fit_marked_text, fit_text, latex_available, measure_text, normalize_text
+from vidgen.layout import fit_marked_text, fit_text, latex_available, measure_text, normalize_text, widest_piece
+from vidgen.lint.calc_rule import screen_texts
+from vidgen.project import Project
+from vidgen.runtime import use_context
 from vidgen.scenes.baselines import text_baseline
 from vidgen.scenes.bullets import Bullets
+from vidgen.scenes.diagram import Diagram
+from vidgen.scenes.table import Table
 from vidgen.scenes.text_card import TextCard
 from vidgen.terms import Term, using_terms
 from vidgen.theme import Theme
@@ -149,6 +157,8 @@ def test_a_formula_in_a_line(text_media: None) -> None:
     assert x.get_bottom()[1] == pytest.approx(text_baseline(block[0]), abs=0.02) and two.get_bottom()[1] > x.get_center()[1]
     gaps = [b.get_left()[0] - a.get_right()[0] for a, b in zip(row, row[1:])]
     assert max(gaps) < 0.25 and 0 < comma.get_left()[0] - two.get_right()[0] < 0.1   # no hole where the formula stands
+    alone = fit_text("$x$", 12, size=40, theme=theme, rich=True)   # the size lint takes for it is the text's
+    assert alone.cap_share * alone[0][0].height == pytest.approx(fit_text("H", 12, size=40, theme=theme).height, rel=0.01)
     assert measure_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width == pytest.approx(fit_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width)
     terms = [Term("area", "#00FF00", ("x",)), Term("x²", "#0000FF"), Term("2", "#0000FF")]
     with using_terms(terms):
@@ -185,3 +195,111 @@ def test_scene_params_keep_the_marks() -> None:
     assert card.sentence_spans() == [(0, 16), (17, 27)]
     card = TextCard.Params(text="Call `a. B` now. $x = 1. Y$. End", build="sentences")   # no sentence ends in a mark
     assert [plain_text(card.text)[a:b] for a, b in card.sentence_spans()] == ["Call a. B now.", "x = 1. Y.", "End"]
+
+
+def load(make_project: Any, *scenes: dict[str, Any], **config: Any) -> Project:
+    beats = [{"text": "One."}]
+    return Project.load(make_project(minimal_config(scenes=[{"id": f"s{i}", "beats": beats, **scene} for i, scene in enumerate(scenes)], **config)))
+
+
+def test_measured_widths_of_code_and_bold_words_are_those_drawn(text_media: None) -> None:
+    theme = Theme()
+    for text in ("`python -m pytest -q`", "Call `f(x)` for **every** shape (`a b`)"):
+        drawn = fit_text(text, 99, theme=theme, rich=True).width
+        assert sum(gap + width for gap, width in inline_text_metrics(text, theme)) == pytest.approx(drawn, rel=0.015)
+    assert widest_piece("Run `git log --all` now", theme=theme, rich=True) == pytest.approx(fit_text("`git log --all`", 99, theme=theme, rich=True).width, rel=0.015)
+    lines = measure_text("**Update** `x -= lr * g`", 3.2, theme=theme, balance=True, rich=True).lines
+    assert lines == ["Update", "x -= lr * g"]   # evening out the lines breaks no code
+
+
+def inline_text_metrics(text: str, theme: Theme) -> list[tuple[float, float]]:
+    """The gap before each word of ``text`` and its width, at the body size."""
+    from vidgen.layout import _REF_SIZE, _metrics_of
+
+    [sizes] = _metrics_of(text, "NORMAL", "NORMAL", 0.7, theme, None, None, True).sizes
+    return [(gap * 32 / _REF_SIZE, width * 32 / _REF_SIZE) for gap, width in sizes]
+
+
+@pytest.fixture
+def scene_of(text_media: None, make_project: Any) -> Iterator[Any]:
+    """``scene_of(cls, params)``: a scene of a project that is current, before it draws anything."""
+    with ExitStack() as contexts:
+
+        def make(cls: Any, params: dict[str, Any]) -> Any:
+            project = load(make_project, {"type": cls.__name__.lower(), "params": params})
+            contexts.enter_context(use_context(project))
+            return cls(project.config.scenes[0], project)
+
+        yield make
+
+
+def test_table_columns_are_as_wide_as_their_cells(formulas_are_text: None, scene_of: Any) -> None:
+    long = "Runs **all** tests with `pytest -q --maxfail 1`"
+    table = scene_of(Table, {"header": ["**A**", "B"], "rows": [["$\\pi r^2$", "It costs $5 to $10"], ["`np.dot(a, b)`", long]]})
+
+    def drawn(text: str) -> float:
+        return fit_text(text, 99, size=20, rich=True).width
+
+    for cell in ("$\\pi r^2$", "`np.dot(a, b)`", long):
+        assert table._line_width(cell, 20) == pytest.approx(drawn(cell), rel=0.005)
+    assert table._word_width(long, 20, False, whole_code=True) == pytest.approx(drawn("`pytest -q --maxfail 1`"), rel=0.015)
+    assert table._word_width(long, 20, False, whole_code=False) == pytest.approx(drawn("`--maxfail`"), rel=0.005)
+    assert table._word_width("costs $5 to $10", 20, False, whole_code=True) == table._line_width("costs", 20)
+    narrow = table._widths(32, 10)
+    assert narrow.fits and narrow.widths[1] > table._word_width(long, 32, False, whole_code=True)
+
+
+@needs_latex
+@pytest.mark.slow
+def test_diagram_nodes_and_edge_labels_hold_their_formulas(scene_of: Any) -> None:
+    formula, step = r"$L(x) = \frac{1}{n}\sum_i (y_i - x)^2$", r"$\theta_{t+1} = \theta_t - \eta \nabla L$"
+    nodes = [{"id": "a", "label": f"Loss {formula}"}, {"id": "b", "label": "**Update** `x -= lr * g`", "icon": "gear"}, {"id": "c", "label": "$x_{t+1}$", "shape": "circle"}]
+    diagram = scene_of(Diagram, {"nodes": nodes, "edges": [f"a -> b: {step}", "b -> c: `copy`"]})
+    plan = diagram._choose(diagram.safe_area)
+    drawing = diagram._draw(plan)
+    assert plan.fits
+    for node, lines in zip(nodes, (2, 2, 1)):
+        shape, *_, label = drawing.nodes[node["id"]]
+        place = plan.layout.nodes[node["id"]]
+        assert len(label) == lines   # neither the formula nor the code is broken
+        assert (shape.width, shape.height) == pytest.approx((place.width, place.height), rel=0.02)
+        assert label.width < shape.width and label.height < shape.height
+    # in their full size, though wider than the lines
+    assert drawing.nodes["a"][1].width == pytest.approx(fit_text(formula, 99, size=plan.size, rich=True).width, rel=0.005)
+    assert drawing.edges[0].group[2].width == pytest.approx(fit_text(step, 99, size=plan.edge_size, rich=True).width, rel=0.005)
+
+
+def test_validate_names_the_marks_drawn_as_written(make_project: Any) -> None:
+    quiz = {"question": "What is $x^2$ for `x`?", "options": ["It costs $5 and $10", "**four**", "2**3**4"], "answer": 2}
+    callout = {"action": "callout", "target": "question", "label": "See `x`"}
+    marks = "$x$ `x` **x**"
+    project = load(
+        make_project,
+        {"type": "quiz", "params": quiz, "beats": [{"text": "One `beat`.", "actions": [callout]}]},
+        {"type": "bullets", "params": {"heading": marks, "items": [marks, {"text": marks}]}, "chapter": "`x`"},
+        {"type": "text_card", "params": {"text": marks, "highlight": ["$x$"]}},
+        {"type": "table", "params": {"title": marks, "header": [marks], "rows": [[marks]], "caption": marks}},
+        {"type": "comparison", "params": {"heading": marks, "verdict": marks, "vs": "**vs**", "columns": [{"heading": marks, "points": [marks]}, {"heading": "b"}]}},
+        {"type": "diagram", "params": {"heading": marks, "nodes": [{"id": "a", "label": marks}, "b"], "edges": [f"a -> b: {marks}"]}},
+        {"type": "3d", "params": {"objects": [{"id": "o", "type": "label", "text": marks}]}},
+        title="**A** `title`",
+    )
+    assert mark_warnings(project) == [
+        "scenes.s0.params.question: $x^2$, `x` are drawn as written; write x², x or use `type: equation`",
+        "scenes.s0.params.options[1]: **four** is drawn as written; write four",
+        "scenes.s0.beats.s0_b1.actions[0].label: `x` is drawn as written; write x",
+        "scenes.s4.params.vs: **vs** is drawn as written; write vs",
+    ]
+
+
+def test_slide_titles_and_checked_numbers_have_no_marks(make_project: Any) -> None:
+    project = load(make_project, {"type": "bullets", "params": {"heading": "Why $E = mc^2$ **matters**", "items": ["`v` is $3\\,m/s$"]}})
+    [spec] = project.config.scenes
+    assert scene_title(spec) == "Why E = mc² matters"
+    assert screen_texts(spec) == [("heading", "Why E = mc² matters"), ("items[1]", "v is 3 m/s")]
+
+
+@pytest.mark.slow
+def test_no_example_has_a_mark_drawn_as_written() -> None:
+    projects = [path for path in (Path(__file__).parents[1] / "examples").rglob("video.yaml")]
+    assert projects and [warning for path in projects for warning in mark_warnings(Project.load(path))] == []

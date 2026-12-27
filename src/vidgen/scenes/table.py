@@ -1,6 +1,7 @@
 """``table``: a header and rows of cells, fitted to the frame and revealed row by row."""
 
 import logging
+import math
 import re
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, NamedTuple
@@ -56,6 +57,7 @@ class Table(NarratedScene):
     """
 
     outro = 0.5
+    inline_marks = ("title", "header", "rows", "caption")
     target_patterns = ("title", "header", "row<N>", "row:<first cell>", "col<N>", "col:<header>", "cell<R>.<C>", "caption")
 
     @classmethod
@@ -73,15 +75,15 @@ class Table(NarratedScene):
 
     class Params(SceneParams):
         rows: list[list[Cell]] = Field(min_length=1, max_length=MAX_TABLE_ROWS)
-        """The body rows (up to 30), each a list of cells: text, numbers, or yes / no (a check or x mark; not in the first column, which names the rows; quoted "yes" is text)."""
+        """The body rows (up to 30), each a list of cells: text, numbers, or yes / no (a check or x mark; not in the first column, which names the rows; quoted "yes" is text); $formula$, `code` and **bold** are drawn."""
         header: list[TranslatableStr] = Field(default_factory=list)
-        """Column headings (optional); sets the number of columns."""
+        """Column headings (optional); sets the number of columns; $formula$, `code` and **bold** are drawn."""
         data: DataParam = None
         """Read header and rows from a CSV file instead: {file, columns: [...]} name its columns (default: all); where, first and last choose rows."""
         title: TranslatableStr = ""
-        """Title above the table."""
+        """Title above the table; $formula$, `code` and **bold** are drawn."""
         caption: TranslatableStr = ""
-        """Note under the table (e.g. the source)."""
+        """Note under the table (e.g. the source); $formula$, `code` and **bold** are drawn."""
         align: Align | list[Align] = "auto"
         """Alignment of every column or one per column: auto (numbers right, marks centred, text left), left, center, right."""
         number_format: str | list[str | None] | None = None
@@ -234,11 +236,11 @@ class Table(NarratedScene):
         area = self.safe_area
         title = None
         if p.title:
-            title = chart_title(p.title, size=p.title_size, color=p.title_color, area=self.safe_area)   # header band, 1.3x in a vertical frame
+            title = chart_title(p.title, size=p.title_size, color=p.title_color, area=self.safe_area, rich=True)   # header band, 1.3x in a vertical frame
             area = area.below(title, gap=0.45)
         caption = None
         if p.caption:
-            caption = fit_text(p.caption, area.width, area.height * 0.15, size=p.caption_size, color=p.caption_color)
+            caption = fit_text(p.caption, area.width, area.height * 0.15, size=p.caption_size, color=p.caption_color, rich=True)
             place(caption, area, fit="none", align="bottom")
             area = area.above(caption, gap=0.3)
         table = self._build(area)
@@ -261,11 +263,11 @@ class Table(NarratedScene):
 
     # ----- fitting ---------------------------------------------------------------------------
 
-    def _widths(self, size: float, width: float) -> _Fit:
+    def _widths(self, size: float, width: float, whole_code: bool = True) -> _Fit:
         """Column widths at font ``size`` within ``width``: natural (one line per cell) when
         that fits; else columns share the width (water-filling: a column that needs less than
         its share keeps its natural width) and wrap, never narrower than their longest word or
-        number (headings of number columns wrap too)."""
+        number (headings of number columns wrap too), nor than their longest `` `code` `` if ``whole_code``."""
         p = self.params
         cap = self.text("H", size=size).height
         pad = 2 * self.pad_x * cap
@@ -278,11 +280,15 @@ class Table(NarratedScene):
         natural = [max(self._line_width(t, size, bold) for t, bold in cells(c)) + pad for c in range(n)]
         if sum(natural) <= width:
             return _Fit(size, natural, True)
-        floor = []
-        for c in range(n):
-            # headings wrap at any space; short body cells ('1920 x 1080') and numbers stay whole
-            pieces = [(w, bold) for t, bold in cells(c) for w in (_WORD.findall(t) if isinstance(t, str) and (bold or len(t) > self.unbroken) else [t])]
-            floor.append(max(self._line_width(w, size, bold) for w, bold in pieces) + pad)
+        # headings wrap at any space; short body cells ('1920 x 1080') and numbers stay whole
+        floor = [
+            max(
+                self._word_width(t, size, bold, whole_code) if isinstance(t, str) and (bold or len(plain_text(t)) > self.unbroken)
+                else self._line_width(t, size, bold)
+                for t, bold in cells(c)
+            ) + pad
+            for c in range(n)
+        ]
         widths = list(natural)
         pool, left = set(range(n)), width
         while pool:  # water-filling: a column needing less than a fair share keeps its natural
@@ -315,8 +321,26 @@ class Table(NarratedScene):
         cache = self.__dict__.setdefault("_widths_at", {})
         key = (cell, bold)
         if key not in cache:
-            drawn = self._mark(cell, self.measure_size) if isinstance(cell, bool) else self.text(cell, size=self.measure_size, weight=BOLD if bold else NORMAL)
+            weight = BOLD if bold else NORMAL
+            if isinstance(cell, bool):
+                drawn = self._mark(cell, self.measure_size)
+            elif plain_text(cell) == cell:
+                drawn = self.text(cell, size=self.measure_size, weight=weight)
+            else:
+                drawn = fit_text(cell, math.inf, size=self.measure_size, weight=weight, rich=True)
             cache[key] = drawn.width
+        return cache[key] * size / self.measure_size
+
+    def _word_width(self, cell: str, size: float, bold: bool, whole_code: bool) -> float:
+        """Width at ``size`` of the widest piece of ``cell`` that no line break divides: a word, a
+        formula or, with ``whole_code``, a piece of code."""
+        if plain_text(cell) == cell:
+            return max((self._line_width(word, size, bold) for word in _WORD.findall(cell)), default=0.0)
+        cache = self.__dict__.setdefault("_word_widths_at", {})
+        key = (cell, bold, whole_code)
+        if key not in cache:
+            font: dict[str, Any] = {"size": self.measure_size, "weight": BOLD if bold else NORMAL, "rich": True}
+            cache[key] = widest_piece(cell, **font) if whole_code else measure_text(cell, 0.01, **font).width   # there a line per word
         return cache[key] * size / self.measure_size
 
     def _fit(self, area: Region) -> tuple[_Fit, VGroup, dict[str, Any]]:
@@ -325,13 +349,13 @@ class Table(NarratedScene):
         wanted = float(self.theme.size(self.params.size))
         floor = min(wanted, readable_size())
         sizes = sorted({max(floor, wanted * f) for f in self.shrink_steps} | {floor}, reverse=True)
-        for size in sizes:
-            fit = self._widths(size, area.width)
+        for size, whole_code in [*((size, True) for size in sizes), (floor, False)]:   # code breaks before the text gets unreadable
+            fit = self._widths(size, area.width, whole_code)
             if fit.fits:
                 group, parts = self._layout(fit)
                 if group.height <= area.height:
                     return fit, group, parts
-        fit = self._widths(floor, area.width)
+        fit = self._widths(floor, area.width, whole_code=False)
         group, parts = self._layout(fit)
         before = group.width
         shrink_to_fit(group, area.width, area.height)
@@ -387,7 +411,7 @@ class Table(NarratedScene):
                 else:
                     block = ink = fit_text(  # wrapping may use a little of the padding: measured widths differ slightly
                         content, max(widths[c] - 1.8 * pad_x, cap), size=size, align=align,
-                        color=p.header_color if header else p.color, weight=BOLD if header else NORMAL,
+                        color=p.header_color if header else p.color, weight=BOLD if header else NORMAL, rich=True,
                     )
                     block.shift(UP * (baseline - text_baseline(block[0])))
                     lines = max(lines, len(block))

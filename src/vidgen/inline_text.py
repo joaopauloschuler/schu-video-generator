@@ -3,7 +3,8 @@
 
 Each line is one Pango layout (:class:`~vidgen.rtl_text.RtlText`), so the fonts share a baseline. An
 ``H`` before the line shows where that is, and a ``0`` holds the place of each formula. Both are found
-by their colours and taken out; the row keeps its baseline as an invisible point, ``baseline_mark``."""
+by their colours and taken out; the row keeps its baseline as an invisible point, ``baseline_mark``. A block
+with formulas has ``cap_share``, its text's cap height as a share of the ``font_px`` of the layout dump."""
 
 from __future__ import annotations
 
@@ -12,10 +13,12 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import lru_cache
 from typing import Any, NamedTuple
 
+import numpy as np
 from manim import BOLD, ORIGIN, SingleStringMathTex, VGroup, VMobject
 
 from vidgen.inline_marks import MarkedText, Run
-from vidgen.layout import _REF_SIZE, _ink_width, _line_metrics, _Metrics, _space_width, _Unit, _unit_width, latex_available
+from vidgen.introspect import FONT_PERCENTILE
+from vidgen.layout import _REF_SIZE, _ink_width, _line_metrics, _Metrics, _side_bearings, _space_width, _Unit, _unit_width, latex_available
 from vidgen.rtl_text import LinewiseParagraph, RtlText
 from vidgen.runtime import active_scene
 from vidgen.terms import active_terms
@@ -129,7 +132,12 @@ class InlineText:
             rows.append(row.shift([-row.get_x(), -number * pitch, 0]))
             shown.append(self.text[position:end])
             position = end + (self.text[end : end + 1] in (" ", "\n"))
-        return LinewiseParagraph("\n".join(shown), rows, self.style["alignment"] or "left", self.style["line_spacing"])
+        block = LinewiseParagraph("\n".join(shown), rows, self.style["alignment"] or "left", self.style["line_spacing"])
+        if self.formulas:   # TeX's letters are smaller than their characters in a text font: lint takes the text's size
+            smallest = min(formula.scale_in(self.pitch) for formula in self.formulas.values()) / FORMULA_SCALE
+            heights = [glyph.height for row in rows for glyph in row if glyph.height > 0]
+            block.cap_share = rows[0].capital_height * smallest / float(np.percentile(heights, FONT_PERCENTILE))
+        return block
 
     def _row(self, start: int, end: int, font_size: float, spans: Sequence[tuple[int, int, Any]]) -> VGroup:
         """The glyphs of ``text[start:end]``, their baseline at y = 0, and ``baseline_mark``;
@@ -157,8 +165,10 @@ class InlineText:
             font_size=font_size, should_center=False, **styled,
         )
         inked = [(glyph, glyph.get_fill_color().to_hex()) for glyph in built.submobjects if glyph.width > 1e-6]
-        baseline = next(glyph.get_bottom()[1] for glyph, color in inked if color == _BASELINE_COLOR)
+        capital = next(glyph for glyph, color in inked if color == _BASELINE_COLOR)
+        baseline = capital.get_bottom()[1]
         row, moved = VGroup(), 0.0
+        row.capital_height = capital.height
         for glyph, color in inked:
             if color == _BASELINE_COLOR:
                 continue
@@ -204,7 +214,7 @@ class InlineMetrics(_Metrics):
             sizes, in_code = [], []
             for text, spaced in units:
                 kind = self.inline.pieces(position, position + 1)[0].kind   # of the space
-                gap = _space_width(*self.inline.font_of(kind)) if spaced else 0.0
+                gap = _space_width(*self.inline.font_of(kind)) + self._bearing(position - 1) + self._bearing(position + 1) if spaced else 0.0
                 in_code.append(bool(spaced) and kind == "code")
                 position += spaced
                 sizes.append((gap, self._width(position, position + len(text), _unit_width)))
@@ -243,7 +253,19 @@ class InlineMetrics(_Metrics):
             text, font = self.inline.text[run.start : run.end], self.inline.font_of(run.kind)
             word = text.strip(" ")
             width += (len(text) - len(word)) * _space_width(*font) + (measure(word, *font) if word else 0.0)
-        return width + (len(pieces) - 1) * self.space / 4   # ink stops short of the next piece
+        return width + sum(self._bearing(run.start - 1) + self._bearing(run.start) for run in pieces[1:])
+
+    def _bearing(self, index: int) -> float:
+        """The space beside the character at ``index`` that is not ink, on one side: what the widths of the
+        pieces leave out. A formula stands in the place of a ``0``."""
+        run = self.inline.pieces(index, index + 1)[0]
+        char, kind = ("0", "plain") if run in self.inline.formulas else (self.inline.text[index], run.kind)
+        return 0.0 if char.isspace() or CJK_CHAR.match(char) else _side_bearings(char, *self.inline.font_of(kind)) / 2
+
+    def narrowest(self, size: float, max_width: float) -> float:
+        """Wide enough for the code that is whole in ``max_width``: it does not break for the balance."""
+        widest = max(width for sizes in self.units_for(max_width * _REF_SIZE / size)[1] for _, width in sizes) * size / _REF_SIZE
+        return min(max(super().narrowest(size, max_width), widest), max_width)
 
     def widest_ink(self, limit: float) -> float:
         return self.widest_unit

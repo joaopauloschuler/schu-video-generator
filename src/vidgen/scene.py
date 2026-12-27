@@ -468,6 +468,10 @@ class NarratedScene(MovingCameraScene):
     #: types in its web gallery (``docs/gallery/web``).
     drawn_in_browser: ClassVar[bool] = False
 
+    #: The params whose texts draw ``$formula$``, `` `code` `` and ``**bold**`` (``fit_text(...,
+    #: rich=True)``): in the others ``vidgen validate`` warns of such marks.
+    inline_marks: ClassVar[tuple[str, ...]] = ()
+
     #: Whether the beats of this type take ``reveals: N``: a type that shows its steps with
     #: :meth:`reveal` or :meth:`step_plan` does; one that decides itself what each beat shows sets
     #: it to ``False``, and ``vidgen validate`` then refuses the key.

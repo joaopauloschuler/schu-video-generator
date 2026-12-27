@@ -12,10 +12,13 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from vidgen.drawable import drawable_text, prose_text
+from vidgen.drawable import drawable_text, drawn_texts, prose_text
 from vidgen.text_units import WORD_END, WORD_START, normalize_text
+
+if TYPE_CHECKING:
+    from vidgen.project import Project
 
 Kind = Literal["plain", "bold", "code", "math"]
 
@@ -158,6 +161,25 @@ def plain_text(text: str, *, masked: bool = False) -> str:
     of letters only: where their periods and spaces must not count."""
     marked = marked_text(text)
     return text if marked is None else marked.masked("code", "math") if masked else marked.text
+
+
+#: The characters around a piece of each kind.
+_SIGNS: dict[Kind, str] = {"math": "$", "code": "`", "bold": "**"}
+
+
+def mark_warnings(project: Project) -> list[str]:
+    """``vidgen validate`` warnings: the on-screen texts with marks in a place that draws them as
+    written (not in the scene type's :attr:`~vidgen.scene.NarratedScene.inline_marks`), by config path."""
+    out = []
+    for key, text, where, draws_marks in drawn_texts(project, lambda written: any(sign in written for sign in _SIGNS.values())):
+        marked = [] if draws_marks else list(dict.fromkeys(piece for piece in parse(text) if piece.kind != "plain" and piece.text.strip()))
+        if not marked:
+            continue
+        signs = ", ".join(f"{_SIGNS[kind]}{content.strip()}{_SIGNS[kind]}" for kind, content in marked)
+        plain = ", ".join(_tex_text(content) if kind == "math" else content.strip() for kind, content in marked)
+        instead = " or use `type: equation`" if any(piece.kind == "math" for piece in marked) else ""
+        out.append(f"{key}: {signs} {'is' if len(marked) == 1 else 'are'} drawn as written{where}; write {plain}{instead}")
+    return out
 
 
 def _code_text(code: str) -> str:

@@ -521,12 +521,15 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   `balance=True` evens out wrapped lines (the narrowest width with as many lines: no lone last
   word), as the `timeline` scene's event texts do. `rich=True` (also in `measure_text` and
   `fit_marked_text`) draws `$formula$`, `` `code` `` and `**bold**`
-  ([the rules](CONFIG.md#formulas-code-and-bold-inside-text)).
+  ([the rules](CONFIG.md#formulas-code-and-bold-inside-text)). Name the params you draw so in the class
+  attribute `inline_marks = ("heading", "items")`; `vidgen validate` warns of marks in the others.
 - `measure_text(text, max_width, size=..., weight=..., role=..., balance=False)` — how
   `fit_text` would wrap the text, without building it: `TextMeasure(lines, width, height,
   fits)` (`fits` is false when a word is wider than the width). Cheap, so a layout can try many
   sizes or widths and build only the one it keeps; estimates are a few percent short, so
   measure a little narrower (x0.97) and check the built result.
+- `widest_piece(text, size=..., weight=..., rich=...)` — the width a box needs so that no word, formula or
+  piece of code is broken or makes `fit_text` shrink the text.
 - `fit_marked_text(text, spans, max_width, max_height, ...)` — `fit_text` that also says where some
   words end up: `(block, font size, boxes)`, one group of invisible rectangles per `(start, end)` span,
   a rectangle per line (what `excerpt` draws its marks from). With `glyphs=True` the groups hold the

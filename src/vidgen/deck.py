@@ -30,6 +30,7 @@ from PIL import Image
 from vidgen.chapters import chapter_marks
 from vidgen.config import FormatConfig, SceneConfig
 from vidgen.errors import VidgenError
+from vidgen.inline_marks import plain_text
 from vidgen.project import Project
 from vidgen.render.worker import scene_frames_dir, scene_timings_path
 
@@ -167,7 +168,7 @@ def scene_title(spec: SceneConfig) -> str | None:
     for key in TITLE_PARAMS:
         value = spec.params.get(key)
         if isinstance(value, str) and value.strip():
-            return " ".join(value.split())
+            return " ".join(plain_text(value).split())
     return None
 
 

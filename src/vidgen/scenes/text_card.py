@@ -66,6 +66,8 @@ class TextCard(NarratedScene):
             return []
         return [*(RevealStep(f"sentence{i}") for i in range(1, len(sentences) + 1)), RevealStep("text", closing=True)]
 
+    inline_marks = ("text", "highlight")
+
     class Params(SceneParams):
         text: TranslatableStr
         """The text, wrapped to fit the frame; $formula$, `code` and **bold** are drawn."""

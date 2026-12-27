@@ -796,15 +796,17 @@ def chart_title(
     growth: float | None = None,
     area: Region | None = None,
     theme: Theme | None = None,
+    rich: bool = False,
 ) -> Paragraph:
     """A chart title fitted into and centred in the ``header`` region of ``area`` (default:
     the safe area), bold, in the theme's ``heading`` font role, ``growth`` x larger in a
-    portrait frame (default :data:`PORTRAIT_TITLE_GROWTH`), like ``bullets`` headings. Place
+    portrait frame (default :data:`PORTRAIT_TITLE_GROWTH`), like ``bullets`` headings; ``rich``
+    as for :func:`~vidgen.layout.fit_text`. Place
     the chart below it: ``body = area.below(title, gap=0.45)``."""
     theme = theme or current_theme()
     header = region("header", area)
     grow = (PORTRAIT_TITLE_GROWTH if growth is None else growth) if orientation() == "portrait" else 1.0
-    title = fit_text(text, header.width, header.height, size=float(theme.size(size)) * grow, color=color, weight=BOLD, role="heading", theme=theme, balance=True)
+    title = fit_text(text, header.width, header.height, size=float(theme.size(size)) * grow, color=color, weight=BOLD, role="heading", theme=theme, balance=True, rich=rich)
     return place(title, header, fit="none", align="center")
 
 

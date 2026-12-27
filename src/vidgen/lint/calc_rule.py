@@ -19,6 +19,7 @@ import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
+from vidgen.inline_marks import plain_text
 from vidgen.lint.rules import Issue, SceneContext, rule
 from vidgen.lint.science_rule import ScienceIssue, _issues, _params
 from vidgen.quantities import accuracy as qa
@@ -125,7 +126,8 @@ def _who(c: qa.Candidate, scene_id: str) -> str:
 
 def screen_texts(spec: SceneConfig) -> list[tuple[str, str]]:
     """``(where, text)`` of a scene's own words on screen: the params of :data:`SCREEN_KEYS`
-    (strings and lists of strings), a plot's notes and labels, callout labels."""
+    (strings and lists of strings), a plot's notes and labels, callout labels; without the marks
+    of formulas, code and bold words."""
     out: list[tuple[str, str]] = []
     for key in SCREEN_KEYS:
         value = spec.params.get(key)
@@ -142,7 +144,7 @@ def screen_texts(spec: SceneConfig) -> list[tuple[str, str]]:
             label = act.own_text
             if label is not None:
                 out.append((f"beat '{beat.id}' {act.action} label", label))
-    return out
+    return [(where, plain_text(text)) for where, text in out]
 
 
 def calc_issues(project: Project, scene_id: str, rules: LintRules) -> list[ScienceIssue]:

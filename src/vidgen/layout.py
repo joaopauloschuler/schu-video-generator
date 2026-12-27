@@ -478,6 +478,13 @@ def _space_width(font: str, weight: str, slant: str) -> float:
     return _ink_width("x x", font, weight, slant) - _ink_width("xx", font, weight, slant)
 
 
+@lru_cache(maxsize=512)
+def _side_bearings(char: str, font: str, weight: str, slant: str) -> float:
+    """The space on both sides of ``char`` that is not ink, at the reference size."""
+    style = (font, weight, slant)
+    return _ink_width(f"{char} {char}", *style) - 2 * _ink_width(char, *style) - _space_width(*style)
+
+
 class _Metrics:
     """Measured unit widths of one text, for wrapping at any font size without building it."""
 
@@ -552,10 +559,14 @@ class _Metrics:
 
         return lines, max(width(line) for line in lines)
 
+    def narrowest(self, size: float, max_width: float) -> float:
+        """The least width :meth:`balanced` tries."""
+        return max_width * 0.5
+
     def balanced(self, size: float, max_width: float, n_lines: int) -> float:
-        """The narrowest width (down to half of ``max_width``) at which the text still wraps
+        """The narrowest width (down to :meth:`narrowest`) at which the text still wraps
         into ``n_lines`` lines."""
-        lo, hi = max_width * 0.5, max_width
+        lo, hi = self.narrowest(size, max_width), max_width
         for _ in range(12):
             mid = (lo + hi) / 2
             if len(self.wrap(size, mid)) <= n_lines:
@@ -599,6 +610,19 @@ def measure_text(
     ``Paragraph``; a text with marks (``rich``) is built, so its width is exact."""
     theme = theme or current_theme()
     font_size = float(theme.size(size))
+    metrics = _metrics_of(text, weight, slant, line_spacing, theme, font, role, rich)
+    lines = metrics.wrap(font_size, max_width)
+    if balance and len(lines) > 1:
+        lines = metrics.wrap(font_size, metrics.balanced(font_size, max_width, len(lines)))
+    texts, widest = metrics.measured(lines, font_size)
+    fits = min(widest, metrics.widest_unit * font_size / _REF_SIZE) <= max_width * 1.001
+    return TextMeasure(texts, widest, metrics.height(len(lines), font_size), fits)
+
+
+def _metrics_of(
+    text: str, weight: str, slant: str, line_spacing: float, theme: Theme, font: str | None, role: str | None, rich: bool
+) -> _Metrics:
+    """The measured units of ``text`` in the style :func:`fit_text` gives it."""
     marked = marked_text(text) if rich else None
     normalized = marked.text if marked else normalize_text(prose_text(text))
     if not normalized:
@@ -606,13 +630,17 @@ def measure_text(
     family = font or (theme.font_for(role) if role else theme.font)
     style = {"font": family, "color": resolve_color("text", theme), "weight": weight, "slant": slant, "alignment": None, "line_spacing": line_spacing}
     inline = _inline_text(marked, style, theme, terms=False)
-    metrics = inline.metrics() if inline else _Metrics(normalized, family, weight, slant, line_spacing)
-    lines = metrics.wrap(font_size, max_width)
-    if balance and len(lines) > 1:
-        lines = metrics.wrap(font_size, metrics.balanced(font_size, max_width, len(lines)))
-    texts, widest = metrics.measured(lines, font_size)
-    fits = min(widest, metrics.widest_unit * font_size / _REF_SIZE) <= max_width * 1.001
-    return TextMeasure(texts, widest, metrics.height(len(lines), font_size), fits)
+    return inline.metrics() if inline else _Metrics(normalized, family, weight, slant, line_spacing)
+
+
+def widest_piece(
+    text: str, *, size: str | float = "body", weight: str = NORMAL, theme: Theme | None = None, font: str | None = None, role: str | None = None, rich: bool = False
+) -> float:
+    """Width of the widest piece of ``text`` that :func:`fit_text` (same arguments) keeps on one line
+    where the line is long enough: a word or, with ``rich``, a formula or all of a piece of code."""
+    theme = theme or current_theme()
+    _, sizes = _metrics_of(text, weight, NORMAL, 0.7, theme, font, role, rich).units_for(math.inf)
+    return max(width for paragraph in sizes for _, width in paragraph) * float(theme.size(size)) / _REF_SIZE
 
 
 def timing_unit_width(unit: str, *, size: str | float = "body", weight: str = NORMAL) -> float:
