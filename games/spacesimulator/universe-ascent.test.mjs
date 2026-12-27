@@ -56,6 +56,26 @@ test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
   assert.equal(c.readings.contra.heatDrawKW,0);
 });
 
+test('loaned Cirrus cuts thrust at orbital insertion and can start down again',()=>{
+  const v=createVoyage();
+  for (const manual of [false,true]) {
+    const c=launchPose(true),ascent=flight(c);
+    Object.assign(c,{y:ORBIT-1,vy:240,parkedOnPad:false});
+    if (manual) c.throttle=1;
+    else guideAscent(c,'orbit');
+    stepVoyage(v,{ascent});
+    const remaining=fuel(c.loan);
+    stepVoyage(v,{ascent});
+    assert.equal(c.y,ORBIT);
+    assert.equal(c.readings.thrustN,0);
+    assert.equal(c.tow,0);
+    assert.equal(fuel(c.loan),remaining);
+    guideAscent(c,'land');
+    stepVoyage(v,{ascent});
+    assert.ok(c.y<ORBIT && c.vy<0);
+  }
+});
+
 test('the tender carries a station to orbit, through a manual diversion and back to its pad',()=>{
   const v=createVoyage(starter('station')),c=launchPose(),ascent=flight(c);
   guideAscent(c,'orbit');

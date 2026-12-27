@@ -61,7 +61,9 @@ function steer(c,plan,field,input) {
 export function stepAscent(f,{pose:c,plan,field},input={}) {
   f=c.loan??f;
   const target=steer(c,plan,field,input);
-  const gravity=plan.world==='mars'?3.71:10.6;
+  // A loaned skiff coasts alongside the ship until the pilot starts down.
+  const coasting=c.y===ORBIT && target===0;
+  const gravity=coasting?0:plan.world==='mars'?3.71:10.6;
   c.air=field.air(c.x,c.y,c.z);
   const densityKgM3=c.air.densityKgM3*(1-smoothstep(c.y,1800,2800));
   const ship=vehicle(f.blueprint,f,{...c.air,densityKgM3,gravity,field:c.field,climbMS:c.vy-(target??0)});
@@ -92,6 +94,6 @@ export function stepAscent(f,{pose:c,plan,field},input={}) {
       Object.assign(c,PAD,{vx:0,vz:0,yaw:0,orbit:0,pitch:0});
       guideAscent(c,null);
     }
-    if (c.y===ORBIT && c.loan && c.guide==='orbit') guideAscent(c,'hover');
+    if (c.y===ORBIT && c.loan && (!c.guide || c.guide==='orbit')) guideAscent(c,'hover');
   }
 }

@@ -86,7 +86,8 @@ function liftingField() {
 export function ascentView(app,city) {
   const {renderer,canvas}=app.view;
   const {camera,scene,sky}=city;
-  const eye=new THREE.PerspectiveCamera(),frame=flightCamera(eye);
+  // Copying the flight camera back to the city must keep its sky dome in range.
+  const eye=camera.clone(false),frame=flightCamera(eye);
   const near=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffc183,4.4);
   sun.position.set(-.75,1,-.14);
   const rim=new THREE.DirectionalLight(0x91dfff,2.6);
