@@ -109,12 +109,13 @@ def word_offset(project: Project, beat: BeatConfig, at: float | str) -> float:
     """Seconds from a beat's start to the word anchor ``at`` (``"@door"``, ``"@door#2+0.3s"``):
     the word's time in the beat's audio, else estimated (:func:`vidgen.word_anchors.beat_words`),
     moved by the anchor's seconds, within the line; or to a fraction ``at`` of the line."""
+    from vidgen.overlap import line_seconds
     from vidgen.text_units import timing_units
     from vidgen.word_anchors import beat_words, find_words, parse_word_anchor
 
     seconds, times = beat_words(project, beat, units=True)
     if not isinstance(at, str):
-        return at * seconds
+        return at * line_seconds(project, beat.id, seconds)
     anchor = parse_word_anchor(at)
     index = find_words(anchor, timing_units(beat.text), beat.id)
     word = times[index].start if index < len(times) else 0.0

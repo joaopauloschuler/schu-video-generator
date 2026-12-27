@@ -2983,7 +2983,10 @@ between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence
 
 - A beat's narration ends where its speech ends (its `end` in `timings.json`; `d` in `narrate`; what a
   numeric `at:` is a fraction of). The next beat starts early enough for the silence at the start of its
-  MP3 to be part of the pause, but never before the speech has ended: a pause is at least as long as that silence.
+  MP3 to be part of the pause, but never before the speech has ended: a pause is at least as long as that silence
+  (about 0.45 s with Kokoro, so `pad: 0.35` gives 0.45 s there).
+- A generated [`[sigh]`](#voice-sounds) after a line (0.9 s) or `[gasp]` before one no longer has the MP3's silence
+  to sound in: give the beat before the pause a `pause:` that holds it.
 - The last beat of a scene keeps its whole MP3 and at least `pad` after its speech, so a pause across two
   scenes can still be longer than `pad`.
 - The gaps of [`pacing`](#audio-only-audio_only-sections-pacing) in an audio-only render count in the same way.

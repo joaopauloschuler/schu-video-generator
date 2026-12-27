@@ -211,9 +211,13 @@ def beat_speech_end(audio_dir: Path | None, beat_id: str, seconds: float) -> flo
 
 
 def line_seconds(project: Project, beat_id: str, seconds: float) -> float:
-    """How long a line of ``seconds`` that no next beat joins lasts on the timeline, what a fraction of it counts over:
-    all of them, or with ``narration.pad_from: speech`` up to the end of its speech."""
-    return beat_speech_end(project.audio_dir, beat_id, seconds) if project.config.narration.pad_from == "speech" else seconds
+    """What a fraction of a line of ``seconds`` counts over: all of them, or with ``narration.pad_from: speech`` up to
+    the end of its speech, unless the next beat joins it (such lines are timed the same with both settings)."""
+    if project.config.narration.pad_from == "file" or any(
+        beat.id == beat_id and has_joins([follower]) for scene in project.config.scenes for beat, follower in zip(scene.beats, scene.beats[1:])
+    ):
+        return seconds
+    return beat_speech_end(project.audio_dir, beat_id, seconds)
 
 
 def has_joins(beats: Sequence[BeatConfig]) -> bool:

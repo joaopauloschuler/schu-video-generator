@@ -175,6 +175,23 @@ def test_keyframe_shares_count_over_the_line(make_project, pad_from: str, second
         assert Keyframes._seconds(action, scene) == pytest.approx([seconds / 2, seconds])
 
 
+def test_a_sting_keeps_to_the_line_and_the_gap(make_project) -> None:
+    beats = [({"sting": {"kind": "comic", "at": 0.5}}, (0.0, 1.0, 0.8)), ({"sting": "reveal"}, (0.5, 1.0, 0.0)),
+             ({"sting": {"kind": "comic", "at": 0.5}}, (0.0, 1.0, 0.6)), ({"overlap": 0.2}, (0.0, 1.0, 0.0))]
+
+    def stings(pad_from: str) -> tuple[list[float], list[float]]:
+        pacing = {"timing": "speech", "line": PAD, "lead_in": 0, "sting_before": 0.6}
+        scene = plan_audio(talk(make_project, pad_from, beats, folder=pad_from, pacing=pacing)).scenes[0]
+        return [event.time for event in scene.events], [beat.start for beat in scene.beats]
+
+    half, before, joined = (events := stings("speech"))[0]
+    assert half == pytest.approx(0.5)                   # half of the speech
+    assert before == pytest.approx(1.0, abs=0.011)      # 0.6 s before the speech at 1.6: as the line before ends, not over it
+    assert joined - events[1][2] == pytest.approx(0.8)  # half of the MP3, as from the file
+    (half, before, joined), starts = stings("file")
+    assert half == pytest.approx(0.9) and before == pytest.approx(starts[1] - 0.6) and joined - starts[2] == pytest.approx(0.8)
+
+
 @pytest.mark.slow
 @pytest.mark.render
 def test_the_rendered_sound_has_even_pauses(make_project, tmp_path: Path) -> None:

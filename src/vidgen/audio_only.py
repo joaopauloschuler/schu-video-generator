@@ -52,7 +52,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
 from vidgen.includes import project_relative
 from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
+from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
 from vidgen.sound_design import BeatSlot, SceneSlot, ambience_entries, clip_sound, cue_events, designs_ambience, stage_sounds, word_offset
@@ -353,7 +353,9 @@ class _SpeechTimer:
         clock = start + lead
         for beat, window, d in zip(spec.beats, self.windows(i), seconds):
             scene.beats.append(PlacedBeat(beat.id, clock, clock + window.heard, beat.text, window.shape, _staging(project, spec, beat), window.body))
-            sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before)
+            # gaps from speech to speech hold the silence this MP3 starts with: the sting is ahead of the speech, not of the MP3
+            silence = beat_speech(project.audio_dir, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
+            sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before - silence)
             scene.events += _beat_events(project, spec, beat, clock, window, d, sting_at, None)
             clock += window.window
         scene.duration = clock - start

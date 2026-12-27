@@ -829,3 +829,4 @@ Nice-to-have / performance
 - [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
 - [ ] `ranges`: the `highlight` action (`style: color`) paints the unseen edge of a row's label and values too, so the texts look smeared; give the row target a `recolor` as `box_plot` does
 - [ ] In a video, `at: 0.5` of a beat's `ambience` on a line the next beat overlaps or interrupts counts over the whole line, in an audio-only render until the next beat starts (`_add_designed_ambience` in `render/pipeline.py`)
+- [ ] A short line laid over a long one (`overlap: 3` with one second of speech, then a plain beat): the plain beat starts while the long line still speaks, because `beat_windows` (`overlap.py`) looks only at the beat before
