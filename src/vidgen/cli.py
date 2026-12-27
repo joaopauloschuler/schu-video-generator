@@ -43,7 +43,7 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "player", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
     "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
 )
@@ -1999,7 +1999,7 @@ def cmd_review(args: argparse.Namespace) -> CommandResult:
         if args.json:
             return jsonout.review_document(project, page, args.preview)
         print(f"review: {page.path}  ({page.beats} beats in {page.scenes} scenes, {page.bytes / 1e6:.1f} MB)")
-        print(f"video:  {page.video} ({'inside the page' if page.embedded else 'linked: do not move the page without it, or use --embed'})")
+        print(_page_video_line(page.video, page.embedded))
         apply_hint = ", and --apply writes the new words into the YAML" if page.animatic else ""
         print(f"next: open the page in a browser, add notes and download them; then `vidgen review PROJECT --notes FILE` says what each is about{apply_hint}")
         return 0
@@ -2022,6 +2022,23 @@ def cmd_review(args: argparse.Namespace) -> CommandResult:
         lines += ["", "next: the same command with --apply writes the new words into the YAML"]
     _print_any_language("\n".join(lines) + "\n")
     return 1 if applied is not None and applied.not_written else 0
+
+
+def cmd_player(args: argparse.Namespace) -> CommandResult:
+    """Write the page viewers watch the rendered video in: chapters, a transcript to search, questions to answer."""
+    from vidgen.player import make_player_page
+
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    page = make_player_page(project, args.preview, args.embed, Path(args.output).resolve() if args.output else None)
+    if args.json:
+        return jsonout.player_document(project, page, args.preview)
+    print(f"player: {page.path}  (chapters: {page.chapters}, questions: {page.quizzes}, {page.bytes / 1e6:.1f} MB)")
+    print(_page_video_line(page.video, page.embedded))
+    return 0
+
+
+def _page_video_line(video: Path, is_embedded: bool) -> str:
+    return f"video:  {video} ({'inside the page' if is_embedded else 'linked: do not move the page without it, or use --embed'})"
 
 
 def cmd_subtitles(args: argparse.Namespace) -> CommandResult:
@@ -3980,6 +3997,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview|_animatic]_review.html")
     output_dir_arg(p)
     p.set_defaults(func=cmd_review, jobs=None)
+
+    p = sub.add_parser("player", help="the rendered video as a page for its viewers, offline: chapters, a transcript to search, and a stop at each quiz to answer it (exports/)")
+    project_arg(p)
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="the preview render (default: the final one)")
+    p.add_argument("--embed", action="store_true", help="put the video into the page, one file to send, instead of linking to it")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_player.html; never replaces a file the project uses")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_player)
 
     p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
     project_arg(p)

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 711** (the last completed step is 710). Each step raises this number in its commit.
+**Next step number: 712** (the last completed step is 711). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -394,7 +394,6 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
 - [~] Keep the take that `--force` replaces (narration: `audio/.rejected/`, pictures: `.replaced/` beside them) — left: a free command that restores it
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
-- [ ] `vidgen player`: a web page with the finished video that pauses at each `quiz`, takes the viewer's answer and keeps the score, with chapters and a searchable transcript
 - [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together

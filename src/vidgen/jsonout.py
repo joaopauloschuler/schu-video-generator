@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from vidgen.deck import Deck
     from vidgen.plan import Plan
     from vidgen.plan_yaml import PlanResult
+    from vidgen.player import PlayerPage
     from vidgen.publish import PublishResult
     from vidgen.random_cast import RandomCast
     from vidgen.review import CheckedNote, ReviewNotes, ReviewPage
@@ -1387,6 +1388,26 @@ def review_document(project: Project, page: ReviewPage, preview: bool, warnings:
         duration=page.duration,
         scenes=page.scenes,
         beats=page.beats,
+    )
+
+
+def player_document(project: Project, page: PlayerPage, preview: bool) -> dict[str, Any]:
+    """The ``vidgen player --json`` document: the page and the video it plays."""
+    return envelope(
+        "player",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        path=_path(page.path),
+        bytes=page.bytes,
+        source=_path(page.video),
+        embedded=page.embedded,
+        duration=page.duration,
+        scenes=page.scenes,
+        beats=page.beats,
+        chapters=page.chapters,
+        quizzes=page.quizzes,
     )
 
 

@@ -21,7 +21,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 [languages and translations](#languages-and-translations),
 [sound effects](#sound-effects-sfx), [background music and loudness](#background-music-music),
 [transitions](#transitions-transition), [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail),
-[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [an article to read](#article-vidgen-article), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
+[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [an article to read](#article-vidgen-article), [a page to watch and answer](#player-page-vidgen-player), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
 [JSON Schema](#json-schema-vidgen-schema), [frame stills](#frame-stills-vidgen-render---frames),
 [storyboard](#storyboard-vidgen-storyboard), [lint](#lint-vidgen-lint),
 [drafting from an outline](#drafting-from-an-outline-vidgen-plan),
@@ -105,8 +105,8 @@ reads the thumbnail of the PDF title page there. Where it is:
 output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
-The intermediate files stay in `build/` and the GIFs, clips, review pages, slide decks and articles of `vidgen export`,
-`vidgen review`, `vidgen slides` and `vidgen article`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
+The intermediate files stay in `build/` and the GIFs, clips, review and player pages, slide decks and articles of `vidgen export`,
+`vidgen review`, `vidgen player`, `vidgen slides` and `vidgen article`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
 **An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
@@ -159,7 +159,7 @@ file and name its new place. A scene may show the thumbnail PNG that vidgen made
 variant or another config may show the finished film: each is checked against its own outputs only,
 so do not give a film the name of a recording that only one of its variants names.
 
-**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `article`, `review`, `script` and
+**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `article`, `review`, `player`, `script` and
 `character-sheet` with `--output FILE`, `vidgen still` with `--out` or `--sheet`, and `vidgen character`
 with `--png FILE` stop before any work
 when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
@@ -192,7 +192,7 @@ render, `estimate` when it was timed from its word count and has no voice.
 `sound effects` (the project's own files), `audio settings`, `chapters`, `MP4 tags`, `subtitles` and,
 for a final render with `render.crf` or `render.max_mb`, `quality or size`.
 Files count by their content. A part that a `pre_render` hook changed in memory is `null` and never
-compared. After an edit to one of them, the commands above and `vidgen review` say
+compared. After an edit to one of them, the commands above, `vidgen review` and `vidgen player` say
 `x.mp4 is out of date: music, chapters changed since it was joined`. The next `vidgen render` joins
 the video again; it draws only scenes that changed.
 
@@ -867,6 +867,34 @@ links to its time in the video. The times are those of the final render (of the 
 links out, with a warning that says why, when there is no final render or it is out of date.
 
 An `audio_only` project has no pictures: its render writes a transcript.
+
+## Player page (`vidgen player`)
+
+```
+vidgen player [PROJECT] [--variant NAME] [--preview] [--embed] [--output FILE] [--output-dir DIR] [--json]
+```
+
+Writes the rendered video as an interactive page for its viewers, by default
+`exports/<output>[_<variant>][_preview]_player.html`. It renders nothing: render the video first
+(`--preview` takes the preview render). The page opens in any browser without network access, on a computer or a
+phone, light or dark as the system is. It has:
+
+- **The video** and its [chapters](#chapters), as buttons. The rules of YouTube's list do not count here: two chapters or short
+  ones are listed too.
+- **The transcript**, by scene: the line being said is marked, a click on a line plays from there, and a search shows only the
+  lines with the words (`cafe` finds `Café`). A scene's `title`, `heading` or `question` param is its heading.
+- **A stop at each [`quiz`](#quiz)**: the video pauses where the line before the answer ends and leaves full screen. The
+  viewer chooses an option below the video and sees whether it is right, with the `explanation`. **Continue** goes to the
+  answer and skips the countdown.
+- **The score** at the end: `2 of 4 right, 1 not answered`. **Start over** clears the answers.
+
+Pressing play instead of an option skips a question. A question that is answered does not stop the video again, and a
+jump over a question does not stop it. A cut that leaves out a quiz's last beat, or every beat before it, has no stop there.
+The texts of the page itself (`Transcript`, `Continue`, ...) are English. The answers stay in the open page: nothing is saved or
+sent. The right answers can be read in the transcript and in the page's source, so it is no exam.
+
+The page links to the video by a relative path, so move both together. `--embed` puts the video into the page: one file to
+send (over 50 MB vidgen warns). `--output FILE` (`.html`) writes elsewhere. An `audio_only` project has no video to play.
 
 ## Review page (`vidgen review`)
 
@@ -14191,6 +14219,9 @@ the readable minimum, and nothing moves during the scene.
 **Thumbnail.** `thumbnail: {scene: check}` uses the scene's last beat, which shows the answer; write
 `thumbnail: {scene: check, beat: 1}` to show the open question.
 
+**Viewers who answer.** On the page of [`vidgen player`](#player-page-vidgen-player) the video stops at each quiz until
+the viewer has chosen an option, and counts the right answers.
+
 | param | type | default | |
 |---|---|---|---|
 | `question` | str | required | |
@@ -21911,7 +21942,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -21926,7 +21957,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -22565,6 +22596,20 @@ With `--notes FILE`, instead of the keys from `path` on:
 With `--notes FILE --apply` also `written`, `files`, `not_written`, `tts_characters`, `record_again` and
 `stale_translations`, as for [`vidgen script --apply FILE --json`](#vidgen-script---json); the notes compare with the project as
 it was. `ok` is false and the exit code 1 when `not_written` has a beat.
+
+### `vidgen player --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render |
+| `path`, `bytes` | str, int | the page |
+| `source` | str | the rendered video it plays |
+| `embedded` | bool | the video is inside the page (`--embed`) |
+| `duration` | float | of the video |
+| `scenes`, `beats`, `chapters` | int | listed in the page |
+| `quizzes` | int | questions the video stops for |
 
 ### `vidgen translate-template --json`
 

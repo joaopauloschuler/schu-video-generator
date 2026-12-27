@@ -15,7 +15,7 @@ project's own scene types, in its theme).
 | one statement or question, big | `text_card` | `text`, `color`, `highlight` (key words that turn a color when the voice says them), `build: sentences` (one sentence per beat, each in its final place) |
 | a few points, in order | `bullets` | `heading`, `items`, `numbered`, `dim_previous` |
 | a set of things (features, parts, options) | `icon_grid` | `heading`, `items`, `groups`, `highlight`, `icon_color` |
-| a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown |
+| a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown; on the page of `vidgen player` the viewer answers with buttons |
 | A vs B, before / after, pros / cons | `comparison` | `heading`, `columns`, `verdict`, `vs`, `reveal` |
 | exact values to compare across attributes | `table` | `title`, `header`, `rows` (unquoted yes / no: check / x mark), `number_format`, `highlight` ("col:Pro" or "row:Export": a band in a last step), `data` (a CSV file instead of `header` and `rows`) |
 | what happened when | `timeline` | `heading`, `events` (date, title, text, icon; until: a period's end, drawn as a bar), `spacing` (proportional: gaps match the years; needed for until), `highlight`, `now` |

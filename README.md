@@ -393,12 +393,13 @@ narration.
 | `vidgen cast --random N [--seed S] [--species NAME ...] [--out FILE] [--provider P] [--json]` | write N original characters that differ clearly (silhouette, colours, accessories, voice kind and voice) as an include file (`cast.yaml`) for `include:` or `vidgen screenplay --cast`; the same seed gives the same cast |
 | `vidgen slides [PROJECT] [--format html\|pdf] [--variant NAME] [--preview \| --final] [--mode beat\|scene] [--per-beat N] [--overlays \| --no-overlays] [--no-dedupe] [--image-format webp\|jpeg\|png] [--quality Q] [--max-width PX] [--audio] [--separate] [--notes] [--title-page] [--paper a4\|letter] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | one self-contained HTML slide deck in `exports/`: a slide per beat (or scene) from the stills, the narration as speaker notes, keyboard navigation, overview, fullscreen, optional narrated play mode; `--separate`: the pictures in a folder beside it, where only its own files are replaced or deleted; `--format pdf`: a PDF (slide pages or `--notes` pages, `--title-page`, bookmarks by chapter) |
 | `vidgen article [PROJECT] [--format md\|html] [--video-url URL] [--variant NAME] [--preview \| --final] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | the video as a page to read in `exports/`: chapters and scene titles as headings, a picture per scene, the narration as paragraphs (a dialogue with names), the references; Markdown with the pictures in a folder beside it, or one HTML file; `--video-url`: a link to the video and, for YouTube, to each heading's time ([CONFIG](docs/CONFIG.md#article-vidgen-article)) |
+| `vidgen player [PROJECT] [--variant NAME] [--preview] [--embed] [--output FILE] [--output-dir DIR] [--json]` | the rendered video as a page for its viewers in `exports/` that works offline: chapters, a transcript to search, and a stop at each `quiz` scene, answered with buttons, with a score at the end (`--embed`: with the video inside, one file to send) |
 | `vidgen review [PROJECT] [--variant NAME] [--preview \| --animatic [--jobs N\|auto]] [--embed] [--output FILE] [--notes FILE [--apply]] [--output-dir DIR] [--json]` | a page in `exports/` to watch the rendered video in and pin notes to its beats (`--embed`: with the video inside, one file to send); `--notes FILE` reads the downloaded notes: the scene, beat, time and text each is about, and whether the text changed since; `--animatic` reviews the animatic before the voice is paid for, with a field to change the words, which `--notes FILE --apply` writes into the YAML |
 
 `PROJECT` is a project folder or its config file (default: the current folder).
 `render` and `thumbnail` write the MP4, SRT, chapter list and thumbnail into `<project>/output/`
 (`output_dir:` in `video.yaml`, relative to the project folder, or `--output-dir DIR`, relative
-to the current directory, puts them elsewhere; `export`, `review`, `slides` and `article` read them from there with
+to the current directory, puts them elsewhere; `export`, `review`, `player`, `slides` and `article` read them from there with
 the same flag); `build/` and `exports/` do not move.
 `render` renders only the scenes whose render is missing or out of date (their config, audio,
 assets, extensions, a file that extension code opens or schu-video-generator changed: the same check as `storyboard`), so a render after a
@@ -459,7 +460,7 @@ my_video/
   translations/       # optional: translation files of language variants (vidgen translate-template)
   audio/              # generated narration: <beat_id>.mp3 + .hash (keep it; it cost money)
   build/              # intermediate render files, --frames stills + layout, storyboards (safe to delete)
-  exports/            # vidgen export: GIFs and clips; vidgen at: pictures at a time (at/); vidgen render --only: some scenes with sound; vidgen slides: HTML and PDF decks; vidgen article: a page to read; vidgen review: pages for notes
+  exports/            # vidgen export: GIFs and clips; vidgen at: pictures at a time (at/); vidgen render --only: some scenes with sound; vidgen slides: HTML and PDF decks; vidgen article: a page to read; vidgen player: a page to watch and answer; vidgen review: pages for notes
   output/             # the deliverables (output_dir: or --output-dir moves them):
                       #   my_video.mp4 .srt _chapters.txt _thumbnail.png, my_video_preview.mp4 ...
 ```
@@ -1028,6 +1029,9 @@ remaining rendering tests. No test needs network or keys.
   do not watch videos: headings, a picture per scene, the narration and the references, in Markdown or
   one HTML file, with links to the times in the YouTube video
   ([reference](docs/CONFIG.md#article-vidgen-article)).
+- **Player page**: `vidgen player` writes the video as a page for its viewers, which works offline: chapters, a transcript
+  to search, and a stop at each `quiz` scene until the viewer has answered, with a score at the end; `--embed` makes it
+  one file to send ([reference](docs/CONFIG.md#player-page-vidgen-player)).
 - **Review page**: `vidgen review` writes a page to watch the video in and pin notes to it, on a
   computer or a phone; `vidgen review --notes FILE` says which scene and beat each note is about.
   `--animatic` does this before the voice is paid for, and the viewer can change the words
