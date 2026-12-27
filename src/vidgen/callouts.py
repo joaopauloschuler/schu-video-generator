@@ -55,6 +55,7 @@ from manim import (
 from PIL import Image as PILImage
 
 from vidgen.charts import text_color_on
+from vidgen.clips import ClipMobject
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.pictures import open_upright
@@ -92,10 +93,27 @@ def mobject_region(mob: Mobject) -> Region:
     return Region(float(mob.get_left()[0]), float(mob.get_bottom()[1]), float(mob.get_right()[0]), float(mob.get_top()[1]))
 
 
+def area_problem(area: Sequence[float], units: Units) -> str | None:
+    """Why the numbers of a written ``area`` cannot be one (``None``: they can)."""
+    if len(area) not in (2, 4):
+        return f"area is [x, y, w, h] or [x, y], got {len(area)} numbers"
+    if any(v < 0 for v in area):
+        return "area: coordinates cannot be negative"
+    if len(area) == 4 and (area[2] <= 0 or area[3] <= 0):
+        return "area: the width and height must be more than 0"
+    if units == "fraction" and (any(v > 1 for v in area) or (len(area) == 4 and (area[0] + area[2] > 1.0001 or area[1] + area[3] > 1.0001))):
+        return f"area: {area} does not fit in 0-1 (fractions; use units: px for pixels)"
+    return None
+
+
 def pixel_size(mob: Mobject) -> tuple[int, int]:
-    """``(width, height)`` in pixels of an image mobject's own picture."""
+    """``(width, height)`` in pixels of an image mobject's own picture (of a clip: of the part of
+    its frames that is shown)."""
     if not isinstance(mob, ImageMobject):
         raise VidgenError("pixel coordinates (units: px) need an image to measure them against")
+    if isinstance(mob, ClipMobject):   # its pixel_array is a tint, not a frame
+        _, _, across, down = mob.crop
+        return round(mob.info.width * across), round(mob.info.height * down)
     h, w = mob.pixel_array.shape[:2]
     return int(w), int(h)
 

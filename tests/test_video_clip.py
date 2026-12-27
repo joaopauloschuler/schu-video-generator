@@ -26,6 +26,7 @@ from test_actions import beat_total, beats, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
 from vidgen import api, clips, extensions, registry, schema
+from vidgen.callouts import pixel_size
 from vidgen.cli import check_project
 from vidgen.clips import ClipMobject, ClipReader, ClipTiming, atempo_chain, clip_audio, fit_speed, probe_clip
 from vidgen.errors import VidgenError
@@ -433,12 +434,21 @@ def test_clip_mobject_follows_the_clock_and_shares_its_playback(clip: Path) -> N
     mob.close()
 
 
+def test_a_zoom_action_asks_for_a_sharper_clip() -> None:
+    extensions.load_builtins()
+    for options, wanted in (({}, 3.0), ({"scale": 2}, 2.0), ({"area": [0, 0, 0.1, 0.1]}, 8.0)):
+        beat = SimpleNamespace(actions=[SimpleNamespace(action="zoom", model_extra=options)])
+        scene = SimpleNamespace(_cameras=[], beats=[beat], frame_width=16.0)
+        assert cls_of("video_clip")._magnification(scene) == wanted
+
+
 def test_clip_mobject_cover_crops_and_resolution(clip: Path) -> None:
     with tempconfig({"pixel_width": 160, "pixel_height": 90, "frame_width": 160 / 90 * 8, "frame_height": 8}):
         mob = ClipMobject(clip).fit_box(4, 4, "cover")
         assert (mob.width, mob.height) == pytest.approx((4, 4))
         x, y, w, h = mob.crop
         assert (y, h) == (0.0, 1.0) and w == pytest.approx(36 / 64) and x == pytest.approx((1 - 36 / 64) / 2)
+        assert pixel_size(mob) == (36, 36)              # of the part shown
         mob.set_resolution(3.0)                         # 45 px shown; the crop has 36: no more detail
         assert mob.playback.size == (45, 45)
         assert mob.resampling_algorithm == PILImage.Resampling.NEAREST

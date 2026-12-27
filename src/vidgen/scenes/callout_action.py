@@ -12,6 +12,7 @@ import logging
 from typing import Any, Literal
 
 from vidgen.api import *
+from vidgen.callouts import area_problem
 
 log = logging.getLogger("vidgen.actions")
 
@@ -68,14 +69,8 @@ class CalloutAction(Action):
         def _check(self) -> "CalloutAction.Options":
             a = self.area
             if a is not None:
-                if len(a) not in (2, 4):
-                    raise ValueError(f"area is [x, y, w, h] or [x, y], got {len(a)} numbers")
-                if any(v < 0 for v in a):
-                    raise ValueError("area: coordinates cannot be negative")
-                if len(a) == 4 and (a[2] <= 0 or a[3] <= 0):
-                    raise ValueError("area: the width and height must be more than 0")
-                if self.units == "fraction" and (any(v > 1 for v in a) or (len(a) == 4 and (a[0] + a[2] > 1.0001 or a[1] + a[3] > 1.0001))):
-                    raise ValueError(f"area: {a} does not fit in 0-1 (fractions; use units: px for pixels)")
+                if problem := area_problem(a, self.units):
+                    raise ValueError(problem)
                 if self.kind in SIZED and len(a) != 4:
                     raise ValueError(f"a {self.kind} needs an area with a size: [x, y, w, h]")
             if self.kind == "label" and not self.label.strip():
@@ -134,7 +129,7 @@ class CalloutAction(Action):
         o = self.options
         view, scale = view_region(scene)
         bounds = label_bounds(scene, view, scale)
-        picture = _picture(targets)
+        picture = shown_picture(targets)
         whole = _region([m for t in targets for m in _parts(scene, t)]) if targets else None
         try:
             area = self._area(view, bounds, whole, picture)
@@ -186,7 +181,7 @@ class CalloutAction(Action):
         return callout_area(o.area, view if o.within == "frame" else bounds)
 
 
-# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press`` and ``mark_as``) -------------------------
+# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press``, ``mark_as`` and ``zoom``) -------------------------
 
 
 def view_region(scene: NarratedScene) -> tuple[Region, float]:
@@ -222,7 +217,7 @@ def _region(mobs: list[Mobject]) -> Region:
     return Region(min(b.x0 for b in boxes), min(b.y0 for b in boxes), max(b.x1 for b in boxes), max(b.y1 for b in boxes))
 
 
-def _picture(targets: list[Target]) -> Mobject | None:
+def shown_picture(targets: list[Target]) -> Mobject | None:
     """The largest picture (image or clip) shown by the targets, or ``None``."""
     images = [m for t in targets for m in t.mobject.get_family() if isinstance(m, ImageMobject)]
     return max(images, key=lambda m: m.width * m.height) if images else None

@@ -15,6 +15,9 @@ from typing import Annotated, Any, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.callouts import area_problem, pixel_size
+
+from .callout_action import shown_picture
 
 log = logging.getLogger("vidgen.actions")
 
@@ -588,14 +591,20 @@ class Zoom(Action):
     """Move the camera in on targets and back: by the end of the beat, or with ``until: <beat>``
     by the time that beat starts. Without ``scale`` the view is as close as fits the targets
     with ``padding`` around them (at most 3x; a target that fills the frame is not zoomed); the
-    view never leaves the frame. In a ``plot`` scene, ``x`` / ``y`` instead zoom the plot's
-    axes to a region of the data (``zoom: axes, x: [2, 4]``) and back."""
+    view never leaves the frame. ``area`` goes closer, to a part of the target (of its picture):
+    at most 8x, and back to the full view for an area that covers the whole target. In a
+    ``plot`` scene, ``x`` / ``y`` instead zoom the plot's axes to a region of the data
+    (``zoom: axes, x: [2, 4]``) and back."""
 
     class Options(ActionOptions):
         scale: float | None = Field(default=None, gt=1, le=8)
         """Magnification (2 = twice as large); default: as close as the targets fit with padding."""
         padding: float = Field(default=0.15, ge=0, lt=0.5)
         """Share of the zoomed view kept free on each side of the targets."""
+        area: list[float] | None = None
+        """[x, y, w, h] from the top-left corner: the part of the target (of its picture when it shows one) to look at, in fractions 0-1; a point [x, y] needs scale; an area that covers all of it goes back to the full view."""
+        units: Literal["fraction", "px"] = "fraction"
+        """area in fractions, or in pixels of the target's picture."""
         x: tuple[float, float] | None = None
         """plot scenes: zoom the plot's axes to x from..to (in data units) instead of moving the camera."""
         y: tuple[float, float] | None = None
@@ -613,6 +622,16 @@ class Zoom(Action):
                     raise ValueError(f"{name} must be [from, to] with to > from, got [{rng[0]:g}, {rng[1]:g}]")
             if (self.x is not None or self.y is not None) and self.scale is not None:
                 raise ValueError("give scale (a camera zoom) or x / y (a zoom of a plot's axes), not both")
+            if self.area is None:
+                if "units" in self.model_fields_set:
+                    raise ValueError("units: only with an area")
+                return self
+            if self.x is not None or self.y is not None:
+                raise ValueError("give area (a camera zoom) or x / y (a zoom of a plot's axes), not both")
+            if problem := area_problem(self.area, self.units):
+                raise ValueError(problem)
+            if len(self.area) == 2 and self.scale is None:
+                raise ValueError("area: a point [x, y] needs scale; or give a size: [x, y, w, h]")
             return self
 
     run_time = 1.0
@@ -622,12 +641,17 @@ class Zoom(Action):
     moves_camera = True
     #: Largest magnification chosen automatically (``scale`` may ask for more).
     max_scale = 3.0
+    #: The same with ``area``.
+    max_area_scale = 8.0
 
     def _region(self) -> bool:
         return self.options.x is not None or self.options.y is not None
 
     def scene_problems(self, scene_cls: type[NarratedScene], params: Any) -> list[tuple[str, str]]:
-        """x / y zoom a plot's axes: plot scenes only, on its axes, panels or series."""
+        """x / y zoom a plot's axes: plot scenes only, on its axes, panels or series. An area
+        needs a picture that stands still."""
+        if self.options.area is not None and getattr(params, "ken_burns", False):
+            return [("area", "the picture moves (ken_burns), so an area of it would leave the view; remove ken_burns")]
         if self._region() and not hasattr(scene_cls, "zoom_region"):
             return [("action", "zoom with x or y zooms the axes of a plot (type: plot); for other scenes zoom the camera (scale, padding)")]
         return []
@@ -638,26 +662,71 @@ class Zoom(Action):
         if self._region():
             self.region = True
             return scene.zoom_region(targets, self.options.x, self.options.y)  # type: ignore[attr-defined]
+        names = ", ".join(t.name for t in targets)
         left, bottom, right, top = _targets_box(scene, targets)
+        picture, whole = None, False
+        if self.options.area is not None:
+            picture = shown_picture(targets)
+            target = Region(left, bottom, right, top) if picture is None else callout_area(picture)
+            spot = self._spot(scene, target, picture)
+            left, bottom, right, top = spot.x0, spot.y0, spot.x1, spot.y1
+            whole = self.options.scale is None and spot.width >= 0.99 * target.width and spot.height >= 0.99 * target.height
         fw, fh = scene.frame_width, scene.frame_height
         base = scene.zoom_base() if hasattr(scene, "zoom_base") else 1.0   # an iso place's fixed wide view
         if self.options.scale is not None:
             factor = base * self.options.scale
         else:
             room = 1 - 2 * self.options.padding
-            factor = min(base * self.max_scale, room * fw / max(right - left, 1e-6), room * fh / max(top - bottom, 1e-6))
-        if factor <= base * 1.01:
-            names = ", ".join(t.name for t in targets)
+            limit = self.max_scale if self.options.area is None else self.max_area_scale
+            factor = min(base * limit, room * fw / max(right - left, 1e-6), room * fh / max(top - bottom, 1e-6))
+        full_view = whole or (self.options.area is not None and factor <= base * 1.01)
+        if full_view:
+            factor = base
+        elif factor <= base * 1.01:
             log.warning("scene '%s': zoom on %s: the targets already fill the frame; the camera stays (use scale)", scene.spec.id, names)
             return []
         width, height = fw / factor, fh / factor
         center = view_center_within(scene.camera_bounds(), ((left + right) / 2, (bottom + top) / 2), width, height)
-        self.before = camera_view(scene)
+        if full_view and not move_camera_back(scene, (width, np.array([*center, 0.0]))):
+            log.warning("scene '%s': zoom on %s: the camera already shows the full view (the area covers it)", scene.spec.id, names)
+            return []
+        if picture is not None and not full_view:
+            self._warn_soft(scene, picture, width, names)
+        self.before = None if full_view else camera_view(scene)   # nothing takes the camera back from the full view
         self.shot = getattr(scene, "camera_shot", None)
         if self.options.cut:   # a cut: the view is there at once
             scene.camera.frame.set_width(width).move_to(np.array([*center, 0.0]))
             return []
         return [MoveCamera(scene, width, np.array([*center, 0.0]))]
+
+    def _spot(self, scene: NarratedScene, target: Region, picture: Mobject | None) -> Region:
+        """The ``area`` in scene units."""
+        area = self.options.area
+        assert area is not None
+        where = f"scene '{scene.spec.id}' {self.config.describe()}"
+        if self.options.units == "px":
+            if picture is None:
+                raise VidgenError(f"{where}: units: px needs a target with a picture made of pixels; give area in fractions")
+            columns, rows = pixel_size(picture)
+            if area[0] + sum(area[2:3]) > columns + 0.5 or area[1] + sum(area[3:]) > rows + 0.5:
+                raise VidgenError(f"{where}: area {area} is not inside the picture ({columns} x {rows} pixels)")
+        return callout_area(area, target if picture is None else picture, units=self.options.units)
+
+    def _warn_soft(self, scene: NarratedScene, picture: Mobject, view_width: float, names: str) -> None:
+        """Warn when a view ``view_width`` wide stretches each pixel of ``picture`` over more than two of the video."""
+        columns = pixel_size(picture)[0]
+        made_as_drawn = abs(columns - picture.width / scene.frame_width * config.pixel_width) <= 2   # photos, a web page: more pixels in a larger render
+        output_width = config.pixel_width if made_as_drawn else scene.project.config.format.width
+        stretch = picture.width / view_width * output_width / columns
+        if stretch > 2:
+            log.warning(
+                "scene '%s': zoom on %s: the picture has too few pixels for this area (each is drawn %.1f pixels wide), so it looks soft; "
+                "use a larger area%s", scene.spec.id, names, stretch, "" if made_as_drawn else " or a picture with more pixels",
+            )
+
+    def is_temporary(self) -> bool:
+        """With ``hold`` the camera stays (a zoom of a plot's axes always goes back)."""
+        return self._region() or not self.options.hold
 
     def opens_scene(self) -> bool:
         """A ``cut`` zoom at a scene's very start frames the scene from its first frame."""

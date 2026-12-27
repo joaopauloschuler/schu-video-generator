@@ -228,6 +228,11 @@ class Action:
         :attr:`until_next_beat`, else ``None`` (it lasts)."""
         return later[0] if self.until_next_beat and later else None
 
+    def is_temporary(self) -> bool:
+        """Whether this use is undone by the end of its beat: the class's :attr:`temporary`,
+        unless an option says otherwise (``hold`` of ``zoom``). Default: :attr:`temporary`."""
+        return self.temporary
+
     def opens_scene(self) -> bool:
         """Whether this use, due at the very start of its scene's first beat (``at: 0``), is
         applied before anything is shown, so the scene opens on its result (a ``zoom`` with
@@ -557,7 +562,7 @@ class ActionRunner:
                 u.applied = True
         due += [_Due(frame, u, False) for u in self.uses if (frame := own.get(id(u))) is not None]
         for u in self.uses:
-            if u.kind.cls.temporary and self._return_beat(u) == beat_id and (u.applied or id(u) in own):
+            if u.action.is_temporary() and self._return_beat(u) == beat_id and (u.applied or id(u) in own):
                 back = self._end - round(u.run_time * fps)
                 due.append(_Due(max(back, own.get(id(u), now)), u, True))
         self._pending = sorted(due, key=lambda x: (x.frame, _rank(x)))

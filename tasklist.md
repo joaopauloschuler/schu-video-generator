@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 696** (the last completed step is 695). Each step raises this number in its commit.
+**Next step number: 697** (the last completed step is 696). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -796,3 +796,6 @@ Nice-to-have / performance
 - [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
+- [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first
+- [ ] A deep `zoom` into a picture is slow at 1080p (8x: about 9 s and 1.2 GB per frame while the camera moves): Manim enlarges the whole picture before it cuts out the view (`display_image_mobject`); draw only the part in view
+- [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip

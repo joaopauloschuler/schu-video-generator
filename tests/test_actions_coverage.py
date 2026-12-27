@@ -8,12 +8,14 @@ import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 import yaml
 from PIL import Image
+from pydantic import ValidationError
 
 from conftest import minimal_config, write_clip, write_files
 from test_actions import BARS, BULLETS, alpha, apply_beat_actions, beat_total, beats, color_of, laid_out, plays, project_with, render, rgb
@@ -23,7 +25,7 @@ from vidgen import actions, extensions, registry, schema
 from vidgen.cli import check_project, main, project_problems
 from vidgen.errors import VidgenError
 from vidgen.lint import RULES, StillContext
-from vidgen.config import LintRules
+from vidgen.config import ActionConfig, LintRules
 from vidgen.project import Project
 from vidgen.theme import Theme
 
@@ -411,9 +413,9 @@ def test_zoom_framing_and_a_short_beat(make_project, media: Path) -> None:
     assert float(hurried.renderer.time) == pytest.approx(beat_total(hurried), abs=1.5 / FPS)
 
 
-def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
+def test_zoom_fits_the_target_and_stays_inside_the_frame(caplog: pytest.LogCaptureFixture) -> None:
     """The geometry of ``zoom`` without rendering: a fake scene with a camera frame."""
-    from manim import MovingCamera, Square, tempconfig
+    from manim import ImageMobject, MovingCamera, Square, tempconfig
 
     extensions.load_builtins()
     zoom_cls = registry.find_action("zoom").cls
@@ -423,6 +425,7 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
         class FakeScene:
             frame_width, frame_height = 8 * 16 / 9, 8.0
             spec = type("Spec", (), {"id": "s"})()
+            project = SimpleNamespace(config=SimpleNamespace(format=SimpleNamespace(width=1920)))
 
             def __init__(self) -> None:
                 self.camera = camera
@@ -448,6 +451,82 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
         assert width == pytest.approx(8 * 16 / 9 / (0.5 * 8 / 2))            # the square's height fits
         width, _ = end_frame(Square(2), scale=5)
         assert width == pytest.approx(8 * 16 / 9 / 5)
+
+        # area: a part of the target's picture (6 units high, 12 wide, its middle at x = 1)
+        full = 8 * 16 / 9
+        picture = ImageMobject(np.zeros((2500, 5000, 4), dtype=np.uint8))
+        picture.stretch_to_fit_height(6).stretch_to_fit_width(12).move_to([1, 0, 0])
+
+        def tour(cut: bool = True, **options: Any) -> tuple[Any, tuple[float, float, float]]:
+            act = zoom_cls(zoom_cls.Options(cut=cut, **options), ActionConfig.model_validate({"action": "zoom", "target": "t"}))
+            act.apply(FakeScene(), [actions.Target(("t",), picture)])  # type: ignore[arg-type]
+            return act, (camera.frame.width, *camera.frame.get_center()[:2])
+
+        with caplog.at_level(logging.WARNING, logger="vidgen"):
+            _, first = tour(area=[0.5, 0.25, 0.25, 0.1])
+            assert first == pytest.approx((3 / 0.7, 2.5, 1.2))              # its width fits with the padding
+            assert tour(area=[2500, 625, 1250, 250], units="px")[1] == pytest.approx(first)
+            assert tour(area=[0.5, 0.25, 0.25, 0.1], scale=2)[1] == pytest.approx((full / 2, 2.5, 1.2))
+            assert tour(area=[0.5, 0.25], scale=4)[1] == pytest.approx((full / 4, 1, 1.5))
+            assert "too few pixels" not in caplog.text                       # the last: 1.3 px each
+            assert tour(area=[0.5, 0.5, 0.01, 0.01])[1][0] == pytest.approx(full / 8)
+            assert "each is drawn 2.6 pixels wide" in caplog.text
+            _, (width, x, y) = tour(area=[0.97, 0, 0.03, 0.03])              # the picture's corner, at the edge of the frame
+            assert width == pytest.approx(full / 8) and (x, y) == pytest.approx((full / 2 - width / 2, 2.91))
+
+            act, whole = tour(area=[0, 0, 1, 1])
+            assert whole == pytest.approx((full, 0, 0)) and act.revert(FakeScene(), []) == []   # it stays there
+            act, _ = tour(area=[0.5, 0.25, 0.25, 0.1])
+            assert tour(area=[0.1, 0, 0.85, 0.9])[1] == pytest.approx((full, 0, 0))   # too large to look closer
+            assert act.revert(FakeScene(), []) == []                         # the camera is where it was before
+            assert "already shows the full view" not in caplog.text
+            tour(area=[0, 0, 1, 1])
+            assert "already shows the full view" in caplog.text
+
+        with pytest.raises(VidgenError, match=r"not inside the picture \(5000 x 2500 pixels\)"):
+            tour(area=[4900, 0, 200, 100], units="px")
+        picture = Square(2)
+        assert tour(area=[0, 0, 0.5, 0.5])[1][1:] == pytest.approx((-0.5, 0.5))   # a part of the target's box
+        with pytest.raises(VidgenError, match="needs a target with a picture made of pixels"):
+            tour(area=[0, 0, 1, 1], units="px")
+
+
+def test_zoom_area_options_and_a_moving_picture(make_project) -> None:
+    extensions.load_builtins()
+    zoom_cls = registry.find_action("zoom").cls
+    bad = [
+        ({"area": [0.1, 0.2, 0.3]}, r"\[x, y, w, h\] or \[x, y\]"),
+        ({"area": [0.8, 0.2, 0.3, 0.1]}, "does not fit in 0-1"),
+        ({"area": [0.8, 0.2]}, "needs scale"),
+        ({"area": [0, 0, 1, 1], "x": [1, 2]}, "not both"),
+        ({"units": "px"}, "only with an area"),
+    ]
+    for raw, message in bad:
+        with pytest.raises(ValidationError, match=message):
+            zoom_cls.Options(**raw)
+    assert [zoom_cls(zoom_cls.Options(**o), None).is_temporary() for o in ({}, {"hold": True}, {"hold": True, "x": [1, 2]})] == [True, False, True]
+    acts = beats([{"zoom": "image", "area": [0, 0, 0.5, 0.5]}])
+    scenes = [{"id": "p", "type": "image", "params": {"path": "assets/pic.png", "ken_burns": True}, "beats": acts}]
+    problems = [(p.location, p.message) for p in project_problems(load(make_project, scenes))]
+    assert [(where, "ken_burns" in text) for where, text in problems] == [("scenes[0].beats[0].actions[0].area", True)]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_a_tour_of_a_picture_holds_every_stop(make_project, media: Path) -> None:
+    """Two held areas in one beat: no way back is planned, so neither move is shortened."""
+    acts = [{"text": " ".join(["word"] * 14), "actions": [
+        {"zoom": "image", "area": [0.1, 0.1, 0.2, 0.2], "hold": True, "at": 0.4},
+        {"zoom": "image", "area": [0.7, 0.7, 0.2, 0.2], "hold": True, "at": 0.65},
+    ]}]
+    project = load(make_project, [{"id": "s", "type": "image", "params": {"path": "assets/pic.png"}, "beats": [*acts, {"text": "One two three four."}]}])
+    scene = render(project, "s", media)
+    moves = camera_moves(scene, "s_b1")
+    assert len(moves) == 2 and all(m.requested is None for m in moves) and not camera_moves(scene, "s_b2")
+    picture, frame = scene.find_targets("image")[0].mobject, scene.camera.frame
+    assert frame.width < scene.frame_width / 2
+    assert frame.get_x() == pytest.approx(picture.get_left()[0] + 0.8 * picture.width, abs=0.01)
+    assert frame.get_y() == pytest.approx(picture.get_top()[1] - 0.8 * picture.height, abs=0.01)
 
 
 def test_zoom_on_a_target_that_fills_the_frame_warns(caplog: pytest.LogCaptureFixture) -> None:

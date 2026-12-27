@@ -15,6 +15,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from vidgen.api import *
+from vidgen.callouts import area_problem
 
 from .actions import MoveCamera
 from .image import check_picture, check_pixel_picture, is_vector, load_image
@@ -75,12 +76,8 @@ class CalloutSpec(SceneParams):
 
     @model_validator(mode="after")
     def _check(self) -> "CalloutSpec":
-        if len(self.area) not in (2, 4):
-            raise ValueError(f"area is [x, y, w, h] or [x, y], got {len(self.area)} numbers")
-        if any(v < 0 for v in self.area):
-            raise ValueError("area: coordinates cannot be negative")
-        if len(self.area) == 4 and (self.area[2] <= 0 or self.area[3] <= 0):
-            raise ValueError("area: the width and height must be more than 0")
+        if problem := area_problem(self.area, "px"):   # the scene, which has the units, checks the range of fractions
+            raise ValueError(problem)
         if self.kind in NEED_SIZE and len(self.area) != 4:
             raise ValueError(f"a {self.kind} needs an area with a size: [x, y, w, h]")
         if self.curved and self.kind != "arrow":

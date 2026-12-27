@@ -377,7 +377,8 @@ class VideoClip(Screenshot):
         for beat in self.beats:
             for act in beat.actions:
                 if act.action == "zoom":
-                    scales.append(float((act.model_extra or {}).get("scale") or 3.0))
+                    options = act.model_extra or {}
+                    scales.append(float(options.get("scale") or (8.0 if options.get("area") else 3.0)))
         return max([1.0, *scales])
 
     # ----- layout ------------------------------------------------------------------------------
