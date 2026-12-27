@@ -145,6 +145,72 @@ def over_lines(text: Mobject, background: str) -> VGroup:
     return VGroup(edge, text).set_z_index(2)
 
 
+def bar_height(row_height: float, label_height: float, is_stacked: bool) -> float:
+    """The height of a bar in its row, beside its label or (``is_stacked``) below one of ``label_height``."""
+    if not is_stacked:
+        return row_height * BAR_SHARE
+    return max(min(row_height * BAR_SHARE_BELOW, row_height * FILLED_STACKED - label_height - LABEL_GAP), 0.05)
+
+
+class LabelledRows(NarratedScene):
+    """What scenes with a label left of each bar, or above it, share: the sizes of their texts, from the
+    params ``label_size`` and ``value_size``, and the choice of a layout."""
+
+    #: Opacity of the other rows when one is highlighted (as ``icon_grid``'s).
+    dimmed_opacity = 0.55
+    #: In a vertical frame the labels grow by this factor (as ``icon_grid``'s).
+    portrait_growth = 1.3
+    #: What the texts and the rows are called in the warning that they do not fit.
+    row_words = ("labels", "rows")
+
+    def _try(self, body: Region, column: float | None) -> Any:
+        """A layout (with ``axes`` and ``label_size``) of the largest labels that fit beside the bars, in a
+        ``column`` of at most this share of ``body``, or (``None``) above them."""
+        raise NotImplementedError
+
+    def _plan(self, body: Region, count: int) -> Any:
+        """The layout of ``count`` rows: the labels left of the bars, or in a vertical frame above them; the
+        other way where that leaves the bars or the labels too little room."""
+        columns = (None, LABEL_SHARE) if self.is_portrait else (LABEL_SHARE, None, WIDEST_LABELS)
+        plans = []
+        for column in columns:
+            plans.append(plan := self._try(body, column))
+            if plan.label_size >= self._floor and plan.axes.plot.width >= LEAST_BARS * body.width:
+                return plan
+        best = max(plans, key=lambda plan: (plan.axes.plot.width >= LEAST_BARS / 2 * body.width, min(plan.label_size, self._floor), plan.axes.plot.width))
+        if best.label_size < self._floor:
+            texts, rows = self.row_words
+            log.warning(
+                "scene '%s': the %s of the %d %s do not fit this frame at the readable size; shorten them or split the %s into two scenes",
+                self.spec.id, texts, count, rows, rows,
+            )
+        return best
+
+    @cached_property
+    def _value_size(self) -> float:
+        return chart_label_size(self.params.value_size)
+
+    @cached_property
+    def _wanted(self) -> float:
+        """The label size when there is room."""
+        return float(self.theme.size(self.params.label_size)) * (self.portrait_growth if self.is_portrait else 1.0)
+
+    @cached_property
+    def _floor(self) -> float:
+        """The smallest readable label size (smaller only when asked for)."""
+        return min(self._wanted, readable_size())
+
+    @cached_property
+    def _cap(self) -> float:
+        """Height of a capital letter, units per point."""
+        return self.text("H", size=100).height / 100
+
+    @cached_property
+    def _descent(self) -> float:
+        """How far letters reach below the baseline, units per point."""
+        return measure_text("Ag", math.inf, size=100).height / 100 - self._cap
+
+
 class _Plan(NamedTuple):
     """One candidate layout."""
 
@@ -163,9 +229,7 @@ class _Plan(NamedTuple):
 
     @property
     def bar_height(self) -> float:
-        if not self.is_stacked:
-            return self.row_height * BAR_SHARE
-        return max(min(self.row_height * BAR_SHARE_BELOW, self.row_height * FILLED_STACKED - self.label_height - LABEL_GAP), 0.05)
+        return bar_height(self.row_height, self.label_height, self.is_stacked)
 
     def bar_y(self, row: int) -> float:
         """The height of the middle of a bar; with a label above it, both stand in the middle of the row."""
@@ -174,7 +238,7 @@ class _Plan(NamedTuple):
 
 
 @scene("ranges")
-class Ranges(NarratedScene):
+class Ranges(LabelledRows):
     """Row *i* (its label, then its bar growing to its value and mark) appears at beat *i*, the heading,
     the axis and the ``now`` line with the first; with more rows than beats they are spread evenly.
     ``reveal: all`` shows every row in beat 1. A ``highlight`` adds a last step that dims the other
@@ -304,11 +368,6 @@ class Ranges(NarratedScene):
             ticks = date_ticks(first, last, max_ticks)
             return ChartAxis(min(ticks), max(*ticks, last), tuple(ticks), tuple(ticks.values()), title=self.x_label, uneven=True)
 
-    #: Opacity of the other rows when one is highlighted (as ``icon_grid``'s).
-    dimmed_opacity = 0.55
-    #: In a vertical frame the labels grow by this factor (as ``icon_grid``'s).
-    portrait_growth = 1.3
-
     def construct(self) -> None:
         p = self.params
         body = self.safe_area
@@ -317,7 +376,7 @@ class Ranges(NarratedScene):
             heading = chart_title(p.heading, size=p.heading_size, color=p.heading_color, area=body)
             body = body.below(heading, gap=0.6 if self.is_portrait else 0.45)
             first.append(self.target("heading", heading, entrance=lambda: [FadeIn(heading, shift=DOWN * 0.15)]))
-        plan = self._plan(body)
+        plan = self._plan(body, len(p.rows))
         axes = plan.axes
         rows: list[Target] = []
         marks: list[Target | None] = []
@@ -425,23 +484,6 @@ class Ranges(NarratedScene):
 
     # ----- layout --------------------------------------------------------------------------------
 
-    def _plan(self, body: Region) -> _Plan:
-        """The labels left of the bars, or in a vertical frame above them; the other way where that
-        leaves the bars or the labels too little room."""
-        columns = (None, LABEL_SHARE) if self.is_portrait else (LABEL_SHARE, None, WIDEST_LABELS)
-        plans = []
-        for column in columns:
-            plans.append(plan := self._try(body, column))
-            if plan.label_size >= self._floor and plan.axes.plot.width >= LEAST_BARS * body.width:
-                return plan
-        best = max(plans, key=lambda plan: (plan.axes.plot.width >= LEAST_BARS / 2 * body.width, min(plan.label_size, self._floor), plan.axes.plot.width))
-        if best.label_size < self._floor:
-            log.warning(
-                "scene '%s': the labels of the %d rows do not fit this frame at the readable size; shorten them or split the rows into two scenes",
-                self.spec.id, len(self.params.rows),
-            )
-        return best
-
     def _try(self, body: Region, column: float | None) -> _Plan:
         """The axes and the largest labels that fit beside the bars, in a ``column`` of at most this share
         of ``body``, or (``None``) above them."""
@@ -504,27 +546,3 @@ class Ranges(NarratedScene):
     @cached_property
     def _now_text(self) -> Paragraph:
         return fit_text(self.params.now_label, self.safe_area.width, size=self._value_size, color=self.params.now_color, weight=BOLD)
-
-    @cached_property
-    def _value_size(self) -> float:
-        return chart_label_size(self.params.value_size)
-
-    @cached_property
-    def _wanted(self) -> float:
-        """The label size when there is room."""
-        return float(self.theme.size(self.params.label_size)) * (self.portrait_growth if self.is_portrait else 1.0)
-
-    @cached_property
-    def _floor(self) -> float:
-        """The smallest readable label size (smaller only when asked for)."""
-        return min(self._wanted, readable_size())
-
-    @cached_property
-    def _cap(self) -> float:
-        """Height of a capital letter, units per point."""
-        return self.text("H", size=100).height / 100
-
-    @cached_property
-    def _descent(self) -> float:
-        """How far letters reach below the baseline, units per point."""
-        return measure_text("Ag", math.inf, size=100).height / 100 - self._cap

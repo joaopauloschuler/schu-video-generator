@@ -18,20 +18,18 @@ from .chart_changes import waits_for_reveal
 from .chart_numbers import UnchangedFloat
 from .icon_grid import labelled_index
 from .ranges import (
-    BAR_SHARE,
     BAR_SHARE_BELOW,
     FEWEST_TICKS,
     FILLED,
     FILLED_STACKED,
     LABEL_GAP,
-    LABEL_SHARE,
-    LEAST_BARS,
     MOST_TICKS,
     SIDE_GAP,
     TALLEST_ROW,
     THINNEST_BAR,
-    WIDEST_LABELS,
     WIDTH_SLACK,
+    LabelledRows,
+    bar_height,
     over_lines,
     shrinking_sizes,
 )
@@ -131,7 +129,8 @@ class _Plan(NamedTuple):
     """One candidate layout."""
 
     axes: ChartAxes
-    name_size: float
+    label_size: float
+    """Of the names."""
     lines: list[str]
     """The names with their line breaks."""
     name_height: float
@@ -144,9 +143,7 @@ class _Plan(NamedTuple):
 
     @property
     def box_height(self) -> float:
-        if not self.is_stacked:
-            return self.row_height * BAR_SHARE
-        return max(min(self.row_height * BAR_SHARE_BELOW, self.row_height * FILLED_STACKED - self.name_height - LABEL_GAP), 0.05)
+        return bar_height(self.row_height, self.name_height, self.is_stacked)
 
     def box_y(self, group: int) -> float:
         """The height of the middle of a box; with a name above it, both stand in the middle of the row."""
@@ -177,7 +174,7 @@ class _Parts(NamedTuple):
 
 
 @scene("box_plot")
-class BoxPlot(NarratedScene):
+class BoxPlot(LabelledRows):
     """Group *i* (its name, then its box growing from the median, the whiskers and the outliers)
     appears at beat *i*, the title and the axis with the first; with more groups than beats they are
     spread evenly. ``reveal: all`` shows every group in beat 1. A ``highlight`` adds a last step that
@@ -288,10 +285,7 @@ class BoxPlot(NarratedScene):
                 for group in self.groups
             ]
 
-    #: Opacity of the other groups when one is highlighted (as ``icon_grid``'s).
-    dimmed_opacity = 0.55
-    #: In a vertical frame the names grow by this factor (as ``icon_grid``'s).
-    portrait_growth = 1.3
+    row_words = ("names", "groups")
 
     def construct(self) -> None:
         p = self.params
@@ -301,7 +295,7 @@ class BoxPlot(NarratedScene):
             title = chart_title(p.title, size=p.title_size, color=p.title_color, area=body)
             body = body.below(title, gap=0.6 if self.is_portrait else 0.45)
             first.append(self.target("title", title, entrance=lambda: [FadeIn(title, shift=DOWN * 0.15)]))
-        plan = self._plan(body)
+        plan = self._plan(body, len(p.groups))
         groups = [self._group(i, body, plan) for i in range(len(p.groups))]
 
         def show(indices: range) -> list[Animation]:
@@ -371,7 +365,7 @@ class BoxPlot(NarratedScene):
         for part in (box, whiskers, dots):
             self._painted(part, self._colors[i])
         points.set_fill(self.theme.color("text"), opacity=POINT_OPACITY).set_z_index(1)
-        notes = self._notes(numbers, box, radius, body, plan) if i == 0 and p.explain else {}
+        notes = self._notes(numbers, box, whiskers, radius, body, plan) if i == 0 and p.explain else {}
 
         def part_target(kind: Literal["median", "outliers"], drawn: Mobject, note: str) -> Target:
             """The target of ``drawn`` with its ``explain`` label, if it has one."""
@@ -427,25 +421,24 @@ class BoxPlot(NarratedScene):
 
     def _name(self, i: int, body: Region, plan: _Plan) -> VGroup:
         """The name of group ``i``, left of its box or above it."""
-        cap = self._cap * plan.name_size
-        words = fit_text(plan.lines[i], math.inf, size=plan.name_size, color=self.params.label_color, align="left")
+        cap = self._cap * plan.label_size
+        words = fit_text(plan.lines[i], math.inf, size=plan.label_size, color=self.params.label_color, align="left")
         lowest, y = text_baseline(words[-1]), plan.box_y(i)
         if plan.is_stacked:
-            rise = y + plan.box_height / 2 + LABEL_GAP + (plan.above if i == 0 else 0.0) + self._descent * plan.name_size - lowest
+            rise = y + plan.box_height / 2 + LABEL_GAP + (plan.above if i == 0 else 0.0) + self._descent * plan.label_size - lowest
         else:
             rise = y - (text_baseline(words[0]) + cap + lowest) / 2
         return over_lines(words.shift([body.x0 - words.get_left()[0], rise, 0]), self.theme.background)
 
     # ----- explain -------------------------------------------------------------------------------
 
-    def _notes(self, numbers: BoxNumbers, box: Rectangle, radius: float, body: Region, plan: _Plan) -> dict[str, VGroup]:
+    def _notes(self, numbers: BoxNumbers, box: Rectangle, whiskers: VGroup, radius: float, body: Region, plan: _Plan) -> dict[str, VGroup]:
         """The ``explain`` labels of the first group with their lines, by the part they name: over the box
         the longer whisker, the median and the furthest outlier, under it the quartiles."""
         x_pos, top = plan.axes.x_pos, box.get_top()[1]
         points = {"median": (x_pos(numbers.median), top)}   # where the lines begin
-        low, high = max((numbers.low, numbers.q1), (numbers.q3, numbers.high), key=lambda ends: ends[1] - ends[0])
-        if high > low:
-            points["whisker"] = ((x_pos(low) + x_pos(high)) / 2, box.get_y())
+        if whiskers:
+            points["whisker"] = tuple(max(whiskers[::2], key=lambda line: line.width).get_center()[:2])
         if numbers.outliers:
             furthest = max(numbers.outliers, key=lambda value: max(numbers.q1 - value, value - numbers.q3))
             points["outlier"] = (x_pos(furthest), box.get_y() + radius)
@@ -497,23 +490,6 @@ class BoxPlot(NarratedScene):
 
     # ----- layout --------------------------------------------------------------------------------
 
-    def _plan(self, body: Region) -> _Plan:
-        """The names left of the boxes, or in a vertical frame above them; the other way where that
-        leaves the boxes or the names too little room."""
-        columns = (None, LABEL_SHARE) if self.is_portrait else (LABEL_SHARE, None, WIDEST_LABELS)
-        plans = []
-        for column in columns:
-            plans.append(plan := self._try(body, column))
-            if plan.name_size >= self._floor and plan.axes.plot.width >= LEAST_BARS * body.width:
-                return plan
-        best = max(plans, key=lambda plan: (plan.axes.plot.width >= LEAST_BARS / 2 * body.width, min(plan.name_size, self._floor), plan.axes.plot.width))
-        if best.name_size < self._floor:
-            log.warning(
-                "scene '%s': the names of the %d groups do not fit this frame at the readable size; shorten them or split the groups into two scenes",
-                self.spec.id, len(self.params.groups),
-            )
-        return best
-
     def _try(self, body: Region, column: float | None) -> _Plan:
         """The axis and the largest names that fit beside the boxes, in a ``column`` of at most this share
         of ``body``, or (``None``) above them."""
@@ -556,30 +532,6 @@ class BoxPlot(NarratedScene):
     @cached_property
     def _boxes(self) -> list[BoxNumbers]:
         return self.params.boxes()
-
-    @cached_property
-    def _value_size(self) -> float:
-        return chart_label_size(self.params.value_size)
-
-    @cached_property
-    def _wanted(self) -> float:
-        """The size of the names when there is room."""
-        return float(self.theme.size(self.params.label_size)) * (self.portrait_growth if self.is_portrait else 1.0)
-
-    @cached_property
-    def _floor(self) -> float:
-        """The smallest readable size of the names (smaller only when asked for)."""
-        return min(self._wanted, readable_size())
-
-    @cached_property
-    def _cap(self) -> float:
-        """Height of a capital letter, units per point."""
-        return self.text("H", size=100).height / 100
-
-    @cached_property
-    def _descent(self) -> float:
-        """How far letters reach below the baseline, units per point."""
-        return measure_text("Ag", math.inf, size=100).height / 100 - self._cap
 
 
 def _names(params: Any, i: int, kind: Literal["box", "median", "outliers"]) -> list[str]:

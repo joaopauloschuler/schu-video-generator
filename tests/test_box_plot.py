@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from conftest import minimal_config
@@ -98,6 +99,23 @@ def test_quartiles_of_both_methods() -> None:
     assert params_of(groups=[{"name": "A", "values": eight}], quartiles="exclusive").boxes()[0].q3 == 6.75
 
 
+@pytest.mark.parametrize(("method", "numpy_method"), [("inclusive", "linear"), ("exclusive", "weibull")])
+def test_quartiles_and_outliers_agree_with_numpy(method: Any, numpy_method: Any) -> None:
+    rng = np.random.default_rng(7)
+    for scale in (1e-300, 1e-9, 1.0, 1e12, 1e300):
+        for count in range(5, 40):
+            values = np.round(rng.standard_cauchy(count), 2)   # negative values, far outliers
+            box = box_numbers([float(value) for value in values * scale], method)
+            q1, median, q3 = np.percentile(values, [25, 50, 75], method=numpy_method)
+            assert np.array(box[1:4]) / scale == pytest.approx([q1, median, q3])
+            beyond = np.maximum(q1 - values, values - q3) - 1.5 * (q3 - q1)
+            if np.abs(beyond).min() < 1e-9:   # on the limit, where floats do not decide
+                continue
+            near = values[beyond < 0]
+            assert (box.low / scale, box.high / scale) == pytest.approx((min(q1, near.min()), max(q3, near.max())))
+            assert np.array(box.outliers) / scale == pytest.approx(np.sort(values[beyond > 0]))
+
+
 def test_whiskers_and_outliers() -> None:
     assert box_numbers([1, 2, 3, 4, 5, 6, 100, 101]) == BoxNumbers(1, 2.75, 4.5, 29.5, 29.5, (100, 101))   # 6 lies inside the box
     assert box_numbers([-101, -100, -6, -5, -4, -3, -2, -1]) == BoxNumbers(-29.5, -29.5, -4.5, -2.75, -1, (-101, -100))
@@ -172,6 +190,12 @@ def test_the_parts_lie_at_their_values(make_project: Any, tmp_path: Path, size: 
     assert len(spread.points.get_subpaths()) == 8   # the outlier is not drawn twice
     assert box.get_bottom()[1] < spread.points.get_bottom()[1] and spread.points.get_top()[1] < box.get_top()[1]
     assert equal.box.width == pytest.approx(NARROWEST_BOX) and equal.box.get_x() == pytest.approx(zero + 5 * unit) and len(equal.whiskers) == 0
+
+
+def test_no_label_names_a_whisker_that_the_narrow_box_hides(make_project: Any, tmp_path: Path) -> None:
+    groups = [{"name": "A", "values": [5, 5.1, 5.2, 5.3, 5.4]}, {"name": "B", "values": [1, 20, 50, 80, 100]}]
+    narrow = built(load(make_project, groups=groups, explain=True), WIDE, tmp_path).parts[0]
+    assert len(narrow.whiskers) == 0 and len(narrow.notes) == 1   # the quartiles
 
 
 @pytest.mark.slow

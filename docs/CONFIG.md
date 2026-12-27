@@ -7442,7 +7442,7 @@ values or more are equal, the box can have no length; it is then drawn as a narr
 | `quartiles` | `inclusive` \| `exclusive` | `inclusive` | how quartiles are computed, see above; needs `values` |
 | `show_points` | bool | `false` | also draw each value as a small dot on its box (at different heights, which mean nothing); needs `values`, at most 200 per group |
 | `explain` | bool | `false` | label the parts of the first box: the longer whisker, the median, both quartiles and the furthest outlier (if any) |
-| `median_label`, `quartiles_label`, `whisker_label`, `outlier_label` | str | `median`, `quartiles`, `whisker`, `outlier` | the texts of `explain`, in the video's language; `""` leaves one out |
+| `median_label`, `quartiles_label`, `whisker_label`, `outlier_label` | str | `median`, `quartiles`, `whisker`, `outlier` | the texts of `explain`; set them when the video is not in English (a translation file cannot add them); `""` leaves one out |
 | `unit`, `value_format` | str | `""`, automatic | of the axis numbers |
 | `color`, `highlight_color`, `median_color` | color | `primary`, `highlight`, `text` | of the boxes, of the highlighted one, and of the median lines |
 | `label_color`, `title_color` | color | `text` | `label_color`: names and `explain` texts |
