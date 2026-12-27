@@ -12,7 +12,6 @@ import logging
 from typing import Any, Literal
 
 from vidgen.api import *
-from vidgen.callouts import area_problem
 
 log = logging.getLogger("vidgen.actions")
 
@@ -181,7 +180,20 @@ class CalloutAction(Action):
         return callout_area(o.area, view if o.within == "frame" else bounds)
 
 
-# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press``, ``mark_as`` and ``zoom``) -------------------------
+# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press``, ``mark_as``, ``zoom`` and ``screenshot``) -------------------------
+
+
+def area_problem(area: list[float], units: Literal["fraction", "px"]) -> str | None:
+    """Why the numbers of a written ``area`` cannot be one (``None``: they can)."""
+    if len(area) not in (2, 4):
+        return f"area is [x, y, w, h] or [x, y], got {len(area)} numbers"
+    if any(v < 0 for v in area):
+        return "area: coordinates cannot be negative"
+    if len(area) == 4 and (area[2] <= 0 or area[3] <= 0):
+        return "area: the width and height must be more than 0"
+    if units == "fraction" and (any(v > 1 for v in area) or (len(area) == 4 and (area[0] + area[2] > 1.0001 or area[1] + area[3] > 1.0001))):
+        return f"area: {area} does not fit in 0-1 (fractions; use units: px for pixels)"
+    return None
 
 
 def view_region(scene: NarratedScene) -> tuple[Region, float]:
@@ -215,6 +227,12 @@ def _region(mobs: list[Mobject]) -> Region:
     boxes = [callout_area(m) for m in mobs if m.has_points() or m.submobjects]
     boxes = boxes or [callout_area(m) for m in mobs]
     return Region(min(b.x0 for b in boxes), min(b.y0 for b in boxes), max(b.x1 for b in boxes), max(b.y1 for b in boxes))
+
+
+def picture_pixels(picture: Mobject) -> tuple[int, int]:
+    """``(width, height)`` of a shown picture in its own pixels."""
+    pixel = callout_area([0, 0, 1, 1], picture, units="px")
+    return round(picture.width / pixel.width), round(picture.height / pixel.height)
 
 
 def shown_picture(targets: list[Target]) -> Mobject | None:

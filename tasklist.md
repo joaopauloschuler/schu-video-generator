@@ -798,3 +798,9 @@ Nice-to-have / performance
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
 - [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first. A later `zoom` with `hold` in that beat is left too
 - [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip
+- [ ] A text of only spaces (a label of `comparison`, `excerpt`, `sequence`) passes `vidgen validate`, then stops the render with "text is empty" without naming the parameter
+- [ ] Translation check of `vidgen validate`: numbers up to 20 are not compared when neither language is English or Portuguese; a text with "25 thousand", "4K" or a number above twenty in words is not checked for numbers (`translation_check.py`)
+- [ ] Feature: `vidgen plan talk.m4a`: a draft from a spoken recording: transcribed on this computer, planned as prose, and the recording cut into the beats' narration (`import_narration`)
+- [ ] Feature: `chapter` with `agenda: true`: the list of all chapters, finished ones ticked and the current one lit, from `chapter_marks` (`chapters.py`)
+- [ ] Feature: `change_labels:` for `bar_chart` and `line_chart` with `changes:`: a large label (a year, "Before") that says which state is on screen (`chart_changes.py`)
+- [ ] Feature: `vidgen watch`: a local page with every beat's still, words and lint findings, drawn again when the YAML is saved

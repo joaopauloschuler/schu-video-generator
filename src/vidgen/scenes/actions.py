@@ -15,9 +15,8 @@ from typing import Annotated, Any, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.callouts import area_problem, pixel_size
 
-from .callout_action import shown_picture
+from .callout_action import area_problem, picture_pixels, shown_picture
 
 log = logging.getLogger("vidgen.actions")
 
@@ -713,14 +712,14 @@ class Zoom(Action):
         if self.options.units == "px":
             if picture is None:
                 raise VidgenError(f"{where}: units: px needs a target with a picture made of pixels; give area in fractions")
-            columns, rows = pixel_size(picture)
+            columns, rows = picture_pixels(picture)
             if area[0] + sum(area[2:3]) > columns + 0.5 or area[1] + sum(area[3:]) > rows + 0.5:
                 raise VidgenError(f"{where}: area {area} is not inside the picture ({columns} x {rows} pixels)")
         return callout_area(area, target if picture is None else picture, units=self.options.units)
 
     def _warn_soft(self, scene: NarratedScene, picture: Mobject, view_width: float, names: str) -> None:
         """Warn when a view ``view_width`` wide stretches each pixel of ``picture`` over more than two of the video."""
-        columns = pixel_size(picture)[0]
+        columns = picture_pixels(picture)[0]
         made_as_drawn = abs(columns - picture.width / scene.frame_width * config.pixel_width) <= 2   # photos, a web page: more pixels in a larger render
         output_width = config.pixel_width if made_as_drawn else scene.project.config.format.width
         stretch = picture.width / view_width * output_width / columns

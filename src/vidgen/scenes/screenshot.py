@@ -15,9 +15,9 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from vidgen.api import *
-from vidgen.callouts import area_problem
 
 from .actions import MoveCamera
+from .callout_action import area_problem
 from .image import check_picture, check_pixel_picture, is_vector, load_image
 from .pie import window as during
 from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
