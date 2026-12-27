@@ -8,8 +8,8 @@
   where the last render wrote it. `build/` and `exports/` stay put. A second config in the folder
   (`teaser.yaml`) needs its own `output:`: `vidgen render` does not replace another config's video.
   Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
-  An SRT, chapter list or other text file you edited by hand stays while vidgen's text is the same;
-  when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
+  An SRT, chapter list, other text file or thumbnail you edited by hand stays while vidgen's own is the
+  same; when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
 - **Every format at once**: `vidgen lint --all-variants` (also `storyboard`, `render`, `thumbnail`), or `--variant` once for each.
 - **One scene with sound**: `vidgen render --preview --only ID` (repeatable) writes
   `exports/<output>_preview_only_<id>.mp4` with the scene's picture, voice, music and captions. It draws only

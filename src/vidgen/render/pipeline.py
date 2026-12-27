@@ -67,7 +67,7 @@ from vidgen.subtitles import Cue, cues_from_timings, format_srt
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 from vidgen.tts.run import mark_new_recordings
-from vidgen.written_texts import hook_changes_recorded, write_text_keeping_edits
+from vidgen.written_texts import hook_changes_recorded, recorded_digest, write_text_keeping_edits
 
 if TYPE_CHECKING:
     from vidgen.config import RenderConfig
@@ -1807,11 +1807,11 @@ def _render_and_join(
             "preview": preview,
             "variant": project.variant,
         }
-        hook_texts = (srt, project.chapters_path(preview))   # a hook may also make the chapter list itself
+        hook_files = [srt, project.chapters_path(preview)]   # a hook may also make the chapter list itself
         thumb = project.config.thumbnail
         wants_thumbnail = thumb is not None and thumb.auto
         if not wants_thumbnail:
-            with hook_changes_recorded(project, preview, hook_texts):
+            with hook_changes_recorded(project, preview, hook_files):
                 hooks.dispatch("post_render", project, **post)
             _update_video_record(project, output, timings_file, timings)
         result = RenderResult(
@@ -1839,7 +1839,11 @@ def _render_and_join(
         for check in result.thumbnail.checks:
             if check.severity == "warning":
                 log.warning("thumbnail: %s", check.message)
-        with extensions.project_session(project), hook_changes_recorded(project, preview, hook_texts):  # post_render sees the finished outputs
+        hook_files.append(result.thumbnail.path)
+        jpeg = project.thumbnail_path(preview, ".jpg")
+        if not jpeg.exists() or recorded_digest(project, preview, jpeg) is not None:   # another one may be a hook's: its changes stay
+            hook_files.append(jpeg)
+        with extensions.project_session(project), hook_changes_recorded(project, preview, hook_files):  # post_render sees the finished outputs
             hooks.dispatch("post_render", project, **{**post, "thumbnail": result.thumbnail.path})
         _update_video_record(project, output, timings_file, timings)
     return result

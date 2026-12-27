@@ -14,6 +14,7 @@ Both are cover-fitted to :func:`thumbnail_size` (1280x720 for 16:9 video, 1080x1
 1080x1080 for square). A copy downscaled to :data:`SMALL_LONG_SIDE` px (YouTube's grid size)
 goes to ``build/.../thumbnail/`` for review, and lint-like :class:`ThumbnailCheck` s measure the
 designed card's text at that size and its contrast (WCAG ratio from :mod:`vidgen.lint.color`).
+A thumbnail the user edited or put in its place is never lost (:mod:`vidgen.written_texts`).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from __future__ import annotations
 import glob
 import io
 import json
+import logging
 import math
 import re
 import sys
@@ -38,14 +40,18 @@ from vidgen.backdrop import backdrop_pixels
 from vidgen.config import BackdropConfig, FormatConfig, ThemeConfig, ThumbnailConfig
 from vidgen.drawable import symbols_left_out, text_in_font
 from vidgen.errors import Problem, VidgenError
-from vidgen.fileio import remove_file, write_bytes_atomic
+from vidgen.fileio import write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb, pixel_contrasts
+from vidgen.media_check import picture_problem
 from vidgen.output_guard import refuse_overwriting_sources, thumbnail_outputs
 from vidgen.pictures import open_upright
 from vidgen.project import Project
 from vidgen.scales import frame_orientation
 from vidgen.text_units import has_rtl, reading_words, whole_word_pattern
 from vidgen.theme import Theme
+from vidgen.written_texts import is_as_recorded, recorded_digest, write_keeping_edits
+
+log = logging.getLogger("vidgen.render")
 
 #: Thumbnail pixel size per frame orientation (YouTube: 1280x720; Shorts / vertical: 1080x1920).
 THUMBNAIL_SIZES: dict[str, tuple[int, int]] = {"landscape": (1280, 720), "portrait": (1080, 1920), "square": (1080, 1080)}
@@ -68,6 +74,8 @@ MAX_TITLE_WORDS = 6
 MAX_BYTES = 2 * 1024 * 1024
 #: JPEG qualities tried, best first, until the file is under :data:`MAX_BYTES`.
 JPEG_QUALITIES: tuple[int, ...] = (92, 88, 84, 80, 75, 70, 62, 55)
+#: Two renders of the same frame differ by at most this much (0-255) in every channel of their small copies.
+FRAME_NOISE = 24
 
 
 @dataclass(frozen=True)
@@ -91,7 +99,8 @@ class ThumbnailCheck:
 class ThumbnailResult:
     """What :func:`make_thumbnail` wrote: the PNG (``width`` x ``height``, ``bytes``), the small
     review copy, the JPEG when asked for, where the picture came from (``source``), the checks
-    and the scenes rendered for it."""
+    and the scenes rendered for it. ``kept_edit``: the PNG is the user's edited file, left as it is;
+    ``source`` and the small copy are then those of the picture vidgen made."""
 
     kind: str
     path: Path
@@ -104,6 +113,7 @@ class ThumbnailResult:
     source: dict[str, Any] = field(default_factory=dict)
     checks: list[ThumbnailCheck] = field(default_factory=list)
     rendered: list[str] = field(default_factory=list)
+    kept_edit: bool = False
 
 
 def thumbnail_size(fmt: FormatConfig) -> tuple[int, int]:
@@ -199,7 +209,6 @@ def _missing_highlights(project: Project, spec: ThumbnailConfig, theme: Theme) -
 
 def _image_problem(project: Project, spec: ThumbnailConfig) -> Problem | None:
     """Why a designed thumbnail cannot draw its ``image`` (an SVG, a missing or unreadable file), if so."""
-    from vidgen.media_check import picture_problem
     from vidgen.scenes.image import is_vector
 
     if spec.image is None:
@@ -223,7 +232,9 @@ def make_thumbnail(
     ``spec``: what to draw (default: the config's ``thumbnail:``, else a designed card of the
     video's title). ``preview``: frames come from the preview render and the files are named
     ``..._preview_thumbnail``. ``jpeg``: also write the JPEG (default: ``spec.jpeg``); without it
-    an old JPEG is removed. ``jobs``: workers when scenes must be rendered.
+    an old JPEG of vidgen's is removed. ``jobs``: workers when scenes must be rendered.
+    An edited PNG or JPEG stays, or is kept as a copy (:func:`~vidgen.written_texts.write_keeping_edits`);
+    the JPEG of an edited PNG that stays shows that PNG.
     """
     from vidgen import extensions
 
@@ -246,31 +257,70 @@ def make_thumbnail(
         with extensions.project_session(project) as theme:
             image, source, checks = design_thumbnail(project, theme, spec, size)
     image = ImageOps.fit(image.convert("RGB"), size, method=Image.Resampling.LANCZOS)
-    path = project.thumbnail_path(preview)
-    data = _encode(image, "PNG")
-    write_bytes_atomic(path, data)
+    path, jpeg_path = project.thumbnail_path(preview), project.thumbnail_path(preview, ".jpg")
     small = small_dir(project, preview) / f"{path.stem}_small.png"
-    write_bytes_atomic(small, _encode(image.resize(small_size(size), Image.Resampling.LANCZOS), "PNG"))
-    result = ThumbnailResult(spec.kind, path, size[0], size[1], len(data), small, source=source, checks=checks, rendered=rendered)
-    jpeg_path = project.thumbnail_path(preview, ".jpg")
+    small_image = image.resize(small_size(size), Image.Resampling.LANCZOS)
+    # what the old files are, asked before any of them is replaced
+    is_own_jpeg = is_as_recorded(project, preview, jpeg_path) or _is_jpeg_of(jpeg_path, path)
+    recorded = recorded_digest(project, preview, path)
+    is_own = recorded is None and is_own_thumbnail(project, path)
+    same_card = recorded if spec.kind == "frame" and _shows_same_frame(small, small_image) else None
+    kept_edit = write_keeping_edits(project, preview, path, _encode(image, "PNG"), made_from=same_card, is_own=is_own)
+    write_bytes_atomic(small, _encode(small_image, "PNG"))
+    shown = (_opaque_picture(path) if kept_edit else None) or image
+    result = ThumbnailResult(
+        spec.kind, path, shown.width, shown.height, path.stat().st_size, small,
+        source=source, checks=[] if kept_edit else checks, rendered=rendered, kept_edit=kept_edit,
+    )
     if spec.jpeg if jpeg is None else jpeg:
-        result.jpeg, result.jpeg_bytes = jpeg_path, _write_jpeg(image, jpeg_path)
+        card = recorded_digest(project, preview, path)
+        write_keeping_edits(project, preview, jpeg_path, _jpeg_bytes(shown), made_from=card, is_own=is_own_jpeg)
+        result.jpeg, result.jpeg_bytes = jpeg_path, jpeg_path.stat().st_size
+    elif is_own_jpeg or not jpeg_path.exists():
+        write_keeping_edits(project, preview, jpeg_path, None, is_own=is_own_jpeg)  # it would show another thumbnail
     else:
-        remove_file(jpeg_path)  # it would show another thumbnail
+        log.warning("%s was edited by hand or not written by vidgen, so it stays, although no JPEG is asked for (thumbnail: {jpeg: true}); "
+                    "`vidgen publish` takes it before %s: delete it if you do not want it", jpeg_path.name, path.name)
     result.checks += _size_checks(result)
     return result
 
 
+def _shows_same_frame(small: Path, picture: Image.Image) -> bool:
+    """Whether the small copy ``small`` of an earlier run shows ``picture``, but for :data:`FRAME_NOISE`."""
+    try:
+        with Image.open(small) as old:
+            if (old.size, old.mode) != (picture.size, picture.mode):
+                return False
+            differences = np.asarray(old, dtype=np.int16) - np.asarray(picture, dtype=np.int16)
+    except OSError:   # none, or no picture
+        return False
+    return int(np.abs(differences).max()) <= FRAME_NOISE
+
+
+def _opaque_picture(path: Path) -> Image.Image | None:
+    """The picture ``path`` in RGB, on white where it is transparent; ``None`` when it cannot be read."""
+    if picture_problem(path) is not None:
+        return None
+    picture = open_upright(path).convert("RGBA")
+    return Image.alpha_composite(Image.new("RGBA", picture.size, "white"), picture).convert("RGB")
+
+
+def _is_jpeg_of(jpeg: Path, png: Path) -> bool:
+    """Whether the file ``jpeg`` is exactly the JPEG :func:`make_thumbnail` makes of ``png``."""
+    picture = _opaque_picture(png) if jpeg.is_file() else None
+    return picture is not None and jpeg.read_bytes() == _jpeg_bytes(picture)
+
+
 def is_own_thumbnail(project: Project, path: Path) -> bool:
     """Whether the PNG ``path`` is as :func:`make_thumbnail` wrote it: a small review copy in ``build/`` shows the same picture."""
-    if path.suffix != ".png":
+    if path.suffix != ".png" or picture_problem(path) is not None:
         return False
     for copy in project.build_dir.glob(f"*/thumbnail/{glob.escape(path.stem)}_small.png"):
         try:
             with Image.open(copy) as small, Image.open(path) as image:
                 if image.mode == small.mode and image.resize(small.size, Image.Resampling.LANCZOS).tobytes() == small.tobytes():
                     return True
-        except OSError:   # one of them is no picture
+        except OSError:   # the copy is no picture
             continue
     return False
 
@@ -281,16 +331,15 @@ def _encode(image: Image.Image, fmt: str, **options: Any) -> bytes:
     return buffer.getvalue()
 
 
-def _write_jpeg(image: Image.Image, path: Path) -> int:
-    """Write ``image`` as the best JPEG quality of :data:`JPEG_QUALITIES` under :data:`MAX_BYTES`
-    (the lowest when none is); returns its size."""
+def _jpeg_bytes(image: Image.Image) -> bytes:
+    """``image`` as the best JPEG quality of :data:`JPEG_QUALITIES` under :data:`MAX_BYTES`
+    (the lowest when none is)."""
     data = b""
     for quality in JPEG_QUALITIES:
         data = _encode(image, "JPEG", quality=quality, optimize=True, progressive=True)
         if len(data) <= MAX_BYTES:
             break
-    write_bytes_atomic(path, data)
-    return len(data)
+    return data
 
 
 def _size_checks(result: ThumbnailResult) -> list[ThumbnailCheck]:
@@ -298,7 +347,7 @@ def _size_checks(result: ThumbnailResult) -> list[ThumbnailCheck]:
     limit = f"YouTube accepts thumbnails up to {MAX_BYTES // (1024 * 1024)} MB"
     if result.jpeg is not None and result.jpeg_bytes is not None:
         if result.jpeg_bytes > MAX_BYTES:
-            return [ThumbnailCheck("file_size", "warning", f"{result.jpeg.name} is {result.jpeg_bytes / 1e6:.1f} MB even at the lowest quality; {limit}")]
+            return [ThumbnailCheck("file_size", "warning", f"{result.jpeg.name} is {result.jpeg_bytes / 1e6:.1f} MB; {limit}")]
         return []
     if result.bytes > MAX_BYTES:
         return [

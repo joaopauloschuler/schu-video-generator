@@ -109,13 +109,13 @@ The intermediate files stay in `build/` and the GIFs, clips, review and player p
 `vidgen review`, `vidgen player`, `vidgen slides` and `vidgen article`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
 
-**An edited text file is never lost.** Before vidgen writes an SRT, a chapter list, a
-[transcript](#audio-files-audio_output-loudness-presets-transcripts), an [article](#article-vidgen-article) or the
-[upload texts](#upload-texts-publish-vidgen-publish) again, it checks whether you edited the file.
-While its own text is the same as before your edit, your file stays; delete it to have it written
-again. When its own text changed, or there is nothing to write any more, it keeps your file as
-`<name>_edited.srt` (`_edited_2`, ...; `.txt`, `.vtt`, `.md`, `.html`) and then writes or removes the original. Both
-give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
+**An edited text file or thumbnail is never lost.** Before vidgen writes an SRT, a chapter list, a
+[transcript](#audio-files-audio_output-loudness-presets-transcripts), an [article](#article-vidgen-article), the
+[upload texts](#upload-texts-publish-vidgen-publish) or the [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) again,
+it checks whether you edited the file or put another in its place. While its own text or picture is the
+same as before your edit, your file stays; delete it to have it written again. When its own text or picture
+changed, or there is nothing to write any more, it keeps your file as `<name>_edited.srt` (`_edited_2`, ...;
+`.txt`, `.vtt`, `.md`, `.html`, `.png`, `.jpg`) and then writes or removes the original. Both give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
 a file without one (`build/` was deleted) counts as edited. Two commands differ: `vidgen subtitles` has
 its own rule (see "Translated subtitles" in [languages and translations](#languages-and-translations)), and
 the files `vidgen remote` brings back replace yours, unless you edited them during its run.
@@ -608,7 +608,7 @@ thumbnail:                    # a frame of a scene
 | `highlight` | none | designed: words of the title (a text or a list; whole words, the same capitals, every place where they are) in the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 and is not the title's colour. Words that are not in the title are a `vidgen validate` error; a variant with its own `title` gives its own `highlight` (`null`: none) |
 | `preset` | the video's theme | designed: a [theme preset](#theme-presets)'s colours and fonts alone (not the video's own theme values) |
 | `background` | the theme's | designed: background colour (theme token or hex); the title is `text`, or black / white when `text` would not reach 4.5:1 on it |
-| `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit; without it an old JPEG is removed |
+| `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit. While a PNG you edited stays, the JPEG is made from it. Without `jpeg` vidgen removes the JPEG it wrote; one that you edited or added stays, with a warning, as `vidgen publish` takes the JPEG before the PNG |
 | `auto` | `true` | write the thumbnail at the end of every `vidgen render` (`false`: only `vidgen thumbnail`) |
 
 A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`) or a designed card (`title`,
@@ -22433,6 +22433,7 @@ on a failed scene are as for `vidgen render --json`.
 | `preview` | bool | frames from the preview render, files named `..._preview_thumbnail` |
 | `kind` | str | `frame` or `design` |
 | `path`, `width`, `height`, `bytes` | str, int, int, int | the PNG |
+| `kept_edit` | bool | `path` is a PNG you edited, left as it is; `small` and `source` then describe vidgen's own picture, and `checks` has only `file_size` |
 | `jpeg`, `jpeg_bytes` | str \| null, int \| null | the JPEG (`null` without `jpeg` / `--jpeg`) |
 | `small` | str | the copy at YouTube's small size (long side 320 px), to look at |
 | `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |

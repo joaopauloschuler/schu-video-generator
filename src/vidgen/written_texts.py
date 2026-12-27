@@ -1,7 +1,7 @@
-"""The text files a command writes again and again (subtitles, chapter list, transcripts, upload
-texts), written so that an edit made by hand is never lost.
+"""The files a command writes again and again (subtitles, chapter list, transcripts, upload texts,
+thumbnail), written so that an edit made by hand is never lost.
 
-``build/<final|preview|...>/written_texts.json`` records each file with a digest of the text vidgen
+``build/<final|preview|...>/written_texts.json`` records each file with a digest of what vidgen
 made for it and of its bytes afterwards (a ``post_render`` hook may change them). A file with other
 bytes, or without a record, counts as edited.
 """
@@ -30,7 +30,8 @@ RECORDS_FILE = "written_texts.json"
 
 @dataclass(frozen=True)
 class WrittenText:
-    """The digests of the text vidgen made (``""``: none, a hook made the file) and of the file's bytes."""
+    """The digests of what vidgen made (``""``: nothing, a hook made the file; a thumbnail's JPEG: the
+    card it shows) and of the file's bytes."""
 
     text_sha256: str
     file_sha256: str
@@ -90,57 +91,79 @@ def _keep_copy(path: Path, data: bytes) -> Path:
         number += 1
 
 
-def write_text_keeping_edits(project: Project, preview: bool, path: Path, text: str | None) -> None:
-    """Write ``text`` to ``path`` (UTF-8, ``\\n`` line endings) and record it; ``None`` removes the file.
+def recorded_digest(project: Project, preview: bool, path: Path) -> str | None:
+    """The digest of what vidgen last made for ``path``; ``None`` without a record."""
+    record = _read_records(project, preview).get(_key(project, path))
+    return None if record is None else record.text_sha256
 
-    An edited file stays when ``text`` is what vidgen wrote before the edit; otherwise a copy of it is
-    kept beside it (:func:`_keep_copy`) first. Both log a warning."""
+
+def is_as_recorded(project: Project, preview: bool, path: Path) -> bool:
+    """Whether the file ``path`` has the bytes vidgen (or a hook) gave it."""
+    data, record = _bytes_of(path), _read_records(project, preview).get(_key(project, path))
+    return data is not None and record is not None and _sha256(data) == record.file_sha256
+
+
+def write_keeping_edits(
+    project: Project, preview: bool, path: Path, data: bytes | None, *, made_from: str | None = None, is_own: bool = False
+) -> bool:
+    """Write ``data`` to ``path`` and record it; ``None`` removes the file. Whether an edited file was left as it is.
+
+    An edited file stays when vidgen made the same before the edit (``made_from``: the digest that tells,
+    default that of ``data``); otherwise a copy of it is kept beside it (:func:`_keep_copy`) first. Both log
+    a warning. ``is_own``: the caller knows that the file is as vidgen wrote it, whatever the records say."""
     key, on_disk = _key(project, path), _bytes_of(path)
     record = _read_records(project, preview).get(key)
-    new = None if text is None else text.encode("utf-8")
-    is_edited = on_disk not in (None, new) and (record is None or _sha256(on_disk) != record.file_sha256)
-    if is_edited and new is not None and record is not None and record.text_sha256 == _sha256(new):
-        log.warning("%s was edited by hand, so it was not written again (its text from vidgen is the same as before the edit); "
+    is_edited = on_disk not in (None, data) and not is_own and (record is None or _sha256(on_disk) != record.file_sha256)
+    if data is not None and made_from is None:
+        made_from = _sha256(data)
+    if is_edited and data is not None and record is not None and record.text_sha256 == made_from:
+        log.warning("%s was edited by hand, so it was not written again (what vidgen makes for it is the same as before the edit); "
                     "delete the file to have it written again", path.name)
-        return
+        return True
     if is_edited:
         copy = _keep_copy(path, on_disk)
         reason = "was edited by hand" if record is not None else "has no record in build/, so it may be edited"
-        done = "removed, as there is nothing to write in it any more" if new is None else "written again with the new text"
+        done = "removed, as there is nothing to write in it any more" if data is None else "written again"
         log.warning("%s %s; it was kept as %s, then %s", path.name, reason, copy.name, done)
-    if new is None:
+    if data is None:
         remove_file(path)
-    elif on_disk != new:
-        write_bytes_atomic(path, new)
-    _update_records(project, preview, {key: None if new is None else WrittenText(_sha256(new), _sha256(new))})
+    elif on_disk != data:
+        write_bytes_atomic(path, data)
+    _update_records(project, preview, {key: None if data is None else WrittenText(made_from, _sha256(data))})
+    return False
+
+
+def write_text_keeping_edits(project: Project, preview: bool, path: Path, text: str | None) -> None:
+    """:func:`write_keeping_edits` of ``text`` (UTF-8, ``\\n`` line endings)."""
+    write_keeping_edits(project, preview, path, None if text is None else text.encode("utf-8"))
 
 
 @contextmanager
 def hook_changes_recorded(project: Project, preview: bool, paths: Iterable[Path]) -> Iterator[None]:
-    """While hooks run: what they change in (or make as) the text files ``paths`` counts as vidgen's,
+    """While hooks run: what they change in (or make as) the files ``paths`` counts as vidgen's,
     not as an edit by hand. A file that was edited before gets its bytes back: at the next render the
     hooks would change it once more, or they replaced the edit."""
     records = _read_records(project, preview)
-    texts: dict[Path, str] = {}   # the unedited files' text_sha256
+    made: dict[Path, str] = {}   # the unedited files' text_sha256
     edited: dict[Path, bytes] = {}
     for path in paths:
         data, record = _bytes_of(path), records.get(_key(project, path))
         if data is None:
-            texts[path] = ""
+            made[path] = ""
         elif record is not None and _sha256(data) == record.file_sha256:
-            texts[path] = record.text_sha256
+            made[path] = record.text_sha256
         else:
             edited[path] = data
     try:
         yield
     finally:
-        after = {path: _bytes_of(path) for path in texts}
+        after = {path: _bytes_of(path) for path in made}
         _update_records(project, preview, {
-            _key(project, path): WrittenText(texts[path], _sha256(data)) for path, data in after.items() if data is not None
+            _key(project, path): WrittenText(made[path], _sha256(data)) for path, data in after.items() if data is not None
         })
         for path, data in edited.items():
             if _bytes_of(path) != data:
                 write_bytes_atomic(path, data)
 
 
-__all__ = ["RECORDS_FILE", "WrittenText", "hook_changes_recorded", "write_text_keeping_edits"]
+__all__ = ["RECORDS_FILE", "WrittenText", "hook_changes_recorded", "is_as_recorded", "recorded_digest", "write_keeping_edits", "write_text_keeping_edits"]

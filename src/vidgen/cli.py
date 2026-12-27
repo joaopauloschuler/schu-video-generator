@@ -1624,10 +1624,14 @@ def _thumbnail(args: argparse.Namespace, variant: str | None) -> CommandResult:
         what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays")
     else:
         what = f"designed, title {source['title_px']} px"
-    print(f"thumbnail: {result.path}  ({result.width}x{result.height}, {what}, {result.bytes / 1e3:.0f} KB)")
+    if result.kept_edit:
+        print(f"thumbnail: {result.path}  (your edited file, left as it is)")
+    else:
+        print(f"thumbnail: {result.path}  ({result.width}x{result.height}, {what}, {result.bytes / 1e3:.0f} KB)")
     if result.jpeg is not None and result.jpeg_bytes is not None:
         print(f"jpeg:      {result.jpeg}  ({result.jpeg_bytes / 1e3:.0f} KB)")
-    print(f"small:     {result.small}  (as YouTube shows it small; look at it)")
+    if not result.kept_edit:   # the small copy shows vidgen's own picture
+        print(f"small:     {result.small}  (as YouTube shows it small; look at it)")
     if result.rendered:
         print(f"rendered {len(result.rendered)} scene(s) for it: {', '.join(result.rendered)}")
     for check in result.checks:

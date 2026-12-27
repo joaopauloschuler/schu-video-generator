@@ -1243,6 +1243,7 @@ def thumbnail_document(
         width=result.width,
         height=result.height,
         bytes=result.bytes,
+        kept_edit=result.kept_edit,
         jpeg=None if result.jpeg is None else _path(result.jpeg),
         jpeg_bytes=result.jpeg_bytes,
         small=_path(result.small),

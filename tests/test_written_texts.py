@@ -1,4 +1,4 @@
-"""A text file vidgen writes again (SRT, chapter list, transcripts, upload texts) never loses an edit
+"""A file vidgen writes again (SRT, chapter list, transcripts, upload texts, thumbnail) never loses an edit
 made by hand (:mod:`vidgen.written_texts`). Nothing is rendered: ``Workers`` stands in for it."""
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 from test_render_steps import Workers, render, workers  # noqa: F401 - a fixture
 from test_render_steps import write_config as write_film
 
@@ -257,3 +258,42 @@ def test_publish_and_transcripts_keep_edits(film: Path, caplog: pytest.LogCaptur
     write_transcripts(project, timings, False, kinds)
     assert [path.is_file() and path.read_text(encoding="utf-8") for path in paths.values()] == ["mine", "mine", "mine", False]
     assert paths["chapters"].with_name("out_audio_chapters_edited.txt").read_text(encoding="utf-8") == "mine"
+
+
+STAMPS_THE_THUMBNAIL = """
+from PIL import Image
+
+from vidgen.api import *
+
+@hook("post_render")
+def stamps_the_thumbnail(ctx):
+    png = ctx.data["thumbnail"] or ctx.data["output"].with_name("out_thumbnail.png")
+    for file in (png, png.with_suffix(".jpg")):
+        Image.new("RGB", (64, 36), "red").save(file)
+"""
+
+
+@pytest.mark.parametrize("jpeg", [True, False])
+def test_a_hook_that_changes_the_thumbnail_makes_no_copies(film: Path, caplog: pytest.LogCaptureFixture, jpeg: bool) -> None:
+    """Without ``jpeg`` the hook makes the JPEG itself."""
+    write_files(film, {"extensions/hooks.py": STAMPS_THE_THUMBNAIL})
+    png, jpg = (film / "output" / f"out_thumbnail{suffix}" for suffix in (".png", ".jpg"))
+    for title in ("One", "One", "Two"):
+        write_film(film, {"a": "Hello"}, thumbnail={"title": title, "jpeg": jpeg})
+        _, logged = render(film, caplog)
+        assert "out_thumbnail" not in logged
+        assert sorted(path.name for path in png.parent.iterdir()) == ["out.mp4", "out.srt", "out_thumbnail.jpg", "out_thumbnail.png"]
+        assert Image.open(png).size == Image.open(jpg).size == (64, 36)
+    for path in (png, jpg):
+        path.write_bytes(b"mine")
+    result, logged = render(film, caplog)   # the hook's changes to an edited file are undone
+    assert LEFT in logged and result.thumbnail.kept_edit and png.read_bytes() == jpg.read_bytes() == b"mine"
+
+
+def test_the_thumbnail_a_hook_makes_without_a_config_is_the_hooks(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    write_files(film, {"extensions/hooks.py": STAMPS_THE_THUMBNAIL})
+    png = film / "output" / "out_thumbnail.png"
+    for _ in range(2):
+        render(film, caplog)
+        assert Image.open(png).size == (64, 36)
+        png.write_bytes(b"old")

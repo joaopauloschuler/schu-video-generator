@@ -1146,7 +1146,7 @@ def build_server(root: Path) -> Any:
             "all-variants": all_variants,
         }
         doc = await call(ctx, args_of(["thumbnail"], [str(where(project))], options), heavy=True)
-        pictures = [Path(p) for d in variant_documents(doc) for p in (d.get("path"), d.get("small")) if p]
+        pictures = [Path(p) for d in variant_documents(doc) for p in (d.get("path"), None if d.get("kept_edit") else d.get("small")) if p]
         return answer(doc, pictures) if len(pictures) <= MAX_IMAGES else paged(doc, pictures, 0, MAX_IMAGES)
 
     @tool("The final video's upload texts for YouTube (title, description with links, chapters, credits and references, "

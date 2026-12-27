@@ -469,6 +469,178 @@ def test_cli_thumbnail_json_and_usage(make_project, capsys: pytest.CaptureFixtur
     assert "has 2 beat" in capsys.readouterr().err
 
 
+# ----- edited thumbnails -------------------------------------------------------------------------
+
+
+class Card:
+    """A project's thumbnail whose picture is one colour (nothing is drawn or rendered)."""
+
+    def __init__(self, root: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.root, self.caplog, self.color = root, caplog, (10, 20, 30)
+        self.png, self.jpg = (root / "output" / f"out_thumbnail{suffix}" for suffix in (".png", ".jpg"))
+        checks = [th.ThumbnailCheck("contrast", "warning", "low")]
+        monkeypatch.setattr(th, "design_thumbnail", lambda _p, _t, _s, size: (Image.new("RGB", size, self.color), {"title_px": 99}, list(checks)))
+        monkeypatch.setattr(th, "_frame_thumbnail", lambda *_: (Image.new("RGB", (1280, 720), self.color), {}, []))
+        caplog.set_level(logging.WARNING)
+
+    def make(self, *, variant: str | None = None, frame: bool = False, jpeg: bool = False) -> tuple[th.ThumbnailResult, str]:
+        """The thumbnail made again, and what was logged."""
+        self.caplog.clear()
+        spec = ThumbnailConfig(scene="intro") if frame else ThumbnailConfig()
+        return th.make_thumbnail(Project.load(self.root, variant=variant), spec=spec, jpeg=jpeg), self.caplog.text
+
+    def names(self) -> list[str]:
+        return sorted(path.name for path in self.png.parent.iterdir())
+
+
+@pytest.fixture
+def card(make_project, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> Card:
+    return Card(make_project(minimal_config(output="out", variants={"tall": {}})), caplog, monkeypatch)
+
+
+def paint(path: Path, color: Any, size: tuple[int, int] = (640, 360)) -> bytes:
+    """The user's own picture at ``path``; its bytes."""
+    Image.new("RGBA" if len(color) == 4 else "RGB", size, color).save(path)
+    return path.read_bytes()
+
+
+def color_of(path: Path) -> tuple[int, ...]:
+    with Image.open(path) as image:
+        return image.convert("RGB").getpixel((5, 5))
+
+
+MINE, OTHER = (200, 0, 0), (0, 0, 200)
+
+
+def test_an_edited_png_stays_while_the_card_is_the_same_and_is_copied_when_it_changes(card: Card) -> None:
+    for color in ((10, 20, 30), (10, 20, 30), (90, 20, 30)):   # unedited: written again
+        card.color = color
+        result, logged = card.make()
+        assert logged == "" and color_of(card.png) == color and not result.kept_edit and [c.rule for c in result.checks] == ["contrast"]
+    mine = paint(card.png, MINE)
+    for _ in range(2):
+        result, logged = card.make()
+        assert "out_thumbnail.png was edited by hand, so it was not written again" in logged and "delete the file" in logged
+        assert card.png.read_bytes() == mine and card.names() == ["out_thumbnail.png"]
+        assert (result.kept_edit, result.checks, result.bytes, result.width, result.height) == (True, [], len(mine), 640, 360)
+    card.color = OTHER
+    result, logged = card.make()
+    assert "kept as out_thumbnail_edited.png, then written again" in logged and not result.kept_edit
+    assert color_of(card.png) == OTHER and (card.root / "output" / "out_thumbnail_edited.png").read_bytes() == mine
+    assert card.make()[1] == "" and card.names() == ["out_thumbnail.png", "out_thumbnail_edited.png"]
+
+
+def test_a_large_edited_png_still_gets_the_size_check(card: Card, monkeypatch: pytest.MonkeyPatch) -> None:
+    card.make()
+    paint(card.png, MINE)
+    monkeypatch.setattr(th, "MAX_BYTES", 10)
+    assert [c.rule for c in card.make()[0].checks] == ["file_size"]
+
+
+def test_a_thumbnail_without_a_record(card: Card) -> None:
+    card.make(jpeg=True)
+    records = card.root / "build" / "final" / "written_texts.json"
+    records.unlink()   # made by an older vidgen
+    card.color = OTHER
+    assert card.make(jpeg=True)[1] == "" and card.names() == ["out_thumbnail.jpg", "out_thumbnail.png"]
+    records.unlink()
+    mine = paint(card.png, MINE)
+    assert "out_thumbnail.png has no record in build/" in card.make()[1]
+    assert (card.root / "output" / "out_thumbnail_edited.png").read_bytes() == mine and color_of(card.png) == OTHER
+
+
+@pytest.mark.parametrize("content", [b"no picture", b"\x89PNG\r\n\x1a\nbroken"])
+def test_a_file_that_is_no_picture_is_kept_too(card: Card, content: bytes) -> None:
+    card.png.parent.mkdir()
+    card.png.write_bytes(content)
+    card.make()
+    assert (card.root / "output" / "out_thumbnail_edited.png").read_bytes() == content
+    card.png.write_bytes(content)
+    result, _ = card.make(jpeg=True)
+    assert result.kept_edit and result.width == 1280 and card.png.read_bytes() == content
+    assert color_of(card.jpg) == pytest.approx(card.color, abs=3)   # it shows vidgen's card instead
+
+
+def test_a_frame_that_differs_by_encoding_noise_is_the_same_card(card: Card) -> None:
+    card.color = (100, 100, 100)
+    card.make(frame=True, jpeg=True)
+    mine = paint(card.png, MINE)
+    card.color = (100, 100 + th.FRAME_NOISE, 100)
+    result, _ = card.make(frame=True, jpeg=True)
+    assert result.kept_edit and card.png.read_bytes() == mine
+    own_jpeg = paint(card.jpg, OTHER)
+    card.color = (100, 100, 100)
+    assert card.make(frame=True, jpeg=True)[0].kept_edit and card.jpg.read_bytes() == own_jpeg
+    card.color = (100, 101 + th.FRAME_NOISE, 100)
+    assert not card.make(frame=True, jpeg=True)[0].kept_edit and color_of(card.png) == card.color
+    assert card.names() == ["out_thumbnail.jpg", "out_thumbnail.png", "out_thumbnail_edited.jpg", "out_thumbnail_edited.png"]
+
+
+def test_a_designed_card_is_compared_exactly(card: Card) -> None:
+    card.make()
+    paint(card.png, MINE)
+    card.color = (10, 20, 31)
+    assert not card.make()[0].kept_edit
+
+
+def test_the_jpeg_of_an_edited_png_shows_the_edit(card: Card) -> None:
+    card.make(jpeg=True)
+    for color, shown in ((MINE, MINE), ((0, 0, 0, 0), (255, 255, 255)), (OTHER, OTHER)):   # transparent: on white
+        paint(card.png, color)
+        result, _ = card.make(jpeg=True)
+        assert color_of(card.jpg) == pytest.approx(shown, abs=3) and result.jpeg_bytes == card.jpg.stat().st_size
+        assert card.names() == ["out_thumbnail.jpg", "out_thumbnail.png"]
+    card.png.unlink()   # vidgen's card again
+    assert card.make(jpeg=True)[1] == "" and color_of(card.jpg) == pytest.approx(card.color, abs=3)
+
+
+def test_an_edited_jpeg_stays_while_the_card_is_the_same(card: Card) -> None:
+    card.make(jpeg=True)
+    mine = paint(card.jpg, MINE)
+    result, logged = card.make(jpeg=True)
+    assert "out_thumbnail.jpg was edited by hand" in logged and card.jpg.read_bytes() == mine
+    assert not result.kept_edit and result.jpeg_bytes == len(mine)
+    card.color = OTHER
+    card.make(jpeg=True)
+    assert color_of(card.jpg) == pytest.approx(OTHER, abs=3) and (card.root / "output" / "out_thumbnail_edited.jpg").read_bytes() == mine
+
+
+def test_only_vidgens_own_jpeg_is_removed(card: Card) -> None:
+    card.make(jpeg=True)
+    result, logged = card.make()
+    assert logged == "" and card.names() == ["out_thumbnail.png"] and result.jpeg is None
+    mine = paint(card.jpg, MINE)   # added by the user
+    for _ in range(2):
+        result, logged = card.make()
+        assert "`vidgen publish` takes it before out_thumbnail.png" in logged and card.jpg.read_bytes() == mine and result.jpeg is None
+    card.jpg.unlink()
+    card.make(jpeg=True)
+    mine = paint(card.jpg, MINE)   # edited
+    assert "out_thumbnail.jpg was edited by hand or not written by vidgen" in card.make()[1] and card.jpg.read_bytes() == mine
+
+
+def test_the_thumbnails_of_two_variants_are_apart(card: Card) -> None:
+    card.make()
+    tall = card.make(variant="tall")[0].path
+    mine = paint(tall, MINE)
+    card.color = OTHER
+    assert card.make()[1] == "" and tall.read_bytes() == mine
+    card.color = (10, 20, 30)
+    assert card.make(variant="tall")[0].kept_edit
+
+
+def test_cli_names_an_edited_thumbnail(card: Card, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["thumbnail", str(card.root)]) == 0
+    assert "look at it" in capsys.readouterr().out
+    paint(card.png, MINE)
+    assert main(["thumbnail", str(card.root)]) == 0
+    out = capsys.readouterr().out
+    assert f"thumbnail: {card.png}  (your edited file, left as it is)" in out and "look at it" not in out
+    assert main(["thumbnail", str(card.root), "--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["kept_edit"] is True and any("was not written again" in str(w) for w in doc["warnings"])
+
+
 # ----- export: ranges, names, budget -------------------------------------------------------------
 
 
