@@ -18,7 +18,8 @@ from vidgen.cli import main, project_problems, validate_warnings
 from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
-from vidgen.render.fingerprint import _overlay_inputs, fingerprint_inputs
+from vidgen.render.fingerprint import _overlay_inputs, fingerprint_inputs, input_digests
+from vidgen.render.reasons import input_changes
 from vidgen.sound_design import word_offset
 from vidgen.speech import beat_word_times, estimate_word_times, write_alignment
 from vidgen.text_units import timing_units
@@ -587,7 +588,8 @@ def test_a_translated_beat_keeps_its_moment_in_the_pause(make_project) -> None:
     assert moments(project) == pytest.approx([beat_1.estimated_duration(project.config.narration.words_per_second) + after_line])
     parse_config(project.config.model_dump(mode="json", by_alias=True, exclude_none=True))   # written, it is still a config
     assert beat_1.actions[0].shorthand()["at"] == MAX_FRACTION
-    assert fingerprint_inputs(project, "s") != fingerprint_inputs(load("3.0s"), "s")
+    earlier, now = (input_digests(fingerprint_inputs(p, "s")) for p in (load("3.0s"), project))
+    assert input_changes(earlier, now) == ["when its actions play in the pause after a line changed"]
     align(project.audio_dir, "s_b1", beat_1.text, 5.0, 0.1)
     assert moments(Project.load(project.root, variant="pt")) == pytest.approx([5.0 + after_line])
 

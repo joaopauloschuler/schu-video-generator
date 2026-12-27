@@ -350,6 +350,20 @@ def test_stage_sounds_without_pictures(tmp_path: Path) -> None:
         assert stage_sounds(off, _slots(off)[0]) == ([], [])
 
 
+def test_stage_actions_in_the_pause_come_before_the_next_line(tmp_path: Path) -> None:
+    """Also when the gap is shorter than the video's pad: the light of the next line stays the last one."""
+    data = {**STAGE, "narration": {"pad": 3.0}, "pacing": {"line": 0.7}, "audio": {"scene_sounds": True}, "scenes": [
+        {"id": "hill", "type": "stage", "params": {"characters": ["pip"], "light": "day"}, "beats": [
+            {"text": "now stop here please", "actions": [{"light": "sunset", "at": "@stop+3.5s"}, {"emote": "pip", "to": "surprised", "at": "@stop+3s"}]},
+            {"text": "and now the morning has come again over all of the quiet hills", "actions": [{"light": "day"}]}]}]}
+    project = Project.load(_write(tmp_path / "p", data))
+    with extensions.project_session(project):
+        (hill,) = plan_audio(project).scenes
+    following = hill.beats[1].start
+    assert [(e.sound, e.time) for e in hill.events] == [("pop", pytest.approx(following - 0.1))]
+    assert [(a["bed"], a["end"]) for a in hill.ambience][-1] == ("birdsong", pytest.approx(hill.duration))
+
+
 @pytest.mark.slow
 def test_stage_sounds_in_the_render(tmp_path: Path) -> None:
     data = {**STAGE, "audio": {"scene_sounds": True}}

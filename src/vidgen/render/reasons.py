@@ -49,6 +49,7 @@ _SECTIONS = {
     "citations": "the video's citations changed",
     "overlays": "what its overlays show changed",
     "cut_places": "the beats its cut leaves out changed",
+    "after_lines": "when its actions play in the pause after a line changed",
     "reveals": "how many reveal steps its beats show changed",
     "missing_fonts": "a theme font was installed or removed",
     "missing_latex": "LaTeX was installed or removed",

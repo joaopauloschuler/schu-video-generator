@@ -35,7 +35,7 @@ from vidgen.text_units import CJK_LETTER, timing_units
 from vidgen.textnorm import APOSTROPHES, fold
 
 if TYPE_CHECKING:
-    from vidgen.config import BeatConfig, VideoConfig
+    from vidgen.config import BeatConfig, SceneConfig, VideoConfig
     from vidgen.overlap import BeatWindow
     from vidgen.project import Project
     from vidgen.speech import WordTime
@@ -260,25 +260,27 @@ def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None,
     return seconds, beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language, units)
 
 
+def _audio_window(project: Project, scene: SceneConfig, k: int, seconds: float) -> BeatWindow:
+    """The window of beat ``k`` of ``scene``, whose narration lasts ``seconds``: it depends on how the next
+    beat joins it, not on that one's length."""
+    from vidgen.overlap import beat_lines, beat_windows
+
+    return beat_windows(beat_lines(project, scene.beats[k : k + 2], lambda _: seconds), project.config.narration.pad)[0]
+
+
 def retime_project_anchors(project: Project) -> None:
     """Re-resolve the word anchors of the project's beats that have an MP3 from that audio's
     word times (the config resolved them from the text alone)."""
-    from vidgen.overlap import beat_lines, beat_windows
-
     for scene in project.config.scenes:
         for k, beat in enumerate(scene.beats):
             if any(act.follows_line for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
                 seconds, times = beat_words(project, beat, units=True)
-                # this beat's window depends on how the next one joins it, not on the next one's length
-                lines = beat_lines(project, scene.beats[k : k + 2], lambda _: seconds)
-                time_beat_anchors(beat, times, seconds, beat_windows(lines, project.config.narration.pad)[0])
+                time_beat_anchors(beat, times, seconds, _audio_window(project, scene, k, seconds))
 
 
 def word_anchor_warnings(project: Project) -> list[str]:
     """``vidgen validate`` warnings: an action whose word anchor's offset moves it past the end of its
     beat, pause included (by the beat's MP3 when there is one, else by the estimate)."""
-    from vidgen.overlap import beat_lines, beat_windows
-
     out = []
     for scene in project.config.scenes:
         for k, beat in enumerate(scene.beats):
@@ -287,7 +289,7 @@ def word_anchor_warnings(project: Project) -> list[str]:
             if not late:
                 continue
             seconds, times = beat_words(project, beat, units=True)
-            window = beat_windows(beat_lines(project, scene.beats[k : k + 2], lambda _: seconds), project.config.narration.pad)[0]
+            window = _audio_window(project, scene, k, seconds)
             for act, anchor in late:
                 moment = times[find_words(anchor, timing_units(beat.text), beat.id)].start + anchor.offset
                 if moment <= window.window:
