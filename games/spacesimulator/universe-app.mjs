@@ -6,6 +6,7 @@ import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
 import { installCrew } from './universe-crew.mjs';
 import { installColonies } from './universe-colonies.mjs';
+import { installPorts } from './universe-port-panel.mjs';
 import { installCities } from './universe-cities.mjs';
 import { installContact } from './universe-contact.mjs';
 import { installArchive } from './universe-archive.mjs';
@@ -128,7 +129,8 @@ function createBridge() {
       if (width && height) {
         view.update(v,input);
         emit('frame',{width,height});
-        modes.get(mode).draw(width,height);
+        if (app.panelDraw) app.panelDraw(width,height);
+        else modes.get(mode).draw(width,height);
         emit('afterDraw');
         root.dataset.ready='';
         el('loading').hidden=true;
@@ -171,6 +173,7 @@ try {
   installAboard(app);
   installCrew(app);
   installColonies(app);
+  installPorts(app);
   installCities(app);
   installContact(app);
   installArchive(app);

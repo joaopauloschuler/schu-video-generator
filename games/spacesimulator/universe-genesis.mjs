@@ -1,8 +1,9 @@
 import {
   ACCORDS, BUILDINGS, DEPOT_LIMIT, GREEN, HUB_PLOT, KIT, PHASES, PLOTS, RESOURCES, SETTLERS, SITES, WORLDS,
   BERTHS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS,
-  build, check, dismantle, emptyStock, infrastructure, integer, known, pay, plainName, production, settlement,
+  build, check, dismantle, emptyStock, integer, known, pay, plainName, production, settlement,
 } from './universe-industry.mjs';
+import { colonyGrid, removeSpoke, startPort } from './universe-ports.mjs';
 import { fleetCommand, launchFreighter, reservations, stepFreight } from './universe-freight.mjs';
 import { restoreGenesis } from './universe-genesis-save.mjs';
 
@@ -11,6 +12,7 @@ export { ACCORDS, BUILDINGS, DEPOT_LIMIT, GREEN, HUB_PLOT, KIT, PHASES, PLOTS, R
 export { plotOutput } from './universe-industry.mjs';
 export { MAX_FREIGHTERS, freighterReport, freighterStats } from './universe-freight.mjs';
 export { restoreGenesis };
+export { SPOKES, AXLE, ANCHOR, PORT_MODULES, portFuel, portReport } from './universe-ports.mjs';
 
 /** The landing tender travels with the flagship, even with a single-capsule design. */
 export function createGenesis() {
@@ -38,12 +40,18 @@ export function setAccord(g, accord) {
 /** Project local rates before freight. The exact forecast also includes deliveries and exports. */
 export function colonyReport(g, world) {
   if (!WORLDS.includes(world) || !g.colonies[world]) return null;
-  const colony = g.colonies[world], grid = infrastructure(colony,world,g.accord);
+  const colony = g.colonies[world], grid = colonyGrid(colony,world,g);
   const incoming = reservations(g)[world];
-  const next = production(colony,grid,incoming,g.accord);
+  const current = production(colony,grid,incoming,g.accord);
+  // A project opening next month contributes to that month's rates, but its
+  // beds and supplies are unavailable to orders placed today.
+  const next = grid.nextProject === g.month+1
+    ? production(colony,colonyGrid(colony,world,{ ...g,month:g.month+1 }),incoming,g.accord)
+    : current;
   const nextPhase = PHASES[next.phase+1];
   return {
-    ...grid,...next,incoming,stock:{ ...colony.stock },population:colony.population,progress:colony.progress,
+    ...grid,...next,beds:current.beds,output:current.output,
+    incoming,stock:{ ...colony.stock },population:colony.population,progress:colony.progress,
     districts:Math.ceil(colony.population/24),freePower:grid.power-grid.demand,
     stage:PHASES[next.phase].name, nextStage:nextPhase?.name ?? null,
     monthsToStage:next.climate ? Math.ceil((nextPhase.at-colony.progress)/next.climate) : null,
@@ -61,11 +69,14 @@ export function advanceGenesis(g, months) {
   const incoming = reservations(g);
   const settled = WORLDS.filter(world => g.colonies[world]).map(world => {
     const colony = g.colonies[world];
-    return { colony,grid:infrastructure(colony,world,g.accord),reserved:incoming[world] };
+    return { colony,world,grid:colonyGrid(colony,world,g),reserved:incoming[world] };
   });
   for (let i=0; i<months; i++) {
     g.month++;
-    for (const { colony,grid,reserved } of settled) {
+    for (const state of settled) {
+      const { colony,world,reserved } = state;
+      if (state.grid.nextProject === g.month) state.grid=colonyGrid(colony,world,g);
+      const { grid } = state;
       const next = production(colony,grid,reserved,g.accord);
       colony.progress += next.climate;
       colony.population += next.change;
@@ -175,8 +186,10 @@ function command(g, here, cmd) {
   const world = cmd.world ?? here;
   check(WORLDS.includes(world) && g.colonies[world],'Select an established settlement.');
   if (local) return transfer(g,here,cmd);
-  const colony = g.colonies[world], grid = infrastructure(colony,world,g.accord);
+  const colony = g.colonies[world], grid = colonyGrid(colony,world,g);
   switch (cmd.op) {
+    case 'port': return startPort(colony,g.month,cmd);
+    case 'removeSpoke': return removeSpoke(g,world,cmd.slot);
     case 'build': return build(colony,grid,cmd);
     case 'dismantle': return dismantle(colony,grid,cmd.plot);
     case 'rename': {

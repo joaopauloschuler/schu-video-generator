@@ -1,4 +1,5 @@
 import { validateBlueprint } from './yard-blueprint.mjs';
+import { portFuel } from './universe-ports.mjs';
 import { analyze } from './yard-engineering.mjs';
 import { check, integer, plainName, RESOURCES, WORLDS, DEPOT_LIMIT, emptyStock, pay } from './universe-industry.mjs';
 
@@ -57,10 +58,9 @@ export function reservations(g) {
 
 const duration = (g, profile) => g.accord === 'exchange' ? Math.ceil(profile.months/2) : profile.months;
 
-function queued(g, ship, incoming) {
+function queued(g, ship, incoming, fuel) {
   const { to,resource,amount } = ship.order;
   const stock = g.colonies[ship.home].stock;
-  const { fuel } = freighterStats(ship.blueprint);
   if (g.colonies[to].stock[resource]+incoming[to][resource]+amount > DEPOT_LIMIT) {
     return 'Waiting for destination storage.';
   }
@@ -70,11 +70,13 @@ function queued(g, ship, incoming) {
 }
 
 function depart(g, ship, incoming) {
-  if (!ship.order || ship.flight || queued(g,ship,incoming)) return;
+  if (!ship.order || ship.flight) return;
+  const stats = freighterStats(ship.blueprint);
+  const fuel = portFuel(g,ship.home,stats.fuel);
+  if (queued(g,ship,incoming,fuel)) return;
   const { to,resource,amount } = ship.order;
   const stock = g.colonies[ship.home].stock;
-  const stats = freighterStats(ship.blueprint);
-  stock.fuel -= stats.fuel;
+  stock.fuel -= fuel;
   stock[resource] -= amount;
   incoming[to][resource] += amount;
   const months = duration(g,stats);
@@ -109,15 +111,16 @@ export function freighterReport(g, id) {
   const ship = findShip(g,id);
   const profile = freighterStats(ship.blueprint);
   const { flight,order } = ship;
+  const fuel = portFuel(g,ship.home,profile.fuel);
   let status = 'idle', eta = null, reason = null;
   if (flight) {
     status = flight.amount ? 'outbound' : 'return';
     eta = flight.amount ? flight.arrive : flight.returns;
   } else if (order) {
     status = 'queued';
-    reason = queued(g,ship,reservations(g));
+    reason = queued(g,ship,reservations(g),fuel);
   }
-  return { ...profile,name:ship.name,months:duration(g,profile),status,eta,reason };
+  return { ...profile,fuel,name:ship.name,months:duration(g,profile),status,eta,reason };
 }
 
 export function fleetCommand(g, cmd) {

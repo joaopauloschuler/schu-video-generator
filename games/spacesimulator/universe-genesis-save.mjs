@@ -1,7 +1,8 @@
 import {
   ACCORDS, BERTHS, BUILDINGS, DEPOT_LIMIT, GREEN, HOLD_LIMIT, HUB_PLOT, KIT, MAX_MONTH, PLOTS, RESOURCES,
-  ROCKS, SETTLERS, SITES, WORLDS, check, checkPlot, emptyStock, infrastructure, integer, known, plainName, production,
+  ROCKS, SETTLERS, SITES, WORLDS, check, checkPlot, emptyStock, integer, known, plainName, production,
 } from './universe-industry.mjs';
+import { colonyGrid, restorePort } from './universe-ports.mjs';
 import { reservations, restoreFreighters } from './universe-freight.mjs';
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -56,8 +57,9 @@ function restoreColony(raw, world, g) {
   });
   check(used.has(HUB_PLOT));
   const stock = restoreStock(raw.stock,DEPOT_LIMIT);
-  const colony = { site,name:plainName(raw.name),founded,stock,population,progress,buildings };
-  const grid = infrastructure(colony,world,g.accord);
+  const port=restorePort(raw.port,founded,g.month);
+  const colony = { port,site,name:plainName(raw.name),founded,stock,population,progress,buildings };
+  const grid = colonyGrid(colony,world,g);
   check(grid.power >= grid.demand);
   for (const type of Object.keys(grid.counts)) {
     check(grid.counts[type] <= (BUILDINGS[type].limit ?? PLOTS.length));
