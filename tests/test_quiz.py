@@ -141,7 +141,10 @@ def test_cards_stand_where_their_text_is_large_in_few_lines(size: tuple[int, int
     assert len({round(o.card.get_top()[1], 3) for o in drawn}) == rows and not caplog.records
 
 
-@pytest.mark.parametrize("text", ["Metal **carries** the heat of your hand to `skin.temp` much `faster`", "Wood makes its own heat, plain"])
+@pytest.mark.parametrize("text", [
+    "Metal **carries** the heat of your hand to `skin.temp` much `faster`", "Wood makes its own heat, plain",
+    r"It costs \$5 To, V. WWW",   # only an escape: its width is estimated, and is drawn 3% wider
+])
 @pytest.mark.parametrize("width", [2.5, 3.7, 6.0])
 def test_a_text_is_drawn_in_the_lines_measured_for_it(text: str, width: float, make_project, tmp_path: Path) -> None:
     with frame(WIDE, tmp_path), use_context(load(make_project, beats(None, None))):

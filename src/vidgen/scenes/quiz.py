@@ -34,9 +34,11 @@ def _drawn(text: str, width: float, color: str, align: str = "center", **font: A
     measured = _measured(text, width, balance=True, **font)
     if plain_text(text) == text:
         return fit_text("\n".join(measured.lines), width, color=color, align=align, **font)
-    # its lines have no marks: broken again, in the whole width only where a line came out wider than asked
-    room = width * MEASURED_WIDTH
-    return fit_text(text, room if measured.width <= room else width, color=color, align=align, balance=True, rich=True, **font)
+    for share in (MEASURED_WIDTH, 1.0, 1.05, 1.1):   # its lines have no marks: broken again, in more room if that takes more lines
+        drawn = fit_text(text, width * share, color=color, align=align, balance=True, rich=True, **font)
+        if len(drawn) <= len(measured.lines):
+            break
+    return shrink_to_fit(drawn, width)
 
 
 class _Plan(NamedTuple):
