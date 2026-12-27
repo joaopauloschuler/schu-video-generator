@@ -6,6 +6,7 @@ import { block,hint,order,picker,stack,toggle } from './universe-colony-ui.mjs';
 import { duration,goods } from './universe-colony-plans.mjs';
 import { linkedSolar } from './universe-ports.mjs';
 import { portView } from './universe-port-view.mjs';
+import { elevatorEntry } from './universe-elevator-controls.mjs';
 
 const spokes=Array.from({length:SPOKES},(_,i)=>i);
 const anchors=Array.from({length:4},(_,i)=>ANCHOR+i);
@@ -145,7 +146,7 @@ function panel(app,body,{world}={}) {
       skip.className='primary';
       detail.append(progress,hint('Opens '+calendar(job.end)+' · All settlements advance.'),skip);
     } else if (slot>=ANCHOR && world===v.here) {
-      detail.append(button('Ride elevator',()=>app.open('surface',{world,elevator:true}),'up'));
+      detail.append(elevatorEntry(app,world));
     }
     if (type==='core') detail.append(hint(job?.online?
       'Select a + on the ring or choose a module. Build multiple spokes at once.':

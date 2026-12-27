@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AXLE,ANCHOR,portReport } from './universe-ports.mjs';
 import { TRAVEL,TERMINAL,atElevator,climberPosition,elevatorPitch,elevatorPose,stepElevator } from './universe-elevator.mjs';
 import { ORBIT } from './universe-ascent.mjs';
+import { elevatorControls,elevatorEntry } from './universe-elevator-controls.mjs';
 
 function plan(month) {
   const port=[{type:'core',slot:AXLE,start:0},{type:'elevator',slot:ANCHOR+2,start:36}];
@@ -59,4 +60,58 @@ test('the window follows the city, planet, ring and berth on a continuous ascent
   assert.equal(climberPosition(0),0);
   assert.equal(climberPosition(TRAVEL+4),1);
   assert.equal(climberPosition(2*(TRAVEL+4)),0);
+});
+
+test('port works returns to the same car, and rapid controls only board at the berth',t=>{
+  const nodes=[];
+  function element() {
+    const node={dataset:{},setAttribute(){},append(){},prepend(){},add(){},click(){this.onclick();}};
+    nodes.push(node);
+    return node;
+  }
+  globalThis.document={createElement:element,createElementNS:element};
+  globalThis.Option=element;
+  globalThis.matchMedia=()=>({matches:false});
+  t.after(()=>{
+    delete globalThis.document;
+    delete globalThis.Option;
+    delete globalThis.matchMedia;
+  });
+  const visit={plan:{...plan(180),world:'mars'},leave(){app.mode='flight';}};
+  const app={
+    mode:'flight',city:visit,aboard:{enter(){app.mode='aboard';}},
+    v:{genesis:{colonies:{mars:{name:'Ice'}}},flight:{blueprint:{name:'Cirrus'}}},
+    open(name,args){app.panel=[name,args];},close(){app.panel=null;},
+  };
+  elevatorEntry(app,'mars').click();
+  assert.deepEqual(app.panel,['surface',{world:'mars',elevator:true}]);
+  app.mode='surface';
+  const controls=elevatorControls(app,visit,{querySelector:element},element(),element(),element(),element(),
+    view=>{visit.pose={view};},{update(){}});
+  const click=id=>nodes.find(node=>node.id==='elevator'+id).click();
+  const c=visit.pose=controls.pose();
+  controls.update();
+  stepElevator(c,7);
+  c.pitch=.16;
+  click('Ride');
+  assert.equal(c.pitch,.16);
+  click('Ride');
+  click('Skip');
+  click('Works');
+  assert.equal(app.panel[0],'port');
+  elevatorEntry(app,'mars').click();
+  assert.equal(app.panel,null);
+  assert.equal(visit.pose,c);
+  assert.equal(c.seconds,TRAVEL);
+  click('Ride');
+  click('Board');
+  assert.equal(app.mode,'surface');
+  click('Skip');
+  assert.equal(visit.pose.view,'street');
+  assert.ok(atElevator(visit.pose,visit.plan));
+  visit.pose=controls.pose();
+  controls.update();
+  click('Skip');
+  visit.interact();
+  assert.equal(app.mode,'aboard');
 });

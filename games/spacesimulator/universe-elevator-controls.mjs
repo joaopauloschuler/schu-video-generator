@@ -11,6 +11,13 @@ function write(tag,text) {
   }
 }
 
+export function elevatorEntry(app,world) {
+  if (app.mode==='surface' && app.city.pose.view==='elevator') {
+    return button('Return to elevator',app.close,'undo');
+  }
+  return button('Ride elevator',()=>app.open('surface',{world,elevator:true}),'up');
+}
+
 export function elevatorControls(app,visit,hud,tools,foot,hint,focus,setView,doors) {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const start=button('Ride elevator',()=>setView('elevator'),'up','Ride the space elevator');
@@ -34,8 +41,9 @@ export function elevatorControls(app,visit,hud,tools,foot,hint,focus,setView,doo
   const row=node('div','','elevatorActions');
   function action(id,title,run) {
     const b=button(title,()=>{
-      if (app.blocked || visit.pose.view!=='elevator') return;
+      if (app.blocked || app.mode!=='surface' || visit.pose.view!=='elevator' || b.hidden) return;
       run(visit.pose);
+      if (app.mode==='surface' && !app.blocked) update();
     });
     b.id='elevator'+id;
     row.append(b);
@@ -48,7 +56,9 @@ export function elevatorControls(app,visit,hud,tools,foot,hint,focus,setView,doo
   });
   const works=action('Works','Port works',()=>app.open('port',{world:visit.plan.world}));
   const ride=action('Ride','Descend',c=>{
-    Object.assign(c,{held:false,direction:c.direction<0?1:-1,look:'auto',yaw:0,pitch:0,zoom:1});
+    if (!c.direction) Object.assign(c,{look:'auto',yaw:0,pitch:0,zoom:1});
+    c.held=false;
+    c.direction=c.direction<0?1:-1;
     if (reduce.matches) stepElevator(c,TRAVEL);
   });
   const board=action('Board','Board ship',()=>{
