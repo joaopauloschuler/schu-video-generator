@@ -394,7 +394,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
 - [~] Keep the take that `--force` replaces (narration: `audio/.rejected/`, pictures: `.replaced/` beside them) — left: a free command that restores it
 - [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
-- [ ] `vidgen validate` gives the line in the file of each problem and the scene's id, not only `scenes[28].params.lable`; and reports unknown keys, unknown params and unknown scene types together, instead of stopping at the first kind
+- [ ] `vidgen validate` reports unknown keys (`voise:`) together with unknown params and scene types, instead of stopping at the keys
 - [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
 - [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
 - [ ] `vidgen article`: an optional `alt:` text per scene (today a picture's alt text is the scene type and its title)
@@ -470,7 +470,7 @@ Bugs / correctness
 - [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
 - [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
 - [ ] The calculation lint reports correct narration: "50 kilowatt-hours" is read as "50 kilowatt", "half a million joules" as "a million joules", "ten to the minus nine metres" and `10^-9 metres` as "nine metres". It also misses wrong values with "trillion" and "three quarters of a second" (`said_values`, `_numbers`, `spoken_unit` in `quantities/accuracy.py`)
-- [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`, an error, so `vidgen lint` fails), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`)
+- [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`, an error, so `vidgen lint` fails), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`). Other correct sentences that end as an error: "An atom that loses an electron is positively charged", "An atom with eleven protons and ten electrons has a charge of plus one", "The deuteron is a proton and a neutron, and its spin is one", "The up quark is lighter than the down quark, and its charge is plus two thirds": judge a charge or spin only when its subject is clear
 - [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
 - [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
 - [ ] `number_line`: the labels of nearby points (1.4142 and 1.5708) are drawn on top of each other (lint reports it); stagger them as `lift_clear` does for jump labels
@@ -492,7 +492,7 @@ Bugs / correctness
 - [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
 - [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
 - [ ] A cut keeps `match_previous` and `continues: true` of a `video_clip` scene whose scene before is left out, so the variant fails validation or matches the wrong clip: `apply_cut` (`cuts.py`) drops only `transition` and `carry`
-- [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
+- [ ] `cut: {end_card: ""}`, and a `mutation` scene with `variant: ""`, make `vidgen validate` print a traceback
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
 - [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
 - [ ] `video_clip.pointer_sounds` is missing from its section of docs/CONFIG.md (the slow `test_every_builtin_scene_and_param_is_documented` fails)
@@ -560,6 +560,7 @@ Quality (what an agent's video looks like)
 - [ ] `reserve` is per whole scene: several reserving overlays + captions shrink content until `min_font` fires (Step 48)
 - [ ] A frame thumbnail's text is not measured (`min_font` / `contrast` at 320x180 from a `--frames` render or lint stills) (Step 50)
 - [ ] `translate-template`: translating the label of a `diagram` or `iso_diagram` node written as a shorthand or without a label renames the action target (`node:Data` -> `node:Dados`) while the id stays, so the variant fails validation (`_scene_texts` in `translation.py`)
+- [ ] `translate-template`: a label named in `carry:` (`carry: ["item:Speed"]`) is not renamed with its text, so the variant fails with an unknown target; `into:` of `transform` looks the same from reading (`_scene_texts` visits only an action's main target)
 - [ ] `shorts suggest`: two files both written by the command (`shorts.yaml` and a second `--out`) reuse `short1`, and the variants merge
 - [ ] Locale: `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
 - [ ] A storyboard / lint view of the frames around each transition and carry (Steps 47–48)
