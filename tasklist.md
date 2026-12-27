@@ -383,6 +383,9 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 ### Reach and polish
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
+- [ ] The same without measuring by hand: `audio: {match_voices: true}` brings each voice to the median loudness, and a lint warning names a voice much quieter or louder than the others
+- [ ] Even pauses: `narration: {pad_from: speech}` counts `pad` from the end of the speech (`speech_bounds`), not of the MP3, whose own trailing silence makes the pauses between beats vary by up to about 0.8 s (`beat_windows` in `overlap.py`)
+- [ ] Beat action `connect`: an arrow with a label that draws itself between two targets of a scene (`{connect: "line:3", to: "line:7", at: "@used"}`), for code, tables, timelines and charts
 - [ ] Chart `data`: an edit of a CSV file under `assets/` that only another variant reads makes every scene of this variant render again
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
@@ -708,9 +711,11 @@ Nice-to-have / performance
 - [ ] `vidgen narration import`: a beat of only symbols (`...`) is always `not found`, so the exit code is 1
 - [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
 - [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the `screenshot` row of the guide's chooser lists `click`, `type` and `at` as params of the scene; they are keys of a step
+- [ ] `vidgen lint` prints one `min_font` warning per cell of a dense `table` (77 for 14 x 6) and per node of a `diagram`, which floods an agent's context: `_group` (`lint/run.py`) merges only objects with a parent in their path. Merge single objects of one scene, beat, rule and severity too, led by the worst one
+- [ ] `vidgen tts --dry-run` counts the placeholder beats of a `vidgen plan` draft without naming its open `# TODO`s, and `vidgen validate` says `ok`
 - [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
 - [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers
-- [ ] `diagram`: the labels of edges that leave one node print over each other in 9:16, and stack into a block that hides the arrows in 16:9 with longer (translated) labels, where lint finds nothing: `layered_layout` (`graph.py`) puts each label in the middle of the gap and never compares labels. Slide them along their edges, else widen the node spacing
+- [ ] `diagram`: the labels of edges that leave one node print over each other in 9:16 and 1:1 (edges that enter one node too), and in 16:9 with captions already with labels of 2-3 words; without captions they stack into a block that hides the arrows, where lint finds nothing: `layered_layout` (`graph.py`) puts each label in the middle of the gap and never compares labels. Slide them along their edges, else widen the node spacing
 - [ ] `callout` on a `line_chart` covers the curves although free space exists, and lint is silent: `label_avoid` (`scenes/callout_action.py`) does not know the curves. Let a scene offer thin obstacles, and prefer a place that crosses none
 - [ ] `translate-template` leaves out `terms:`, so a translated variant loses its concept colours without a warning
 - [ ] `vidgen validate --variant pt` answers only "unrecognized arguments" (`lint`, `storyboard` and `tts` take it): say that `validate` checks every variant
