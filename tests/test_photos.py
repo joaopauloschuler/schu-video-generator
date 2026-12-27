@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from conftest import minimal_config
-from test_actions import FPS, beats, laid_out, plays, render
+from test_actions import FPS, apply_beat_actions, beats, laid_out, plays, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from test_fingerprint_assets import stale
@@ -180,6 +180,19 @@ def test_undoing_an_action_on_an_earlier_slide_does_not_bring_it_back(make_proje
         scene._apply_now(use.action.revert(scene, [first]))
         assert [scene.is_shown(t) for t in (first, second)] == [False, True]
         assert np.abs(first.mobject[0].pixel_array.astype(int) - pixels).max() <= 1   # as before, should it be shown again
+
+
+def test_a_highlight_does_not_go_back_to_an_earlier_slide(make_project: Any, tmp_path: Path) -> None:
+    project = load(make_project, beats(None, [{"highlight": "item1"}], [{"highlight": "item3"}]), layout="slideshow", items=items(3))
+    with frame((160, 90), tmp_path):
+        scene = laid_out(project, "s")
+        for target in scene.targets[:2]:
+            scene.settle_steps([scene.entrance(target)])
+        shown = []
+        for beat in ("s_b2", "s_b3"):
+            apply_beat_actions(scene, beat)
+            shown.append([scene.is_shown(target) for target in scene.targets])
+        assert shown == [[False, True, False], [False, False, True]]   # item3 has not been shown yet
 
 
 # ----- params, targets, files ----------------------------------------------------------------------------

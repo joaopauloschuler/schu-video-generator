@@ -272,8 +272,8 @@ def test_runner_uses_the_walk_time_and_plays_follow_with_the_walk() -> None:
     scene = StageFake(pip=pip)
     scene.find_targets = lambda p: [target(p, pip)]
     scene.is_shown = lambda t: True
-    runner = actions.ActionRunner.__new__(actions.ActionRunner)
-    runner.scene = scene
+    scene.beats = []
+    runner = actions.ActionRunner(scene, [])
 
     def due(name: str, run_time: float | None = None, **options: Any) -> Any:
         act = use(name, **options)

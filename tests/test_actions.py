@@ -346,6 +346,14 @@ def laid_out(project: Project, scene_id: str) -> Any:
     return scene
 
 
+def apply_beat_actions(scene: Any, beat: str, undo: bool = False) -> list[Any]:
+    """Apply (or undo) a beat's actions together, as when they fall due on one frame, without frames;
+    returns their uses."""
+    uses = [use for use in scene._actions.uses if use.beat == beat]
+    scene._actions._run([actions._Due(0, use, undo) for use in uses], instant=True)
+    return uses
+
+
 def beat_total(scene: Any) -> float:
     """The beats' length as the video plan counts it: each beat's ``d + pad`` in whole frames
     (Step 191: a scene keeps to it; half a frame rounds to even)."""

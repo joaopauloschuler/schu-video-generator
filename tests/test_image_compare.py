@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from conftest import minimal_config
-from test_actions import FPS, beat_total, beats, plays, render
+from test_actions import FPS, apply_beat_actions, beat_total, beats, plays, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from test_cut_reveal import cut_config
@@ -258,6 +258,50 @@ def test_a_label_revealed_early_is_not_revealed_again(make_project: Any, tmp_pat
             animations = step()   # picture and label:before, then only the divider
             assert len(animations) == count
             scene._apply_now(animations)
+
+
+@pytest.mark.parametrize(
+    ("actions", "applied", "labels", "warnings"),
+    [
+        ([{"highlight": "label:before"}], [False], ["after"], 1),
+        ([{"dim": "label:before"}, {"zoom": "label:before"}, {"mark_as": "label:before", "to": "wrong"}], [False] * 3, ["after"], 3),
+        ([{"highlight": "label:*"}], [True], ["after"], 1),                                       # the one still there
+        ([{"highlight": "label:before"}, {"reveal": "label:before"}], [True, True], ["before", "after"], 0),   # brought back now
+        ([{"callout": None, "area": [0.1, 0.1, 0.2, 0.2]}], [True], ["after"], 0),
+    ],
+    ids=["gone", "every_action", "pattern", "revealed", "area"],
+)
+def test_an_action_leaves_out_a_label_that_has_left(
+    make_project: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, actions: list[dict[str, Any]], applied: list[bool], labels: list[str], warnings: int
+) -> None:
+    with caplog.at_level(logging.WARNING), frame((160, 90), tmp_path):
+        scene, steps = played(load(make_project, beats(None, actions), steps=["before", "after"]))
+        for step in steps:
+            scene.settle_steps([step])
+        assert [use.applied for use in apply_beat_actions(scene, "s_b2")] == applied
+        assert shown_labels(scene) == labels
+    assert caplog.text.count("left the screen earlier") == warnings
+
+
+def test_an_action_on_a_callout_that_was_left_out_does_nothing(make_project: Any, tmp_path: Path) -> None:
+    acts = beats(None, [{"callout": "label:before", "name": "note"}], [{"dim": "note"}])
+    with frame((160, 90), tmp_path):
+        scene, steps = played(load(make_project, acts, steps=["before", "after", "after"]))
+        for step in steps:
+            scene.settle_steps([step])
+        assert [use.applied for beat in ("s_b2", "s_b3") for use in apply_beat_actions(scene, beat)] == [False, False]
+
+
+def test_an_action_shows_a_label_not_seen_yet_and_its_undoing_leaves_a_gone_one_away(make_project: Any, tmp_path: Path) -> None:
+    acts = beats([{"highlight": "label:after"}, {"dim": "label:before", "until": "s_b2"}], None)
+    with frame((160, 90), tmp_path):
+        scene, steps = played(load(make_project, acts, steps=["before", "after"]))
+        scene.settle_steps([steps[0]])
+        apply_beat_actions(scene, "s_b1")
+        assert shown_labels(scene) == ["before", "after"]
+        scene.settle_steps([steps[1]])
+        apply_beat_actions(scene, "s_b1", undo=True)
+        assert shown_labels(scene) == ["after"]
 
 
 def test_a_dim_survives_the_moving_divider(make_project: Any, tmp_path: Path) -> None:

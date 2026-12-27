@@ -389,6 +389,10 @@ class Chat(NarratedScene):
                 anims += self._bring({self._messages.index(found)})
         return anims
 
+    def returns_to(self, target: Target) -> bool:
+        """The conversation moves back to a message that has left."""
+        return target in self._messages
+
     def entrance_time(self, target: Target) -> float | None:
         """A ``reveal`` action gives the dots their time too."""
         typed = target in self._messages and self.params.messages[self._messages.index(target)].typing

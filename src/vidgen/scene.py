@@ -1183,6 +1183,8 @@ class NarratedScene(MovingCameraScene):
         start = float(self.renderer.time)
         if self._carried:
             args = (*args, *self._carried_leftovers(args))
+        if self._actions is not None:
+            self._actions.record_shown()
         if self.settling:
             self._apply_now(self.compile_animations(*args, **kwargs))
             return
@@ -1612,6 +1614,12 @@ class NarratedScene(MovingCameraScene):
                 else:
                     anims += list(t.entrance()) if t.entrance is not None else [FadeIn(t.mobject)]
         return anims
+
+    def returns_to(self, target: Target) -> bool:
+        """Whether a ``highlight``, ``dim``, ``callout``, ``zoom`` or ``mark_as`` on ``target``,
+        which has left the screen, brings it back (a ``chat`` moves back to the message) instead of
+        leaving it out. Default: ``False``."""
+        return False
 
     def entrance_time(self, target: Target) -> float | None:
         """Seconds the scene's own entrance of ``target`` wants when a ``reveal`` action plays it

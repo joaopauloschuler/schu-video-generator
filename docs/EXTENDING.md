@@ -1244,6 +1244,9 @@ class Checklist(NarratedScene):
 ```
 
 `needs_visible = True` (default) first reveals targets that are not on screen yet;
+`skips_gone_targets = True` (the built-in `highlight`, `dim`, `callout`, `zoom` and `mark_as`) leaves
+out targets that were on screen and have left, with a warning, instead of revealing them again (a
+scene type whose view moves back to such a target returns `True` from `returns_to(self, target)`);
 `needs_target = False` allows an action without `target`. `temporary = True` (with
 `reversible`) has the runner play `revert` so that it ends with the beat (or, with `until:`,
 with the beat before that one), like `zoom`; `moves_camera = True` keeps two such actions from

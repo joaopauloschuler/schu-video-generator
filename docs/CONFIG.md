@@ -19349,7 +19349,10 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 | `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel` | see [Iso diagram actions](#iso-diagram-actions) | the [`iso_diagram`](#iso_diagram) actions: blocks come in (growing up from the floor, dropping in, fading), are raised and set down, a stack's layers are pulled apart and put back, dots or packets run along connectors, the camera moves onto a part (no rotation), a label or value changes in place |
 
 `dim`, `highlight`, `zoom` and `transform` act on targets on screen; a target not shown yet is
-first revealed (as by `reveal`). `dim` and `highlight` change only opacity resp. colour, so
+first revealed (as by `reveal`). A target that was on screen and has left stays away: `dim`,
+`highlight`, `zoom`, `callout` and `mark_as` leave it out with a warning (`reveal` it to bring it
+back); only a `chat` moves back to a message, and a `code_walkthrough` scrolls back to a line.
+`dim` and `highlight` change only opacity resp. colour, so
 both can apply to one target and each is undone separately. Images are dimmed and tinted too
 (their pixels). Text written on a filled shape of its target (a pie slice's label, a heatmap
 value, a callout's label on its plate) is not faded or painted with the shape: it takes the

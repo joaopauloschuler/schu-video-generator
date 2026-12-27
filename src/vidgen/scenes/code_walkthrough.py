@@ -839,6 +839,10 @@ class CodeWalkthrough(NarratedScene):
         if old_bands is not None and id(old_bands) in {id(m) for m in self.get_mobject_family_members()}:
             self.remove(old_bands)
 
+    def returns_to(self, target: Target) -> bool:
+        """The window scrolls back to a line (``line<N>``, ``lines:<a-b>``) that has left it."""
+        return target.name.startswith("line")
+
     def _bring(self, rows: list[int]) -> list[Animation]:
         """Scroll so ``rows`` are in view (an action revealing a line)."""
         base = self._now if self.is_shown(self._window_target) else self._views[0]

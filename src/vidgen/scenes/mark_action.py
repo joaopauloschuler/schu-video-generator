@@ -188,6 +188,7 @@ class MarkAs(Action):
 
     run_time = 0.6
     reversible = True
+    skips_gone_targets = True
 
     def apply(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Draw each target's mark, then its stamp."""

@@ -277,6 +277,7 @@ class Dim(Action):
         """Opacity relative to the target's full opacity (0.45 keeps dimmed text readable for lint)."""
 
     reversible = True
+    skips_gone_targets = True
 
     def apply(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Lower the alpha of every part on screen to at most ``opacity`` x its full alpha (text
@@ -400,6 +401,7 @@ class Highlight(Action):
             return value
 
     reversible = True
+    skips_gone_targets = True
     #: Gap between a target and its box / underline (Manim units) and their stroke width.
     box_buff = 0.12
     underline_buff = 0.08
@@ -615,6 +617,7 @@ class Zoom(Action):
 
     run_time = 1.0
     reversible = True
+    skips_gone_targets = True
     temporary = True
     moves_camera = True
     #: Largest magnification chosen automatically (``scale`` may ask for more).

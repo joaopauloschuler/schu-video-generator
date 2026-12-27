@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 695** (the last completed step is 694). Each step raises this number in its commit.
+**Next step number: 696** (the last completed step is 695). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -420,7 +420,6 @@ Bugs / correctness
 - [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), and a label already dimmed gets brighter. While a label counts up from 0, `format_value` shows a power of ten for a frame (`3.46 × 10⁻² min`); `become` in `_relabel` keeps the extra glyphs as transparent copies, and `set_opacity(0.4)` shows them on top of the others
 - [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
 - [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
-- [ ] `dim` or `highlight` on a target that has left the screen brings it back, for example the label of an `image_compare` side that has faded out: `_phases` (`actions.py`) plays the entrance of every target not on screen, meant for those not revealed yet
 - [ ] `vidgen split-sheet --out FILE` (a file, not a folder) ends in a `FileExistsError` traceback instead of a clear message
 - [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`, which also keeps 16-bit greys from turning white there
 - [ ] An SVG whose `<use>` repeats itself, or nests repeats to millions of shapes, passes `vidgen validate` and then ends the render in a `RecursionError` or never finishes (`svgclean.py` counts repeats only in files with `opacity` or `visibility`)
@@ -791,6 +790,7 @@ Nice-to-have / performance
 - [ ] `vidgen plan deck.pptx`: speaker notes go to a slide's first block only, so a picture before the list takes them all; on a first slide that also has a list they become separate scenes
 - [ ] A YAML alias inside itself (e.g. in `sets:`) ends in a `RecursionError` when the project is confined to its folder (`confinement_problems`)
 - [ ] The MCP server's own provider checks load the project without the folder limit (no file content is returned)
+- [ ] A `callout` with a `name` and an action on that name due at the same moment pass `vidgen validate`, then the render stops with an unknown target: `_phases` (`actions.py`) resolves every target before it applies the callout
 - [ ] A `stat` percent change too large for a float (1e308 against 1e-308) shows `inf%`
 - [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat

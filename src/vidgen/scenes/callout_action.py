@@ -92,6 +92,7 @@ class CalloutAction(Action):
 
     run_time = 0.8
     reversible = True
+    skips_gone_targets = True
     needs_target = False
     until_next_beat = True
     after_camera = True   # due with a zoom: drawn once the camera is in, built for that view

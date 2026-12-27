@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 
 from conftest import minimal_config
-from test_actions import beat_total, beats, plays, render
+from test_actions import apply_beat_actions, beat_total, beats, laid_out, plays, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
-from test_quiz import TALL, WIDE
+from test_quiz import TALL, WIDE, frame
 from vidgen.project import Project
 from vidgen.scenes.chat import Slot, parse_message, view
 from vidgen.theme import Theme
@@ -108,6 +108,16 @@ def test_views_move_up_only() -> None:
         for bottom, places in enumerate(views):
             assert max(places) == bottom
             assert all(places[i] >= 0 and places[i] + SLOTS[i][1] - SLOTS[i][0] <= room + 1e-9 for i in places)
+
+
+def test_an_action_goes_back_to_a_message_that_has_left(make_project, tmp_path: Path) -> None:
+    with frame((160, 90), tmp_path):
+        scene = laid_out(load(make_project, [{"dim": "message1"}], messages=MESSAGES * 2), "s")
+        for target in scene._messages:
+            scene.settle_steps([scene.entrance(target)])
+        assert 1 not in shown(scene)
+        apply_beat_actions(scene, "s_b1")
+        assert 1 in shown(scene)
 
 
 # ----- rendering ----------------------------------------------------------------------------------------

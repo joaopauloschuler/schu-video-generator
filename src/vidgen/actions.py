@@ -149,6 +149,9 @@ class Action:
     reversible: ClassVar[bool] = False
     #: Targets not on screen yet are first brought in with their entrance animation.
     needs_visible: ClassVar[bool] = True
+    #: Whether it leaves out targets that were on screen and have left, instead of bringing them
+    #: back with their entrance (see :meth:`NarratedScene.returns_to`).
+    skips_gone_targets: ClassVar[bool] = False
     #: Whether the action needs a ``target``.
     needs_target: ClassVar[bool] = True
     #: Undone automatically so that it is over when the next beat starts (with ``until:``, when
@@ -502,6 +505,9 @@ class ActionRunner:
             u.until = u.config.until or u.action.default_until(later)
         self._pending: list[_Due] = []
         self._built: list[tuple[_Due, list[Animation]]] = []  # what the phase being built applied
+        self._skips_gone = any(u.kind.cls.skips_gone_targets for u in uses)
+        self._seen: set[int] = set()  # ids of the targets that have been on screen
+        self._never_made: list[str] = []  # names of targets that actions left out would have made (a callout's name)
         self._end = 0
         self._beat = ""
         #: Seconds of the beat's remaining time the scene has committed after the current wait
@@ -596,8 +602,46 @@ class ActionRunner:
         if not use.kind.cls.scene_targets:
             return found
         for pattern in use.config.targets():
+            if match_names(pattern, self._never_made) and not self.scene.find_targets(pattern):
+                continue
             found += [t for t in resolve_targets(self.scene, pattern, use.location) if t not in found]
         return found
+
+    def record_shown(self) -> None:
+        """Remember the targets on screen now (nothing to do when no action asks what has left)."""
+        unseen = [t for t in self.scene.targets if id(t) not in self._seen] if self._skips_gone else []
+        if unseen:
+            present = {id(m) for m in self.scene.get_mobject_family_members()}   # cheaper than is_shown for every target
+            self._seen |= {id(t) for t in unseen if not present.isdisjoint(id(m) for m in t.mobject.get_family()) and self.scene.is_shown(t)}
+
+    def _without_gone(self, due: list[_Due]) -> list[_Due]:
+        """``due`` without the targets that have left the screen, for actions that skip those
+        (:attr:`Action.skips_gone_targets`; not one that another action due now brings back), and
+        without the actions that then have no target; one warning for each action."""
+        scene = self.scene
+        self.record_shown()
+
+        def brings(use: ActionUse) -> bool:
+            return use.kind.name == "reveal" or (use.kind.cls.needs_visible and not use.kind.cls.skips_gone_targets)
+
+        coming = [t for d in due if not d.revert and brings(d.use) for t in d.use.targets]
+        kept: list[_Due] = []
+        for d in due:
+            gone: list[Target] = []
+            if not d.revert and d.use.kind.cls.skips_gone_targets:
+                left = [t for t in d.use.targets if id(t) in self._seen and t not in coming and not scene.is_shown(t)]
+                gone = [t for t in left if not scene.returns_to(t)]
+            if gone:
+                d.use.targets = [t for t in d.use.targets if t not in gone]
+                log.warning(
+                    "scene '%s' beat '%s': %s: %s left the screen earlier, so the action leaves it out (a reveal can bring it back)",
+                    scene.spec.id, d.use.beat, d.use.config.describe(), ", ".join(t.name for t in gone),
+                )
+            if d.revert or d.use.targets or not d.use.kind.cls.scene_targets or not d.use.config.targets():
+                kept.append(d)
+            else:
+                self._never_made += d.use.action.provides()
+        return kept
 
     def _phases(self, due: list[_Due]) -> list[tuple[Callable[[], list[Animation]], float, str | None]]:
         """Hidden targets' entrances first, then batches of actions whose targets do not overlap.
@@ -606,6 +650,7 @@ class ActionRunner:
         scene = self.scene
         for d in due:
             d.use.targets = self._resolve(d.use)
+        due = self._without_gone(due)
         hidden: list[Target] = []
         for d in due:
             if not d.revert and d.use.kind.cls.needs_visible:

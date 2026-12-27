@@ -209,6 +209,8 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
   `vidgen guide cartoons`.
 - `until: <later beat id>` ends a highlight, dim, callout or `mark_as` at that beat; without it a callout
   disappears at the next beat and a zoom comes back by the beat's end.
+- `highlight`, `dim`, `callout`, `zoom` and `mark_as` first show a target that has not appeared yet,
+  but leave out one that has left the screen (with a warning): `reveal` it to bring it back.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).
 - Check actions mid-beat with `vidgen storyboard --scene ID --per-beat 3`.
 
