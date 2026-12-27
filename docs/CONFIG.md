@@ -324,6 +324,7 @@ These texts draw the marks:
 | [`text_card`](#text_card) | `text` |
 | [`table`](#table) | `title`, `header`, `rows`, `caption` |
 | [`comparison`](#comparison) | `heading`, `columns` (headings and points), `verdict` |
+| [`quiz`](#quiz) | `question`, `options`, `explanation` |
 | [`diagram`](#diagram) | `heading`, labels of `nodes` and `edges` (`"a -> b: $\\nabla L$"`) |
 
 Other texts show them as written, and `vidgen validate` warns: it names the text and says what to write
@@ -14210,7 +14211,7 @@ countdown without a `pause`, or when the last beat overlaps the one before.
 
 **Answer.** A number counts from 1: `answer: 2` is `option2`, badge B. The option's exact text works
 too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
-quotes: `answer: "3"`; a bare `answer: 3` is an error there.
+quotes, with its marks: `answer: "3"`, `answer: "$3$"`; a bare `answer: 3` is an error there.
 
 **Layout.** Question on top; the options are cards with badges A–D: stacked in 9:16; in 16:9 and 1:1
 in one row, 2 x 2 or stacked, whichever keeps the text large and in few lines. The countdown and then
@@ -14225,10 +14226,10 @@ the viewer has chosen an option, and counts the right answers.
 
 | param | type | default | |
 |---|---|---|---|
-| `question` | str | required | |
-| `options` | list[str] (2–4) | required | different, non-empty texts, in quotes |
-| `answer` | int \| str | required | number from 1, or the option's exact text |
-| `explanation` | str | `""` | shown with the answer, under the options |
+| `question` | str | required | may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `options` | list[str] (2–4) | required | different, non-empty texts, in quotes; may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `answer` | int \| str | required | number from 1, or the option's exact text, marks included |
+| `explanation` | str | `""` | shown with the answer, under the options; may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
 | `color`, `question_color`, `explanation_color` | color | `text` | |
 | `badge_color` | color | `primary` | badges and card outlines |
 | `correct_color` | color | `tertiary` | the right card in the answer |

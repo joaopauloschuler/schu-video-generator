@@ -159,7 +159,7 @@ def test_a_formula_in_a_line(text_media: None) -> None:
     assert max(gaps) < 0.25 and 0 < comma.get_left()[0] - two.get_right()[0] < 0.1   # no hole where the formula stands
     alone = fit_text("$x$", 12, size=40, theme=theme, rich=True)   # the size lint takes for it is the text's
     assert alone.cap_share * alone[0][0].height == pytest.approx(fit_text("H", 12, size=40, theme=theme).height, rel=0.01)
-    assert measure_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width == pytest.approx(fit_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width)
+    assert measure_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width == pytest.approx(fit_text("$x^2$ and", 12, size=40, theme=theme, rich=True).width, rel=0.002)
     terms = [Term("area", "#00FF00", ("x",)), Term("x²", "#0000FF"), Term("2", "#0000FF")]
     with using_terms(terms):
         colored = [glyph.get_fill_color().to_hex() for glyph in fit_text("The area $2x$", 12, color="#FFFFFF", theme=theme, rich=True)[0]]
@@ -233,6 +233,20 @@ def scene_of(text_media: None, make_project: Any) -> Iterator[Any]:
         yield make
 
 
+def test_a_text_measured_at_two_sizes_is_built_once(text_media: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    theme, built = Theme(), []
+    paragraph = inline_text.InlineText.paragraph
+    monkeypatch.setattr(inline_text.InlineText, "paragraph", lambda self, lines, *args: built.append(list(lines)) or paragraph(self, lines, *args))
+    inline_text._lines_at_reference_size.cache_clear()
+    text = "Sort `xs` **in place**"
+    small, large = (measure_text(text, 99, size=size, theme=theme, rich=True) for size in (20, 50))
+    assert built == [["Sort xs in place"]] and small.lines == large.lines == built[0]
+    for size, measured in ((20, small), (50, large)):
+        assert measured.width == pytest.approx(fit_text(text, 99, size=size, theme=theme, rich=True).width, rel=0.002)
+    measure_text(text, 99, size=20, weight="BOLD", theme=theme, rich=True)   # other widths
+    assert len(built) == 4
+
+
 def test_table_columns_are_as_wide_as_their_cells(formulas_are_text: None, scene_of: Any) -> None:
     long = "Runs **all** tests with `pytest -q --maxfail 1`"
     table = scene_of(Table, {"header": ["**A**", "B"], "rows": [["$\\pi r^2$", "It costs $5 to $10"], ["`np.dot(a, b)`", long]]})
@@ -274,23 +288,24 @@ def test_diagram_nodes_and_edge_labels_hold_their_formulas(scene_of: Any) -> Non
 
 
 def test_validate_names_the_marks_drawn_as_written(make_project: Any) -> None:
-    quiz = {"question": "What is $x^2$ for `x`?", "options": ["It costs $5 and $10", "**four**", "2**3**4"], "answer": 2}
-    callout = {"action": "callout", "target": "question", "label": "See `x`"}
+    card = {"title": "What is $x^2$ for `x`?", "subtitle": "**four**, not 2**3**4 or $5 to $10"}
+    callout = {"action": "callout", "target": "title", "label": "See `x`"}
     marks = "$x$ `x` **x**"
     project = load(
         make_project,
-        {"type": "quiz", "params": quiz, "beats": [{"text": "One `beat`.", "actions": [callout]}]},
+        {"type": "title", "params": card, "beats": [{"text": "One `beat`.", "actions": [callout]}]},
         {"type": "bullets", "params": {"heading": marks, "items": [marks, {"text": marks}]}, "chapter": "`x`"},
         {"type": "text_card", "params": {"text": marks, "highlight": ["$x$"]}},
         {"type": "table", "params": {"title": marks, "header": [marks], "rows": [[marks]], "caption": marks}},
         {"type": "comparison", "params": {"heading": marks, "verdict": marks, "vs": "**vs**", "columns": [{"heading": marks, "points": [marks]}, {"heading": "b"}]}},
         {"type": "diagram", "params": {"heading": marks, "nodes": [{"id": "a", "label": marks}, "b"], "edges": [f"a -> b: {marks}"]}},
+        {"type": "quiz", "params": {"question": marks, "options": [marks, "b"], "answer": 2, "explanation": marks}, "beats": [{"text": "One."}, {"text": "Two."}]},
         {"type": "3d", "params": {"objects": [{"id": "o", "type": "label", "text": marks}]}},
         title="**A** `title`",
     )
     assert mark_warnings(project) == [
-        "scenes.s0.params.question: $x^2$, `x` are drawn as written; write x², x or use `type: equation`",
-        "scenes.s0.params.options[1]: **four** is drawn as written; write four",
+        "scenes.s0.params.title: $x^2$, `x` are drawn as written; write x², x or use `type: equation`",
+        "scenes.s0.params.subtitle: **four** is drawn as written; write four",
         "scenes.s0.beats.s0_b1.actions[0].label: `x` is drawn as written; write x",
         "scenes.s4.params.vs: **vs** is drawn as written; write vs",
     ]

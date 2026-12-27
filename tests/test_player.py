@@ -86,7 +86,7 @@ def test_quizzes_of_a_cut(film: Callable[..., Path]) -> None:
 
 def test_page(film: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
     silent = {"id": "s_pause", "type": "text_card", "params": {"text": "Breathe"}, "duration": 2}
-    root = film(config({**TITLE, "chapter": "A"}, silent, quiz("check", options=["`a`", "b\nc"], answer=1), language="pt"))
+    root = film(config({**TITLE, "chapter": "A"}, silent, quiz("check", options=["`a`", "b\nc"], answer=1, explanation="Its air is $x^2$ **thick**."), language="pt"))
     code, doc, _ = run_json(["player", str(root), "--preview", "--json"], capsys)
     path = root / "exports" / "lesson_preview_player.html"
     assert code == 0 and doc["path"] == str(path.resolve()) and doc["bytes"] == path.stat().st_size and not doc["embedded"]
@@ -96,8 +96,8 @@ def test_page(film: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> 
     assert page.all("video")[0]["src"] == "../output/lesson_preview.mp4"
     assert page.data["lines"] == [0.5, 2.5, 5.0, 7.0]   # one for each line listed, the scene without narration too
     assert len([b for b in page.all("button") if b.get("class") == "beat"]) == 4
-    assert page.data["quizzes"] == [{   # the marks as the scene draws them
-        "question": "Which one (check)?", "options": ["`a`", "b c"], "answer": 0, "explanation": "Its air.", "stop": 6.8, "resume": 7.0,
+    assert page.data["quizzes"] == [{   # without the marks: a button is plain text
+        "question": "Which one (check)?", "options": ["a", "b c"], "answer": 0, "explanation": "Its air is x² thick.", "stop": 6.8, "resume": 7.0,
     }]
     assert "2 · A <b>" in "".join(page.texts["span"]) and page.texts["h3"] == ["Hello", "Which one (check)?"]
     assert "s_pause" not in path.read_text(encoding="utf-8")   # a viewer does not know the scenes' ids

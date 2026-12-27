@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, NamedTuple
 
@@ -275,5 +276,26 @@ class InlineMetrics(_Metrics):
         return self.widest_unit
 
     def measured(self, lines: list[str], size: float) -> tuple[list[str], float]:
-        built = self.inline.paragraph(lines, size)
-        return built.lines_text.original_text.split("\n"), max(row.width for row in built)
+        inline = self.inline
+        texts, widest = _lines_at_reference_size(_BrokenText(inline.text, inline.runs, tuple(inline.style.items()), inline.code_font, tuple(lines), inline))
+        return list(texts), widest * size / _REF_SIZE
+
+
+@dataclass(frozen=True)
+class _BrokenText:
+    """An :class:`InlineText` broken into ``lines``, equal to another that is drawn with the same widths."""
+
+    text: str
+    runs: tuple[Run, ...]
+    style: tuple[tuple[str, Any], ...]
+    code_font: str
+    lines: tuple[str, ...]
+    inline: InlineText = field(compare=False)
+
+
+@lru_cache(maxsize=2048)
+def _lines_at_reference_size(broken: _BrokenText) -> tuple[tuple[str, ...], float]:
+    """The text of each line and the width of the widest at :data:`_REF_SIZE`: a layout that tries many
+    sizes builds each way its text breaks once."""
+    built = broken.inline.paragraph(broken.lines, _REF_SIZE)
+    return tuple(built.lines_text.original_text.split("\n")), max(row.width for row in built)

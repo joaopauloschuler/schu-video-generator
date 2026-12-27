@@ -1,5 +1,6 @@
 """``quiz``: a question with two to four options, time to think, then the right answer."""
 
+import json
 import logging
 import math
 from collections.abc import Callable
@@ -25,13 +26,17 @@ BADGE_PER_POINT = 0.027
 
 def _measured(text: str, width: float, **font: Any) -> Any:
     """Size of ``text`` as :func:`_drawn` draws it in ``width`` (a ``TextMeasure``)."""
-    return measure_text(text, width * MEASURED_WIDTH, **font)
+    return measure_text(text, width * MEASURED_WIDTH, rich=True, **font)
 
 
 def _drawn(text: str, width: float, color: str, align: str = "center", **font: Any) -> Mobject:
     """``text`` in as many lines as :func:`_measured` counts for ``width``, evened out."""
-    lines = _measured(text, width, balance=True, **font).lines
-    return fit_text("\n".join(lines), width, color=color, align=align, **font)
+    measured = _measured(text, width, balance=True, **font)
+    if plain_text(text) == text:
+        return fit_text("\n".join(measured.lines), width, color=color, align=align, **font)
+    # its lines have no marks: broken again, in the whole width only where a line came out wider than asked
+    room = width * MEASURED_WIDTH
+    return fit_text(text, room if measured.width <= room else width, color=color, align=align, balance=True, rich=True, **font)
 
 
 class _Plan(NamedTuple):
@@ -79,6 +84,7 @@ class Quiz(NarratedScene):
     # point at the answer while the viewer still thinks
     takes_reveals = False   # the beats before the last are the question, the last the answer
     target_patterns = ("question", "option<N>", "explanation")
+    inline_marks = ("question", "options", "explanation")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
@@ -94,13 +100,13 @@ class Quiz(NarratedScene):
 
     class Params(SceneParams):
         question: TranslatableWords = Field(min_length=1)
-        """The question, on top."""
+        """The question, on top; $formula$, `code` and **bold** are drawn."""
         options: list[TranslatableStr] = Field(min_length=2, max_length=4)
-        """Two to four different answers to choose from, shown as cards A to D."""
+        """Two to four different answers to choose from, shown as cards A to D; $formula$, `code` and **bold** are drawn."""
         answer: int | TextRef
-        """The right option: its number, from 1 (2 is option2, card B), or its exact text."""
+        """The right option: its number, from 1 (2 is option2, card B), or its exact text, marks included."""
         explanation: TranslatableWords = ""
-        """Optional line under the options, shown with the answer: why it is right."""
+        """Optional line under the options, shown with the answer: why it is right; $formula$, `code` and **bold** are drawn."""
         color: ThemeColor = "text"
         """Option text color."""
         question_color: ThemeColor = "text"
@@ -148,15 +154,18 @@ class Quiz(NarratedScene):
             ref, n = self.answer, len(self.options)
             texts = [text.strip() for text in self.options]
             if isinstance(ref, int):
-                same_text = next((i for i, text in enumerate(texts) if text == str(ref) and i != ref - 1), None)
+                same_text = next((i for i, text in enumerate(texts) if plain_text(text).strip() == str(ref) and i != ref - 1), None)
                 if same_text is not None:
-                    raise ValueError(f'answer: {ref} is also the text of option{same_text + 1}; write the text of the right option in quotes (answer: "{ref}")')
+                    raise ValueError(f'answer: {ref} is also the text of option{same_text + 1}; write the text of the right option in quotes (answer: {json.dumps(texts[same_text], ensure_ascii=False)})')
                 if not 1 <= ref <= n:
                     raise ValueError(f"answer: {ref} is out of range (1 to {n}: option1 is A)")
                 return ref - 1
             text = ref.strip()
             if text in texts:
                 return texts.index(text)
+            marked = next((option for option in texts if plain_text(option).strip() == text), None)
+            if marked is not None:
+                raise ValueError(f"answer: {ref!r} is not the text of an option; write it with its marks: {json.dumps(marked, ensure_ascii=False)}")
             number = LETTERS.find(text.upper()) + 1 if len(text) == 1 else 0
             if not number and text.isdecimal():
                 number = int(text)

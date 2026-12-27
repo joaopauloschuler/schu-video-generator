@@ -607,7 +607,8 @@ def measure_text(
     """How :func:`fit_text` (same arguments, no ``max_height``) would wrap ``text`` at ``size``,
     estimated from measured widths without building the text: cheap enough to try many
     sizes or widths when planning a layout. Estimates are within a few percent of the built
-    ``Paragraph``; a text with marks (``rich``) is built, so its width is exact."""
+    ``Paragraph``; a text with marks (``rich``) is built once
+    for each way its lines break, and its width is within 0.2%."""
     theme = theme or current_theme()
     font_size = float(theme.size(size))
     metrics = _metrics_of(text, weight, slant, line_spacing, theme, font, role, rich)

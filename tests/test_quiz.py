@@ -3,6 +3,7 @@ frame, a translated answer, and one tiny render of the whole scene."""
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +17,12 @@ from test_actions import FPS, beats, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen import extensions, registry
+from vidgen.layout import latex_available
 from vidgen.project import Project
 from vidgen.regions import readable_size
 from vidgen.render.worker import frame_size
+from vidgen.runtime import use_context
+from vidgen.scenes import quiz as quiz_module
 from vidgen.theme import Theme
 from vidgen.translation import TranslationEntry, TranslationFile, apply_translations, project_texts, source_hash
 
@@ -59,6 +63,8 @@ def frame(size: tuple[int, int], media: Path) -> Any:
         (["2", "3", "4"], "3", 1),           # quoted: the text
         (["1", "3", "4"], 1, 0),             # the number and the text name the same option
         (["B", "A"], "B", 0),                # a text wins over a badge letter
+        (["$2$", "`f`"], "`f`", 1),          # its marks included
+        (["$1$", "$3$"], 1, 0),
     ],
 )
 def test_answer_by_number_or_text(options: list[str], answer: int | str, index: int) -> None:
@@ -76,6 +82,8 @@ def test_answer_by_number_or_text(options: list[str], answer: int | str, index: 
         ({"answer": True}, "true and false name no option"),
         ({"options": ["2", "3", "4"], "answer": 3}, 'answer: 3 is also the text of option2; write the text of the right option in quotes (answer: "3")'),
         ({"options": ["10", "20"], "answer": 20}, "answer: 20 is also the text of option2"),
+        ({"options": ["$2$", "$3$", "$4$"], "answer": 3}, 'answer: 3 is also the text of option2; write the text of the right option in quotes (answer: "$3$")'),
+        ({"options": ["$2$", "$3$", "$4$"], "answer": "3"}, 'answer: \'3\' is not the text of an option; write it with its marks: "$3$"'),
         ({"options": ["A"]}, "at least 2"),
         ({"options": ["1", "2", "3", "4", "5"]}, "at most 4"),
         ({"options": ["A", " "]}, "option2 is empty"),
@@ -131,6 +139,31 @@ def test_cards_stand_where_their_text_is_large_in_few_lines(size: tuple[int, int
     with frame(size, tmp_path):
         drawn = built(load(make_project, beats(None, None), options=options))._layout(True)[1]
     assert len({round(o.card.get_top()[1], 3) for o in drawn}) == rows and not caplog.records
+
+
+@pytest.mark.parametrize("text", ["Metal **carries** the heat of your hand to `skin.temp` much `faster`", "Wood makes its own heat, plain"])
+@pytest.mark.parametrize("width", [2.5, 3.7, 6.0])
+def test_a_text_is_drawn_in_the_lines_measured_for_it(text: str, width: float, make_project, tmp_path: Path) -> None:
+    with frame(WIDE, tmp_path), use_context(load(make_project, beats(None, None))):
+        measured = quiz_module._measured(text, width, balance=True, size=30)
+        drawn = quiz_module._drawn(text, width, "text", size=30)
+    assert drawn.lines_text.original_text.split("\n") == measured.lines and len(drawn) == len(measured.lines)
+    assert drawn.width <= width
+
+
+@pytest.mark.skipif(not latex_available(), reason="needs LaTeX")
+@pytest.mark.slow
+@pytest.mark.parametrize("size", [WIDE, TALL])
+def test_formulas_stay_in_their_cards(size: tuple[int, int], make_project, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    options = [r"$\frac{1}{x^2}$", r"$-\frac{1}{x^2}$", r"$\sum_{n=0}^{\infty} x^n$ for **every** $x$ below one, and $\frac{1}{1-x}$ after it", "`log(x)`"]
+    with frame(size, tmp_path):
+        project = load(make_project, beats(None, None), question=r"What is the slope of $\frac{1}{x}$?", options=options)
+        question, drawn, explanation, _ = built(project)._layout(True)
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert all(safe_area_of(size).contains(m, tolerance=0.02) for m in (question, explanation, *(o.card for o in drawn)))
+    for box, disc, _, text in (o.card for o in drawn):
+        assert text.get_top()[1] < box.get_top()[1] and text.get_bottom()[1] > box.get_bottom()[1] and text.get_right()[0] < box.get_right()[0]
+        assert text.get_top()[1] < disc.get_bottom()[1] or text.get_left()[0] > disc.get_right()[0]
 
 
 @pytest.mark.slow

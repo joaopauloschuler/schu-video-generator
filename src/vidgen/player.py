@@ -21,6 +21,7 @@ from vidgen.deck import scene_title
 from vidgen.errors import VidgenError
 from vidgen.export import source_video
 from vidgen.fileio import write_bytes_atomic
+from vidgen.inline_marks import plain_text
 from vidgen.project import Project
 from vidgen.review import page_to_write, script_html, video_link
 from vidgen.slides import LARGE_PAGE_BYTES, data_uri
@@ -34,8 +35,8 @@ _ASSETS = Path(__file__).resolve().parent / "data" / "player"
 
 @dataclass(frozen=True)
 class PlayerQuiz:
-    """A question the page asks: its texts on one line each, as the scene draws them, ``answer`` the 0-based index of the right
-    option, ``stop`` where the video waits for the viewer (seconds) and ``resume`` where it gives the answer."""
+    """A question the page asks: its texts on one line each, without marks (a formula as readable characters), ``answer`` the
+    0-based index of the right option, ``stop`` where the video waits for the viewer (seconds) and ``resume`` where it gives the answer."""
 
     question: str
     options: tuple[str, ...]
@@ -95,7 +96,7 @@ def player_quizzes(project: Project, timings: dict[str, Any]) -> list[PlayerQuiz
         if place == 0:   # not in the video, or without a question before it
             continue
         params: Any = Quiz.parse_params(spec.params, spec.id)
-        question, explanation, *options = (clean_title(text) for text in (params.question, params.explanation, *params.options))
+        question, explanation, *options = (clean_title(plain_text(text)) for text in (params.question, params.explanation, *params.options))
         resume = float(beats[place]["start"])
         quizzes.append(PlayerQuiz(
             question, tuple(options), params.answer_index(), explanation, round(min(float(beats[place - 1]["end"]), resume - frame), 6), resume,
