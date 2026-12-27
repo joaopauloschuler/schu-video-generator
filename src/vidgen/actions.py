@@ -249,6 +249,12 @@ class Action:
         """The animations that undo :meth:`apply` (for ``until:``)."""
         return []
 
+    def take_over(self, earlier: Action) -> bool:
+        """Whether undoing this action also undoes ``earlier``, a temporary one of the same type
+        that is still applied and lasts no longer; asked right after :meth:`apply`. ``True``: the
+        runner no longer undoes ``earlier``. Default: ``False``."""
+        return False
+
     def cue(self, scene: NarratedScene, time: float) -> None:
         """Do a non-animating action (:attr:`animates` ``False``) due at scene ``time`` (s; on a
         frame, possibly later than now). Called when its beat starts."""
@@ -509,6 +515,7 @@ class ActionRunner:
             later = ids[ids.index(u.beat) + 1 :] if u.beat in ids else []
             u.until = u.config.until or u.action.default_until(later)
         self._pending: list[_Due] = []
+        self._temporary: list[ActionUse] = []  # temporary actions in the order they were applied
         self._built: list[tuple[_Due, list[Animation]]] = []  # what the phase being built applied
         self._skips_gone = any(u.kind.cls.skips_gone_targets for u in uses)
         self._seen: set[int] = set()  # ids of the targets that have been on screen
@@ -555,7 +562,7 @@ class ActionRunner:
                     del own[id(u)]
                     u.targets = self._resolve(u)
                     self.scene._apply_now(u.action.apply(self.scene, u.targets))
-                    u.applied = True
+                    self._mark_applied(u)
         for u in self.uses:
             if id(u) in own and not u.kind.cls.animates:  # e.g. a sound: at its time, whatever plays then
                 u.action.cue(self.scene, own.pop(id(u)) / fps)
@@ -573,6 +580,20 @@ class ActionRunner:
             return use.beat
         ids = [b.id for b in self.scene.beats]
         return ids[ids.index(use.config.until) - 1]
+
+    def _mark_applied(self, use: ActionUse) -> None:
+        """Mark ``use`` as applied, and let it take over (:meth:`Action.take_over`) the temporary
+        actions of its type that end no later, the latest applied first."""
+        use.applied = True
+        temporary = use.action.is_temporary()
+        order = {b.id: k for k, b in enumerate(self.scene.beats)}
+        end = order[self._return_beat(use)] if temporary else len(order)
+        for earlier in reversed(self._temporary):
+            if earlier.applied and earlier.kind is use.kind and order[self._return_beat(earlier)] <= end and use.action.take_over(earlier.action):
+                earlier.applied = False
+                self._pending = [d for d in self._pending if d.use is not earlier]
+        if temporary:
+            self._temporary.append(use)
 
     def wait(self, frames: int) -> None:
         """Wait ``frames`` frames, playing the actions that fall due meanwhile."""
@@ -710,7 +731,10 @@ class ActionRunner:
                 if not self._has_sounds(d.use.beat):
                     self.scene.auto_sfx(d.use.kind.name)  # with sfx: {auto: true}; it plays now
             anims += made
-            d.use.applied = not d.revert
+            if d.revert:
+                d.use.applied = False
+            else:
+                self._mark_applied(d.use)
         return anims
 
     def _has_sounds(self, beat_id: str) -> bool:

@@ -393,6 +393,20 @@ def test_zoom_moves_the_camera_in_and_back_by_the_beat_end(make_project, media: 
     assert frame not in scene.mobjects   # a camera move does not leave the frame in the scene
 
 
+@pytest.mark.slow
+@pytest.mark.render
+def test_two_zooms_in_one_beat_come_back_in_one_move(make_project, media: Path) -> None:
+    acts = [{"text": " ".join(["word"] * 24), "actions": [
+        {"zoom": "image", "area": [0.1, 0.1, 0.4, 0.4], "at": 0.3}, {"zoom": "image", "area": [0.7, 0.7, 0.2, 0.2], "at": 0.55},
+    ]}]
+    project = load(make_project, [{"id": "s", "type": "image", "params": {"path": "assets/pic.png"}, "beats": acts}])
+    scene = render(project, "s", media)
+    moves, frame = camera_moves(scene, "s_b1"), scene.camera.frame
+    assert len(moves) == 3 and moves[-1].requested is None      # in, on to the next, and back at its own pace
+    assert moves[-1].end == pytest.approx(beat_end(scene, "s_b1"), abs=1.5 / FPS)
+    assert frame.width == pytest.approx(scene.frame_width) and np.allclose(frame.get_center(), 0, atol=1e-6)
+
+
 @pytest.mark.render
 @pytest.mark.slow
 def test_zoom_framing_and_a_short_beat(make_project, media: Path) -> None:
@@ -411,6 +425,139 @@ def test_zoom_framing_and_a_short_beat(make_project, media: Path) -> None:
     assert len(moves) == 2 and all(m.requested == 1.0 for m in moves)
     assert moves[-1].end <= beat_end(hurried, "q_b1") + 1e-6
     assert float(hurried.renderer.time) == pytest.approx(beat_total(hurried), abs=1.5 / FPS)
+
+
+class ZoomScene:
+    """What the action runner and ``zoom`` / ``shot`` need of a scene, nothing drawn: 10 s beats
+    ``b1``, ``b2``... and small targets named by their x (``2``: at x = 2)."""
+
+    frame_width, frame_height = 16.0, 9.0
+    target_patterns = ()
+    mid_still_actions: frozenset[str] = frozenset()
+    capture = camera_shot = shot_home = camera_following = None
+    spec = SimpleNamespace(id="s", type="stub")
+
+    def __init__(self, beats: list[list[dict[str, Any]]]) -> None:
+        from manim import MovingCamera, Square
+
+        self.renderer = SimpleNamespace(time=0.0)
+        self.camera = MovingCamera()
+        self.beats = [SimpleNamespace(id=f"b{k + 1}") for k in range(len(beats))]
+        self.targets = [actions.Target((str(x),), Square(0.5).move_to([x, 0, 0])) for x in range(-3, 4)]
+        self.targets.append(actions.Target(("wall",), Square(20)))
+        self.moves: list[tuple[float, float, float]] = []   # start and run time (s), magnification reached
+        uses = []
+        for beat, written in zip(self.beats, beats):
+            for raw in written:
+                config = ActionConfig.model_validate(raw).resolved(registry.action_names())
+                kind = registry.find_action(config.action)
+                uses.append(actions.ActionUse(beat.id, "", config, kind, kind.cls(kind.cls.Options(**config.options), config)))
+        self.runner = actions.ActionRunner(self, uses)  # type: ignore[arg-type]
+
+    def views(self) -> list[tuple[float, float]]:
+        """Play every beat: the view at the end of each, as (magnification, x)."""
+        found = []
+        for beat in self.beats:
+            self.runner.start_beat(beat.id, 10.0, 0.0)
+            self.runner.wait(100)
+            self.runner.end_beat()
+            found.append((self.magnification(), round(float(self.camera.frame.get_x()), 3)))
+        return found
+
+    def magnification(self) -> float:
+        return round(self.frame_width / self.camera.frame.width, 3)
+
+    def play(self, *animations: Any, run_time: float) -> None:
+        self._apply_now(animations)
+        self.moves.append((round(self.renderer.time, 3), run_time, self.magnification()))
+        self.renderer.time += run_time
+
+    def _apply_now(self, animations: Any) -> None:
+        for animation in animations:
+            animation.begin()
+            animation.finish()
+
+    def _wait_frames(self, frames: int) -> None:
+        self.renderer.time += frames / 10
+
+    def find_targets(self, pattern: str) -> list[Any]:
+        return [t for t in self.targets if pattern in t.names]
+
+    def is_shown(self, target: Any) -> bool:
+        return True
+
+    def on_screen_parts(self, target: Any) -> list[Any]:
+        return [target.mobject]
+
+    def get_mobject_family_members(self) -> list[Any]:
+        return [t.mobject for t in self.targets]
+
+    def camera_bounds(self) -> tuple[float, float, float, float]:
+        return (-8.0, 8.0, -4.5, 4.5)
+
+    def action_uses(self, name: str) -> list[Any]:
+        return [u.action for u in self.runner.uses if u.kind.name == name]
+
+    def shot_framing(self, kind: str, names: list[str]) -> tuple[Any, Any]:
+        return SimpleNamespace(scale=1.25, center_x=1.0, center_y=0.0), SimpleNamespace(subjects=[], near=None, layout=lambda: {"kind": kind})
+
+    def auto_sfx(self, *args: Any) -> None: ...
+
+    action_foley = action_motion_effects = shot_clear = follow_with_camera = auto_sfx
+
+
+WIDE = (1.0, 0.0)
+
+
+def zoom_to(x: int | str, scale: float | None, at: float = 0.0, **more: Any) -> dict[str, Any]:
+    return {"zoom": str(x), "at": at, **({} if scale is None else {"scale": scale}), **more}
+
+
+@pytest.mark.parametrize(
+    ("beats", "views", "returns"),
+    [
+        # one beat: one move back, at its own pace
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(2, 4, 0.5), zoom_to(1, 2, 0.1)]], [WIDE], [(9.0, 1.0, 1.0)]),   # written in another order than played
+        ([[zoom_to(1, 2, cut=True), zoom_to(2, 4, 0.5, cut=True)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, cut=True), zoom_to(2, 4, cut=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # both open the scene
+        ([[zoom_to("wall", None, 0.1), zoom_to(2, 4, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),   # the first did not move the camera
+        ([[zoom_to(1, 2, 0.1), zoom_to("wall", None, 0.5, hold=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # nor the second here
+        # a short zoom inside a longer one: back to the longer one's view
+        ([[zoom_to(1, 2, 0.1, until="b3")], [zoom_to(2, 4, 0.1, until="b3")], []], [(2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to(2, 4, 0.5)], [], []], [(2.0, 1.0), WIDE, WIDE], [(9.0, 1.0, 2.0), (19.0, 1.0, 1.0)]),
+        # the later one ends later: only that one goes back
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5, until="b3")], [], []], [(4.0, 2.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
+        # longer, inner, then one that ends between them, and one that outlasts both
+        ([[zoom_to(1, 2, 0.1, until="b4"), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6, until="b3")], [], [], []],
+         [(3.0, 3.0), (2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 2.0), (29.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6, until="b4")], [], [], []],
+         [(3.0, 3.0), (3.0, 3.0), WIDE, WIDE], [(29.0, 1.0, 1.0)]),
+        # hold: the camera stays on it, and a later zoom goes back to it
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5, hold=True)], []], [(4.0, 2.0), (4.0, 2.0)], []),
+        ([[zoom_to(1, 2, 0.1, hold=True), zoom_to(2, 4, 0.5)], []], [(2.0, 1.0), (2.0, 1.0)], [(9.0, 1.0, 2.0)]),
+    ],
+)
+def test_zooms_that_overlap_go_back_to_the_view_before_the_first(
+    beats: list[list[dict[str, Any]]], views: list[tuple[float, float]], returns: list[tuple[float, float, float]],
+) -> None:
+    from manim import tempconfig
+
+    extensions.load_builtins()
+    with tempconfig({"frame_width": 16.0, "frame_height": 9.0, "frame_rate": 10}):
+        scene = ZoomScene(beats)
+        assert scene.views() == views
+    assert [move for move in scene.moves if move[0] % 10 == 9] == returns
+
+
+def test_a_shot_between_two_zooms_keeps_the_camera_at_the_beats_end() -> None:
+    from manim import tempconfig
+
+    extensions.load_builtins()
+    with tempconfig({"frame_width": 16.0, "frame_height": 9.0, "frame_rate": 10}):
+        scene = ZoomScene([[zoom_to(1, 2, 0.1), {"action": "shot", "kind": "wide", "at": 0.3}, zoom_to(2, 4, 0.5)], [{"action": "shot", "at": 0}]])
+        assert scene.views() == [(1.25, 1.0), WIDE]
 
 
 def test_zoom_fits_the_target_and_stays_inside_the_frame(caplog: pytest.LogCaptureFixture) -> None:

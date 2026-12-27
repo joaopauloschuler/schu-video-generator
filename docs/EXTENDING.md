@@ -1262,7 +1262,9 @@ out targets that were on screen and have left, with a warning, instead of reveal
 scene type whose view moves back to such a target returns `True` from `returns_to(self, target)`);
 `needs_target = False` allows an action without `target`. `temporary = True` (with
 `reversible`) has the runner play `revert` so that it ends with the beat (or, with `until:`,
-with the beat before that one), like `zoom`; override `is_temporary()` to choose per use, by an option; `moves_camera = True` keeps two such actions from
+with the beat before that one), like `zoom`; override `is_temporary()` to choose per use, by an option, and
+`take_over(earlier)` when undoing the action also undoes an earlier one of its type that lasts no longer (two
+zooms go back in one move); `moves_camera = True` keeps two such actions from
 playing at once and starts the action before the others due with it; `after_camera = True` (the built-in `callout`) plays after a camera move due at
 the same moment, so it is built for the new view; `target_options = ("into",)` names options whose values are target names
 (checked by `vidgen validate` like `target`; look them up with `scene.find_targets(name)`).

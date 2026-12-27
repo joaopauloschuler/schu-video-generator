@@ -642,6 +642,10 @@ class Zoom(Action):
     max_scale = 3.0
     #: The same with ``area``.
     max_area_scale = 8.0
+    #: The camera's view before the zoom (``None``: the zoom left the camera where it was, or
+    #: nothing takes it back), and the scene's shot when the zoom started.
+    before: tuple[float, np.ndarray] | None = None
+    shot: dict[str, Any] | None = None
 
     def _region(self) -> bool:
         return self.options.x is not None or self.options.y is not None
@@ -659,7 +663,6 @@ class Zoom(Action):
         """Move and narrow the camera frame onto the targets' parts on screen (with ``x`` /
         ``y`` on a plot: ease its axes to that region)."""
         if self._region():
-            self.region = True
             return scene.zoom_region(targets, self.options.x, self.options.y)  # type: ignore[attr-defined]
         names = ", ".join(t.name for t in targets)
         left, bottom, right, top = _targets_box(scene, targets)
@@ -737,6 +740,18 @@ class Zoom(Action):
         """A ``cut`` zoom at a scene's very start frames the scene from its first frame."""
         return self.options.cut and not self._region()
 
+    def take_over(self, earlier: Action) -> bool:
+        """Zooms that overlap go back once, to the view before the first. Not when a ``shot`` took
+        the camera between them, nor for zooms of a plot's axes."""
+        if not isinstance(earlier, Zoom) or self._region() or earlier._region():
+            return False
+        if earlier.before is None:   # it has nothing to undo
+            return True
+        if self.before is None or earlier.shot is not self.shot:
+            return False
+        self.before = earlier.before
+        return True
+
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Back to the view before the zoom (nothing to do when the camera is there).
 
@@ -744,14 +759,14 @@ class Zoom(Action):
         of its own) wins: the camera stays on the shot, and the view the shot goes back to
         becomes the one before the zoom (the zoomed view resumes after a shot's beat while the
         zoom lasts)."""
-        if getattr(self, "region", False):
+        if self._region():
             return scene.zoom_back()  # type: ignore[attr-defined]
-        before, shot = getattr(self, "before", None), getattr(scene, "camera_shot", None)
-        if before is not None and shot is not None and shot is not getattr(self, "shot", None):
-            if getattr(self, "shot", None) is None and scene.shot_home is not None:
-                scene.shot_home = (before, scene.shot_home[1])
+        shot = getattr(scene, "camera_shot", None)
+        if self.before is not None and shot is not None and shot is not self.shot:
+            if self.shot is None and scene.shot_home is not None:
+                scene.shot_home = (self.before, scene.shot_home[1])
             return []
-        return move_camera_back(scene, before)
+        return move_camera_back(scene, self.before)
 
 
 class MoveCamera(Transform):

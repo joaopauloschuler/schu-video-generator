@@ -208,7 +208,8 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
   state as `to:` (`- emote: kit` + `to: happy`). How to use them together for a cartoon:
   `vidgen guide cartoons`.
 - `until: <later beat id>` ends a highlight, dim, callout or `mark_as` at that beat; without it a callout
-  disappears at the next beat and a zoom comes back by the beat's end.
+  disappears at the next beat and a zoom comes back by the beat's end (several zooms in one beat: in one
+  move, to the view before the first).
 - `highlight`, `dim`, `callout`, `zoom` and `mark_as` first show a target that has not appeared yet,
   but leave out one that has left the screen (with a warning): `reveal` it to bring it back.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).

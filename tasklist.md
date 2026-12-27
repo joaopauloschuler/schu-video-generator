@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 704** (the last completed step is 703). Each step raises this number in its commit.
+**Next step number: 705** (the last completed step is 704). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -810,7 +810,6 @@ Nice-to-have / performance
 - [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
-- [ ] Several `zoom`s without `hold` in one beat: at its end the camera goes back through them in the wrong order and stays on an earlier one (`start_beat`, `actions.py`): undo the last one first. A later `zoom` with `hold` in that beat is left too
 - [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip
 - [ ] A text of only spaces (a label of `comparison`, `excerpt`, `sequence`) passes `vidgen validate`, then stops the render with "text is empty" without naming the parameter
 - [ ] Translation check of `vidgen validate`: numbers up to 20 are not compared when neither language is English or Portuguese; a text with "25 thousand", "4K" or a number above twenty in words is not checked for numbers (`translation_check.py`)
