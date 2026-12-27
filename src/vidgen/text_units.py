@@ -47,12 +47,14 @@ _OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
 
 
 def _mark_ranges() -> str:
-    """Every vowel sign and accent (Unicode Mn and Mc) but :data:`COMBINING`, as the inside of a regex set."""
-    beside_cjk = re.compile(f"[{COMBINING}]")
+    """Every vowel sign and accent (Unicode Mn and Mc) but :data:`COMBINING` and the Burmese ones, as the
+    inside of a regex set."""
+    # Burmese has no spaces between words, and nearly every word ends in a mark: there it is the boundary.
+    left_out = re.compile(f"[{COMBINING}\u1000-\u109f\ua9e0-\ua9ff\uaa60-\uaa7f]")
     ranges: list[list[int]] = []
     for code in range(0x300, 0x20000):  # none before; after, only variation selectors
         char = chr(code)
-        if unicodedata.category(char) in ("Mn", "Mc") and not beside_cjk.match(char):
+        if unicodedata.category(char) in ("Mn", "Mc") and not left_out.match(char):
             if ranges and ranges[-1][1] == code - 1:
                 ranges[-1][1] = code
             else:
@@ -60,7 +62,8 @@ def _mark_ranges() -> str:
     return "".join(f"{chr(first)}-{chr(last)}" for first, last in ranges)
 
 
-#: Vowel signs and accents written after their letter: part of the word, though ``\w`` leaves them out.
+#: Vowel signs and accents written after their letter: part of the word (not in Burmese), though
+#: ``\w`` leaves them out.
 WORD_MARKS = _mark_ranges()
 
 # (?-i:...): these scripts have no case, and re.IGNORECASE makes such large sets slow to compile.

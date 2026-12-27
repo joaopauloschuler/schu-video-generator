@@ -76,9 +76,10 @@ def test_regex_entries_and_one_pass() -> None:
         ({"gpu": PronunciationEntry(say="G", case_sensitive=False)}, "用GPU和Gpu는 GPUs", "用G和G는 GPUs"),
         ({r"v(\d+)": PronunciationEntry(say=r"version \1", regex=True)}, "用v3很快 v4는 av5很 v6b", "用version 3很快 version 4는 av5很 v6b"),
         ({"C++": "C plus"}, "用C++写 aC++", "用C plus写 aC++"),
+        ({"မြန်မာ": "X"}, "ကျွန်တော်မြန်မာစကားပြောတယ်", "ကျွန်တော်Xစကားပြောတယ်"),   # Burmese: words end in a mark, no spaces
     ],
 )
-def test_whole_words_beside_chinese_japanese_and_korean(entries: dict[str, Any], text: str, spoken: str) -> None:
+def test_whole_words_in_scripts_with_few_or_no_spaces(entries: dict[str, Any], text: str, spoken: str) -> None:
     assert rules(entries).say(text) == spoken
 
 

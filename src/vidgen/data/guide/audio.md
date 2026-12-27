@@ -135,7 +135,7 @@ shows them; `vidgen validate` prints the beats they change (`pronounce: ...`). Y
 same term wins, `term: null` drops one, `pronunciation_defaults: false` turns them off.
 Entries match whole words, but Chinese and Japanese text has no spaces: `行` also changes `银行`
 unless that word has its own entry (`银行: 银行`). In Korean, `서울` in `서울은` needs `whole_word: false`;
-so does Thai. Vowel signs and accents belong to the word: `कल` leaves `कला` alone.
+so do Thai, Lao and Khmer. Vowel signs and accents belong to the word: `कल` leaves `कला` alone.
 A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and TODO as written:
 `vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
 `vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
