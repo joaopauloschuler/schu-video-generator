@@ -14,11 +14,11 @@ import yaml
 
 from conftest import minimal_config
 from vidgen.audio_only import _sting_time
-from vidgen.cli import main, project_problems
+from vidgen.cli import main, project_problems, validate_warnings
 from vidgen.config import BeatConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
-from vidgen.render.fingerprint import _overlay_inputs
+from vidgen.render.fingerprint import _overlay_inputs, fingerprint_inputs
 from vidgen.sound_design import word_offset
 from vidgen.speech import beat_word_times, estimate_word_times, write_alignment
 from vidgen.text_units import timing_units
@@ -31,6 +31,7 @@ from vidgen.word_anchors import (
     locate_word_anchor,
     parse_word_anchor,
     pin_translated_anchors,
+    word_anchor_warnings,
 )
 
 TEXT = "Follow the gradient down; the Gradient knows the way."
@@ -458,20 +459,16 @@ def test_lower_third_starts_at_a_word(make_project) -> None:
 # ----- one tiny render --------------------------------------------------------------------------------
 
 
-@pytest.mark.slow
-@pytest.mark.render
-def test_action_plays_on_its_word(make_project, tmp_path: Path) -> None:
+def rendered_scene(project: Project, tmp_path: Path, fps: int = 5) -> Any:
+    """Scene ``s`` of ``project`` after a tiny render, without its fade-out."""
     from manim import tempconfig
 
     from vidgen import extensions, registry
     from vidgen.render.worker import frame_size
 
-    root = make_project(minimal_config(scenes=[bullets_scene([{"highlight": "item1", "at": "@knows"}])], narration={"pad": 0.2}))
-    align(root / "audio", "s_b1", TEXT, 5.0, 0.08)
-    project = Project.load(root)
     w, h = 160, 90
     fw, fh = frame_size(w, h)
-    settings = {"pixel_width": w, "pixel_height": h, "frame_width": fw, "frame_height": fh, "frame_rate": 5,
+    settings = {"pixel_width": w, "pixel_height": h, "frame_width": fw, "frame_height": fh, "frame_rate": fps,
                 "media_dir": str(tmp_path / "media"), "disable_caching": True, "progress_bar": "none", "verbosity": "ERROR", "output_file": "s"}
     with tempconfig(settings):
         spec = project.scene("s")
@@ -479,9 +476,120 @@ def test_action_plays_on_its_word(make_project, tmp_path: Path) -> None:
         scene = registry.get(spec.type).cls(spec, project, theme)
         scene.finish = lambda: None
         scene.render()
+    return scene
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_action_plays_on_its_word(make_project, tmp_path: Path) -> None:
+    root = make_project(minimal_config(scenes=[bullets_scene([{"highlight": "item1", "at": "@knows"}])], narration={"pad": 0.2}))
+    align(root / "audio", "s_b1", TEXT, 5.0, 0.08)
+    scene = rendered_scene(Project.load(root), tmp_path)
     (record,) = [p for p in scene.play_log if p.animations == ("Repaint",)]
     start = next(t.start for t in scene.beat_log if t.beat_id == "s_b1")
     assert record.start == pytest.approx(start + TEXT.index("knows") * 0.08, abs=0.5 / 5)
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_actions_play_in_the_pause(make_project, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """One starts in the pause and one, shortened, just before the next beat, which undoes both."""
+    scene = pause_scene([{"highlight": "item1", "at": "@stop+2s", "until": "s_b2"}, {"highlight": "item2", "at": "@stop+9s", "until": "s_b2"}], pause=2.0)
+    played = rendered_scene(Project.load(make_project(minimal_config(scenes=[scene]))), tmp_path, fps=10)
+    repaints = [p for p in played.play_log if p.animations and set(p.animations) == {"Repaint"}]
+    first, second = played.beat_log[0], played.beat_log[1]
+    assert first.end < first.start + STOP + 2.0 < second.start
+    one, two, undone = repaints   # undone once the second line's own bullet is in
+    assert [one.start, two.start] == pytest.approx([first.start + STOP + 2.0, second.start - 0.1], abs=0.06)
+    assert two.end <= second.start + 1e-6 <= undone.start < second.end and "no time left" not in caplog.text
+
+
+# ----- the pause after the line ------------------------------------------------------------------------
+
+LINE = "Now stop here please."
+#: Seconds of LINE without audio, and where it says "stop".
+LINE_SECONDS = 4 / 2.6
+STOP = estimate_word_times(LINE.split(), 0.0, LINE_SECONDS)[1].start
+
+
+def pause_scene(actions: list[dict[str, Any]], pause: float | None = 5.0, **second: Any) -> dict[str, Any]:
+    """A bullets scene: LINE with its ``actions`` and ``pause``, then a line with the keys ``second``."""
+    scene = bullets_scene(actions, LINE)
+    scene["beats"][0].update({} if pause is None else {"pause": pause})
+    scene["beats"].append({"text": "We go on now.", **second})
+    return scene
+
+
+def moments(project: Project) -> list[float]:
+    """When the first beat's actions play, seconds from its start."""
+    first, second = VideoPlan(project, 1000).scenes[0].beats
+    line = project.config.scenes[0].beats[0]
+    body = min(beat_words(project, line)[0], second.start - first.start)
+    return [act.fraction * body for act in line.actions]
+
+
+@pytest.mark.parametrize("last", [False, True])
+def test_an_offset_reaches_into_the_pause(make_project, last: bool) -> None:
+    scene = pause_scene([{"dim": "item1", "at": at} for at in ("@stop+4.0s", "@stop+9s", "@stop", "@stop-0.2s", 0.8)])
+    if last:
+        scene["beats"] = [scene["beats"][1], scene["beats"][0]]
+    config = parse_config(minimal_config(scenes=[scene]))
+    line = config.scenes[0].beats[1 if last else 0]
+    assert [act.fraction * LINE_SECONDS for act in line.actions] == pytest.approx(
+        [STOP + 4.0, LINE_SECONDS + 5.0 - 0.1, STOP, STOP - 0.2, 0.8 * LINE_SECONDS])
+
+
+def test_the_pad_is_a_pause_and_no_pause_is_none() -> None:
+    late = [{"dim": "item1", "at": "@stop+9s"}]
+    for pause, seconds in ((None, LINE_SECONDS + 0.6), (0, MAX_FRACTION * LINE_SECONDS)):
+        config = parse_config(minimal_config(scenes=[pause_scene(late, pause)], narration={"pad": 0.7}))
+        assert config.scenes[0].beats[0].actions[0].fraction * LINE_SECONDS == pytest.approx(seconds)
+
+
+def test_the_audio_times_an_action_in_the_pause(make_project) -> None:
+    root = make_project(minimal_config(scenes=[pause_scene([{"dim": "item1", "at": "@stop+4s"}, {"dim": "item2", "at": "@stop+9s"}])]))
+    align(root / "audio", "s_b1", LINE, 3.0, 0.1)
+    assert moments(Project.load(root)) == pytest.approx([0.4 + 4.0, 3.0 + 5.0 - 0.1])
+
+
+def test_validate_warns_of_an_action_past_the_pause(make_project) -> None:
+    actions = [{"dim": "item1", "at": "@stop+4s"}, {"highlight": "item2", "at": "@stop+9s"}]
+    root = make_project(minimal_config(scenes=[pause_scene(actions)]))
+    (warning,) = word_anchor_warnings(Project.load(root))
+    assert warning in validate_warnings(Project.load(root))
+    assert warning.startswith("scene 's' beat 's_b1': highlight item2 at '@stop+9s' falls 2.82 s after the beat's end")
+    assert warning.endswith("or the beat a longer pause (pause: 8)")
+    align(root / "audio", "s_b1", LINE, 6.0, 0.5)   # stop at 2 s, the beat ends at 11 s
+    assert word_anchor_warnings(Project.load(root)) == []
+    joined = make_project(minimal_config(scenes=[pause_scene([{"dim": "item1", "at": "@stop+4s"}], None, overlap=0.2)]), folder="joined")
+    project = Project.load(joined)
+    assert project.config.scenes[0].beats[0].actions[0].fraction == MAX_FRACTION
+    (warning,) = word_anchor_warnings(project)
+    assert warning.endswith("give the anchor a smaller offset")
+
+
+def test_a_translated_beat_keeps_its_moment_in_the_pause(make_project) -> None:
+    def load(offset: str) -> Project:
+        data = minimal_config(scenes=[pause_scene([{"dim": "item1", "at": f"@stop+{offset}"}])], variants={"pt": {"language": "pt-BR", "translations": "pt.yaml"}})
+        root = make_project(data, folder=offset.replace(".", "_"))
+        assert main(["translate-template", str(root), "--variant", "pt", "--output", str(root / "pt.yaml")]) == 0
+        doc = yaml.safe_load((root / "pt.yaml").read_text(encoding="utf-8"))
+        (key,) = [k for k in doc["entries"] if k.endswith("s_b1.text")]
+        doc["entries"][key]["text"] = "Agora pare aqui por favor, meu caro amigo."
+        (root / "pt.yaml").write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+        return Project.load(root, variant="pt")
+
+    stop = estimate_word_times(LINE.split(), 0.0, LINE_SECONDS, "pt-BR")[1].start   # the variant's language times the source line too
+    after_line = stop + 4.0 - LINE_SECONDS
+    project = load("4.0s")
+    beat_1 = project.config.scenes[0].beats[0]
+    assert beat_1.text.startswith("Agora")
+    assert moments(project) == pytest.approx([beat_1.estimated_duration(project.config.narration.words_per_second) + after_line])
+    parse_config(project.config.model_dump(mode="json", by_alias=True, exclude_none=True))   # written, it is still a config
+    assert beat_1.actions[0].shorthand()["at"] == MAX_FRACTION
+    assert fingerprint_inputs(project, "s") != fingerprint_inputs(load("3.0s"), "s")
+    align(project.audio_dir, "s_b1", beat_1.text, 5.0, 0.1)
+    assert moments(Project.load(project.root, variant="pt")) == pytest.approx([5.0 + after_line])
 
 
 # ----- a beat the next one joins ----------------------------------------------------------------------

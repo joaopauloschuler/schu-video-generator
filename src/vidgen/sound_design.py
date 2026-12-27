@@ -34,6 +34,7 @@ from vidgen.ambience import BEDS, set_ambience
 from vidgen.config import AmbienceConfig, BeatConfig, SceneConfig
 from vidgen.sfx import SfxEvent, repeated
 from vidgen.staging import cue_room, repeat_pans, stage_pan
+from vidgen.word_anchors import latest_fraction
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -350,7 +351,8 @@ def stage_sounds(project: Project, slot: SceneSlot) -> tuple[list[SfxEvent], lis
             if act.action not in STAGE_SOUND_ACTIONS:
                 continue
             animates = act.action not in ("knock", "switch_on", "switch_off")   # these are cued as their beat starts
-            at = beat.start + max(act.fraction * beat.body, wait if animates else 0.0)
+            fraction = min(act.fraction, latest_fraction(beat.body, until - beat.start))   # before the next line
+            at = beat.start + max(fraction * beat.body, wait if animates else 0.0)
             limit = until - at
             targets = act.targets()
             if act.action in ("walk_to", "run_to", "enter", "exit"):

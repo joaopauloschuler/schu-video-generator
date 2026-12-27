@@ -558,6 +558,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.video_length import length_warnings
     from vidgen.voices import voice_warnings
     from vidgen.videogen.take_moves import take_warnings
+    from vidgen.word_anchors import word_anchor_warnings
     from vidgen.yaml_comments import yaml_comment_warnings
 
     return (
@@ -586,6 +587,7 @@ def validate_warnings(project: Project) -> list[str]:
         + front_view_warnings(project.config)
         + host_warnings(project.config)
         + overlap_warnings(project.config)
+        + word_anchor_warnings(project)
         + dub_warnings(project)
         + music_warnings(project.config)
         + piece_warnings(project.config, project.root)

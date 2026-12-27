@@ -42,7 +42,7 @@ from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, 
 from vidgen.text_units import estimated_words, text_columns, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
-from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
+from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, MAX_FRACTION, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
 from vidgen.yamlload import refuse_changed_number
 
 ID_PATTERN = r"^[A-Za-z0-9_]+$"
@@ -2332,6 +2332,7 @@ class ActionConfig(BaseModel):
     _shorthand: dict[str, Any] | None = PrivateAttr(default=None)
     _auto: bool = PrivateAttr(default=False)
     _anchor: str | None = PrivateAttr(default=None)
+    _after_line: float | None = PrivateAttr(default=None)
 
     @field_validator("at", mode="before")
     @classmethod
@@ -2359,22 +2360,45 @@ class ActionConfig(BaseModel):
 
     @property
     def fraction(self) -> float:
-        """``at`` as a fraction of the beat (a word anchor not resolved yet: 0)."""
+        """``at`` as a fraction of the beat's narration (a word anchor not resolved yet: 0; 1 or
+        more: in the pause after the line)."""
         return self.at if isinstance(self.at, float | int) else 0.0
 
     def set_fraction(self, fraction: float) -> None:
         """Set ``at`` to the fraction a word anchor resolves to (the anchor is kept)."""
         self.at = fraction
 
+    @property
+    def after_line(self) -> float | None:
+        """Seconds after the end of the line at which it plays, when a translated beat keeps the
+        source's moment in the pause (:meth:`pin_after_line`)."""
+        return self._after_line
+
+    def pin_after_line(self, seconds: float) -> None:
+        """Play it ``seconds`` after the end of the line, however long the line is."""
+        self._after_line = seconds
+
+    @property
+    def follows_line(self) -> bool:
+        """Whether its fraction depends on the line's length and words (:func:`~vidgen.word_anchors.time_beat_anchors` sets it)."""
+        return self._anchor is not None or self._after_line is not None
+
+    @property
+    def written_at(self) -> float | str:
+        """``at`` as a config can say it: the word anchor when there is one, else a fraction below 1."""
+        return self._anchor if self._anchor is not None else self.at if self.fraction < 1 else MAX_FRACTION
+
     @field_serializer("at")
-    def _written_at(self, value: float | str) -> float | str:
-        return self._anchor if self._anchor is not None else value
+    def _serialized_at(self, value: float | str) -> float | str:
+        return self.written_at
 
     @classmethod
-    def automatic(cls, data: dict[str, Any]) -> ActionConfig:
+    def automatic(cls, data: dict[str, Any], together_with: ActionConfig | None = None) -> ActionConfig:
         """An action that automatic directing adds (``auto_direct``), not the
-        config: :attr:`auto` is true."""
-        made = cls.model_validate(data)
+        config: :attr:`auto` is true. ``together_with``: the action whose ``at`` it takes."""
+        made = cls.model_validate(data if together_with is None else {**data, "at": together_with.written_at})
+        if together_with is not None:
+            made.set_fraction(together_with.fraction)
         made._auto = True
         return made
 
@@ -2451,7 +2475,7 @@ class ActionConfig(BaseModel):
         data: dict[str, Any] = {self.action: self.target} if self.target is not None else {"action": self.action}
         data.update(self.options)
         if self._anchor is not None or self.at:
-            data["at"] = self._anchor if self._anchor is not None else self.at
+            data["at"] = self.written_at
         for key in ("until", "run_time"):
             if getattr(self, key) is not None:
                 data[key] = getattr(self, key)

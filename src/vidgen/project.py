@@ -37,7 +37,7 @@ from vidgen.pronunciation import Pronunciation, PronunciationValue, Spoken, buil
 from vidgen.sections import expand_sections, section_error, section_problems
 from vidgen.translation import TranslationReport, apply_translations, names_key, read_translation_file
 from vidgen.variables import Variables, fill, plain_texts
-from vidgen.word_anchors import pin_translated_anchors, retime_project_anchors
+from vidgen.word_anchors import pin_after_lines, pin_translated_anchors, retime_project_anchors
 from vidgen.voices import audio_fields, beat_voice_names, ignored_voice_keys, output_format_problems, resolve_voice, speaker_tags
 from vidgen.voicesounds import is_tagged_voice, voiced_spoken
 from vidgen.yamlload import DuplicateJsonKeyError, DuplicateKeyError, load_json, load_yaml
@@ -298,7 +298,9 @@ def _translated(
     translated = _filled_translation(translated, report, translated_where)
     _confine(translated, root, translated_where)   # an entry can replace any text, a path too
     pin_translated_anchors(translated, data, config)
-    return _parsed(translated, translated_where, origins), source, report
+    parsed = _parsed(translated, translated_where, origins)
+    pin_after_lines(parsed, config)
+    return parsed, source, report
 
 
 def _joined(root: Path, config_file: Path, config: VideoConfig) -> VideoConfig:

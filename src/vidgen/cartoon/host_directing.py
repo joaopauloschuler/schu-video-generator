@@ -132,7 +132,7 @@ def plan_host_directions(beats: Sequence[HostBeat], *, present: bool = True) -> 
         if "looks" in beat.kinds and not added and not written & {"host_point", "host_look"}:
             marked = next((act for act in beat.actions if act.action in HIGHLIGHTING and act.targets()), None)
             if marked is not None:
-                added.append(_auto({"action": "host_look", "target": marked.targets()[0], "at": marked.at}))
+                added.append(ActionConfig.automatic({"action": "host_look", "target": marked.targets()[0]}, together_with=marked))
             elif focus:
                 added.append(_auto({"action": "host_look", "target": focus[0]}))
         result = next((step.result for step in beat.steps if step.result is not None), None)
