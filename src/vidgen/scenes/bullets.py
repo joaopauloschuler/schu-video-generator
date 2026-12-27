@@ -17,7 +17,7 @@ class BulletItem(SceneParams):
     also_accepts = (str,)
     text_shorthand = {str: "text"}
 
-    text: TranslatableStr = Field(min_length=1)
+    text: TranslatableWords = Field(min_length=1)
     """The item's text; $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Icon in the marker column (replaces the bullet; beside the number), in marker_color."""
@@ -47,7 +47,7 @@ class Bullets(NarratedScene):
     inline_marks = ("heading", "items")
 
     class Params(SceneParams):
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first item; $formula$, `code` and **bold** are drawn."""
         items: list[BulletItem] = Field(min_length=1)
         """The list items (at least one): text, or {text, icon}; item i appears at beat i."""

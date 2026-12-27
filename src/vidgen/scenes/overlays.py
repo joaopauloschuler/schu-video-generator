@@ -76,9 +76,9 @@ class LowerThird(Overlay):
     yields = True
 
     class Options(OverlayOptions):
-        name: TranslatableStr = Field(min_length=1)
+        name: TranslatableWords = Field(min_length=1)
         """The main line (a person's or a place's name)."""
-        title: TranslatableStr | None = None
+        title: TranslatableWords | None = None
         """The second line (role, affiliation, context)."""
         icon: IconName | None = None
         """An icon left of the text."""
@@ -209,7 +209,7 @@ class Hook(Overlay):
     layer = 11   # over the captions
 
     class Options(OverlayOptions):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The hook's words (a question or a promise; a few words read in a second)."""
         at: float = Field(0.0, ge=0)
         """When it pops in: seconds into the video."""

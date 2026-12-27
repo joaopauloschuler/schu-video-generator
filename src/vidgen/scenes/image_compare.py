@@ -173,7 +173,7 @@ class ImageCompare(NarratedScene):
         """horizontal: the divider moves left and right; vertical: up and down (before is above it)."""
         steps: list[float | Literal["before", "after"]] | None = Field(default=None, min_length=1)
         """Where the divider goes, one per beat: before or after (only that picture), or the share (0-1) that still shows before. Default: before, after, 0.5 (before, 0.5 with fewer than three beats)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the picture."""
         color: ThemeColor = "text"
         """Label color."""

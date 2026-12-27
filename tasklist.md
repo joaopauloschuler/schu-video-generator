@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 705** (the last completed step is 704). Each step raises this number in its commit.
+**Next step number: 706** (the last completed step is 705). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -811,7 +811,8 @@ Nice-to-have / performance
 - [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
 - [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
 - [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip
-- [ ] A text of only spaces (a label of `comparison`, `excerpt`, `sequence`) passes `vidgen validate`, then stops the render with "text is empty" without naming the parameter
+- [ ] A `zoom` made during a `shot`, with an `until` beyond the shot's end, returns the camera to the ended shot's view
+- [ ] The action shorthand `{x: [1, 2], zoom: axes}` fails validation when its keys are sorted: `x` is read as the action
 - [ ] Translation check of `vidgen validate`: numbers up to 20 are not compared when neither language is English or Portuguese; a text with "25 thousand", "4K" or a number above twenty in words is not checked for numbers (`translation_check.py`)
 - [ ] Feature: `vidgen plan talk.m4a`: a draft from a spoken recording: transcribed on this computer, planned as prose, and the recording cut into the beats' narration (`import_narration`)
 - [ ] Feature: `chapter` with `agenda: true`: the list of all chapters, finished ones ticked and the current one lit, from `chapter_marks` (`chapters.py`)

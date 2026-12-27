@@ -192,7 +192,7 @@ class CodeMorph(CodeListing):
         """The versions in order (at least two): each the code (a string) or {code | path, highlight}; version i shows at beat i."""
         language: str | None = None
         """Pygments lexer name; default: from the first file name, else python."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Window title."""
         line_numbers: bool = True
         """Show line numbers."""

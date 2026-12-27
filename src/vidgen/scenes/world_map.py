@@ -351,7 +351,7 @@ class WorldMap(NarratedScene):
     target_patterns = ("title", "map", "legend", "country:<code>", "pin<N>", "pin:<label>", "arc<N>", "route", "leg<N>", "step<N>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the map."""
         view: str | list[float] = "auto"
         """What the map shows: auto (fits the countries, pins, arcs and the route; the world when there are none), world, europe, africa, asia, middle_east, north_america, south_america, oceania, or [lon_min, lat_min, lon_max, lat_max] (lon_max < lon_min crosses the date line)."""
@@ -399,13 +399,13 @@ class WorldMap(NarratedScene):
         """Appended to the legend ticks."""
         legend: bool = True
         """Show the choropleth's colour scale as a bar below the map."""
-        legend_label: TranslatableStr = ""
+        legend_label: TranslatableWords = ""
         """Title over the legend bar (what the colour means)."""
         label_size: ThemeSize = "caption"
         """Size of country, pin and arc labels (never below the readable size)."""
         focus_scale: float = Field(default=3.0, gt=1.0, le=4.0)
         """Largest magnification of focus: true."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the map (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

@@ -21,7 +21,7 @@ class ComparisonPoint(SceneParams):
     also_accepts = (str,)
     text_shorthand = {str: "text"}
 
-    text: TranslatableStr = Field(min_length=1)
+    text: TranslatableWords = Field(min_length=1)
     """The point's text; $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Icon in place of the column's marker, in the column's tone colour."""
@@ -40,7 +40,7 @@ class ComparisonPoint(SceneParams):
 class ComparisonColumn(SceneParams):
     """One column: ``{heading, icon?, tone?, points}``."""
 
-    heading: TranslatableStr = Field(min_length=1)
+    heading: TranslatableWords = Field(min_length=1)
     """The column's heading ('Before', 'Option A'); $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Optional icon left of the heading, in the tone colour."""
@@ -77,9 +77,9 @@ class Comparison(NarratedScene):
     class Params(SceneParams):
         columns: list[ComparisonColumn] = Field(min_length=2, max_length=3)
         """Two or three columns, {heading, icon?, tone?, points}, left to right (top to bottom in 9:16)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the columns; $formula$, `code` and **bold** are drawn."""
-        verdict: TranslatableStr = ""
+        verdict: TranslatableWords = ""
         """Optional conclusion under the columns, shown in a last step; $formula$, `code` and **bold** are drawn."""
         reveal: Literal["columns", "rows", "all"] = "columns"
         """columns: one column per beat; rows: headings, then one point of every column per beat; all: everything in beat 1."""

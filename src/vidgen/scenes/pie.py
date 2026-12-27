@@ -71,7 +71,7 @@ class Pie(NarratedScene):
         (a donut with centre text) and ``legend`` (when the names are in a legend)."""
         names = ["title"] if params.title else []
         for i, s in enumerate(params.slices(), start=1):
-            names += [f"slice{i}", f"slice:{s.label}"]
+            names += [f"slice{i}", *labelled("slice", s.label)]
         if params.donut and params.center_text():
             names.append("center")
         return names + (["legend"] if params.uses_legend() else [])
@@ -90,15 +90,15 @@ class Pie(NarratedScene):
         """One value per label (0 or more); each slice's share is its value / the total."""
         data: DataParam = None
         """Read labels and values from a CSV file instead: {file, labels, values} name its columns; where, first and last choose rows."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
         donut: bool = False
         """Draw a ring instead of a full pie, with the total (or center) in the hole."""
         hole: float = Field(default=0.58, ge=0.3, le=0.85)
         """Donut hole radius as a share of the outer radius."""
-        center: TranslatableStr | None = None
+        center: TranslatableWords | None = None
         """Text in the donut hole; default: the total (value_format and unit); "" leaves it empty."""
-        center_label: TranslatableStr = ""
+        center_label: TranslatableWords = ""
         """A smaller line under the centre text (e.g. 'visits')."""
         show_values: Literal["percent", "value", "both", "none"] = "percent"
         """What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. With unit '%' the value is the share, written once."""
@@ -140,7 +140,7 @@ class Pie(NarratedScene):
         """Size of slice labels and the legend (never below the readable minimum; shrinks towards it when labels do not fit)."""
         center_size: ThemeSize = "title"
         """Size of the donut's centre text (fitted into the hole)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -192,9 +192,21 @@ class Pie(NarratedScene):
                 raise ValueError(f"other_label {self.other_label!r} is also a label; choose another name")
             if self.rest is not None and self.rest in [s.label for s in drawn[:-1]] + self.labels:
                 raise ValueError(f"rest {self.rest!r} is also the name of another slice; choose another name")
+            if not self.uses_legend():
+                self._check_names(drawn)
             if self.highlight is not None:
                 self.highlight_index()
             return self
+
+        def _check_names(self, drawn: list[PieSlice]) -> None:
+            """Refuse a blank name among the ``drawn`` slices, which are labelled one by one."""
+            blank = next((s for s in drawn if not s.label.strip()), None)
+            if blank is None:
+                return
+            if blank.other:
+                raise ValueError("other_label is empty")
+            where = f"labels[{self.labels.index(blank.label)}]" if blank.label in self.labels else "rest"
+            raise ValueError(f"{where} is empty; every slice needs a name")
 
         def is_percent(self) -> bool:
             """Whether the values are percentages (``unit: "%"``)."""
@@ -690,7 +702,7 @@ class Pie(NarratedScene):
 
         targets = [
             self.target(
-                [f"slice{i + 1}", f"slice:{s.label}"], parts(i), entrance=lambda i=i: [sweep(i, window(0, 0.65)), *extras(i, window(0.55, 1.0))],
+                [f"slice{i + 1}", *labelled("slice", s.label)], parts(i), entrance=lambda i=i: [sweep(i, window(0, 0.65)), *extras(i, window(0.55, 1.0))],
                 outline=wedges[i], on_fill=[(labels[i], wedges[i])] if i in self._inside else [],
             )
             for i, s in enumerate(slices)

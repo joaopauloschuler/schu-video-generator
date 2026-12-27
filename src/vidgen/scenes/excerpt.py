@@ -73,9 +73,9 @@ class Excerpt(NarratedScene):
         """The passage, word for word (at most 1200 characters)."""
         marks: list[ExcerptMark] = Field(min_length=1, max_length=12)
         """The words to mark, one per step (1-12): their text, or {text, style?, color?, occurrence?}."""
-        source: TranslatableStr = ""
+        source: TranslatableWords = ""
         """Where the passage is from, under it."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Optional title on top."""
         size: ThemeSize = "subtitle"
         """Passage text size (shrunk if long)."""

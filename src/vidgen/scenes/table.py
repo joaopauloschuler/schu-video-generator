@@ -82,9 +82,9 @@ class Table(NarratedScene):
         """Column headings (optional); sets the number of columns; $formula$, `code` and **bold** are drawn."""
         data: DataParam = None
         """Read header and rows from a CSV file instead: {file, columns: [...]} name its columns (default: all); where, first and last choose rows."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the table; $formula$, `code` and **bold** are drawn."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the table (e.g. the source); $formula$, `code` and **bold** are drawn."""
         align: Align | list[Align] = "auto"
         """Alignment of every column or one per column: auto (numbers right, marks centred, text left), left, center, right."""

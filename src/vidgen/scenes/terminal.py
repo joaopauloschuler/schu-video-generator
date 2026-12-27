@@ -327,7 +327,7 @@ class Terminal(CodeListing):
         """Characters typed per second (a command too long for its beat is typed faster)."""
         code: TerminalCode | None = None
         """A code listing beside the terminal (above it in a vertical frame): {code | path, language, highlight}."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the window(s)."""
         prompt_color: ThemeColor = "accent"
         """Colour of the prompt."""

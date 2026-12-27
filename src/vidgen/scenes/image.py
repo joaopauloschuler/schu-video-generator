@@ -144,7 +144,7 @@ class Image(NarratedScene):
         """Image file relative to the project folder, e.g. assets/photo.jpg (or generate)."""
         generate: GenerateImage | None = None
         """A generated picture instead of a file: {prompt, negative, style, aspect, seed} or the prompt; made by `vidgen imagegen`, a placeholder until then."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Caption text."""
         fit: Literal["contain", "cover"] = "contain"
         """contain: whole image, caption below; cover: fills the frame (cropped), caption on a band."""

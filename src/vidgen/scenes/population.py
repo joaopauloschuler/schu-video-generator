@@ -65,7 +65,7 @@ class PopulationScene(NarratedScene):
     mid_still_actions = frozenset({"simulate", "resample"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         model: Literal["hardy_weinberg", "drift", "selection", "mutation", "migration", "bottleneck", "founder"] = "hardy_weinberg"
         """hardy_weinberg (worked numbers) or a seeded simulation: drift, selection, mutation, migration, bottleneck, founder."""

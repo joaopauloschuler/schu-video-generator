@@ -201,9 +201,9 @@ class LineChart(ChangingChart, NarratedScene):
         return [f"{text}#{texts[:i].count(text) + 1}" if texts.count(text) > 1 else text for i, text in enumerate(texts)]
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        x: list[float] | list[TranslatableStr] = Field(min_length=2)
+        x: list[float] | list[TranslatableWords] = Field(min_length=2)
         """X values: increasing numbers, dates (YYYY, YYYY-MM or YYYY-MM-DD, each after the one before) or category names."""
         x_spacing: Literal["auto", "even"] = "auto"
         """auto: when every x is a date, each stands at its true position in time; even: dates stand at equal distances, as categories do, in any order. Numbers always stand at their values."""
@@ -211,9 +211,9 @@ class LineChart(ChangingChart, NarratedScene):
         """{name: [values]} or a list of {name, values, color}; one value per x, null for a missing one (the line has a gap there)."""
         data: DataParam = None
         """Read x and series from a CSV file instead: {file, x, series: [...]} name its columns; where, first and last choose rows."""
-        x_label: TranslatableStr = ""
+        x_label: TranslatableWords = ""
         """X axis label."""
-        y_label: TranslatableStr = ""
+        y_label: TranslatableWords = ""
         """Y axis label."""
         y_min: float | None = None
         """Lower end of the y axis; default: from the data."""
@@ -247,7 +247,7 @@ class LineChart(ChangingChart, NarratedScene):
         """Label the end of each line with its name and value."""
         dots: bool | None = None
         """Markers at the data points; default: when there are at most 12 points."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -286,6 +286,8 @@ class LineChart(ChangingChart, NarratedScene):
 
         @model_validator(mode="after")
         def _consistent(self) -> SceneParams:
+            if "" in self.x:
+                raise ValueError(f"x[{self.x.index('')}] is empty; every x needs a text")
             series = self.series_list()
             for s in series:
                 if len(s.values) != len(self.x):
@@ -295,6 +297,8 @@ class LineChart(ChangingChart, NarratedScene):
                 if self.changes and None in s.values:
                     raise ValueError(f"changes cannot be used with missing values (null) in series {s.name!r}")
             names = [s.name for s in series]
+            if "" in names:
+                raise ValueError(f"series: number {names.index('') + 1} has an empty name")
             for name in names:
                 if names.count(name) > 1:
                     raise ValueError(f"two series are named {name!r}; give each its own name")
@@ -369,6 +373,8 @@ class LineChart(ChangingChart, NarratedScene):
                     raise ValueError(f"periods[{i}]: from must come before to")
             if self.forecast_from is None:
                 return
+            if not self.forecast_label.strip():
+                raise ValueError("forecast_label is empty")
             if self.changes:
                 raise ValueError("forecast_from cannot be used with changes")
             start = self.position_of(self.forecast_from, "forecast_from")

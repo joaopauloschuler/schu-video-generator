@@ -433,7 +433,7 @@ class Molecule(MoleculeRuntime, GeneExpression, NarratedScene):
     mid_still_actions = frozenset(GENE_ACTIONS)
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         membrane: str = "none"
         """none (a solution) or the membrane across the view: plasma, inner_mitochondrial, thylakoid, er, bacterial, endosomal, lysosomal, golgi, vesicle, outer_mitochondrial (or a full name: plasma_membrane…)."""

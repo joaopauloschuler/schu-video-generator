@@ -37,7 +37,7 @@ class Equation(NarratedScene):
     class Params(SceneParams):
         latex: str | list[str]
         """Math-mode LaTeX (no $); a list is a sequence of steps, step i at beat i."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Caption under the formula."""
         size: ThemeSize = 96
         """Formula size."""

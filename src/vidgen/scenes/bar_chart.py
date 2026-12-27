@@ -86,7 +86,7 @@ class BarChart(ChangingChart, NarratedScene):
         if params.series:
             return names + series_names(params)
         for i, label in enumerate(params.labels, start=1):
-            names += [f"bar{i}", f"bar:{label}"]
+            names += [f"bar{i}", *labelled("bar", label)]
         names += label_names("line", params.reference_lines)
         names += [f"change{k}" for k in range(1, len(params.changes) + 1)]
         return names + (["difference"] if params.difference else [])
@@ -111,10 +111,10 @@ class BarChart(ChangingChart, NarratedScene):
         return steps + ([RevealStep(f"bar{hi + 1}", closing=True)] if hi is not None else [])
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        labels: list[TranslatableStr] = Field(min_length=1)
-        """Bar labels (with series: the categories)."""
+        labels: list[TranslatableWords] = Field(min_length=1)
+        """Bar labels (with series: the categories). "" leaves the space under a bar empty (not with series)."""
         values: list[UnchangedFloat] = Field(default_factory=list, min_length=1)
         """One value per label; negatives allowed. Required without series."""
         series: list[BarSeries] = Field(default_factory=list)
@@ -147,7 +147,7 @@ class BarChart(ChangingChart, NarratedScene):
         """all: every bar grows in beat 1; per_beat: bar i (with series: every bar of series i) grows at beat i."""
         baseline: float = 0.0
         """Value the bars start from (e.g. 1.0 for losses)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -324,11 +324,11 @@ class BarChart(ChangingChart, NarratedScene):
 
         def grow(i: int) -> list[Animation]:
             v, slot = self._values[i], self._slots[i]
-            return [*self._grow_bar(bar_rects[i], start_labels[i], v, horizontal, lambda value: set_label(i, value, slot)), FadeIn(cats[i])]
+            return [*self._grow_bar(bar_rects[i], start_labels[i], v, horizontal, lambda value: set_label(i, value, slot)), *([FadeIn(cats[i])] if p.labels[i] else [])]
 
         bars = [
             self.target(
-                [f"bar{i + 1}", f"bar:{lab}"],
+                [f"bar{i + 1}", *labelled("bar", lab)],
                 VGroup(bar_rects[i], start_labels[i], cats[i]),
                 entrance=lambda i=i: grow(i),
                 outline=outlines[i],
@@ -543,6 +543,11 @@ class BarChart(ChangingChart, NarratedScene):
 
     # ----- layouts ---------------------------------------------------------------------------
 
+    @staticmethod
+    def _category(label: str, width: float, size: float, height: float | None = None, align: str = "center") -> Mobject:
+        """A category label no wider than ``width``; an empty group for an empty one."""
+        return fit_text(label, width, height, size=size, min_size=readable_size(), color="text", align=align) if label else VGroup()
+
     def _vertical(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float], per_slot: int = 1) -> dict:
         """The layout of vertical bars for ``values`` (every state's): category labels, the
         axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (the
@@ -556,7 +561,7 @@ class BarChart(ChangingChart, NarratedScene):
         slot_w = plot_w / n
         pitch = bar_pitch(slot_w, per_slot, MAX_BAR_WIDTH)
         bar_w = pitch * (1 if per_slot == 1 else GROUP_FILL)
-        cats = [fit_text(lab, slot_w * 0.94, body.height * 0.14, size=label_size, min_size=readable_size(), color="text") for lab in p.labels]
+        cats = [self._category(lab, slot_w * 0.94, label_size, height=body.height * 0.14) for lab in p.labels]
         cat_h = max(c.height for c in cats)
         val_h = max(f.height for f in finals)
         bottom, top = body.y0, body.y1
@@ -597,7 +602,7 @@ class BarChart(ChangingChart, NarratedScene):
         """The rows of horizontal bars (``per_slot`` bars each): category labels, the x where the
         value labels and bars may start, and a row's height."""
         labels = self.params.labels
-        cats = [fit_text(lab, body.width * 0.3, size=label_size, min_size=readable_size(), color="text", align="right") for lab in labels]
+        cats = [self._category(lab, body.width * 0.3, label_size, align="right") for lab in labels]
         tallest = max(c.height for c in cats)
         slot_h = min(body.height / len(labels), max(self.slot_height[self.is_portrait] * (1 + per_slot) / 2, tallest + 0.3))
         return cats, body.x0 + max(c.width for c in cats) + 0.35, slot_h

@@ -63,7 +63,7 @@ class Metabolism(NarratedScene):
     mid_still_actions = frozenset({"advance"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         process: str
         """glycolysis, link_reaction, tca (the citric acid cycle), etc (electron transport chain and ATP synthase), light_reactions."""

@@ -357,7 +357,10 @@ errors in every number; a model that needs them sets `model_config = {"allow_inf
 TranslatableStr = ""`, `labels: list[TranslatableStr]`, `TranslatableStr | None`, or as a mapping
 key: `dict[TranslatableStr, list[float]]`): `vidgen translate-template` lists it and a
 translation file replaces it (docs/CONFIG.md "Languages and translations"); ids, paths, colours,
-number formats, code and LaTeX stay `str`. A param that names such a text (a `highlight` by
+number formats, code and LaTeX stay `str`. A text that `fit_text` draws on its own is better typed
+`TranslatableWords`: a value of only spaces is then `""` (skip it with `if p.note:`), or fails
+`vidgen validate` with `Field(min_length=1)`; as `TranslatableStr` it stops the render. In a list write
+`list[Annotated[TranslatableWords, Field(min_length=1)]]`. A param that names such a text (a `highlight` by
 label) is typed `TextRef`: it follows the text's translation, as do action targets
 `kind:<text>`. A nested model's shorthand that holds text says so with the class attribute
 `text_shorthand`, keyed by the raw value's type: `{str: "text"}` (the string is the text, like a

@@ -28,9 +28,9 @@ class Stat(KeyNumber, NarratedScene):
     class Params(SceneParams):
         value: UnchangedFloat
         """The number shown."""
-        label: TranslatableStr = ""
+        label: TranslatableWords = ""
         """What the number is, under it (e.g. 'of developers use AI tools')."""
-        context: TranslatableStr = ""
+        context: TranslatableWords = ""
         """A smaller line at the bottom: period, population, source."""
         prefix: TranslatableStr = ""
         """Before the number, same size (e.g. '$')."""

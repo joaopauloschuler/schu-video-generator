@@ -63,7 +63,7 @@ class CellCycle(NarratedScene):
     mid_still_actions = frozenset({"advance", "checkpoint"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         mode: Literal["cycle", "mitosis", "meiosis"] = "cycle"
         """cycle: the cell cycle as a ring with the cyclin levels; mitosis or meiosis: a dividing cell."""

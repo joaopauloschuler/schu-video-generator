@@ -22,9 +22,9 @@ class TimelineEvent(SceneParams):
     """The date or label shown above the title ('1969', 'March 2024', 'Phase 1')."""
     until: str | int | float | None = None
     """End of a period that starts at the date, drawn as a bar: a number, a year, YYYY-MM(-DD) or now (needs spacing: proportional)."""
-    title: TranslatableStr = Field(min_length=1)
+    title: TranslatableWords = Field(min_length=1)
     """What happened (wrapped to fit)."""
-    text: TranslatableStr = ""
+    text: TranslatableWords = ""
     """Optional detail line under the title, smaller and dimmer."""
     icon: IconName | None = None
     """Optional icon in the event's marker on the axis."""
@@ -129,7 +129,7 @@ class Timeline(NarratedScene):
     class Params(SceneParams):
         events: list[TimelineEvent] = Field(min_length=2, max_length=10)
         """The events in time order, {date, until?, title, text?, icon?, at?} (2-10; 3-6 read best)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the timeline."""
         orientation: Literal["auto", "horizontal", "vertical"] = "auto"
         """auto: a horizontal axis in landscape and square frames, a vertical one in portrait."""
@@ -195,6 +195,8 @@ class Timeline(NarratedScene):
                 ref = getattr(self, where)
                 if ref is not None:
                     self.event_index(ref, where)
+            if self.now is not None and not self.now_label.strip():
+                raise ValueError("now_label is empty")
             for i, event in enumerate(self.events):
                 self._check_period(f"events[{i}] ({event.shown()!r})", event)
             return self

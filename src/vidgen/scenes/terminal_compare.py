@@ -102,7 +102,7 @@ class TerminalCompare(NarratedScene):
     target_patterns = ("title", "left", "right")
 
     class Params(ComparisonParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Optional heading above the panels."""
         size: ThemeSize = "caption"
         """Terminal text size (at least the readable minimum). Long lines wrap."""

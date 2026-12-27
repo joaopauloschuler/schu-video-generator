@@ -4376,7 +4376,7 @@ units, notes, callout labels...; JSON Schema `x-vidgen-text: text`), not ids, pa
 icons, number formats, code or LaTeX. Params that name a text of the scene (`highlight: "4K"` of
 a bar chart, `now` of a timeline; `x-vidgen-text: ref`) and action targets naming one
 (`bar:4K`, `item:<text>`, `point:<series>@N`) follow its translation through `references`.
-Project scene types mark their own params with `TranslatableStr` / `TextRef`
+Project scene types mark their own params with `TranslatableStr` / `TranslatableWords` / `TextRef`
 (docs/EXTENDING.md).
 
 **A new language.** Give only the tag: `vidgen translate-template --lang pt-BR` writes
@@ -6813,7 +6813,7 @@ size, each side of the axis reserves only the width of its own labels.
 
 | param | type | default | |
 |---|---|---|---|
-| `labels` | list[str] | required | |
+| `labels` | list[str] | required | `""` leaves the space under a bar empty (not with `series`, whose categories all need a label) |
 | `values` | list[float] | required without `series` | same length as `labels`; negatives allowed |
 | `series` | list | `[]` | 2 to 4 of `{name, values, color}` instead of `values`: grouped bars, see above; `color` defaults to that of the [term](#one-colour-per-concept-terms) the name is, else the palette's at the series' position |
 | `data` | mapping | none | the labels and values (or series) [from a CSV file](#data-from-a-csv-file-data) instead: `{file, labels, values}` or `{file, labels, series: [...]}` |

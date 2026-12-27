@@ -152,7 +152,7 @@ from vidgen.videoplan import Chapter, video_chapters  # noqa: E402
 from vidgen.carry import carry_move  # noqa: E402
 from vidgen.voices import speaker_color, speaker_label, speaker_prefix  # noqa: E402
 from vidgen.voice_effects import VOICE_EFFECTS, VoiceEffect, effect_filter, voice_effect  # noqa: E402
-from vidgen.translation import TextRef, TranslatableStr  # noqa: E402
+from vidgen.translation import TextRef, TranslatableStr, TranslatableWords  # noqa: E402
 from vidgen.languages import LanguageRules, language_rules  # noqa: E402
 from vidgen.imagegen import GenerateImage, generated_image  # noqa: E402
 from vidgen.videogen import MediaInput, VideoRequest  # noqa: E402
@@ -912,6 +912,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "Icon",
     "IconName",
     "TranslatableStr",
+    "TranslatableWords",
     "TextRef",
     "LanguageRules",
     "language_rules",

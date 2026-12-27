@@ -20,8 +20,8 @@ a translation, or whose source changed more (*stale*), keeps the source text; ``
 lists them.
 
 **What is translatable** is declared by the models: a ``Params`` / options field typed
-:data:`TranslatableStr` (or a model's :attr:`text_shorthand` / :attr:`text_defaults`) holds
-on-screen text; a :data:`TextRef` field names such a text (a bar chart's ``highlight: "4K"``) and
+:data:`TranslatableStr` or :data:`TranslatableWords` (or a model's :attr:`text_shorthand` /
+:attr:`text_defaults`) holds on-screen text; a :data:`TextRef` field names such a text (a bar chart's ``highlight: "4K"``) and
 follows its translation. Beat texts, a scene's ``chapter``, the video ``title``, ``metadata``
 texts, ``chapters.intro``, the ``title`` and ``description`` of ``publish`` and the thumbnail's
 ``title``, ``subtitle`` and ``highlight`` are translatable too.
@@ -55,7 +55,7 @@ from os.path import commonprefix
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Union
 
-from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, GetJsonSchemaHandler, ValidationError, field_validator, model_validator
 
 from vidgen.config import ACTION_KEYS, ID_PATTERN, OVERLAY_KEYS, LanguageTag
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
@@ -84,11 +84,18 @@ class TextMarker(NamedTuple):
         return schema
 
 
+def _blank_to_empty(value: Any) -> Any:
+    return "" if isinstance(value, str) and not value.strip() else value
+
+
 TRANSLATABLE = TextMarker("text")
 TEXT_REF = TextMarker("ref")
 #: A ``Params`` / options field holding text shown on screen (listed by ``vidgen
 #: translate-template`` and replaced by a translation file).
 TranslatableStr = Annotated[str, TRANSLATABLE]
+#: A :data:`TranslatableStr` drawn as a text of its own: only spaces count as no text, so they fail
+#: ``min_length=1`` and else draw what ``""`` draws. Not for a text where a space means something.
+TranslatableWords = Annotated[str, BeforeValidator(_blank_to_empty), TRANSLATABLE]
 #: A field naming a text of the same scene (a label used as an id: ``highlight: "4K"``); it is
 #: not listed for translators and follows the translation of the text it names.
 TextRef = Annotated[str, TEXT_REF]

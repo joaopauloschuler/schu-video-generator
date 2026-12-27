@@ -62,7 +62,7 @@ class DiagramNode(SceneParams):
 
     id: str
     """Name used by edges, steps and targets (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Text in the node (default: the id; wrapped to fit); $formula$, `code` and **bold** are drawn."""
     shape: Shape | None = None
     """box, round, pill, circle, diamond or cylinder (default: the scene's shape)."""
@@ -104,7 +104,7 @@ class DiagramEdge(SceneParams):
     """Node id the edge starts at."""
     to: str
     """Node id the arrow points to."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Optional text on the edge, near its start; $formula$, `code` and **bold** are drawn."""
     style: Literal["solid", "dashed"] = "solid"
     """solid or dashed line."""
@@ -170,7 +170,7 @@ class Diagram(NarratedScene):
         """The nodes: an id string, or {id, label?, shape?, icon?, color?} (1-30; up to ~12 read well)."""
         edges: list[DiagramEdge] = Field(default_factory=list, max_length=60)
         """The edges: 'a -> b', 'a -> b: label', 'a --> b' (dashed), chains 'a -> b -> c', or {from, to, label?, style?, color?}."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the diagram; $formula$, `code` and **bold** are drawn."""
         direction: Literal["auto", "LR", "TB"] = "auto"
         """LR: layers left to right; TB: top to bottom; auto: LR in landscape and square frames, TB in portrait (the other one if it keeps text much larger)."""

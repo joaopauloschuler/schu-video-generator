@@ -63,9 +63,9 @@ class StandardModel(NarratedScene):
                        "group:<group>", "row:<row>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the chart."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart."""
         source: bool = True
         """Print where the values come from (PDG 2024, the quark-mass scheme)."""

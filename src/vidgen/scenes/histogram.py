@@ -151,11 +151,11 @@ class Histogram(NarratedScene):
         """Text before the median's value; empty: the value alone."""
         highlight: one_or_many(int | str) = Field(default_factory=list)
         """Bins emphasised in a last step: 0-based index or range ('10-20', or '3' in quotes with one bin per whole number); the others dim."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        x_label: TranslatableStr = ""
+        x_label: TranslatableWords = ""
         """X axis label (what was measured)."""
-        y_label: TranslatableStr = ""
+        y_label: TranslatableWords = ""
         """Y axis label (e.g. 'count')."""
         x_format: str | None = None
         """Python format for the numbers on the x axis and in bin:<range> names; default: automatic."""
@@ -173,7 +173,7 @@ class Histogram(NarratedScene):
         """Fill of highlighted bins."""
         label_size: ThemeSize = "caption"
         """Size of tick labels, axis labels, marker labels and the legend (never below the readable minimum)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

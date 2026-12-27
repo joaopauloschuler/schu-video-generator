@@ -37,7 +37,7 @@ class Event(SceneParams):
 
     at: XValue
     """Where: a number or a date within the x axis, also between two x values; with category names, one of them."""
-    label: TranslatableStr = Field(min_length=1)
+    label: TranslatableWords = Field(min_length=1)
     """What happened, in a few words."""
     color: ThemeColor = "text"
     """Color of the line and its label."""
@@ -50,7 +50,7 @@ class Period(SceneParams):
     """Where it starts (as an event's at)."""
     to: XValue
     """Where it ends, after from."""
-    label: TranslatableStr = Field(min_length=1)
+    label: TranslatableWords = Field(min_length=1)
     """What the span is, in a few words."""
     color: ThemeColor = "accent"
     """Color of the shading and the label."""

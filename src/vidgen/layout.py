@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from manim import NORMAL, Group, Mobject, Paragraph, Rectangle, RoundedRectangle, Text, VGroup, VMobject, config
 
 from vidgen.drawable import prose_text
-from vidgen.errors import VidgenError
+from vidgen.errors import EmptyTextError, VidgenError
 from vidgen.helpers import resolve_color
 from vidgen.icon_mobject import scale_icon_strokes
 from vidgen.inline_marks import MarkedText, marked_text, plain_text
@@ -225,7 +225,7 @@ def fit_text_sized(
     marked = marked_text(text) if rich else None
     normalized = marked.text if marked else normalize_text(prose_text(text))
     if not normalized:
-        raise VidgenError("fit_text: text is empty")
+        raise EmptyTextError("fit_text: text is empty")
     kwargs: dict[str, Any] = {
         "font": font or (theme.font_for(role) if role else theme.font),
         "color": resolve_color(color, theme),
@@ -626,7 +626,7 @@ def _metrics_of(
     marked = marked_text(text) if rich else None
     normalized = marked.text if marked else normalize_text(prose_text(text))
     if not normalized:
-        raise VidgenError("measure_text: text is empty")
+        raise EmptyTextError("measure_text: text is empty")
     family = font or (theme.font_for(role) if role else theme.font)
     style = {"font": family, "color": resolve_color("text", theme), "weight": weight, "slant": slant, "alignment": None, "line_spacing": line_spacing}
     inline = _inline_text(marked, style, theme, terms=False)

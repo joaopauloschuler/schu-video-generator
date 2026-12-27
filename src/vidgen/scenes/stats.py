@@ -160,7 +160,7 @@ class Stats(NarratedScene):
     class Params(SceneParams):
         items: list[StatItem] = Field(min_length=2, max_length=6)
         """The numbers (2-6), {value, label, prefix, suffix, unit, decimals, icon, color, comparison}, one per step."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first number."""
         highlight: StrictInt | TextRef | None = None
         """Item (0-based index or label) the others are dimmed for in a last step."""

@@ -66,7 +66,7 @@ class KaryotypeScene(NarratedScene):
     mid_still_actions = frozenset({"rearrange"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         karyotype: str = "46,XX"
         """ISCN: count, sex chromosomes, changes — 46,XY; 47,XX,+21; 45,X; 47,XXY; 46,XY,del(5)(p15.2); 46,XX,dup(1)(q21q32); 46,XY,inv(9)(p12q13); 46,XX,t(9;22)(q34;q11.2); 45,XX,rob(14;21)(q10;q10)."""

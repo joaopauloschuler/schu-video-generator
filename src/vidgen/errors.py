@@ -83,6 +83,10 @@ class UnknownVariantError(VidgenError):
     """A variant was asked for that the config does not define."""
 
 
+class EmptyTextError(VidgenError):
+    """A text to lay out has no characters to draw."""
+
+
 class Interrupted(VidgenError):
     """The user stopped the command with Ctrl+C; the CLI exits with code 130."""
 

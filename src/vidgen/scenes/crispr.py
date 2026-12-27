@@ -47,7 +47,7 @@ class CrisprScene(NarratedScene):
     mid_still_actions = frozenset({"scan", "cleave", "repair"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         target: str = "GACTGCATCAGCTGAAGGTCACCATGGTGCATCTGACTCCTGAGGAGAAG"
         """The target DNA's top strand 5′→3′ (26–80 bp)."""

@@ -39,7 +39,7 @@ class SidePicture(Overlay):
         """Width of its column as a share of the safe area's width (9:16: height of its band, as a share of the safe area's height)."""
         fit: Literal["cover", "contain"] = "cover"
         """cover: fills the column, what does not fit is cut from both sides; contain: the whole picture."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """A short text under the picture (a name, a year, a credit)."""
 
     @classmethod

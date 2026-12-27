@@ -68,7 +68,7 @@ class PedigreeScene(NarratedScene):
     mid_still_actions = frozenset(PEDIGREE_ACTIONS)
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         individuals: list[dict[str, Any] | str]
         """The people: {id, sex (female, male, unknown), affected, carrier, deceased, proband, consultand, adopted (in, out), loss (miscarriage, stillbirth), proposed, parents: [I-1, I-2], spouse, twin: {with, kind: MZ | DZ}, age, label}, or a line "II-3: female affected of I-1 + I-2"."""

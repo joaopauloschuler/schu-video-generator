@@ -33,7 +33,7 @@ class SideNote(SceneParams):
     also_accepts = (str,)
     text_shorthand = {str: "text"}
 
-    text: TranslatableStr = Field(min_length=1)
+    text: TranslatableWords = Field(min_length=1)
     """The note's text (a few words)."""
     icon: IconName | None = None
     """Icon left of the text (default: a small bullet)."""
@@ -73,7 +73,7 @@ class SideNotes(Overlay):
     class Options(OverlayOptions):
         notes: list[SideNote] = Field(min_length=1, max_length=6)
         """One to six notes: text, or {text, icon, at}; without `at`, note k appears at beat k."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """A short heading over the notes, shown from the scene's start."""
         side: Literal["right", "left"] = "right"
         """right or left of the scene (9:16: no effect, they are above the scene)."""

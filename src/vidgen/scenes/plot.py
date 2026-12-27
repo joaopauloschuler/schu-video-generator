@@ -80,7 +80,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
                        "residuals<N>", "residuals:<name>", "annotation<N>", "annotation:<id>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Plot title (in the header band at the top)."""
         data: str | None = None
         """A CSV (or TSV) in the project, e.g. assets/decay.csv: the first row names the columns, with units as 'time (s)' or 'E [MeV]'."""
@@ -116,7 +116,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
         """Marker radius in Manim units; default: from the number of points."""
         label_size: ThemeSize | None = None
         """Size of tick labels, axis titles, the legend, fit boxes and annotations (never below the readable minimum); default: body in a landscape frame, caption in a portrait one."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the plot (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

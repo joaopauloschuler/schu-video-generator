@@ -69,7 +69,7 @@ class TextCard(NarratedScene):
     inline_marks = ("text", "highlight")
 
     class Params(SceneParams):
-        text: TranslatableStr
+        text: TranslatableWords = Field(min_length=1)
         """The text, wrapped to fit the frame; $formula$, `code` and **bold** are drawn."""
         size: ThemeSize = "title"
         """Text size."""

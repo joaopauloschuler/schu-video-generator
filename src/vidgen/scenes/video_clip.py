@@ -129,11 +129,11 @@ class VideoClip(Screenshot):
     class Params(Screenshot.Params):
         path: str
         """Video file relative to the project folder, e.g. assets/demo.mp4 (mp4, mov, m4v, webm, mkv)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the clip (on a plate over it with region: bleed; with title_over: over the footage without a plate)."""
         title_over: TitleOver | None = None
         """With region: bleed and title: {start, end, fade}: the title is drawn over the footage without a plate, white with a soft shadow, in the middle of the frame, fading in from start and out by end (seconds from the scene's start) over fade seconds (default 0.7)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Line under the clip (on a plate over its bottom with region: bleed)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

@@ -1,6 +1,6 @@
 """``title``: opening card with optional icon, kicker, highlighted words, subtitle and authors."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from vidgen.api import *
 
@@ -25,13 +25,13 @@ class Title(NarratedScene):
 
     class Params(SceneParams):
         header_synonyms = False   # "title" is the main text here, not a header band
-        title: TranslatableStr
+        title: TranslatableWords = Field(min_length=1)
         """Main title; wrapped to fit, may contain line breaks."""
-        subtitle: TranslatableStr = ""
+        subtitle: TranslatableWords = ""
         """Line under the title."""
-        kicker: TranslatableStr = ""
+        kicker: TranslatableWords = ""
         """Small label above the title."""
-        authors: list[TranslatableStr] = []
+        authors: list[Annotated[TranslatableWords, Field(min_length=1)]] = []
         """One line each, revealed in beat 2."""
         highlight: TranslatableStr = ""
         """Part of the title drawn in highlight_color."""

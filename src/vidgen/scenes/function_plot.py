@@ -191,7 +191,7 @@ class FunctionPlot(NarratedScene):
     )
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         functions: list[PlotFunction] = []
         """The functions: 'x^2', 'f(x) = sin(x)' or {expr, name, label, color, domain, dashed}; a later one may use an earlier one (g(x) = f(x) + 1)."""

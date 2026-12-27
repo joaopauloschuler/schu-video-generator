@@ -101,11 +101,11 @@ class Scatter(NarratedScene):
     class Params(SceneParams):
         series: dict[TranslatableStr, list[ScatterPoint]] | list[ScatterSeries] = Field(min_length=1)
         """{name: [points]} or a list of {name, points, color, marker}; a point is [x, y], [x, y, label] or {x, y, label, group}."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        x_label: TranslatableStr = ""
+        x_label: TranslatableWords = ""
         """X axis label."""
-        y_label: TranslatableStr = ""
+        y_label: TranslatableWords = ""
         """Y axis label."""
         x_min: float | None = None
         """Left end of the x axis; default: from the data (rounded out to a tick)."""
@@ -147,7 +147,7 @@ class Scatter(NarratedScene):
         """Marker radius in Manim units; default: from the number of points (0.11 to 0.05)."""
         label_size: ThemeSize = "caption"
         """Size of tick labels, axis labels, point labels, the legend and the trend text (never below the readable minimum)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

@@ -37,11 +37,13 @@ from types import FrameType
 from typing import TYPE_CHECKING, Any
 
 from vidgen import __version__
-from vidgen.errors import VidgenError
+from vidgen.errors import EmptyTextError, VidgenError
 from vidgen.fileio import locked_message, remove_file, write_text_atomic
 from vidgen.project import Project
+from vidgen.validation import format_location
 
 if TYPE_CHECKING:
+    from vidgen.config import SceneConfig
     from vidgen.render.opened_files import OpenedFiles
     from vidgen.theme import Theme
 
@@ -315,6 +317,21 @@ def render_scene(
         return _draw_scene(project, scene_id, preview, theme, audio, progress, frames, guide_passes, opened_files, warnings)
 
 
+def _blank_places(value: Any, location: tuple[str | int, ...]) -> list[str]:
+    """The config paths of the texts without a visible character in the raw ``value`` at ``location``."""
+    if isinstance(value, str):
+        return [] if value.strip() else [format_location(location)]
+    items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+    return [place for key, item in items for place in _blank_places(item, (*location, key))]
+
+
+def _empty_text_message(spec: SceneConfig) -> str:
+    """What to tell the author when the scene ``spec`` stopped at an empty text."""
+    places = _blank_places(spec.params, ("params",))
+    found = f"these are empty or only spaces: {', '.join(places)}" if places else "none is empty in its params: look at its actions, overlays and code"
+    return f"scene '{spec.id}' (type {spec.type}): a text to draw is empty; {found}"
+
+
 def _draw_scene(
     project: Project, scene_id: str, preview: bool, theme: Theme, audio: bool, progress: bool, frames: int,
     guide_passes: tuple[str, ...], opened_files: OpenedFiles | None, warnings: list[str],
@@ -363,6 +380,8 @@ def _draw_scene(
             try:
                 with bt709_frames(scene.renderer.file_writer) as matrix:
                     scene.render()
+            except EmptyTextError as exc:
+                raise VidgenError(_empty_text_message(spec)) from exc
             finally:
                 if layer is not None:
                     layer.close_head()

@@ -93,13 +93,13 @@ class Quiz(NarratedScene):
         return None if problem is None else f"{problem}: the question in the first beat, the answer in the last"
 
     class Params(SceneParams):
-        question: TranslatableStr = Field(min_length=1)
+        question: TranslatableWords = Field(min_length=1)
         """The question, on top."""
         options: list[TranslatableStr] = Field(min_length=2, max_length=4)
         """Two to four different answers to choose from, shown as cards A to D."""
         answer: int | TextRef
         """The right option: its number, from 1 (2 is option2, card B), or its exact text."""
-        explanation: TranslatableStr = ""
+        explanation: TranslatableWords = ""
         """Optional line under the options, shown with the answer: why it is right."""
         color: ThemeColor = "text"
         """Option text color."""

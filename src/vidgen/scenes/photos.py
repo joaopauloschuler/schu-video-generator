@@ -94,7 +94,7 @@ class Photos(NarratedScene):
         """The pictures (2-6), {path, label?, fit?, focus?}, one per step."""
         layout: Literal["grid", "slideshow"] = "grid"
         """grid: together, each stays; slideshow: one at a time, large, each fading into the next."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first picture."""
         highlight: int | TextRef | None = None
         """Picture (0-based index or label) the others are dimmed for in a last step; grid only."""

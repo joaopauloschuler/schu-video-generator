@@ -83,7 +83,7 @@ class LinkageMapScene(NarratedScene):
     mid_still_actions = frozenset({"cross_over", "measure"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         loci: list[str] | None = None
         """counts: the loci, named by their mutant alleles' symbols ([v, cv, ct]); the order does not matter (it is worked out)."""

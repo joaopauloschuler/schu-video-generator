@@ -67,7 +67,7 @@ class Web(NarratedScene):
         """A JavaScript module in the project folder (``extensions/gears.js``), loaded into a bare
         page with one canvas (``id="vidgen-canvas"``, the page's size; also ``ctx.canvas``) on a
         transparent background (what it does not draw shows the video's background)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading drawn by vidgen: on a plate over the top of the page with region: bleed, above it with region: body."""
         region: Literal["bleed", "body"] = "bleed"
         """Where the page goes: bleed (the whole frame, edge to edge) or body (the safe area below the title; the page is laid out at that size)."""

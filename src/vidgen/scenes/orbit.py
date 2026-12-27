@@ -114,7 +114,7 @@ class Orbit(OrbitSky, OrbitMany, OrbitManoeuvres, OrbitOverlays, NarratedScene):
                        "zero_velocity", "rotation", "barycentre", "conjunctions", "pointer", "pull", "mean", "tidal", "bulges", "face", "event", "inset", "rings", "readout")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         central: str | OrbitCentral = "sun"
         """The central body: a preset (sun, earth, mars, jupiter, moon...) or {name, gm or mass, radius}."""
@@ -154,7 +154,7 @@ class Orbit(OrbitSky, OrbitMany, OrbitManoeuvres, OrbitOverlays, NarratedScene):
         """The side panel's rows: compact (the time, the speed-up and the few values the scene is about, at a readable size; diagnostics such as ΔE/E, ΔL/L and the Jacobi drift left out), full (every row), none (only a 'not to scale' note), or a list of row names ([time, total_dv, phase]; see the guide)."""
         label_size: ThemeSize | None = None
         """Size of tick labels, body labels and the readout (never below the readable minimum); default: caption (the picture gets the room)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the picture (e.g. the source of the elements); in 16:9 under the side panel when the column has room."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

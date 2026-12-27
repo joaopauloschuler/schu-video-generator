@@ -70,6 +70,9 @@ def check_series(params: Any) -> None:
                 raise ValueError(f"series[{j}] and series[{i}] are both named {s.name!r}: give each its own name")
             if s.color is not None and other.color is not None and other.color.lower() == s.color.lower():
                 raise ValueError(f"series {other.name!r} and {s.name!r} have the same color {s.color!r}: give each its own")
+    blank = next((i for i, lab in enumerate(labels) if not lab), None)
+    if blank is not None:
+        raise ValueError(f"labels[{blank}] is empty; with series every category needs a label")
     twice = next((lab for i, lab in enumerate(labels) if lab in labels[:i]), None)
     if twice is not None:
         raise ValueError(f"labels: {twice!r} is used twice; with series each category needs its own label")

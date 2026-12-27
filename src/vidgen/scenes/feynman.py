@@ -160,9 +160,9 @@ class Feynman(NarratedScene):
     target_patterns = ("title", "caption", "process", "diagram", "time_axis", "line:<id>", "vertex:<id>", "hadron:<particle>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the diagram."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the diagram."""
         preset: PresetName | None = None
         """A standard diagram: ee_to_mumu (s-channel γ or Z), compton (s, u), bhabha (s, t), moller (t, u), beta_decay (d → u e⁻ ν̄ₑ), muon_decay, pion_decay (π⁺ → μ⁺ ν_μ), drell_yan (γ* or Z), gg_to_h (top loop), h_to_gammagamma (top or W loop), h_to_zz_4l, top_decay (t → W⁺ b; leptonic)."""

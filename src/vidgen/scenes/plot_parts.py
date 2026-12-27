@@ -25,7 +25,7 @@ NOTE_SPOTS = ("auto", "top_left", "top_right", "bottom_right", "bottom_left", "t
 class PlotAxis(SceneParams):
     """An axis: ``{label, unit, scale, min, max, reversed, format, linthresh, breaks}``."""
 
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Axis title (the unit is added in parentheses); default: the name of the first series' data column."""
     unit: str = ""
     """Unit, shown as 'label (unit)'; default: the unit in the first series' column header, e.g. 'time (s)'."""

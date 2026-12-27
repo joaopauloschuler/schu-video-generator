@@ -69,11 +69,11 @@ class Quote(NarratedScene):
     portrait_growth = 1.25
 
     class Params(SceneParams):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The quote."""
         author: TranslatableStr = ""
         """Shown as '- author'."""
-        source: TranslatableStr = ""
+        source: TranslatableWords = ""
         """Shown smaller under the author."""
         size: ThemeSize = "subtitle"
         """Quote text size (shrunk if long)."""

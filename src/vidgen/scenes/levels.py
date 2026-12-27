@@ -69,7 +69,7 @@ class Level(SceneParams):
     """The level's name; each level needs one of its own."""
     value: UnchangedNonNegativeFloat | None = None
     """Optional number, written with value_format and unit."""
-    text: TranslatableStr = ""
+    text: TranslatableWords = ""
     """Optional small line under the label."""
     icon: IconName | None = None
     """Optional icon beside the label."""
@@ -162,7 +162,7 @@ class Levels(NarratedScene):
         """pyramid: pointed at the top; funnel: wide at the top."""
         levels: list[Level] = Field(min_length=2, max_length=7)
         """The levels (2-7) from top to bottom, {label, value, text, icon, color}, one per step."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first level."""
         rates: bool = False
         """funnel: the share of each level's value that reaches the next one, computed, beside the shape."""

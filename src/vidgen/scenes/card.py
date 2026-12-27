@@ -40,9 +40,9 @@ class Card(NarratedScene):
         return names + ([params.style] if params.style != "plain" else [])
 
     class Params(SceneParams):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The card's words: an episode title, "Later that day…", "The End" (wrapped to fit)."""
-        subtitle: TranslatableStr = ""
+        subtitle: TranslatableWords = ""
         """A smaller line under the text."""
         style: Literal["burst", "frame", "plain"] = "burst"
         """burst: rays turning slowly behind the text; frame: a double frame round it; plain: the colour alone."""

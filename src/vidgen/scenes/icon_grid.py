@@ -48,9 +48,9 @@ class GridItem(SceneParams):
 
     icon: IconName
     """The icon (name or alias, see `vidgen list-icons`)."""
-    label: TranslatableStr
+    label: TranslatableWords = Field(min_length=1)
     """Short label under the icon (wrapped to the cell)."""
-    sublabel: TranslatableStr = ""
+    sublabel: TranslatableWords = ""
     """Optional second line, smaller and dimmer."""
 
 
@@ -79,7 +79,7 @@ class IconGrid(NarratedScene):
     class Params(SceneParams):
         items: list[GridItem] = Field(min_length=1, max_length=16)
         """The cells, {icon, label, sublabel?}, in reading order (2-12 look best)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first step."""
         columns: int | None = Field(default=None, ge=1, le=16)
         """Number of columns; default: chosen for the frame (grid_shape)."""

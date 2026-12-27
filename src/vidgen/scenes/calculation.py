@@ -77,7 +77,7 @@ class CalcSymbol(SceneParams):
     """Significant figures to show it with (its full value is used); default: as written, constants with 4."""
     tex: str = ""
     """TeX of its symbol; default from the name (M_sun -> M_⊙, k_B -> k_B, lambda -> λ, t_half -> t_1/2) or the constant's."""
-    meaning: TranslatableStr = ""
+    meaning: TranslatableWords = ""
     """What it is ('distance from the Sun'), shown under it in the table; a constant's meaning by default."""
     source: str = ""
     """Where the value comes from ('NIST', 'measured'), shown after the meaning; a constant's source by default."""
@@ -321,7 +321,7 @@ class Calculation(NarratedScene):
     portrait_growth = 1.15
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the calculation."""
         symbols: list[CalcSymbol] = []
         """The symbol table: [{name, value, unit, meaning, source}, {name: G, constant: G}, {name: v, from_scene: orbit}]."""
@@ -341,7 +341,7 @@ class Calculation(NarratedScene):
         """Colour of the box around each result."""
         meaning_color: ThemeColor = "dim"
         """Colour of the meanings and sources in the table."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the calculation."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

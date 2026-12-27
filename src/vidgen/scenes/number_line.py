@@ -207,7 +207,7 @@ class NumberLine(NarratedScene):
     target_patterns = ("title", "line", "point<N>", "point:<name>", "interval<N>", "jump<N>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         range: tuple[float, float]
         """[from, to]: the numbers the line shows."""

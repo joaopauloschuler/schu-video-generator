@@ -39,7 +39,7 @@ class SequenceParticipant(SceneParams):
 
     id: str
     """Name used by messages, highlight and targets (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Text on the participant's box (default: the id; wrapped to fit)."""
     icon: IconName | None = None
     """Optional icon beside the label (above it where width is short)."""
@@ -77,7 +77,7 @@ class SequenceMessage(SceneParams):
     """Id of the participant that sends it."""
     to: str
     """Id of the participant that receives it (the sender's own id: a message to itself)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """What is sent, above the arrow."""
     style: Literal["solid", "dashed"] = "solid"
     """solid, or dashed (a reply)."""
@@ -130,7 +130,7 @@ class Sequence(NarratedScene):
         """Who takes part, left to right: a name (id and label), or {id, label?, icon?} (2-5)."""
         messages: list[SequenceMessage] = Field(min_length=1, max_length=12)
         """The messages in order: 'a -> b: text', 'a --> b: text' (a dashed reply), 'a -> a: text' (to itself), or {from, to, label?, style?} (1-12)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the participants."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: one message per step; all: everything in step 1."""

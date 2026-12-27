@@ -66,7 +66,7 @@ class CrossScene(NarratedScene):
     mid_still_actions = frozenset(CROSS_ACTIONS)
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         preset: str | None = None
         """A textbook system: pea_seed_shape, pea_dihybrid, snapdragon, abo, rabbit_coat, labrador, squash_colour, chicken_feathers, shepherds_purse, sweet_pea, squash_shape, yellow_mouse, drosophila_white, hemophilia_a, drosophila_b_vg."""

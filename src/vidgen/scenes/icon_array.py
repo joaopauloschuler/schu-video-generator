@@ -50,7 +50,7 @@ class IconGroup(SceneParams):
 
     count: StrictInt = Field(ge=0, le=1000)
     """How many of the icons belong to the group (a whole number, 0 allowed)."""
-    label: TranslatableStr = Field(min_length=1)
+    label: TranslatableWords = Field(min_length=1)
     """What they are, beside the number ("have migraines")."""
     color: ThemeColor | None = None
     """Color of the group's icons and number; default: the palette in order."""
@@ -67,7 +67,7 @@ class IconGroup(SceneParams):
 class IconPanel(SceneParams):
     """One side of a comparison: ``{label, groups}``."""
 
-    label: TranslatableStr = Field(min_length=1)
+    label: TranslatableWords = Field(min_length=1)
     """Heading of the panel ("Without vaccine")."""
     groups: list[IconGroup] = Field(min_length=1, max_length=4)
     """The panel's groups, {count, label, color?}, in order."""
@@ -179,7 +179,7 @@ class IconArray(NarratedScene):
         return [RevealStep(f"group{n}") for n in range(1, len(params.all_groups()) + 1)]
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Optional title, on top."""
         total: StrictInt = Field(ge=1, le=1000)
         """How many icons there are ("9 in 100": 100), 1 to 1000."""
@@ -189,7 +189,7 @@ class IconArray(NarratedScene):
         """The coloured groups, {count, label, color?}, one per beat. They do not overlap: an icon is in one group at most."""
         compare: list[IconPanel] | None = Field(default=None, min_length=2, max_length=3)
         """Instead of groups: two or three arrays to compare, {label, groups}, each with `total` icons."""
-        rest_label: TranslatableStr = ""
+        rest_label: TranslatableWords = ""
         """What the icons outside every group are; shown with their number when the last group comes."""
         count_format: TranslatableStr = "{count} in {total}"
         """How a number is written, with {count} and {total}: '{count} out of {total}', '{count}', '{count} of {total:,}'."""

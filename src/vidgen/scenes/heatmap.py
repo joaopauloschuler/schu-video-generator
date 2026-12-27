@@ -3,7 +3,7 @@
 import logging
 import re
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
@@ -60,11 +60,11 @@ class Heatmap(NarratedScene):
     class Params(SceneParams):
         values: list[list[UnchangedFloat | None]] = Field(min_length=1)
         """The matrix, row by row (null: no data, drawn as an empty cell)."""
-        rows: list[TranslatableStr] = Field(default_factory=list)
+        rows: list[Annotated[TranslatableWords, Field(min_length=1)]] = Field(default_factory=list)
         """Row labels (left of the rows; unique)."""
-        columns: list[TranslatableStr] = Field(default_factory=list)
+        columns: list[Annotated[TranslatableWords, Field(min_length=1)]] = Field(default_factory=list)
         """Column labels (above the columns; unique)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
         scale: Literal["auto", "sequential", "diverging"] = "auto"
         """Colour scale: sequential (low to high), diverging (two colours either side of center); auto: diverging when the values have both signs around center."""
@@ -88,7 +88,7 @@ class Heatmap(NarratedScene):
         """Appended to cell values and legend ticks."""
         legend: bool = True
         """Show the colour scale as a bar with ticks (right of the matrix; below it in 9:16)."""
-        legend_label: TranslatableStr = ""
+        legend_label: TranslatableWords = ""
         """Title over the legend bar (what the colour means)."""
         reveal: Literal["all", "rows"] = "all"
         """all: every cell in beat 1 (a wave from the top left); rows: row i at beat i."""
@@ -100,7 +100,7 @@ class Heatmap(NarratedScene):
         """Size of row / column labels and legend ticks (never below the readable minimum)."""
         value_size: ThemeSize = "caption"
         """Largest size of the values in the cells (they shrink to fit, down to the readable minimum, else they are hidden)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

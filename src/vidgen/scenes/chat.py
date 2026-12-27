@@ -33,7 +33,7 @@ class ChatPerson(SceneParams):
 
     id: str
     """Name used by the messages (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Name shown above their messages (default: the id)."""
     icon: IconName | None = None
     """Optional icon beside the name."""
@@ -153,7 +153,7 @@ class Chat(NarratedScene):
         """Who writes: a name (id and label), or {id, label?, icon?, side?} (1-6)."""
         messages: list[ChatMessage] = Field(min_length=1, max_length=30)
         """The messages in order: 'bank: text' (in quotes), or {from, text, typing?} (1-30)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Optional title above the conversation."""
         highlight: one_or_many(str) = Field(default_factory=list)
         """Messages to mark in a last step, message<N>; the rest dims."""

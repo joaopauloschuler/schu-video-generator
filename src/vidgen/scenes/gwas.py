@@ -68,7 +68,7 @@ class GwasScene(NarratedScene):
     mid_still_actions = frozenset({"regional"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         trait: TranslatableStr = ""
         """The trait studied (body mass index), written on the plot."""

@@ -31,7 +31,7 @@ class EndCard(NarratedScene):
 
     class Params(SceneParams):
         header_synonyms = False   # "title" is the main text here, not a header band
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Closing message; at least one of title, lines, logo, icon."""
         lines: list[TranslatableStr] = []
         """Links, credits; short lines shrink together instead of wrapping."""

@@ -268,9 +268,9 @@ class Screenshot(NarratedScene):
     class Params(SceneParams):
         path: str
         """Image file relative to the project folder, e.g. assets/app.png (not an .svg)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the picture."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Line under the picture."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""

@@ -47,7 +47,7 @@ class Cutaway(SceneParams):
     """Clips only: where in the file it starts playing, in seconds."""
     focus: tuple[Annotated[float, Field(ge=0, le=1)], Annotated[float, Field(ge=0, le=1)]] = (0.5, 0.5)
     """[x, y] in 0-1 (0,0 = top left): the point kept in view where the frame cuts the picture, and the one a push moves in on."""
-    caption: TranslatableStr = ""
+    caption: TranslatableWords = ""
     """A short text at the bottom left (a place and a year, a credit)."""
     motion: Literal["push", "none"] = "push"
     """Pictures only: push (a slow zoom in to 1.08 times) or none (still)."""

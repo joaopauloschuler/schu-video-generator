@@ -63,7 +63,7 @@ class MutationScene(NarratedScene):
     mid_still_actions = frozenset({"mutate"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         gene: str | dict[str, Any] | None = None
         """A reference window (HBB, CFTR, GJB2: real coding sequence with its exons), or a gene written like the molecule scene's gene: ({sequence: …, introns: [[a, b]]} or {protein: MVHL…, introns: 1})."""
