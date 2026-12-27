@@ -656,7 +656,7 @@ image (`callout_area(area, within, units=)` does the conversion and returns a `R
 - `callout(kind, area, label, **options)` picks the helper by name (`CALLOUT_KINDS`).
 
 All take `color` (theme token), `label_size`, `side` (`auto`, `top`, `bottom`, `left`, `right`),
-`bounds` (default: the safe area), `avoid` (regions to keep labels off: pass the `extent()` of the
+`bounds` (default: the safe area), `avoid` (regions to keep labels off: pass the `boxes()` of the
 callouts already placed) and `scale` (build smaller for a camera zoomed in by `1 / scale`). Each
 returns a `Callout` (a `Group`: `.mark`, `.tag`, `.area`, `.kind`); `callout.draw()` gives the
 animations that bring it on screen (mark, then label), to play together.
@@ -670,7 +670,7 @@ class Annotated(NarratedScene):
         boxes = VGroup(*[Square(1.2).set_fill(self.theme.color("primary"), 0.6) for _ in range(3)]).arrange(RIGHT, buff=0.8)
         place(boxes, self.region("body"), fit="none")
         middle = callout_box(boxes[1], "The middle one")
-        corner = callout_arrow([0.85, 0.8], "A point of the frame", avoid=[middle.extent()])
+        corner = callout_arrow([0.85, 0.8], "A point of the frame", avoid=middle.boxes())
         self.reveal([FadeIn(boxes), middle.draw(), corner.draw()])
         self.finish()
 ```

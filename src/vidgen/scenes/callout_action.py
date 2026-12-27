@@ -9,6 +9,8 @@ view), clear of the text on screen, of other callouts and of the overlays.
 """
 
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from vidgen.api import *
@@ -28,6 +30,25 @@ TEXT_TYPES = (Text, MarkupText, Paragraph, SingleStringMathTex)
 #: Other targets smaller than this share of the view are kept clear of too (a node, a bar; not
 #: the axes or a map).
 SMALL_TARGET = 0.2
+
+
+@dataclass
+class _Moment:
+    """The callouts a scene draws and fades out at one ``time``: they play together, so the ones
+    drawn are not on screen yet when the next is placed, and the ones that leave still are."""
+
+    time: float
+    drawn: list[Callout] = field(default_factory=list)
+    leaving: list[Callout] = field(default_factory=list)
+
+
+def _moment(scene: NarratedScene) -> _Moment:
+    """The scene's moment now."""
+    now = float(scene.renderer.time)
+    moment = getattr(scene, "_callout_moment", None)
+    if moment is None or moment.time != now:
+        moment = scene._callout_moment = _Moment(now)
+    return moment
 
 
 @action("callout")
@@ -134,24 +155,30 @@ class CalloutAction(Action):
             area = self._area(view, bounds, whole, picture)
         except VidgenError as exc:
             raise VidgenError(f"scene '{scene.spec.id}' {self.config.describe()}: {exc}") from None
-        avoid = label_avoid(scene, view, scale, targets, area)
+        moment = _moment(scene)
+        drawn_too = [box for other in moment.drawn for box in other.boxes(0.05 * scale) if not _holds(box, area)]
         common: dict[str, Any] = {
-            "color": self.color(), "label_size": o.label_size, "side": o.side, "bounds": bounds, "avoid": avoid, "scale": scale, "theme": scene.theme,
+            "color": self.color(), "label_size": o.label_size, "side": o.side, "bounds": bounds, "scale": scale, "theme": scene.theme,
         }
-        if o.kind == "magnifier":
-            if picture is None or isinstance(picture, ClipMobject):
-                what = "a moving picture" if picture is not None else "no picture"
-                raise VidgenError(f"scene '{scene.spec.id}' {self.config.describe()}: a magnifier needs a still picture, the target shows {what}")
-            made = callout_magnifier(o.area, o.label, image=picture, units=o.units, zoom=o.zoom, **common)
-        elif o.kind == "arrow":
-            made = callout_arrow(area, o.label, curved=o.curved, prefer_off=whole, **common)
-        elif o.kind == "spotlight":
-            made = callout_spotlight(area, o.label, cover=view, **common)
-        elif o.kind == "label":
-            made = _label(area, o.label, prefer_off=whole, **common)
-        else:
-            made = callout(o.kind, area, o.label, **common)
+        for leaving in ([], moment.leaving):   # with no other free place, a label may take that of one that fades out now
+            common["avoid"] = label_avoid(scene, view, scale, targets, area, leaving=leaving) + drawn_too
+            if o.kind == "magnifier":
+                if picture is None or isinstance(picture, ClipMobject):
+                    what = "a moving picture" if picture is not None else "no picture"
+                    raise VidgenError(f"scene '{scene.spec.id}' {self.config.describe()}: a magnifier needs a still picture, the target shows {what}")
+                made = callout_magnifier(o.area, o.label, image=picture, units=o.units, zoom=o.zoom, **common)
+            elif o.kind == "arrow":
+                made = callout_arrow(area, o.label, curved=o.curved, prefer_off=whole, **common)
+            elif o.kind == "spotlight":
+                made = callout_spotlight(area, o.label, cover=view, **common)
+            elif o.kind == "label":
+                made = _label(area, o.label, prefer_off=whole, **common)
+            else:
+                made = callout(o.kind, area, o.label, **common)
+            if not (made.label_blocked and moment.leaving):
+                break
         warn_blocked_label(scene, self.config.describe(), made)
+        moment.drawn.append(made)
         top = max((m.z_index for m in scene.get_mobject_family_members()), default=0)
         made.set_z_index(top + (1 if o.kind == "spotlight" else 2))  # over the scene; a shade under other callouts
         self.made = made
@@ -164,7 +191,10 @@ class CalloutAction(Action):
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """Fade the callout out."""
         made = getattr(self, "made", None)
-        return [fade_out(part) for part in scene.on_screen_parts(made)] if made is not None else []
+        if made is None:
+            return []
+        _moment(scene).leaving.append(made)
+        return [fade_out(part) for part in scene.on_screen_parts(made)]
 
     def _area(self, view: Region, bounds: Region, whole: Region | None, picture: Mobject | None) -> Region:
         """What the callout points at: ``area`` of the target's picture / box or of the view,
@@ -256,21 +286,26 @@ def _holds(box: Region, area: Region) -> bool:
 
 
 def label_avoid(
-    scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None, *, piecewise: bool = False
+    scene: NarratedScene, view: Region, scale: float, targets: list[Target], area: Region | None, *, piecewise: bool = False,
+    leaving: Sequence[Callout] = (),
 ) -> list[Region]:
     """Boxes labels keep clear of: the text on screen, callouts on screen, the scene's other
     small targets on screen (not those holding ``area``, when one is given) and the overlays (drawn over the frame;
     mapped into a zoomed view) but for those that cover the whole frame. ``piecewise``: each row
-    of a wrapped text and each part of another target counts by itself, so there is room beside a short row."""
+    of a wrapped text and each part of another target counts by itself, so there is room beside a short row.
+    ``leaving``: callouts that fade out now, left out."""
     boxes: list[Region] = []
+    gone = {id(part) for made in leaving for part in (made, *made)}
 
     def walk(m: Mobject) -> None:
+        if id(m) in gone:
+            return
         if isinstance(m, TEXT_TYPES):
             rows = m.chars if piecewise and isinstance(m, Paragraph) else [m]
             boxes.extend(callout_area(row).inset(-0.05 * scale) for row in rows if row.has_points() or row.submobjects)
             return
         if isinstance(m, Callout):
-            boxes.append(m.extent())
+            boxes.extend(m.boxes())
             return
         for sub in m.submobjects:
             walk(sub)
@@ -279,10 +314,10 @@ def label_avoid(
         walk(mob)
     for t in scene.targets:
         parts = scene.on_screen_parts(t)
-        if not parts:
+        if not parts or id(t.mobject) in gone:
             continue
         if isinstance(t.mobject, Callout):  # its parts are on screen, not the group
-            boxes.append(t.mobject.extent())
+            boxes.extend(box for box in t.mobject.boxes() if area is None or not _holds(box, area))
         elif t not in targets:  # other parts of the scene (a node, a bar), not big ones (axes, a map)
             box = _region(parts)
             if box.width * box.height < SMALL_TARGET * view.width * view.height and (area is None or not _holds(box, area)):

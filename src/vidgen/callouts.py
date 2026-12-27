@@ -19,7 +19,7 @@ h]`` (a rectangle), with ``x, y`` the top-left corner, as fractions 0–1 of the
   whichever theme colour reads best on it (≥ 4.5:1 contrast; never below the readable size).
 
 Each returns a :class:`Callout` (a ``Group``) whose :meth:`Callout.draw` gives the animations
-that bring it on screen, and :meth:`Callout.extent` the box it covers (pass it in ``avoid`` of
+that bring it on screen, and :meth:`Callout.boxes` the boxes it covers (pass them in ``avoid`` of
 the next callout so labels do not land on each other). ``scale`` builds a callout smaller (strokes,
 label, gaps) for a camera zoomed in by ``1 / scale``, so it reads at its normal size there.
 """
@@ -87,7 +87,7 @@ TAG_CLEARANCE = 0.2
 #: How far (units, both ways) a tag may reach into a box of ``avoid`` and still only touch it.
 TAG_TOUCH = 0.05
 #: Distances (units) tried between a mark and its tag in free space, joined by a leader line.
-LEADER_GAPS = (0.35, 0.6, 0.9, 1.3, 1.7, 2.1, 2.6)
+LEADER_GAPS = (0.35, 0.6, 0.9, 1.3, 1.7, 2.1, 2.6, 3.2, 4.0)
 #: Distances tried between a magnifier's inset and its area.
 INSET_GAPS = (0.35, 0.7, 1.1, 1.6)
 
@@ -179,6 +179,14 @@ def _allowed(direction: tuple[int, int], side: str) -> bool:
     return {"auto": True, "top": dy > 0, "bottom": dy < 0, "left": dx < 0, "right": dx > 0, "vertical": dy != 0, "horizontal": dx != 0}[side]
 
 
+def _beside(size: tuple[float, float], anchor: Region, direction: tuple[int, int], gap: float) -> Region:
+    """The box of ``size`` in ``direction`` of ``anchor``, ``gap`` away (a bit less at a corner)."""
+    (w, h), (dx, dy), (cx, cy) = size, direction, anchor.center[:2]
+    x = cx + dx * (anchor.width / 2 + gap * (0.75 if dy else 1.0) + w / 2)
+    y = cy + dy * (anchor.height / 2 + gap * (0.75 if dx else 1.0) + h / 2)
+    return _box(x, y, w, h)
+
+
 def _distance(a: Region, b: Region) -> float:
     """The gap between two rectangles (0 when they touch or overlap)."""
     dx = max(0.0, max(a.x0, b.x0) - min(a.x1, b.x1))
@@ -253,16 +261,11 @@ def label_spot(
     when none is and another side is, that one is used (a label on a neighbour's value or bar
     would point at the wrong thing)."""
     bounds = bounds or safe_area()
-    w, h = size
-    cx, cy = anchor.center[:2]
 
     def best(allowed: str) -> Region:
         candidates = []
-        for n, (dx, dy) in enumerate(d for d in (_STRAIGHT if straight else _AROUND) if _allowed(d, allowed)):
-            for k, gap in enumerate(gaps):
-                x = cx + dx * (anchor.width / 2 + gap * (0.75 if dy else 1.0) + w / 2)
-                y = cy + dy * (anchor.height / 2 + gap * (0.75 if dx else 1.0) + h / 2)
-                candidates.append((_box(x, y, w, h), 0.03 * n + 0.08 * k))
+        for n, direction in enumerate(d for d in (_STRAIGHT if straight else _AROUND) if _allowed(d, allowed)):
+            candidates += [(_beside(size, anchor, direction, gap), 0.03 * n + 0.08 * k) for k, gap in enumerate(gaps)]
         return _choose(candidates, anchor, bounds, avoid, near=0.7 * min(gaps), prefer_off=prefer_off, clearance=clearance, rivals=rivals)
 
     def blocked(spot: Region) -> bool:
@@ -314,6 +317,8 @@ class Callout(Group):
         self.steps = list(steps) if steps is not None else [mark]
         #: Whether no free place was found for the label: it covers something of ``avoid``.
         self.label_blocked = False
+        #: The line to a label in free space, or ``None``.
+        self.leader: Line | None = None
 
     def extent(self, pad: float = 0.05) -> Region:
         """The box the callout covers (its mark and tag; a spotlight's shade only by its hole),
@@ -323,6 +328,18 @@ class Callout(Group):
         if self.kind == "spotlight":
             boxes.append(self.area)
         return _grow(Region(min(b.x0 for b in boxes), min(b.y0 for b in boxes), max(b.x1 for b in boxes), max(b.y1 for b in boxes)), pad)
+
+    def boxes(self, pad: float = 0.05) -> list[Region]:
+        """What other callouts' labels keep clear of: the mark, the tag and short pieces of the
+        leader line, each grown by ``pad``; the room between them is free."""
+        found = [self.area if self.kind == "spotlight" else mobject_region(self.mark if self.leader is None else self.steps[0])]
+        if self.leader is not None:
+            start, end = self.leader.get_start_and_end()
+            points = np.linspace(start, end, 2 + int(np.linalg.norm(end - start) / (4 * pad)))
+            found += [Region(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(points, points[1:])]
+        if self.tag is not None:
+            found.append(mobject_region(self.tag))
+        return [_grow(box, pad) for box in found]
 
     def draw(self, start: float = 0.0) -> list[Animation]:
         """Animations that bring the callout on screen, staggered within one run time (the
@@ -416,34 +433,28 @@ def _is_group(box: Region, avoid: Sequence[Region], scale: float) -> bool:
     return any(_clamp(a, near) == a and float(np.abs(a.center - box.center).max()) > 0.1 * scale for a in avoid)
 
 
-def _is_beyond(spot: Region, anchor: Region, side: Side) -> bool:
-    """Whether ``spot`` lies on ``side`` of ``anchor``, clear of it."""
-    beyond = {"top": spot.y0 - anchor.y1, "bottom": anchor.y0 - spot.y1, "left": anchor.x0 - spot.x1, "right": spot.x0 - anchor.x1}
-    return beyond[side] > -1e-6
-
-
-def _leaders(anchor: Region, spot: Region, side: Side, scale: float, is_round: bool) -> list[Leader]:
-    """Lines a tag at ``spot``, on ``side`` of the mark ``anchor`` (``is_round``: the ellipse in
-    it), can be joined to it by: from the middle and the ends of the edge that faces the tag."""
+def _leaders(anchor: Region, spot: Region, scale: float, is_round: bool) -> list[Leader]:
+    """Lines that can join a tag at ``spot`` to the mark ``anchor`` (``is_round``: the ellipse in
+    it): between the edges that face each other, from the middle or an end of the mark's."""
     mark, tag = anchor.inset(0.03 * scale), spot.inset(TAG_TOUCH * scale)   # onto their rounded corners
-    is_vertical = side in ("top", "bottom")
-    mark_edge = {"top": mark.y1, "bottom": mark.y0, "left": mark.x0, "right": mark.x1}[side]
-    tag_edge = {"top": tag.y0, "bottom": tag.y1, "left": tag.x1, "right": tag.x0}[side]
+    is_vertical = spot.y0 >= anchor.y1 or spot.y1 <= anchor.y0
 
     def places(r: Region) -> tuple[float, float, float]:
         return (r.center[0], r.x0, r.x1) if is_vertical else (r.center[1], r.y0, r.y1)
 
-    def point(along: float, edge: float) -> np.ndarray:
-        return np.array([along, edge, 0.0] if is_vertical else [edge, along, 0.0])
+    def point(r: Region, along: float, other: Region) -> np.ndarray:
+        if is_vertical:
+            return np.array([along, r.y1 if other.center[1] > r.center[1] else r.y0, 0.0])
+        return np.array([r.x1 if other.center[0] > r.center[0] else r.x0, along, 0.0])
 
     lines = []
     middle, low, high = places(tag)
     for along in places(mark):
-        start = point(along, mark_edge)
+        start = point(mark, along, tag)
         if is_round:
             start = _exit(anchor, start, 0.0, is_round=True)
         nearest = min(max(start[0 if is_vertical else 1], low), high)
-        lines += [(start, point(there, tag_edge)) for there in (nearest, middle, low, high)]
+        lines += [(start, point(tag, there, mark)) for there in (nearest, middle, low, high)]
     return lines
 
 
@@ -451,30 +462,22 @@ def _free_spot(
     size: tuple[float, float], anchor: Region, *, bounds: Region | None, avoid: Sequence[Region], side: Side, scale: float, is_round: bool,
 ) -> tuple[Region, Leader] | None:
     """The place of a tag of ``size`` around the mark ``anchor`` where it covers nothing of
-    ``avoid``, with its leader: one that runs through as few boxes of ``avoid`` as possible, then
-    the shortest (a bit longer when the tag then keeps ``TAG_CLEARANCE`` or the leader misses a
-    group of boxes); on ``side`` when a place is free there. ``None``: nothing is free."""
-    around: tuple[Side, ...] = ("top", "bottom", "left", "right")
-    single, groups = [], []
-    for a in avoid:   # a leader may run along their edge
-        (groups if _is_group(a, avoid, scale) else single).append(a.inset(0.02 * scale))
+    ``avoid``, with its leader: the one that runs through the fewest boxes of ``avoid`` (groups
+    do not count), then the shortest (a bit longer when the tag then keeps ``TAG_CLEARANCE``); on
+    ``side`` when a place is free there. ``None``: nothing is free."""
+    bounds = bounds or safe_area()
+    single = [a.inset(0.02 * scale) for a in avoid if not _is_group(a, avoid, scale)]   # a leader may run along their edge
 
     def cost(found: tuple[Region, Leader]) -> tuple[int, float]:
         spot, (start, end) = found
-        is_crowded = _covers(spot, avoid, -TAG_CLEARANCE * scale)
-        n_groups = sum(_runs_through(start, end, a) for a in groups)
-        length = float(np.linalg.norm(end - start)) / scale + is_crowded + 0.5 * n_groups
+        length = float(np.linalg.norm(end - start)) / scale + _covers(spot, avoid, -TAG_CLEARANCE * scale)
         return sum(_runs_through(start, end, a) for a in single), round(length, 1)   # as short: the first, from the middle
 
-    for sides in ((side,), around) if side != "auto" else (around,):
-        found = []
-        for s in sides:
-            for gap in LEADER_GAPS:
-                spot = label_spot(size, anchor, bounds=bounds, avoid=avoid, gaps=[gap * scale], side=s)
-                if _is_beyond(spot, anchor, s) and not _covers(spot, avoid, TAG_TOUCH * scale):
-                    found += [(spot, leader) for leader in _leaders(anchor, spot, s, scale, is_round)]
-        if found:
-            return min(found, key=cost)
+    for allowed in dict.fromkeys((side, "auto")):
+        spots = [_clamp(_beside(size, anchor, d, gap * scale), bounds) for d in _STRAIGHT if _allowed(d, allowed) for gap in LEADER_GAPS]
+        free = [spot for spot in spots if _distance(spot, anchor) > LEADER_GAPS[0] / 2 * scale and not _covers(spot, avoid, TAG_TOUCH * scale)]
+        if free:
+            return min(((spot, leader) for spot in free for leader in _leaders(anchor, spot, scale, is_round)), key=cost)
     return None
 
 
@@ -499,7 +502,9 @@ def _with_tag(
     spot, (start, end) = free
     tag.move_to(spot.center)
     leader = Line(start, end, stroke_width=STROKE * scale * 0.5, color=resolve_color(color, theme))
-    return Callout(kind, area, VGroup(mark, leader), tag, steps=[mark, leader])
+    made = Callout(kind, area, VGroup(mark, leader), tag, steps=[mark, leader])
+    made.leader = leader
+    return made
 
 
 # ----- the helpers -----------------------------------------------------------------------------------

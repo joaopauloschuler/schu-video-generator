@@ -281,6 +281,17 @@ def test_a_line_may_cross_a_row_between_its_cells(ctx: None) -> None:
     assert with_rows.tag.get_center() == pytest.approx(cells.tag.get_center())
 
 
+def test_a_callout_keeps_other_labels_off_its_line_but_not_off_the_room_beside_it(ctx: None) -> None:
+    made = api.callout_box(MARKED, "A longer label", avoid=TABLE_CELLS)
+    boxes, (start, end) = made.boxes(), made.leader.get_start_and_end()
+    around = Region(*(f(b[k] for b in ((r.x0, r.y0, r.x1, r.y1) for r in boxes)) for k, f in enumerate((min, min, max, max))))
+    assert [getattr(around, k) for k in ("x0", "y0", "x1", "y1")] == pytest.approx([getattr(made.extent(), k) for k in ("x0", "y0", "x1", "y1")])
+    assert all(any(r.x0 < x < r.x1 and r.y0 < y < r.y1 for r in boxes) for x, y, _ in np.linspace(start, end, 50))
+    assert sum(r.width * r.height for r in boxes) < 0.8 * around.width * around.height
+    plain = api.callout_box(MARKED, "Label")
+    assert plain.leader is None and len(plain.boxes()) == 2
+
+
 def test_an_earlier_callout_is_dimmed_without_the_line_to_its_label(ctx: None) -> None:
     made = api.callout_box(MARKED, "A longer label", avoid=TABLE_CELLS)
     scene = SimpleNamespace(on_screen_parts=lambda callout: [*callout.steps, callout.tag])
@@ -302,10 +313,11 @@ def test_a_label_without_a_free_place_stays_and_warns(ctx: None, make_project, c
     spot = tag_spot((box.tag.width, box.tag.height), mobject_region(box.mark), avoid=everywhere, gap=0.08, clearance=0.2)
     assert box.label_blocked and box.tag.get_center() == pytest.approx(spot.center, abs=1e-9) and len(box.steps) == 1
     steps = [{"box": [0.1, 0.1, 0.3, 0.2], "label": "Free"},
-             {"callouts": [{"box": [0, 0, 1, 0.99]}, {"circle": [0.45, 0.45, 0.1, 0.1], "label": "Inside"}]}]
+             {"callouts": [{"box": [0, 0, 1, 0.99]}, {"box": [0.4, 0.4, 0.2, 0.1], "label": "In the box around it"}]},
+             {"callouts": [{"box": [0, 0, 1, 0.44]}, {"box": [0, 0.56, 1, 0.44]}, {"box": [0.45, 0.47, 0.1, 0.06], "label": "A label too wide for the room beside the picture"}]}]
     laid_out(load(make_project, [shot(steps)]), "s")
     warnings = [r.getMessage() for r in caplog.records if "no free place" in r.getMessage()]
-    assert warnings == ["scene 's' callout3: no free place for its label; shorten it or use kind: spotlight"]
+    assert warnings == ["scene 's' callout6: no free place for its label; shorten it or use kind: spotlight"]
 
 
 # ----- params -------------------------------------------------------------------------------------------

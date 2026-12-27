@@ -17,7 +17,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import MoveCamera
-from .callout_action import area_problem, warn_blocked_label
+from .callout_action import _holds, area_problem, warn_blocked_label
 from .image import check_picture, check_pixel_picture, is_vector, load_image
 from .pie import window as during
 from .pointer import RIPPLE_RADIUS, Cursor, GlideCursor, Ripple, Share, TypedField, TypeText, typing_seconds
@@ -572,9 +572,10 @@ class Screenshot(NarratedScene):
             for j in order:
                 c = step.callouts[j]
                 area, units = self._spec_area(c)
+                clear_of = [a for a in avoid if a == areas[j] or not _holds(a, areas[j])]   # not of a callout around this one
                 options: dict[str, Any] = {
                     "units": units, "color": c.color or p.color, "label_size": p.label_size, "side": c.side,
-                    "bounds": bounds, "avoid": avoid, "scale": scale, "theme": self.theme,
+                    "bounds": bounds, "avoid": clear_of, "scale": scale, "theme": self.theme,
                 }
                 if c.kind == "magnifier":
                     made = callout_magnifier(area, c.label, image=self._image_at(k), zoom=c.zoom, **options)
@@ -587,10 +588,10 @@ class Screenshot(NarratedScene):
                 made.set_z_index(1 if c.kind == "spotlight" else 2)  # over the picture; shades under any callout
                 warn_blocked_label(self, f"callout{n_before + j + 1}", made)
                 mine[j] = made
-                avoid = avoid + [made.extent()]
+                avoid = avoid + made.boxes()
             built.append([m for m in mine if m is not None])
             n_before += len(step.callouts)
-            kept = kept + [m.extent() for m in built[-1] if m.kind != "spotlight"]
+            kept = kept + [box for m in built[-1] if m.kind != "spotlight" for box in m.boxes()]
         return built
 
     # ----- targets -----------------------------------------------------------------------------

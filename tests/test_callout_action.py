@@ -14,7 +14,7 @@ from PIL import Image
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import BARS, BULLETS, beat_total, beats, plays, render
+from test_actions import BARS, BULLETS, apply_beat_actions, beat_total, beats, laid_out, plays, render
 from test_screenshot import quadrants
 from vidgen import actions, extensions, registry, schema
 from vidgen.callouts import Callout, mobject_region
@@ -151,6 +151,35 @@ def test_schema_and_listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
     assert main(["list-scenes", "--json"]) == 0
     acts = {a["name"]: a for a in json.loads(capsys.readouterr().out)["actions"]}
     assert acts["callout"]["until_next_beat"] and not acts["callout"]["needs_target"] and not acts["dim"]["until_next_beat"]
+
+
+# ----- labels of callouts that play together ----------------------------------------------------------
+
+
+def test_labels_of_callouts_due_together_do_not_cover_each_other(make_project) -> None:
+    acts = [{"action": "callout", "area": [0.3, 0.4, 0.2, 0.1], "label": label} for label in ("First", "Second", "Third")]
+    scene = laid_out(load(make_project, [{"id": "t", "type": "text_card", "params": {"text": "Hello"}, "beats": beats(acts)}]), "t")
+    apply_beat_actions(scene, "t_b1")
+    tags = [mobject_region(made(scene, k).tag) for k in range(3)]
+    assert not any(overlaps(a, b) for k, a in enumerate(tags) for b in tags[:k])
+
+
+@pytest.mark.slow
+def test_a_label_may_take_the_place_of_one_that_leaves(make_project, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    rows = [["Espresso", "25 s", "93"], ["Filter", "4 min", "95"], ["Cold brew", "12 h", "5"], ["Moka", "5 min", "98"]]
+    here, there = ({"callout": cell, "label": "This is the one that matters"} for cell in ("cell2.2", "cell1.2"))
+    params = {"title": "Brews", "header": ["Brew", "Time", "Temp"], "rows": rows, "reveal": "all"}
+    scene = laid_out(load(make_project, [{"id": "t", "type": "table", "params": params, "beats": beats([here], [there])}]), "t")
+    scene.add(*[target.mobject for target in scene.targets])
+    monkeypatch.setattr("vidgen.callouts.LEADER_GAPS", (4.0,))
+    monkeypatch.setattr("vidgen.callouts._STRAIGHT", [(-1, 1)])   # one place only
+    apply_beat_actions(scene, "t_b1")
+    scene.renderer.time = 3.0
+    first, second = scene._actions.uses
+    scene._actions._run([actions._Due(0, first, True), actions._Due(0, second, False)], instant=True)
+    assert made(scene, 0).leader is not None and made(scene, 1).leader is not None
+    assert overlaps(mobject_region(made(scene, 0).tag), mobject_region(made(scene, 1).tag))
+    assert not [r for r in caplog.records if "no free place" in r.getMessage()]
 
 
 # ----- rendering ------------------------------------------------------------------------------------
