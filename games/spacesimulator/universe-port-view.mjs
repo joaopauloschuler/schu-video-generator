@@ -80,7 +80,7 @@ export function portView(app,world,viewport) {
     const {renderer}=app.view;
     try {
       renderer.setViewport(rect.left,height-rect.bottom,w,h);
-      app.view.render(orbit,scene,camera);
+      app.view.render(orbit,scene,camera,{view:'port'});
     } finally { renderer.setViewport(0,0,width,height); }
     for (const mark of markers) {
       model.marker(Number(mark.dataset.slot),point).project(camera);

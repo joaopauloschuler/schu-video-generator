@@ -9,6 +9,8 @@ import { cityArt } from './universe-city-art.mjs';
 import { facilities } from './universe-city-works.mjs';
 import { neighborhoods } from './universe-city-streets.mjs';
 import { concourse } from './universe-concourse.mjs';
+import { elevatorGate,distantPort } from './universe-tether.mjs';
+import { stepElevator } from './universe-elevator.mjs';
 import { observationDeck } from './universe-observation.mjs';
 
 export function cityView(plan,ship,blueprint) {
@@ -24,15 +26,22 @@ export function cityView(plan,ship,blueprint) {
   });
   const rooms=concourse(scene,art,plan,ship,blueprint);
   const rover=roverView(scene,art,plan,field,sky.uniforms);
+  const {port}=plan.report;
+  if (port.elevator) elevatorGate(art,port.elevator);
+  const station=distantPort(scene,port);
   const illuminate=art.finish();
   return {
     scene,camera,field,rover,sky,weather,
     draw(renderer,pose,aspect,light,elapsed,t,flight) {
-      if (!flight && camera.view?.enabled) {
+      if (pose.view!=='flight' && camera.view?.enabled) {
         camera.clearViewOffset();
         camera.near=.17;
       }
-      if (flight) flight.aim(pose);
+      if (station) {
+        station.frame.visible=pose.view!=='elevator' && !(pose.view==='flight' && pose.y>150);
+        if (station.frame.visible) station.update(t);
+      }
+      if (flight) flight.aim(pose,aspect);
       else if (pose.view==='rover'||pose.view==='hike') aimRover(pose,camera,aspect,field);
       else aimCity(pose,camera,aspect);
       const day=sky.update(camera,light,elapsed,t);
@@ -48,7 +57,7 @@ export function cityView(plan,ship,blueprint) {
       if (flight) flight.draw(pose);
       else renderer.render(scene,camera);
     },
-    dispose() { rover.dispose(); deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
+    dispose() { station?.dispose(); rover.dispose(); deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
   };
 }
 
@@ -58,6 +67,11 @@ export function cityControls(app,visit) {
   const {clamp}=THREE.MathUtils;
   function turn(dx,dy) {
     const c=visit.pose;
+    if (c.view==='elevator') {
+      c.yaw+=dx;
+      c.pitch=clamp(c.pitch+dy,-Math.PI,Math.PI);
+      return;
+    }
     if (c.view==='flight') {
       c.orbit+=dx;
       c.pitch=clamp(c.pitch+dy,-.94,.67);
@@ -78,7 +92,8 @@ export function cityControls(app,visit) {
   }
   function zoom(factor) {
     const c=visit.pose;
-    if (c.view==='rover'||c.view==='flight') c.zoom=clamp(c.zoom*factor,.75,1.67);
+    if (c.view==='elevator') c.zoom=clamp(c.zoom*factor,.53,1.11);
+    else if (c.view==='rover'||c.view==='flight') c.zoom=clamp(c.zoom*factor,.75,1.67);
     else if (c.view==='aerial') c.zoom=clamp(c.zoom*factor,.31,2.36);
     else if (c.view==='deck') c.zoom=clamp(c.zoom*factor,.5,1.2);
     else if (c.view==='skyline') c.zoom=clamp(c.zoom*factor,.48,1.29);
@@ -120,7 +135,7 @@ export function cityControls(app,visit) {
       e.preventDefault();
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
-    if (e.code==='KeyF' && ['deck','rover','hike','flight'].includes(visit.pose.view) && !e.repeat) visit.frame();
+    if (e.code==='KeyF' && ['deck','rover','hike','flight','elevator'].includes(visit.pose.view) && !e.repeat) visit.frame();
     if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
   });
@@ -135,6 +150,12 @@ export function cityControls(app,visit) {
       }
       turn(-input.yaw*dt*2,input.pitch*dt*2);
       if (c.view==='flight') return;
+      if (c.view==='elevator') {
+        turn(-input.right*dt,0);
+        zoom(Math.exp(-input.forward*dt));
+        stepElevator(c,dt);
+        return;
+      }
       if (c.view==='rover'||c.view==='hike') stepRover(c,visit.view.field,visit.plan,input,dt);
       else if (c.view==='street') walkCity(c,visit.plan,input.forward,input.right,dt);
       else {

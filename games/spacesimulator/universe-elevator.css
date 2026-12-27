@@ -1,0 +1,25 @@
+#cityHUD:not([data-view=elevator]) :is(.elevatorInfo,.elevatorActions,#elevatorLook),
+#cityHUD:is([data-frame],[data-view=flight],[data-trip],[data-view=elevator]) :is([data-city-view=elevator],#watchPort),
+#cityHUD[data-view=elevator] :is(.cityTitle,#cityFocus,.cityGroup),
+#cityHUD[data-frame] :is(.elevatorInfo,#elevatorLook) { display:none }
+#cityHUD [data-city-view=elevator],#watchPort { color:var(--amber) }
+#cityHUD[data-view=elevator]:not([data-frame]) .cityFoot { display:flex; justify-content:center }
+#cityHUD[data-view=elevator] .cityHint { align-self:center }
+.elevatorInfo { display:grid; gap:3px; min-width:0; font-weight:600 }
+.elevatorInfo > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.elevatorInfo .overline,.elevatorInfo span { color:var(--cyan) }
+.elevatorInfo strong { font-size:clamp(22px,2.6vw,38px); letter-spacing:-.035em }
+.elevatorActions { display:flex; gap:6px }
+#elevatorLook { background:#0c2034e6 }
+@media (max-width:710px), (max-height:550px) {
+  .elevatorInfo { font-size:13px; gap:1px }
+  .elevatorInfo .overline { font-size:10px; letter-spacing:.5px }
+  .elevatorActions button,#watchPort,#elevatorLook,#cityHUD [data-city-view=elevator] {
+    padding-inline:7px;
+    font-size:13px;
+  }
+}
+@media (max-height:550px) {
+  .cityTools { flex-wrap:wrap; justify-content:end; max-width:58vw }
+  .elevatorActions button,#watchPort,#elevatorLook,#cityHUD [data-city-view=elevator] { min-height:32px }
+}

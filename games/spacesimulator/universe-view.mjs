@@ -140,8 +140,8 @@ export function createView(canvas,v) {
     lens=next;
     enable(active);
   }
-  function render(v,near,camera,{ local=false,approach=false }={}) {
-    sky.draw(v,camera,local,approach);
+  function render(v,near,camera,{ local=false,approach=false,view }={}) {
+    sky.draw(v,camera,local,approach,1,view);
     renderer.clearDepth();
     const clear = renderer.autoClear;
     renderer.autoClear=false;

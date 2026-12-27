@@ -145,7 +145,7 @@ function panel(app,body,{world}={}) {
       skip.className='primary';
       detail.append(progress,hint('Opens '+calendar(job.end)+' · All settlements advance.'),skip);
     } else if (slot>=ANCHOR && world===v.here) {
-      detail.append(button('Visit city',()=>app.open('surface',{world}),'eye'));
+      detail.append(button('Ride elevator',()=>app.open('surface',{world,elevator:true}),'up'));
     }
     if (type==='core') detail.append(hint(job?.online?
       'Select a + on the ring or choose a module. Build multiple spokes at once.':
