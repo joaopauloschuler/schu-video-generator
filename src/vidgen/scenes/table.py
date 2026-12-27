@@ -21,6 +21,8 @@ Align = Literal["auto", "left", "center", "right"]
 Cell = TranslatableStr | int | float | bool
 #: A piece of a cell that no line break divides: a narrow no-break space (U+202F) groups digits.
 _WORD = re.compile(r"[\S\u202f]+")
+#: A text cell that reads as a number: "84.2", "−3", "12 %".
+_NUMBER = re.compile(r"[-+−±]?\d[\d.,]*\s?%?")
 _HIGHLIGHT = re.compile(r"(row|col)(?:(\d+)|:(.+))", re.DOTALL)
 
 
@@ -164,9 +166,14 @@ class Table(NarratedScene):
             return len(self.header) if self.header else len(self.rows[0])
 
         def numeric(self, column: int) -> bool:
-            """Whether every non-empty cell of a column is a number."""
+            """Whether every non-empty cell of a column is a number; one in marks (``**84.2**``) makes the
+            texts beside it numbers too, as a CSV column with it is read as text."""
             cells = [row[column] for row in self.rows if row[column] != ""]
-            return bool(cells) and all(is_number(c) for c in cells)
+            texts = [c for c in cells if not is_number(c)]
+            if not texts or any(isinstance(c, bool) for c in texts):
+                return bool(cells) and not texts
+            shown = [plain_text(c) for c in texts]
+            return shown != texts and all(_NUMBER.fullmatch(text) for text in shown)
 
         def only_marks(self, column: int) -> bool:
             """Whether every non-empty cell of a column is a check or x mark."""

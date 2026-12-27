@@ -251,8 +251,12 @@ class InlineMetrics(_Metrics):
                 width += formula.glyphs.width * formula.scale_in(self.pitch)
                 continue
             text, font = self.inline.text[run.start : run.end], self.inline.font_of(run.kind)
-            word = text.strip(" ")
-            width += (len(text) - len(word)) * _space_width(*font) + (measure(word, *font) if word else 0.0)
+            word = text.strip(" \u00a0")   # code keeps its spaces, also as no-break spaces
+            width += (len(text) - len(word)) * _space_width(*font)
+            if word:
+                first = run.start + text.index(word)
+                last = first + len(word) - 1
+                width += measure(word, *font) + sum(self._bearing(edge) for edge, beside in ((first, first > run.start), (last, last < run.end - 1)) if beside)
         return width + sum(self._bearing(run.start - 1) + self._bearing(run.start) for run in pieces[1:])
 
     def _bearing(self, index: int) -> float:

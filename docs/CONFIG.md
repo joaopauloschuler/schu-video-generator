@@ -13507,7 +13507,8 @@ same way, so the first column, which names the rows, refuses them (quote `"NO"` 
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
 column needs, up to 2, or more when every number is below 0.1, with thousands separators, or
 without them when all are whole numbers from 1000 to 2100, such as years; set
-a format for a column that mixes tiny and large numbers); columns of marks only are centred; other columns are left-aligned. Every other row is
+a format for a column that mixes tiny and large numbers); a number in marks (`"**84.2%**"`) aligns with them
+and is drawn as written, without `number_format`; columns of check and x marks only are centred; other columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
 header and a thin one under the last row.
 Steps with `reveal: per_beat` (default): (1) title, header, caption and row 1, (2) row 2, ...;

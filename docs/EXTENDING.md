@@ -522,7 +522,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   word), as the `timeline` scene's event texts do. `rich=True` (also in `measure_text` and
   `fit_marked_text`) draws `$formula$`, `` `code` `` and `**bold**`
   ([the rules](CONFIG.md#formulas-code-and-bold-inside-text)). Name the params you draw so in the class
-  attribute `inline_marks = ("heading", "items")`; `vidgen validate` warns of marks in the others.
+  attribute `inline_marks = ("heading", "items")`, also those whose marks your own code draws:
+  `vidgen validate` warns that marks in the others are drawn as written.
 - `measure_text(text, max_width, size=..., weight=..., role=..., balance=False)` — how
   `fit_text` would wrap the text, without building it: `TextMeasure(lines, width, height,
   fits)` (`fits` is false when a word is wider than the width). Cheap, so a layout can try many

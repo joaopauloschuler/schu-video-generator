@@ -61,7 +61,7 @@ def test_pieces(text: str, pieces: list[tuple[str, str]]) -> None:
     "text",
     [
         "It costs $5 to $10", "US$5 (A$7), 5$ or 10$", "$5M/$3M", "$HOME/$USER", "${A}/${B}", "'$' and '$', ($) or ($)", "$$x$$", "$ x $", "$a\nb$",
-        "$5–$10", "US$5 and US$10", "$5 to 10$", "$10 million (US$)", "costs $5, not $10.", "$PATH:$HOME", "$(date)-$(id)", "price** and tax**.",
+        "$5–$10", "US$5 and US$10", "$5 to 10$", "$10 million (US$)", "costs $5, not $10.", "$PATH:$HOME", "$(date)-$(id)", "price** and tax**.", "src/**/test/**",
         r"C:\$Recycle.Bin\*", r"\\host\$share", "it`s and that`s", "``x``", "{**a,**b}", "2**3**4", "2 ** 3 ** 4", "f(**a, **b)", "**kwargs", "***x***", "a ` b", "``", "", "plain",
     ],
 )
@@ -204,7 +204,7 @@ def load(make_project: Any, *scenes: dict[str, Any], **config: Any) -> Project:
 
 def test_measured_widths_of_code_and_bold_words_are_those_drawn(text_media: None) -> None:
     theme = Theme()
-    for text in ("`python -m pytest -q`", "Call `f(x)` for **every** shape (`a b`)"):
+    for text in ("`python -m pytest -q`", "`x  = 1`", "Call `f(x)` for **every** shape (`a b`)"):
         drawn = fit_text(text, 99, theme=theme, rich=True).width
         assert sum(gap + width for gap, width in inline_text_metrics(text, theme)) == pytest.approx(drawn, rel=0.015)
     assert widest_piece("Run `git log --all` now", theme=theme, rich=True) == pytest.approx(fit_text("`git log --all`", 99, theme=theme, rich=True).width, rel=0.015)
@@ -246,6 +246,10 @@ def test_table_columns_are_as_wide_as_their_cells(formulas_are_text: None, scene
     assert table._word_width(long, 20, False, whole_code=False) == pytest.approx(drawn("`--maxfail`"), rel=0.005)
     assert table._word_width("costs $5 to $10", 20, False, whole_code=True) == table._line_width("costs", 20)
     narrow = table._widths(32, 10)
+    results = table.Params(rows=[["a", 76.1, "**8**"], ["b", "**84.25**", "$2^3$"], ["c", "$-3$ %", 1]])
+    assert [results.alignment(c) for c in range(3)] == ["left", "right", "left"]   # a number in marks is a number
+    results = table.Params(rows=[["a", "76.1", 76.1, True], ["b", "**84.25**", "84.25", "**1**"]])   # a CSV column with marks is text
+    assert [results.alignment(c) for c in range(4)] == ["left", "right", "left", "left"]
     assert narrow.fits and narrow.widths[1] > table._word_width(long, 32, False, whole_code=True)
 
 

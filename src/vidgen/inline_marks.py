@@ -40,7 +40,8 @@ _TOKEN = re.compile(
     rf"(?P<math>(?:\\.|[^$`\\\n])+)(?<!\s)\$(?![{{$]){WORD_END}"
     r"|(?<!\*)(?P<stars>\*\*)(?!\*)"
 )
-_BOLD_OPENS = re.compile(WORD_START + r"\*\*(?=\S)")
+#: Not beside the slash of a path: "src/**/test/**".
+_BOLD_OPENS = re.compile(WORD_START + r"\*\*(?=[^\s/])")
 #: At the end of a word, or in it: "**S**tochastic".
 _BOLD_CLOSES = re.compile(rf"(?<!\s)\*\*{WORD_END}|(?<=[^\W\d_])\*\*(?=[^\W\d_])")
 
