@@ -25,8 +25,8 @@ From the author guide (`vidgen guide scenes`):
     title: "The slope of x²"
     functions: ["f(x) = x^2"]
     x_range: [-3, 3]
-    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}
-    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in
+    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}; no slope or tangent on a corner or a jump
+    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in; not across a pole (1/x at 0)
   beats:
     - text: "Here is the parabola, f of x equals x squared."
     - text: "A dot on the curve, with its tangent."
@@ -66,7 +66,7 @@ From the author guide (`vidgen guide scenes`):
 | `areas.label` | `str` |  | Text in the area: {area} (its signed size, the integral), {from}, {to} and {name} are filled in; e.g. 'A = {area}'. |
 | `areas.color` | `color \| None` |  | Fill colour; default: the colour of the function above it. |
 | `areas.opacity` | `float` | `0.3` | Fill opacity. |
-| `areas.decimals` | `int` | `2` | Decimal places of the numbers in its label. |
+| `areas.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: 2, or up to 4 when {from}, {to} or a small {area} needs them where the area rests; an {area} that 4 places show as 0 is a power of ten. |
 | `points` | `list[list \| PlotPoint]` |  | Points on the plane: [x, y] or {at, name, label, color}; moved by the trace action. |
 | `points.at` | `tuple[float, float]` | required | [x, y]: where it is; the trace action moves it. |
 | `points.name` | `str \| None` |  | Its name (A, B, P): marks and vectors may refer to it, and it is its label by default. |

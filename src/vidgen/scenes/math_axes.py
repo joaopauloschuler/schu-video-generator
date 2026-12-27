@@ -71,8 +71,8 @@ def computed_places(values: Iterable[float]) -> int:
 
 def fill_label(template: str, values: dict[str, float | str], decimals: int | Mapping[str, int], *, powers: bool = False) -> str:
     """``template`` with its ``{field}`` / ``{field:.2f}`` replaced from ``values`` (numbers with
-    :func:`_number`; ``decimals``: one count for all, or one per field; ``powers``: for numbers
-    of the YAML, not for computed ones, whose float noise would become a power of ten)."""
+    :func:`_number`; ``decimals``: one count for all, or one per field; ``powers``: not for
+    computed numbers with float noise, which would become a power of ten)."""
     out = []
     for literal, name, spec, _ in string.Formatter().parse(template):
         out.append(literal)
@@ -86,10 +86,15 @@ def fill_label(template: str, values: dict[str, float | str], decimals: int | Ma
     return "".join(out)
 
 
+def label_fields(template: str) -> list[str]:
+    """The names of the ``{field}`` in ``template`` (``ValueError`` when its braces are wrong)."""
+    return [name for _, name, _, _ in string.Formatter().parse(template) if name is not None]
+
+
 def label_problem(template: str, fields: Sequence[str]) -> str | None:
     """Why ``template`` is not a label with ``fields`` (``None`` when it is)."""
     try:
-        names = [name for _, name, _, _ in string.Formatter().parse(template) if name is not None]
+        names = label_fields(template)
     except ValueError as exc:
         return f"label {template!r}: {exc} (write {{ and }} as {{{{ and }}}})"
     bad = [n for n in names if n not in fields]

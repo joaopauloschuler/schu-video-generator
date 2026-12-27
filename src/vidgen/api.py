@@ -146,7 +146,7 @@ from vidgen.text_units import reads_right_to_left, timing_units, whole_word_patt
 from vidgen.lyrics import SongLyrics  # noqa: E402
 from vidgen.word_anchors import WordAnchor, is_word_anchor, locate_word_anchor, parse_word_anchor  # noqa: E402
 from vidgen.geometry_marks import GeometryMark, angle_between, angle_mark, brace_mark, dimension_mark, segment_normal  # noqa: E402
-from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpression, parse_expression, pretty_expression, split_definition  # noqa: E402
+from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpression, integral, parse_expression, pretty_expression, slope_problem, split_definition  # noqa: E402
 from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, active_number_marks, localized_formula, localized_number, marked_number  # noqa: E402
 from vidgen.terms import Term, active_terms, find_term, term_spans, using_terms  # noqa: E402
 from vidgen.videoplan import Chapter, video_chapters  # noqa: E402
@@ -977,8 +977,10 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "MATH_FUNCTIONS",
     "MATH_NAMES",
     "MathExpression",
+    "integral",
     "parse_expression",
     "pretty_expression",
+    "slope_problem",
     "split_definition",
     "GeometryMark",
     "angle_between",

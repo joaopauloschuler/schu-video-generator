@@ -1491,7 +1491,10 @@ scene that shows the narration its own way):
   -> MathExpression` parses f(x) as `function_plot` does (whitelisted, never `eval`; a
   `ValueError` naming the problem and its column); `expr(xs)` evaluates a numpy array (`nan`
   where undefined), `expr.at(x)`, `expr.slope(x)`; `known` maps names to earlier
-  `MathExpression`s it may call. `split_definition("f(x) = x^2") -> ("f", "x^2")`,
+  `MathExpression`s it may call. `integral(function, start, end) -> Integral` (`value`, and
+  `problem`: `None`, or why the value cannot be trusted, `grows without bound near x = 0`) takes
+  any function of a numpy array; `slope_problem(expr, x, span)` says why there is no slope at x
+  (`has a corner at x = 0`; `span`: the width of the plot), else `None`. `split_definition("f(x) = x^2") -> ("f", "x^2")`,
   `pretty_expression("x^2")` -> `"x²"` (for a label); `MATH_FUNCTIONS`, `MATH_CONSTANTS` and
   `MATH_NAMES` list what an expression knows.
 - **Geometry marks** (docs/CONFIG.md `function_plot` "Geometry on the plane"), in frame

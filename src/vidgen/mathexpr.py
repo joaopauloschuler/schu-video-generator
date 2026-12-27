@@ -15,6 +15,7 @@ import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 import numpy as np
 
@@ -75,6 +76,96 @@ class MathExpression:
         """The derivative at ``x`` (a central difference over ``step``; ``nan`` where undefined)."""
         values = self(np.array([x - step, x + step]))
         return float((values[1] - values[0]) / (2 * step))
+
+
+#: Gauss-Legendre nodes on -1..1 and their weights.
+_NODES, _WEIGHTS = np.polynomial.legendre.leggauss(8)
+#: :func:`integral`: panels at the start, and the most panels that may still be open.
+_PANELS, _MOST_OPEN = 64, 4000
+#: Shares of the integral of |f|: a panel's error when it is done, a sum that is only float
+#: noise, and the errors of the open panels (their root sum of squares) that make it unreliable.
+_PANEL_ERROR, _NOISE, _UNRELIABLE = 1e-10, 1e-9, 3e-5
+
+
+class Integral(NamedTuple):
+    """What :func:`integral` found: the ``value``, and why it cannot be trusted (``problem``: the
+    end of a sentence about the function, e.g. ``grows without bound near x = 0``)."""
+
+    value: float
+    problem: str | None = None
+
+
+@np.errstate(all="ignore")
+def integral(function: Evaluate, start: float, end: float) -> Integral:
+    """The signed integral of ``function`` from ``start`` to ``end``. Panels are halved until
+    both f and |f| settle, so jumps, steep parts and integrable singularities are summed
+    correctly while the two sides of a pole cannot cancel. A singularity almost as strong as a
+    pole (``abs(x)^-0.8``) is reported too: its value would be wrong in the third digit."""
+    lo, hi = min(start, end), max(start, end)
+    if lo == hi:
+        return Integral(0.0)
+
+    def sums(left: np.ndarray, width: float) -> np.ndarray:
+        ys = function(left[:, None] + width * (_NODES + 1) / 2)
+        out = width / 2 * np.array([ys @ _WEIGHTS, np.abs(ys) @ _WEIGHTS])
+        return np.where(np.isfinite(out), out, np.nan)
+
+    width = (hi - lo) / _PANELS
+    left = lo + width * np.arange(_PANELS)
+    whole, done = sums(left, width), np.zeros(2)
+    narrowest = 16 * np.finfo(float).eps * max(abs(lo), abs(hi))   # below it the nodes are one float (at most 43 halvings)
+    while True:
+        width /= 2
+        halves = sums(np.column_stack([left, left + width]).ravel(), width).reshape(2, -1, 2)
+        both = halves.sum(axis=2)
+        error = np.abs(both - whole).max(axis=0)
+        size = done[1] + np.nansum(both[1])
+        is_open = ~(error <= _PANEL_ERROR * size)   # also where it is nan
+        done += both[:, ~is_open].sum(axis=1)
+        left, error, both, halves = left[is_open], error[is_open], both[:, is_open], halves[:, is_open]
+        if not len(left) or 2 * len(left) > _MOST_OPEN or width < narrowest:
+            break
+        left, whole = np.column_stack([left, left + width]).ravel(), halves.reshape(2, -1)
+
+    def near(k: int) -> str:
+        return f"near x = {round(float(left[k]), 4 - math.floor(math.log10(hi - lo))) + 0.0:g}"
+
+    if np.isnan(error).any():
+        return Integral(math.nan, f"has no value {near(int(np.isnan(error).argmax()))}")
+    value = float(done[0] + both[0].sum())
+    problem = None
+    if np.linalg.norm(error) > _UNRELIABLE * size:
+        too_fast = 2 * len(left) > _MOST_OPEN
+        problem = f"{'changes too fast' if too_fast else 'grows without bound'} {near(int(error.argmax()))}"
+    if abs(value) <= _NOISE * size:
+        value = 0.0
+    return Integral(value if end >= start else -value, problem)
+
+
+def slope_problem(function: MathExpression, x: float, span: float) -> str | None:
+    """Why ``function`` has no slope at ``x`` (the end of a sentence about it, e.g. ``has a corner
+    at x = 0``), else ``None``. The slopes to the left and to the right over 1e-4 to 1e-7 of
+    ``span`` (the width of the plot) must show the problem at every step: a steep but smooth
+    function settles at the small ones, and float noise is hidden at the large ones."""
+    steps = span * np.array([1e-4, 1e-5, 1e-6, 1e-7])
+    before, after, y = x - steps, x + steps, function.at(x)
+    left, right = (y - function(before)) / (x - before), (function(after) - y) / (after - x)
+    known = np.isfinite(left) & np.isfinite(right)
+    if not known[1:].all():
+        return f"has no value on one side of x = {x:g}"
+    steepest, gap = np.maximum(np.abs(left), np.abs(right))[known], np.abs(right - left)[known]
+    noise = 1e-14 * max(1.0, abs(y)) / steps[-1]
+
+    def grows(values: np.ndarray, factor: float) -> bool:
+        return bool(values[-1] > noise and (values[1:] > factor * values[:-1]).all())
+
+    if grows(steepest, 8):
+        return f"jumps at x = {x:g}"
+    if grows(gap, 0.9) and (gap > 1e-3 * steepest).all():
+        return f"has a corner at x = {x:g}"
+    if grows(steepest, 1.2):
+        return f"is vertical at x = {x:g}"
+    return None
 
 
 def split_definition(text: str) -> tuple[str | None, str]:

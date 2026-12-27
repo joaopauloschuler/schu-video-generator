@@ -1723,8 +1723,8 @@ write a good one, with working examples and the usual mistakes: `vidgen guide we
     title: "The slope of x²"
     functions: ["f(x) = x^2"]
     x_range: [-3, 3]
-    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}
-    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in
+    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}; no slope or tangent on a corner or a jump
+    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in; not across a pole (1/x at 0)
   beats:
     - text: "Here is the parabola, f of x equals x squared."
     - text: "A dot on the curve, with its tangent."

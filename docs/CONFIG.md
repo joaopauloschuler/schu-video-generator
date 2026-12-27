@@ -12732,7 +12732,9 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   the start and after each `trace`) need. Coordinates and components show the decimals they
   have, 1 to 4 (`0.375`, `1.0`); `{y}`, `{slope}` and `{length}` are exact when they end
   within 2 decimals, or 4 below 1 (`2.25`, `0.0625`), else show at least two significant digits
-  (`2.7`, `0.33`). The labels and the tick numbers use `label_size` (never below the readable minimum);
+  (`2.7`, `0.33`). An area's fields have 2 decimals (`2.67`), or up to 4 where its ends or a small
+  area need them (`0.0003`); an `{area}` that 4 decimals show as 0 is a power of ten
+  (`2.13 × 10⁻⁵`). The labels and the tick numbers use `label_size` (never below the readable minimum);
   the tick numbers sit on small plates in the background colour, so they read on a shaded area
   and the grid (curves pass over the plates). A dot's label keeps clear of the labels of points,
   vectors and marks as it moves.
@@ -12758,7 +12760,10 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   a number, x, a function or '(' at character 3, found the end`), an unknown name (with the
   closest known ones), a function used before it is defined, a function with no value on the x
   range, two functions with one name, a dot or an area bound outside its function's range or
-  where it has no value, an unknown field in a label, a `trace` whose `to` is outside the range,
+  where it has no value, an `{area}` across a pole or a stretch where the function has no value
+  (`areas[0].between: f grows without bound near x = 0, ...`), a tangent or `{slope}` where a dot
+  starts or a `trace` ends on a corner, a jump or a vertical piece of the curve (`dots[0].x: f has
+  a corner at x = 0, ...`; the dot may travel through one), an unknown field in a label, a `trace` whose `to` is outside the range,
   a `trace` of something other than a dot or an area.
 - **Geometry on the plane** (no function needed): `points` (`[x, y]` or `{at, name, label, color,
   decimals}`; the label defaults to the name, `{x}`, `{y}` are filled in as it moves), `vectors`
@@ -12826,7 +12831,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `areas[].label` | str | `''` | in the area: `{area}`, `{from}`, `{to}`, `{name}` (`'A = {area}'`) |
 | `areas[].color` | color | term colour, else the function's | |
 | `areas[].opacity` | number (0–1] | `0.3` | fill opacity |
-| `areas[].decimals` | int 0–4 | `2` | |
+| `areas[].decimals` | int 0–4 | automatic: 2, up to 4 when needed | places of the label's numbers |
 | `points` | list | `[]` | `[x, y]` or `{at, name, label, color, decimals}` |
 | `points[].name` | str | — | `A`, `P`, `a'`: for positions, targets (`point:A`) and its label |
 | `points[].label` | str | the name | `{x}`, `{y}`, `{name}` filled in as it moves (`'P({x}, {y})'`); `''` for none |

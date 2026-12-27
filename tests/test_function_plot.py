@@ -22,7 +22,7 @@ from vidgen.project import Project
 from vidgen.regions import Region
 from vidgen.scenes.math_axes import computed_places, tick_labels, ticks_within, written_places
 from vidgen.scenes.function_plot import auto_y_range, clip_segment, curve_runs, fill_label, label_problem
-from vidgen.mathexpr import parse_expression, pretty_expression, split_definition
+from vidgen.mathexpr import integral, parse_expression, pretty_expression, slope_problem, split_definition
 from vidgen.terms import term_conflicts
 from vidgen.theme import Theme
 
@@ -168,11 +168,74 @@ def test_clip_segment() -> None:
      ({"dots": [{"x": 1, "label": "{z}"}]}, "unknown field {z}"),
      ({"areas": [{"between": [1, 0]}]}, "between [1.0, 0.0]: the second end must be greater"),
      ({"functions": ["x^2", {"expr": "x", "domain": [0, 1]}], "areas": [{"under": "f", "over": "g", "between": [0, 1.5]}]}, "x = 1.5 is outside g's drawn range [0, 1]"),
-     ({"areas": [{"between": [0, 1], "label": "{area"}]}, "label '{area'")],
+     ({"areas": [{"between": [0, 1], "label": "{area"}]}, "label '{area'"),
+     ({"functions": ["1/x^2"], "areas": [{"between": [-1, 1], "label": "{area:.1f}"}]},
+      "areas[0].between: f grows without bound near x = 0, so {area} has no reliable value; choose bounds on one side of it"),
+     ({"functions": ["1/x", "1"], "areas": [{"under": "g", "over": "f", "between": [-1, 1], "label": "{area}"}]}, "g − f grows without bound near x = 0"),
+     ({"functions": ["sqrt(x^2 - 1)"], "areas": [{"between": [-2, 2], "label": "{area}"}]}, "f has no value near x = -1"),
+     ({"functions": ["1/sqrt(x)"], "x_range": [0, 1], "areas": [{"between": [0, 1], "label": "{area}"}]}, "f has no value at x = 0"),
+     ({"functions": ["abs(x)"], "dots": [{"x": 0, "tangent": True}]},
+      "dots[0].x: f has a corner at x = 0, so it has no slope there; move the dot, or leave out tangent and {slope}"),
+     ({"functions": ["floor(x)"], "dots": [{"x": 1, "label": "{slope:.1f}"}]}, "dots[0].x: f jumps at x = 1, so")],
 )
 def test_param_errors(values: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message.replace("[", r"\[").replace("]", r"\]").replace("(", r"\(").replace(")", r"\)").replace("^", r"\^")):
         params(**values)
+
+
+def test_only_an_area_or_slope_that_is_shown_is_checked() -> None:
+    params(functions=["1/x^2", "abs(x)"], areas=[{"between": [-1, 1], "label": "from {from}"}, {"between": [-1, 1]}], dots=[{"x": 0, "on": "g"}])
+    params(functions=["1/x", "g(x) = f(x) + 1"], areas=[{"under": "g", "over": "f", "between": [-1, 1], "label": "{area}"}])   # the pole is in both
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end", "problem"),
+    [("1/x^2", -1, 1, "grows without bound near x = 0"), ("1/x", -1, 1, "grows without bound near x = 0"),
+     ("1/x", -1, 1.03125, "grows without bound near x = 0"),   # the pole in the middle of a panel
+     ("tan(x)", 0, 3, "grows without bound near x = 1.5708"), ("1/(x - 0.3)", 0, 1, "grows without bound near x = 0.3"),
+     ("1/(x - 1000.3)", 1000, 1001, "grows without bound near x = 1000.3"), ("5 + 0.01/x", -1, 1, "grows without bound near x = 0"),
+     ("1/(x + 0.7) + 3/(x - 0.4)", -1, 1, "grows without bound near x = 0.4"),   # the stronger of two poles
+     ("abs(x)^-0.9", -1, 1, "grows without bound near x = 0"), ("sin(10000x)", 0, 10, "changes too fast near x = 8.936"),
+     ("sqrt(x^2 - 1)", -2, 2, "has no value near x = -1"), ("x^-30", -1, 1, "has no value near x = 0")],
+)
+def test_an_integral_that_does_not_exist_is_reported(text: str, start: float, end: float, problem: str) -> None:
+    assert integral(parse_expression(text), start, end).problem == problem
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end", "value"),
+    [("x^2", 0, 2, 8 / 3), ("x^2", 2, 0, -8 / 3), ("x^2", 1, 1, 0), ("x^2", 0, 0.1, 1e-3 / 3), ("sin(x)", 0, 2 * np.pi, 0), ("0", 0, 1, 0),
+     ("1/sqrt(abs(x))", -1, 1, 4), ("1/sqrt(abs(x - 0.3))", 0, 1, 2 * (0.3**0.5 + 0.7**0.5)), ("abs(x)^(-2/3)", -1, 1, 6), ("ln(abs(x))", -1, 1, -2),
+     ("1/x", 0.0001, 1, np.log(1e4)), ("floor(x)", 0, 3.5, 4.5), ("floor(100x)", 0, 10, 4995), ("sign(x)", -1, 2, 1), ("abs(sin(300x))", 0, np.pi, 2),
+     ("tanh(1000x)", -1, 2, 1), ("1/(x^2 + 0.000001)", -1, 1, 2000 * np.arctan(1000)), ("exp(-x^2/2)", -50, 50, np.sqrt(2 * np.pi)),
+     ("sin(x)/x", -3, 3, 3.69730506), ("sin(1/x)", -1, 1.3, 0.22967), ("(1000000000 + x^2) - 1000000000", 0, 1, 1 / 3), ("exp(20x)", 0, 1, (np.exp(20) - 1) / 20)],
+)
+def test_integrals_of_steep_and_singular_functions_are_right(text: str, start: float, end: float, value: float) -> None:
+    found = integral(parse_expression(text), start, end)
+    assert found.problem is None and found.value == pytest.approx(value, rel=1e-5, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("text", "x", "problem"),
+    [("abs(x)", 0, "has a corner at x = 0"), ("max(x, 1)", 1, "has a corner at x = 1"), ("abs(x^2 - 4)", 2, "has a corner at x = 2"),
+     ("3x + 0.1abs(x)", 0, "has a corner at x = 0"), ("floor(x)", 1, "jumps at x = 1"), ("ceil(x)", 1, "jumps at x = 1"), ("sign(x)", 0, "jumps at x = 0"),
+     ("sqrt(x)", 0, "has no value on one side of x = 0"), ("sqrt(1 - x^2)", 1, "has no value on one side of x = 1"),
+     ("sign(x) * abs(x)^(1/3)", 0, "is vertical at x = 0")],
+)
+def test_a_slope_that_does_not_exist_is_reported(text: str, x: float, problem: str) -> None:
+    for span in (0.5, 4, 20):
+        assert slope_problem(parse_expression(text), x, span) == problem
+
+
+@pytest.mark.parametrize(
+    ("text", "x"),
+    [("x^2", 0), ("x^3", 0), ("5", 0), ("0", 1), ("tanh(100000x)", 0), ("tanh(100000x)", 0.000003), ("1/(1 + exp(-1000x))", 0), ("abs(x)^1.5", 0),
+     ("exp(20x)", 1), ("sin(50x)", 0.3), ("1000000000 + x^2", 1), ("(1000000000 + x^2) - 1000000000", 1), ("(1 - cos(x))/x^2", 0.01),
+     ("sin(x)^2 + cos(x)^2", 0.7), ("sin(x)^2 + cos(x)^2 - 1", 0.7), ("sqrt(x)", 0.001), ("ln(x)", 0.001), ("1/x", 0.01), ("abs(x)", 0.01), ("floor(x)", 1.5)],
+)
+def test_a_steep_or_noisy_slope_is_not_a_corner(text: str, x: float) -> None:
+    for span in (0.5, 4):
+        assert slope_problem(parse_expression(text), x, span) is None
 
 
 def test_names_targets_and_reveal_steps() -> None:
@@ -197,6 +260,18 @@ def test_trace_is_checked(make_project) -> None:
     assert any("area1: x = -3 is outside" in p for p in problems)
     other = {"id": "b", "type": "bullets", "params": {"items": ["a"]}, "beats": [{"text": "one", "actions": [{"trace": "item1", "to": 1}]}]}
     assert any("trace moves the dots, areas, points and vectors of a function_plot" in p for p in check_project(load(make_project, [other])))
+
+
+def test_a_trace_ends_where_the_area_and_the_slope_exist(make_project) -> None:
+    def problems(*actions: dict[str, Any]) -> list[str]:
+        return check_project(load(make_project, [plot_scene(
+            [{"text": "one two three", "actions": list(actions)}], functions=["1/x", "abs(x)"], y_range=[-4, 4],
+            dots=[{"x": 1, "on": "g", "tangent": True}], areas=[{"between": [1, 2], "label": "{area}"}])]))
+
+    found = problems({"trace": "area1", "to": -1}, {"trace": "dot1", "to": 0})
+    assert any("area1: f grows without bound near x = 0, so {area} has no reliable value" in p for p in found)
+    assert any("dot1: g has a corner at x = 0, so it has no slope there" in p for p in found)
+    assert problems({"trace": "area1", "to": 0.5}, {"trace": "dot1", "to": -1}) == []   # through the corner
 
 
 def test_a_term_coloured_otherwise_by_a_function_or_area_is_a_conflict() -> None:
@@ -278,3 +353,19 @@ def test_a_dots_label_shows_the_decimals_its_stops_need(make_project) -> None:
     for dot in (moving, explicit):
         dot.place(0.5)
     assert moving.shown_text == "0.5 0.25 1.0" and explicit.shown_text == "0.5 0.2"
+
+
+def test_an_areas_label_shows_its_integral_with_the_decimals_it_needs(make_project) -> None:
+    def label(function: str, between: list[float], *stops: float, text: str = "{area}", **values: Any) -> str:
+        beats = [{"text": "one", "actions": [{"trace": "area1", "to": x}]} for x in stops] or [{"text": "one"}]
+        area = {"between": between, "label": text, **values}
+        return laid_out(load(make_project, [plot_scene(beats, functions=[function], x_range=[-2, 7], y_range=[-4, 4], areas=[area])]), "p").areas[0].shown_text
+
+    assert label("x^2", [0, 2]) == "2.67" and label("x^2", [0, 2], decimals=1) == "2.7"
+    assert label("x^2", [0, 0.1]) == "0.0003" and label("x^2", [0, 0.1], decimals=2) == "0.00"
+    assert label("x^2", [0, 0.04]) == "2.13 × 10⁻⁵"
+    assert label("x^2", [0, 1], 0.1) == "0.3333"                  # as many as its stop needs
+    assert label("sin(x)", [0, 2 * np.pi]) == "0.00"              # no float noise
+    assert label("1/sqrt(abs(x))", [-1, 1]) == "4.00"
+    assert label("x", [0.125, 2], text="{from} to {to}") == "0.125 to 2.000"
+    assert label("x", [0, 2], text="{from} to {to}") == "0.00 to 2.00"
