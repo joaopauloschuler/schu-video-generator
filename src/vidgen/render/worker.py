@@ -221,7 +221,10 @@ class _WarningKeeper(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if record.levelno != logging.WARNING or getattr(record, "machine", False):
             return
-        message = next(iter(record.getMessage().splitlines()), "")
+        try:
+            message = next(iter(record.getMessage().splitlines()), "")
+        except Exception:  # noqa: BLE001 - a log call with wrong arguments: the stderr handler reports it, the render goes on
+            return
         if message not in self.messages:
             self.messages.append(message)
 
@@ -440,7 +443,10 @@ class _EachMessageOnce(logging.Filter):
         self.shown: set[tuple[int, str]] = set()
 
     def filter(self, record: logging.LogRecord) -> bool:
-        message = (record.levelno, record.getMessage())
+        try:
+            message = (record.levelno, record.getMessage())
+        except Exception:  # noqa: BLE001 - wrong arguments: the handler reports them, as without this filter
+            return True
         is_new = message not in self.shown
         self.shown.add(message)
         return is_new

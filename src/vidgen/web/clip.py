@@ -150,7 +150,8 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
         changed = loaded_changed(root, loaded)
         if not changed:
             log.info("%s: reusing the web frames (%s)", scene_id, clip.name)
-            for message in stored.get("warnings", ()):
+            warnings = stored.get("warnings")
+            for message in warnings if isinstance(warnings, list) else ():
                 log.warning("%s", message)
             return clip
         log.info("%s: %s changed since the web frames were drawn", scene_id, ", ".join(changed))

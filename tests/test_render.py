@@ -487,12 +487,15 @@ def test_the_worker_shows_a_message_once(monkeypatch: pytest.MonkeyPatch, capsys
         for message in ("twice", "once", "twice"):
             logging.getLogger("vidgen.web").warning(message)
             progress.info("web frames 1/1")
+        with keep_warnings() as kept:
+            logging.getLogger("vidgen.web").warning("%d items", "wrong")   # reported, but it does not end the render
+        assert kept == []
 
     monkeypatch.setattr(worker, "render_scene", draw)
     assert worker.main(["project", "scene"]) == 0
     lines = capsys.readouterr().err.splitlines()
     assert [line for line in lines if line.startswith("warning")] == ["warning: twice", "warning: once"]
-    assert lines.count("progress: web frames 1/1") == 3
+    assert lines.count("progress: web frames 1/1") == 3 and "--- Logging error ---" in lines
 
 
 WARNS_EXT = """

@@ -401,6 +401,9 @@ def test_a_reused_clip_logs_the_warnings_of_its_page_again(
     path = out / ("p.json" if draw_mode is None else "p.depth.json")
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["warnings"] == ["the page asked for x.png", "100% of it"] and logged() == record["warnings"]
+    for damaged in (None, "text", 1):
+        path.write_text(json.dumps({**record, "warnings": damaged}), encoding="utf-8")
+        assert logged() == [], damaged
     del record["warnings"]
     path.write_text(json.dumps(record), encoding="utf-8")
     assert logged() == []
