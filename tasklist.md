@@ -676,7 +676,6 @@ Nice-to-have / performance
 - [ ] Refresh `src/vidgen/data/openrouter/tts_models.json` (dated 2026-10-08) from the public lists when validate warns wrongly; a small `tools/` script could do it (Step 62)
 - [ ] Kokoro: refresh `src/vidgen/data/kokoro/voices.json` (dated 2026-10-09) when the model repo adds voices; drop the Python < 3.13 marker of the `kokoro` extra once kokoro / misaki declare 3.13; Kokoro v1.1-zh not supported; a custom `.pt` voice file is hashed by path, not content (Step 65)
 - [ ] `vidgen plan` could write an `output:` name from the title (a draft from `outline.md` renders `outline.mp4`); `storyboard --json` lists every still twice (video and scene sheets) — verbose for agents
-- [ ] An MP3 in `audio/` that is edited after `vidgen tts` (its silence trimmed, for example) loses its word times without a word: `read_alignment` (`speech.py`) drops `<beat>.align.json` when `audio_sha1` differs, captions and `at: "@word"` fall back to estimates, and `vidgen validate`, `tts --dry-run` and `render` still say the beat is "ok" and give no warning. Warn that the timings belong to another MP3, or offer to time the edited file again
 - [ ] Lint `animation_overrun` ignores a beat's `pause:`: animations that end inside a 2 s pause are reported against `narration.pad`
 - [ ] An ordinary sentence in `text:` that YAML reads as syntax stops with the parser's own words (`text: The answer: use less water.` → `mapping values are not allowed here`; also a leading `*word*`, `[gasp]`, `@`, or a half-quoted text), and `in "<unicode string>"` instead of the file name: `read_config_file` (`project.py`) could print the line correctly quoted. `beats: ["One line."]` could mean `{text: ...}`
 - [ ] `comparison` columns given `items:` get `did you mean 'title'?` although `title` is set (the key is `points`): `unknown_key_message` (`describe.py`) should skip keys already given
@@ -818,3 +817,10 @@ Nice-to-have / performance
 - [ ] Feature: `line_chart` series with `range: {low: [...], high: [...]}`: a shaded band around the line for forecasts and uncertainty, with the target `range:<name>`
 - [ ] Feature: `photos` items with `scene: <id>` and an optional `beat:`: small pictures of the video's own earlier scenes for a recap. Overlays are drawn into the scene clips, so decide first how to keep captions out of these pictures
 - [ ] Feature: `thumbnail.alternatives` and `publish.alternative_titles` for YouTube's "Test & compare": up to three thumbnails, and one sheet that shows them side by side at the small size
+- [ ] Number params of type `UnchangedFloat` (`scenes/chart_numbers.py`) accept `true` as 1 (`{label: Tax, change: true}` in a `waterfall`): refuse it
+- [ ] `transform` with `into: "node:Cache"` breaks in a translated variant: `extract_texts` (`translation.py`) maps labels only in an action's main target, not in its `target_options`
+- [ ] In a translated variant, the source line that a word anchor is timed on is estimated with the variant's language, so the action's moment shifts by about 0.1 s
+- [ ] CONFIG.md says of the `vidgen review` page to move page and video together, but the page links to `../output/`: say to keep the two folders, as the `vidgen player` section does
+- [ ] `vidgen player`: the transcript search finds the "No narration" row of a silent scene
+- [ ] A diverging colour scale (`map`, `heatmap`) whose values all lie beyond one fixed end is lopsided (30 and 40 with `scale_max: 20` give -30 to 20; `color_scale`, `charts.py`)
+- [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
